@@ -188,6 +188,22 @@ public class LocalApiTests
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [TestCase("ftp://llm.example.org/v1/")]
+    [TestCase("http://llm.example.org/v1/")]
+    public async Task A_provider_url_the_rule_refuses_is_a_bad_request_and_nothing_is_stored(string baseUrl)
+    {
+        var response = await _client.PutAsJsonAsync(
+            $"/api/llm/providers/{LlmProviderIds.DeepSeek}", new { apiKey = LlmKey, baseUrl, isEnabled = true });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain(LlmKey);
+        (await ReadProtectedSecretsAsync()).ShouldBeEmpty();
+        await using var context = TestDatabase.CreateContext();
+        var stored = await context.LlmProviderSettings.SingleAsync(provider => provider.ProviderId == LlmProviderIds.DeepSeek);
+        stored.BaseUrl.ShouldBe("https://api.deepseek.com/v1/");
+        stored.IsEnabled.ShouldBeFalse();
+    }
+
     [Test]
     public async Task A_manual_run_returns_the_counters_of_the_pipeline()
     {

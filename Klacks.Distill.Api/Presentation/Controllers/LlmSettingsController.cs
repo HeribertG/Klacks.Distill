@@ -25,8 +25,13 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> UpdateProvider(
         string providerId, [FromBody] LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {
-        var updated = await mediator.Send(new UpdateLlmProviderCommand(providerId, input), cancellationToken);
-        return updated ? NoContent() : NotFound();
+        var result = await mediator.Send(new UpdateLlmProviderCommand(providerId, input), cancellationToken);
+        return result switch
+        {
+            UpdateLlmProviderResult.Updated => NoContent(),
+            UpdateLlmProviderResult.UnknownProvider => NotFound(),
+            _ => BadRequest(),
+        };
     }
 
     [HttpGet("models")]

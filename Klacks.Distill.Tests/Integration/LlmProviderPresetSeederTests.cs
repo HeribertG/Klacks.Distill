@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
@@ -53,6 +54,23 @@ public class LlmProviderPresetSeederTests
         deepSeek.ProtectedApiKey.ShouldBe(ExistingProtectedKey);
         deepSeek.IsEnabled.ShouldBeTrue();
         (await check.LlmProviderSettings.CountAsync()).ShouldBe(PresetCount);
+    }
+
+    [Test]
+    public async Task All_six_presets_pass_the_endpoint_rule_with_and_without_a_key()
+    {
+        await SeedAsync();
+
+        await using var check = TestDatabase.CreateContext();
+        var providers = await check.LlmProviderSettings.ToListAsync();
+        providers.Count.ShouldBe(PresetCount);
+        foreach (var provider in providers)
+        {
+            LlmProviderEndpointRule.IsAllowed(provider.BaseUrl, provider.RequiresApiKey, hasApiKey: false)
+                .ShouldBeTrue(provider.ProviderId);
+            LlmProviderEndpointRule.IsAllowed(provider.BaseUrl, provider.RequiresApiKey, hasApiKey: provider.RequiresApiKey)
+                .ShouldBeTrue(provider.ProviderId);
+        }
     }
 
     private static async Task SeedAsync()

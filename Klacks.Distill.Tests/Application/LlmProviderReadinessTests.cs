@@ -9,7 +9,7 @@ namespace Klacks.Distill.Tests.Application;
 [TestFixture]
 public class LlmProviderReadinessTests
 {
-    private const string BaseUrl = "http://llm.test/v1/";
+    private const string BaseUrl = "https://llm.test/v1/";
     private const string StoredKey = "protected-value";
 
     [Test]
@@ -52,6 +52,25 @@ public class LlmProviderReadinessTests
         LlmProviderReadiness.IsUsable(Model(isEnabled: true), Provider(requiresApiKey: false, storedKey: storedKey)).ShouldBeTrue();
     }
 
+
+    [TestCase("ftp://llm.test/v1/")]
+    [TestCase("http://llm.test/v1/")]
+    [TestCase("https://user:pass@llm.test/v1/")]
+    [TestCase("/v1/")]
+    public void An_enabled_model_of_a_provider_with_an_endpoint_the_rule_refuses_is_not_usable(string baseUrl)
+    {
+        LlmProviderReadiness.IsUsable(Model(isEnabled: true), Provider(baseUrl: baseUrl)).ShouldBeFalse();
+        LlmProviderReadiness.IsUsable(Provider(baseUrl: baseUrl)).ShouldBeFalse();
+    }
+
+    [Test]
+    public void Plain_http_to_another_machine_is_usable_only_without_a_key_requirement_and_without_a_key()
+    {
+        const string homeNetworkUrl = "http://192.168.1.20:11434/v1/";
+
+        LlmProviderReadiness.IsUsable(Provider(baseUrl: homeNetworkUrl, requiresApiKey: false, storedKey: null)).ShouldBeTrue();
+        LlmProviderReadiness.IsUsable(Provider(baseUrl: homeNetworkUrl, requiresApiKey: false, storedKey: StoredKey)).ShouldBeFalse();
+    }
     [Test]
     public void The_provider_only_overload_ignores_the_model()
     {

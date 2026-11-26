@@ -23,7 +23,7 @@ public class LlmProviderFactoryTests
     private const string TestProviderId = "local-test";
     private const string ApiKey = "test-key";
     private const string ApiModelId = "test-model";
-    private const string DefaultBaseUrl = "http://llm.test/v1/";
+    private const string DefaultBaseUrl = "https://llm.test/v1/";
     private const string GarbageStoredKey = "not-a-protected-payload";
 
     private DistillDbContext _context = null!;
@@ -189,6 +189,28 @@ public class LlmProviderFactoryTests
         await AddDefaultModelAsync();
 
         (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+    }
+
+    [TestCase("ftp://llm.test/v1/")]
+    [TestCase("http://llm.test/v1/")]
+    [TestCase("https://user:pass@llm.test/v1/")]
+    public async Task A_stored_base_url_the_rule_refuses_resolves_to_null_and_no_request_is_sent(string baseUrl)
+    {
+        await AddProviderWithStoredKeyAsync(_protector.Protect(ApiKey), requiresApiKey: true, baseUrl: baseUrl);
+        await AddDefaultModelAsync();
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+
+        _handler.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Plain_http_to_this_machine_still_resolves_with_a_key()
+    {
+        await AddProviderWithStoredKeyAsync(_protector.Protect(ApiKey), requiresApiKey: true, baseUrl: "http://localhost:11434/v1/");
+        await AddDefaultModelAsync();
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldNotBeNull();
     }
 
     private void AssertOneErrorWithoutSecrets(string protectedValue)
