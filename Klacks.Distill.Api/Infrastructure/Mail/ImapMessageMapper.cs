@@ -53,7 +53,7 @@ internal static class ImapMessageMapper
             {
                 if (!tag.IsEmptyElement)
                 {
-                    hiddenDepth += tag.IsEndTag ? -1 : 1;
+                    hiddenDepth = tag.IsEndTag ? Math.Max(0, hiddenDepth - 1) : hiddenDepth + 1;
                 }
 
                 continue;

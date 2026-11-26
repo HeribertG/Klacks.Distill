@@ -47,6 +47,18 @@ public class ImapMessageMapperTests
     }
 
     [Test]
+    public void A_stray_closing_style_tag_does_not_unhide_a_later_style_block()
+    {
+        var html = "</style><style>p{color:red}</style><p>Visible text</p>";
+        var message = NewMessage("Shop", "shop@example.org", "News", new TextPart("html") { Text = html });
+
+        var mapped = ImapMessageMapper.Map(message, UidValidity, Uid);
+
+        mapped.BodyText.ShouldContain("Visible text");
+        mapped.BodyText.ShouldNotContain("color:red");
+    }
+
+    [Test]
     public void A_platform_notification_is_not_treated_as_bulk_even_with_list_headers()
     {
         var message = NewMessage("LinkedIn", "messages-noreply@linkedin.com", "New message", new TextPart("plain") { Text = "x" });
