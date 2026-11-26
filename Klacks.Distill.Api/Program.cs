@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Serialization;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
@@ -15,7 +16,8 @@ using Klacks.Distill.Api.Presentation.Middleware;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
 builder.Services.AddMediator(typeof(Program).Assembly);
 
@@ -33,6 +35,7 @@ builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();
+builder.Services.AddSingleton<ISourceConnectionTester, ImapConnectionTester>();
 builder.Services.AddSingleton<IMessageDistiller, MessageDistiller>();
 
 builder.Services.Configure<DistillOptions>(builder.Configuration.GetSection(DistillOptions.SectionName));

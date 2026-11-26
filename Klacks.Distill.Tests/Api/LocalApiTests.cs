@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -26,12 +27,13 @@ public class LocalApiTests
     private const string LocalModelId = "local-chat";
     private const string RemoteModelId = "remote-chat";
     private const string UnknownId = "does-not-exist";
+    private const int NoteLifetimeDays = 30;
 
     private static readonly string[] ProviderProperties =
         ["providerId", "providerName", "baseUrl", "requiresApiKey", "hasApiKey", "isEnabled"];
 
     private static readonly string[] FailedMessageProperties =
-        ["messageRefId", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts"];
+        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts"];
 
     private static readonly string[] AccountProperties =
         ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError"];
@@ -288,6 +290,9 @@ public class LocalApiTests
         items[0].EnumerateObject().Select(property => property.Name).ShouldBe(FailedMessageProperties, ignoreOrder: true);
         items[0].GetProperty("attempts").GetInt32().ShouldBe(PipelineDefaults.MaxMessageAttempts);
         items[0].GetProperty("senderAddress").GetString().ShouldBe("anna@example.org");
+        items.Select(item => item.GetProperty("sourceAccountId").GetGuid()).ShouldAllBe(id => id == accountId);
+        items.Select(item => item.GetProperty("sourceAccountName").GetString()).ShouldAllBe(name => name == "Private");
+        items[0].GetProperty("platform").GetString().ShouldBe("Mail");
     }
 
     [Test]
@@ -295,6 +300,102 @@ public class LocalApiTests
     {
         (await _client.GetStringAsync("/api/messages/failed")).ShouldBe("[]");
     }
+
+    [Test]
+    public async Task The_notes_name_their_mailbox_and_enums_are_written_as_strings()
+    {
+        var accountId = Guid.NewGuid();
+        var received = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        var failedRef = FailedRef(accountId, "7:1", ProcessingState.Distilled, received, "Offer");
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(NewStoredAccount(accountId, "Private", received));
+            context.MessageRefs.Add(failedRef);
+            context.MessageNotes.Add(new MessageNote
+            {
+                Id = Guid.NewGuid(), MessageRefId = failedRef.Id, Topic = "Topic", Gist = "Gist", Importance = 4, Reason = "Reason",
+                Language = "en", CreatedUtc = received, ExpiresUtc = received.AddDays(NoteLifetimeDays),
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var notes = await GetArrayAsync("/api/notes");
+
+        notes.Single().GetProperty("sourceAccountId").GetGuid().ShouldBe(accountId);
+        notes.Single().GetProperty("sourceAccountName").GetString().ShouldBe("Private");
+        notes.Single().GetProperty("platform").GetString().ShouldBe("Mail");
+        notes.Single().GetProperty("importance").GetInt32().ShouldBe(4);
+    }
+
+    [Test]
+    public async Task The_connection_test_of_an_unknown_account_is_not_found()
+    {
+        var tester = new FakeSourceConnectionTester();
+        await using var factory = new DistillApiFactory(services => services.AddSingleton<ISourceConnectionTester>(tester));
+        using var client = factory.CreateGuardedClient();
+
+        var response = await client.PostAsync($"/api/source-accounts/{Guid.NewGuid()}/test", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        tester.TestedAccountIds.ShouldBeEmpty();
+    }
+
+    [TestCase(true, "Connected", 12)]
+    [TestCase(false, "AuthenticationFailed", null)]
+    [TestCase(false, "ServerUnreachable", null)]
+    [TestCase(false, "TlsFailed", null)]
+    [TestCase(false, "FolderNotFound", null)]
+    [TestCase(false, "Failed", null)]
+    public async Task The_connection_test_answers_with_ok_a_result_kind_as_string_and_the_message_count(
+        bool ok, string kindName, int? messageCount)
+    {
+        var kind = Enum.Parse<SourceConnectionTestKind>(kindName);
+        var tester = new FakeSourceConnectionTester
+        {
+            Result = ok ? SourceConnectionTestResult.Connected(messageCount!.Value) : SourceConnectionTestResult.Failure(kind),
+        };
+        await using var factory = new DistillApiFactory(services => services.AddSingleton<ISourceConnectionTester>(tester));
+        using var client = factory.CreateGuardedClient();
+        await TestDatabase.ResetAsync();
+        var created = await client.PostAsJsonAsync("/api/source-accounts", NewAccount(MailboxPassword));
+        var accountId = (await created.Content.ReadFromJsonAsync<Guid>())!;
+
+        var response = await client.PostAsync($"/api/source-accounts/{accountId}/test", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync();
+        var json = JsonDocument.Parse(body).RootElement;
+        json.EnumerateObject().Select(property => property.Name).ShouldBe(["ok", "kind", "messageCount"], ignoreOrder: true);
+        json.GetProperty("ok").GetBoolean().ShouldBe(ok);
+        json.GetProperty("kind").GetString().ShouldBe(kindName);
+        var countElement = json.GetProperty("messageCount");
+        int? actualCount = countElement.ValueKind == JsonValueKind.Null ? null : countElement.GetInt32();
+        actualCount.ShouldBe(messageCount);
+        tester.TestedAccountIds.ShouldBe([accountId]);
+        tester.ReceivedSecrets.ShouldBe([MailboxPassword]);
+        body.ShouldNotContain(MailboxPassword);
+    }
+
+    [Test]
+    public async Task Deleting_an_account_answers_no_content_and_removes_it_and_an_unknown_id_is_not_found()
+    {
+        var created = await _client.PostAsJsonAsync("/api/source-accounts", NewAccount(MailboxPassword));
+        var accountId = (await created.Content.ReadFromJsonAsync<Guid>())!;
+
+        var first = await _client.DeleteAsync($"/api/source-accounts/{accountId}");
+        var second = await _client.DeleteAsync($"/api/source-accounts/{accountId}");
+
+        first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await first.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        second.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await _client.GetStringAsync("/api/source-accounts")).ShouldBe("[]");
+    }
+
+    private static SourceAccount NewStoredAccount(Guid id, string name, DateTime created) => new()
+    {
+        Id = id, DisplayName = name, Host = "imap.example.org", Port = 993, UseSsl = true, UserName = "me",
+        ProtectedSecret = "x", Folder = "INBOX", IsEnabled = true, CreatedUtc = created,
+    };
 
     private static MessageRef FailedRef(Guid accountId, string externalId, ProcessingState state, DateTime received, string subject) => new()
     {

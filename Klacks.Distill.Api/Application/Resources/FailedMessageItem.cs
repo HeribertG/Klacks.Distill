@@ -6,6 +6,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 
 public sealed record FailedMessageItem(
     Guid MessageRefId,
+    Guid SourceAccountId,
+    string SourceAccountName,
     MessagePlatform Platform,
     string SenderName,
     string SenderAddress,

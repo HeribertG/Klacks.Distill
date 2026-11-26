@@ -60,22 +60,25 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
     public Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken) =>
         (from note in context.MessageNotes.AsNoTracking()
          join message in context.MessageRefs.AsNoTracking() on note.MessageRefId equals message.Id
+         join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
          orderby message.ReceivedUtc descending, message.Id
          select new NoteListItem(
-             message.Id, message.Platform, message.SenderName, message.SenderAddress, message.Subject, message.ReceivedUtc,
-             note.Topic, note.Gist, note.ExpectedAction, note.Deadline, note.Importance, note.Reason))
+             message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
+             message.Subject, message.ReceivedUtc, note.Topic, note.Gist, note.ExpectedAction, note.Deadline, note.Importance,
+             note.Reason))
         .Take(take)
         .ToListAsync(cancellationToken);
 
     public Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken) =>
-        context.MessageRefs.AsNoTracking()
-            .Where(message => message.State == ProcessingState.Failed)
-            .OrderByDescending(message => message.ReceivedUtc)
-            .ThenBy(message => message.Id)
-            .Take(take)
-            .Select(message => new FailedMessageItem(
-                message.Id, message.Platform, message.SenderName, message.SenderAddress, message.Subject, message.ReceivedUtc, message.Attempts))
-            .ToListAsync(cancellationToken);
+        (from message in context.MessageRefs.AsNoTracking()
+         join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
+         where message.State == ProcessingState.Failed
+         orderby message.ReceivedUtc descending, message.Id
+         select new FailedMessageItem(
+             message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
+             message.Subject, message.ReceivedUtc, message.Attempts))
+        .Take(take)
+        .ToListAsync(cancellationToken);
 
     private async Task SaveAsync(CancellationToken cancellationToken)
     {

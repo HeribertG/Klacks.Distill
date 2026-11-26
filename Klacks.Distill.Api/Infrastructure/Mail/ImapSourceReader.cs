@@ -3,9 +3,7 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Models;
 using MailKit;
-using MailKit.Net.Imap;
 using MailKit.Search;
-using MailKit.Security;
 
 namespace Klacks.Distill.Api.Infrastructure.Mail;
 
@@ -19,13 +17,8 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
 {
     public async Task<SourceFetchResult> FetchNewAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
     {
-        using var client = new ImapClient();
-        var socketOptions = account.UseSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
-        await client.ConnectAsync(account.Host, account.Port, socketOptions, cancellationToken);
-        await client.AuthenticateAsync(account.UserName, secret, cancellationToken);
-
-        var folder = await client.GetFolderAsync(account.Folder, cancellationToken);
-        await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken);
+        using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, secret, cancellationToken);
+        var folder = session.Folder;
 
         var uidValidity = (long)folder.UidValidity;
         var resumeAfter = account.UidValidity == uidValidity ? account.LastSeenUid : null;
@@ -55,7 +48,7 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
                 unreadableUid, account.Id, collected.UnreadableErrorType);
         }
 
-        await client.DisconnectAsync(true, cancellationToken);
+        await session.DisconnectAsync(cancellationToken);
         return new SourceFetchResult(uidValidity, collected.Messages, collected.UnreadableUid);
     }
 }

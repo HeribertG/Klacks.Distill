@@ -12,6 +12,14 @@ public interface ISourceAccountRepository
 {
     Task AddAsync(SourceAccount account, CancellationToken cancellationToken);
 
+    Task<SourceAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes the account; the database removes its message references and their notes with it.
+    /// </summary>
+    /// <returns>False when no account has this id</returns>
+    Task<bool> RemoveAsync(Guid accountId, CancellationToken cancellationToken);
+
     Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken);
 
     Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken);

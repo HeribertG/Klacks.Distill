@@ -19,6 +19,17 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         await context.SaveChangesAsync(cancellationToken);
     }
 
+    public Task<SourceAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken) =>
+        context.SourceAccounts.AsNoTracking().FirstOrDefaultAsync(account => account.Id == accountId, cancellationToken);
+
+    public async Task<bool> RemoveAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var removed = await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteDeleteAsync(cancellationToken);
+        return removed > 0;
+    }
+
     public Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken) =>
         context.SourceAccounts.AsNoTracking().OrderBy(account => account.DisplayName).ToListAsync(cancellationToken);
 
