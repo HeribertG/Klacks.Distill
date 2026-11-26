@@ -13,6 +13,7 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
 1. **Fenster 1, die API starten und offen lassen:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\start-distill.ps1`
    Es schaltet die automatische Abfrage aus (es läuft nur der eine Lauf, den du selbst startest). Warte auf "Now listening on". Beenden mit Strg+C.
+   Die Einstellung bleibt in den User Secrets des Api-Projekts; wieder einschalten: `dotnet user-secrets remove Distill:PollingEnabled --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`.
 2. **Fenster 2, einrichten:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-setup.ps1`
    Fragt dich nach: KI-Anbieter (Nummer), API-Schlüssel (unsichtbar), Modell-ID und Anzeigename, dann Postfach-Name, IMAP-Server,

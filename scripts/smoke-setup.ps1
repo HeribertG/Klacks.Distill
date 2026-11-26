@@ -135,9 +135,9 @@ else {
     $chosenModelId = ConvertTo-InternalModelId $chosenProviderId $apiModelId
     $chosenModelName = $modelName
     $models = Get-DistillList '/api/llm/models' $modelListMessages
-    $existing = @($models | Where-Object { $_.modelId -eq $chosenModelId }) | Select-Object -First 1
+    $existing = @($models | Where-Object { $_.modelId -ceq $chosenModelId }) | Select-Object -First 1
     if ($existing) {
-        if ($existing.providerId -ne $chosenProviderId -or $existing.apiModelId -ne $apiModelId) {
+        if ($existing.providerId -cne $chosenProviderId -or $existing.apiModelId -cne $apiModelId) {
             Stop-DistillScript 'Unter dieser internen Modell-ID ist schon ein anderes Modell eingetragen. Wähle eine andere Modell-ID beim Anbieter und starte das Skript noch einmal.'
         }
         Write-Host 'Dieses Modell ist schon eingetragen; ich verwende es weiter.' -ForegroundColor Green
