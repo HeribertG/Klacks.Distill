@@ -40,7 +40,7 @@ public class LocalApiTests
     {
         await TestDatabase.ResetAsync();
         _factory = new DistillApiFactory();
-        _client = _factory.CreateClient();
+        _client = _factory.CreateGuardedClient();
         await using var scope = _factory.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<DistillDbContext>();
         context.Database.GetDbConnection().Database.ShouldBe(ExpectedDatabase);
@@ -193,7 +193,7 @@ public class LocalApiTests
     {
         await using var factory = new DistillApiFactory(services =>
             services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Result = new PipelineRunResult(5, 4, 3, 2, 1, 6, 7) }));
-        using var client = factory.CreateClient();
+        using var client = factory.CreateGuardedClient();
 
         var response = await client.PostAsync("/api/pipeline/run", content: null);
 
@@ -208,7 +208,7 @@ public class LocalApiTests
     {
         await using var factory = new DistillApiFactory(services =>
             services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Failure = new InvalidOperationException(ExceptionMarker) }));
-        using var client = factory.CreateClient();
+        using var client = factory.CreateGuardedClient();
 
         var response = await client.PostAsync("/api/pipeline/run", content: null);
 

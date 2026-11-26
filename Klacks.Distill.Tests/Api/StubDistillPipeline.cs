@@ -7,10 +7,17 @@ namespace Klacks.Distill.Tests.Api;
 
 internal sealed class StubDistillPipeline : IDistillPipeline
 {
+    private int _runCount;
+
     internal Exception? Failure { get; init; }
 
     internal PipelineRunResult Result { get; init; } = new(0, 0, 0, 0, 0, 0, 0);
 
-    public Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken) =>
-        Failure is null ? Task.FromResult(Result) : Task.FromException<PipelineRunResult>(Failure);
+    internal int RunCount => _runCount;
+
+    public Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _runCount);
+        return Failure is null ? Task.FromResult(Result) : Task.FromException<PipelineRunResult>(Failure);
+    }
 }

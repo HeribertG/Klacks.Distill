@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Time;
+using Klacks.Distill.Api.Presentation.Middleware;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,5 +60,6 @@ if (!EF.IsDesignTime)
 }
 
 app.UseExceptionHandler();
+app.UseMiddleware<RequestGuardMiddleware>();
 app.MapControllers();
 app.Run();

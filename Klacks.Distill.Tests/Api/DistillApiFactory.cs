@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Infrastructure.Background;
+using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Hosting;
@@ -20,6 +21,13 @@ internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = 
     private readonly string _keyRingPath = Path.Combine(Path.GetTempPath(), $"distill-api-tests-{Guid.NewGuid():N}");
 
     internal LogCapture Logs { get; } = new();
+
+    internal HttpClient CreateGuardedClient()
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+        return client;
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
