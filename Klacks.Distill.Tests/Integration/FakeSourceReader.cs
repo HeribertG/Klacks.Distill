@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -23,6 +24,8 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal string FailureMessage { get; set; } = "connection refused";
 
+    internal int AccessTokenRejections { get; set; }
+
     public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
         ReadAccountIds.Add(account.Id);
@@ -30,6 +33,12 @@ internal sealed class FakeSourceReader : ISourceReader
         if (FailingAccounts.Contains(account.Id))
         {
             throw new IOException(FailureMessage);
+        }
+
+        if (credential.IsAccessToken && AccessTokenRejections > 0)
+        {
+            AccessTokenRejections--;
+            throw new MailboxLoginRejectedException();
         }
 
         var all = MessagesByAccount.GetValueOrDefault(account.Id) ?? [];

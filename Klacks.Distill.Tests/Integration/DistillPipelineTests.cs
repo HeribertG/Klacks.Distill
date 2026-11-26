@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
@@ -34,6 +35,8 @@ public class DistillPipelineTests
     private const string RefreshToken = "refresh-token-marker-4e5f";
     private const string RotatedRefreshToken = "rotated-refresh-marker-6a7b";
     private const string MailboxPassword = "mailbox-secret-5d41402a";
+    private const string SecondAccessToken = "second-access-marker-7d6e";
+    private const int TokenLifetimeSeconds = 3600;
     private const string ValidNoteJson =
         """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en","kind":"Notification"}""";
 
@@ -973,6 +976,54 @@ public class DistillPipelineTests
         {
             logged.ShouldNotContain(secret);
         }
+    }
+
+    [Test]
+    public async Task A_cached_access_token_the_mail_server_rejects_is_replaced_once_and_the_mailbox_is_read()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        await _context.SaveChangesAsync();
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, null, TokenLifetimeSeconds)),
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(SecondAccessToken, null, TokenLifetimeSeconds)));
+        _reader.AccessTokenRejections = 1;
+        _reader.MessagesByAccount[AccountB] = [Message(10)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        _reader.ReadAccountIds.ShouldBe([AccountA, AccountB, AccountB]);
+        _reader.ReceivedCredentials.Skip(1).Select(credential => credential.Secret).ShouldBe([AccessToken, SecondAccessToken]);
+        await _tokenClient.Received(2).RefreshAsync(RefreshToken, Arg.Any<CancellationToken>());
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.LastError.ShouldBeNull();
+        b.NeedsSignIn.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_access_token_rejected_twice_is_recorded_after_exactly_one_retry_without_a_sign_in_flag_or_an_attempt()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        _context.MessageRefs.Add(PendingRef(AccountB, 3, attempts: 1));
+        await _context.SaveChangesAsync();
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, null, TokenLifetimeSeconds)),
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(SecondAccessToken, null, TokenLifetimeSeconds)));
+        _reader.AccessTokenRejections = int.MaxValue;
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        result.Deferred.ShouldBe(0);
+        _reader.ReadAccountIds.ShouldBe([AccountA, AccountB, AccountB]);
+        await _tokenClient.Received(2).RefreshAsync(RefreshToken, Arg.Any<CancellationToken>());
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.LastError.ShouldBe(nameof(MailboxLoginRejectedException));
+        b.NeedsSignIn.ShouldBeFalse();
+        (await check.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountB)).Attempts.ShouldBe(1);
     }
 
     private static SourceAccount MicrosoftAccount(Guid id, string name, string protectedRefreshToken) => new()

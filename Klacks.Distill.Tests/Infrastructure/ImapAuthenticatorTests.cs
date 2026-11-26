@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mail;
+using MailKit.Security;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Infrastructure;
@@ -17,6 +19,7 @@ public class ImapAuthenticatorTests
     private const string UserName = "someone@outlook.com";
     private const string AccessToken = "access-token-marker-2c3d";
     private const string Password = "mailbox-secret-5d41402a";
+    private const string ServerReply = "server-reply-marker-9b8a";
 
     [Test]
     public void The_oauth2_mechanism_is_xoauth2_and_sends_user_and_bearer_token_in_the_documented_format()
@@ -42,5 +45,30 @@ public class ImapAuthenticatorTests
         password.Secret.ShouldBe(Password);
         token.ToString().ShouldNotContain(AccessToken);
         password.ToString().ShouldNotContain(Password);
+    }
+
+    [Test]
+    public async Task A_rejected_access_token_becomes_a_login_rejection_without_the_server_reply()
+    {
+        var rejection = await Should.ThrowAsync<MailboxLoginRejectedException>(() => ImapAuthenticator.LoginAsync(
+            MailboxCredential.AccessToken(AccessToken), () => throw new AuthenticationException(ServerReply)));
+
+        rejection.ToString().ShouldNotContain(ServerReply);
+        rejection.ToString().ShouldNotContain(AccessToken);
+        rejection.InnerException.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_rejected_password_keeps_its_original_exception()
+    {
+        await Should.ThrowAsync<AuthenticationException>(() => ImapAuthenticator.LoginAsync(
+            MailboxCredential.Password(Password), () => throw new AuthenticationException(ServerReply)));
+    }
+
+    [Test]
+    public async Task Any_other_failure_of_a_token_login_is_not_a_rejection()
+    {
+        await Should.ThrowAsync<IOException>(() => ImapAuthenticator.LoginAsync(
+            MailboxCredential.AccessToken(AccessToken), () => throw new IOException(ServerReply)));
     }
 }

@@ -2,6 +2,7 @@
 
 using System.Net.Sockets;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using MailKit;
 using MailKit.Security;
 
@@ -16,7 +17,7 @@ internal static class ImapConnectionFailureMapper
     {
         SslHandshakeException => SourceConnectionTestKind.TlsFailed,
         System.Security.Authentication.AuthenticationException => SourceConnectionTestKind.TlsFailed,
-        AuthenticationException => SourceConnectionTestKind.AuthenticationFailed,
+        AuthenticationException or MailboxLoginRejectedException => SourceConnectionTestKind.AuthenticationFailed,
         FolderNotFoundException => SourceConnectionTestKind.FolderNotFound,
         SocketException or IOException or TimeoutException or OperationCanceledException => SourceConnectionTestKind.ServerUnreachable,
         _ => SourceConnectionTestKind.Failed,

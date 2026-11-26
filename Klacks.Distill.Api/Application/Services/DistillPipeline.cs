@@ -25,7 +25,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// is not at fault: it uses no attempt, no further LLM call is made in this pass, bulk mail behind it is still stored, and the other messages
 /// are counted as waiting; the mailbox position stays before the first waiting message. A failing account never stops the other accounts.
 /// An account whose login credential cannot be produced (stored secret unreadable, Microsoft sign-in needed, not configured or not
-/// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays.
+/// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays. When the mail server
+/// refuses an access token, the token is dropped and the account is read exactly once more with a new one; a second refusal is recorded
+/// like any other account failure.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
@@ -92,16 +94,12 @@ public sealed class DistillPipeline(
     private async Task ProcessAccountAsync(
         SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
-        var resolution = await credentials.ResolveAsync(account, cancellationToken);
-        if (resolution.Credential is not { } credential)
+        var fetch = await FetchAsync(account, cancellationToken);
+        if (fetch is null)
         {
-            logger.LogWarning("Source account {AccountId} was not read: {CredentialStatus}", account.Id, resolution.Status);
-            await accounts.SaveSyncStateAsync(
-                account.Id, account.UidValidity, account.LastSeenUid, CredentialError(resolution.Status), clock.UtcNow, cancellationToken);
             return;
         }
 
-        var fetch = await reader.FetchNewAsync(account, credential, cancellationToken);
         var lastSeen = account.UidValidity == fetch.UidValidity ? account.LastSeenUid : null;
 
         var allPassed = true;
@@ -137,6 +135,55 @@ public sealed class DistillPipeline(
         }
 
         await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, null, clock.UtcNow, cancellationToken);
+    }
+
+    private async Task<SourceFetchResult?> FetchAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var credential = await ResolveCredentialAsync(account, cancellationToken);
+        if (credential is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await reader.FetchNewAsync(account, credential, cancellationToken);
+        }
+        catch (MailboxLoginRejectedException) when (credential.IsAccessToken)
+        {
+            credentials.DiscardRejectedAccessToken(account.Id);
+            logger.LogWarning("The mail server rejected the access token of source account {AccountId}; trying once with a new one", account.Id);
+        }
+
+        var renewed = await ResolveCredentialAsync(account, cancellationToken);
+        if (renewed is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await reader.FetchNewAsync(account, renewed, cancellationToken);
+        }
+        catch (MailboxLoginRejectedException)
+        {
+            credentials.DiscardRejectedAccessToken(account.Id);
+            throw;
+        }
+    }
+
+    private async Task<MailboxCredential?> ResolveCredentialAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var resolution = await credentials.ResolveAsync(account, cancellationToken);
+        if (resolution.Credential is { } credential)
+        {
+            return credential;
+        }
+
+        logger.LogWarning("Source account {AccountId} was not read: {CredentialStatus}", account.Id, resolution.Status);
+        await accounts.SaveSyncStateAsync(
+            account.Id, account.UidValidity, account.LastSeenUid, CredentialError(resolution.Status), clock.UtcNow, cancellationToken);
+        return null;
     }
 
     private async Task<bool> ProcessUnreadableAsync(

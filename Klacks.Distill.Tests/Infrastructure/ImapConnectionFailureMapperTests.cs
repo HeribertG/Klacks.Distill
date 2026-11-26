@@ -2,6 +2,7 @@
 
 using System.Net.Sockets;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Infrastructure.Mail;
 using MailKit;
 using MailKit.Net.Imap;
@@ -18,6 +19,7 @@ public class ImapConnectionFailureMapperTests
     private static IEnumerable<TestCaseData> Failures()
     {
         yield return Case(new AuthenticationException(Text), SourceConnectionTestKind.AuthenticationFailed);
+        yield return Case(new MailboxLoginRejectedException(), SourceConnectionTestKind.AuthenticationFailed);
         yield return Case(new SocketException(), SourceConnectionTestKind.ServerUnreachable);
         yield return Case(new IOException(Text), SourceConnectionTestKind.ServerUnreachable);
         yield return Case(new TimeoutException(), SourceConnectionTestKind.ServerUnreachable);
