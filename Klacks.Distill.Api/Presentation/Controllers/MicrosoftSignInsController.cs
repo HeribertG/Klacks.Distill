@@ -33,7 +33,8 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// <response code="409">The Microsoft sign-in is not configured (no valid client id); nothing was sent to Microsoft.</response>
     /// <response code="422">A mailbox with this address already has an account (any kind, same mail server); nothing was sent to Microsoft.</response>
     /// <response code="429">Three sign-ins are already waiting; retry after one ended or expired (at most 15 minutes).</response>
-    /// <response code="502">Microsoft refused the request or could not be reached.</response>
+    /// <response code="412">Microsoft rejected the configured application (wrong client id or app registration); nothing was started.</response>
+    /// <response code="502">Microsoft refused the request for another reason or could not be reached.</response>
     /// <response code="415">The request has no JSON content type.</response>
     [HttpPost]
     public Task<IActionResult> Start([FromBody] MicrosoftSignInInput input, CancellationToken cancellationToken) =>
@@ -48,7 +49,8 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// <response code="404">No account has this id (also when the id is not a guid).</response>
     /// <response code="409">The Microsoft sign-in is not configured (no valid client id).</response>
     /// <response code="429">Three sign-ins are already waiting.</response>
-    /// <response code="502">Microsoft refused the request or could not be reached.</response>
+    /// <response code="412">Microsoft rejected the configured application (wrong client id or app registration); nothing was started.</response>
+    /// <response code="502">Microsoft refused the request for another reason or could not be reached.</response>
     [HttpPost("accounts/{accountId:guid}")]
     public Task<IActionResult> Renew(Guid accountId, CancellationToken cancellationToken) =>
         StartAsync(new StartMicrosoftSignInCommand(null, accountId), cancellationToken);
@@ -71,6 +73,8 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// first). The sign-in ended; nothing was saved.</response>
     /// <response code="424">Microsoft's sign-in worked but the mailbox refused the login with it: the wrong Microsoft account was
     /// signed in, or IMAP is switched off for the mailbox. The sign-in ended; nothing was saved or changed.</response>
+    /// <response code="412">Microsoft rejected the configured application (wrong client id or app registration). It ended;
+    /// nothing was saved.</response>
     /// <response code="502">Microsoft reported a final failure for the sign-in (not a transient outage, which stays 202). It ended.</response>
     [HttpPost("{signInId:guid}/complete")]
     public async Task<IActionResult> Complete(Guid signInId, CancellationToken cancellationToken)
@@ -86,6 +90,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
             CompleteMicrosoftSignInResult.AccountAlreadyExists => UnprocessableEntity(),
             CompleteMicrosoftSignInResult.MailboxRefusedLogin => StatusCode(StatusCodes.Status424FailedDependency),
             CompleteMicrosoftSignInResult.Failed => StatusCode(StatusCodes.Status502BadGateway),
+            CompleteMicrosoftSignInResult.ClientRejected => StatusCode(StatusCodes.Status412PreconditionFailed),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
     }
@@ -102,6 +107,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
             StartMicrosoftSignInResult.NotMicrosoftAccount => BadRequest(),
             StartMicrosoftSignInResult.AccountAlreadyExists => UnprocessableEntity(),
             StartMicrosoftSignInResult.MicrosoftUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+            StartMicrosoftSignInResult.ClientRejected => StatusCode(StatusCodes.Status412PreconditionFailed),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
     }

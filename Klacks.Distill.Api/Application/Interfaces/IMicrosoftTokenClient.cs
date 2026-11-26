@@ -11,8 +11,9 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 /// </summary>
 public interface IMicrosoftTokenClient
 {
-    /// <returns>The codes, or null when the client id is not configured, Microsoft refused, or Microsoft could not be reached</returns>
-    Task<MicrosoftDeviceCode?> StartDeviceCodeAsync(CancellationToken cancellationToken);
+    /// <returns>The codes; otherwise unavailable (not configured, no usable answer, or refused for another reason) or client
+    /// rejected (Microsoft rejected the configured application)</returns>
+    Task<MicrosoftDeviceCodeStart> StartDeviceCodeAsync(CancellationToken cancellationToken);
 
     /// <param name="deviceCode">The device code of the pending sign-in</param>
     /// <param name="cancellationToken">Cancels the request</param>

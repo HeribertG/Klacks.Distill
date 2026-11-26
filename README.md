@@ -104,15 +104,18 @@ weiter. Neu anmelden: `smoke-setup.ps1`, Postfach wählen, dann "a". Notizen und
   die Adresse ohne Leerzeichen):
   200 gestartet (`signInId`, `userCode`, `verificationUri`, `expiresUtc`, `intervalSeconds`), 400 ungültige Eingabe, 409 Microsoft-Anmeldung
   nicht eingerichtet (keine Anwendungs-ID), 415 kein JSON, 422 für diese Adresse gibt es schon ein Postfach, 429 drei Anmeldungen warten
-  schon, 502 Microsoft hat abgelehnt oder war nicht erreichbar.
+  schon, 412 Microsoft lehnt die Anwendung selbst ab (falsche Anwendungs-ID oder App-Registrierung nicht richtig eingerichtet;
+  `invalid_client` oder `unauthorized_client`), 502 Microsoft hat aus einem anderen Grund abgelehnt oder war nicht erreichbar.
 - `POST /api/microsoft-sign-ins/accounts/{accountId}` (neue Anmeldung eines vorhandenen Microsoft-Postfachs, ohne Body):
-  200 gestartet (gleiche Antwort), 400 kein Microsoft-Postfach, 404 unbekanntes Postfach, 409 nicht eingerichtet, 429, 502.
+  200 gestartet (gleiche Antwort), 400 kein Microsoft-Postfach, 404 unbekanntes Postfach, 409 nicht eingerichtet, 412, 429, 502.
 - `POST /api/microsoft-sign-ins/{signInId}/complete` (ohne Body), frühestens alle `intervalSeconds` Sekunden:
   200 erneuert, 201 neues Postfach angelegt (Antwort jeweils `accountId`, `renewed`, `mailboxVerified`; `mailboxVerified: false` heisst gespeichert,
   aber der Mailserver liess sich gerade nicht prüfen, dann den Verbindungstest wiederholen), 202 noch nicht fertig (leere Antwort, weiter
   nachfragen), 404 unbekannte oder schon beendete Anmeldung, 409 abgelehnt, 410 Code abgelaufen, 422 für die Adresse gibt es inzwischen
   ein Postfach, 424 Microsoft hat angemeldet, aber der Mailserver lehnt den Zugang ab (falsches Konto oder IMAP aus; nichts gespeichert),
-  502 endgültiger Fehler bei Microsoft. Der Aufruf kann bis etwa 20 Sekunden länger dauern, weil Distill vor dem Speichern einmal lesend
+  412 Microsoft lehnt die Anwendung selbst ab (falsche Anwendungs-ID oder App-Registrierung; auch wenn Microsoft das mit 401
+  meldet, nichts gespeichert), 502 anderer endgültiger Fehler bei Microsoft. Eine Störung (5xx, 429, Zeitüberschreitung, unlesbare
+  Antwort) beendet die Anmeldung nicht, sie bleibt 202. Der Aufruf kann bis etwa 20 Sekunden länger dauern, weil Distill vor dem Speichern einmal lesend
   am Mailserver anmeldet.
 - Die Postfachliste (`GET /api/source-accounts`) hat dafür die Felder `authKind` (`Password` oder `MicrosoftOAuth`) und `needsSignIn`.
 

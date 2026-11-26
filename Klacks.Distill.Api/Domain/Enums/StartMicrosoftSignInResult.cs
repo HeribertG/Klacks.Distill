@@ -11,4 +11,5 @@ public enum StartMicrosoftSignInResult
     UnknownAccount = 4,
     NotMicrosoftAccount = 5,
     AccountAlreadyExists = 6,
+    ClientRejected = 7,
 }

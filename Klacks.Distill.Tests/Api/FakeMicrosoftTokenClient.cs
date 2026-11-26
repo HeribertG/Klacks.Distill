@@ -24,10 +24,12 @@ internal sealed class FakeMicrosoftTokenClient : IMicrosoftTokenClient
 
     internal List<string> RefreshedTokens { get; } = [];
 
-    public Task<MicrosoftDeviceCode?> StartDeviceCodeAsync(CancellationToken cancellationToken)
+    public Task<MicrosoftDeviceCodeStart> StartDeviceCodeAsync(CancellationToken cancellationToken)
     {
         StartCount++;
-        return Task.FromResult(DeviceCode);
+        return Task.FromResult(DeviceCode is null
+            ? MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable)
+            : MicrosoftDeviceCodeStart.Started(DeviceCode));
     }
 
     public Task<MicrosoftTokenPollResult> PollDeviceCodeAsync(string deviceCode, CancellationToken cancellationToken)

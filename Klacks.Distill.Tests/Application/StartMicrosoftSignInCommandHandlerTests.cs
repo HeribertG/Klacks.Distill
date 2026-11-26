@@ -47,7 +47,7 @@ public class StartMicrosoftSignInCommandHandlerTests
         _repository = Substitute.For<ISourceAccountRepository>();
         _tokenClient = Substitute.For<IMicrosoftTokenClient>();
         _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>())
-            .Returns(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, ExpiresInSeconds, IntervalSeconds));
+            .Returns(MicrosoftDeviceCodeStart.Started(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, ExpiresInSeconds, IntervalSeconds)));
         _repository.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
         _store = new InMemoryPendingSignInStore();
         _logs = new LogCapture();
@@ -92,11 +92,26 @@ public class StartMicrosoftSignInCommandHandlerTests
     [Test]
     public async Task Microsoft_refusing_gives_microsoft_unavailable_and_nothing_is_held()
     {
-        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>()).Returns((MicrosoftDeviceCode?)null);
+        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>()).Returns(MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable));
 
         var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
 
         outcome.Result.ShouldBe(StartMicrosoftSignInResult.MicrosoftUnavailable);
+        outcome.Started.ShouldBeNull();
+        for (var index = 0; index < Capacity; index++)
+        {
+            _store.TryAdd(NewHeldSignIn(), Now).ShouldBeTrue();
+        }
+    }
+
+    [Test]
+    public async Task Microsoft_rejecting_the_application_gives_client_rejected_and_nothing_is_held()
+    {
+        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>()).Returns(MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.ClientRejected));
+
+        var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.ClientRejected);
         outcome.Started.ShouldBeNull();
         for (var index = 0; index < Capacity; index++)
         {
@@ -157,7 +172,7 @@ public class StartMicrosoftSignInCommandHandlerTests
     public async Task The_interval_is_at_least_one_second_and_the_lifetime_at_most_fifteen_minutes()
     {
         _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>())
-            .Returns(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, LongLifetimeSeconds, 0));
+            .Returns(MicrosoftDeviceCodeStart.Started(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, LongLifetimeSeconds, 0)));
 
         var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
 

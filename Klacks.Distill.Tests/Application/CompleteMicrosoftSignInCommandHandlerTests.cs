@@ -151,6 +151,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
     [TestCase(MicrosoftTokenPollKind.Declined, CompleteMicrosoftSignInResult.Declined)]
     [TestCase(MicrosoftTokenPollKind.Expired, CompleteMicrosoftSignInResult.Expired)]
     [TestCase(MicrosoftTokenPollKind.Failed, CompleteMicrosoftSignInResult.Failed)]
+    [TestCase(MicrosoftTokenPollKind.ClientRejected, CompleteMicrosoftSignInResult.ClientRejected)]
     public async Task Each_final_answer_ends_the_sign_in_without_storing_anything(
         MicrosoftTokenPollKind answer, CompleteMicrosoftSignInResult expected)
     {

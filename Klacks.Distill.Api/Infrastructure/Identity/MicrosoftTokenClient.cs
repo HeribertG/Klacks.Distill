@@ -15,9 +15,12 @@ namespace Klacks.Distill.Api.Infrastructure.Identity;
 /// <summary>
 /// Hand-written client for the two endpoints of Microsoft's identity platform that Distill needs (device code and token), without
 /// MSAL and without a token cache. The address is always https://login.microsoftonline.com/{tenant}/..., the tenant comes only from
-/// the settings, and redirects are not followed. Only 200 and 400 answers are read (OAuth errors come as 400); every other status,
-/// a network failure, a timeout or an unreadable answer is a failure (a poll reports it as unavailable, not as final). Log lines carry the operation, the HTTP status, the exception
-/// type or the result kind; never a body, a code, a token or Microsoft's error text.
+/// the settings, and redirects are not followed. Only 200, 400 and 401 answers are read (OAuth errors come as 400, an error of the
+/// application itself may come as 401); every other status, a network failure, a timeout or an unreadable answer is a failure (a poll
+/// reports it as unavailable, not as final). <c>invalid_client</c> and <c>unauthorized_client</c> (400 or 401) mean Microsoft rejected
+/// the configured application: start and poll report it as client rejected (final), a refresh as a failure that does not ask for a new
+/// sign-in. Any other 401 is no usable answer. Log lines carry the operation, the HTTP status, the exception type or the result kind;
+/// never a body, a code, a token or Microsoft's error text.
 /// </summary>
 /// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
 /// <param name="options">Client id and tenant</param>
@@ -27,12 +30,12 @@ public sealed class MicrosoftTokenClient(
     IOptions<MicrosoftSignInOptions> options,
     ILogger<MicrosoftTokenClient> logger) : IMicrosoftTokenClient
 {
-    public async Task<MicrosoftDeviceCode?> StartDeviceCodeAsync(CancellationToken cancellationToken)
+    public async Task<MicrosoftDeviceCodeStart> StartDeviceCodeAsync(CancellationToken cancellationToken)
     {
         var settings = options.Value;
         if (!settings.IsConfigured)
         {
-            return null;
+            return MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable);
         }
 
         using var reply = await PostAsync(
@@ -46,15 +49,16 @@ public sealed class MicrosoftTokenClient(
             cancellationToken);
         if (reply is null)
         {
-            return null;
+            return MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable);
         }
 
         if (reply.StatusCode != HttpStatusCode.OK)
         {
+            var kind = IsClientRejected(reply) ? MicrosoftDeviceCodeStartKind.ClientRejected : MicrosoftDeviceCodeStartKind.Unavailable;
             logger.LogWarning(
-                "Microsoft sign-in request {Operation} was refused with status {StatusCode}",
-                MicrosoftIdentityConstants.StartOperation, (int)reply.StatusCode);
-            return null;
+                "Microsoft sign-in request {Operation} was refused with status {StatusCode}: {Kind}",
+                MicrosoftIdentityConstants.StartOperation, (int)reply.StatusCode, kind);
+            return MicrosoftDeviceCodeStart.Of(kind);
         }
 
         var root = reply.Body.RootElement;
@@ -68,10 +72,10 @@ public sealed class MicrosoftTokenClient(
         if (string.IsNullOrEmpty(deviceCode) || string.IsNullOrEmpty(userCode) || expiresIn is not > 0 || !IsHttps(verificationUri))
         {
             logger.LogWarning("Microsoft sign-in request {Operation} gave an unusable answer", MicrosoftIdentityConstants.StartOperation);
-            return null;
+            return MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable);
         }
 
-        return new MicrosoftDeviceCode(deviceCode, userCode, verificationUri, expiresIn.Value, interval);
+        return MicrosoftDeviceCodeStart.Started(new MicrosoftDeviceCode(deviceCode, userCode, verificationUri, expiresIn.Value, interval));
     }
 
     public async Task<MicrosoftTokenPollResult> PollDeviceCodeAsync(string deviceCode, CancellationToken cancellationToken)
@@ -139,6 +143,16 @@ public sealed class MicrosoftTokenClient(
             return tokens is null ? MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Failed) : MicrosoftTokenPollResult.Succeeded(tokens);
         }
 
+        if (IsClientRejected(reply))
+        {
+            return MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.ClientRejected);
+        }
+
+        if (reply.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Unavailable);
+        }
+
         return MicrosoftTokenPollResult.Of(ReadString(reply.Body.RootElement, MicrosoftIdentityConstants.ErrorProperty) switch
         {
             MicrosoftIdentityConstants.AuthorizationPendingError => MicrosoftTokenPollKind.Pending,
@@ -157,6 +171,11 @@ public sealed class MicrosoftTokenClient(
             return tokens is null
                 ? MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed)
                 : MicrosoftTokenRefreshResult.Refreshed(tokens);
+        }
+
+        if (reply.StatusCode == HttpStatusCode.Unauthorized || IsClientRejected(reply))
+        {
+            return MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed);
         }
 
         return MicrosoftTokenRefreshResult.Of(ReadString(reply.Body.RootElement, MicrosoftIdentityConstants.ErrorProperty) switch
@@ -179,7 +198,7 @@ public sealed class MicrosoftTokenClient(
         try
         {
             using var response = await client.PostAsync(endpoint, content, cancellationToken);
-            if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.BadRequest))
+            if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized))
             {
                 logger.LogWarning(
                     "Microsoft sign-in request {Operation} was answered with status {StatusCode}", operation, (int)response.StatusCode);
@@ -197,6 +216,11 @@ public sealed class MicrosoftTokenClient(
             return null;
         }
     }
+
+    private static bool IsClientRejected(Reply reply) =>
+        reply.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+        && ReadString(reply.Body.RootElement, MicrosoftIdentityConstants.ErrorProperty)
+            is MicrosoftIdentityConstants.InvalidClientError or MicrosoftIdentityConstants.UnauthorizedClientError;
 
     private static MicrosoftTokens? ReadTokens(JsonElement root)
     {

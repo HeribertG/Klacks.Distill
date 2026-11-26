@@ -51,8 +51,10 @@ public class MicrosoftTokenClientTests
     {
         var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, DeviceCodeAnswer);
 
-        var codes = await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None);
+        var start = await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None);
 
+        start.Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Started);
+        var codes = start.Codes;
         codes.ShouldNotBeNull();
         codes.DeviceCode.ShouldBe(DeviceCode);
         codes.UserCode.ShouldBe(UserCode);
@@ -76,7 +78,7 @@ public class MicrosoftTokenClientTests
         var answer = DeviceCodeAnswer.Replace($"\"interval\":{IntervalSeconds}", $"\"interval\":{announcedInterval}", StringComparison.Ordinal);
         answer.ShouldContain($"\"interval\":{announcedInterval}");
 
-        var codes = await CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, answer)).StartDeviceCodeAsync(CancellationToken.None);
+        var codes = (await CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, answer)).StartDeviceCodeAsync(CancellationToken.None)).Codes;
 
         codes!.IntervalSeconds.ShouldBe(IntervalSeconds);
     }
@@ -86,7 +88,7 @@ public class MicrosoftTokenClientTests
     {
         var answer = DeviceCodeAnswer.Replace($"\"interval\":{IntervalSeconds}", "\"interval\":12", StringComparison.Ordinal);
 
-        var codes = await CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, answer)).StartDeviceCodeAsync(CancellationToken.None);
+        var codes = (await CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, answer)).StartDeviceCodeAsync(CancellationToken.None)).Codes;
 
         codes!.IntervalSeconds.ShouldBe(12);
     }
@@ -99,7 +101,7 @@ public class MicrosoftTokenClientTests
         var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, DeviceCodeAnswer);
         var client = CreateClient(handler, clientId, tenant);
 
-        (await client.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await client.StartDeviceCodeAsync(CancellationToken.None)).ShouldSatisfyAllConditions(start => start.Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Unavailable), start => start.Codes.ShouldBeNull());
         (await client.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Failed);
         (await client.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
         handler.Uris.ShouldBeEmpty();
@@ -110,7 +112,7 @@ public class MicrosoftTokenClientTests
     {
         var handler = new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, ErrorAnswer("invalid_scope"));
 
-        (await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None)).ShouldSatisfyAllConditions(start => start.Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Unavailable), start => start.Codes.ShouldBeNull());
 
         LogShowsNoSecret();
     }
@@ -121,7 +123,7 @@ public class MicrosoftTokenClientTests
         var handler = new RecordingHttpMessageHandler(
             HttpStatusCode.OK, DeviceCodeAnswer.Replace("https://", "http://", StringComparison.Ordinal));
 
-        (await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None)).ShouldSatisfyAllConditions(start => start.Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Unavailable), start => start.Codes.ShouldBeNull());
 
         LogShowsNoSecret();
     }
@@ -131,7 +133,8 @@ public class MicrosoftTokenClientTests
     [TestCase("authorization_declined", MicrosoftTokenPollKind.Declined)]
     [TestCase("expired_token", MicrosoftTokenPollKind.Expired)]
     [TestCase("bad_verification_code", MicrosoftTokenPollKind.Failed)]
-    [TestCase("invalid_client", MicrosoftTokenPollKind.Failed)]
+    [TestCase("invalid_client", MicrosoftTokenPollKind.ClientRejected)]
+    [TestCase("unauthorized_client", MicrosoftTokenPollKind.ClientRejected)]
     public async Task A_poll_maps_each_microsoft_error_and_logs_no_code(string error, MicrosoftTokenPollKind expected)
     {
         var handler = new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, ErrorAnswer(error));
@@ -177,7 +180,7 @@ public class MicrosoftTokenClientTests
     {
         var client = CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, UnreadableAnswer));
 
-        (await client.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await client.StartDeviceCodeAsync(CancellationToken.None)).ShouldSatisfyAllConditions(start => start.Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Unavailable), start => start.Codes.ShouldBeNull());
         (await client.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
         (await client.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
 
@@ -222,6 +225,9 @@ public class MicrosoftTokenClientTests
     [TestCase(HttpStatusCode.BadRequest, "interaction_required", MicrosoftTokenRefreshKind.Rejected)]
     [TestCase(HttpStatusCode.BadRequest, "invalid_client", MicrosoftTokenRefreshKind.Failed)]
     [TestCase(HttpStatusCode.Unauthorized, "invalid_client", MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(HttpStatusCode.BadRequest, "unauthorized_client", MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(HttpStatusCode.Unauthorized, "unauthorized_client", MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(HttpStatusCode.Unauthorized, "invalid_grant", MicrosoftTokenRefreshKind.Failed)]
     [TestCase(HttpStatusCode.InternalServerError, "server_error", MicrosoftTokenRefreshKind.Failed)]
     [TestCase(HttpStatusCode.Found, "redirect", MicrosoftTokenRefreshKind.Failed)]
     public async Task A_refused_refresh_is_rejected_only_for_a_dead_grant_and_logs_no_token(
@@ -242,7 +248,7 @@ public class MicrosoftTokenClientTests
         var network = CreateClient(new ThrowingHttpMessageHandler(new HttpRequestException($"connection refused {DescriptionMarker}")));
         var timeout = CreateClient(new ThrowingHttpMessageHandler(new TaskCanceledException($"timed out {DescriptionMarker}")));
 
-        (await network.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await network.StartDeviceCodeAsync(CancellationToken.None)).Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Unavailable);
         (await network.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
         (await timeout.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
         (await timeout.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
@@ -265,6 +271,69 @@ public class MicrosoftTokenClientTests
         result.Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
         result.Tokens.ShouldBeNull();
         LogShowsNoSecret();
+    }
+
+    [TestCase(HttpStatusCode.Unauthorized, "invalid_client")]
+    [TestCase(HttpStatusCode.Unauthorized, "unauthorized_client")]
+    public async Task A_poll_whose_application_microsoft_rejects_with_401_is_a_final_client_rejection(HttpStatusCode statusCode, string error)
+    {
+        var handler = new RecordingHttpMessageHandler(statusCode, ErrorAnswer(error));
+
+        var result = await CreateClient(handler).PollDeviceCodeAsync(DeviceCode, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenPollKind.ClientRejected);
+        result.Tokens.ShouldBeNull();
+        LogShowsNoSecret();
+    }
+
+    [TestCase("invalid_request")]
+    [TestCase("invalid_grant")]
+    public async Task A_poll_answered_401_with_another_error_stays_unavailable(string error)
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.Unauthorized, ErrorAnswer(error));
+
+        var result = await CreateClient(handler).PollDeviceCodeAsync(DeviceCode, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
+        LogShowsNoSecret();
+    }
+
+    [TestCase("")]
+    [TestCase(UnreadableAnswer)]
+    public async Task A_poll_answered_401_without_a_readable_body_stays_unavailable(string body)
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.Unauthorized, body);
+
+        var result = await CreateClient(handler).PollDeviceCodeAsync(DeviceCode, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
+        LogShowsNoSecret();
+    }
+
+    [TestCase(HttpStatusCode.BadRequest, "invalid_client")]
+    [TestCase(HttpStatusCode.BadRequest, "unauthorized_client")]
+    [TestCase(HttpStatusCode.Unauthorized, "invalid_client")]
+    [TestCase(HttpStatusCode.Unauthorized, "unauthorized_client")]
+    public async Task A_start_whose_application_microsoft_rejects_is_a_client_rejection(HttpStatusCode statusCode, string error)
+    {
+        var handler = new RecordingHttpMessageHandler(statusCode, ErrorAnswer(error));
+
+        var start = await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None);
+
+        start.Kind.ShouldBe(MicrosoftDeviceCodeStartKind.ClientRejected);
+        start.Codes.ShouldBeNull();
+        LogShowsNoSecret();
+        string.Join("\n", _logs.AllText).ShouldNotContain(error);
+    }
+
+    [TestCase(HttpStatusCode.Unauthorized, "invalid_request")]
+    [TestCase(HttpStatusCode.InternalServerError, "invalid_client")]
+    [TestCase(HttpStatusCode.TooManyRequests, "invalid_client")]
+    public async Task A_start_answered_with_another_error_or_a_server_status_stays_unavailable(HttpStatusCode statusCode, string error)
+    {
+        var handler = new RecordingHttpMessageHandler(statusCode, ErrorAnswer(error));
+
+        (await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None)).Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Unavailable);
     }
 
     [Test]

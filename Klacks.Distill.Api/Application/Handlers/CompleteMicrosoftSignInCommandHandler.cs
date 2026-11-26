@@ -24,7 +24,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// the account, so a refresh with the old refresh token that is in flight finishes and writes first and the renewal comes last; the
 /// lock is not held during the mail server check. Nothing from the poll on is cancellable by the caller: Microsoft accepts a device
 /// code only once, so an answer with the tokens that a dropped connection discarded would lose the sign-in. The poll stays bounded by
-/// the timeout of the HTTP client, the mail server check by its own timeout. The access token of the sign-in itself is not kept. Declined, expired and failed sign-ins end and are forgotten; a
+/// the timeout of the HTTP client, the mail server check by its own timeout. The access token of the sign-in itself is not kept. Declined, expired and failed sign-ins end and are forgotten, also one whose application Microsoft rejected; a
 /// poll that got no usable answer from Microsoft does not end the sign-in, it is asked again after the interval. Log lines carry the
 /// result kind and the account id, never a code, a token or a mailbox address.
 /// </summary>
@@ -81,6 +81,8 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
                 return End(signIn, CompleteMicrosoftSignInResult.Declined);
             case MicrosoftTokenPollKind.Expired:
                 return End(signIn, CompleteMicrosoftSignInResult.Expired);
+            case MicrosoftTokenPollKind.ClientRejected:
+                return End(signIn, CompleteMicrosoftSignInResult.ClientRejected);
             default:
                 return End(signIn, CompleteMicrosoftSignInResult.Failed);
         }

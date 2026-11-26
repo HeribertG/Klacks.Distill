@@ -21,6 +21,7 @@ public class MicrosoftSignInsControllerStatusTests
     private const int NotFound = 404;
     private const int Conflict = 409;
     private const int Gone = 410;
+    private const int PreconditionFailed = 412;
     private const int Unprocessable = 422;
     private const int FailedDependency = 424;
     private const int TooManyRequests = 429;
@@ -50,6 +51,7 @@ public class MicrosoftSignInsControllerStatusTests
             [StartMicrosoftSignInResult.UnknownAccount] = NotFound,
             [StartMicrosoftSignInResult.NotMicrosoftAccount] = BadRequest,
             [StartMicrosoftSignInResult.AccountAlreadyExists] = Unprocessable,
+            [StartMicrosoftSignInResult.ClientRejected] = PreconditionFailed,
         };
         var actual = new Dictionary<StartMicrosoftSignInResult, int>();
 
@@ -78,6 +80,7 @@ public class MicrosoftSignInsControllerStatusTests
             [CompleteMicrosoftSignInResult.Failed] = BadGateway,
             [CompleteMicrosoftSignInResult.MailboxRefusedLogin] = FailedDependency,
             [CompleteMicrosoftSignInResult.AccountAlreadyExists] = Unprocessable,
+            [CompleteMicrosoftSignInResult.ClientRejected] = PreconditionFailed,
         };
         var actual = new Dictionary<CompleteMicrosoftSignInResult, int>();
 

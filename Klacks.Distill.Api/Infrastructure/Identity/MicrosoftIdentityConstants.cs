@@ -39,6 +39,8 @@ internal static class MicrosoftIdentityConstants
     internal const string ExpiredTokenError = "expired_token";
     internal const string InvalidGrantError = "invalid_grant";
     internal const string InteractionRequiredError = "interaction_required";
+    internal const string InvalidClientError = "invalid_client";
+    internal const string UnauthorizedClientError = "unauthorized_client";
 
     internal const string StartOperation = "DeviceCodeStart";
     internal const string PollOperation = "DeviceCodePoll";

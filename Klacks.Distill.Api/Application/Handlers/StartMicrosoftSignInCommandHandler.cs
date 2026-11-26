@@ -16,7 +16,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Starts a Microsoft device code sign-in and holds it with its device code; the answer carries only what the user needs. Without a
 /// configured client id nothing is sent to Microsoft; a new account for a mailbox that already has an account (any kind, same mail
-/// server, user name compared without case) is refused before Microsoft is asked. The interval is at least one second and the lifetime at most fifteen minutes,
+/// server, user name compared without case) is refused before Microsoft is asked. When Microsoft rejects the configured application
+/// itself, the result says so, apart from an outage. The interval is at least one second and the lifetime at most fifteen minutes,
 /// whatever Microsoft answers.
 /// </summary>
 /// <param name="repository">Finds the account whose sign-in is renewed and the accounts that already read the mailbox</param>
@@ -73,10 +74,12 @@ public sealed class StartMicrosoftSignInCommandHandler(
             throw new ArgumentException("A Microsoft sign-in needs either an input or an account id.", nameof(request));
         }
 
-        var codes = await tokenClient.StartDeviceCodeAsync(cancellationToken);
-        if (codes is null)
+        var start = await tokenClient.StartDeviceCodeAsync(cancellationToken);
+        if (start.Codes is not { } codes)
         {
-            return NotStarted(StartMicrosoftSignInResult.MicrosoftUnavailable);
+            return NotStarted(start.Kind == MicrosoftDeviceCodeStartKind.ClientRejected
+                ? StartMicrosoftSignInResult.ClientRejected
+                : StartMicrosoftSignInResult.MicrosoftUnavailable);
         }
 
         var now = clock.UtcNow;
