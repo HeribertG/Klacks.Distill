@@ -208,7 +208,7 @@ public class LocalApiTests
     public async Task A_manual_run_returns_the_counters_of_the_pipeline()
     {
         await using var factory = new DistillApiFactory(services =>
-            services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Result = new PipelineRunResult(5, 4, 3, 2, 1, 6, 7) }));
+            services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Result = new PipelineRunResult(5, 4, 3, 2, 1, 6, 7, 8) }));
         using var client = factory.CreateGuardedClient();
 
         var response = await client.PostAsync("/api/pipeline/run", content: null);
@@ -217,6 +217,7 @@ public class LocalApiTests
         var counters = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         counters.GetProperty("fetched").GetInt32().ShouldBe(5);
         counters.GetProperty("skippedNoLlm").GetInt32().ShouldBe(7);
+        counters.GetProperty("llmUnavailable").GetInt32().ShouldBe(8);
     }
 
     [Test]

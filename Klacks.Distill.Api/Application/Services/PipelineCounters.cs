@@ -20,5 +20,8 @@ internal sealed class PipelineCounters
 
     internal int SkippedNoLlm { get; set; }
 
-    internal PipelineRunResult ToResult() => new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm);
+    internal int LlmUnavailable { get; set; }
+
+    internal PipelineRunResult ToResult() =>
+        new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable);
 }

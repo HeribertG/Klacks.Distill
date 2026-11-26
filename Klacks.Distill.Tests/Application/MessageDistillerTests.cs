@@ -99,17 +99,79 @@ public class MessageDistillerTests
 
         outcome.Note.ShouldBeNull();
         outcome.OutputTokens.ShouldBe(4);
+        outcome.ProviderUnavailable.ShouldBeFalse();
         _requests.Count.ShouldBe(DistillerDefaults.MaxAttempts);
     }
 
     [Test]
-    public async Task A_provider_error_counts_as_an_invalid_answer()
+    public async Task A_provider_error_means_the_provider_is_unavailable_and_is_not_retried()
     {
-        Answers(new LLMProviderResponse { Success = false, Error = "boom" }, Response(ValidJson, 1, 1));
+        Answers(new LLMProviderResponse { Success = false, Error = "boom", Usage = new LLMUsage { InputTokens = 7, OutputTokens = 1 } }, Response(ValidJson, 1, 1));
 
         var outcome = await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
 
-        outcome.Note.ShouldNotBeNull();
+        outcome.ProviderUnavailable.ShouldBeTrue();
+        outcome.Note.ShouldBeNull();
+        outcome.InputTokens.ShouldBe(7);
+        outcome.OutputTokens.ShouldBe(1);
+        _requests.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_provider_error_on_the_retry_is_unavailable_and_keeps_the_tokens_of_both_calls()
+    {
+        Answers(Response("not json", 10, 2), new LLMProviderResponse { Success = false, Usage = new LLMUsage { InputTokens = 5 } });
+
+        var outcome = await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
+
+        outcome.ProviderUnavailable.ShouldBeTrue();
+        outcome.InputTokens.ShouldBe(15);
+    }
+
+    [TestCase(typeof(HttpRequestException))]
+    [TestCase(typeof(TimeoutException))]
+    [TestCase(typeof(TaskCanceledException))]
+    public async Task A_transport_failure_means_the_provider_is_unavailable(Type exceptionType)
+    {
+        _provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns<Task<LLMProviderResponse>>(_ => throw (Exception)Activator.CreateInstance(exceptionType)!);
+
+        var outcome = await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
+
+        outcome.ProviderUnavailable.ShouldBeTrue();
+        outcome.Note.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_cancellation_requested_by_the_caller_is_not_swallowed()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        _provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns<Task<LLMProviderResponse>>(_ => throw new OperationCanceledException(cancellation.Token));
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => _distiller.DistillAsync(_llm, Message("b"), cancellation.Token));
+    }
+
+    [Test]
+    public async Task Other_exceptions_of_the_provider_are_not_taken_for_an_unavailable_provider()
+    {
+        _provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns<Task<LLMProviderResponse>>(_ => throw new InvalidOperationException());
+
+        await Should.ThrowAsync<InvalidOperationException>(
+            () => _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None));
+    }
+
+    [Test]
+    public async Task The_request_switches_reasoning_off()
+    {
+        Answers(Response(ValidJson, 1, 1));
+
+        await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
+
+        _requests[0].ThinkingBudgetTokens.ShouldBe(0);
     }
 
     private void Answers(params LLMProviderResponse[] responses)

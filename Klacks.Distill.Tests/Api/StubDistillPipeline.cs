@@ -11,7 +11,7 @@ internal sealed class StubDistillPipeline : IDistillPipeline
 
     internal Exception? Failure { get; init; }
 
-    internal PipelineRunResult Result { get; init; } = new(0, 0, 0, 0, 0, 0, 0);
+    internal PipelineRunResult Result { get; init; } = new(0, 0, 0, 0, 0, 0, 0, 0);
 
     internal int RunCount => _runCount;
 

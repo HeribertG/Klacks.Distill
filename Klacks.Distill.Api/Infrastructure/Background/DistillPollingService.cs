@@ -40,8 +40,8 @@ public sealed class DistillPollingService(
             await using var scope = scopeFactory.CreateAsyncScope();
             var result = await scope.ServiceProvider.GetRequiredService<IDistillPipeline>().RunOnceAsync(stoppingToken);
             logger.LogInformation(
-                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}",
-                result.Fetched, result.Distilled, result.Bulk, result.Failed, result.Deferred, result.SkippedForBudget, result.SkippedNoLlm);
+                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}",
+                result.Fetched, result.Distilled, result.Bulk, result.Failed, result.Deferred, result.SkippedForBudget, result.SkippedNoLlm, result.LlmUnavailable);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

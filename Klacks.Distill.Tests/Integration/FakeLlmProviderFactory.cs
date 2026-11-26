@@ -13,11 +13,13 @@ internal sealed class FakeLlmProviderFactory : ILlmProviderFactory
 
     internal bool Configured { get; set; } = true;
 
+    internal ILLMProvider? Provider { get; set; }
+
     internal int ResolveCount { get; private set; }
 
     public Task<ConfiguredLlm?> ResolveDefaultAsync(CancellationToken cancellationToken)
     {
         ResolveCount++;
-        return Task.FromResult(Configured ? new ConfiguredLlm(Substitute.For<ILLMProvider>(), ApiModelId) : null);
+        return Task.FromResult(Configured ? new ConfiguredLlm(Provider ?? Substitute.For<ILLMProvider>(), ApiModelId) : null);
     }
 }

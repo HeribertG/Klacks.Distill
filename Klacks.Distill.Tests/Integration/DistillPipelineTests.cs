@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -399,6 +401,76 @@ public class DistillPipelineTests
         second.Distilled.ShouldBe(1);
         await using var after = TestDatabase.CreateContext();
         (await after.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountA)).State.ShouldBe(ProcessingState.Distilled);
+    }
+
+    [Test]
+    public async Task An_unusable_provider_uses_no_attempt_stops_llm_work_for_the_pass_and_still_stores_bulk_mail()
+    {
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", _protector.Protect("secret")));
+        await _context.SaveChangesAsync();
+        var provider = Substitute.For<ILLMProvider>();
+        provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LLMProviderResponse { Success = false, Error = "401", Usage = new LLMUsage { InputTokens = 30 } });
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true), Message(10), Message(11, isBulk: true), Message(12)];
+        _reader.MessagesByAccount[AccountB] = [Message(7, isBulk: true), Message(8)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        await provider.Received(1).ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>());
+        result.LlmUnavailable.ShouldBe(3);
+        result.Bulk.ShouldBe(3);
+        result.Deferred.ShouldBe(0);
+        result.Failed.ShouldBe(0);
+        result.Distilled.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        var waiting = await check.MessageRefs.Where(message => message.State == ProcessingState.Pending).ToListAsync();
+        waiting.Select(message => message.Attempts).ShouldAllBe(attempts => attempts == 0);
+        waiting.Count.ShouldBe(3);
+        (await check.MessageRefs.CountAsync(message => message.State == ProcessingState.Bulk)).ShouldBe(3);
+        (await check.SourceAccounts.SingleAsync(account => account.Id == AccountA)).LastSeenUid.ShouldBe(5);
+        (await check.SourceAccounts.SingleAsync(account => account.Id == AccountB)).LastSeenUid.ShouldBe(7);
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(30);
+    }
+
+    [Test]
+    public async Task A_transport_failure_of_the_provider_is_handled_like_an_unusable_provider()
+    {
+        var provider = Substitute.For<ILLMProvider>();
+        provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns<Task<LLMProviderResponse>>(_ => throw new HttpRequestException("unreachable"));
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        await provider.Received(1).ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>());
+        result.LlmUnavailable.ShouldBe(2);
+        result.Deferred.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.OrderBy(message => message.ExternalId).Select(message => message.Attempts).ToListAsync()).ShouldBe([0, 0]);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_invalid_note_after_the_retry_still_counts_an_attempt()
+    {
+        var provider = Substitute.For<ILLMProvider>();
+        provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LLMProviderResponse { Content = "not json" });
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        await provider.Received(DistillerDefaults.MaxAttempts).ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>());
+        result.Deferred.ShouldBe(1);
+        result.LlmUnavailable.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).Attempts.ShouldBe(1);
     }
 
     private static SourceAccount NewAccount(Guid id, string name, string protectedSecret) => new()

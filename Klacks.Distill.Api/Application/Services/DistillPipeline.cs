@@ -18,7 +18,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// the last attempt it is marked failed. A message the reader could not read gets the same attempt counting, but
 /// only once every earlier message of the pass was passed. The default LLM model is resolved once per pass and handed to the
 /// distiller for every message; without a usable one only bulk mail is handled and the other messages wait
-/// without using an attempt. A failing account never stops the other accounts.
+/// without using an attempt. When the provider itself fails (an error result or an unreachable endpoint), the message that met the failure
+/// is not at fault: it uses no attempt, no further LLM call is made in this pass, bulk mail behind it is still stored, and the other messages
+/// are counted as waiting; the mailbox position stays before the first waiting message. A failing account never stops the other accounts.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
@@ -42,6 +44,13 @@ public sealed class DistillPipeline(
     IOptions<DistillOptions> options,
     ILogger<DistillPipeline> logger) : IDistillPipeline
 {
+    private enum MessageStep
+    {
+        Passed,
+        Blocked,
+        LlmUnavailable,
+    }
+
     public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
     {
         var counters = new PipelineCounters();
@@ -73,16 +82,28 @@ public sealed class DistillPipeline(
         var lastSeen = account.UidValidity == fetch.UidValidity ? account.LastSeenUid : null;
 
         var allPassed = true;
+        var advancing = true;
         foreach (var message in fetch.Messages.OrderBy(message => message.Uid))
         {
             counters.Fetched++;
-            if (!await ProcessMessageAsync(account, message, llm, counters, cancellationToken))
+            var step = await ProcessMessageAsync(account, message, llm, counters, cancellationToken);
+            if (step == MessageStep.Blocked)
             {
                 allPassed = false;
                 break;
             }
 
-            lastSeen = message.Uid;
+            if (step == MessageStep.LlmUnavailable)
+            {
+                allPassed = false;
+                advancing = false;
+                continue;
+            }
+
+            if (advancing)
+            {
+                lastSeen = message.Uid;
+            }
         }
 
         if (allPassed
@@ -115,7 +136,7 @@ public sealed class DistillPipeline(
         return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
     }
 
-    private async Task<bool> ProcessMessageAsync(
+    private async Task<MessageStep> ProcessMessageAsync(
         SourceAccount account, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
@@ -127,7 +148,7 @@ public sealed class DistillPipeline(
 
         if (messageRef.State != ProcessingState.Pending)
         {
-            return true;
+            return MessageStep.Passed;
         }
 
         if (message.IsBulk)
@@ -135,23 +156,29 @@ public sealed class DistillPipeline(
             messageRef.State = ProcessingState.Bulk;
             if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
             {
-                return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+                return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
             }
 
             counters.Bulk++;
-            return true;
+            return MessageStep.Passed;
         }
 
         if (llm is null)
         {
             counters.SkippedNoLlm++;
-            return false;
+            return MessageStep.Blocked;
+        }
+
+        if (counters.LlmUnavailable > 0)
+        {
+            counters.LlmUnavailable++;
+            return MessageStep.LlmUnavailable;
         }
 
         if (await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= options.Value.DailyTokenBudget)
         {
             counters.SkippedForBudget++;
-            return false;
+            return MessageStep.Blocked;
         }
 
         DistillOutcome outcome;
@@ -162,24 +189,34 @@ public sealed class DistillPipeline(
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(exception, "Message {MessageRefId} could not be distilled", messageRef.Id);
-            return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
         await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
+        if (outcome.ProviderUnavailable)
+        {
+            counters.LlmUnavailable++;
+            return MessageStep.LlmUnavailable;
+        }
+
         if (outcome.Note is null)
         {
-            return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
         messageRef.State = ProcessingState.Distilled;
         if (!await TrySaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note), cancellationToken))
         {
-            return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
         counters.Distilled++;
-        return true;
+        return MessageStep.Passed;
     }
+
+    private async Task<MessageStep> FailedAttemptStepAsync(
+        MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken) =>
+        await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken) ? MessageStep.Passed : MessageStep.Blocked;
 
     private async Task<bool> TrySaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
     {
