@@ -35,6 +35,9 @@ public class LocalApiTests
     private static readonly string[] FailedMessageProperties =
         ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts"];
 
+    private static readonly string[] BulkMessageProperties =
+        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked"];
+
     private static readonly string[] AccountProperties =
         ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError"];
 
@@ -304,6 +307,60 @@ public class LocalApiTests
     }
 
     [Test]
+    public async Task The_bulk_messages_are_listed_newest_first_and_only_the_bulk_ones_with_their_pre_check_flag()
+    {
+        var accountId = Guid.NewGuid();
+        var oldest = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(NewStoredAccount(accountId, "Private", oldest));
+            context.MessageRefs.AddRange(
+                FailedRef(accountId, "7:1", ProcessingState.Bulk, oldest, "Old digest", preChecked: true),
+                FailedRef(accountId, "7:2", ProcessingState.Bulk, oldest.AddDays(3), "New digest", preChecked: false),
+                FailedRef(accountId, "7:3", ProcessingState.Failed, oldest.AddDays(5), "Given up"),
+                FailedRef(accountId, "7:4", ProcessingState.Distilled, oldest.AddDays(6), "Promoted"),
+                FailedRef(accountId, "7:5", ProcessingState.Pending, oldest.AddDays(7), "Waiting"));
+            await context.SaveChangesAsync();
+        }
+
+        var items = await GetArrayAsync("/api/messages/bulk");
+
+        items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New digest", "Old digest"]);
+        items[0].EnumerateObject().Select(property => property.Name).ShouldBe(BulkMessageProperties, ignoreOrder: true);
+        items.Select(item => item.GetProperty("preChecked").GetBoolean()).ShouldBe([false, true]);
+        items[0].GetProperty("senderAddress").GetString().ShouldBe("anna@example.org");
+        items[0].GetProperty("senderName").GetString().ShouldBe("Anna");
+        items[0].GetProperty("platform").GetString().ShouldBe("Mail");
+        items.Select(item => item.GetProperty("sourceAccountId").GetGuid()).ShouldAllBe(id => id == accountId);
+        items.Select(item => item.GetProperty("sourceAccountName").GetString()).ShouldAllBe(name => name == "Private");
+    }
+
+    [Test]
+    public async Task The_bulk_message_list_is_empty_when_there_is_no_bulk_mail()
+    {
+        (await _client.GetStringAsync("/api/messages/bulk")).ShouldBe("[]");
+    }
+
+    [Test]
+    public async Task The_bulk_message_list_never_returns_more_than_the_limit()
+    {
+        var accountId = Guid.NewGuid();
+        var start = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(NewStoredAccount(accountId, "Private", start));
+            context.MessageRefs.AddRange(Enumerable.Range(0, PipelineDefaults.BulkListLimit + 5)
+                .Select(index => FailedRef(accountId, $"7:{index}", ProcessingState.Bulk, start.AddMinutes(index), $"Digest {index}")));
+            await context.SaveChangesAsync();
+        }
+
+        var items = await GetArrayAsync("/api/messages/bulk");
+
+        items.Count.ShouldBe(PipelineDefaults.BulkListLimit);
+        items[0].GetProperty("subject").GetString().ShouldBe($"Digest {PipelineDefaults.BulkListLimit + 4}");
+    }
+
+    [Test]
     public async Task The_notes_name_their_mailbox_and_enums_are_written_as_strings()
     {
         var accountId = Guid.NewGuid();
@@ -400,11 +457,12 @@ public class LocalApiTests
         ProtectedSecret = "x", Folder = "INBOX", IsEnabled = true, CreatedUtc = created,
     };
 
-    private static MessageRef FailedRef(Guid accountId, string externalId, ProcessingState state, DateTime received, string subject) => new()
+    private static MessageRef FailedRef(
+        Guid accountId, string externalId, ProcessingState state, DateTime received, string subject, bool preChecked = false) => new()
     {
         Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = externalId, Platform = MessagePlatform.Mail,
         SenderName = "Anna", SenderAddress = "anna@example.org", Subject = subject, ReceivedUtc = received, State = state,
-        Attempts = PipelineDefaults.MaxMessageAttempts, CreatedUtc = received,
+        Attempts = PipelineDefaults.MaxMessageAttempts, BulkPreChecked = preChecked, CreatedUtc = received,
     };
 
     private static object NewAccount(string password, int port = 993) => new

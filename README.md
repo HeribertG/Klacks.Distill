@@ -39,3 +39,5 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
 Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (Antwort: `ok`, `kind` und `messageCount`; `kind` ist
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound` oder `Failed`, nie ein Text vom Server) und
 `DELETE /api/source-accounts/{id}` (204, oder 404 bei unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
+`GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, höchstens 100) mit Absender, Betreff und `preChecked`
+(wurde die Mail von der Vorprüfung gesehen?); `GET /api/messages/failed` listet die aufgegebenen Mails.

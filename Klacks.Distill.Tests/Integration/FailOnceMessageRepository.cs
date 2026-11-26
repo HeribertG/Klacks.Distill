@@ -57,6 +57,9 @@ internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOn
     public Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken) =>
         inner.ListFailedAsync(take, cancellationToken);
 
+    public Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken) =>
+        inner.ListBulkAsync(take, cancellationToken);
+
     public Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken) =>
         inner.ListNotesAsync(take, cancellationToken);
 }

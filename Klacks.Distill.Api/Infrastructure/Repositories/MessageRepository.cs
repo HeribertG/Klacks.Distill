@@ -80,6 +80,17 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         .Take(take)
         .ToListAsync(cancellationToken);
 
+    public Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken) =>
+        (from message in context.MessageRefs.AsNoTracking()
+         join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
+         where message.State == ProcessingState.Bulk
+         orderby message.ReceivedUtc descending, message.Id
+         select new BulkMessageItem(
+             message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
+             message.Subject, message.ReceivedUtc, message.BulkPreChecked))
+        .Take(take)
+        .ToListAsync(cancellationToken);
+
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
         try

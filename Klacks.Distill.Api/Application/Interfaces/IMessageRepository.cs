@@ -32,4 +32,10 @@ public interface IMessageRepository
     /// </summary>
     /// <param name="take">Maximum number of entries</param>
     Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Lists the references stored as bulk mail, newest received first. A bulk message that was promoted to a note is not listed.
+    /// </summary>
+    /// <param name="take">Maximum number of entries</param>
+    Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken);
 }
