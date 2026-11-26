@@ -6,7 +6,7 @@ namespace Klacks.Distill.Api.Application.Options;
 
 /// <summary>
 /// Settings of the Microsoft sign-in (device code flow of a public client, no secret). Without a usable client id no request goes
-/// to Microsoft. The tenant is placed into the path of Microsoft's address, so only plain names and ids are accepted.
+/// to Microsoft. The tenant is placed into the path of Microsoft's address, so only plain names and ids are accepted; a name made only of dots or holding two dots in a row would be a path segment and is refused.
 /// </summary>
 public sealed partial class MicrosoftSignInOptions
 {
@@ -25,6 +25,6 @@ public sealed partial class MicrosoftSignInOptions
     [GeneratedRegex(@"\A[A-Za-z0-9-]{1,100}\z")]
     private static partial Regex ClientIdPattern();
 
-    [GeneratedRegex(@"\A[A-Za-z0-9.-]{1,100}\z")]
+    [GeneratedRegex(@"\A(?!\.+\z)(?!.*\.\.)[A-Za-z0-9.-]{1,100}\z")]
     private static partial Regex TenantPattern();
 }
