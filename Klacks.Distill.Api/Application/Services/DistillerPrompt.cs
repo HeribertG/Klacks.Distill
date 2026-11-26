@@ -2,7 +2,9 @@
 
 using System.Globalization;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -13,7 +15,8 @@ namespace Klacks.Distill.Api.Application.Services;
 internal static class DistillerPrompt
 {
     private const string BlockEnd = "</message>";
-    private const string NeutralisedBlockEnd = "< /message>";
+    private const string BlockEndStart = "</message";
+    private const string NeutralisedBlockEndStart = "< /message";
     private const string ReceivedFormat = "yyyy-MM-ddTHH:mmZ";
 
     internal const string SystemText =
@@ -39,24 +42,20 @@ internal static class DistillerPrompt
         Write topic, gist, expectedAction and reason in the language of the message.
         """;
 
-    internal static string UserText(SourceMessage message)
-    {
-        var body = message.BodyText.Length > DistillerDefaults.MaxBodyChars
-            ? message.BodyText[..DistillerDefaults.MaxBodyChars]
-            : message.BodyText;
+    internal static string UserText(SourceMessage message) => $"""
+        <message>
+        From: {Header(message.SenderName, FieldLimits.NameLength)} <{Header(message.SenderAddress, FieldLimits.HostLength)}>
+        Subject: {Header(message.Subject, FieldLimits.SubjectLength)}
+        Received: {message.ReceivedUtc.ToString(ReceivedFormat, CultureInfo.InvariantCulture)}
+        Platform: {message.Platform}
 
-        return $"""
-            <message>
-            From: {Clean(message.SenderName)} <{Clean(message.SenderAddress)}>
-            Subject: {Clean(message.Subject)}
-            Received: {message.ReceivedUtc.ToString(ReceivedFormat, CultureInfo.InvariantCulture)}
-            Platform: {message.Platform}
+        {Neutralise(TextSanitizer.Clean(message.BodyText, DistillerDefaults.MaxBodyChars, allowLineBreaks: true))}
+        {BlockEnd}
+        """;
 
-            {Clean(body)}
-            {BlockEnd}
-            """;
-    }
+    private static string Header(string text, int maxLength) =>
+        Neutralise(TextSanitizer.Clean(text, maxLength, allowLineBreaks: false));
 
-    private static string Clean(string text) =>
-        text.Replace(BlockEnd, NeutralisedBlockEnd, StringComparison.OrdinalIgnoreCase);
+    private static string Neutralise(string text) =>
+        text.Replace(BlockEndStart, NeutralisedBlockEndStart, StringComparison.OrdinalIgnoreCase);
 }
