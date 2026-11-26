@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -11,20 +12,27 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Asks Microsoft at most once per call, and never before the interval has passed, whether the user finished the sign-in. On success
-/// the refresh token is encrypted and stored: as a new Microsoft account, or for the existing account whose sign-in is renewed (its
-/// references and notes stay, and an access token cached for it from the old sign-in is dropped). Saving and dropping happen inside
-/// the refresh lock of the account, so a refresh with the old refresh token that is in flight finishes and writes first and the
-/// renewal comes last; once Microsoft has issued the tokens the device code is spent, so this part is not cancellable. The access token of the sign-in
-/// itself is not kept. Declined, expired and failed sign-ins end and are forgotten; a poll that got no usable answer from Microsoft
-/// does not end the sign-in, it is asked again after the interval. Log lines carry the result kind and the account id, never a code
-/// or a token.
+/// Asks Microsoft at most once per call, and never before the interval has passed, whether the user finished the sign-in. When
+/// Microsoft issued the tokens, the new access token is first tried once at the fixed Microsoft mail server for the mailbox address
+/// (read-only, never the stored host), outside every lock: if the mail server rejects the login (wrong Microsoft account signed in,
+/// or IMAP switched off for the mailbox) nothing is saved and nothing is created, and the stored sign-in and secret stay untouched.
+/// If the mail server cannot be checked (unreachable, TLS or any other failure) the sign-in is saved anyway and the outcome says the
+/// mailbox was not verified, because an outage must not throw away a sign-in the user just completed. Then the refresh token is
+/// encrypted and stored: as a new Microsoft account (refused when an account for the same mailbox and mail server exists; the check
+/// and the insert happen under one process-wide lock), or for the existing account whose sign-in is renewed (its references and notes
+/// stay, and an access token cached for it from the old sign-in is dropped). Saving and dropping happen inside the refresh lock of
+/// the account, so a refresh with the old refresh token that is in flight finishes and writes first and the renewal comes last; the
+/// lock is not held during the mail server check. Once Microsoft has issued the tokens the device code is spent, so this part is not
+/// cancellable. The access token of the sign-in itself is not kept. Declined, expired and failed sign-ins end and are forgotten; a
+/// poll that got no usable answer from Microsoft does not end the sign-in, it is asked again after the interval. Log lines carry the
+/// result kind and the account id, never a code, a token or a mailbox address.
 /// </summary>
 /// <param name="repository">Stores the new account or the renewed sign-in</param>
 /// <param name="tokenClient">Polls Microsoft's token endpoint</param>
 /// <param name="pendingSignIns">The started sign-ins</param>
 /// <param name="protector">Encrypts the refresh token</param>
 /// <param name="tokenCache">Drops the cached access token of a renewed account</param>
+/// <param name="mailboxTester">Checks the login with the new access token</param>
 /// <param name="clock">Decides whether the code expired and whether the interval passed</param>
 /// <param name="logger">Logs the end of a sign-in by result kind and account id</param>
 public sealed class CompleteMicrosoftSignInCommandHandler(
@@ -33,6 +41,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
     IPendingSignInStore pendingSignIns,
     ISecretProtector protector,
     IMicrosoftAccessTokenCache tokenCache,
+    ISourceConnectionTester mailboxTester,
     IDistillClock clock,
     ILogger<CompleteMicrosoftSignInCommandHandler> logger)
     : IRequestHandler<CompleteMicrosoftSignInCommand, CompleteMicrosoftSignInOutcome>
@@ -66,7 +75,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
                 pendingSignIns.SlowDown(signIn.Id);
                 return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Pending, null);
             case MicrosoftTokenPollKind.Succeeded when !string.IsNullOrEmpty(poll.Tokens?.RefreshToken):
-                return await StoreAsync(signIn, poll.Tokens.RefreshToken, now);
+                return await StoreAsync(signIn, poll.Tokens, now);
             case MicrosoftTokenPollKind.Declined:
                 return End(signIn, CompleteMicrosoftSignInResult.Declined);
             case MicrosoftTokenPollKind.Expired:
@@ -76,50 +85,85 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
         }
     }
 
-    private async Task<CompleteMicrosoftSignInOutcome> StoreAsync(PendingMicrosoftSignIn signIn, string refreshToken, DateTime now)
+    private async Task<CompleteMicrosoftSignInOutcome> StoreAsync(PendingMicrosoftSignIn signIn, MicrosoftTokens tokens, DateTime now)
     {
         pendingSignIns.Remove(signIn.Id);
-        var protectedSecret = protector.Protect(refreshToken);
+        var protectedSecret = protector.Protect(tokens.RefreshToken!);
+        var accountId = signIn.AccountId ?? Guid.NewGuid();
 
-        if (signIn.AccountId is { } accountId)
+        var probe = await mailboxTester.TestAsync(
+            ProbeAccount(accountId, signIn.MailboxAddress, now), MailboxCredential.AccessToken(tokens.AccessToken), CancellationToken.None);
+        if (probe.Kind == SourceConnectionTestKind.AuthenticationFailed)
         {
-            bool renewed;
-            using (await tokenCache.LockAsync(accountId, CancellationToken.None))
-            {
-                renewed = await repository.SaveRenewedSignInAsync(accountId, protectedSecret, CancellationToken.None);
-                tokenCache.Forget(accountId);
-            }
-
-            if (!renewed)
-            {
-                logger.LogWarning("Microsoft sign-in ended: {Result}", CompleteMicrosoftSignInResult.UnknownAccount);
-                return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.UnknownAccount, null);
-            }
-
-            logger.LogInformation("Microsoft sign-in renewed for source account {AccountId}", accountId);
-            return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Completed, accountId);
+            return End(signIn, CompleteMicrosoftSignInResult.MailboxRefusedLogin);
         }
 
-        var account = new SourceAccount
+        var verified = probe.Kind is SourceConnectionTestKind.Connected or SourceConnectionTestKind.FolderNotFound;
+        if (!verified)
         {
-            Id = Guid.NewGuid(),
-            Kind = SourceKind.Imap,
-            AuthKind = SourceAuthKind.MicrosoftOAuth,
-            DisplayName = signIn.DisplayName,
-            Host = MicrosoftMailboxDefaults.ImapHost,
-            Port = MicrosoftMailboxDefaults.ImapPort,
-            UseSsl = true,
-            UserName = signIn.MailboxAddress,
-            ProtectedSecret = protectedSecret,
-            Folder = MicrosoftMailboxDefaults.Folder,
-            IsEnabled = true,
-            NeedsSignIn = false,
-            CreatedUtc = now,
-        };
-        await repository.AddAsync(account, CancellationToken.None);
-        logger.LogInformation("Microsoft sign-in created source account {AccountId}", account.Id);
-        return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Completed, account.Id);
+            logger.LogWarning("Microsoft sign-in is saved without a mail server check: {Kind}", probe.Kind);
+        }
+
+        return signIn.AccountId is null
+            ? await CreateAccountAsync(signIn, accountId, protectedSecret, verified, now)
+            : await RenewAccountAsync(accountId, protectedSecret, verified);
     }
+
+    private async Task<CompleteMicrosoftSignInOutcome> RenewAccountAsync(Guid accountId, string protectedSecret, bool verified)
+    {
+        bool renewed;
+        using (await tokenCache.LockAsync(accountId, CancellationToken.None))
+        {
+            renewed = await repository.SaveRenewedSignInAsync(accountId, protectedSecret, CancellationToken.None);
+            tokenCache.Forget(accountId);
+        }
+
+        if (!renewed)
+        {
+            logger.LogWarning("Microsoft sign-in ended: {Result}", CompleteMicrosoftSignInResult.UnknownAccount);
+            return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.UnknownAccount, null);
+        }
+
+        logger.LogInformation("Microsoft sign-in renewed for source account {AccountId}", accountId);
+        return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Completed, accountId, Renewed: true, MailboxVerified: verified);
+    }
+
+    private async Task<CompleteMicrosoftSignInOutcome> CreateAccountAsync(
+        PendingMicrosoftSignIn signIn, Guid accountId, string protectedSecret, bool verified, DateTime now)
+    {
+        var account = ProbeAccount(accountId, signIn.MailboxAddress, now);
+        account.DisplayName = signIn.DisplayName;
+        account.ProtectedSecret = protectedSecret;
+
+        using (await tokenCache.LockAsync(MicrosoftMailboxDefaults.NewAccountLockKey, CancellationToken.None))
+        {
+            var existing = await repository.ListAsync(CancellationToken.None);
+            if (existing.Any(stored => SourceAccountMailbox.IsMicrosoftMailbox(stored, signIn.MailboxAddress)))
+            {
+                return End(signIn, CompleteMicrosoftSignInResult.AccountAlreadyExists);
+            }
+
+            await repository.AddAsync(account, CancellationToken.None);
+        }
+
+        logger.LogInformation("Microsoft sign-in created source account {AccountId}", account.Id);
+        return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Completed, account.Id, Renewed: false, MailboxVerified: verified);
+    }
+
+    private static SourceAccount ProbeAccount(Guid accountId, string mailboxAddress, DateTime now) => new()
+    {
+        Id = accountId,
+        Kind = SourceKind.Imap,
+        AuthKind = SourceAuthKind.MicrosoftOAuth,
+        Host = MicrosoftMailboxDefaults.ImapHost,
+        Port = MicrosoftMailboxDefaults.ImapPort,
+        UseSsl = true,
+        UserName = mailboxAddress,
+        Folder = MicrosoftMailboxDefaults.Folder,
+        IsEnabled = true,
+        NeedsSignIn = false,
+        CreatedUtc = now,
+    };
 
     private CompleteMicrosoftSignInOutcome End(PendingMicrosoftSignIn signIn, CompleteMicrosoftSignInResult result)
     {

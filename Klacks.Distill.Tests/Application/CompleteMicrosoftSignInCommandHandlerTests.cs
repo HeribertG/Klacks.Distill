@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Identity;
@@ -28,11 +29,15 @@ public class CompleteMicrosoftSignInCommandHandlerTests
     private const int LifetimeSeconds = 900;
     private const int SlowDownStepSeconds = 5;
     private const int TokenLifetimeSeconds = 3600;
+    private const int MessageCount = 3;
+    private const int TestTimeoutSeconds = 10;
+    private const int DatabaseLatencyMilliseconds = 100;
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
 
     private ISourceAccountRepository _repository = null!;
     private IMicrosoftTokenClient _tokenClient = null!;
+    private ISourceConnectionTester _tester = null!;
     private InMemoryPendingSignInStore _store = null!;
     private DataProtectionSecretProtector _protector = null!;
     private InMemoryMicrosoftAccessTokenCache _tokenCache = null!;
@@ -45,6 +50,10 @@ public class CompleteMicrosoftSignInCommandHandlerTests
     {
         _repository = Substitute.For<ISourceAccountRepository>();
         _tokenClient = Substitute.For<IMicrosoftTokenClient>();
+        _tester = Substitute.For<ISourceConnectionTester>();
+        _tester.TestAsync(Arg.Any<SourceAccount>(), Arg.Any<MailboxCredential>(), Arg.Any<CancellationToken>())
+            .Returns(SourceConnectionTestResult.Connected(MessageCount));
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
         _store = new InMemoryPendingSignInStore();
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _tokenCache = new InMemoryMicrosoftAccessTokenCache(new AdjustableTimeProvider(new DateTimeOffset(Now)));
@@ -52,7 +61,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         _clock.UtcNow.Returns(Now.AddSeconds(IntervalSeconds));
         _logs = new LogCapture();
         _handler = new CompleteMicrosoftSignInCommandHandler(
-            _repository, _tokenClient, _store, _protector, _tokenCache, _clock,
+            _repository, _tokenClient, _store, _protector, _tokenCache, _tester, _clock,
             new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(_logs));
     }
 
@@ -265,6 +274,175 @@ public class CompleteMicrosoftSignInCommandHandlerTests
 
         outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Completed);
         storeToken!.Value.CanBeCanceled.ShouldBeFalse();
+        _tester.ReceivedCalls().Single().GetArguments().OfType<CancellationToken>().Single().CanBeCanceled.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task The_new_access_token_is_tried_on_the_pinned_microsoft_mail_server_with_the_mailbox_address()
+    {
+        var signIn = Hold(null);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        SourceAccount? probe = null;
+        MailboxCredential? credential = null;
+        _tester.TestAsync(
+                Arg.Do<SourceAccount>(account => probe = account), Arg.Do<MailboxCredential>(value => credential = value), Arg.Any<CancellationToken>())
+            .Returns(SourceConnectionTestResult.Connected(MessageCount));
+
+        await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        probe.ShouldNotBeNull();
+        probe.Host.ShouldBe(MicrosoftMailboxDefaults.ImapHost);
+        probe.Port.ShouldBe(MicrosoftMailboxDefaults.ImapPort);
+        probe.UseSsl.ShouldBeTrue();
+        probe.Folder.ShouldBe(MicrosoftMailboxDefaults.Folder);
+        probe.UserName.ShouldBe(MailboxAddress);
+        credential.ShouldNotBeNull();
+        credential.IsAccessToken.ShouldBeTrue();
+        credential.Secret.ShouldBe(AccessToken);
+        await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
+    }
+
+    [Test]
+    public async Task A_new_account_the_mail_server_refuses_is_not_created_and_the_sign_in_ends()
+    {
+        var signIn = Hold(null);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        MailServerAnswers(SourceConnectionTestKind.AuthenticationFailed);
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.MailboxRefusedLogin);
+        outcome.AccountId.ShouldBeNull();
+        _store.Find(signIn.Id).ShouldBeNull();
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_renewal_the_mail_server_refuses_keeps_the_stored_sign_in_and_the_cached_access_token()
+    {
+        var accountId = Guid.NewGuid();
+        var signIn = Hold(accountId);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        MailServerAnswers(SourceConnectionTestKind.AuthenticationFailed);
+        _tokenCache.Store(accountId, "old-chain-access-token", TokenLifetimeSeconds);
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.MailboxRefusedLogin);
+        outcome.AccountId.ShouldBeNull();
+        _store.Find(signIn.Id).ShouldBeNull();
+        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        _tokenCache.TryGet(accountId).ShouldBe("old-chain-access-token");
+        _tokenCache.LockCount.ShouldBe(0);
+        LogShowsNoSecret();
+    }
+
+    [TestCase(SourceConnectionTestKind.Connected, true)]
+    [TestCase(SourceConnectionTestKind.FolderNotFound, true)]
+    [TestCase(SourceConnectionTestKind.ServerUnreachable, false)]
+    [TestCase(SourceConnectionTestKind.TlsFailed, false)]
+    [TestCase(SourceConnectionTestKind.Failed, false)]
+    public async Task Everything_but_a_rejected_login_saves_a_new_account_and_says_whether_the_mailbox_was_verified(
+        SourceConnectionTestKind answer, bool verified)
+    {
+        var signIn = Hold(null);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        MailServerAnswers(answer);
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Completed);
+        outcome.AccountId.ShouldNotBeNull();
+        outcome.Renewed.ShouldBeFalse();
+        outcome.MailboxVerified.ShouldBe(verified);
+        await _repository.Received(1).AddAsync(Arg.Any<SourceAccount>(), Arg.Any<CancellationToken>());
+        LogShowsNoSecret();
+    }
+
+    [TestCase(SourceConnectionTestKind.Connected, true)]
+    [TestCase(SourceConnectionTestKind.ServerUnreachable, false)]
+    public async Task Everything_but_a_rejected_login_saves_a_renewal_and_says_whether_the_mailbox_was_verified(
+        SourceConnectionTestKind answer, bool verified)
+    {
+        var accountId = Guid.NewGuid();
+        var signIn = Hold(accountId);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        MailServerAnswers(answer);
+        _repository.SaveRenewedSignInAsync(accountId, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Completed);
+        outcome.AccountId.ShouldBe(accountId);
+        outcome.Renewed.ShouldBeTrue();
+        outcome.MailboxVerified.ShouldBe(verified);
+        LogShowsNoSecret();
+    }
+
+    [TestCase(SourceAuthKind.Password, "OUTLOOK.office365.com", " SomeOne@Outlook.com ")]
+    [TestCase(SourceAuthKind.MicrosoftOAuth, MicrosoftMailboxDefaults.ImapHost, MailboxAddress)]
+    public async Task A_new_account_for_a_mailbox_that_already_has_an_account_is_refused_whatever_kind_the_existing_one_is(
+        SourceAuthKind existingKind, string existingHost, string existingUserName)
+    {
+        var signIn = Hold(null);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns([ExistingAccount(existingKind, existingHost, existingUserName)]);
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.AccountAlreadyExists);
+        outcome.AccountId.ShouldBeNull();
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        _store.Find(signIn.Id).ShouldBeNull();
+        _tokenCache.LockCount.ShouldBe(0);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task The_same_user_name_on_another_mail_server_is_not_a_duplicate()
+    {
+        var signIn = Hold(null);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns([ExistingAccount(SourceAuthKind.Password, "imap.example.org", MailboxAddress)]);
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Completed);
+    }
+
+    [Test]
+    public async Task Two_sign_ins_for_the_same_new_mailbox_that_finish_together_create_exactly_one_account()
+    {
+        var accounts = new List<SourceAccount>();
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            var snapshot = accounts.ToList();
+            await Task.Delay(TimeSpan.FromMilliseconds(DatabaseLatencyMilliseconds));
+            return snapshot;
+        });
+        _repository.AddAsync(Arg.Do<SourceAccount>(accounts.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        var probeGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _tester.TestAsync(Arg.Any<SourceAccount>(), Arg.Any<MailboxCredential>(), Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                await probeGate.Task;
+                return SourceConnectionTestResult.Connected(MessageCount);
+            });
+        var first = Hold(null);
+        var second = Hold(null);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+
+        var firstRun = _handler.Handle(new CompleteMicrosoftSignInCommand(first.Id), CancellationToken.None);
+        var secondRun = _handler.Handle(new CompleteMicrosoftSignInCommand(second.Id), CancellationToken.None);
+        probeGate.SetResult();
+        var outcomes = await Task.WhenAll(firstRun, secondRun).WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
+
+        outcomes.Count(outcome => outcome.Result == CompleteMicrosoftSignInResult.Completed).ShouldBe(1);
+        outcomes.Count(outcome => outcome.Result == CompleteMicrosoftSignInResult.AccountAlreadyExists).ShouldBe(1);
+        accounts.Count.ShouldBe(1);
+        _tokenCache.LockCount.ShouldBe(0);
     }
 
     private PendingMicrosoftSignIn Hold(Guid? accountId)
@@ -277,6 +455,18 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         _store.TryAdd(signIn, Now).ShouldBeTrue();
         return signIn;
     }
+
+    private void MailServerAnswers(SourceConnectionTestKind kind) =>
+        _tester.TestAsync(Arg.Any<SourceAccount>(), Arg.Any<MailboxCredential>(), Arg.Any<CancellationToken>())
+            .Returns(kind == SourceConnectionTestKind.Connected
+                ? SourceConnectionTestResult.Connected(MessageCount)
+                : SourceConnectionTestResult.Failure(kind));
+
+    private static SourceAccount ExistingAccount(SourceAuthKind authKind, string host, string userName) => new()
+    {
+        Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = authKind, DisplayName = "Existing", Host = host, UserName = userName,
+        Folder = "INBOX",
+    };
 
     private void PollAnswers(MicrosoftTokenPollResult result) =>
         _tokenClient.PollDeviceCodeAsync(DeviceCode, Arg.Any<CancellationToken>()).Returns(result);

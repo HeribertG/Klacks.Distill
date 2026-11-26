@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -14,10 +15,11 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Starts a Microsoft device code sign-in and holds it with its device code; the answer carries only what the user needs. Without a
-/// configured client id nothing is sent to Microsoft. The interval is at least one second and the lifetime at most fifteen minutes,
+/// configured client id nothing is sent to Microsoft; a new account for a mailbox that already has an account (any kind, same mail
+/// server, user name compared without case) is refused before Microsoft is asked. The interval is at least one second and the lifetime at most fifteen minutes,
 /// whatever Microsoft answers.
 /// </summary>
-/// <param name="repository">Finds the account whose sign-in is renewed</param>
+/// <param name="repository">Finds the account whose sign-in is renewed and the accounts that already read the mailbox</param>
 /// <param name="tokenClient">Asks Microsoft for the codes</param>
 /// <param name="pendingSignIns">Holds the sign-in until it ends</param>
 /// <param name="options">Whether the Microsoft sign-in is configured</param>
@@ -60,6 +62,11 @@ public sealed class StartMicrosoftSignInCommandHandler(
         {
             displayName = input.DisplayName.Trim();
             mailboxAddress = input.MailboxAddress.Trim();
+            var existing = await repository.ListAsync(cancellationToken);
+            if (existing.Any(stored => SourceAccountMailbox.IsMicrosoftMailbox(stored, mailboxAddress)))
+            {
+                return NotStarted(StartMicrosoftSignInResult.AccountAlreadyExists);
+            }
         }
         else
         {

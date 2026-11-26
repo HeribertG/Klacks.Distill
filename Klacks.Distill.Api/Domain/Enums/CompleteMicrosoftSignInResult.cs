@@ -11,4 +11,6 @@ public enum CompleteMicrosoftSignInResult
     UnknownSignIn = 4,
     UnknownAccount = 5,
     Failed = 6,
+    MailboxRefusedLogin = 7,
+    AccountAlreadyExists = 8,
 }

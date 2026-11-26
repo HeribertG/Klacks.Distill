@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
@@ -47,6 +48,7 @@ public class StartMicrosoftSignInCommandHandlerTests
         _tokenClient = Substitute.For<IMicrosoftTokenClient>();
         _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>())
             .Returns(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, ExpiresInSeconds, IntervalSeconds));
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
         _store = new InMemoryPendingSignInStore();
         _logs = new LogCapture();
     }
@@ -161,6 +163,44 @@ public class StartMicrosoftSignInCommandHandlerTests
 
         outcome.Started!.IntervalSeconds.ShouldBe(MinIntervalSeconds);
         outcome.Started.ExpiresUtc.ShouldBe(Now.AddSeconds(MaxLifetimeSeconds));
+    }
+
+    [TestCase(SourceAuthKind.Password, "OUTLOOK.office365.com", " SomeOne@Outlook.com ")]
+    [TestCase(SourceAuthKind.MicrosoftOAuth, MicrosoftMailboxDefaults.ImapHost, MailboxAddress)]
+    public async Task A_new_sign_in_for_a_mailbox_that_already_has_an_account_is_refused_and_microsoft_is_not_asked(
+        SourceAuthKind existingKind, string existingHost, string existingUserName)
+    {
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns([
+            new SourceAccount { Id = Guid.NewGuid(), AuthKind = existingKind, Host = existingHost, UserName = existingUserName },
+        ]);
+
+        var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.AccountAlreadyExists);
+        outcome.Started.ShouldBeNull();
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+    }
+
+    [Test]
+    public async Task The_same_user_name_on_another_mail_server_does_not_block_a_new_sign_in()
+    {
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns([
+            new SourceAccount { Id = Guid.NewGuid(), AuthKind = SourceAuthKind.Password, Host = "imap.example.org", UserName = MailboxAddress },
+        ]);
+
+        var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.Started);
+    }
+
+    [Test]
+    public async Task A_pending_sign_in_for_the_same_address_does_not_block_a_new_start()
+    {
+        var first = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+        var second = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+
+        first.Result.ShouldBe(StartMicrosoftSignInResult.Started);
+        second.Result.ShouldBe(StartMicrosoftSignInResult.Started);
     }
 
     private StartMicrosoftSignInCommandHandler CreateHandler(string clientId = ClientId) => new(

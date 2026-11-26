@@ -33,6 +33,7 @@ public class MicrosoftSignInRenewalRaceTests
     private const int IntervalSeconds = 5;
     private const int SignInLifetimeSeconds = 900;
     private const int TestTimeoutSeconds = 10;
+    private const int MessageCount = 3;
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
 
@@ -121,6 +122,31 @@ public class MicrosoftSignInRenewalRaceTests
         await _tokenClient.DidNotReceive().RefreshAsync(OldRefreshToken, Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public async Task The_lock_is_not_held_while_the_mail_server_login_is_tried_and_the_renewal_still_lands_last()
+    {
+        var repository = new InMemorySourceAccountRepository(true);
+        var account = await SeedAsync(repository);
+        var probe = new TaskCompletionSource<SourceConnectionTestResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completing = StartCompleting(repository, account.Id, MailServer(probe.Task));
+        completing.IsCompleted.ShouldBeFalse();
+        _cache.LockCount.ShouldBe(0);
+
+        var resolving = StartResolving(repository, account);
+        _refresh.SetResult(MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(OldChainAccessToken, OldChainRotatedToken, LifetimeSeconds)));
+        var resolution = await resolving.WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        completing.IsCompleted.ShouldBeFalse();
+        probe.SetResult(SourceConnectionTestResult.Connected(MessageCount));
+        var outcome = await completing.WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
+
+        resolution.Status.ShouldBe(MailboxCredentialStatus.Resolved);
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Completed);
+        repository.Calls.ShouldBe(["SaveRotatedSecret:True", "SaveRenewedSignIn:True"]);
+        _protector.Unprotect(repository.Read(account.Id).ProtectedSecret).ShouldBe(RenewedRefreshToken);
+        _cache.TryGet(account.Id).ShouldBeNull();
+        _cache.LockCount.ShouldBe(0);
+    }
+
     private async Task<SourceAccount> SeedAsync(InMemorySourceAccountRepository repository)
     {
         var account = new SourceAccount
@@ -140,7 +166,8 @@ public class MicrosoftSignInRenewalRaceTests
         return resolving;
     }
 
-    private Task<CompleteMicrosoftSignInOutcome> StartCompleting(InMemorySourceAccountRepository repository, Guid accountId)
+    private Task<CompleteMicrosoftSignInOutcome> StartCompleting(
+        InMemorySourceAccountRepository repository, Guid accountId, ISourceConnectionTester? mailServer = null)
     {
         var signIn = new PendingMicrosoftSignIn
         {
@@ -151,9 +178,17 @@ public class MicrosoftSignInRenewalRaceTests
         var clock = Substitute.For<IDistillClock>();
         clock.UtcNow.Returns(Now);
         var handler = new CompleteMicrosoftSignInCommandHandler(
-            repository, _tokenClient, _store, _protector, _cache, clock,
+            repository, _tokenClient, _store, _protector, _cache, mailServer ?? MailServer(), clock,
             new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(new LogCapture()));
         return handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+    }
+
+    private static ISourceConnectionTester MailServer(Task<SourceConnectionTestResult>? answer = null)
+    {
+        var tester = Substitute.For<ISourceConnectionTester>();
+        tester.TestAsync(Arg.Any<SourceAccount>(), Arg.Any<MailboxCredential>(), Arg.Any<CancellationToken>())
+            .Returns(_ => answer ?? Task.FromResult(SourceConnectionTestResult.Connected(MessageCount)));
+        return tester;
     }
 
     private MailboxCredentialResolver CreateResolver(InMemorySourceAccountRepository repository) => new(
