@@ -225,6 +225,28 @@ public class LocalApiTests
     }
 
     [Test]
+    public async Task A_second_manual_run_while_the_first_is_running_gets_409_with_an_empty_body()
+    {
+        var stub = new StubDistillPipeline { Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        await using var factory = new DistillApiFactory(services => services.AddScoped<IDistillPipeline>(_ => stub));
+        using var client = factory.CreateGuardedClient();
+
+        var first = client.PostAsync("/api/pipeline/run", content: null);
+        await stub.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var second = await client.PostAsync("/api/pipeline/run", content: null);
+
+        second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await second.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        stub.RunCount.ShouldBe(1);
+
+        stub.Release!.SetResult();
+        (await first).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var third = await client.PostAsync("/api/pipeline/run", content: null);
+        third.StatusCode.ShouldBe(HttpStatusCode.OK);
+        stub.RunCount.ShouldBe(2);
+    }
+
+    [Test]
     public async Task An_exception_inside_a_request_never_reaches_the_response()
     {
         await using var factory = new DistillApiFactory(services =>

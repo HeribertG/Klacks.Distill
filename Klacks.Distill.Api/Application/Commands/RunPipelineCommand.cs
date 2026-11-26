@@ -5,4 +5,7 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Commands;
 
-public sealed record RunPipelineCommand : IRequest<PipelineRunResult>;
+/// <summary>
+/// Runs one pass on demand. The result is null when another pass is already running.
+/// </summary>
+public sealed record RunPipelineCommand : IRequest<PipelineRunResult?>;

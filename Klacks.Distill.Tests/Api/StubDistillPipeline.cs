@@ -15,9 +15,19 @@ internal sealed class StubDistillPipeline : IDistillPipeline
 
     internal int RunCount => _runCount;
 
-    public Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
+    internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal TaskCompletionSource? Release { get; init; }
+
+    public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _runCount);
-        return Failure is null ? Task.FromResult(Result) : Task.FromException<PipelineRunResult>(Failure);
+        Entered.TrySetResult();
+        if (Release is not null)
+        {
+            await Release.Task;
+        }
+
+        return Failure is null ? Result : throw Failure;
     }
 }

@@ -43,6 +43,7 @@ builder.Services.AddScoped<ISourceAccountRepository, SourceAccountRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
 builder.Services.AddScoped<IDistillPipeline, DistillPipeline>();
+builder.Services.AddSingleton<IPipelineRunGate, PipelineRunGate>();
 builder.Services.AddHostedService<DistillPollingService>();
 
 var app = builder.Build();

@@ -12,10 +12,12 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 /// </summary>
 /// <param name="scopeFactory">Creates the scope of one pass</param>
 /// <param name="options">Poll interval and the on/off switch</param>
+/// <param name="gate">Allows one pass at a time; a tick is skipped while a pass runs</param>
 /// <param name="logger">Logs pass results and failures</param>
 public sealed class DistillPollingService(
     IServiceScopeFactory scopeFactory,
     IOptions<DistillOptions> options,
+    IPipelineRunGate gate,
     ILogger<DistillPollingService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -33,8 +35,15 @@ public sealed class DistillPollingService(
         while (await WaitAsync(timer, stoppingToken));
     }
 
-    private async Task RunPassAsync(CancellationToken stoppingToken)
+    internal async Task RunPassAsync(CancellationToken stoppingToken)
     {
+        using var lease = gate.TryEnter();
+        if (lease is null)
+        {
+            logger.LogInformation("Pipeline pass skipped: another pass is still running");
+            return;
+        }
+
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
