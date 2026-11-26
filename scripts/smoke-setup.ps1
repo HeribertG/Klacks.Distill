@@ -82,7 +82,7 @@ function Get-ConnectionResultText {
         'ServerUnreachable' { return 'Der Server ist nicht erreichbar. Prüfe den Servernamen, den Port und deine Internetverbindung.' }
         'TlsFailed' { return 'Die verschlüsselte Verbindung kam nicht zustande. Prüfe, ob der Port zur gewählten Verschlüsselung passt (meist 993 für SSL/TLS und 143 für STARTTLS).' }
         'FolderNotFound' { return 'Der Ordner INBOX wurde auf dem Server nicht gefunden. Prüfe, ob das Postfach einen Eingangsordner mit diesem Namen hat.' }
-        'Failed' { return 'Die Verbindung ist aus einem anderen Grund fehlgeschlagen. Der Fehlertyp steht im Fenster der API. Ist das Passwort vielleicht nach einem Wechsel des Schlüsselspeichers nicht mehr lesbar? Dann lege das Postfach neu an.' }
+        'Failed' { return 'Die Verbindung ist aus einem anderen Grund fehlgeschlagen. Vielleicht lässt sich das gespeicherte Passwort nach einem Wechsel des Schlüsselspeichers nicht mehr lesen; dann lege das Postfach neu an. Sonst steht der Fehlertyp im Fenster der API.' }
         default { return 'Der Verbindungstest hat eine Antwort geliefert, die dieses Skript nicht kennt. Vermutlich passen API und Skript nicht zusammen.' }
     }
 }
