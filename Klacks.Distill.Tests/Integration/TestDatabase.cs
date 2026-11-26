@@ -29,13 +29,25 @@ internal static class TestDatabase
     internal static async Task ResetAsync()
     {
         await using var context = CreateContext();
+        await EnsureMigratedAsync(context);
+
+        await context.Database.ExecuteSqlRawAsync(
+            "TRUNCATE message_note, message_ref, source_account, llm_usage_day, llm_model_setting, llm_provider_setting CASCADE");
+    }
+
+    internal static async Task RemoveOwnerAsync()
+    {
+        await using var context = CreateContext();
+        await EnsureMigratedAsync(context);
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM owner_account");
+    }
+
+    private static async Task EnsureMigratedAsync(DistillDbContext context)
+    {
         if (!_migrated)
         {
             await context.Database.MigrateAsync();
             _migrated = true;
         }
-
-        await context.Database.ExecuteSqlRawAsync(
-            "TRUNCATE message_note, message_ref, source_account, llm_usage_day, llm_model_setting, llm_provider_setting CASCADE");
     }
 }

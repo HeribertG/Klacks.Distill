@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +24,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
     public DbSet<LlmProviderSetting> LlmProviderSettings => Set<LlmProviderSetting>();
 
     public DbSet<LlmModelSetting> LlmModelSettings => Set<LlmModelSetting>();
+
+    public DbSet<OwnerAccount> OwnerAccounts => Set<OwnerAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,6 +68,13 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("llm_model_setting");
             entity.HasIndex(model => model.ModelId).IsUnique();
             entity.HasIndex(model => model.IsDefault).IsUnique().HasFilter("\"is_default\" = true");
+        });
+
+        modelBuilder.Entity<OwnerAccount>(entity =>
+        {
+            entity.ToTable("owner_account", table =>
+                table.HasCheckConstraint("ck_owner_account_single_row", $"id = {SingleRowIds.OwnerAccount}"));
+            entity.Property(owner => owner.Id).ValueGeneratedNever();
         });
     }
 }

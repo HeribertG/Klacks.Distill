@@ -295,6 +295,41 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("message_ref", (string)null);
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerAccount", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<DateTime>("PasswordChangedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("password_changed_utc");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("password_hash");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("security_stamp");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_account");
+
+                    b.ToTable("owner_account", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_owner_account_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SourceAccount", b =>
                 {
                     b.Property<Guid>("Id")
