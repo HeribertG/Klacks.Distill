@@ -27,7 +27,7 @@ internal static class DistillerPrompt
           "topic": short title of the matter, at most 8 words,
           "gist": one to three sentences: what the sender says and wants,
           "expectedAction": what the recipient is expected to do, or null,
-          "deadline": a date as "yyyy-MM-dd" if the message names one, otherwise null,
+          "deadline": a date as "yyyy-MM-dd" that the message states or that follows directly from it (for example "by Friday" read against the received date), otherwise null; never invent a deadline,
           "importance": integer 1 to 5,
           "reason": one sentence explaining the importance,
           "kind": one of "Request", "Reply", "Notification",
@@ -38,9 +38,12 @@ internal static class DistillerPrompt
         3 = personal information worth knowing. 2 = automated notification with some relevance.
         1 = advertising, newsletter, noise.
 
-        Kind: "Request" = someone asks the recipient for something, including an automated request such as
-        "confirm your sign-up" or "approve this payment". "Reply" = someone answers something the recipient sent.
-        "Notification" = information that asks nothing of the recipient. A Request or a Reply has an importance of at least 3.
+        Kind: the kinds can overlap. Choose the kind by this order; the first rule that fits wins:
+        1. "Request": someone wants something from the recipient, including an automated request such as "confirm your sign-up"
+           or "approve this payment", even if the message is also a reply.
+        2. "Reply": someone answers something the recipient sent and wants nothing, for example a refusal or a thank-you.
+        3. "Notification": everything else.
+        A Request or a Reply has an importance of at least 3.
 
         Write topic, gist, expectedAction and reason in the language with the code "{NoteLanguage}", whatever language the message
         is written in. Keep proper names, product names and quoted wording as they are.

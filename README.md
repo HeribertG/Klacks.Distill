@@ -1,8 +1,11 @@
 # Klacks.Distill
 
 Distill liest ein IMAP-Postfach nur lesend und lässt jede neue Mail von einem KI-Modell zu einer kurzen Notiz verdichten:
-Thema, Kern, erwartete Aktion, Frist, Art (`Request` = Anfrage, `Reply` = Antwort, `Notification` = Meldung) und Wichtigkeit von 1 bis 5;
-eine Anfrage und eine Antwort haben nie weniger als Wichtigkeit 3. Massenmails (Newsletter, Mailinglisten) erkennt es selbst;
+Thema, Kern, erwartete Aktion, Frist, Art und Wichtigkeit von 1 bis 5. Für die Art gilt die erste passende Regel: 1. `Request` = Anfrage
+(jemand will etwas von dir, auch automatisch, zum Beispiel "Bestätige deine Anmeldung"), auch wenn die Mail zugleich eine Antwort ist;
+2. `Reply` = Antwort (jemand antwortet auf etwas, das du gesendet hast, und will nichts, zum Beispiel eine Absage oder ein Dank);
+3. `Notification` = Meldung (alles andere). Eine Anfrage und eine Antwort haben nie weniger als Wichtigkeit 3. Eine Frist steht nur in der
+Notiz, wenn die Mail sie nennt oder sie direkt aus der Mail folgt; das Modell soll keine erfinden. Massenmails (Newsletter, Mailinglisten) erkennt es selbst;
 von ihnen gehen nur Absender und Betreff (nie der Text) zu einer kurzen Vorprüfung an die KI, die Wichtiges wie Sicherheitsmeldungen, Rechnungen
 oder Bestellungen herausfischt; nur diese Mails werden danach zusammengefasst. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, ohne Anmeldung, nur vom eigenen
 Rechner erreichbar). Die Notizen sind immer in einer festen Sprache geschrieben (Einstellung `Distill:NoteLanguage`, Standard `en`;

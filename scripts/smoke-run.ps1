@@ -175,7 +175,7 @@ else {
         }
     }
     $rows | Format-Table -AutoSize | Out-Host
-    Write-Host 'Art: Anfrage = jemand will etwas von dir (auch automatisch, zum Beispiel "Bestätige deine Anmeldung"). Antwort = jemand antwortet auf etwas, das du gesendet hast. Meldung = Information, die nichts von dir verlangt. Anfragen und Antworten haben nie weniger als Wichtigkeit 3.'
+    Write-Host 'Art (es gilt die erste passende Regel): 1. Anfrage = jemand will etwas von dir (auch automatisch, zum Beispiel "Bestätige deine Anmeldung"), auch wenn die Mail zugleich eine Antwort ist. 2. Antwort = jemand antwortet auf etwas, das du gesendet hast, und will nichts (zum Beispiel eine Absage oder ein Dank). 3. Meldung = alles andere. Anfragen und Antworten haben nie weniger als Wichtigkeit 3.'
     Write-Host 'Wichtigkeit: 5 = dringend und persönlich, heute handeln. 4 = persönlich, Antwort oder Entscheid nötig. 3 = persönlich, gut zu wissen. 2 = automatische Meldung mit etwas Relevanz. 1 = Werbung, Newsletter, Rauschen.'
     Write-Host ''
 }
