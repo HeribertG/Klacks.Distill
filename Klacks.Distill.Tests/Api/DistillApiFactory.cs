@@ -20,7 +20,9 @@ namespace Klacks.Distill.Tests.Api;
 /// </summary>
 /// <param name="overrides">Optional service replacements applied after the application's own registrations</param>
 /// <param name="keyRingPath">Optional key ring folder shared with another factory; the caller then deletes it</param>
-internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = null, string? keyRingPath = null)
+/// <param name="uiRootPath">Optional folder with a built UI; without it the UI root is a folder that does not exist</param>
+internal sealed class DistillApiFactory(
+    Action<IServiceCollection>? overrides = null, string? keyRingPath = null, string? uiRootPath = null)
     : WebApplicationFactory<Program>
 {
     internal const string TestOwnerPassword = "integration-owner-password-7e3d";
@@ -85,6 +87,7 @@ internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = 
         builder.UseSetting("ConnectionStrings:Default", TestDatabase.ConnectionString);
         builder.UseSetting("Distill:PollingEnabled", "false");
         builder.UseSetting("Security:KeyRingPath", _keyRingPath);
+        builder.UseSetting(UiHosting.RootPathKey, uiRootPath ?? Path.Combine(Path.GetTempPath(), $"distill-no-ui-{Guid.NewGuid():N}"));
         builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(Logs)));
         builder.ConfigureTestServices(services =>
         {

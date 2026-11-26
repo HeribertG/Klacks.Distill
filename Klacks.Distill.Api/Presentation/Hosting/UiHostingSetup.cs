@@ -1,0 +1,65 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Presentation.Constants;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.FileProviders;
+
+namespace Klacks.Distill.Api.Presentation.Hosting;
+
+/// <summary>
+/// Serves the built web UI from the folder <c>Ui:RootPath</c> when it holds an <c>index.html</c>: files anonymously before
+/// authentication (never below <c>/api</c>; dotfiles, hidden and system files stay hidden), and the index page for every path without
+/// a file extension outside <c>/api</c>. The index page is sent with <c>Cache-Control: no-cache</c>. An unknown <c>/api</c> path is
+/// 404 behind the session and never the index page.
+/// </summary>
+public static class UiHostingSetup
+{
+    public static PhysicalFileProvider? FindUiFiles(this WebApplication app)
+    {
+        var configured = app.Configuration[UiHosting.RootPathKey];
+        var root = Path.GetFullPath(
+            string.IsNullOrWhiteSpace(configured) ? UiHosting.DefaultRootFolder : configured, app.Environment.ContentRootPath);
+        if (File.Exists(Path.Combine(root, UiHosting.IndexFile)))
+        {
+            return new PhysicalFileProvider(root);
+        }
+
+        app.Logger.LogInformation("No web UI build found; only the API is served");
+        return null;
+    }
+
+    public static void UseDistillUiFiles(this WebApplication app, PhysicalFileProvider? uiFiles)
+    {
+        if (uiFiles is null)
+        {
+            return;
+        }
+
+        app.UseWhen(
+            context => !context.Request.Path.StartsWithSegments(ApiPaths.Prefix),
+            branch => branch.UseStaticFiles(CreateOptions(uiFiles)));
+    }
+
+    public static void MapDistillFallbacks(this WebApplication app, PhysicalFileProvider? uiFiles)
+    {
+        app.MapFallback(ApiPaths.FallbackPattern, () => Results.NotFound());
+        if (uiFiles is not null)
+        {
+            app.MapFallbackToFile(UiHosting.IndexFile, CreateOptions(uiFiles)).AllowAnonymous();
+        }
+    }
+
+    private static StaticFileOptions CreateOptions(PhysicalFileProvider uiFiles) => new()
+    {
+        FileProvider = uiFiles,
+        OnPrepareResponse = MarkIndexForRevalidation,
+    };
+
+    private static void MarkIndexForRevalidation(StaticFileResponseContext context)
+    {
+        if (string.Equals(context.File.Name, UiHosting.IndexFile, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Context.Response.Headers.CacheControl = UiHosting.IndexCacheControl;
+        }
+    }
+}

@@ -5,10 +5,12 @@ This file is the current contract of the API for the web UI and the scripts; the
 ## General rules
 
 - JSON with camelCase names; enums are strings; times are UTC ISO 8601; dates `yyyy-MM-dd`.
-- **Request guard:** every request that is not `GET`, `HEAD` or `OPTIONS` must carry `X-Distill-Request: 1`; any request marked `Sec-Fetch-Site: cross-site` is refused. Refusal: **403, empty body**. This runs before the session check.
+- **Request guard:** every request that is not `GET`, `HEAD` or `OPTIONS` must carry `X-Distill-Request: 1` (on every path, also outside `/api`); any request below `/api` marked `Sec-Fetch-Site: cross-site` is refused. Refusal: **403, empty body**. This runs before the session check. A `GET` or `HEAD` outside `/api` (a UI page or file) is not checked, so the UI loads from a link in a mail; "below `/api`" means the path segment `/api` in any letter case (`/api`, `/API/notes`), not `/apix`.
 - **Session:** every route except the four anonymous session routes (`GET /api/session`, `POST /api/session/setup`, `POST /api/session/login`, `POST /api/session/logout`) needs the cookie `distill_session` (sent by the browser automatically on the same origin). Without a valid session: **401, empty body, never a redirect.** The UI answers a 401 by showing the sign-in page (after asking `GET /api/session`). A guard test (`AnonymousEndpointGuardTests`) fails on any other anonymous endpoint.
 - The session cookie `distill_session` is `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` only when the request is https, persistent with 14 days sliding expiry. It is checked against the owner row on every request: a password change or a removed owner ends every session issued before.
 - Validation failures: **400** with ASP.NET Core problem details (`errors` per field, never the submitted value).
+- **Security headers:** every response, also refusals, 401, 404, 500 and UI files, carries `Content-Security-Policy` (below), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; every `/api` answer also carries `Cache-Control: no-store`.
+- Unknown `/api` route: 404 when signed in, 401 otherwise; never the UI's `index.html`.
 - Other error bodies are either empty (request guard, cookie handler) or problem details with only `type`, `title`, `status`, `traceId` (controller results under `[ApiController]`). The UI decides by status code only; no error body carries a detail text.
 
 ## Page "Anmeldung / Ersteinrichtung"
@@ -53,3 +55,13 @@ Sign-in and password change share one brake: after 5 wrong passwords every attem
 | GET | `/api/source-accounts` | – | per account `lastSyncUtc`, `lastError` for the status view |
 
 Every route in these three tables needs the session: without it the answer is 401 with an empty body, never a redirect.
+
+## Hosting contract for part 2
+
+- The built UI goes into `Klacks.Distill.Api\wwwroot` (configurable as `Ui:RootPath`, absolute or relative to the API's content root) with `index.html` at its root. The folder is ignored by git; the built UI is never committed. Without an `index.html` in it, no UI route is mapped and `/` answers 401 like any unknown path.
+- Files are served anonymously, never below `/api` (a file `wwwroot/api/x.js` is not served). Every `GET`/`HEAD` path without a file extension outside `/api` returns `index.html` (client-side routing); a missing file with an extension is not answered with `index.html`.
+- `index.html` is sent with `Cache-Control: no-cache` (the browser revalidates it, so an update is seen at once); the other files carry no cache rule of their own, so part 2 should build with hashed file names (`outputHashing: all`, the Angular default for production).
+- Not served: dotfiles, hidden and system files (default exclusion of the file provider), paths that leave the folder (`..`, also encoded), Windows alternate data streams (`main.js::$DATA`), files with an extension the server does not know. Symbolic links inside the folder are followed; the folder belongs to the owner. Source maps (`.map`) would be served like any other file; the production build emits none by default.
+- Same origin as the API: no CORS, the cookie flows automatically, every non-GET call sets `X-Distill-Request: 1`.
+- CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. Scripts and styles only from `'self'`, inline styles allowed, no inline scripts and no inline event handlers, no `eval`, no framing, fonts only from `'self'` (no font CDN).
+- **Part 2 must turn off critical CSS inlining** (`"optimization": { "styles": { "inlineCritical": false } }` in `angular.json`): the inliner loads the stylesheet with `<link media="print" onload="this.media='all'">`, an inline event handler that `script-src 'self'` blocks, so the page would stay unstyled. Check the built `index.html` for any `onload=`/`<script>` without `src` before relying on it.

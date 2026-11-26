@@ -8,13 +8,20 @@ namespace Klacks.Distill.Api.Presentation.Middleware;
 /// <summary>
 /// Keeps web pages in the user's browser from changing data through the local API: every request that is not GET, HEAD or OPTIONS
 /// needs the custom header (a browser sends a preflight for it, and the API answers no CORS headers), and a request the browser
-/// marks as cross-site is refused. Refused requests get 403 with an empty body.
+/// marks as cross-site is refused. Refused requests get 403 with an empty body. Only a GET or HEAD outside <c>/api</c> (a UI page or
+/// file) is not checked: the UI must load on a top-level navigation from another site, for example a link in a mail. Every write is
+/// checked on every path, so a path that routing might still send to a controller cannot skip the header rule.
 /// </summary>
 /// <param name="next">The next step of the request pipeline</param>
 public sealed class RequestGuardMiddleware(RequestDelegate next)
 {
     public Task InvokeAsync(HttpContext context)
     {
+        if (IsUiRead(context.Request))
+        {
+            return next(context);
+        }
+
         if (IsCrossSite(context.Request) || (!IsReadOnly(context.Request) && !HasRequiredHeader(context.Request)))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -23,6 +30,10 @@ public sealed class RequestGuardMiddleware(RequestDelegate next)
 
         return next(context);
     }
+
+    private static bool IsUiRead(HttpRequest request) =>
+        (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+        && !request.Path.StartsWithSegments(ApiPaths.Prefix);
 
     private static bool IsReadOnly(HttpRequest request) =>
         HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method);

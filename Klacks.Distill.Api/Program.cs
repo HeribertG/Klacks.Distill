@@ -13,6 +13,7 @@ using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Time;
+using Klacks.Distill.Api.Presentation.Hosting;
 using Klacks.Distill.Api.Presentation.Middleware;
 using Klacks.Distill.Api.Presentation.Security;
 using Microsoft.EntityFrameworkCore;
@@ -69,9 +70,14 @@ if (!EF.IsDesignTime)
     await startupScope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
 }
 
+var uiFiles = app.FindUiFiles();
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseMiddleware<RequestGuardMiddleware>();
+app.UseDistillUiFiles(uiFiles);
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapDistillFallbacks(uiFiles);
 app.Run();

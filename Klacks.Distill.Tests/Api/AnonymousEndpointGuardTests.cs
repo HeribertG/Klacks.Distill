@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Text.RegularExpressions;
+using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -13,7 +14,8 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// Every endpoint needs the owner session unless it is on the short allow-list below. A new anonymous endpoint fails the first test;
-/// an endpoint that answers anything but 401 without a session fails the second.
+/// an endpoint that answers anything but 401 without a session fails the second. The factory runs with a UI build, so the UI fallback
+/// (the only anonymous endpoint outside the session routes) and the protected <c>api/{**path}</c> fallback are part of the sweep.
 /// </summary>
 [TestFixture]
 public partial class AnonymousEndpointGuardTests
@@ -27,19 +29,29 @@ public partial class AnonymousEndpointGuardTests
         "POST api/session/setup",
         "POST api/session/login",
         "POST api/session/logout",
+        "GET {*path:nonfile}",
+        "HEAD {*path:nonfile}",
     ];
 
+    private string _uiRoot = null!;
     private DistillApiFactory _factory = null!;
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
         await TestDatabase.ResetAsync();
-        _factory = new DistillApiFactory();
+        _uiRoot = Path.Combine(Path.GetTempPath(), $"distill-guard-ui-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_uiRoot);
+        await File.WriteAllTextAsync(Path.Combine(_uiRoot, UiHosting.IndexFile), "<html></html>");
+        _factory = new DistillApiFactory(uiRootPath: _uiRoot);
     }
 
     [OneTimeTearDown]
-    public void OneTimeTearDown() => _factory.Dispose();
+    public void OneTimeTearDown()
+    {
+        _factory.Dispose();
+        Directory.Delete(_uiRoot, recursive: true);
+    }
 
     [Test]
     public void Only_the_allow_listed_endpoints_are_anonymous()
