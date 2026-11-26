@@ -18,5 +18,4 @@ public static class FieldLimits
     public const int ModelIdLength = 100;
     public const int UrlLength = 500;
     public const int ApiVersionLength = 50;
-    public const int ApiKeyLength = 1000;
 }

@@ -33,6 +33,7 @@ public sealed class LlmProviderFactory(
     ILogger<LlmProviderFactory> logger) : ILlmProviderFactory
 {
     public const string HttpClientName = "llm";
+    public const int HttpTimeoutMinutes = 5;
 
     private static readonly Dictionary<string, Type> ProviderTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -46,13 +47,13 @@ public sealed class LlmProviderFactory(
     public async Task<ConfiguredLlm?> ResolveDefaultAsync(CancellationToken cancellationToken)
     {
         var model = await settings.FindDefaultModelAsync(cancellationToken);
-        if (model is null || !model.IsEnabled)
+        if (model is null)
         {
             return null;
         }
 
         var stored = await settings.FindProviderAsync(model.ProviderId, cancellationToken);
-        if (stored is null || !LlmProviderReadiness.IsUsable(stored))
+        if (stored is null || !LlmProviderReadiness.IsUsable(model, stored))
         {
             return null;
         }

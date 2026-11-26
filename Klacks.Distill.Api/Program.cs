@@ -24,7 +24,9 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 
-builder.Services.AddHttpClient(LlmProviderFactory.HttpClientName);
+builder.Services.AddHttpClient(
+    LlmProviderFactory.HttpClientName,
+    client => client.Timeout = TimeSpan.FromMinutes(LlmProviderFactory.HttpTimeoutMinutes));
 builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
 builder.Services.AddScoped<LlmProviderPresetSeeder>();
 builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();

@@ -6,9 +6,13 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// Decides whether a stored provider can be called: enabled, with an endpoint, and with a key when it needs one.
+/// A model is usable when it is enabled and its provider is.
 /// </summary>
 internal static class LlmProviderReadiness
 {
+    internal static bool IsUsable(LlmModelSetting model, LlmProviderSetting provider) =>
+        model.IsEnabled && IsUsable(provider);
+
     internal static bool IsUsable(LlmProviderSetting provider) =>
         provider.IsEnabled
         && !string.IsNullOrWhiteSpace(provider.BaseUrl)
