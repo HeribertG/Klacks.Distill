@@ -28,6 +28,9 @@ builder.Services.AddDbContext<DistillDbContext>(options => options
 
 builder.Services.AddDistillDataProtection(builder.Configuration);
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+builder.Services.AddSingleton<IOwnerPasswordHasher, AspNetOwnerPasswordHasher>();
+builder.Services.AddSingleton<ILoginThrottle, InMemoryLoginThrottle>();
+builder.Services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository>();
 
 builder.Services.AddLlmHttpClient();
 builder.Services.Configure<MicrosoftSignInOptions>(builder.Configuration.GetSection(MicrosoftSignInOptions.SectionName));
