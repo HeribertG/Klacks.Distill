@@ -7,6 +7,10 @@
 # Secret rule: a secret is only ever a SecureString. Invoke-DistillApi turns it into text for the single request body
 # in memory and never prints, logs or stores it. A failed call yields only the status code and a fixed sentence,
 # never the request body and never the response body.
+#
+# Session: every call except GET /api/session needs the owner session. The cookie lives only in $script:DistillCookies (memory of
+# this PowerShell process) and is never written anywhere; the password is a SecureString, turned into text only for the one request
+# body.
 
 $script:DistillBaseUrl = 'http://127.0.0.1:5080'
 $script:DistillGuardHeaderName = 'X-Distill-Request'
@@ -17,6 +21,10 @@ $script:DistillDefaultTimeoutSeconds = 30
 $script:DistillControlCharacters = '[\p{Cc}\p{Cf}]'
 $script:DistillMicrosoftAuthKind = 'MicrosoftOAuth'
 $script:DistillSignInRequiredError = 'SignInRequired'
+$script:DistillCookies = [System.Net.CookieContainer]::new()
+$script:DistillSessionPath = '/api/session'
+$script:DistillLoginAttempts = 3
+$script:DistillSecondsPerMinute = 60
 
 function Invoke-DistillApi {
     param(
@@ -28,10 +36,11 @@ function Invoke-DistillApi {
         [switch]$Heartbeat
     )
 
-    $outcome = [pscustomobject]@{ Success = $false; StatusCode = 0; Failure = $null; Data = $null }
+    $outcome = [pscustomobject]@{ Success = $false; StatusCode = 0; Failure = $null; Data = $null; RetryAfterSeconds = 0 }
 
     $handler = [System.Net.Http.HttpClientHandler]::new()
     $handler.UseProxy = $false
+    $handler.CookieContainer = $script:DistillCookies
     $client = [System.Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
     $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($Method), "$($script:DistillBaseUrl)$Path")
@@ -63,6 +72,9 @@ function Invoke-DistillApi {
         $response = $task.Result
         $outcome.StatusCode = [int]$response.StatusCode
         $outcome.Success = $response.IsSuccessStatusCode
+        if ($null -ne $response.Headers.RetryAfter -and $null -ne $response.Headers.RetryAfter.Delta) {
+            $outcome.RetryAfterSeconds = [int][Math]::Ceiling($response.Headers.RetryAfter.Delta.TotalSeconds)
+        }
         if ($outcome.Success) {
             $text = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
             if (-not [string]::IsNullOrWhiteSpace($text)) {
@@ -130,6 +142,7 @@ function Get-DistillFailureText {
 
     $common = switch ($code) {
         403 { 'Die API hat die Anfrage abgelehnt. Sie verlangt einen Schutz-Header, den dieses Skript sendet; vermutlich passen API und Skript nicht zusammen.' }
+        401 { 'Du bist bei Distill nicht (mehr) angemeldet. Starte das Skript noch einmal; es fragt dann nach deinem Distill-Passwort.' }
         400 { 'Die API hat die Eingabe abgelehnt.' }
         404 { 'Die API kennt diese Adresse oder dieses Objekt nicht.' }
         409 { 'Die API meldet einen Konflikt mit dem aktuellen Zustand.' }
@@ -164,7 +177,7 @@ function Get-DistillList {
 }
 
 function Assert-DistillApiRunning {
-    $probe = Invoke-DistillApi -Method GET -Path '/api/llm/providers' -TimeoutSeconds 5
+    $probe = Invoke-DistillApi -Method GET -Path $script:DistillSessionPath -TimeoutSeconds 5
     if ($probe.Failure -eq 'connection' -or $probe.Failure -eq 'timeout') {
         Stop-DistillScript (Get-DistillApiNotRunningText)
     }
@@ -244,4 +257,85 @@ function Test-DistillSignInNeeded {
     param([Parameter(Mandatory)]$Account)
     if (-not (Test-DistillMicrosoftAccount $Account)) { return $false }
     return [bool]$Account.needsSignIn -or [string]$Account.lastError -eq $script:DistillSignInRequiredError
+}
+
+function Format-DistillWaitTime {
+    param([int]$Seconds)
+    $minutes = [Math]::Max(1, [int][Math]::Ceiling($Seconds / $script:DistillSecondsPerMinute))
+    if ($minutes -eq 1) { return 'einer Minute' }
+    return "$minutes Minuten"
+}
+
+function Test-DistillSecretsEqual {
+    param([Parameter(Mandatory)][securestring]$First, [Parameter(Mandatory)][securestring]$Second)
+    $firstText = [System.Net.NetworkCredential]::new([string]::Empty, $First).Password
+    $secondText = [System.Net.NetworkCredential]::new([string]::Empty, $Second).Password
+    try {
+        return [string]::Equals($firstText, $secondText, [System.StringComparison]::Ordinal)
+    }
+    finally {
+        $firstText = $null
+        $secondText = $null
+    }
+}
+
+function Read-DistillNewOwnerPassword {
+    param([Parameter(Mandatory)][int]$MinLength, [Parameter(Mandatory)][int]$MaxLength)
+    while ($true) {
+        $first = Read-DistillSecret ("Neues Distill-Passwort ({0} bis {1} Zeichen, die Eingabe bleibt unsichtbar)" -f $MinLength, $MaxLength)
+        if ($first.Length -lt $MinLength -or $first.Length -gt $MaxLength) {
+            $first.Dispose()
+            Write-Host ("Das Passwort muss {0} bis {1} Zeichen lang sein. Ein Satz aus mehreren Wörtern ist leicht zu merken und trotzdem sicher." -f $MinLength, $MaxLength) -ForegroundColor Yellow
+            continue
+        }
+        $second = Read-DistillSecret 'Dasselbe Passwort noch einmal (zur Kontrolle)'
+        $same = Test-DistillSecretsEqual $first $second
+        $second.Dispose()
+        if ($same) { return $first }
+        $first.Dispose()
+        Write-Host 'Die beiden Eingaben sind verschieden. Bitte noch einmal.' -ForegroundColor Yellow
+    }
+}
+
+function Connect-DistillSession {
+    param([switch]$AllowSetup)
+    $session = (Invoke-DistillStep -Method GET -Path $script:DistillSessionPath).Data
+    if ($session.state -eq 'SignedIn') { return }
+
+    if ($session.state -eq 'SetupRequired') {
+        if (-not $AllowSetup) {
+            Stop-DistillScript ("Distill hat noch kein Passwort. Lege es zuerst mit smoke-setup.ps1 fest:  pwsh -File `"{0}`"" -f (Join-Path $script:DistillScriptsDir 'smoke-setup.ps1'))
+        }
+        Write-Host ''
+        Write-Host '--- Distill-Passwort festlegen ---' -ForegroundColor Cyan
+        Write-Host 'Distill ist noch nicht geschützt. Lege jetzt das Passwort fest, mit dem du dich künftig anmeldest, im Browser und in diesen Skripten. Es gibt nur dieses eine Konto.'
+        Write-Host 'Distill speichert das Passwort nicht selbst, nur einen nicht umkehrbaren Fingerabdruck davon. Vergessen? Dann setzt reset-password.ps1 es zurück; Postfächer, Notizen und Schlüssel bleiben dabei erhalten.'
+        $password = Read-DistillNewOwnerPassword -MinLength ([int]$session.passwordMinLength) -MaxLength ([int]$session.passwordMaxLength)
+        $response = Invoke-DistillApi -Method POST -Path "$($script:DistillSessionPath)/setup" -SecretFields @{ password = $password }
+        $password.Dispose()
+        $password = $null
+        if ($response.StatusCode -eq 204) {
+            Write-Host 'Passwort festgelegt. Du bist angemeldet.' -ForegroundColor Green
+            return
+        }
+        if ($response.StatusCode -ne 409) {
+            Stop-DistillScript (Get-DistillFailureText -Response $response -Messages @{ 400 = 'Die API hat das Passwort abgelehnt (zu kurz oder zu lang).' })
+        }
+        Write-Host 'Inzwischen hat jemand schon ein Passwort festgelegt, zum Beispiel im Browser. Melde dich damit an.' -ForegroundColor Yellow
+    }
+
+    for ($attempt = 1; $attempt -le $script:DistillLoginAttempts; $attempt++) {
+        $password = Read-DistillSecret 'Distill-Passwort (die Eingabe bleibt unsichtbar)'
+        $response = Invoke-DistillApi -Method POST -Path "$($script:DistillSessionPath)/login" -SecretFields @{ password = $password }
+        $password.Dispose()
+        $password = $null
+        switch ($response.StatusCode) {
+            204 { Write-Host 'Angemeldet.' -ForegroundColor Green; return }
+            401 { Write-Host 'Das Passwort stimmt nicht.' -ForegroundColor Yellow }
+            429 { Stop-DistillScript ("Zu viele falsche Passwörter. Distill nimmt erst in {0} wieder eine Anmeldung an. Passwort vergessen? reset-password.ps1 setzt es zurück." -f (Format-DistillWaitTime $response.RetryAfterSeconds)) }
+            409 { Stop-DistillScript 'Distill hat kein Passwort mehr (es wurde zurückgesetzt). Starte smoke-setup.ps1, um ein neues festzulegen.' }
+            default { Stop-DistillScript (Get-DistillFailureText -Response $response) }
+        }
+    }
+    Stop-DistillScript 'Dreimal ein falsches Passwort. Starte das Skript noch einmal. Passwort vergessen? reset-password.ps1 setzt es zurück; Postfächer, Notizen und Schlüssel bleiben erhalten.'
 }

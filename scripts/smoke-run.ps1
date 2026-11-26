@@ -8,8 +8,8 @@
 # A Microsoft mailbox that needs a new sign-in (flag or last error type SignInRequired) is announced before the run and skipped by it;
 # the error types of a pass have a plain German hint each.
 #
-# Calls: GET /api/llm/providers, GET /api/llm/models, GET /api/source-accounts, GET /api/notes, GET /api/messages/failed,
-#        GET /api/messages/bulk, POST /api/pipeline/run
+# Calls: GET /api/session, POST /api/session/login, GET /api/llm/providers, GET /api/llm/models, GET /api/source-accounts,
+#        GET /api/notes, GET /api/messages/failed, GET /api/messages/bulk, POST /api/pipeline/run
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -90,6 +90,7 @@ function Get-ListCountText {
 Write-Host ''
 Write-Host '=== Distill: erster Probelauf ===' -ForegroundColor Cyan
 Assert-DistillApiRunning
+Connect-DistillSession
 
 $providers = Get-DistillList '/api/llm/providers'
 $models = Get-DistillList '/api/llm/models'

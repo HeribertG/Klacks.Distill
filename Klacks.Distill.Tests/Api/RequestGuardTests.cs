@@ -31,11 +31,11 @@ public partial class RequestGuardTests
     private HttpClient _client = null!;
 
     [OneTimeSetUp]
-    public void OneTimeSetUp()
+    public async Task OneTimeSetUp()
     {
         _pipeline = new StubDistillPipeline { Result = new PipelineRunResult(FetchedCount, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) };
         _factory = new DistillApiFactory(services => services.AddScoped<IDistillPipeline>(_ => _pipeline));
-        _client = _factory.CreateClient();
+        _client = await _factory.CreateSignedInClientAsync(guarded: false);
     }
 
     [OneTimeTearDown]

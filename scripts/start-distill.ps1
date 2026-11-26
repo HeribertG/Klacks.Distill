@@ -35,7 +35,7 @@ if (-not (Test-Path (Join-Path $projectPath 'Klacks.Distill.Api.csproj'))) {
     Stop-DistillScript "Das Api-Projekt wurde nicht gefunden: $projectPath"
 }
 
-$probe = Invoke-DistillApi -Method GET -Path '/api/llm/providers' -TimeoutSeconds 3
+$probe = Invoke-DistillApi -Method GET -Path $script:DistillSessionPath -TimeoutSeconds 3
 if ($probe.StatusCode -gt 0) {
     Write-Host "Eine Distill-API antwortet bereits unter $($script:DistillBaseUrl)." -ForegroundColor Yellow
     Write-Host 'Wenn du sie nicht mit diesem Skript gestartet hast, beende sie (Strg+C in ihrem Fenster) und starte dieses Skript noch einmal.'

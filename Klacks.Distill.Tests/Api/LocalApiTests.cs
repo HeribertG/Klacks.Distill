@@ -51,7 +51,7 @@ public class LocalApiTests
     {
         await TestDatabase.ResetAsync();
         _factory = new DistillApiFactory();
-        _client = _factory.CreateGuardedClient();
+        _client = await _factory.CreateSignedInClientAsync();
         await using var scope = _factory.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<DistillDbContext>();
         context.Database.GetDbConnection().Database.ShouldBe(ExpectedDatabase);
@@ -250,7 +250,7 @@ public class LocalApiTests
     {
         await using var factory = new DistillApiFactory(services =>
             services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Result = new PipelineRunResult(5, 4, 3, 2, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14) }));
-        using var client = factory.CreateGuardedClient();
+        using var client = await factory.CreateSignedInClientAsync();
 
         var response = await client.PostAsync("/api/pipeline/run", content: null);
 
@@ -272,7 +272,7 @@ public class LocalApiTests
     {
         var stub = new StubDistillPipeline { Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         await using var factory = new DistillApiFactory(services => services.AddScoped<IDistillPipeline>(_ => stub));
-        using var client = factory.CreateGuardedClient();
+        using var client = await factory.CreateSignedInClientAsync();
 
         var first = client.PostAsync("/api/pipeline/run", content: null);
         await stub.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -294,7 +294,7 @@ public class LocalApiTests
     {
         await using var factory = new DistillApiFactory(services =>
             services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Failure = new InvalidOperationException(ExceptionMarker) }));
-        using var client = factory.CreateGuardedClient();
+        using var client = await factory.CreateSignedInClientAsync();
 
         var response = await client.PostAsync("/api/pipeline/run", content: null);
 
@@ -430,7 +430,7 @@ public class LocalApiTests
     {
         var tester = new FakeSourceConnectionTester();
         await using var factory = new DistillApiFactory(services => services.AddSingleton<ISourceConnectionTester>(tester));
-        using var client = factory.CreateGuardedClient();
+        using var client = await factory.CreateSignedInClientAsync();
 
         var response = await client.PostAsync($"/api/source-accounts/{Guid.NewGuid()}/test", content: null);
 
@@ -456,7 +456,7 @@ public class LocalApiTests
             Result = ok ? SourceConnectionTestResult.Connected(messageCount!.Value) : SourceConnectionTestResult.Failure(kind),
         };
         await using var factory = new DistillApiFactory(services => services.AddSingleton<ISourceConnectionTester>(tester));
-        using var client = factory.CreateGuardedClient();
+        using var client = await factory.CreateSignedInClientAsync();
         await TestDatabase.ResetAsync();
         var created = await client.PostAsJsonAsync("/api/source-accounts", NewAccount(MailboxPassword));
         var accountId = (await created.Content.ReadFromJsonAsync<Guid>())!;

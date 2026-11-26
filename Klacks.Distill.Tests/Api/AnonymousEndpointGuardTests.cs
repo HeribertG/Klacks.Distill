@@ -1,0 +1,88 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Text.RegularExpressions;
+using Klacks.Distill.Tests.Integration;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Api;
+
+/// <summary>
+/// Every endpoint needs the owner session unless it is on the short allow-list below. A new anonymous endpoint fails the first test;
+/// an endpoint that answers anything but 401 without a session fails the second.
+/// </summary>
+[TestFixture]
+public partial class AnonymousEndpointGuardTests
+{
+    private const string AnyMethod = "*";
+    private const string RouteValue = "00000000-0000-0000-0000-000000000001";
+
+    private static readonly string[] AnonymousAllowList =
+    [
+        "GET api/session",
+        "POST api/session/setup",
+        "POST api/session/login",
+        "POST api/session/logout",
+    ];
+
+    private DistillApiFactory _factory = null!;
+
+    [OneTimeSetUp]
+    public async Task OneTimeSetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _factory = new DistillApiFactory();
+    }
+
+    [OneTimeTearDown]
+    public void OneTimeTearDown() => _factory.Dispose();
+
+    [Test]
+    public void Only_the_allow_listed_endpoints_are_anonymous()
+    {
+        var anonymous = Endpoints()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+            .SelectMany(Describe)
+            .ToList();
+
+        anonymous.ShouldBe(AnonymousAllowList, ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task Every_other_endpoint_answers_401_without_a_session_and_never_redirects()
+    {
+        using var client = _factory.CreateGuardedClient(allowAutoRedirect: false);
+        var protectedEndpoints = Endpoints().Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null).ToList();
+        protectedEndpoints.ShouldNotBeEmpty();
+
+        foreach (var endpoint in protectedEndpoints)
+        {
+            foreach (var method in Methods(endpoint))
+            {
+                var httpMethod = method == AnyMethod ? HttpMethod.Get : new HttpMethod(method);
+                var path = "/" + RouteParameter().Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), RouteValue);
+
+                var response = await client.SendAsync(new HttpRequestMessage(httpMethod, path));
+
+                response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized, $"{method} {path}");
+                response.Headers.Location.ShouldBeNull($"{method} {path}");
+            }
+        }
+    }
+
+    private List<RouteEndpoint> Endpoints() =>
+        _factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
+
+    private static IEnumerable<string> Describe(RouteEndpoint endpoint) =>
+        Methods(endpoint).Select(method => $"{method} {endpoint.RoutePattern.RawText!.TrimStart('/')}");
+
+    private static IEnumerable<string> Methods(RouteEndpoint endpoint) =>
+        endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods is { Count: > 0 } methods ? methods : [AnyMethod];
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex RouteParameter();
+}

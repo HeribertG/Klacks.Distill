@@ -13,8 +13,8 @@ und Lauf, die neuesten zuerst, wieder nur mit dem gespeicherten Absender und Bet
 genau diese Mail noch einmal nur lesend aus dem Postfach und fasst sie zusammen; klappt das nicht gleich (Tageslimit, Anbieter gestört,
 Postfach nicht erreichbar, misslungener Versuch), bleibt das Urteil gespeichert, und ein späterer Lauf versucht es ohne neue Vorprüfung
 noch einmal (nach drei misslungenen Versuchen gilt die Mail als aufgegeben). Liegt sie nicht mehr im Postfach, bleibt sie abgelegt; gibt
-die Vorprüfung auch beim dritten Versuch keine brauchbare Antwort, wird sie nicht mehr geprüft. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, ohne Anmeldung, nur vom eigenen
-Rechner erreichbar). Die Notizen sind immer in einer festen Sprache geschrieben (Einstellung `Distill:NoteLanguage`, Standard `en`;
+die Vorprüfung auch beim dritten Versuch keine brauchbare Antwort, wird sie nicht mehr geprüft. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, nur vom eigenen
+Rechner erreichbar, mit Anmeldung: ein Konto, ein Passwort, beim ersten Start festgelegt). Die Notizen sind immer in einer festen Sprache geschrieben (Einstellung `Distill:NoteLanguage`, Standard `en`;
 `start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
 Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
 
@@ -31,7 +31,10 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    Die Einstellung bleibt in den User Secrets des Api-Projekts; wieder einschalten: `dotnet user-secrets remove Distill:PollingEnabled --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`.
 2. **Fenster 2, einrichten:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-setup.ps1`
-   Fragt dich nach: KI-Anbieter (Nummer), API-Schlüssel (unsichtbar), Modell-ID und Anzeigename, dann je Postfach den Namen
+   Beim allerersten Mal legst du hier das Distill-Passwort fest (12 bis 128 Zeichen, zweimal eingeben, die Eingabe bleibt unsichtbar).
+   Danach fragt jedes Skript beim Start einmal danach; die Anmeldung gilt nur, solange das Skript läuft, und wird nirgends gespeichert.
+   Nach fünf falschen Passwörtern nimmt Distill fünf Minuten lang keine Anmeldung an.
+   Dann fragt es dich nach: KI-Anbieter (Nummer), API-Schlüssel (unsichtbar), Modell-ID und Anzeigename, dann je Postfach den Namen
    (zum Beispiel "Privat" oder "Firma") und die E-Mail-Adresse. Bei einer Adresse von Outlook.com, Hotmail, Live oder MSN (auch mit Länderendung,
    etwa `outlook.de` oder `hotmail.co.uk`) schlägt es die Microsoft-Anmeldung vor (Enter = ja); bei jeder anderen Adresse fragt es, ob das Postfach bei
    Microsoft 365 / Exchange Online liegt (Enter = nein, denn man sieht es einer Firmenadresse nicht an). Die Microsoft-Anmeldung steht im Abschnitt
@@ -51,7 +54,7 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    Mailserver ändert sich nichts. Am Ende listet das Skript alle Postfächer mit ihrem Testergebnis.
 3. **Fenster 2, der Lauf:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-run.ps1`
-   Fragt einmal nach Bestätigung (sie nennt die Zahl der aktivierten Postfächer und dass pro Postfach höchstens 50 Mails der letzten
+   Fragt zuerst nach dem Distill-Passwort. Dann fragt es einmal nach Bestätigung (sie nennt die Zahl der aktivierten Postfächer und dass pro Postfach höchstens 50 Mails der letzten
    7 Tage gelesen werden), liest dann alle aktivierten Postfächer und zeigt Zähler, Notizen und aufgegebene Mails auf dem Bildschirm,
    jeweils mit dem Namen des Postfachs. Die Notizen-Tabelle hat eine Spalte "Art" (Anfrage, Antwort, Meldung); ein Abschnitt "Als Massenmail
    abgelegt" listet die Massenmails mit "Geprüft" ja/nein/"wichtig, wartet" (ja = erledigt: meist als unwichtig beurteilt, seltener nach drei Versuchen ohne brauchbare
@@ -63,6 +66,7 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    Notizen je Art und je Wichtigkeit und je Postfach nur Zahlen und Merkmale (Anmeldeart Microsoft oder Passwort, ob eine neue Anmeldung nötig ist,
    Notizen, aufgegebene Mails, letzter Fehlertyp) unter dem Anzeigenamen. Wähle also Anzeigenamen, die du weitergeben darfst.
 
+Jeder Aufruf der API ausser `GET /api/session` braucht die Anmeldung; ohne sie antwortet die API mit 401 (Einzelheiten: `docs/api.md`).
 Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (Antwort: `ok`, `kind` und `messageCount`; `kind` ist
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
 `SignInNotConfigured` oder `SignInServiceUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei

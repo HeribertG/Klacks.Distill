@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
@@ -20,6 +23,14 @@ namespace Klacks.Distill.Tests.Api;
 internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = null, string? keyRingPath = null)
     : WebApplicationFactory<Program>
 {
+    internal const string TestOwnerPassword = "integration-owner-password-7e3d";
+
+    private const string SessionPath = "/api/session";
+    private const string SetupPath = "/api/session/setup";
+    private const string LoginPath = "/api/session/login";
+    private const string SignedInState = "SignedIn";
+    private const string SetupRequiredState = "SetupRequired";
+
     private readonly string _keyRingPath = keyRingPath ?? Path.Combine(Path.GetTempPath(), $"distill-api-tests-{Guid.NewGuid():N}");
     private readonly bool _ownsKeyRing = keyRingPath is null;
 
@@ -37,6 +48,36 @@ internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = 
         var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = allowAutoRedirect });
         client.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
         return client;
+    }
+
+    internal async Task<HttpClient> CreateSignedInClientAsync(bool guarded = true)
+    {
+        var client = guarded ? CreateGuardedClient() : CreateClient();
+        await SignInAsync(client);
+        return client;
+    }
+
+    internal static async Task SignInAsync(HttpClient client)
+    {
+        var state = JsonDocument.Parse(await client.GetStringAsync(SessionPath)).RootElement.GetProperty("state").GetString();
+        if (state == SignedInState)
+        {
+            return;
+        }
+
+        var path = state == SetupRequiredState ? SetupPath : LoginPath;
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(new { password = TestOwnerPassword }) };
+        if (!client.DefaultRequestHeaders.Contains(RequestGuardHeaders.RequiredHeaderName))
+        {
+            request.Headers.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+        }
+
+        var response = await client.SendAsync(request);
+        if (response.StatusCode != HttpStatusCode.NoContent)
+        {
+            throw new InvalidOperationException(
+                $"Test sign-in answered {(int)response.StatusCode}. A test left an owner with another password; it must call TestDatabase.RemoveOwnerAsync in its TearDown.");
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

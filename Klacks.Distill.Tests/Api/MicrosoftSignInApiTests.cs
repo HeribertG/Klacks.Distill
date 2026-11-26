@@ -69,7 +69,7 @@ public class MicrosoftSignInApiTests
         _time = new AdjustableTimeProvider(Start);
         _bodies = [];
         _startBodies = [];
-        UseFactory(ClientId);
+        await UseFactoryAsync(ClientId);
     }
 
     [TearDown]
@@ -84,7 +84,7 @@ public class MicrosoftSignInApiTests
     {
         _client.Dispose();
         _factory.Dispose();
-        UseFactory(string.Empty);
+        await UseFactoryAsync(string.Empty);
 
         var response = await PostAsync(StartPath, new { displayName = DisplayName, mailboxAddress = MailboxAddress });
 
@@ -540,7 +540,7 @@ public class MicrosoftSignInApiTests
         text.ShouldNotContain(await StoredSecretAsync(passwordId));
     }
 
-    private void UseFactory(string clientId)
+    private async Task UseFactoryAsync(string clientId)
     {
         _factory = new DistillApiFactory(services =>
         {
@@ -553,7 +553,7 @@ public class MicrosoftSignInApiTests
                 options.Tenant = MicrosoftSignInOptions.DefaultTenant;
             });
         });
-        _client = _factory.CreateGuardedClient();
+        _client = await _factory.CreateSignedInClientAsync();
     }
 
     private async Task<HttpResponseMessage> PostAsync(string path, object? body = null)

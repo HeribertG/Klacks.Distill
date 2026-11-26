@@ -12,9 +12,11 @@
 # failed test offers to delete it and enter the data again); existing mailboxes can be tested, signed in again (Microsoft) and
 # deleted here too. Secrets are read as SecureString, sent once in a request body and never printed or stored by this script. For
 # a Microsoft mailbox the script shows only the user code and Microsoft's address and never sees a token; the user code is not
-# written to any file. Ctrl+C while waiting leaves nothing broken: a pending sign-in simply expires in the API.
+# written to any file. Ctrl+C while waiting leaves nothing broken: a pending sign-in simply expires in the API. On the first start it
+# lets the owner set the Distill password (asked twice, never shown, never stored by the script).
 #
-# Calls: GET /api/llm/providers, PUT /api/llm/providers/{id}, GET /api/llm/models, POST /api/llm/models,
+# Calls: GET /api/session, POST /api/session/setup, POST /api/session/login,
+#        GET /api/llm/providers, PUT /api/llm/providers/{id}, GET /api/llm/models, POST /api/llm/models,
 #        PUT /api/llm/models/{id}/default, GET /api/source-accounts, POST /api/source-accounts,
 #        POST /api/source-accounts/{id}/test, DELETE /api/source-accounts/{id}, POST /api/microsoft-sign-ins,
 #        POST /api/microsoft-sign-ins/accounts/{id}, POST /api/microsoft-sign-ins/{signInId}/complete
@@ -635,6 +637,7 @@ Write-Host ''
 Write-Host '=== Distill: Einrichtung für den ersten Probelauf ===' -ForegroundColor Cyan
 Assert-DistillApiRunning
 Write-Host "Die API antwortet unter $($script:DistillBaseUrl)." -ForegroundColor Green
+Connect-DistillSession -AllowSetup
 
 # ---------------------------------------------------------------- LLM
 
