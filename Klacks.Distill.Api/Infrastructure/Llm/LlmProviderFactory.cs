@@ -12,6 +12,7 @@ using Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.Gemini;
 using Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.Generic;
 using Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.Mistral;
 using Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.OpenAI;
+using System.Security.Cryptography;
 
 namespace Klacks.Distill.Api.Infrastructure.Llm;
 
@@ -23,11 +24,13 @@ namespace Klacks.Distill.Api.Infrastructure.Llm;
 /// <param name="httpClientFactory">Supplies the HTTP client the provider talks through</param>
 /// <param name="settings">Stored providers and models</param>
 /// <param name="protector">Decrypts the stored API key</param>
+/// <param name="logger">Receives the error when a stored key cannot be decrypted</param>
 public sealed class LlmProviderFactory(
     IServiceProvider serviceProvider,
     IHttpClientFactory httpClientFactory,
     ILlmSettingsRepository settings,
-    ISecretProtector protector) : ILlmProviderFactory
+    ISecretProtector protector,
+    ILogger<LlmProviderFactory> logger) : ILlmProviderFactory
 {
     public const string HttpClientName = "llm";
 
@@ -54,6 +57,11 @@ public sealed class LlmProviderFactory(
             return null;
         }
 
+        if (!TryUnprotectApiKey(stored, out var apiKey))
+        {
+            return null;
+        }
+
         var providerType = ProviderTypes.GetValueOrDefault(stored.ProviderId, typeof(GenericOpenAICompatibleProvider));
         var provider = (ILLMProvider)ActivatorUtilities.CreateInstance(
             serviceProvider, providerType, httpClientFactory.CreateClient(HttpClientName));
@@ -62,7 +70,7 @@ public sealed class LlmProviderFactory(
         {
             ProviderId = stored.ProviderId,
             ProviderName = stored.ProviderName,
-            ApiKey = stored.ProtectedApiKey is null ? null : protector.Unprotect(stored.ProtectedApiKey),
+            ApiKey = apiKey,
             BaseUrl = stored.BaseUrl,
             ApiVersion = stored.ApiVersion,
             IsEnabled = true,
@@ -70,5 +78,27 @@ public sealed class LlmProviderFactory(
         });
 
         return new ConfiguredLlm(provider, model.ApiModelId);
+    }
+
+    private bool TryUnprotectApiKey(LlmProviderSetting stored, out string? apiKey)
+    {
+        apiKey = null;
+        if (string.IsNullOrEmpty(stored.ProtectedApiKey))
+        {
+            return true;
+        }
+
+        try
+        {
+            apiKey = protector.Unprotect(stored.ProtectedApiKey);
+            return true;
+        }
+        catch (CryptographicException exception)
+        {
+            logger.LogError(
+                "The stored API key of provider {ProviderId} cannot be decrypted ({ExceptionType}); enter the key again",
+                stored.ProviderId, exception.GetType().Name);
+            return false;
+        }
     }
 }

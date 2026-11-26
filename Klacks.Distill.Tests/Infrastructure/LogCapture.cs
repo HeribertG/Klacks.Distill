@@ -12,5 +12,7 @@ internal sealed class LogCapture
 
     internal List<string> Exceptions { get; } = [];
 
+    internal int ErrorCount { get; set; }
+
     internal IEnumerable<string> AllText => Messages.Concat(Exceptions);
 }

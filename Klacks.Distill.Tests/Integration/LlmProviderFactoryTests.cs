@@ -23,12 +23,15 @@ public class LlmProviderFactoryTests
     private const string TestProviderId = "local-test";
     private const string ApiKey = "test-key";
     private const string ApiModelId = "test-model";
+    private const string DefaultBaseUrl = "http://llm.test/v1/";
+    private const string GarbageStoredKey = "not-a-protected-payload";
 
     private DistillDbContext _context = null!;
     private DataProtectionSecretProtector _protector = null!;
     private StubHttpMessageHandler _handler = null!;
     private ServiceProvider _services = null!;
     private LlmProviderFactory _factory = null!;
+    private LogCapture _log = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -44,11 +47,13 @@ public class LlmProviderFactoryTests
         services.AddHttpClient(LlmProviderFactory.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _handler);
         _services = services.BuildServiceProvider();
 
+        _log = new LogCapture();
         _factory = new LlmProviderFactory(
             _services,
             _services.GetRequiredService<IHttpClientFactory>(),
             new LlmSettingsRepository(_context),
-            _protector);
+            _protector,
+            new CapturingLogger<LlmProviderFactory>(_log));
     }
 
     [TearDown]
@@ -101,22 +106,117 @@ public class LlmProviderFactoryTests
         (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
     }
 
-    private async Task AddProviderAsync(bool isEnabled, string? apiKey)
+    [Test]
+    public async Task A_stored_key_from_another_key_ring_resolves_to_null_and_logs_one_error()
+    {
+        var foreignProtector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
+        await AddProviderWithStoredKeyAsync(foreignProtector.Protect(ApiKey), requiresApiKey: true);
+        await AddDefaultModelAsync();
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+
+        AssertOneErrorWithoutSecrets(foreignProtector.Protect(ApiKey));
+    }
+
+    [Test]
+    public async Task A_stored_value_that_is_not_a_protected_payload_resolves_to_null_and_logs_one_error()
+    {
+        await AddProviderWithStoredKeyAsync(GarbageStoredKey, requiresApiKey: true);
+        await AddDefaultModelAsync();
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+
+        AssertOneErrorWithoutSecrets(GarbageStoredKey);
+    }
+
+    [Test]
+    public async Task A_provider_without_key_requirement_and_without_key_resolves()
+    {
+        await AddProviderWithStoredKeyAsync(null, requiresApiKey: false);
+        await AddDefaultModelAsync();
+
+        var llm = await _factory.ResolveDefaultAsync(CancellationToken.None);
+
+        llm.ShouldNotBeNull();
+        _log.ErrorCount.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_stored_empty_key_counts_as_no_key()
+    {
+        await AddProviderWithStoredKeyAsync(string.Empty, requiresApiKey: false);
+        await AddDefaultModelAsync();
+
+        var llm = await _factory.ResolveDefaultAsync(CancellationToken.None);
+
+        llm.ShouldNotBeNull();
+        _log.ErrorCount.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_stored_empty_key_does_not_satisfy_a_provider_that_requires_one()
+    {
+        await AddProviderWithStoredKeyAsync(string.Empty, requiresApiKey: true);
+        await AddDefaultModelAsync();
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_disabled_default_model_is_not_resolved()
+    {
+        await AddProviderAsync(isEnabled: true, apiKey: ApiKey);
+        await AddDefaultModelAsync(isEnabled: false);
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_default_model_whose_provider_row_is_missing_is_not_resolved()
+    {
+        await AddDefaultModelAsync();
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task A_provider_without_a_base_url_is_not_resolved(string? baseUrl)
+    {
+        await AddProviderWithStoredKeyAsync(_protector.Protect(ApiKey), requiresApiKey: true, baseUrl: baseUrl);
+        await AddDefaultModelAsync();
+
+        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+    }
+
+    private void AssertOneErrorWithoutSecrets(string protectedValue)
+    {
+        _log.ErrorCount.ShouldBe(1);
+        _log.AllText.Where(text => text.Contains(ApiKey, StringComparison.Ordinal)
+            || text.Contains(protectedValue, StringComparison.Ordinal)).ShouldBeEmpty();
+    }
+
+    private Task AddProviderAsync(bool isEnabled, string? apiKey) =>
+        AddProviderWithStoredKeyAsync(apiKey is null ? null : _protector.Protect(apiKey), requiresApiKey: true, isEnabled: isEnabled);
+
+    private async Task AddProviderWithStoredKeyAsync(
+        string? storedKey, bool requiresApiKey, bool isEnabled = true, string? baseUrl = DefaultBaseUrl)
     {
         _context.LlmProviderSettings.Add(new LlmProviderSetting
         {
-            Id = Guid.NewGuid(), ProviderId = TestProviderId, ProviderName = "Test", BaseUrl = "http://llm.test/v1/",
-            ProtectedApiKey = apiKey is null ? null : _protector.Protect(apiKey), RequiresApiKey = true, IsEnabled = isEnabled,
+            Id = Guid.NewGuid(), ProviderId = TestProviderId, ProviderName = "Test", BaseUrl = baseUrl,
+            ProtectedApiKey = storedKey, RequiresApiKey = requiresApiKey, IsEnabled = isEnabled,
         });
         await _context.SaveChangesAsync();
     }
 
-    private async Task AddDefaultModelAsync()
+    private async Task AddDefaultModelAsync(bool isEnabled = true)
     {
         _context.LlmModelSettings.Add(new LlmModelSetting
         {
             Id = Guid.NewGuid(), ModelId = "test", ModelName = "Test model", ApiModelId = ApiModelId,
-            ProviderId = TestProviderId, IsEnabled = true, IsDefault = true,
+            ProviderId = TestProviderId, IsEnabled = isEnabled, IsDefault = true,
         });
         await _context.SaveChangesAsync();
     }

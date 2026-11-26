@@ -18,6 +18,11 @@ internal sealed class CapturingLogger<T>(LogCapture capture) : ILogger<T>
         LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
         capture.Messages.Add(formatter(state, exception));
+        if (logLevel >= LogLevel.Error)
+        {
+            capture.ErrorCount++;
+        }
+
         if (exception is not null)
         {
             capture.Exceptions.Add(exception.ToString());
