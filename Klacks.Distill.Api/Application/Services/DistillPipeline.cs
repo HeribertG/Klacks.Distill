@@ -90,7 +90,7 @@ public sealed class DistillPipeline(
         SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var secret = protector.Unprotect(account.ProtectedSecret);
-        var fetch = await reader.FetchNewAsync(account, secret, cancellationToken);
+        var fetch = await reader.FetchNewAsync(account, MailboxCredential.Password(secret), cancellationToken);
         var lastSeen = account.UidValidity == fetch.UidValidity ? account.LastSeenUid : null;
 
         var allPassed = true;

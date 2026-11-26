@@ -17,6 +17,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 public class ImapConnectionTesterTests
 {
     private const string Secret = "mailbox-secret-5d41402a";
+    private const string AccessToken = "access-token-marker-2c3d";
     private const string UserName = "user-marker-4c7e";
     private const int SilentServerTimeoutMilliseconds = 500;
     private const int GenerousTimeoutSeconds = 30;
@@ -32,7 +33,7 @@ public class ImapConnectionTesterTests
         var port = FindClosedPort();
         var tester = new ImapConnectionTester(new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
 
-        var result = await tester.TestAsync(NewAccount(port), Secret, CancellationToken.None);
+        var result = await tester.TestAsync(NewAccount(port), MailboxCredential.Password(Secret), CancellationToken.None);
 
         result.Ok.ShouldBeFalse();
         result.Kind.ShouldBe(SourceConnectionTestKind.ServerUnreachable);
@@ -44,6 +45,20 @@ public class ImapConnectionTesterTests
     }
 
     [Test]
+    public async Task An_access_token_credential_fails_the_same_way_and_the_token_is_not_logged()
+    {
+        var port = FindClosedPort();
+        var tester = new ImapConnectionTester(new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
+
+        var result = await tester.TestAsync(NewAccount(port), MailboxCredential.AccessToken(AccessToken), CancellationToken.None);
+
+        result.Kind.ShouldBe(SourceConnectionTestKind.ServerUnreachable);
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldNotContain(AccessToken);
+        logged.ShouldNotContain(UserName);
+    }
+
+    [Test]
     public async Task A_server_that_accepts_but_never_answers_ends_as_server_unreachable_after_the_timeout()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -52,7 +67,7 @@ public class ImapConnectionTesterTests
         var tester = new ImapConnectionTester(
             new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromMilliseconds(SilentServerTimeoutMilliseconds));
 
-        var result = await tester.TestAsync(NewAccount(port, useSsl: false), Secret, CancellationToken.None);
+        var result = await tester.TestAsync(NewAccount(port, useSsl: false), MailboxCredential.Password(Secret), CancellationToken.None);
 
         result.Ok.ShouldBeFalse();
         result.Kind.ShouldBe(SourceConnectionTestKind.ServerUnreachable);
@@ -65,7 +80,7 @@ public class ImapConnectionTesterTests
         await source.CancelAsync();
         var tester = new ImapConnectionTester(new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
 
-        await Should.ThrowAsync<OperationCanceledException>(() => tester.TestAsync(NewAccount(FindClosedPort()), Secret, source.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => tester.TestAsync(NewAccount(FindClosedPort()), MailboxCredential.Password(Secret), source.Token));
     }
 
     private static int FindClosedPort()

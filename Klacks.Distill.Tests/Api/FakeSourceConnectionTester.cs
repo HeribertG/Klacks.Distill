@@ -13,12 +13,12 @@ internal sealed class FakeSourceConnectionTester : ISourceConnectionTester
 
     internal List<Guid> TestedAccountIds { get; } = [];
 
-    internal List<string> ReceivedSecrets { get; } = [];
+    internal List<MailboxCredential> ReceivedCredentials { get; } = [];
 
-    public Task<SourceConnectionTestResult> TestAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
+    public Task<SourceConnectionTestResult> TestAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
         TestedAccountIds.Add(account.Id);
-        ReceivedSecrets.Add(secret);
+        ReceivedCredentials.Add(credential);
         return Task.FromResult(Result);
     }
 }

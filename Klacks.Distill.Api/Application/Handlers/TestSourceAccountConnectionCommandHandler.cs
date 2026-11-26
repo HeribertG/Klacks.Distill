@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
@@ -40,6 +41,6 @@ public sealed class TestSourceAccountConnectionCommandHandler(
             return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }
 
-        return await tester.TestAsync(account, secret, cancellationToken);
+        return await tester.TestAsync(account, MailboxCredential.Password(secret), cancellationToken);
     }
 }

@@ -51,7 +51,7 @@ public class TestSourceAccountConnectionCommandHandlerTests
     public async Task The_stored_secret_is_decrypted_and_the_tester_result_is_returned_unchanged()
     {
         var expected = SourceConnectionTestResult.Connected(MessageCount);
-        _tester.TestAsync(_account, Secret, Arg.Any<CancellationToken>()).Returns(expected);
+        _tester.TestAsync(_account, Arg.Is<MailboxCredential>(credential => credential.Secret == Secret && !credential.IsAccessToken), Arg.Any<CancellationToken>()).Returns(expected);
 
         var result = await _handler.Handle(new TestSourceAccountConnectionCommand(_account.Id), CancellationToken.None);
 
@@ -68,7 +68,7 @@ public class TestSourceAccountConnectionCommandHandlerTests
     [TestCase(SourceConnectionTestKind.Failed)]
     public async Task A_failed_connection_is_not_ok_and_has_no_message_count(SourceConnectionTestKind kind)
     {
-        _tester.TestAsync(_account, Secret, Arg.Any<CancellationToken>()).Returns(SourceConnectionTestResult.Failure(kind));
+        _tester.TestAsync(_account, Arg.Is<MailboxCredential>(credential => credential.Secret == Secret && !credential.IsAccessToken), Arg.Any<CancellationToken>()).Returns(SourceConnectionTestResult.Failure(kind));
 
         var result = await _handler.Handle(new TestSourceAccountConnectionCommand(_account.Id), CancellationToken.None);
 

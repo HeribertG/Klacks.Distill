@@ -28,13 +28,14 @@ public sealed class ImapConnectionTester : ISourceConnectionTester
         _timeout = timeout;
     }
 
-    public async Task<SourceConnectionTestResult> TestAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
+    public async Task<SourceConnectionTestResult> TestAsync(
+        SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
         using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limited.CancelAfter(_timeout);
         try
         {
-            using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, secret, limited.Token);
+            using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, credential, limited.Token);
             var count = session.Folder.Count;
             await session.DisconnectAsync(limited.Token);
             return SourceConnectionTestResult.Connected(count);

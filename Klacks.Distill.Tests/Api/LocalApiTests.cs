@@ -434,7 +434,8 @@ public class LocalApiTests
         int? actualCount = countElement.ValueKind == JsonValueKind.Null ? null : countElement.GetInt32();
         actualCount.ShouldBe(messageCount);
         tester.TestedAccountIds.ShouldBe([accountId]);
-        tester.ReceivedSecrets.ShouldBe([MailboxPassword]);
+        tester.ReceivedCredentials.Select(credential => credential.Secret).ShouldBe([MailboxPassword]);
+        tester.ReceivedCredentials.ShouldAllBe(credential => !credential.IsAccessToken);
         body.ShouldNotContain(MailboxPassword);
     }
 

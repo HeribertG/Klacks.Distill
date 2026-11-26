@@ -6,5 +6,5 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 
 public interface ISourceReader
 {
-    Task<SourceFetchResult> FetchNewAsync(SourceAccount account, string secret, CancellationToken cancellationToken);
+    Task<SourceFetchResult> FetchNewAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken);
 }

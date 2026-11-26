@@ -11,5 +11,6 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 /// </summary>
 public interface ISourceConnectionTester
 {
-    Task<SourceConnectionTestResult> TestAsync(SourceAccount account, string secret, CancellationToken cancellationToken);
+    Task<SourceConnectionTestResult> TestAsync(
+        SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken);
 }

@@ -17,10 +17,16 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal List<long> FetchedUids { get; } = [];
 
+    internal List<Guid> ReadAccountIds { get; } = [];
+
+    internal List<MailboxCredential> ReceivedCredentials { get; } = [];
+
     internal string FailureMessage { get; set; } = "connection refused";
 
-    public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
+    public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
+        ReadAccountIds.Add(account.Id);
+        ReceivedCredentials.Add(credential);
         if (FailingAccounts.Contains(account.Id))
         {
             throw new IOException(FailureMessage);

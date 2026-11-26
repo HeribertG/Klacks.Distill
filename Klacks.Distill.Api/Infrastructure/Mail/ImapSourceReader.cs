@@ -15,9 +15,10 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// <param name="logger">Logs an unreadable message by account id, UID and exception type, never by content</param>
 public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSourceReader> logger) : ISourceReader
 {
-    public async Task<SourceFetchResult> FetchNewAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
+    public async Task<SourceFetchResult> FetchNewAsync(
+        SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
-        using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, secret, cancellationToken);
+        using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, credential, cancellationToken);
         var folder = session.Folder;
 
         var uidValidity = (long)folder.UidValidity;
