@@ -1,0 +1,94 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// A repository that keeps accounts in memory and records every write that changes a secret or the flag, in the order it happens.
+/// It hands out copies, like the untracked reads of the real repository. With <c>conditionalWrites</c> off, rotation and flagging
+/// ignore the secret they are given, which shows that a lock alone orders the writes correctly.
+/// </summary>
+/// <param name="conditionalWrites">Whether rotation and flagging match the stored secret like the real repository</param>
+internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : ISourceAccountRepository
+{
+    private readonly Dictionary<Guid, SourceAccount> _accounts = [];
+
+    internal List<string> Calls { get; } = [];
+
+    internal SourceAccount Read(Guid accountId) => Copy(_accounts[accountId]);
+
+    public Task AddAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        _accounts[account.Id] = Copy(account);
+        return Task.CompletedTask;
+    }
+
+    public Task<SourceAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken) =>
+        Task.FromResult(_accounts.TryGetValue(accountId, out var account) ? Copy(account) : null);
+
+    public Task<bool> RemoveAsync(Guid accountId, CancellationToken cancellationToken) => Task.FromResult(_accounts.Remove(accountId));
+
+    public Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_accounts.Values.Select(Copy).ToList());
+
+    public Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_accounts.Values.Where(account => account.IsEnabled).Select(Copy).ToList());
+
+    public Task SaveSyncStateAsync(
+        Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
+    public Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account) && account.AuthKind == SourceAuthKind.MicrosoftOAuth;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.NeedsSignIn = false;
+            account.LastError = null;
+        }
+
+        Calls.Add($"SaveRenewedSignIn:{found}");
+        return Task.FromResult(found);
+    }
+
+    public Task<bool> SaveRotatedSecretAsync(
+        Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var matches = Matches(accountId, usedProtectedSecret, out var account);
+        if (matches)
+        {
+            account!.ProtectedSecret = protectedSecret;
+        }
+
+        Calls.Add($"SaveRotatedSecret:{matches}");
+        return Task.FromResult(matches);
+    }
+
+    public Task<bool> MarkNeedsSignInAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken)
+    {
+        var matches = Matches(accountId, usedProtectedSecret, out var account);
+        if (matches)
+        {
+            account!.NeedsSignIn = true;
+        }
+
+        Calls.Add($"MarkNeedsSignIn:{matches}");
+        return Task.FromResult(matches);
+    }
+
+    private bool Matches(Guid accountId, string usedProtectedSecret, out SourceAccount? account) =>
+        _accounts.TryGetValue(accountId, out account)
+        && (!conditionalWrites || string.Equals(account.ProtectedSecret, usedProtectedSecret, StringComparison.Ordinal));
+
+    private static SourceAccount Copy(SourceAccount account) => new()
+    {
+        Id = account.Id, Kind = account.Kind, AuthKind = account.AuthKind, DisplayName = account.DisplayName, Host = account.Host,
+        Port = account.Port, UseSsl = account.UseSsl, UserName = account.UserName, ProtectedSecret = account.ProtectedSecret,
+        Folder = account.Folder, UidValidity = account.UidValidity, LastSeenUid = account.LastSeenUid, IsEnabled = account.IsEnabled,
+        NeedsSignIn = account.NeedsSignIn, LastError = account.LastError, LastSyncUtc = account.LastSyncUtc, CreatedUtc = account.CreatedUtc,
+    };
+}

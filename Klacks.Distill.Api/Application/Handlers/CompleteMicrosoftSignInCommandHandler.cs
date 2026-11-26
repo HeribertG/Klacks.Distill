@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Asks Microsoft at most once per call, and never before the interval has passed, whether the user finished the sign-in. On success
 /// the refresh token is encrypted and stored: as a new Microsoft account, or for the existing account whose sign-in is renewed (its
-/// references and notes stay, and an access token cached for it from the old sign-in is dropped). The access token of the sign-in
+/// references and notes stay, and an access token cached for it from the old sign-in is dropped). Saving and dropping happen inside
+/// the refresh lock of the account, so a refresh with the old refresh token that is in flight finishes and writes first and the
+/// renewal comes last; once Microsoft has issued the tokens the device code is spent, so this part is not cancellable. The access token of the sign-in
 /// itself is not kept. Declined, expired and failed sign-ins end and are forgotten; a poll that got no usable answer from Microsoft
 /// does not end the sign-in, it is asked again after the interval. Log lines carry the result kind and the account id, never a code
 /// or a token.
@@ -81,8 +83,13 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
 
         if (signIn.AccountId is { } accountId)
         {
-            var renewed = await repository.SaveRenewedSignInAsync(accountId, protectedSecret, CancellationToken.None);
-            tokenCache.Forget(accountId);
+            bool renewed;
+            using (await tokenCache.LockAsync(accountId, CancellationToken.None))
+            {
+                renewed = await repository.SaveRenewedSignInAsync(accountId, protectedSecret, CancellationToken.None);
+                tokenCache.Forget(accountId);
+            }
+
             if (!renewed)
             {
                 logger.LogWarning("Microsoft sign-in ended: {Result}", CompleteMicrosoftSignInResult.UnknownAccount);
