@@ -67,17 +67,20 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         return updated > 0;
     }
 
-    public async Task SaveRotatedSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    public async Task<bool> SaveRotatedSecretAsync(
+        Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
     {
-        await context.SourceAccounts
-            .Where(account => account.Id == accountId)
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId && account.ProtectedSecret == usedProtectedSecret)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ProtectedSecret, protectedSecret), cancellationToken);
+        return updated > 0;
     }
 
-    public async Task MarkNeedsSignInAsync(Guid accountId, CancellationToken cancellationToken)
+    public async Task<bool> MarkNeedsSignInAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken)
     {
-        await context.SourceAccounts
-            .Where(account => account.Id == accountId)
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId && account.ProtectedSecret == usedProtectedSecret)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.NeedsSignIn, true), cancellationToken);
+        return updated > 0;
     }
 }

@@ -51,6 +51,8 @@ public class MailboxCredentialResolverTests
         _time = new AdjustableTimeProvider(Start);
         _cache = new InMemoryMicrosoftAccessTokenCache(_time);
         _logs = new LogCapture();
+        _accounts.SaveRotatedSecretAsync(default, default!, default!, default).ReturnsForAnyArgs(true);
+        _accounts.MarkNeedsSignInAsync(default, default!, default).ReturnsForAnyArgs(true);
     }
 
     [Test]
@@ -87,7 +89,7 @@ public class MailboxCredentialResolverTests
         resolution.Status.ShouldBe(MailboxCredentialStatus.SignInRequired);
         resolution.Credential.ShouldBeNull();
         await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
-        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default);
+        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default!, default);
         _cache.LockCount.ShouldBe(0);
     }
 
@@ -127,7 +129,7 @@ public class MailboxCredentialResolverTests
         resolution.Status.ShouldBe(MailboxCredentialStatus.Resolved);
         resolution.Credential!.IsAccessToken.ShouldBeTrue();
         resolution.Credential.Secret.ShouldBe(AccessToken);
-        await _accounts.DidNotReceiveWithAnyArgs().SaveRotatedSecretAsync(default, default!, default);
+        await _accounts.DidNotReceiveWithAnyArgs().SaveRotatedSecretAsync(default, default!, default!, default);
         LogShowsNoSecret();
     }
 
@@ -142,9 +144,10 @@ public class MailboxCredentialResolverTests
 
         await _accounts.Received(1).SaveRotatedSecretAsync(
             account.Id,
+            account.ProtectedSecret,
             Arg.Is<string>(value => !value.Contains(RotatedRefreshToken) && _protector.Unprotect(value) == RotatedRefreshToken),
             Arg.Is<CancellationToken>(token => !token.CanBeCanceled));
-        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default);
+        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default!, default);
         LogShowsNoSecret();
     }
 
@@ -153,17 +156,50 @@ public class MailboxCredentialResolverTests
     {
         var account = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));
         RefreshAnswers(RefreshToken, MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, RotatedRefreshToken, LifetimeSeconds)));
-        _accounts.SaveRotatedSecretAsync(account.Id, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _accounts.SaveRotatedSecretAsync(account.Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Throws(new InvalidOperationException(StorageFailure));
 
         await Should.ThrowAsync<InvalidOperationException>(() => CreateResolver().ResolveAsync(account, CancellationToken.None));
 
         _cache.TokenCount.ShouldBe(0);
         _cache.LockCount.ShouldBe(0);
-        _accounts.SaveRotatedSecretAsync(account.Id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        _accounts.SaveRotatedSecretAsync(account.Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
         var next = await CreateResolver().ResolveAsync(account, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
         next.Credential!.Secret.ShouldBe(AccessToken);
         await _tokenClient.Received(2).RefreshAsync(RefreshToken, Arg.Any<CancellationToken>());
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_rotated_refresh_token_is_saved_only_against_the_secret_the_refresh_used_and_a_superseded_account_gets_no_token()
+    {
+        var account = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));
+        RefreshAnswers(RefreshToken, MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, RotatedRefreshToken, LifetimeSeconds)));
+        _accounts.SaveRotatedSecretAsync(account.Id, account.ProtectedSecret, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(false);
+
+        var resolution = await CreateResolver().ResolveAsync(account, CancellationToken.None);
+
+        resolution.Status.ShouldBe(MailboxCredentialStatus.SignInServiceUnreachable);
+        resolution.Credential.ShouldBeNull();
+        _cache.TokenCount.ShouldBe(0);
+        _cache.LockCount.ShouldBe(0);
+        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default!, default);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_rejection_is_stored_only_against_the_secret_the_refresh_used_and_a_superseded_account_is_not_flagged_by_it()
+    {
+        var account = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));
+        RefreshAnswers(RefreshToken, MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Rejected));
+        _accounts.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, Arg.Any<CancellationToken>()).Returns(false);
+
+        var resolution = await CreateResolver().ResolveAsync(account, CancellationToken.None);
+
+        resolution.Status.ShouldBe(MailboxCredentialStatus.SignInServiceUnreachable);
+        resolution.Credential.ShouldBeNull();
+        _cache.TokenCount.ShouldBe(0);
+        await _accounts.Received(1).MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, Arg.Any<CancellationToken>());
         LogShowsNoSecret();
     }
 
@@ -176,7 +212,7 @@ public class MailboxCredentialResolverTests
         var resolution = await CreateResolver().ResolveAsync(account, CancellationToken.None);
 
         resolution.Credential!.Secret.ShouldBe(AccessToken);
-        await _accounts.DidNotReceiveWithAnyArgs().SaveRotatedSecretAsync(default, default!, default);
+        await _accounts.DidNotReceiveWithAnyArgs().SaveRotatedSecretAsync(default, default!, default!, default);
     }
 
     [Test]
@@ -232,7 +268,7 @@ public class MailboxCredentialResolverTests
 
         resolution.Status.ShouldBe(MailboxCredentialStatus.SignInRequired);
         resolution.Credential.ShouldBeNull();
-        await _accounts.Received(1).MarkNeedsSignInAsync(account.Id, Arg.Any<CancellationToken>());
+        await _accounts.Received(1).MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, Arg.Any<CancellationToken>());
         LogShowsNoSecret();
     }
 
@@ -260,8 +296,8 @@ public class MailboxCredentialResolverTests
         var resolution = await CreateResolver().ResolveAsync(account, CancellationToken.None);
 
         resolution.Status.ShouldBe(MailboxCredentialStatus.SignInServiceUnreachable);
-        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default);
-        await _accounts.DidNotReceiveWithAnyArgs().SaveRotatedSecretAsync(default, default!, default);
+        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default!, default);
+        await _accounts.DidNotReceiveWithAnyArgs().SaveRotatedSecretAsync(default, default!, default!, default);
         _cache.TokenCount.ShouldBe(0);
         LogShowsNoSecret();
     }

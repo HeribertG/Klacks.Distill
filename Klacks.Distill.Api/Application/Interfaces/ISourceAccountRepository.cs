@@ -35,12 +35,19 @@ public interface ISourceAccountRepository
     Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Replaces only the stored secret, for a refresh token that Microsoft rotated. Flag and last error stay as they are.
+    /// Replaces only the stored secret, for a refresh token that Microsoft rotated, and only while the stored secret is still the one
+    /// the refresh was made with. Flag and last error stay as they are.
     /// </summary>
-    Task SaveRotatedSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
+    /// <param name="usedProtectedSecret">The stored secret the refresh token came from</param>
+    /// <returns>False when the account is gone or a new sign-in replaced the secret meanwhile; nothing is written then</returns>
+    Task<bool> SaveRotatedSecretAsync(
+        Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Marks the account as needing a new sign-in; nothing else changes.
+    /// Marks the account as needing a new sign-in, and only while the stored secret is still the one Microsoft rejected; nothing
+    /// else changes.
     /// </summary>
-    Task MarkNeedsSignInAsync(Guid accountId, CancellationToken cancellationToken);
+    /// <param name="usedProtectedSecret">The stored secret the rejected refresh token came from</param>
+    /// <returns>False when the account is gone or a new sign-in replaced the secret meanwhile; nothing is written then</returns>
+    Task<bool> MarkNeedsSignInAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken);
 }

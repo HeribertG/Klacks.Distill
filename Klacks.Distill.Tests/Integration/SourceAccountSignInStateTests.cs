@@ -16,6 +16,7 @@ public class SourceAccountSignInStateTests
     private const string MigrationBeforeSignIn = "20261126131814_AddBulkPreChecked";
     private const string OldSecret = "protected-old";
     private const string NewSecret = "protected-new";
+    private const string RenewedSecret = "protected-renewed";
     private const string PreviousError = "AuthenticationException";
     private const int WideSecretLength = 12_000;
     private const long UidValidity = 7;
@@ -104,7 +105,7 @@ public class SourceAccountSignInStateTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SourceAccountRepository(context).SaveRotatedSecretAsync(id, NewSecret, CancellationToken.None);
+            (await new SourceAccountRepository(context).SaveRotatedSecretAsync(id, OldSecret, NewSecret, CancellationToken.None)).ShouldBeTrue();
         }
 
         var stored = await ReadAsync(id);
@@ -121,13 +122,45 @@ public class SourceAccountSignInStateTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SourceAccountRepository(context).MarkNeedsSignInAsync(id, CancellationToken.None);
+            (await new SourceAccountRepository(context).MarkNeedsSignInAsync(id, OldSecret, CancellationToken.None)).ShouldBeTrue();
         }
 
         var stored = await ReadAsync(id);
         stored.NeedsSignIn.ShouldBeTrue();
         stored.ProtectedSecret.ShouldBe(OldSecret);
         stored.LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_rotation_and_a_rejection_of_the_old_chain_change_nothing_once_a_new_sign_in_replaced_the_secret()
+    {
+        var id = Guid.NewGuid();
+        await SeedAsync(NewAccount(id, SourceAuthKind.MicrosoftOAuth, OldSecret));
+        await using (var renewal = TestDatabase.CreateContext())
+        {
+            (await new SourceAccountRepository(renewal).SaveRenewedSignInAsync(id, RenewedSecret, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await using (var lateOldChain = TestDatabase.CreateContext())
+        {
+            var repository = new SourceAccountRepository(lateOldChain);
+            (await repository.SaveRotatedSecretAsync(id, OldSecret, NewSecret, CancellationToken.None)).ShouldBeFalse();
+            (await repository.MarkNeedsSignInAsync(id, OldSecret, CancellationToken.None)).ShouldBeFalse();
+        }
+
+        var stored = await ReadAsync(id);
+        stored.ProtectedSecret.ShouldBe(RenewedSecret);
+        stored.NeedsSignIn.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_rotation_and_a_rejection_for_an_unknown_account_match_nothing()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new SourceAccountRepository(context);
+
+        (await repository.SaveRotatedSecretAsync(Guid.NewGuid(), OldSecret, NewSecret, CancellationToken.None)).ShouldBeFalse();
+        (await repository.MarkNeedsSignInAsync(Guid.NewGuid(), OldSecret, CancellationToken.None)).ShouldBeFalse();
     }
 
     private static async Task SeedAsync(SourceAccount account)

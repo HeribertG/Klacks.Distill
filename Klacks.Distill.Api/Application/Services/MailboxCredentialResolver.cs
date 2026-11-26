@@ -14,7 +14,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// Turns the stored secret of an account into the credential for the IMAP login. A password account gets its decrypted password. A
 /// Microsoft account gets its cached access token while it is valid; otherwise the resolver takes the account's refresh lock, checks
 /// the cache again, re-reads the account (so a refresh token rotated by another caller is the one used) and refreshes. A rotated
-/// refresh token is stored before the access token is cached or returned; if storing fails, the access token is not used at all.
+/// refresh token is stored before the access token is cached or returned; if storing fails, the access token is not used at all. Both
+/// writes are conditional on the stored secret the refresh used: when a new sign-in replaced it meanwhile (or the account is gone),
+/// nothing is written, nothing is cached and the call reports a transient failure, so the next pass starts from the new secret.
 /// When Microsoft rejects the refresh token, the cached token is dropped and the account is marked as needing a new sign-in; it is
 /// not refreshed again until then. A refresh token that can no longer be decrypted (lost key ring) also asks for a new sign-in, but
 /// without setting the flag, because Microsoft did not reject anything. An account deleted meanwhile is reported as unreadable. Log
@@ -85,19 +87,24 @@ public sealed class MailboxCredentialResolver(
                 return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInRequired);
             }
 
-            return await RefreshAsync(current.Id, refreshToken, cancellationToken);
+            return await RefreshAsync(current.Id, current.ProtectedSecret, refreshToken, cancellationToken);
         }
     }
 
     public void DiscardRejectedAccessToken(Guid accountId) => tokenCache.Forget(accountId);
 
-    private async Task<MailboxCredentialResolution> RefreshAsync(Guid accountId, string refreshToken, CancellationToken cancellationToken)
+    private async Task<MailboxCredentialResolution> RefreshAsync(
+        Guid accountId, string usedProtectedSecret, string refreshToken, CancellationToken cancellationToken)
     {
         var refreshed = await tokenClient.RefreshAsync(refreshToken, cancellationToken);
         if (refreshed.Kind == MicrosoftTokenRefreshKind.Rejected)
         {
             tokenCache.Forget(accountId);
-            await accounts.MarkNeedsSignInAsync(accountId, cancellationToken);
+            if (!await accounts.MarkNeedsSignInAsync(accountId, usedProtectedSecret, cancellationToken))
+            {
+                return Superseded(accountId);
+            }
+
             logger.LogWarning("Source account {AccountId} needs a new Microsoft sign-in", accountId);
             return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInRequired);
         }
@@ -110,11 +117,22 @@ public sealed class MailboxCredentialResolver(
 
         if (!string.IsNullOrEmpty(tokens.RefreshToken) && !string.Equals(tokens.RefreshToken, refreshToken, StringComparison.Ordinal))
         {
-            await accounts.SaveRotatedSecretAsync(accountId, protector.Protect(tokens.RefreshToken), CancellationToken.None);
+            var stored = await accounts.SaveRotatedSecretAsync(
+                accountId, usedProtectedSecret, protector.Protect(tokens.RefreshToken), CancellationToken.None);
+            if (!stored)
+            {
+                return Superseded(accountId);
+            }
         }
 
         tokenCache.Store(accountId, tokens.AccessToken, tokens.ExpiresInSeconds);
         return MailboxCredentialResolution.Resolved(MailboxCredential.AccessToken(tokens.AccessToken));
+    }
+
+    private MailboxCredentialResolution Superseded(Guid accountId)
+    {
+        logger.LogWarning("The stored secret of source account {AccountId} changed during the refresh; the result was discarded", accountId);
+        return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInServiceUnreachable);
     }
 
     private bool TryUnprotect(SourceAccount account, [NotNullWhen(true)] out string? secret)
