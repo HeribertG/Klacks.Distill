@@ -1,0 +1,211 @@
+@use '../../assets/standard-styles/colors.scss';
+@use '../../assets/standard-styles/nav-collapse.scss' as nav;
+
+
+@media screen and (min-width : 1370px) {
+  $base-left: 80px;
+  $nav-left: 1060px;
+  $base-top: 70px;
+  $nav-top: 212px;
+
+
+  .container-headline {
+    justify-content: flex-start space-around;
+    flex-direction: column;
+    padding-inline-start: $base-left;
+    padding-top: $base-top;
+    font-size: var(--fontSizeHeadline);
+    font-weight: 600;
+    color: var(--colorWorkplaceHeadline);
+    text-decoration: none solid var(-colorWorkplaceHeadlineDecoration);
+    width: 100%;
+
+  }
+
+  .container-address-nav {
+
+    position: fixed;
+    top: $nav-top ;
+    margin-inline-start: $nav-left;
+    width: 190px;
+    border-radius: 5px;
+    background-color:var(--backgroundColorHeaderNav);
+    z-index: 0;
+  }
+
+  .first {
+    margin-inline-start: $base-left;
+  }
+
+}
+
+
+@media screen and (max-width : 1369px) {
+  $base-left: 30px;
+  $nav-left: 1010px;
+  $base-top: 24px;
+  $nav-top: 162px;
+
+
+  .container-headline {
+    justify-content: flex-start space-around;
+    flex-direction: column;
+    padding-inline-start: $base-left;
+    padding-top: $base-top;
+    font-size: var(--fontSizeHeadline);
+    font-weight: 600;
+    color: var(--colorWorkplaceHeadline);
+    text-decoration: none solid var(-colorWorkplaceHeadlineDecoration);
+    width: 100%;
+
+  }
+
+  .container-address-nav {
+
+    position: fixed;
+    top: $nav-top ;
+    margin-inline-start: $nav-left;
+    width: 190px;
+    border-radius: 5px;
+    background-color:var(--backgroundColorCard);
+    z-index: 0;
+  }
+
+  .first {
+    margin-inline-start: $base-left;
+  }
+
+}
+
+
+@media screen and (max-width : 1320px) {
+  $base-left: 2px;
+  $nav-left: 944px;
+  $base-top: 14px;
+  $nav-top:  152px;
+
+
+  .container-headline {
+    justify-content: flex-start space-around;
+    flex-direction: column;
+    padding-inline-start: $base-left;
+    padding-top: $base-top;
+    font-size: var(--fontSizeHeadline);
+    font-weight: 600;
+    color: var(--colorWorkplaceHeadline);
+    text-decoration: none solid var(-colorWorkplaceHeadlineDecoration);
+    width: 100%;
+
+  }
+
+  .container-address-nav {
+
+    position: fixed;
+    top: $nav-top ;
+    margin-inline-start: $nav-left;
+    width: 190px;
+    border-radius: 5px;
+    background-color:var(--backgroundColorCard);
+    z-index: 0;
+
+  }
+
+  .first {
+    margin-inline-start: $base-left;
+  }
+
+
+}
+
+
+@media screen and (max-width : nav.$nav-collapse-max-width) {
+  .container-address-nav.nav-collapsible {
+    position: absolute;
+    top: auto;
+    inset-inline-end: 5px;
+    display: none;
+    margin-inline-start: 0;
+    width: 190px;
+    z-index: 20;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+
+    &.nav-open {
+      display: block;
+    }
+
+    ::ng-deep .list-group > li:last-child {
+      padding-bottom: 0;
+    }
+  }
+
+  .nav-collapsible ~ .container-profilline > .container-profile {
+    width: 100%;
+    min-width: 0;
+    max-width: 940px;
+  }
+}
+
+
+
+.container-profilline {
+  display: flex;
+  flex-flow: row;
+
+  padding-top: 40px;
+  max-width: 100%;
+
+}
+
+
+.container-profile {
+  width: 940px;
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+}
+
+.container-setting-small {
+  width: 460px;
+  height: 390px;
+  border-radius: 5px;
+  margin-inline-end: 20px;
+  background-color:var(--backgroundColorCard);
+}
+
+
+
+.container-infolistline {
+  display: flex;
+  flex-flow: row;
+
+  padding-top: 40px;
+  max-width: 100%;
+}
+
+.container-infolist {
+  height: auto;
+  width: 1040px;
+  border-radius: 5px;
+  background-color:var(--backgroundColorCard);
+}
+
+.container-infoline {
+  display: flex;
+  flex-flow: row;
+  padding-top: 60px;
+  max-width: 100%;
+}
+
+.container-info {
+  height: 195px;
+  width: 320px;
+  margin-inline-end: 40px;
+  border-radius: 5px;
+  background-color:var(--backgroundColorCard);
+}
+
+.border-bottom-card{
+ border-bottom: 1px solid var(--cardBorderColor);
+}
+.border-right-card{
+  border-inline-end: 1px solid var(--cardBorderColor);
+ }

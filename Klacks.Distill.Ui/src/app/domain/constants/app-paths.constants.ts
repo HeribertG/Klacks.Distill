@@ -1,0 +1,16 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export const AppPaths = {
+  SETUP: 'setup',
+  LOGIN: 'login',
+  NOTES: 'notes',
+  MAILBOXES: 'mailboxes',
+  MESSAGES: 'messages',
+  AI_SETTINGS: 'ai-settings',
+  RUN: 'run',
+} as const;
+
+export const DEFAULT_SIGNED_IN_URL = '/notes';
+export const LOGIN_URL = '/login';
+export const SETUP_URL = '/setup';
+export const RETURN_URL_PARAMETER = 'returnUrl';

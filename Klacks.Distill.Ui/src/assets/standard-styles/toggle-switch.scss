@@ -1,0 +1,58 @@
+/*Simple css to style it like a toggle switch*/
+.main-switch-wrapper {
+  display: flex;
+  align-items: center;
+
+  em {
+    margin-inline-start: 10px;
+    font-size: 1rem;
+  }
+}
+.main-switch {
+  display: inline-block;
+  height: 34px;
+  position: relative;
+  width: 60px;
+}
+
+.main-switch input {
+  display: none;
+}
+
+.slider {
+  background-color: #ccc;
+  bottom: 0;
+  cursor: pointer;
+  inset-inline-start: 0;
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  transition: 0.4s;
+}
+
+.slider:before {
+  background-color: #fff;
+  bottom: 4px;
+  content: "";
+  height: 26px;
+  inset-inline-start: 4px;
+  position: absolute;
+  transition: 0.4s;
+  width: 26px;
+}
+
+input:checked + .slider {
+  background-color: var(--toggleCheckedColor);
+}
+
+input:checked + .slider:before {
+  inset-inline-start: 30px;
+}
+
+.slider.round {
+  border-radius: 34px;
+}
+
+.slider.round:before {
+  border-radius: 50%;
+}

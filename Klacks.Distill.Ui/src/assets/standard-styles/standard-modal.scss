@@ -1,0 +1,218 @@
+@use "colors.scss" as colors;
+@use "modal-buttons.scss";
+
+::ng-deep .modal-content {
+  background-color: var(--backgroundColorCard);
+  color: var(--colorHeadline);
+  border: 1px solid var(--cardBorderColor);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--cardBorderColor);
+
+  .modal-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--colorHeadline);
+  }
+
+  .filler {
+    flex: 1;
+  }
+
+  .close {
+    font-size: 24px;
+    cursor: pointer;
+    color: var(--standartTextColor);
+
+    &:hover {
+      color: var(--standartRedColor);
+    }
+  }
+}
+
+.modal-body {
+  padding: 20px;
+}
+
+.modal-footer {
+  padding: 15px 20px;
+  border-top: 1px solid var(--cardBorderColor);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.container-header-modal {
+  padding-inline-start: 20px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--colorHeadline);
+}
+
+.first-modal {
+  padding-inline-start: 30px;
+  margin-inline-end: 20px;
+}
+
+.modal-body .form-group {
+  margin-bottom: 16px;
+
+  label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 500;
+    font-size: 13px;
+    color: var(--colorLabel);
+  }
+
+  .form-control {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--cardBorderColor);
+    border-radius: 4px;
+    font-weight: 500;
+    font-size: 14px;
+    background-color: var(--standartTextBackground);
+    color: var(--standartTextColor);
+    caret-color: var(--standartTextCaretColor);
+
+    &:focus {
+      outline: none;
+      border-color: var(--primaryActionColor);
+      background-color: var(--standartTextBackground);
+    }
+
+    &:disabled,
+    &:read-only {
+      background-color: var(--standartTextBackgroundReadOnly);
+    }
+  }
+
+  .input-group > .form-control {
+    width: 1%;
+  }
+
+  select.form-control {
+    cursor: pointer;
+  }
+
+  select {
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--standartTextColor);
+    background-color: var(--standartTextBackground);
+
+    &:focus {
+      color: var(--standartTextColor);
+      background-color: var(--standartTextBackground);
+    }
+
+    &:disabled {
+      color: var(--standartTextColor);
+      background-color: var(--standartTextBackgroundReadOnly);
+      caret-color: var(--standartTextCaretColor);
+    }
+  }
+
+  textarea.form-control {
+    resize: vertical;
+    min-height: 60px;
+  }
+}
+
+.radio-group {
+  display: flex;
+  gap: 20px;
+
+  .radio-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: normal;
+
+    input[type="radio"] {
+      cursor: pointer;
+    }
+  }
+}
+
+.error-message {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background-color: rgba(colors.$standartRedColor, 0.1);
+  border-radius: 4px;
+  color: colors.$standartRedColor;
+  font-size: 13px;
+}
+
+.red-font {
+  font-size: 13px;
+  margin-top: 10px;
+  padding-inline-end: 30px;
+  color: var(--standartRedColor);
+}
+
+.blue-font {
+  font-size: 13px;
+  margin-top: 10px;
+  padding-inline-end: 30px;
+  color: var(--primaryActionColor);
+}
+
+.darkgrey-font {
+  font-size: 13px;
+  margin-top: 10px;
+  padding-inline-end: 30px;
+  color: var(--colorLabel);
+}
+
+.font-underline {
+  text-decoration: underline;
+}
+
+.row-line-modal {
+  margin-top: 5px;
+  display: inline-flex;
+}
+
+.row-line-modal-inline {
+  margin-top: 5px;
+  display: inline-flex;
+}
+
+.row-line-modal-inline1 {
+  margin-top: 5px;
+  display: flex;
+  flex-direction: row;
+}
+
+.gap-modal {
+  padding-inline-end: 10px;
+}
+
+.color-red {
+  color: var(--standartRedColor);
+}
+
+.color-blue {
+  color: var(--primaryActionColor);
+}
+
+.ownStyle-add {
+  background-color: var(--accentColor);
+  font-size: 13px;
+  color: colors.$standartWhiteColor;
+}
+
+.ownStyle-save {
+  background-color: var(--primaryActionColor);
+  font-size: 13px;
+  color: colors.$standartWhiteColor;
+}

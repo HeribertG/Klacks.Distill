@@ -1,0 +1,28 @@
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding-inline: 16px;
+  box-sizing: border-box;
+}
+
+.product-name {
+  font-size: var(--fontSizeTitle);
+  font-weight: 500;
+  color: var(--standartTextColor);
+}
+
+.filler {
+  flex: 1 1 auto;
+}
+
+.language-switch {
+  display: flex;
+  gap: 4px;
+}
+
+.language-switch button[aria-pressed="true"] {
+  background-color: var(--backgroundColorWorkplace);
+  font-weight: 700;
+}

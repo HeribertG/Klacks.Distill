@@ -1,0 +1,16 @@
+<nav class="nav-rail" [attr.aria-label]="'nav.label' | translate">
+  @for (item of items(); track item.id) {
+    <a
+      class="nav-link-icon"
+      [id]="'nav-' + item.id"
+      [routerLink]="'/' + item.path"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+      [attr.aria-label]="item.labelKey | translate"
+      [ngbTooltip]="item.labelKey | translate"
+      placement="end"
+    >
+      <fa-icon [icon]="item.icon" aria-hidden="true"></fa-icon>
+    </a>
+  }
+</nav>

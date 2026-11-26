@@ -1,0 +1,164 @@
+@use "sass:color";
+@use "./colors.scss" as colors;
+
+.modal-header {
+  padding: 1rem;
+  border-bottom: 1px solid #dee2e6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.modal-body {
+  position: relative;
+  flex: 1 1 auto;
+  padding: 1rem;
+}
+
+.modal-footer {
+  padding: 1rem;
+  border-top: 1px solid #dee2e6;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.container-header-modal {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+}
+
+.row-line-modal-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-bottom: 15px;
+  gap: 30px;
+  margin-inline: 30px;
+  justify-content: space-between;
+
+  label,
+  span.hint-text {
+    display: block;
+    font-weight: 500;
+    margin-bottom: 5px;
+    color: var(--colorWorkplaceHeadline);
+  }
+}
+
+.model-field,
+.provider-field {
+  flex: 1;
+  min-width: 200px;
+
+  input,
+  select {
+    width: 100%;
+  }
+
+  label {
+    .required-marker {
+      color: colors.$standartRedColor;
+      margin-inline-start: 2px;
+    }
+  }
+
+  .info-text {
+    display: block;
+    font-size: 11px;
+    color: colors.$CurrentGreyColor;
+    margin-top: 4px;
+    font-style: italic;
+  }
+}
+
+.model-field-wide {
+  flex: 2;
+  min-width: 300px;
+
+  input {
+    width: 100%;
+  }
+}
+
+.provider-field.full-width,
+.model-field.full-width {
+  flex: 1;
+  margin-inline: 0;
+}
+
+.checkbox-field,
+.checkbox-container {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+  }
+
+  label {
+    margin: 0;
+    font-weight: normal;
+  }
+}
+
+.validation-errors-section {
+  margin-inline: 30px;
+  width: 100%;
+  margin-top: 20px;
+}
+
+.alert {
+  padding: 10px;
+  margin-bottom: 15px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.alert-danger {
+  color: #721c24;
+  background-color: #f8d7da;
+  border-color: #f5c6cb;
+}
+
+.link-button {
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.red-font {
+  margin-top: 10px;
+  padding-inline-end: 30px;
+  color: var(--standartRedColor);
+}
+
+.filler {
+  flex-grow: 1;
+}
+
+.close {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.delete-button {
+  margin-top: 5px;
+  margin-inline-start: 20px;
+  color: var(--standartRedColor);
+}
+
+.required-marker {
+  color: colors.$standartRedColor;
+}
+
+.info-text {
+  color: var(--colorWorkplaceSubtext);
+  font-size: 0.85em;
+  margin-top: 5px;
+}

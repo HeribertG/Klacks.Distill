@@ -1,0 +1,47 @@
+.shell {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  grid-template-rows: 65px 1fr 24px;
+  grid-template-areas:
+    "header header"
+    "nav main"
+    "nav footer";
+  height: 100vh;
+}
+
+.shell-header {
+  grid-area: header;
+  display: block;
+  background-color: var(--backgroundColorHeaderNav);
+}
+
+.shell-nav {
+  grid-area: nav;
+  display: block;
+  background-color: var(--backgroundColorHeaderNav);
+}
+
+.shell-main {
+  grid-area: main;
+  overflow: auto;
+  background-color: var(--backgroundColorWorkplace);
+  padding: 16px 24px;
+}
+
+.shell-footer {
+  grid-area: footer;
+  display: block;
+  background-color: var(--backgroundColorWorkplace);
+}
+
+@media (max-width: 639px) {
+  .shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: 65px auto 1fr 24px;
+    grid-template-areas:
+      "header"
+      "nav"
+      "main"
+      "footer";
+  }
+}

@@ -1,0 +1,83 @@
+@use '../../assets/standard-styles/colors.scss';
+
+.pagination {
+  margin-top: 30px;
+}
+
+ngb-pagination {
+  padding-inline-end: 30px;
+}
+
+ngb-pagination ::ng-deep a {
+ font-weight: 500;
+  font-size: var(--fontSizeLabel);
+ }
+
+ngb-pagination ::ng-deep .page-item.active .page-link {
+  border-color: var(--paginationBorderColorSelected);
+
+  color: var(--coloPaginationSelected) !important;
+  background-color: var(--backgroundColoPaginationSelected);
+}
+
+ngb-pagination ::ng-deep .page-link:first-child {
+  border:1px solid var(--paginationBorderColor);
+  color: var(--colorLabel) !important;
+  background-color: var(--backgroundColoPagination);
+}
+
+ngb-pagination ::ng-deep .page-item.active .page-link:focus,
+.page-link:not(:disabled):not(.disabled):active:focus {
+  box-shadow: 0 0 0 0.1rem dimgrey;
+}
+
+ngb-pagination ::ng-deep .page-link:not(:disabled):not(.disabled):active:focus {
+  box-shadow: 0 0 0 0.1rem dimgrey;
+}
+
+ngb-pagination ::ng-deep .page-item:first-child .page-link {
+  border-start-start-radius: var(--bs-pagination-border-radius);
+  border-end-start-radius: var(--bs-pagination-border-radius);
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+ngb-pagination ::ng-deep .page-item:last-child .page-link {
+  border-start-end-radius: var(--bs-pagination-border-radius);
+  border-end-end-radius: var(--bs-pagination-border-radius);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+
+.maxSize-selection {
+  margin-inline-end: 10px;
+  margin-top: 3px;
+  width: auto;
+  height: var(--controlHeight);
+  font-weight: 500;
+  color:var(--colorLabel);
+  border: 0px;
+  outline: 0px;
+  border-color: transparent !important;
+  outline-color: transparent !important;
+  background-color: transparent;
+  scroll-behavior: smooth;
+}
+
+.entry-info {
+  padding-inline-end: 20px;
+  margin-top: 8px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 500;
+  color:var(--colorLabel);
+  
+}
+
+.entry-row{
+  padding-inline-end: 1px;
+  margin-top: 8px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 500;
+  color:var(--colorLabel);
+}

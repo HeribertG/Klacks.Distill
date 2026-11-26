@@ -1,0 +1,57 @@
+/* Required field asterisk styling */
+.required-asterisk {
+  font-weight: bold;
+  margin-inline-start: 2px;
+}
+
+/* Invalid field styling */
+.form-control.is-invalid {
+  border-color: #dc3545;
+  box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.25);
+  background-image: none !important;
+}
+
+/* Remove valid field styling (green checkmark) */
+.form-control.is-valid {
+  background-image: none !important;
+}
+
+/* Invalid checkbox styling */
+input[type="checkbox"].is-invalid {
+  outline: 2px solid #dc3545;
+  outline-offset: 2px;
+}
+
+/* Invalid feedback styling */
+.invalid-feedback {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: #dc3545;
+}
+
+/* Required label styling */
+label:has(.required-asterisk) {
+  font-weight: 500;
+}
+
+/* Form validation summary */
+.validation-summary {
+  background-color: #f8d7da;
+  border: 1px solid #f5c6cb;
+  border-radius: 0.25rem;
+  color: #721c24;
+  padding: 0.75rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.validation-summary h6 {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.validation-summary ul {
+  margin-bottom: 0;
+  padding-inline-start: 1.25rem;
+}

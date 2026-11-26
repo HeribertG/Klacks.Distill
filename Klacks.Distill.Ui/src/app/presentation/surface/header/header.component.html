@@ -1,0 +1,16 @@
+<header class="app-header">
+  <span class="product-name">{{ 'app.name' | translate }}</span>
+  <span class="filler"></span>
+  <div class="language-switch" role="group" [attr.aria-label]="'header.language' | translate">
+    <button type="button" class="btn btn-sm normal-btn" [attr.aria-pressed]="language() === 'de'"
+            [attr.aria-label]="'language.de' | translate" (click)="setLanguage('de')">DE</button>
+    <button type="button" class="btn btn-sm normal-btn" [attr.aria-pressed]="language() === 'en'"
+            [attr.aria-label]="'language.en' | translate" (click)="setLanguage('en')">EN</button>
+  </div>
+  <button type="button" class="btn btn-sm normal-btn" id="header-theme"
+          [attr.aria-label]="(theme() === 'dark' ? 'header.theme.to-light' : 'header.theme.to-dark') | translate"
+          [ngbTooltip]="(theme() === 'dark' ? 'header.theme.to-light' : 'header.theme.to-dark') | translate"
+          (click)="toggleTheme()">
+    <fa-icon [icon]="theme() === 'dark' ? faSun : faMoon" aria-hidden="true"></fa-icon>
+  </button>
+</header>

@@ -1,0 +1,18 @@
+<div class="pagination justify-content-end">
+  @if (showSummary()) {
+    <label for="pagination" class="entry-info">
+      {{ summaryLabel() | translate }} {{ collectionSize() }}
+    </label>
+  }
+  <ngb-pagination
+    id="pagination"
+    [collectionSize]="collectionSize()"
+    [page]="page()"
+    (pageChange)="onPageChange($event)"
+    [maxSize]="maxSize()"
+    [pageSize]="pageSize()"
+    [rotate]="rotate()"
+    [ellipses]="ellipses()"
+    [boundaryLinks]="boundaryLinks()"
+  ></ngb-pagination>
+</div>

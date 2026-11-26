@@ -1,0 +1,11 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="confirm-dialog-title">{{ titleKey() | translate }}</h2>
+</div>
+<div class="modal-body d-flex gap-3 align-items-start">
+  <fa-icon [icon]="faTriangleExclamation" class="text-danger" aria-hidden="true"></fa-icon>
+  <p class="mb-0">{{ message() }}</p>
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn cancel-btn" (click)="activeModal.dismiss()">{{ 'common.cancel' | translate }}</button>
+  <button type="button" class="btn btn-danger" (click)="activeModal.close(true)">{{ confirmKey() | translate }}</button>
+</div>

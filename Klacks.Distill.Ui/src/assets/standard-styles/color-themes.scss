@@ -1,0 +1,293 @@
+@use "sass:color";
+@use "colors";
+
+:root {
+  --VersionNumberColor: #bdc3c7;
+  --backgroundColorWorkplace: #e6ebef;
+  --backgroundColorWindow: #f2f4f4;
+  --colorWorkplaceHeadline: #212121;
+  --colorWorkplaceHeadlineDecoration: rgb(33, 33, 33);
+
+  --backgroundColorSubCards: #e5eaee;
+  --backgroundColorHeaderNav: white;
+  --backgroundColorHeaderWorkplace: #e5eaee;
+  --backgroundColorCard: white;
+  --colorHeadline: #212121;
+  --colorSubHeadline: #b6b6c3;
+  --colorLabel: #464e5f;
+  --colorInactive: #777777;
+  --colorLink: #d32f2f;
+  --standartBorderColor: #ced4da;
+  --backgroundColorImgIconContainer: white;
+
+  --colorLine: #e5eaee;
+  --gridColorLine: #b6b6c3;
+  --gridColorText: #464e5f;
+  --gridColorTextUpdate: #2980b9;
+  --gridColorTextDelete: red;
+  --gridColorCellComment: grey;
+  --gridBackgroundColorCellComment: #fef9e7;
+  --gridBackgroundColorCellShadow: dimgrey;
+  --gridBackgroundColorRowHover: #f1f5f8;
+  --gridBackgroundColorInfo: #fef5e7;
+
+  --cardBorderColor: #cfd8dc;
+  --inputBorderColor: #ced4da;
+  --backgroundColorFocus: #e5eaee;
+  --backgroundColorHover: #fafafa;
+
+  --standartTextColor: #464e5f;
+  --standartTextBackground: white;
+  --standartTextCaretColor: dimgray;
+  --standartTextBackgroundReadOnly: #e5eaee;
+
+  --backgroundColoPagination: white;
+  --backgroundColoPaginationSelected: #e5eaee;
+  --coloPaginationSelected: #464e5f;
+  --paginationBorderColor: #e5eaee;
+  --paginationBorderColorSelected: grey;
+
+  --iconStandartColor: black;
+  --iconSelectedColor: #2874a6;
+
+  --backgroundOption: white;
+  --colorOption: #464e5f;
+
+  --SpinnerColor: rgb(44, 44, 138);
+
+  --backgroundOwnHeadLine: #e5eaee;
+  --backgroundOwnHeadLineHover: #d5dbdb;
+
+  --backgroundColorDropZone: white;
+  --backgroundColorDropZoneHover: #e2eefd;
+
+  --backgroundColorContributionTypeName: #eafaf1;
+  --backgroundColorContributionTypeVat: #fef9e7;
+
+  --colorPlaceholder: #e5e7e9;
+
+  --backgroundColorMenuDisabled: #e5eaee;
+  --bColorMenuDisabled: #464e5f;
+
+  --standartRedColor: red;
+  --standartGreenColor: #1bc5bd;
+  --waveColor: white;
+  --waveBackgroundColor: #1bc5bd;
+
+  --backgroundFindCustomerList: #1bc5bd;
+  --backgroundHoverFindCustomerList: #0bb7af;
+  --lightBorderColorFindCustomerList: #c9f7f5;
+  --darkBorderColorFindCustomerList: #0bb7af;
+  --colorFindCustomerList: white;
+
+  --colorHoverOnCalenderDay: black;
+
+  --gridContainerBackground: #424949;
+  --gridHeaderBackground: #d5dbdb;
+  --gridHeaderColor: #4d4d4d;
+  --gridHeaderBorderColor: #d5dbdb;
+  --gridRowHeaderColor: #000000;
+
+  --inboxColorLine: white;
+
+  --emailReaderBackground: #fafafa;
+  --emailReaderText: #1a1a1a;
+  --emailReaderMetaLabel: #555555;
+  --emailReaderMetaValue: #333333;
+  --emailReaderMuted: #777777;
+  --emailReaderBorder: #e0e0e0;
+  --emailReaderMetaBackground: #f0f0f0;
+  --emailReaderButtonBorder: #d0d0d0;
+  --emailReaderButtonHover: #e8e8e8;
+  --emailReaderFocusOutline: #4a90d9;
+
+  --taskRowPossibleBackground: rgba(76, 175, 80, 0.08);
+  --taskRowViolationBackground: rgba(244, 67, 54, 0.12);
+
+  --badgeEmployeeBackground: #e0f7f5;
+  --badgeEmployeeColor: #0d9488;
+  --badgeExternBackground: #dbeafe;
+  --badgeExternColor: #2563eb;
+  --badgeCustomerBackground: #fef3c7;
+  --badgeCustomerColor: #d97706;
+  --countBoxBackground: #e0f7f5;
+
+  --onAccent: #ffffff;
+  --alertSuccessBackground: #d4edda;
+  --alertSuccessText: #155724;
+  --alertSuccessBorder: #c3e6cb;
+  --alertWarningBackground: #fff3cd;
+  --alertWarningText: #856404;
+  --alertWarningBorder: #ffeaa7;
+  --alertDangerBackground: #f8d7da;
+  --alertDangerText: #721c24;
+  --alertDangerBorder: #f5c6cb;
+  --alertNeutralBackground: #e2e3e5;
+  --alertNeutralText: #383d41;
+  --alertNeutralBorder: #d6d8db;
+  --colorWarning: #f59e0b;
+  --colorInfo: #3b82f6;
+  --colorNeutral: #6c757d;
+  --colorMuted: #b6b6c3;
+  --colorSubtleLine: #dee2e6;
+  --colorScrollbarThumb: #dee2e6;
+  --colorScrollbarThumbHover: #adb5bd;
+  --colorFocus: #4a90e2;
+  --standartBlueColor: #6993ff;
+  --standartOrangeColor: #e89b2e;
+  --standartTealColor: #1a9e8f;
+  --standartPurpleColor: #7d5fc4;
+  --standartGreyColor: #6c757d;
+  --colorScrollbarButton: #a9a9a9;
+  --colorScrollbarButtonActive: #424949;
+
+  --accentColor: #{colors.$standartGreenColor};
+  --accentHoverColor: #{colors.$splitButtonGreenColor};
+  --accentDarkColor: #{color.adjust(colors.$standartGreenColor, $lightness: -10%)};
+  --primaryActionColor: var(--standartBlueColor);
+  --primaryActionHoverColor: #{colors.$splitButtonBlueColor};
+  --primaryActionTextColor: var(--gridColorText);
+  --toggleCheckedColor: #66bb6a;
+  --bootstrapPrimaryColor: #0d6efd;
+  --controlFocusBorderColor: #86b7fe;
+  --controlFocusRingColor: rgba(13, 110, 253, 0.25);
+  --highlightBadgeBackground: #{colors.$standartGreenColor};
+  --highlightBadgeColor: #ffffff;
+  --accentHeaderTitleColor: var(--standartTextColor);
+}
+
+body {
+  color: var(--standartTextColor);
+}
+
+:root[data-theme="dark"] {
+  --VersionNumberColor: #b6b6c3;
+  --backgroundColorWorkplace: #34495e;
+  --backgroundColorWindow: #17202a;
+  --colorWorkplaceHeadline: #ebf5fb;
+  --colorWorkplaceHeadlineDecoration: #e5eaee;
+
+  --backgroundColorSubCards: rgb(61, 78, 99);
+  --backgroundColorHeaderNav: #283747;
+  --backgroundColorHeaderWorkplace: #e5eaee;
+  --backgroundColorCard: #283747;
+  --colorHeadline: #ebf5fb;
+  --colorSubHeadline: #b6b6c3;
+  --colorLabel: #b6b6c3;
+  --colorInactive: #8fa1b1;
+  --colorLink: #ef9a9a;
+  --standartBorderColor: #495057;
+  --backgroundColorImgIconContainer: white;
+
+  --colorLine: #566573;
+  --gridColorLine: #b6b6c3;
+  --gridColorText: white;
+  --gridColorTextUpdate: #2aebe1;
+  --gridColorTextDelete: #c0392b;
+  --gridColorCellComment: grey;
+  --gridBackgroundColorCellComment: #fef9e7;
+  --gridBackgroundColorCellShadow: dimgrey;
+  --gridBackgroundColorRowHover: #465e78;
+  --gridBackgroundColorInfo: orange;
+
+  --cardBorderColor: #566573;
+  --inputBorderColor: #495057;
+  --backgroundColorFocus: #546e7a;
+  --backgroundColorHover: #546e7a;
+
+  --standartTextColor: white;
+  --standartTextBackground: #212121;
+  --standartTextCaretColor: dimgray;
+  --standartTextBackgroundReadOnly: dimgray;
+
+  --backgroundColoPagination: #283747;
+  --backgroundColoPaginationSelected: #546e7a;
+  --coloPaginationSelected: white;
+  --paginationBorderColor: #e5eaee;
+  --paginationBorderColorSelected: #e5eaee;
+
+  --iconStandartColor: white;
+  --iconSelectedColor: #82e0aa;
+
+  --backgroundOption: #283747;
+  --colorOption: white;
+
+  --SpinnerColor: #aed6f1;
+
+  --backgroundOwnHeadLine: #546e7a;
+  --backgroundOwnHeadLineHover: #3a4b54;
+
+  --backgroundColorDropZone: #283747;
+  --backgroundColorDropZoneHover: #546e7a;
+
+  --backgroundColorContributionTypeName: #0bb7af;
+  --backgroundColorContributionTypeVat: orange;
+
+  --colorPlaceholder: #283747;
+
+  --backgroundColorMenuDisabled: dimgray;
+  --bColorMenuDisabled: #464e5f;
+
+  --standartRedColor: #e74c3c;
+  --waveColor: #283747;
+  --waveBackgroundColor: #1bc5bd;
+
+  --gridContainerBackground: #2c3e50;
+  --gridHeaderBackground: #34495e;
+  --gridHeaderColor: #ecf0f1;
+  --gridHeaderBorderColor: #2c3e50;
+  --gridRowHeaderColor: #ecf0f1;
+
+  --inboxColorLine: #e5eaee;
+
+  --emailReaderBackground: #fafafa;
+  --emailReaderText: #1a1a1a;
+  --emailReaderMetaLabel: #555555;
+  --emailReaderMetaValue: #333333;
+  --emailReaderMuted: #777777;
+  --emailReaderBorder: #e0e0e0;
+  --emailReaderMetaBackground: #f0f0f0;
+  --emailReaderButtonBorder: #d0d0d0;
+  --emailReaderButtonHover: #e8e8e8;
+  --emailReaderFocusOutline: #4a90d9;
+
+  --taskRowPossibleBackground: rgba(76, 175, 80, 0.5);
+  --taskRowViolationBackground: rgba(244, 67, 54, 0.5);
+
+  --badgeEmployeeBackground: rgba(27, 197, 189, 0.15);
+  --badgeEmployeeColor: #5eead4;
+  --badgeExternBackground: rgba(105, 147, 255, 0.15);
+  --badgeExternColor: #93bbff;
+  --badgeCustomerBackground: rgba(230, 126, 34, 0.15);
+  --badgeCustomerColor: #fbbf24;
+  --countBoxBackground: rgba(27, 197, 189, 0.12);
+
+  --onAccent: #ffffff;
+  --alertSuccessBackground: #1e3a2a;
+  --alertSuccessText: #9be3b0;
+  --alertSuccessBorder: #2f5d42;
+  --alertWarningBackground: #3d3216;
+  --alertWarningText: #f2d27a;
+  --alertWarningBorder: #5f4d1f;
+  --alertDangerBackground: #3f1f24;
+  --alertDangerText: #f5a3ac;
+  --alertDangerBorder: #6b2f37;
+  --alertNeutralBackground: #33373d;
+  --alertNeutralText: #c8ccd4;
+  --alertNeutralBorder: #4a4f57;
+  --colorWarning: #f59e0b;
+  --colorInfo: #60a5fa;
+  --colorNeutral: #9aa0a6;
+  --colorMuted: #b6b6c3;
+  --colorSubtleLine: #3a3f47;
+  --colorScrollbarThumb: #3a3f47;
+  --colorScrollbarThumbHover: #5a6069;
+  --colorFocus: #4a90e2;
+  --standartBlueColor: #6993ff;
+  --standartOrangeColor: #e89b2e;
+  --standartTealColor: #1a9e8f;
+  --standartPurpleColor: #7d5fc4;
+  --standartGreyColor: #6c757d;
+  --colorScrollbarButton: #8a929c;
+  --colorScrollbarButtonActive: #e5eaee;
+}

@@ -1,0 +1,5 @@
+@for (toast of toasts(); track toast.id) {
+  <ngb-toast [class]="toast.classname ?? ''" [autohide]="true" [delay]="toast.delay ?? defaultDelayMs" (hidden)="remove(toast)">
+    {{ toast.textOrTpl }}
+  </ngb-toast>
+}

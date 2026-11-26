@@ -1,1 +1,45 @@
 @use "bootstrap" as bootstrap;
+@use "assets/standard-styles/typography.scss";
+@use "assets/standard-styles/color-themes.scss";
+@use "assets/standard-styles/standard-controls.scss";
+@use "assets/standard-styles/standard-button.scss";
+@use "assets/standard-styles/standard-bootstrap-accents.scss";
+
+@import "@fontsource/roboto/300.css";
+@import "@fontsource/roboto/400.css";
+@import "@fontsource/roboto/500.css";
+@import "@fontsource/roboto/700.css";
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+body {
+  box-sizing: border-box;
+  margin: 0;
+  background-color: var(--backgroundColorWindow);
+  color: var(--standartTextColor);
+  font-family: "Roboto", sans-serif;
+  font-size: var(--fontSizeXSmall);
+}
+
+h1, h2, h3, h4, h5 {
+  color: var(--standartTextColor);
+}
+
+.filler {
+  flex: 1 1 auto;
+}
+
+.field-error {
+  color: var(--standartRedColor);
+  margin-top: 4px;
+}
