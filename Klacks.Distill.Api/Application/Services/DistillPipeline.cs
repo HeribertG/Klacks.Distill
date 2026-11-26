@@ -31,12 +31,15 @@ namespace Klacks.Distill.Api.Application.Services;
 /// like any other account failure.
 /// After all accounts were read, stored bulk mail without a verdict is checked again: at most a fixed number per account, newest first,
 /// only for accounts read successfully in this pass, and only while an LLM call is possible. The check sees the stored sender and
-/// subject only. "Not worth a look" marks the message checked. "Worth a look" reads exactly that message again, read-only, by its stored
-/// UID validity and UID, and distills it like a new one; a message that is gone or belongs to an earlier UID validity is marked
-/// checked, while a mailbox that cannot be reached leaves it unchecked and records nothing. A check without a usable answer uses one of
+/// subject only. "Not worth a look" marks the message checked. "Worth a look" is stored as a promotion before anything else happens,
+/// then exactly that message is read again, read-only, by its stored UID validity and UID, and distilled like a new one. A promoted
+/// stored message keeps its promotion until it becomes a note, is found gone (or belongs to an earlier UID validity: it is then marked
+/// checked and the promotion is dropped) or ends failed after the last attempt; later passes read and distill it again without asking
+/// the pre-check again and without counting it as re-checked, and only while the provider is up and the budget is not used up. A
+/// mailbox that cannot be reached records nothing and leaves the message as it was. A check without a usable answer uses one of
 /// a fixed number of check tries (the first sight counts too); after the last one the message is marked checked and given up. A failed
-/// distillation of a promoted stored message uses a normal attempt and ends failed after the last one. This phase never writes the
-/// mailbox position or the last error of an account.
+/// distillation or re-read of a promoted stored message uses a normal attempt and ends failed after the last one. This phase never writes
+/// the mailbox position or the last error of an account.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
@@ -252,6 +255,28 @@ public sealed class DistillPipeline(
                 continue;
             }
 
+            if (messageRef.BulkPromoted)
+            {
+                if (counters.ProviderDown)
+                {
+                    counters.LlmUnavailable++;
+                    return;
+                }
+
+                if (await IsBudgetUsedUpAsync(cancellationToken))
+                {
+                    counters.SkippedForBudget++;
+                    return;
+                }
+
+                if (!await PromoteStoredAsync(account, messageRef, storedUidValidity, uid, llm, counters, cancellationToken))
+                {
+                    return;
+                }
+
+                continue;
+            }
+
             var decision = await PreCheckBulkAsync(messageRef, StoredAsMessage(messageRef, uid), llm, counters, cancellationToken);
             if (decision == BulkDecision.NotPossible)
             {
@@ -261,6 +286,8 @@ public sealed class DistillPipeline(
             counters.BulkRechecked++;
             if (decision == BulkDecision.Promote)
             {
+                messageRef.BulkPromoted = true;
+                await messages.SaveStateAsync(messageRef, null, cancellationToken);
                 if (!await PromoteStoredAsync(account, messageRef, storedUidValidity, uid, llm, counters, cancellationToken))
                 {
                     return;
@@ -333,6 +360,7 @@ public sealed class DistillPipeline(
     private async Task MarkGoneAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
     {
         messageRef.BulkPreChecked = true;
+        messageRef.BulkPromoted = false;
         await messages.SaveStateAsync(messageRef, null, cancellationToken);
         counters.BulkRecheckGone++;
     }

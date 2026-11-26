@@ -87,7 +87,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
          orderby message.ReceivedUtc descending, message.Id
          select new BulkMessageItem(
              message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
-             message.Subject, message.ReceivedUtc, message.BulkPreChecked))
+             message.Subject, message.ReceivedUtc, message.BulkPreChecked, message.BulkPromoted))
         .Take(take)
         .ToListAsync(cancellationToken);
 
@@ -96,7 +96,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .Where(message => message.SourceAccountId == accountId
                 && message.State == ProcessingState.Bulk
                 && !message.BulkPreChecked
-                && message.BulkCheckTries < maxTries)
+                && (message.BulkPromoted || message.BulkCheckTries < maxTries))
             .OrderByDescending(message => message.ReceivedUtc)
             .ThenBy(message => message.Id)
             .Take(take)

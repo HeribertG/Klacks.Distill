@@ -19,6 +19,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeNoteKind = "20261126093007_LlmSettings";
     private const string MigrationBeforeBulkPreChecked = "20261126131358_AddNoteKind";
     private const string MigrationBeforeBulkCheckTries = "20261126165352_MicrosoftSignIn";
+    private const string MigrationBeforeBulkPromoted = "20261126180524_BulkCheckTries";
     private const string AccountId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private const string MessageId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 
@@ -76,6 +77,19 @@ public class MigrationDefaultsTests
 
         var tries = await context.Database.SqlQueryRaw<int>("SELECT bulk_check_tries AS \"Value\" FROM message_ref").SingleAsync();
         tries.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_reference_stored_before_the_promotion_column_existed_has_no_persisted_promotion()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeBulkPromoted);
+        await InsertOldRowsAsync(context, withNote: false);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        var promoted = await context.Database.SqlQueryRaw<bool>("SELECT bulk_promoted AS \"Value\" FROM message_ref").SingleAsync();
+        promoted.ShouldBeFalse();
     }
 
     private static async Task InsertOldRowsAsync(DbContext context, bool withNote = true)

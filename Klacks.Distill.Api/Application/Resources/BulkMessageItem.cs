@@ -13,4 +13,5 @@ public sealed record BulkMessageItem(
     string SenderAddress,
     string Subject,
     DateTime ReceivedUtc,
-    bool PreChecked);
+    bool PreChecked,
+    bool Promoted);

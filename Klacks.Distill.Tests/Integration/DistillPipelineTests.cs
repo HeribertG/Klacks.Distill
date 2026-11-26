@@ -1112,6 +1112,7 @@ public class DistillPipelineTests
         var stored = await check.MessageRefs.SingleAsync();
         stored.State.ShouldBe(ProcessingState.Bulk);
         stored.BulkPreChecked.ShouldBeTrue();
+        stored.BulkPromoted.ShouldBeFalse();
     }
 
     [Test]
@@ -1151,6 +1152,8 @@ public class DistillPipelineTests
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.ToListAsync()).ShouldAllBe(message =>
             message.State == ProcessingState.Bulk && !message.BulkPreChecked && message.Attempts == 0 && message.BulkCheckTries == 0);
+        (await check.MessageRefs.OrderBy(message => message.ExternalId).Select(message => message.BulkPromoted).ToListAsync())
+            .ShouldBe([true, false]);
         var account = await check.SourceAccounts.SingleAsync();
         account.LastError.ShouldBeNull();
         account.LastSeenUid.ShouldBe(StoredPosition);
@@ -1172,6 +1175,7 @@ public class DistillPipelineTests
         first.Deferred.ShouldBe(1);
         third.Failed.ShouldBe(1);
         fourth.BulkRechecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([5]);
         _distiller.DistilledUids.ShouldBe([5, 5, 5]);
         await using var check = TestDatabase.CreateContext();
         var stored = await check.MessageRefs.SingleAsync();
@@ -1181,21 +1185,31 @@ public class DistillPipelineTests
     }
 
     [Test]
-    public async Task A_promoted_stored_message_that_cannot_be_read_uses_an_attempt()
+    public async Task A_promoted_stored_message_that_cannot_be_read_uses_an_attempt_and_keeps_its_verdict()
     {
         await StoreUncheckedBulkAsync(AccountA, 5);
         _bulkChecker.RelevantUids.Add(5);
         _reader.UnreadableUids.Add(5);
 
-        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+        var first = await _pipeline.RunOnceAsync(CancellationToken.None);
+        var second = await _pipeline.RunOnceAsync(CancellationToken.None);
 
-        result.Deferred.ShouldBe(1);
+        first.Deferred.ShouldBe(1);
+        first.BulkRechecked.ShouldBe(1);
+        second.Deferred.ShouldBe(1);
+        second.BulkRechecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([5]);
+        _reader.StoredFetches.ShouldBe([5, 5]);
         _distiller.DistilledUids.ShouldBeEmpty();
         await using var check = TestDatabase.CreateContext();
         var stored = await check.MessageRefs.SingleAsync();
         stored.State.ShouldBe(ProcessingState.Bulk);
         stored.BulkPreChecked.ShouldBeFalse();
-        stored.Attempts.ShouldBe(1);
+        stored.BulkPromoted.ShouldBeTrue();
+        stored.Attempts.ShouldBe(2);
+        var listed = (await new MessageRepository(check).ListBulkAsync(PipelineDefaults.BulkListLimit, CancellationToken.None)).Single();
+        listed.PreChecked.ShouldBeFalse();
+        listed.Promoted.ShouldBeTrue();
     }
 
     [Test]
@@ -1212,12 +1226,62 @@ public class DistillPipelineTests
         result.BulkRechecked.ShouldBe(1);
         result.BulkRecheckPromoted.ShouldBe(0);
         _distiller.DistilledUids.ShouldBeEmpty();
+        await using (var check = TestDatabase.CreateContext())
+        {
+            var stored = await check.MessageRefs.SingleAsync();
+            stored.State.ShouldBe(ProcessingState.Bulk);
+            stored.BulkPreChecked.ShouldBeFalse();
+            stored.BulkPromoted.ShouldBeTrue();
+            stored.Attempts.ShouldBe(0);
+            stored.BulkCheckTries.ShouldBe(0);
+        }
+
+        await _context.LlmUsageDays.ExecuteUpdateAsync(setters => setters.SetProperty(day => day.InputTokens, 0));
+        var next = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        next.BulkRechecked.ShouldBe(0);
+        next.BulkRecheckPromoted.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBe([5]);
+        _distiller.DistilledUids.ShouldBe([5]);
+        await using var after = TestDatabase.CreateContext();
+        (await after.MessageRefs.SingleAsync()).State.ShouldBe(ProcessingState.Distilled);
+    }
+
+    [Test]
+    public async Task A_promoted_stored_message_waits_without_a_mailbox_read_or_an_llm_call_while_the_provider_is_down()
+    {
+        await StorePromotedBulkAsync(AccountA, 5);
+        _bulkChecker.UidsWithUnavailableProvider.Add(StoredPosition + 1);
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true), Message(StoredPosition + 1, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        _reader.StoredFetches.ShouldBeEmpty();
+        _distiller.DistilledUids.ShouldBeEmpty();
+        _bulkChecker.CheckedUids.ShouldBe([StoredPosition + 1]);
+        result.BulkRechecked.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:5");
+        stored.BulkPromoted.ShouldBeTrue();
+        stored.Attempts.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_promoted_stored_message_whose_provider_fails_during_the_distillation_keeps_its_verdict()
+    {
+        await StorePromotedBulkAsync(AccountA, 5);
+        _distiller.UidsWithUnavailableProvider.Add(5);
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.LlmUnavailable.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBeEmpty();
         await using var check = TestDatabase.CreateContext();
         var stored = await check.MessageRefs.SingleAsync();
         stored.State.ShouldBe(ProcessingState.Bulk);
-        stored.BulkPreChecked.ShouldBeFalse();
+        stored.BulkPromoted.ShouldBeTrue();
         stored.Attempts.ShouldBe(0);
-        stored.BulkCheckTries.ShouldBe(0);
     }
 
     [Test]
@@ -1408,6 +1472,7 @@ public class DistillPipelineTests
         b.LastSeenUid.ShouldBe(StoredPosition);
         var stored = await check.MessageRefs.SingleAsync();
         stored.BulkPreChecked.ShouldBeFalse();
+        stored.BulkPromoted.ShouldBeTrue();
         stored.Attempts.ShouldBe(0);
         stored.BulkCheckTries.ShouldBe(0);
     }
@@ -1481,6 +1546,14 @@ public class DistillPipelineTests
         {
             logged.ShouldNotContain(secret);
         }
+    }
+
+    private async Task StorePromotedBulkAsync(Guid accountId, long uid)
+    {
+        await StoreUncheckedBulkAsync(accountId, uid);
+        var stored = await _context.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:{uid}");
+        stored.BulkPromoted = true;
+        await _context.SaveChangesAsync();
     }
 
     private async Task StoreUncheckedBulkAsync(

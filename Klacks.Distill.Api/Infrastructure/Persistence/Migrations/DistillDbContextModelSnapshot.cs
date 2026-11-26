@@ -237,6 +237,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("bulk_pre_checked");
 
+                    b.Property<bool>("BulkPromoted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bulk_promoted");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_utc");

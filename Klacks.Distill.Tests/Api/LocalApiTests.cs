@@ -38,7 +38,7 @@ public class LocalApiTests
         ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts"];
 
     private static readonly string[] BulkMessageProperties =
-        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked"];
+        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked", "promoted"];
 
     private static readonly string[] AccountProperties =
         ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn"];
@@ -355,15 +355,17 @@ public class LocalApiTests
                 FailedRef(accountId, "7:2", ProcessingState.Bulk, oldest.AddDays(3), "New digest", preChecked: false),
                 FailedRef(accountId, "7:3", ProcessingState.Failed, oldest.AddDays(5), "Given up"),
                 FailedRef(accountId, "7:4", ProcessingState.Distilled, oldest.AddDays(6), "Promoted"),
-                FailedRef(accountId, "7:5", ProcessingState.Pending, oldest.AddDays(7), "Waiting"));
+                FailedRef(accountId, "7:5", ProcessingState.Pending, oldest.AddDays(7), "Waiting"),
+                FailedRef(accountId, "7:6", ProcessingState.Bulk, oldest.AddDays(1), "Worth a look", promoted: true));
             await context.SaveChangesAsync();
         }
 
         var items = await GetArrayAsync("/api/messages/bulk");
 
-        items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New digest", "Old digest"]);
+        items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New digest", "Worth a look", "Old digest"]);
         items[0].EnumerateObject().Select(property => property.Name).ShouldBe(BulkMessageProperties, ignoreOrder: true);
-        items.Select(item => item.GetProperty("preChecked").GetBoolean()).ShouldBe([false, true]);
+        items.Select(item => item.GetProperty("preChecked").GetBoolean()).ShouldBe([false, false, true]);
+        items.Select(item => item.GetProperty("promoted").GetBoolean()).ShouldBe([false, true, false]);
         items[0].GetProperty("senderAddress").GetString().ShouldBe("anna@example.org");
         items[0].GetProperty("senderName").GetString().ShouldBe("Anna");
         items[0].GetProperty("platform").GetString().ShouldBe("Mail");
@@ -498,11 +500,11 @@ public class LocalApiTests
     };
 
     private static MessageRef FailedRef(
-        Guid accountId, string externalId, ProcessingState state, DateTime received, string subject, bool preChecked = false) => new()
+        Guid accountId, string externalId, ProcessingState state, DateTime received, string subject, bool preChecked = false, bool promoted = false) => new()
     {
         Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = externalId, Platform = MessagePlatform.Mail,
         SenderName = "Anna", SenderAddress = "anna@example.org", Subject = subject, ReceivedUtc = received, State = state,
-        Attempts = PipelineDefaults.MaxMessageAttempts, BulkPreChecked = preChecked, CreatedUtc = received,
+        Attempts = PipelineDefaults.MaxMessageAttempts, BulkPreChecked = preChecked, BulkPromoted = promoted, CreatedUtc = received,
     };
 
     private static object NewAccount(string password, int port = 993) => new

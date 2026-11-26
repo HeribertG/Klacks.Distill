@@ -34,17 +34,18 @@ public interface IMessageRepository
     Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lists the references stored as bulk mail, newest received first. A bulk message that was promoted to a note is not listed.
+    /// Lists the references stored as bulk mail, newest received first. A bulk message that was promoted to a note is not listed; one
+    /// that was judged worth a look and still waits to become a note is listed as promoted and not pre-checked.
     /// </summary>
     /// <param name="take">Maximum number of entries</param>
     Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Returns tracked references of one account that are stored as bulk mail without a pre-check verdict and have used fewer than
-    /// <paramref name="maxTries"/> check tries, newest received first.
+    /// Returns tracked references of one account that are stored as bulk mail, not marked checked, and either promoted (judged worth a
+    /// look, waiting to be read again and distilled) or with fewer than <paramref name="maxTries"/> check tries, newest received first.
     /// </summary>
     /// <param name="accountId">The account whose references are wanted</param>
-    /// <param name="maxTries">References with this many check tries or more are left out</param>
+    /// <param name="maxTries">References that are not promoted and have this many check tries or more are left out</param>
     /// <param name="take">Maximum number of entries</param>
     Task<List<MessageRef>> ListUncheckedBulkAsync(Guid accountId, int maxTries, int take, CancellationToken cancellationToken);
 }

@@ -10,7 +10,9 @@ von ihnen gehen nur Absender und Betreff (nie der Text) zu einer kurzen Vorprüf
 oder Bestellungen herausfischt; nur diese Mails werden danach zusammengefasst. Konnte die Vorprüfung eine Massenmail nicht ansehen (kein
 Modell, Tageslimit, Anbieter gestört oder keine brauchbare Antwort), holt ein späterer Lauf das nach: höchstens 10 solche Mails je Postfach
 und Lauf, die neuesten zuerst, wieder nur mit dem gespeicherten Absender und Betreff. Hält die Vorprüfung sie dann für wichtig, holt Distill
-genau diese Mail noch einmal nur lesend aus dem Postfach und fasst sie zusammen. Liegt sie nicht mehr im Postfach, bleibt sie abgelegt; gibt
+genau diese Mail noch einmal nur lesend aus dem Postfach und fasst sie zusammen; klappt das nicht gleich (Tageslimit, Anbieter gestört,
+Postfach nicht erreichbar, misslungener Versuch), bleibt das Urteil gespeichert, und ein späterer Lauf versucht es ohne neue Vorprüfung
+noch einmal (nach drei misslungenen Versuchen gilt die Mail als aufgegeben). Liegt sie nicht mehr im Postfach, bleibt sie abgelegt; gibt
 die Vorprüfung auch beim dritten Versuch keine brauchbare Antwort, wird sie nicht mehr geprüft. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, ohne Anmeldung, nur vom eigenen
 Rechner erreichbar). Die Notizen sind immer in einer festen Sprache geschrieben (Einstellung `Distill:NoteLanguage`, Standard `en`;
 `start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
@@ -52,8 +54,9 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    Fragt einmal nach Bestätigung (sie nennt die Zahl der aktivierten Postfächer und dass pro Postfach höchstens 50 Mails der letzten
    7 Tage gelesen werden), liest dann alle aktivierten Postfächer und zeigt Zähler, Notizen und aufgegebene Mails auf dem Bildschirm,
    jeweils mit dem Namen des Postfachs. Die Notizen-Tabelle hat eine Spalte "Art" (Anfrage, Antwort, Meldung); ein Abschnitt "Als Massenmail
-   abgelegt" listet die Massenmails mit "Geprüft" ja/nein (ja = erledigt: meist als unwichtig beurteilt, seltener nach drei Versuchen ohne brauchbare
-   Antwort aufgegeben oder nicht mehr im Postfach; nein = wird von einem späteren Lauf nachgeprüft). Es schreibt nichts auf die Platte. Nur der letzte Block ("zum Weitergeben geeignet") enthält
+   abgelegt" listet die Massenmails mit "Geprüft" ja/nein/"wichtig, wartet" (ja = erledigt: meist als unwichtig beurteilt, seltener nach drei Versuchen ohne brauchbare
+   Antwort aufgegeben oder nicht mehr im Postfach; nein = wird von einem späteren Lauf nachgeprüft; "wichtig, wartet" = als wichtig beurteilt, aber
+   noch nicht zusammengefasst, ein späterer Lauf holt und fasst sie ohne neue Vorprüfung zusammen). Es schreibt nichts auf die Platte. Nur der letzte Block ("zum Weitergeben geeignet") enthält
    keine Mail-Inhalte; alles darüber ist privat. Brauchen Microsoft-Postfächer eine neue Anmeldung, nennt der Lauf sie vorab und überspringt sie
    (sind es alle, bricht er ab). Er nennt die Zähler des Laufs (auch "Massen, wichtig", "Massen, ungeprüft" und die vier Zähler der
    Nachprüfung: "Massen, nachgeprüft", "Nachgeprüft, wichtig", "Massen, aufgegeben", "Massen, verschwunden"), die Zahl der
@@ -64,8 +67,9 @@ Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (A
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
 `SignInNotConfigured` oder `SignInServiceUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
 unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
-`GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, höchstens 100) mit Absender, Betreff und `preChecked`
-(ist die Mail erledigt, also beurteilt, aufgegeben oder nicht mehr im Postfach?); `GET /api/messages/failed` listet die aufgegebenen Mails.
+`GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, höchstens 100) mit Absender, Betreff, `preChecked`
+(ist die Mail erledigt, also als unwichtig beurteilt, aufgegeben oder nicht mehr im Postfach?) und `promoted` (als wichtig beurteilt,
+wartet noch auf die Zusammenfassung; `preChecked` ist dann false); `GET /api/messages/failed` listet die aufgegebenen Mails.
 
 ## Microsoft-Postfach (Outlook.com, Hotmail, Live, Microsoft 365)
 

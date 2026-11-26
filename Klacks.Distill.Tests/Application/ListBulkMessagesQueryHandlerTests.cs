@@ -20,7 +20,7 @@ public class ListBulkMessagesQueryHandlerTests
         var repository = Substitute.For<IMessageRepository>();
         var item = new BulkMessageItem(
             Guid.NewGuid(), Guid.NewGuid(), "Private", MessagePlatform.Mail, "Shop", "news@shop.example", "Weekly digest",
-            new DateTime(2026, 11, 26, 7, 0, 0, DateTimeKind.Utc), true);
+            new DateTime(2026, 11, 26, 7, 0, 0, DateTimeKind.Utc), true, false);
         repository.ListBulkAsync(PipelineDefaults.BulkListLimit, Arg.Any<CancellationToken>()).Returns([item]);
         var handler = new ListBulkMessagesQueryHandler(repository);
 

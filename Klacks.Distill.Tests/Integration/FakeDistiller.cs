@@ -16,6 +16,8 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     internal HashSet<long> UidsThatThrow { get; } = [];
 
+    internal HashSet<long> UidsWithUnavailableProvider { get; } = [];
+
     internal List<string> ApiModelIds { get; } = [];
 
     internal Func<SourceMessage, DistilledNote>? NoteFactory { get; set; }
@@ -29,6 +31,11 @@ internal sealed class FakeDistiller : IMessageDistiller
         if (UidsThatThrow.Contains(message.Uid))
         {
             throw new HttpRequestException(FailureMessage);
+        }
+
+        if (UidsWithUnavailableProvider.Contains(message.Uid))
+        {
+            return Task.FromResult(new DistillOutcome(null, TokensPerCall, 0, ProviderUnavailable: true));
         }
 
         var note = UidsWithoutNote.Contains(message.Uid)
