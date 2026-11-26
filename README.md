@@ -1,6 +1,6 @@
 # Klacks.Distill
 
-Distill liest ein IMAP-Postfach nur lesend und lässt jede neue Mail von einem KI-Modell zu einer kurzen Notiz verdichten:
+Distill liest ein IMAP-Postfach (mit Passwort, oder bei Outlook.com, Hotmail und Microsoft 365 über die Anmeldung bei Microsoft) nur lesend und lässt jede neue Mail von einem KI-Modell zu einer kurzen Notiz verdichten:
 Thema, Kern, erwartete Aktion, Frist, Art und Wichtigkeit von 1 bis 5. Für die Art gilt die erste passende Regel: 1. `Request` = Anfrage
 (jemand will etwas von dir, auch automatisch, zum Beispiel "Bestätige deine Anmeldung"), auch wenn die Mail zugleich eine Antwort ist;
 2. `Reply` = Antwort (jemand antwortet auf etwas, das du gesendet hast, und will nichts, zum Beispiel eine Absage oder ein Dank);
@@ -13,7 +13,7 @@ und Lauf, die neuesten zuerst, wieder nur mit dem gespeicherten Absender und Bet
 genau diese Mail noch einmal nur lesend aus dem Postfach und fasst sie zusammen. Liegt sie nicht mehr im Postfach, bleibt sie abgelegt; gibt
 die Vorprüfung auch beim dritten Versuch keine brauchbare Antwort, wird sie nicht mehr geprüft. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, ohne Anmeldung, nur vom eigenen
 Rechner erreichbar). Die Notizen sind immer in einer festen Sprache geschrieben (Einstellung `Distill:NoteLanguage`, Standard `en`;
-`start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Postfach-Passwörter und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
+`start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
 Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
 
 ## Erster Probelauf
@@ -23,11 +23,16 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
 1. **Fenster 1, die API starten und offen lassen:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\start-distill.ps1`
    Es schaltet die automatische Abfrage aus (es läuft nur der eine Lauf, den du selbst startest). Warte auf "Now listening on". Beenden mit Strg+C.
+   Fehlt noch die Microsoft-Anwendungs-ID (Einstellung `MicrosoftSignIn:ClientId`), fragt es einmal danach; Enter überspringt die Frage
+   (Passwort-Postfächer gehen auch ohne), und es fragt beim nächsten Start wieder. Eine gespeicherte ID fasst es nicht an.
    Die Einstellung bleibt in den User Secrets des Api-Projekts; wieder einschalten: `dotnet user-secrets remove Distill:PollingEnabled --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`.
 2. **Fenster 2, einrichten:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-setup.ps1`
    Fragt dich nach: KI-Anbieter (Nummer), API-Schlüssel (unsichtbar), Modell-ID und Anzeigename, dann je Postfach den Namen
-   (zum Beispiel "Privat" oder "Firma"), die E-Mail-Adresse, den IMAP-Server, SSL ja/nein, Port, Benutzernamen und das Passwort (unsichtbar).
+   (zum Beispiel "Privat" oder "Firma") und die E-Mail-Adresse. Bei einer Adresse von Outlook.com, Hotmail, Live oder MSN (auch mit Länderendung,
+   etwa `outlook.de` oder `hotmail.co.uk`) schlägt es die Microsoft-Anmeldung vor (Enter = ja); bei jeder anderen Adresse fragt es, ob das Postfach bei
+   Microsoft 365 / Exchange Online liegt (Enter = nein, denn man sieht es einer Firmenadresse nicht an). Die Microsoft-Anmeldung steht im Abschnitt
+   "Microsoft-Postfach" weiter unten. Für den Weg mit Passwort fragt es dann den IMAP-Server, SSL ja/nein, Port, Benutzernamen und das Passwort (unsichtbar).
    Den IMAP-Server schlägt das Skript aus der E-Mail-Adresse vor: Es schlägt nur die Domain (den Teil nach dem @) bei deinem DNS-Server nach
    (MX- und SRV-Eintrag `_imaps._tcp`), probiert die Kandidaten (SRV-Ziel, MX-Rechner mit `imap` als erstem Namensteil, `imap.<domain>`,
    `mail.<domain>`) mit einer kurzen, leeren Verbindung auf Port 993 und bietet den ersten erreichbaren an (Enter = übernehmen). Du kannst
@@ -36,9 +41,10 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    Du kannst es jederzeit wiederholen. Der gewählte KI-Anbieter erhält den Text deiner Mails.
    Jedes neue Postfach wird sofort getestet (Anmeldung und Ordner INBOX, nur lesend, ohne eine Mail zu lesen). Du siehst pro Ergebnis
    einen eigenen Satz: verbunden, Anmeldung abgelehnt, Server nicht erreichbar, verschlüsselte Verbindung fehlgeschlagen,
-   Ordner nicht gefunden oder anderer Fehler. Schlägt der Test fehl, bietet das Skript an, das Postfach zu löschen und die Angaben
+   Ordner nicht gefunden, anderer Fehler, und bei Microsoft-Postfächern zusätzlich neue Anmeldung nötig, Microsoft-Anmeldung nicht
+   eingerichtet und Anmeldedienst von Microsoft nicht erreichbar. Schlägt der Test fehl, bietet das Skript an, das Postfach zu löschen und die Angaben
    noch einmal einzugeben. Mit "Weiteres Postfach hinzufügen?" legst du mehrere Postfächer in einer Sitzung an. Vorhandene Postfächer
-   kannst du im selben Skript testen oder löschen; ein Löschen entfernt nur das Postfach, seine Notizen und Verweise in Distill, auf dem
+   kannst du im selben Skript testen, bei Microsoft neu anmelden oder löschen; ein Löschen entfernt nur das Postfach, seine Notizen und Verweise in Distill, auf dem
    Mailserver ändert sich nichts. Am Ende listet das Skript alle Postfächer mit ihrem Testergebnis.
 3. **Fenster 2, der Lauf:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-run.ps1`
@@ -47,13 +53,74 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    jeweils mit dem Namen des Postfachs. Die Notizen-Tabelle hat eine Spalte "Art" (Anfrage, Antwort, Meldung); ein Abschnitt "Als Massenmail
    abgelegt" listet die Massenmails mit "Geprüft" ja/nein (ja = erledigt: meist als unwichtig beurteilt, seltener nach drei Versuchen ohne brauchbare
    Antwort aufgegeben oder nicht mehr im Postfach; nein = wird von einem späteren Lauf nachgeprüft). Es schreibt nichts auf die Platte. Nur der letzte Block ("zum Weitergeben geeignet") enthält
-   keine Mail-Inhalte; alles darüber ist privat. Er nennt die Zähler des Laufs (auch "Massen, wichtig", "Massen, ungeprüft" und die vier Zähler der
+   keine Mail-Inhalte; alles darüber ist privat. Brauchen Microsoft-Postfächer eine neue Anmeldung, nennt der Lauf sie vorab und überspringt sie
+   (sind es alle, bricht er ab). Er nennt die Zähler des Laufs (auch "Massen, wichtig", "Massen, ungeprüft" und die vier Zähler der
    Nachprüfung: "Massen, nachgeprüft", "Nachgeprüft, wichtig", "Massen, aufgegeben", "Massen, verschwunden"), die Zahl der
-   Notizen je Art und je Wichtigkeit und je Postfach nur Zahlen (Notizen, aufgegebene Mails, letzter Fehlertyp)
-   unter dem Anzeigenamen. Wähle also Anzeigenamen, die du weitergeben darfst.
+   Notizen je Art und je Wichtigkeit und je Postfach nur Zahlen und Merkmale (Anmeldeart Microsoft oder Passwort, ob eine neue Anmeldung nötig ist,
+   Notizen, aufgegebene Mails, letzter Fehlertyp) unter dem Anzeigenamen. Wähle also Anzeigenamen, die du weitergeben darfst.
 
 Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (Antwort: `ok`, `kind` und `messageCount`; `kind` ist
-`Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound` oder `Failed`, nie ein Text vom Server) und
-`DELETE /api/source-accounts/{id}` (204, oder 404 bei unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
+`Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
+`SignInNotConfigured` oder `SignInServiceUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
+unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
 `GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, höchstens 100) mit Absender, Betreff und `preChecked`
 (ist die Mail erledigt, also beurteilt, aufgegeben oder nicht mehr im Postfach?); `GET /api/messages/failed` listet die aufgegebenen Mails.
+
+## Microsoft-Postfach (Outlook.com, Hotmail, Live, Microsoft 365)
+
+**Stand: gebaut und mit Test-Attrappen geprüft, aber noch nie gegen das echte Microsoft.** Kein Test spricht mit Microsoft. Ob die
+Anmeldung bei Microsoft, der echte Token, die IMAP-Anmeldung dort und die Schritte im Azure-Portal so funktionieren, wie sie
+gebaut und beschrieben sind, zeigt erst die erste beaufsichtigte Anmeldung mit einem echten Postfach. Bis dahin ist jede Aussage
+über das Verhalten bei Microsoft eine Erwartung. Der Passwort-Weg ist davon nicht betroffen.
+
+**Was es ist.** Für Microsoft-Postfächer meldet sich Distill nicht mit einem Passwort an, sondern über Microsofts OAuth2 (IMAP mit
+XOAUTH2). Du gibst auf einer Seite von Microsoft einen Code ein und erlaubst den Zugriff; Distill sieht dein Passwort nie. Gelesen
+wird bei `outlook.office365.com`, Port 993, nur der Ordner INBOX, nur lesend. Beantragt werden die Berechtigungen
+`https://outlook.office.com/IMAP.AccessAsUser.All` und `offline_access`. Achtung: Diese Berechtigung ist bei Microsoft nicht auf
+Lesen beschränkt. Dass Distill nur liest, sichert Distill selbst (Ordner nur lesend geöffnet, kein Code zum Senden oder Ändern, ein
+Test prüft das), nicht Microsoft.
+
+**Einrichtung** (ausführlich, mit allem, was noch zu prüfen ist: [`docs/microsoft-app-registration.md`](docs/microsoft-app-registration.md)):
+
+1. Einmalig ein Azure-Konto anlegen und die Anwendung bei Microsoft registrieren; das ergibt die Anwendungs-ID (kein Geheimnis,
+   aber eine lokale Einstellung). `start-distill.ps1` fragt sie ab und speichert sie als `MicrosoftSignIn:ClientId` in den User
+   Secrets; ohne gültige ID lehnt Distill jede Microsoft-Anmeldung ab (409) und fragt Microsoft gar nicht erst. Die ID oder den Tenant
+   später zu ändern verlangt vermutlich bei jedem Microsoft-Postfach eine neue Anmeldung.
+2. IMAP im Postfach einschalten (bei Outlook.com ab Werk aus; bei Microsoft 365 entscheidet die IT).
+3. `smoke-setup.ps1`: Anzeigename und Mail-Adresse eingeben. Das Skript zeigt eine Adresse von Microsoft und einen Code, bietet an, die
+   Seite im Browser zu öffnen, und wartet. Du meldest dich dort mit genau dem Microsoft-Konto dieses Postfachs an und bestätigst. Danach
+   prüft Distill einmal, ob der Mailserver den Zugang annimmt (nur lesend, bis etwa 20 Sekunden), speichert erst dann und testet das Postfach.
+   Gibt es die Adresse schon, bietet das Skript "neu anmelden" an.
+
+**Verlorene Anmeldung.** Nimmt Microsoft die gespeicherte Anmeldung nicht mehr an (Zugriff zurückgezogen, abgelaufen) oder lässt sie sich
+nach einem Verlust des Schlüsselspeichers nicht mehr lesen, zeigt die Postfachliste "NEUE ANMELDUNG NÖTIG", der Verbindungstest meldet
+`SignInRequired`, und ein Lauf überspringt dieses Postfach (letzter Fehlertyp `SignInRequired`); die anderen Postfächer laufen
+weiter. Neu anmelden: `smoke-setup.ps1`, Postfach wählen, dann "a". Notizen und Lesestand bleiben erhalten.
+
+**Aufrufe der API.** Alle drei sind `POST` und brauchen wie jeder Schreibaufruf den Header `X-Distill-Request: 1`:
+
+- `POST /api/microsoft-sign-ins` (neues Postfach), JSON-Body `displayName` und `mailboxAddress` (beide Pflicht, höchstens 200 Zeichen,
+  die Adresse ohne Leerzeichen):
+  200 gestartet (`signInId`, `userCode`, `verificationUri`, `expiresUtc`, `intervalSeconds`), 400 ungültige Eingabe, 409 Microsoft-Anmeldung
+  nicht eingerichtet (keine Anwendungs-ID), 415 kein JSON, 422 für diese Adresse gibt es schon ein Postfach, 429 drei Anmeldungen warten
+  schon, 502 Microsoft hat abgelehnt oder war nicht erreichbar.
+- `POST /api/microsoft-sign-ins/accounts/{accountId}` (neue Anmeldung eines vorhandenen Microsoft-Postfachs, ohne Body):
+  200 gestartet (gleiche Antwort), 400 kein Microsoft-Postfach, 404 unbekanntes Postfach, 409 nicht eingerichtet, 429, 502.
+- `POST /api/microsoft-sign-ins/{signInId}/complete` (ohne Body), frühestens alle `intervalSeconds` Sekunden:
+  200 erneuert, 201 neues Postfach angelegt (Antwort jeweils `accountId`, `renewed`, `mailboxVerified`; `mailboxVerified: false` heisst gespeichert,
+  aber der Mailserver liess sich gerade nicht prüfen, dann den Verbindungstest wiederholen), 202 noch nicht fertig (leere Antwort, weiter
+  nachfragen), 404 unbekannte oder schon beendete Anmeldung, 409 abgelehnt, 410 Code abgelaufen, 422 für die Adresse gibt es inzwischen
+  ein Postfach, 424 Microsoft hat angemeldet, aber der Mailserver lehnt den Zugang ab (falsches Konto oder IMAP aus; nichts gespeichert),
+  502 endgültiger Fehler bei Microsoft. Der Aufruf kann bis etwa 20 Sekunden länger dauern, weil Distill vor dem Speichern einmal lesend
+  am Mailserver anmeldet.
+- Die Postfachliste (`GET /api/source-accounts`) hat dafür die Felder `authKind` (`Password` oder `MicrosoftOAuth`) und `needsSignIn`.
+
+**Grenzen.** Höchstens drei Anmeldungen warten gleichzeitig; eine Anmeldung lebt höchstens 15 Minuten (danach 410); Distill fragt
+Microsoft höchstens einmal pro Intervall; es gibt nur den Ordner INBOX.
+
+**Datenschutz.** An Microsoft geht die Anmeldung selbst: Anwendungs-ID, Berechtigungen, später der Erneuerungs-Token und der
+IMAP-Zugriff mit dem Zugangs-Token. Microsoft erfährt so, dass diese Anwendung für dein Konto angemeldet ist und wann sie auf das Postfach
+zugreift. Mail-Texte gehen nicht an Microsoft, sondern wie bei jedem Postfach nur an den gewählten KI-Anbieter. Der Erneuerungs-Token
+liegt verschlüsselt in der Datenbank (der Schlüssel ausserhalb), der Zugangs-Token nur im Arbeitsspeicher. Der angezeigte Benutzercode ist
+kein Passwort; Distill schreibt ihn in keine Datei und kein Protokoll, und der Gerätecode verlässt den Server nie. Zugriff entziehen:
+siehe die Anleitung (Löschen des Postfachs in Distill entfernt nur Distills Kopie, nicht die Zustimmung bei Microsoft).
