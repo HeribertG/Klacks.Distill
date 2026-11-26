@@ -8,6 +8,8 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 /// <summary>
 /// Self-committing: every write is saved immediately. <see cref="FindRefAsync"/> returns a tracked
 /// entity; change it and call <see cref="SaveStateAsync"/> to persist the change, optionally with a note.
+/// A write the database refuses throws <see cref="Domain.Exceptions.MessageStorageException"/> and leaves the
+/// refused change tracked; <see cref="DiscardUnsavedChanges"/> drops it so later writes in the same scope are not blocked by it.
 /// </summary>
 public interface IMessageRepository
 {
@@ -16,6 +18,12 @@ public interface IMessageRepository
     Task AddRefAsync(MessageRef messageRef, CancellationToken cancellationToken);
 
     Task SaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Drops every change that was not saved: added entities are forgotten, changed entities return to the values they
+    /// were loaded or last saved with.
+    /// </summary>
+    void DiscardUnsavedChanges();
 
     Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken);
 }

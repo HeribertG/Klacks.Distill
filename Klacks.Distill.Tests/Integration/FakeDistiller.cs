@@ -17,6 +17,8 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     internal List<string> ApiModelIds { get; } = [];
 
+    internal Func<SourceMessage, DistilledNote>? NoteFactory { get; set; }
+
     public Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
     {
         DistilledUids.Add(message.Uid);
@@ -28,7 +30,7 @@ internal sealed class FakeDistiller : IMessageDistiller
 
         var note = UidsWithoutNote.Contains(message.Uid)
             ? null
-            : new DistilledNote($"Topic {message.Uid}", "Gist", null, null, 3, "Reason", "en");
+            : NoteFactory?.Invoke(message) ?? new DistilledNote($"Topic {message.Uid}", "Gist", null, null, 3, "Reason", "en");
         return Task.FromResult(new DistillOutcome(note, TokensPerCall, 0));
     }
 }

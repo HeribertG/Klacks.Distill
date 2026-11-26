@@ -5,6 +5,7 @@ using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -39,10 +40,10 @@ internal static class DistilledNoteParser
             using var document = JsonDocument.Parse(content[start..(end + 1)]);
             var root = document.RootElement;
 
-            var topic = ReadText(root, TopicField, FieldLimits.TopicLength);
-            var gist = ReadText(root, GistField, FieldLimits.GistLength);
-            var reason = ReadText(root, ReasonField, FieldLimits.ReasonLength);
-            var language = ReadText(root, LanguageField, FieldLimits.LanguageLength);
+            var topic = ReadText(root, TopicField, FieldLimits.TopicLength, allowLineBreaks: false);
+            var gist = ReadText(root, GistField, FieldLimits.GistLength, allowLineBreaks: true);
+            var reason = ReadText(root, ReasonField, FieldLimits.ReasonLength, allowLineBreaks: false);
+            var language = ReadText(root, LanguageField, FieldLimits.LanguageLength, allowLineBreaks: false);
             if (topic is null || gist is null || reason is null || language is null)
             {
                 return false;
@@ -63,7 +64,7 @@ internal static class DistilledNoteParser
             }
 
             note = new DistilledNote(
-                topic, gist, ReadText(root, ExpectedActionField, FieldLimits.GistLength), deadline, importance, reason, language);
+                topic, gist, ReadText(root, ExpectedActionField, FieldLimits.GistLength, allowLineBreaks: true), deadline, importance, reason, language);
             return true;
         }
         catch (JsonException)
@@ -72,20 +73,15 @@ internal static class DistilledNoteParser
         }
     }
 
-    private static string? ReadText(JsonElement root, string field, int maxLength)
+    private static string? ReadText(JsonElement root, string field, int maxLength, bool allowLineBreaks)
     {
         if (!root.TryGetProperty(field, out var element) || element.ValueKind != JsonValueKind.String)
         {
             return null;
         }
 
-        var text = element.GetString()?.Trim();
-        if (string.IsNullOrEmpty(text))
-        {
-            return null;
-        }
-
-        return text.Length > maxLength ? text[..maxLength] : text;
+        var text = TextSanitizer.Clean(element.GetString()?.Trim(), maxLength, allowLineBreaks).Trim();
+        return text.Length == 0 ? null : text;
     }
 
     private static bool TryReadDeadline(JsonElement root, out DateOnly? deadline)

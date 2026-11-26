@@ -1,0 +1,95 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Services;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Domain;
+
+[TestFixture]
+public class TextSanitizerTests
+{
+    private const int Limit = 500;
+    private const string Emoji = "\U0001F600";
+    private const string Replacement = "�";
+
+    [Test]
+    public void Null_becomes_an_empty_string()
+    {
+        TextSanitizer.Clean(null, Limit, allowLineBreaks: false).ShouldBe(string.Empty);
+    }
+
+    [Test]
+    public void A_nul_character_and_other_control_characters_are_removed_when_line_breaks_are_allowed()
+    {
+        TextSanitizer.Clean("a\0b\u0001c\u007Fd\u0085e", Limit, allowLineBreaks: true).ShouldBe("abcde");
+    }
+
+    [Test]
+    public void A_nul_character_and_other_control_characters_are_removed_in_single_line_mode()
+    {
+        TextSanitizer.Clean("a\0b\u0001c\u007Fd\u0085e", Limit, allowLineBreaks: false).ShouldBe("abcd e");
+    }
+
+    [Test]
+    public void Tab_line_feed_and_carriage_return_are_kept_where_line_breaks_are_allowed()
+    {
+        TextSanitizer.Clean("a\tb\r\nc", Limit, allowLineBreaks: true).ShouldBe("a\tb\r\nc");
+    }
+
+    [Test]
+    public void Every_line_break_becomes_one_space_in_single_line_mode()
+    {
+        var cleaned = TextSanitizer.Clean("Anna\r\nSubject: forged\n\nline" + (char)0x2028 + "end\tx", Limit, allowLineBreaks: false);
+
+        cleaned.ShouldBe("Anna Subject: forged line end x");
+        cleaned.ShouldNotContain('\n');
+        cleaned.ShouldNotContain('\r');
+    }
+
+    [Test]
+    public void A_lone_surrogate_is_replaced_and_a_valid_pair_is_kept()
+    {
+        TextSanitizer.Clean("a\uD83Db\uDE00c" + Emoji, Limit, allowLineBreaks: false)
+            .ShouldBe("a" + Replacement + "b" + Replacement + "c" + Emoji);
+    }
+
+    [Test]
+    public void A_cut_never_splits_a_surrogate_pair()
+    {
+        var text = new string('x', Limit - 1) + Emoji + "tail";
+
+        var cleaned = TextSanitizer.Clean(text, Limit, allowLineBreaks: false);
+
+        cleaned.ShouldBe(new string('x', Limit - 1));
+    }
+
+    [Test]
+    public void A_cut_never_splits_a_text_element()
+    {
+        var cleaned = TextSanitizer.Clean("aéz", 2, allowLineBreaks: false);
+
+        cleaned.ShouldBe("a");
+    }
+
+    [Test]
+    public void Text_within_the_limit_is_returned_unchanged()
+    {
+        TextSanitizer.Clean("Offer for the roof", Limit, allowLineBreaks: false).ShouldBe("Offer for the roof");
+    }
+
+    [Test]
+    public void A_single_text_element_longer_than_the_limit_is_still_cut_to_the_limit()
+    {
+        var text = "e" + new string('́', 50);
+
+        var cleaned = TextSanitizer.Clean(text, 10, allowLineBreaks: false);
+
+        cleaned.Length.ShouldBe(10);
+    }
+
+    [Test]
+    public void A_very_long_text_is_cut_to_the_limit()
+    {
+        TextSanitizer.Clean(new string('a', 50_000), Limit, allowLineBreaks: false).Length.ShouldBe(Limit);
+    }
+}

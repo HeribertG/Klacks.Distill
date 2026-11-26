@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
@@ -45,18 +47,20 @@ public class DistillPipelineTests
         _context.SourceAccounts.Add(NewAccount(AccountA, "A", _protector.Protect("secret")));
         await _context.SaveChangesAsync();
 
-        _pipeline = new DistillPipeline(
-            new SourceAccountRepository(_context),
-            new MessageRepository(_context),
-            new LlmUsageRepository(_context),
-            _reader,
-            _distiller,
-            _protector,
-            new FixedClock(Now),
-            _llmFactory,
-            Options.Create(new DistillOptions { DailyTokenBudget = Budget }),
-            NullLogger<DistillPipeline>.Instance);
+        _pipeline = CreatePipeline(new MessageRepository(_context), _distiller);
     }
+
+    private DistillPipeline CreatePipeline(IMessageRepository messages, IMessageDistiller distiller) => new(
+        new SourceAccountRepository(_context),
+        messages,
+        new LlmUsageRepository(_context),
+        _reader,
+        distiller,
+        _protector,
+        new FixedClock(Now),
+        _llmFactory,
+        Options.Create(new DistillOptions { DailyTokenBudget = Budget }),
+        NullLogger<DistillPipeline>.Instance);
 
     [TearDown]
     public async Task TearDown() => await _context.DisposeAsync();
@@ -287,11 +291,124 @@ public class DistillPipelineTests
         (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBeNull();
     }
 
+    [Test]
+    public async Task A_message_with_a_nul_character_in_its_header_fields_is_stored_and_distilled()
+    {
+        _reader.MessagesByAccount[AccountA] = [MessageWith(10, "An\0na", "anna@exa\0mple.org", "Offer\0 for the roof")];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Distilled);
+        stored.SenderName.ShouldBe("Anna");
+        stored.SenderAddress.ShouldBe("anna@example.org");
+        stored.Subject.ShouldBe("Offer for the roof");
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(10);
+        (await check.SourceAccounts.SingleAsync()).LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_subject_cut_in_the_middle_of_an_emoji_is_stored_without_a_broken_character()
+    {
+        const string Emoji = "\U0001F600";
+        var subject = new string('s', FieldLimits.SubjectLength - 1) + Emoji + "tail";
+        _reader.MessagesByAccount[AccountA] = [MessageWith(10, "Anna", "anna@example.org", subject)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        var stored = (await check.MessageRefs.SingleAsync()).Subject;
+        stored.Length.ShouldBeLessThanOrEqualTo(FieldLimits.SubjectLength);
+        stored.ShouldBe(new string('s', FieldLimits.SubjectLength - 1));
+    }
+
+    [Test]
+    public async Task A_note_with_nul_characters_in_its_fields_is_stored_without_them()
+    {
+        _distiller.NoteFactory = _ => new DistilledNote("To\0pic", "Gi\0st", "Ac\0tion", null, 3, "Rea\0son", "e\0n");
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        var note = await check.MessageNotes.SingleAsync();
+        note.Topic.ShouldBe("Topic");
+        note.Gist.ShouldBe("Gist");
+        note.ExpectedAction.ShouldBe("Action");
+        note.Reason.ShouldBe("Reason");
+        note.Language.ShouldBe("en");
+    }
+
+    [Test]
+    public async Task A_reference_that_cannot_be_stored_stops_only_its_own_account_and_the_next_account_is_processed()
+    {
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", _protector.Protect("secret")));
+        await _context.SaveChangesAsync();
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+        _reader.MessagesByAccount[AccountB] = [Message(5)];
+        var pipeline = CreatePipeline(
+            new FailOnceMessageRepository(new MessageRepository(_context), FailOnceMessageRepository.Target.FirstRefAdd), _distiller);
+
+        var first = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.Distilled.ShouldBe(1);
+        await using (var check = TestDatabase.CreateContext())
+        {
+            var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+            b.LastSeenUid.ShouldBe(5);
+            b.LastError.ShouldBeNull();
+            (await check.SourceAccounts.SingleAsync(account => account.Id == AccountA)).LastSeenUid.ShouldBeNull();
+        }
+
+        var second = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        second.Distilled.ShouldBe(1);
+        await using var after = TestDatabase.CreateContext();
+        (await after.SourceAccounts.SingleAsync(account => account.Id == AccountA)).LastSeenUid.ShouldBe(10);
+    }
+
+    [Test]
+    public async Task A_note_that_cannot_be_stored_counts_a_failed_attempt_and_the_next_account_is_processed()
+    {
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", _protector.Protect("secret")));
+        await _context.SaveChangesAsync();
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+        _reader.MessagesByAccount[AccountB] = [Message(5)];
+        var pipeline = CreatePipeline(
+            new FailOnceMessageRepository(new MessageRepository(_context), FailOnceMessageRepository.Target.FirstNoteSave), _distiller);
+
+        var first = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.Distilled.ShouldBe(1);
+        first.Deferred.ShouldBe(1);
+        await using (var check = TestDatabase.CreateContext())
+        {
+            var failedRef = await check.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountA);
+            failedRef.State.ShouldBe(ProcessingState.Pending);
+            failedRef.Attempts.ShouldBe(1);
+            (await check.MessageNotes.CountAsync()).ShouldBe(1);
+            (await check.SourceAccounts.SingleAsync(account => account.Id == AccountB)).LastSeenUid.ShouldBe(5);
+        }
+
+        var second = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        second.Distilled.ShouldBe(1);
+        await using var after = TestDatabase.CreateContext();
+        (await after.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountA)).State.ShouldBe(ProcessingState.Distilled);
+    }
+
     private static SourceAccount NewAccount(Guid id, string name, string protectedSecret) => new()
     {
         Id = id, DisplayName = name, Host = "imap.test", Port = 993, UseSsl = true, UserName = "user",
         ProtectedSecret = protectedSecret, Folder = "INBOX", IsEnabled = true, CreatedUtc = Now,
     };
+
+    private static SourceMessage MessageWith(long uid, string name, string address, string subject) => new(
+        uid, $"{FakeSourceReader.UidValidity}:{uid}", name, address, subject, Now, "Body", false, MessagePlatform.Mail);
 
     private static SourceMessage Message(long uid, bool isBulk = false) => new(
         uid, $"{FakeSourceReader.UidValidity}:{uid}", "Anna", "anna@example.org", $"Subject {uid}",

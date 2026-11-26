@@ -1,0 +1,105 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.Text;
+
+namespace Klacks.Distill.Api.Domain.Services;
+
+/// <summary>
+/// Makes text from a mail or from the LLM safe to store and to put into a prompt: control characters (NUL included)
+/// are removed, lone surrogates become the replacement character, and the result is cut to a maximum length without
+/// splitting a surrogate pair or a text element. In single-line mode every line break becomes one space.
+/// </summary>
+public static class TextSanitizer
+{
+    private const char ReplacementCharacter = (char)0xFFFD;
+    private const char Space = ' ';
+    private const char LineSeparator = (char)0x2028;
+    private const char ParagraphSeparator = (char)0x2029;
+
+    /// <summary>
+    /// Returns the cleaned text, at most <paramref name="maxLength"/> UTF-16 units long; null becomes an empty string.
+    /// </summary>
+    /// <param name="text">Text from a mail or from the LLM</param>
+    /// <param name="maxLength">Maximum length of the result in UTF-16 units</param>
+    /// <param name="allowLineBreaks">True keeps tab, line feed and carriage return; false turns every line break into one space</param>
+    public static string Clean(string? text, int maxLength, bool allowLineBreaks)
+    {
+        if (string.IsNullOrEmpty(text) || maxLength <= 0)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(Math.Min(text.Length, maxLength + 1));
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (char.IsHighSurrogate(character) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+            {
+                builder.Append(character).Append(text[++index]);
+            }
+            else if (char.IsSurrogate(character))
+            {
+                builder.Append(ReplacementCharacter);
+            }
+            else if (IsLineBreakLike(character))
+            {
+                AppendLineBreak(builder, character, allowLineBreaks);
+            }
+            else if (!char.IsControl(character))
+            {
+                builder.Append(character);
+            }
+        }
+
+        return Truncate(builder.ToString(), maxLength);
+    }
+
+    private static bool IsLineBreakLike(char character) =>
+        character is LineSeparator or ParagraphSeparator || (char.IsControl(character) && char.IsWhiteSpace(character));
+
+    private static void AppendLineBreak(StringBuilder builder, char character, bool allowLineBreaks)
+    {
+        if (allowLineBreaks)
+        {
+            if (character is '\t' or '\n' or '\r' or LineSeparator or ParagraphSeparator)
+            {
+                builder.Append(character);
+            }
+
+            return;
+        }
+
+        if (builder.Length > 0 && builder[^1] != Space)
+        {
+            builder.Append(Space);
+        }
+    }
+
+    private static string Truncate(string value, int maxLength)
+    {
+        if (value.Length <= maxLength)
+        {
+            return value;
+        }
+
+        var end = 0;
+        while (end < value.Length)
+        {
+            var elementLength = StringInfo.GetNextTextElementLength(value.AsSpan(end));
+            if (end + elementLength > maxLength)
+            {
+                break;
+            }
+
+            end += elementLength;
+        }
+
+        if (end == 0)
+        {
+            end = char.IsHighSurrogate(value[maxLength - 1]) ? maxLength - 1 : maxLength;
+        }
+
+        return value[..end];
+    }
+}

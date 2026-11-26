@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Microsoft.Extensions.Options;
@@ -55,6 +56,7 @@ public sealed class DistillPipeline(
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning(exception, "Source account {AccountId} could not be processed", account.Id);
+                messages.DiscardUnsavedChanges();
                 await accounts.SaveSyncStateAsync(
                     account.Id, account.UidValidity, account.LastSeenUid, exception.GetType().Name, clock.UtcNow, CancellationToken.None);
             }
@@ -131,7 +133,11 @@ public sealed class DistillPipeline(
         if (message.IsBulk)
         {
             messageRef.State = ProcessingState.Bulk;
-            await messages.SaveStateAsync(messageRef, null, cancellationToken);
+            if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
+            {
+                return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+            }
+
             counters.Bulk++;
             return true;
         }
@@ -166,9 +172,29 @@ public sealed class DistillPipeline(
         }
 
         messageRef.State = ProcessingState.Distilled;
-        await messages.SaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note), cancellationToken);
+        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note), cancellationToken))
+        {
+            return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+        }
+
         counters.Distilled++;
         return true;
+    }
+
+    private async Task<bool> TrySaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await messages.SaveStateAsync(messageRef, note, cancellationToken);
+            return true;
+        }
+        catch (MessageStorageException exception)
+        {
+            messages.DiscardUnsavedChanges();
+            logger.LogWarning(
+                "Message {MessageRefId} could not be stored ({ExceptionType})", messageRef.Id, exception.InnerException?.GetType().Name);
+            return false;
+        }
     }
 
     private async Task<bool> RegisterFailedAttemptAsync(
@@ -196,9 +222,9 @@ public sealed class DistillPipeline(
         SourceAccountId = accountId,
         ExternalId = message.ExternalId,
         Platform = message.Platform,
-        SenderName = Limit(message.SenderName, FieldLimits.NameLength),
-        SenderAddress = Limit(message.SenderAddress, FieldLimits.HostLength),
-        Subject = Limit(message.Subject, FieldLimits.SubjectLength),
+        SenderName = TextSanitizer.Clean(message.SenderName, FieldLimits.NameLength, allowLineBreaks: false),
+        SenderAddress = TextSanitizer.Clean(message.SenderAddress, FieldLimits.HostLength, allowLineBreaks: false),
+        Subject = TextSanitizer.Clean(message.Subject, FieldLimits.SubjectLength, allowLineBreaks: false),
         ReceivedUtc = message.ReceivedUtc,
         State = ProcessingState.Pending,
         CreatedUtc = clock.UtcNow,
@@ -219,16 +245,14 @@ public sealed class DistillPipeline(
     {
         Id = Guid.NewGuid(),
         MessageRefId = messageRefId,
-        Topic = note.Topic,
-        Gist = note.Gist,
-        ExpectedAction = note.ExpectedAction,
+        Topic = TextSanitizer.Clean(note.Topic, FieldLimits.TopicLength, allowLineBreaks: false),
+        Gist = TextSanitizer.Clean(note.Gist, FieldLimits.GistLength, allowLineBreaks: true),
+        ExpectedAction = note.ExpectedAction is null ? null : TextSanitizer.Clean(note.ExpectedAction, FieldLimits.GistLength, allowLineBreaks: true),
         Deadline = note.Deadline,
         Importance = note.Importance,
-        Reason = note.Reason,
-        Language = note.Language,
+        Reason = TextSanitizer.Clean(note.Reason, FieldLimits.ReasonLength, allowLineBreaks: false),
+        Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),
         CreatedUtc = clock.UtcNow,
         ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),
     };
-
-    private static string Limit(string text, int maxLength) => text.Length > maxLength ? text[..maxLength] : text;
 }

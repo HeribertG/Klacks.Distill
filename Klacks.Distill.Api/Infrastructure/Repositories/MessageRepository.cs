@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// Stores message references and their notes. Every write commits immediately.
+/// Stores message references and their notes. Every write commits immediately; a database error becomes a
+/// <see cref="MessageStorageException"/>.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class MessageRepository(DistillDbContext context) : IMessageRepository
@@ -21,7 +23,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
     public async Task AddRefAsync(MessageRef messageRef, CancellationToken cancellationToken)
     {
         context.MessageRefs.Add(messageRef);
-        await context.SaveChangesAsync(cancellationToken);
+        await SaveAsync(cancellationToken);
     }
 
     public async Task SaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
@@ -31,7 +33,27 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             context.MessageNotes.Add(note);
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        await SaveAsync(cancellationToken);
+    }
+
+    public void DiscardUnsavedChanges()
+    {
+        foreach (var entry in context.ChangeTracker.Entries().ToList())
+        {
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    entry.State = EntityState.Detached;
+                    break;
+                case EntityState.Modified:
+                    entry.CurrentValues.SetValues(entry.OriginalValues);
+                    entry.State = EntityState.Unchanged;
+                    break;
+                case EntityState.Deleted:
+                    entry.State = EntityState.Unchanged;
+                    break;
+            }
+        }
     }
 
     public Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken) =>
@@ -43,4 +65,16 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
              note.Topic, note.Gist, note.ExpectedAction, note.Deadline, note.Importance, note.Reason))
         .Take(take)
         .ToListAsync(cancellationToken);
+
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+        {
+            throw new MessageStorageException(exception);
+        }
+    }
 }
