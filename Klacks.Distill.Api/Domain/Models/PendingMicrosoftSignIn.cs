@@ -1,0 +1,27 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Distill.Api.Domain.Models;
+
+/// <summary>
+/// A device code sign-in between its start and its end, held only in memory. The device code never leaves the server; the API
+/// refers to the sign-in by <see cref="Id"/>. A class, not a record, so that its text form never shows the device code.
+/// <see cref="AccountId"/> is the account whose sign-in is renewed, or null for a new account.
+/// </summary>
+public sealed class PendingMicrosoftSignIn
+{
+    public Guid Id { get; init; }
+
+    public string DeviceCode { get; init; } = string.Empty;
+
+    public string DisplayName { get; init; } = string.Empty;
+
+    public string MailboxAddress { get; init; } = string.Empty;
+
+    public Guid? AccountId { get; init; }
+
+    public DateTime ExpiresUtc { get; init; }
+
+    public int IntervalSeconds { get; set; }
+
+    public DateTime NextPollUtc { get; set; }
+}

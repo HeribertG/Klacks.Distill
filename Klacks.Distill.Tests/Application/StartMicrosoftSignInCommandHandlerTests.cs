@@ -1,0 +1,199 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Identity;
+using Klacks.Distill.Tests.Infrastructure;
+using Klacks.Distill.Tests.Integration;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+[TestFixture]
+public class StartMicrosoftSignInCommandHandlerTests
+{
+    private const string ClientId = "11111111-2222-3333-4444-555555555555";
+    private const string DeviceCode = "device-code-marker-9a1b";
+    private const string UserCode = "USERCODE7";
+    private const string VerificationUri = "https://microsoft.com/devicelogin";
+    private const string DisplayName = "Outlook";
+    private const string MailboxAddress = "someone@outlook.com";
+    private const int ExpiresInSeconds = 900;
+    private const int IntervalSeconds = 5;
+    private const int LongLifetimeSeconds = 3600;
+    private const int MaxLifetimeSeconds = 900;
+    private const int MinIntervalSeconds = 1;
+    private const int Capacity = 3;
+
+    private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
+
+    private ISourceAccountRepository _repository = null!;
+    private IMicrosoftTokenClient _tokenClient = null!;
+    private InMemoryPendingSignInStore _store = null!;
+    private LogCapture _logs = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _repository = Substitute.For<ISourceAccountRepository>();
+        _tokenClient = Substitute.For<IMicrosoftTokenClient>();
+        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>())
+            .Returns(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, ExpiresInSeconds, IntervalSeconds));
+        _store = new InMemoryPendingSignInStore();
+        _logs = new LogCapture();
+    }
+
+    [TestCase("")]
+    [TestCase("not a client id")]
+    public async Task Without_configuration_nothing_is_started_and_microsoft_is_not_asked(string clientId)
+    {
+        var outcome = await CreateHandler(clientId).Handle(NewAccountCommand(), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.NotConfigured);
+        outcome.Started.ShouldBeNull();
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+        await _repository.DidNotReceiveWithAnyArgs().FindAsync(default, default);
+    }
+
+    [Test]
+    public async Task A_new_sign_in_is_held_with_its_device_code_and_only_the_user_facing_parts_are_returned()
+    {
+        var outcome = await CreateHandler().Handle(
+            new StartMicrosoftSignInCommand(new MicrosoftSignInInput { DisplayName = $" {DisplayName} ", MailboxAddress = $" {MailboxAddress} " }, null),
+            CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.Started);
+        var started = outcome.Started!;
+        started.UserCode.ShouldBe(UserCode);
+        started.VerificationUri.ShouldBe(VerificationUri);
+        started.ExpiresUtc.ShouldBe(Now.AddSeconds(ExpiresInSeconds));
+        started.IntervalSeconds.ShouldBe(IntervalSeconds);
+        JsonSerializer.Serialize(outcome).ShouldNotContain(DeviceCode);
+        outcome.ToString().ShouldNotContain(DeviceCode);
+        var held = _store.Find(started.SignInId)!;
+        held.DeviceCode.ShouldBe(DeviceCode);
+        held.DisplayName.ShouldBe(DisplayName);
+        held.MailboxAddress.ShouldBe(MailboxAddress);
+        held.AccountId.ShouldBeNull();
+        held.NextPollUtc.ShouldBe(Now.AddSeconds(IntervalSeconds));
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task Microsoft_refusing_gives_microsoft_unavailable_and_nothing_is_held()
+    {
+        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>()).Returns((MicrosoftDeviceCode?)null);
+
+        var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.MicrosoftUnavailable);
+        outcome.Started.ShouldBeNull();
+        for (var index = 0; index < Capacity; index++)
+        {
+            _store.TryAdd(NewHeldSignIn(), Now).ShouldBeTrue();
+        }
+    }
+
+    [Test]
+    public async Task A_full_store_gives_too_many_pending()
+    {
+        for (var index = 0; index < Capacity; index++)
+        {
+            _store.TryAdd(NewHeldSignIn(), Now);
+        }
+
+        var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.TooManyPending);
+        outcome.Started.ShouldBeNull();
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task Renewing_an_unknown_account_is_unknown_account()
+    {
+        var outcome = await CreateHandler().Handle(new StartMicrosoftSignInCommand(null, Guid.NewGuid()), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.UnknownAccount);
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+    }
+
+    [Test]
+    public async Task Renewing_a_password_account_is_refused_and_microsoft_is_not_asked()
+    {
+        var account = StoredAccount(SourceAuthKind.Password);
+
+        var outcome = await CreateHandler().Handle(new StartMicrosoftSignInCommand(null, account.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.NotMicrosoftAccount);
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+    }
+
+    [Test]
+    public async Task Renewing_a_microsoft_account_takes_name_and_address_from_the_account()
+    {
+        var account = StoredAccount(SourceAuthKind.MicrosoftOAuth);
+
+        var outcome = await CreateHandler().Handle(new StartMicrosoftSignInCommand(null, account.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.Started);
+        var held = _store.Find(outcome.Started!.SignInId)!;
+        held.AccountId.ShouldBe(account.Id);
+        held.DisplayName.ShouldBe(account.DisplayName);
+        held.MailboxAddress.ShouldBe(account.UserName);
+    }
+
+    [Test]
+    public async Task The_interval_is_at_least_one_second_and_the_lifetime_at_most_fifteen_minutes()
+    {
+        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>())
+            .Returns(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, LongLifetimeSeconds, 0));
+
+        var outcome = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None);
+
+        outcome.Started!.IntervalSeconds.ShouldBe(MinIntervalSeconds);
+        outcome.Started.ExpiresUtc.ShouldBe(Now.AddSeconds(MaxLifetimeSeconds));
+    }
+
+    private StartMicrosoftSignInCommandHandler CreateHandler(string clientId = ClientId) => new(
+        _repository,
+        _tokenClient,
+        _store,
+        Options.Create(new MicrosoftSignInOptions { ClientId = clientId }),
+        new FixedClock(Now),
+        new CapturingLogger<StartMicrosoftSignInCommandHandler>(_logs));
+
+    private SourceAccount StoredAccount(SourceAuthKind authKind)
+    {
+        var account = new SourceAccount
+        {
+            Id = Guid.NewGuid(), AuthKind = authKind, DisplayName = "Stored", UserName = "stored@outlook.com", Folder = "INBOX",
+        };
+        _repository.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(account);
+        return account;
+    }
+
+    private void LogShowsNoSecret()
+    {
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldNotContain(DeviceCode);
+        logged.ShouldNotContain(UserCode);
+    }
+
+    private static StartMicrosoftSignInCommand NewAccountCommand() =>
+        new(new MicrosoftSignInInput { DisplayName = DisplayName, MailboxAddress = MailboxAddress }, null);
+
+    private static PendingMicrosoftSignIn NewHeldSignIn() => new()
+    {
+        Id = Guid.NewGuid(), DeviceCode = "other", DisplayName = "Other", MailboxAddress = "other@outlook.com",
+        ExpiresUtc = Now.AddSeconds(ExpiresInSeconds), IntervalSeconds = IntervalSeconds, NextPollUtc = Now.AddSeconds(IntervalSeconds),
+    };
+}

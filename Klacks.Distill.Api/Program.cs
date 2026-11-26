@@ -33,6 +33,7 @@ builder.Services.AddLlmHttpClient();
 builder.Services.Configure<MicrosoftSignInOptions>(builder.Configuration.GetSection(MicrosoftSignInOptions.SectionName));
 builder.Services.AddMicrosoftLoginHttpClient();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();
+builder.Services.AddSingleton<IPendingSignInStore, InMemoryPendingSignInStore>();
 builder.Services.AddSingleton<IMicrosoftAccessTokenCache, InMemoryMicrosoftAccessTokenCache>();
 builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
 builder.Services.AddScoped<LlmProviderPresetSeeder>();

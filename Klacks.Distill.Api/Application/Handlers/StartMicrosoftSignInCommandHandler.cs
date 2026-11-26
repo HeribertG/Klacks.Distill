@@ -1,0 +1,103 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Mediator;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Distill.Api.Application.Handlers;
+
+/// <summary>
+/// Starts a Microsoft device code sign-in and holds it with its device code; the answer carries only what the user needs. Without a
+/// configured client id nothing is sent to Microsoft. The interval is at least one second and the lifetime at most fifteen minutes,
+/// whatever Microsoft answers.
+/// </summary>
+/// <param name="repository">Finds the account whose sign-in is renewed</param>
+/// <param name="tokenClient">Asks Microsoft for the codes</param>
+/// <param name="pendingSignIns">Holds the sign-in until it ends</param>
+/// <param name="options">Whether the Microsoft sign-in is configured</param>
+/// <param name="clock">Start time of the sign-in</param>
+/// <param name="logger">Logs a sign-in that did not start, by result kind only</param>
+public sealed class StartMicrosoftSignInCommandHandler(
+    ISourceAccountRepository repository,
+    IMicrosoftTokenClient tokenClient,
+    IPendingSignInStore pendingSignIns,
+    IOptions<MicrosoftSignInOptions> options,
+    IDistillClock clock,
+    ILogger<StartMicrosoftSignInCommandHandler> logger) : IRequestHandler<StartMicrosoftSignInCommand, StartMicrosoftSignInOutcome>
+{
+    public async Task<StartMicrosoftSignInOutcome> Handle(StartMicrosoftSignInCommand request, CancellationToken cancellationToken)
+    {
+        if (!options.Value.IsConfigured)
+        {
+            return NotStarted(StartMicrosoftSignInResult.NotConfigured);
+        }
+
+        string displayName;
+        string mailboxAddress;
+        if (request.AccountId is { } accountId)
+        {
+            var account = await repository.FindAsync(accountId, cancellationToken);
+            if (account is null)
+            {
+                return NotStarted(StartMicrosoftSignInResult.UnknownAccount);
+            }
+
+            if (account.AuthKind != SourceAuthKind.MicrosoftOAuth)
+            {
+                return NotStarted(StartMicrosoftSignInResult.NotMicrosoftAccount);
+            }
+
+            displayName = account.DisplayName;
+            mailboxAddress = account.UserName;
+        }
+        else if (request.Input is { } input)
+        {
+            displayName = input.DisplayName.Trim();
+            mailboxAddress = input.MailboxAddress.Trim();
+        }
+        else
+        {
+            throw new ArgumentException("A Microsoft sign-in needs either an input or an account id.", nameof(request));
+        }
+
+        var codes = await tokenClient.StartDeviceCodeAsync(cancellationToken);
+        if (codes is null)
+        {
+            return NotStarted(StartMicrosoftSignInResult.MicrosoftUnavailable);
+        }
+
+        var now = clock.UtcNow;
+        var interval = Math.Max(MicrosoftMailboxDefaults.MinIntervalSeconds, codes.IntervalSeconds);
+        var signIn = new PendingMicrosoftSignIn
+        {
+            Id = Guid.NewGuid(),
+            DeviceCode = codes.DeviceCode,
+            DisplayName = displayName,
+            MailboxAddress = mailboxAddress,
+            AccountId = request.AccountId,
+            ExpiresUtc = now.AddSeconds(Math.Min(codes.ExpiresInSeconds, MicrosoftMailboxDefaults.MaxSignInLifetimeSeconds)),
+            IntervalSeconds = interval,
+            NextPollUtc = now.AddSeconds(interval),
+        };
+        if (!pendingSignIns.TryAdd(signIn, now))
+        {
+            return NotStarted(StartMicrosoftSignInResult.TooManyPending);
+        }
+
+        return new StartMicrosoftSignInOutcome(
+            StartMicrosoftSignInResult.Started,
+            new MicrosoftSignInStarted(signIn.Id, codes.UserCode, codes.VerificationUri, signIn.ExpiresUtc, interval));
+    }
+
+    private StartMicrosoftSignInOutcome NotStarted(StartMicrosoftSignInResult result)
+    {
+        logger.LogWarning("Microsoft sign-in did not start: {Result}", result);
+        return new StartMicrosoftSignInOutcome(result, null);
+    }
+}
