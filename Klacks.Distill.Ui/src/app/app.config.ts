@@ -2,7 +2,7 @@
 
 /**
  * Composition root of the Distill web UI: router, HTTP client with its two interceptors (the request-guard header is
- * added first, the 401 check sees the answer last), translations and the start of the language and theme preferences.
+ * added before the 401 check sees the request), translations and the start of the language and theme preferences.
  */
 import { ApplicationConfig, importProvidersFrom, inject, provideAppInitializer } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
