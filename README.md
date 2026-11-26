@@ -75,6 +75,15 @@ unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
 (ist die Mail erledigt, also als unwichtig beurteilt, aufgegeben oder nicht mehr im Postfach?) und `promoted` (als wichtig beurteilt,
 wartet noch auf die Zusammenfassung; `preChecked` ist dann false); `GET /api/messages/failed` listet die aufgegebenen Mails.
 
+## Passwort vergessen
+
+`pwsh -File C:\SourceCode\Klacks.Distill\scripts\reset-password.ps1`
+
+Das Skript entfernt das Distill-Konto direkt in der Datenbank `distill` (es fragt vorher nach). Danach legst du im Browser oder mit
+`smoke-setup.ps1` ein neues Passwort fest. Postfächer, Notizen, abgelegte Mails, KI-Schlüssel und Einstellungen bleiben unverändert;
+wer gerade angemeldet ist, ist sofort abgemeldet. Wer auf die Datenbank dieses Rechners zugreifen kann, kann Distill also übernehmen:
+schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verbindung und ändert nichts.
+
 ## Microsoft-Postfach (Outlook.com, Hotmail, Live, Microsoft 365)
 
 **Stand: gebaut und mit Test-Attrappen geprüft, aber noch nie gegen das echte Microsoft.** Kein Test spricht mit Microsoft. Ob die
