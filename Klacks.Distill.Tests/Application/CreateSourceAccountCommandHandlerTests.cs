@@ -40,6 +40,8 @@ public class CreateSourceAccountCommandHandlerTests
         stored.ShouldNotBeNull();
         stored.Id.ShouldBe(id);
         stored.Kind.ShouldBe(SourceKind.Imap);
+        stored.AuthKind.ShouldBe(SourceAuthKind.Password);
+        stored.NeedsSignIn.ShouldBeFalse();
         stored.Folder.ShouldBe("INBOX");
         stored.IsEnabled.ShouldBeTrue();
         stored.CreatedUtc.ShouldBe(Now);

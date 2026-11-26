@@ -294,6 +294,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("AuthKind")
+                        .HasColumnType("integer")
+                        .HasColumnName("auth_kind");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_utc");
@@ -337,14 +341,18 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_sync_utc");
 
+                    b.Property<bool>("NeedsSignIn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("needs_sign_in");
+
                     b.Property<int>("Port")
                         .HasColumnType("integer")
                         .HasColumnName("port");
 
                     b.Property<string>("ProtectedSecret")
                         .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)")
+                        .HasMaxLength(16000)
+                        .HasColumnType("character varying(16000)")
                         .HasColumnName("protected_secret");
 
                     b.Property<long?>("UidValidity")

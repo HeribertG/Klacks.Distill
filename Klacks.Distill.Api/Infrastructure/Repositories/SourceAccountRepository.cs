@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -51,5 +52,32 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
                     .SetProperty(account => account.LastError, error)
                     .SetProperty(account => account.LastSyncUtc, syncUtc),
                 cancellationToken);
+    }
+
+    public async Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId && account.AuthKind == SourceAuthKind.MicrosoftOAuth)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.NeedsSignIn, false)
+                    .SetProperty(account => account.LastError, (string?)null),
+                cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task SaveRotatedSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ProtectedSecret, protectedSecret), cancellationToken);
+    }
+
+    public async Task MarkNeedsSignInAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.NeedsSignIn, true), cancellationToken);
     }
 }

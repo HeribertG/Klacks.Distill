@@ -26,4 +26,21 @@ public interface ISourceAccountRepository
 
     Task SaveSyncStateAsync(
         Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores the refresh token of a new Microsoft sign-in for an existing Microsoft account, clears the "needs new sign-in" flag and the
+    /// last error, and keeps everything else (mailbox position, message references, notes).
+    /// </summary>
+    /// <returns>False when no Microsoft account has this id</returns>
+    Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces only the stored secret, for a refresh token that Microsoft rotated. Flag and last error stay as they are.
+    /// </summary>
+    Task SaveRotatedSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks the account as needing a new sign-in; nothing else changes.
+    /// </summary>
+    Task MarkNeedsSignInAsync(Guid accountId, CancellationToken cancellationToken);
 }

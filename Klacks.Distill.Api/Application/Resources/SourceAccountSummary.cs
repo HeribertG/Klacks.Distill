@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
+
 namespace Klacks.Distill.Api.Application.Resources;
 
 public sealed record SourceAccountSummary(
@@ -10,4 +12,6 @@ public sealed record SourceAccountSummary(
     string Folder,
     bool IsEnabled,
     DateTime? LastSyncUtc,
-    string? LastError);
+    string? LastError,
+    SourceAuthKind AuthKind,
+    bool NeedsSignIn);

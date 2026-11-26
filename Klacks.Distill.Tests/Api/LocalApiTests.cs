@@ -39,7 +39,7 @@ public class LocalApiTests
         ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked"];
 
     private static readonly string[] AccountProperties =
-        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError"];
+        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn"];
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -128,6 +128,8 @@ public class LocalApiTests
         var providers = await GetArrayAsync("/api/llm/providers");
 
         accounts.Single().EnumerateObject().Select(property => property.Name).ShouldBe(AccountProperties, ignoreOrder: true);
+        accounts.Single().GetProperty("authKind").GetString().ShouldBe("Password");
+        accounts.Single().GetProperty("needsSignIn").GetBoolean().ShouldBeFalse();
         foreach (var provider in providers)
         {
             provider.EnumerateObject().Select(property => property.Name).ShouldBe(ProviderProperties, ignoreOrder: true);

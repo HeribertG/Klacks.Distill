@@ -27,6 +27,7 @@ public sealed class CreateSourceAccountCommandHandler(
         {
             Id = Guid.NewGuid(),
             Kind = SourceKind.Imap,
+            AuthKind = SourceAuthKind.Password,
             DisplayName = request.Input.DisplayName,
             Host = request.Input.Host,
             Port = request.Input.Port,

@@ -20,7 +20,7 @@ public sealed class ListSourceAccountsQueryHandler(ISourceAccountRepository repo
         return accounts
             .Select(account => new SourceAccountSummary(
                 account.Id, account.DisplayName, account.Host, account.UserName, account.Folder,
-                account.IsEnabled, account.LastSyncUtc, account.LastError))
+                account.IsEnabled, account.LastSyncUtc, account.LastError, account.AuthKind, account.NeedsSignIn))
             .ToList();
     }
 }
