@@ -14,6 +14,7 @@ public class LlmSettingsRepositoryTests
 {
     private const string FirstModelId = "first";
     private const string SecondModelId = "second";
+    private const string UnknownModelId = "does-not-exist";
 
     private DistillDbContext _context = null!;
     private LlmSettingsRepository _repository = null!;
@@ -52,6 +53,35 @@ public class LlmSettingsRepositoryTests
     }
 
     [Test]
+    public async Task An_unknown_model_id_leaves_the_old_default_in_place()
+    {
+        (await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None)).ShouldBeTrue();
+
+        (await _repository.SetDefaultModelAsync(UnknownModelId, CancellationToken.None)).ShouldBeFalse();
+
+        (await DefaultModelIdsAsync()).ShouldBe([FirstModelId]);
+    }
+
+    [Test]
+    public async Task Setting_the_same_default_twice_leaves_exactly_one_default()
+    {
+        (await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None)).ShouldBeTrue();
+        (await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None)).ShouldBeTrue();
+
+        (await DefaultModelIdsAsync()).ShouldBe([FirstModelId]);
+    }
+
+    [Test]
+    public async Task Switching_the_default_back_and_forth_leaves_exactly_one_default()
+    {
+        await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None);
+        await _repository.SetDefaultModelAsync(SecondModelId, CancellationToken.None);
+        await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None);
+
+        (await DefaultModelIdsAsync()).ShouldBe([FirstModelId]);
+    }
+
+    [Test]
     public async Task The_database_refuses_a_second_default()
     {
         await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None);
@@ -59,6 +89,12 @@ public class LlmSettingsRepositoryTests
         other.LlmModelSettings.Add(NewModel("third", isDefault: true));
 
         await Should.ThrowAsync<DbUpdateException>(() => other.SaveChangesAsync());
+    }
+
+    private async Task<List<string>> DefaultModelIdsAsync()
+    {
+        await using var check = TestDatabase.CreateContext();
+        return await check.LlmModelSettings.Where(model => model.IsDefault).Select(model => model.ModelId).ToListAsync();
     }
 
     private static LlmModelSetting NewModel(string modelId, bool isDefault) => new()

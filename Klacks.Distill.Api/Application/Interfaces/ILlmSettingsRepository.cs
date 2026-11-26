@@ -26,7 +26,11 @@ public interface ILlmSettingsRepository
 
     Task<LlmModelSetting?> FindDefaultModelAsync(CancellationToken cancellationToken);
 
-    Task SetDefaultModelAsync(string modelId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Makes the model with the given model id the only default. Returns false and changes nothing when no model has that id.
+    /// </summary>
+    /// <param name="modelId">Model id of the stored model that becomes the default</param>
+    Task<bool> SetDefaultModelAsync(string modelId, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

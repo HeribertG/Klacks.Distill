@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// Stores LLM providers and models. Every add and the default switch commit immediately; the default switch
 /// clears the old default before it sets the new one, inside one transaction, because the partial unique index
-/// on <c>is_default</c> allows only one default at any moment.
+/// on <c>is_default</c> allows only one default at any moment. An unknown model id rolls the transaction back, so the
+/// old default stays.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettingsRepository
@@ -45,16 +46,23 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
     public Task<LlmModelSetting?> FindDefaultModelAsync(CancellationToken cancellationToken) =>
         context.LlmModelSettings.AsNoTracking().FirstOrDefaultAsync(model => model.IsDefault, cancellationToken);
 
-    public async Task SetDefaultModelAsync(string modelId, CancellationToken cancellationToken)
+    public async Task<bool> SetDefaultModelAsync(string modelId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.LlmModelSettings
             .Where(model => model.IsDefault && model.ModelId != modelId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(model => model.IsDefault, false), cancellationToken);
-        await context.LlmModelSettings
+        var updatedRows = await context.LlmModelSettings
             .Where(model => model.ModelId == modelId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(model => model.IsDefault, true), cancellationToken);
+        if (updatedRows == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
