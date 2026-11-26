@@ -1,0 +1,43 @@
+# Divergences from the Klacks original
+
+The LLM provider layer was copied from Klacks.Api (`Domain/Services/Assistant/Providers`, `Domain/Models/Assistant`,
+`Domain/Constants`, `Infrastructure/Services/Assistant/Providers`) with only the namespace changed
+(`Klacks.Api` to `Klacks.Distill.Api`). Everything not listed here is identical to the original apart from the namespace.
+When a fix is made in Klacks, check this list before copying it over.
+
+## Trimmed to what Distill needs (commit 9d7312c)
+
+- `Domain/Models/Assistant/LLMProvider.cs`: no `BaseEntity` base class and no `Models` navigation collection.
+  Distill stores providers in its own `LlmProviderSetting`; this type is only the configuration handed to `Configure`.
+- `Domain/Models/Assistant/LLMModel.cs`: no `BaseEntity` base class and no `Usages` navigation collection.
+  Distill stores models in `LlmModelSetting` and usage in `LlmUsageDay`.
+- `Domain/Models/Assistant/LLMFunction.cs`: the toolset telemetry and clarification members `ToolsetSource`,
+  `RetrievalScore`, `Labels` and `Effect` are removed. They belong to the Klacks skill toolset, which Distill does not have.
+- `Domain/Constants/MutationGuardConstants.cs`: only the tool_choice policy values are kept. The confirmation templates,
+  the no-action notice, the force-tool nudge and the recipe-failure texts belong to the Klacksy chat loop, which Distill
+  does not have.
+
+## Log statements (no provider text in logs)
+
+Private mail is sent to the LLM and a provider's error body can echo the request. In the provider layer no log statement
+may contain a response body, a provider-supplied error message, a model reply or a logged exception object.
+
+- `Infrastructure/Services/Assistant/Providers/Base/BaseHttpProvider.cs`: the streaming error, the probe-rejected,
+  non-chat, transient and generic API error logs now carry the status code and the body length instead of the body or
+  the extracted provider message. `TestModelAsync` and model discovery log the exception type instead of the exception
+  and its message.
+- `Base/BaseOpenAICompatibleProvider.cs`: the "chat request skipped" debug log carries the status code instead of the
+  exception message; the catch-all error log carries the exception type instead of the exception.
+- `DeepSeek/DeepSeekProvider.cs`: same changes as in `BaseOpenAICompatibleProvider` plus the tool_choice fallback error log.
+- `Generic/GenericOpenAICompatibleProvider.cs`, `Mistral/MistralProvider.cs`: the catch-all error log carries the exception
+  type instead of the exception and its message.
+- `Gemini/GeminiProvider.cs`: the "no candidates" log carries the candidate count instead of the serialized response;
+  the HTTP and catch-all error logs and the model discovery log carry the exception type.
+- `Anthropic/AnthropicProvider.cs`: the API error and streaming API error logs carry the status code and the body length;
+  the catch-all, model discovery and `TestModelAsync` logs carry the exception type. Added `using Klacks.Distill.Api.Domain.Logging`
+  for `LengthForLog`.
+- `Domain/Services/Assistant/Providers/LLMProviderResponse.cs`: XML doc on `Error` states that the value can contain echoed
+  request content and must not be logged, stored or returned to a client.
+
+`LLMProviderResponse.Error`, `LLMModelTestResult.ErrorMessage` and the thrown `LLMProviderHttpException` message still carry
+the provider's text; callers decide what to do with it. Guarded by `Klacks.Distill.Tests/Infrastructure/ProviderLogLeakTests.cs`.

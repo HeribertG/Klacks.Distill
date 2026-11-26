@@ -20,6 +20,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Logging;
 using LLMFunction = Klacks.Distill.Api.Domain.Models.Assistant.LLMFunction;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.Shared;
@@ -165,7 +166,7 @@ public class AnthropicProvider : ILLMProvider
             {
                 var error = await response.Content.ReadAsStringAsync(cancellationToken);
                 var errorMessage = ExtractAnthropicErrorMessage(error, response.StatusCode);
-                _logger.LogError("Anthropic API error for model {Model}: {StatusCode} - {Error}", request.ModelId, response.StatusCode, error);
+                _logger.LogError("Anthropic API error for model {Model}: {StatusCode} ({ResponseLength} chars)", request.ModelId, response.StatusCode, error.LengthForLog());
                 return new LLMProviderResponse
                 {
                     Success = false,
@@ -226,7 +227,7 @@ public class AnthropicProvider : ILLMProvider
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error processing Anthropic request");
+            _logger.LogError("Error processing Anthropic request: {ExceptionType}", ex.GetType().Name);
             return new LLMProviderResponse
             {
                 Success = false,
@@ -323,7 +324,7 @@ public class AnthropicProvider : ILLMProvider
         {
             var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
             var errorMessage = ExtractAnthropicErrorMessage(errorBody, response.StatusCode);
-            _logger.LogError("Anthropic streaming API error for model {Model}: {StatusCode} - {Error}", anthropicRequest.Model, response.StatusCode, errorBody);
+            _logger.LogError("Anthropic streaming API error for model {Model}: {StatusCode} ({ResponseLength} chars)", anthropicRequest.Model, response.StatusCode, errorBody.LengthForLog());
             throw new InvalidOperationException(errorMessage);
         }
 
@@ -409,7 +410,7 @@ public class AnthropicProvider : ILLMProvider
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to fetch models from Anthropic");
+            _logger.LogWarning("Failed to fetch models from Anthropic with {ExceptionType}", ex.GetType().Name);
             return null;
         }
     }
@@ -454,7 +455,7 @@ public class AnthropicProvider : ILLMProvider
         catch (Exception ex)
         {
             stopwatch.Stop();
-            _logger.LogWarning(ex, "Anthropic TestModelAsync failed for {ModelId}: {Error}", apiModelId, ex.Message);
+            _logger.LogWarning("Anthropic TestModelAsync failed for {ModelId} with {ExceptionType}", apiModelId, ex.GetType().Name);
             return new Domain.Models.Assistant.LLMModelTestResult(
                 apiModelId, apiModelId, false, ex.Message, (int)stopwatch.ElapsedMilliseconds);
         }

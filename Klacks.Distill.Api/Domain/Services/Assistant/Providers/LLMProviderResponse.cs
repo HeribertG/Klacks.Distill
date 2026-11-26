@@ -8,6 +8,10 @@ public class LLMProviderResponse
     public List<LLMFunctionCall> FunctionCalls { get; set; } = new();
     public LLMUsage Usage { get; set; } = new();
     public bool Success { get; set; } = true;
+    /// <summary>
+    /// Failure text for the caller. It can carry the provider's own error message, which may echo request content,
+    /// so the value must not be logged, stored or returned to a client.
+    /// </summary>
     public string? Error { get; set; }
 
     /// <summary>

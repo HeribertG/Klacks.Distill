@@ -87,15 +87,15 @@ public abstract class BaseOpenAICompatibleProvider : BaseHttpProvider
         catch (LLMProviderHttpException ex) when (ex.IsExpected)
         {
             _logger.LogDebug(
-                "{Provider} chat request skipped ({Reason}): {Message}",
+                "{Provider} chat request skipped ({Reason}, {StatusCode})",
                 ProviderName,
                 ex.IsTransient ? "transient upstream error" : "model not chat-completions compatible",
-                ex.Message);
+                ex.StatusCode);
             return CreateErrorResponse($"{ProviderName}: {ex.Message}");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error processing {Provider} request", ProviderName);
+            _logger.LogError("Error processing {Provider} request: {ExceptionType}", ProviderName, ex.GetType().Name);
             return CreateErrorResponse($"{ProviderName}: {ex.Message}");
         }
     }

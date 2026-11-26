@@ -6,14 +6,14 @@ using System.Text;
 
 namespace Klacks.Distill.Tests.Infrastructure;
 
-internal sealed class StubHttpMessageHandler(string responseJson) : HttpMessageHandler
+internal sealed class StubHttpMessageHandler(string responseJson, HttpStatusCode statusCode = HttpStatusCode.OK) : HttpMessageHandler
 {
     internal List<HttpRequestMessage> Requests { get; } = [];
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        return Task.FromResult(new HttpResponseMessage(statusCode)
         {
             Content = new StringContent(responseJson, Encoding.UTF8, MediaTypeNames.Application.Json),
         });

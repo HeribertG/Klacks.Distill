@@ -193,7 +193,7 @@ public class GenericOpenAICompatibleProvider : BaseHttpProvider
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error processing {Provider} request: {Message}", ProviderName, ex.Message);
+            _logger.LogError("Error processing {Provider} request: {ExceptionType}", ProviderName, ex.GetType().Name);
             return CreateErrorResponse($"Internal error processing request: {ex.Message}");
         }
     }

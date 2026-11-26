@@ -160,8 +160,8 @@ public abstract class BaseHttpProvider : ILLMProvider
         if (!response.IsSuccessStatusCode)
         {
             var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            _logger.LogError("{Provider} streaming API error: {StatusCode} - {Error}",
-                ProviderName, response.StatusCode, errorBody);
+            _logger.LogError("{Provider} streaming API error: {StatusCode} ({ResponseLength} chars)",
+                ProviderName, response.StatusCode, errorBody.LengthForLog());
             throw new LLMProviderHttpException(
                 $"{ProviderName} API error: {response.StatusCode}",
                 response.StatusCode,
@@ -233,7 +233,7 @@ public abstract class BaseHttpProvider : ILLMProvider
         catch (Exception ex)
         {
             sw.Stop();
-            _logger.LogWarning(ex, "TestModelAsync failed for {ModelId}: {Error}", apiModelId, ex.Message);
+            _logger.LogWarning("TestModelAsync failed for {ModelId} with {ExceptionType}", apiModelId, ex.GetType().Name);
             return new LLMModelTestResult(apiModelId, apiModelId, false, ex.Message, (int)sw.ElapsedMilliseconds);
         }
     }
@@ -262,7 +262,7 @@ public abstract class BaseHttpProvider : ILLMProvider
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to fetch models from {Provider}", ProviderName);
+            _logger.LogWarning("Failed to fetch models from {Provider} with {ExceptionType}", ProviderName, ex.GetType().Name);
             return null;
         }
     }
@@ -303,23 +303,23 @@ public abstract class BaseHttpProvider : ILLMProvider
 
             if (isProbeRejection)
             {
-                _logger.LogWarning("{Provider} model probe rejected for model {Model} ({StatusCode}): {Error}",
-                    ProviderName, loggedModelId, response.StatusCode, errorMessage);
+                _logger.LogWarning("{Provider} model probe rejected for model {Model} ({StatusCode}, {ResponseLength} chars)",
+                    ProviderName, loggedModelId, response.StatusCode, responseJson.LengthForLog());
             }
             else if (isExpectedModelIncompatibility)
             {
-                _logger.LogWarning("{Provider} model {Model} is not chat/completions compatible ({StatusCode}): {Error}",
-                    ProviderName, loggedModelId, response.StatusCode, errorMessage);
+                _logger.LogWarning("{Provider} model {Model} is not chat/completions compatible ({StatusCode}, {ResponseLength} chars)",
+                    ProviderName, loggedModelId, response.StatusCode, responseJson.LengthForLog());
             }
             else if (isTransient)
             {
-                _logger.LogWarning("{Provider} transient API error for model {Model} ({StatusCode}): {Error}",
-                    ProviderName, loggedModelId, response.StatusCode, errorMessage);
+                _logger.LogWarning("{Provider} transient API error for model {Model} ({StatusCode}, {ResponseLength} chars)",
+                    ProviderName, loggedModelId, response.StatusCode, responseJson.LengthForLog());
             }
             else
             {
-                _logger.LogError("{Provider} API error for model {Model}: {StatusCode} - {Error}",
-                    ProviderName, loggedModelId, response.StatusCode, responseJson);
+                _logger.LogError("{Provider} API error for model {Model}: {StatusCode} ({ResponseLength} chars)",
+                    ProviderName, loggedModelId, response.StatusCode, responseJson.LengthForLog());
             }
 
             throw new LLMProviderHttpException(
