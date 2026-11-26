@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -61,6 +62,9 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.Host, MicrosoftMailboxDefaults.ImapHost)
+                    .SetProperty(account => account.Port, MicrosoftMailboxDefaults.ImapPort)
+                    .SetProperty(account => account.UseSsl, true)
                     .SetProperty(account => account.NeedsSignIn, false)
                     .SetProperty(account => account.LastError, (string?)null),
                 cancellationToken);

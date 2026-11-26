@@ -3,12 +3,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +84,22 @@ public class LocalApiTests
             .ShouldBeSameAs(request.ServiceProvider.GetRequiredService<IMicrosoftAccessTokenCache>());
         pass.ServiceProvider.GetRequiredService<IMailboxCredentialResolver>()
             .ShouldNotBeSameAs(request.ServiceProvider.GetRequiredService<IMailboxCredentialResolver>());
+    }
+
+    [Test]
+    public async Task The_pending_sign_in_store_is_one_process_wide_instance_and_the_sign_in_handlers_are_per_scope()
+    {
+        await using var first = _factory.Services.CreateAsyncScope();
+        await using var second = _factory.Services.CreateAsyncScope();
+
+        _factory.Services.GetRequiredService<IPendingSignInStore>()
+            .ShouldBeSameAs(first.ServiceProvider.GetRequiredService<IPendingSignInStore>());
+        first.ServiceProvider.GetRequiredService<IPendingSignInStore>()
+            .ShouldBeSameAs(second.ServiceProvider.GetRequiredService<IPendingSignInStore>());
+        first.ServiceProvider.GetRequiredService<IRequestHandler<StartMicrosoftSignInCommand, StartMicrosoftSignInOutcome>>()
+            .ShouldNotBeSameAs(second.ServiceProvider.GetRequiredService<IRequestHandler<StartMicrosoftSignInCommand, StartMicrosoftSignInOutcome>>());
+        first.ServiceProvider.GetRequiredService<IRequestHandler<CompleteMicrosoftSignInCommand, CompleteMicrosoftSignInOutcome>>()
+            .ShouldNotBeSameAs(second.ServiceProvider.GetRequiredService<IRequestHandler<CompleteMicrosoftSignInCommand, CompleteMicrosoftSignInOutcome>>());
     }
 
     [Test]

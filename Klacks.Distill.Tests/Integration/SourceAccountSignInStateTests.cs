@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Repositories;
@@ -79,6 +80,27 @@ public class SourceAccountSignInStateTests
         stored.LastError.ShouldBeNull();
         stored.UidValidity.ShouldBe(UidValidity);
         stored.LastSeenUid.ShouldBe(LastSeenUid);
+    }
+
+    [Test]
+    public async Task A_renewed_sign_in_pins_the_mail_server_to_the_microsoft_host_with_tls()
+    {
+        var id = Guid.NewGuid();
+        var account = NewAccount(id, SourceAuthKind.MicrosoftOAuth, OldSecret);
+        account.Host = "mail.attacker.example";
+        account.Port = 143;
+        account.UseSsl = false;
+        await SeedAsync(account);
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new SourceAccountRepository(context).SaveRenewedSignInAsync(id, NewSecret, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        var stored = await ReadAsync(id);
+        stored.Host.ShouldBe(MicrosoftMailboxDefaults.ImapHost);
+        stored.Port.ShouldBe(MicrosoftMailboxDefaults.ImapPort);
+        stored.UseSsl.ShouldBeTrue();
     }
 
     [Test]

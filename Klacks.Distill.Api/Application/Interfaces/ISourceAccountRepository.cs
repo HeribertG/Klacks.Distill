@@ -29,7 +29,7 @@ public interface ISourceAccountRepository
 
     /// <summary>
     /// Stores the refresh token of a new Microsoft sign-in for an existing Microsoft account, clears the "needs new sign-in" flag and the
-    /// last error, and keeps everything else (mailbox position, message references, notes).
+    /// last error, pins the mail server to the fixed Microsoft host with TLS (an access token goes only there), and keeps everything else (mailbox position, message references, notes).
     /// </summary>
     /// <returns>False when no Microsoft account has this id</returns>
     Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
