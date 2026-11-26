@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
@@ -26,6 +27,8 @@ namespace Klacks.Distill.Tests.Integration;
 public class DistillPipelineTests
 {
     private const int Budget = 1000;
+    private const string ValidNoteJson =
+        """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en"}""";
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Guid AccountA = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -498,6 +501,97 @@ public class DistillPipelineTests
         logs.Exceptions.ShouldBeEmpty();
         string.Join("\n", logs.Messages).ShouldContain(nameof(IOException));
         string.Join("\n", logs.Messages).ShouldContain(nameof(HttpRequestException));
+    }
+
+    [Test]
+    public async Task A_message_the_provider_rejects_while_the_probe_succeeds_counts_an_attempt_and_other_accounts_continue()
+    {
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", _protector.Protect("secret")));
+        await _context.SaveChangesAsync();
+        var provider = ProviderRejectingSubject("Subject 10", probePasses: true);
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+        _reader.MessagesByAccount[AccountB] = [Message(5)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Deferred.ShouldBe(1);
+        result.Distilled.ShouldBe(1);
+        result.LlmUnavailable.ShouldBe(0);
+        await provider.Received(1).TestModelAsync(FakeLlmProviderFactory.ApiModelId, Arg.Any<string?>());
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountA)).Attempts.ShouldBe(1);
+        (await check.SourceAccounts.SingleAsync(account => account.Id == AccountB)).LastSeenUid.ShouldBe(5);
+    }
+
+    [Test]
+    public async Task A_message_the_provider_keeps_rejecting_becomes_failed_after_three_passes_and_is_listed()
+    {
+        var provider = ProviderRejectingSubject("Subject 10", probePasses: true);
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
+        var repository = new MessageRepository(_context);
+        var pipeline = CreatePipeline(repository, new MessageDistiller());
+
+        for (var pass = 0; pass < PipelineDefaults.MaxMessageAttempts; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        var failed = await repository.ListFailedAsync(PipelineDefaults.FailedListLimit, CancellationToken.None);
+        failed.Select(item => item.Subject).ShouldBe(["Subject 10"]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:11")).State.ShouldBe(ProcessingState.Distilled);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(11);
+    }
+
+    [Test]
+    public async Task A_provider_error_with_a_failing_probe_is_still_an_unavailable_provider()
+    {
+        var provider = ProviderRejectingSubject("Subject", probePasses: false);
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.LlmUnavailable.ShouldBe(2);
+        result.Deferred.ShouldBe(0);
+        await provider.Received(1).TestModelAsync(FakeLlmProviderFactory.ApiModelId, Arg.Any<string?>());
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.OrderBy(message => message.ExternalId).Select(message => message.Attempts).ToListAsync()).ShouldBe([0, 0]);
+    }
+
+    [Test]
+    public async Task A_transport_failure_with_a_succeeding_probe_counts_an_attempt()
+    {
+        var provider = Substitute.For<ILLMProvider>();
+        provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns<Task<LLMProviderResponse>>(_ => throw new HttpRequestException("timeout"));
+        provider.TestModelAsync(Arg.Any<string>(), Arg.Any<string?>()).Returns(new LLMModelTestResult("m", "m", true, null, 1));
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Deferred.ShouldBe(1);
+        result.LlmUnavailable.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).Attempts.ShouldBe(1);
+    }
+
+    private static ILLMProvider ProviderRejectingSubject(string subjectMarker, bool probePasses)
+    {
+        var provider = Substitute.For<ILLMProvider>();
+        provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
+            call.Arg<LLMProviderRequest>().Message.Contains(subjectMarker)
+                ? new LLMProviderResponse { Success = false, Error = "400" }
+                : new LLMProviderResponse { Content = ValidNoteJson });
+        provider.TestModelAsync(Arg.Any<string>(), Arg.Any<string?>())
+            .Returns(new LLMModelTestResult("m", "m", probePasses, probePasses ? null : "down", 1));
+        return provider;
     }
 
     private static SourceAccount NewAccount(Guid id, string name, string protectedSecret) => new()

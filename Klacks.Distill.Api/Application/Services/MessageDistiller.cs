@@ -10,8 +10,9 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// Stateless. Distills one message into a note with a single LLM call that offers no tools. A crafted message can
-/// therefore distort a note at worst; it cannot trigger an action. A failure of the provider itself (an error result,
-/// an unreachable endpoint, a timeout) is reported as an unavailable provider, not as a bad message. The caller passes the LLM it resolved
+/// therefore distort a note at worst; it cannot trigger an action. A failed call (an error result, an unreachable endpoint, a timeout)
+/// is followed by one probe of the provider: if the probe passes the message is at fault (no note, attempt counted), otherwise the
+/// provider is reported as unavailable. The probe result carries no token counts, so probe tokens are not counted. The caller passes the LLM it resolved
 /// once for the whole pass (provider and API model id of the default model).
 /// </summary>
 public sealed class MessageDistiller : IMessageDistiller
@@ -30,7 +31,7 @@ public sealed class MessageDistiller : IMessageDistiller
             }
             catch (Exception exception) when (IsTransportFailure(exception, cancellationToken))
             {
-                return new DistillOutcome(null, inputTokens, outputTokens, ProviderUnavailable: true);
+                return await FailureOutcomeAsync(llm, inputTokens, outputTokens, cancellationToken);
             }
 
             inputTokens += response.Usage.InputTokens;
@@ -38,7 +39,7 @@ public sealed class MessageDistiller : IMessageDistiller
 
             if (!response.Success)
             {
-                return new DistillOutcome(null, inputTokens, outputTokens, ProviderUnavailable: true);
+                return await FailureOutcomeAsync(llm, inputTokens, outputTokens, cancellationToken);
             }
 
             if (DistilledNoteParser.TryParse(response.Content, out var note))
@@ -48,6 +49,27 @@ public sealed class MessageDistiller : IMessageDistiller
         }
 
         return new DistillOutcome(null, inputTokens, outputTokens);
+    }
+
+    private static async Task<DistillOutcome> FailureOutcomeAsync(
+        ConfiguredLlm llm, int inputTokens, int outputTokens, CancellationToken cancellationToken)
+    {
+        var providerWorks = await ProviderWorksAsync(llm, cancellationToken);
+        return new DistillOutcome(null, inputTokens, outputTokens, ProviderUnavailable: !providerWorks);
+    }
+
+    private static async Task<bool> ProviderWorksAsync(ConfiguredLlm llm, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            var probe = await llm.Provider.TestModelAsync(llm.ApiModelId);
+            return probe is { Passed: true };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId) => new()

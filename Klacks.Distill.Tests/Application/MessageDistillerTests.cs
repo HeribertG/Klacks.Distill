@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using NSubstitute;
 using Shouldly;
@@ -126,6 +127,52 @@ public class MessageDistillerTests
 
         outcome.ProviderUnavailable.ShouldBeTrue();
         outcome.InputTokens.ShouldBe(15);
+    }
+
+    [Test]
+    public async Task A_provider_error_with_a_succeeding_probe_is_a_bad_message_and_the_probe_runs_once()
+    {
+        Answers(new LLMProviderResponse { Success = false, Error = "400", Usage = new LLMUsage { InputTokens = 7 } });
+        _provider.TestModelAsync("test-model", Arg.Any<string?>()).Returns(new LLMModelTestResult("test-model", "m", true, null, 1));
+
+        var outcome = await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
+
+        outcome.ProviderUnavailable.ShouldBeFalse();
+        outcome.Note.ShouldBeNull();
+        outcome.InputTokens.ShouldBe(7);
+        _requests.Count.ShouldBe(1);
+        await _provider.Received(1).TestModelAsync("test-model", Arg.Any<string?>());
+    }
+
+    [Test]
+    public async Task A_thrown_transport_failure_with_a_succeeding_probe_is_a_bad_message()
+    {
+        _provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns<Task<LLMProviderResponse>>(_ => throw new HttpRequestException());
+        _provider.TestModelAsync("test-model", Arg.Any<string?>()).Returns(new LLMModelTestResult("test-model", "m", true, null, 1));
+
+        var outcome = await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
+
+        outcome.ProviderUnavailable.ShouldBeFalse();
+        outcome.Note.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_probe_that_fails_means_the_provider_is_unavailable()
+    {
+        Answers(new LLMProviderResponse { Success = false });
+        _provider.TestModelAsync("test-model", Arg.Any<string?>()).Returns(new LLMModelTestResult("test-model", "m", false, "down", 1));
+
+        (await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None)).ProviderUnavailable.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_probe_that_throws_means_the_provider_is_unavailable()
+    {
+        Answers(new LLMProviderResponse { Success = false });
+        _provider.TestModelAsync("test-model", Arg.Any<string?>()).Returns<Task<LLMModelTestResult>>(_ => throw new HttpRequestException());
+
+        (await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None)).ProviderUnavailable.ShouldBeTrue();
     }
 
     [TestCase(typeof(HttpRequestException))]
