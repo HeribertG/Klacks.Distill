@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// changes, not even the seen flag. Transport encryption is mandatory.
 /// </summary>
 /// <param name="timeProvider">Clock for the first-run window</param>
-public sealed class ImapSourceReader(TimeProvider timeProvider) : ISourceReader
+/// <param name="logger">Logs an unreadable message by account id, UID and exception type, never by content</param>
+public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSourceReader> logger) : ISourceReader
 {
     public async Task<SourceFetchResult> FetchNewAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
     {
@@ -40,14 +41,21 @@ public sealed class ImapSourceReader(TimeProvider timeProvider) : ISourceReader
             .Take(ImapDefaults.MaxMessagesPerPass)
             .ToList();
 
-        var messages = new List<SourceMessage>(wanted.Count);
-        foreach (var uid in wanted)
+        var uidsById = wanted.ToDictionary(uid => uid.Id);
+        var collected = await ImapMessageCollector.CollectAsync(
+            wanted.Select(uid => uid.Id).ToList(),
+            uidValidity,
+            (id, token) => folder.GetMessageAsync(uidsById[id], token),
+            cancellationToken);
+
+        if (collected.UnreadableUid is { } unreadableUid)
         {
-            var message = await folder.GetMessageAsync(uid, cancellationToken);
-            messages.Add(ImapMessageMapper.Map(message, uidValidity, uid.Id));
+            logger.LogWarning(
+                "Message {Uid} of source account {AccountId} could not be read: {ErrorType}",
+                unreadableUid, account.Id, collected.UnreadableErrorType);
         }
 
         await client.DisconnectAsync(true, cancellationToken);
-        return new SourceFetchResult(uidValidity, messages);
+        return new SourceFetchResult(uidValidity, collected.Messages, collected.UnreadableUid);
     }
 }

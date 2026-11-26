@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Services;
@@ -13,7 +14,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// One pass over all enabled source accounts: fetch what is new, store a reference, distill, store the
 /// note. A message that could not be distilled is not passed, so the next pass fetches it again; after
-/// the last attempt it is marked failed. The default LLM model is resolved once per pass and handed to the
+/// the last attempt it is marked failed. A message the reader could not read gets the same attempt counting, but
+/// only once every earlier message of the pass was passed. The default LLM model is resolved once per pass and handed to the
 /// distiller for every message; without a usable one only bulk mail is handled and the other messages wait
 /// without using an attempt. A failing account never stops the other accounts.
 /// </summary>
@@ -68,18 +70,47 @@ public sealed class DistillPipeline(
         var fetch = await reader.FetchNewAsync(account, secret, cancellationToken);
         var lastSeen = account.UidValidity == fetch.UidValidity ? account.LastSeenUid : null;
 
+        var allPassed = true;
         foreach (var message in fetch.Messages.OrderBy(message => message.Uid))
         {
             counters.Fetched++;
             if (!await ProcessMessageAsync(account, message, llm, counters, cancellationToken))
             {
+                allPassed = false;
                 break;
             }
 
             lastSeen = message.Uid;
         }
 
+        if (allPassed
+            && fetch.UnreadableUid is { } unreadableUid
+            && await ProcessUnreadableAsync(account, fetch.UidValidity, unreadableUid, counters, cancellationToken))
+        {
+            lastSeen = unreadableUid;
+        }
+
         await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, null, clock.UtcNow, cancellationToken);
+    }
+
+    private async Task<bool> ProcessUnreadableAsync(
+        SourceAccount account, long uidValidity, long uid, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        var externalId = ExternalMessageId.Build(uidValidity, uid);
+        var messageRef = await messages.FindRefAsync(account.Id, externalId, cancellationToken);
+        if (messageRef is null)
+        {
+            messageRef = NewUnreadableRef(account.Id, externalId);
+            await messages.AddRefAsync(messageRef, cancellationToken);
+        }
+
+        if (messageRef.State != ProcessingState.Pending)
+        {
+            return true;
+        }
+
+        logger.LogWarning("Message {Uid} of source account {AccountId} could not be read", uid, account.Id);
+        return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
     }
 
     private async Task<bool> ProcessMessageAsync(
@@ -169,6 +200,17 @@ public sealed class DistillPipeline(
         SenderAddress = Limit(message.SenderAddress, FieldLimits.HostLength),
         Subject = Limit(message.Subject, FieldLimits.SubjectLength),
         ReceivedUtc = message.ReceivedUtc,
+        State = ProcessingState.Pending,
+        CreatedUtc = clock.UtcNow,
+    };
+
+    private MessageRef NewUnreadableRef(Guid accountId, string externalId) => new()
+    {
+        Id = Guid.NewGuid(),
+        SourceAccountId = accountId,
+        ExternalId = externalId,
+        Platform = MessagePlatform.Mail,
+        ReceivedUtc = clock.UtcNow,
         State = ProcessingState.Pending,
         CreatedUtc = clock.UtcNow,
     };

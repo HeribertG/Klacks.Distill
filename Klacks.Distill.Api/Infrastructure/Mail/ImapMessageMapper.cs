@@ -3,6 +3,7 @@
 using System.Text;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using MimeKit;
 using MimeKit.Text;
 
@@ -13,7 +14,6 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// </summary>
 internal static class ImapMessageMapper
 {
-    private const char ExternalIdSeparator = ':';
     private const char WordSeparator = ' ';
 
     internal static SourceMessage Map(MimeMessage message, long uidValidity, uint uid)
@@ -24,7 +24,7 @@ internal static class ImapMessageMapper
 
         return new SourceMessage(
             uid,
-            $"{uidValidity}{ExternalIdSeparator}{uid}",
+            ExternalMessageId.Build(uidValidity, uid),
             sender?.Name ?? string.Empty,
             address,
             message.Subject ?? string.Empty,

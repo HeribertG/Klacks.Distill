@@ -224,6 +224,69 @@ public class DistillPipelineTests
         (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(2 * FakeDistiller.TokensPerCall);
     }
 
+    [Test]
+    public async Task An_unreadable_message_gets_a_failed_attempt_and_the_messages_behind_it_are_not_fetched()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11), Message(12)];
+        _reader.UnreadableUids.Add(11);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledUids.ShouldBe([10]);
+        _reader.FetchedUids.ShouldBe([10]);
+        await using var check = TestDatabase.CreateContext();
+        var unreadable = await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:11");
+        unreadable.State.ShouldBe(ProcessingState.Pending);
+        unreadable.Attempts.ShouldBe(1);
+        unreadable.Platform.ShouldBe(MessagePlatform.Mail);
+        unreadable.SenderName.ShouldBeEmpty();
+        unreadable.SenderAddress.ShouldBeEmpty();
+        unreadable.Subject.ShouldBeEmpty();
+        unreadable.ReceivedUtc.ShouldBe(Now);
+        (await check.MessageRefs.CountAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:12")).ShouldBe(0);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(10);
+    }
+
+    [Test]
+    public async Task An_unreadable_message_is_marked_failed_after_the_last_attempt_and_the_mailbox_moves_on()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11), Message(12)];
+        _reader.UnreadableUids.Add(11);
+
+        for (var pass = 0; pass < PipelineDefaults.MaxMessageAttempts; pass++)
+        {
+            await _pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        _distiller.DistilledUids.ShouldBe([10]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:11"))
+            .State.ShouldBe(ProcessingState.Failed);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(11);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledUids.ShouldBe([10, 12]);
+        await using var after = TestDatabase.CreateContext();
+        (await after.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(12);
+    }
+
+    [Test]
+    public async Task An_unreadable_message_is_not_touched_while_an_earlier_message_is_still_waiting()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11), Message(12)];
+        _reader.UnreadableUids.Add(11);
+        _distiller.UidsWithoutNote.Add(10);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.ExternalId.ShouldBe($"{FakeSourceReader.UidValidity}:10");
+        stored.Attempts.ShouldBe(1);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBeNull();
+    }
+
     private static SourceAccount NewAccount(Guid id, string name, string protectedSecret) => new()
     {
         Id = id, DisplayName = name, Host = "imap.test", Port = 993, UseSsl = true, UserName = "user",

@@ -13,6 +13,10 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal HashSet<Guid> FailingAccounts { get; } = [];
 
+    internal HashSet<long> UnreadableUids { get; } = [];
+
+    internal List<long> FetchedUids { get; } = [];
+
     public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
     {
         if (FailingAccounts.Contains(account.Id))
@@ -21,7 +25,25 @@ internal sealed class FakeSourceReader : ISourceReader
         }
 
         var all = MessagesByAccount.GetValueOrDefault(account.Id) ?? [];
-        var fresh = all.Where(message => account.LastSeenUid is null || message.Uid > account.LastSeenUid).ToList();
-        return Task.FromResult(new SourceFetchResult(UidValidity, fresh));
+        var fresh = all
+            .Where(message => account.LastSeenUid is null || message.Uid > account.LastSeenUid)
+            .OrderBy(message => message.Uid)
+            .ToList();
+
+        var readable = new List<SourceMessage>();
+        long? unreadableUid = null;
+        foreach (var message in fresh)
+        {
+            if (UnreadableUids.Contains(message.Uid))
+            {
+                unreadableUid = message.Uid;
+                break;
+            }
+
+            readable.Add(message);
+            FetchedUids.Add(message.Uid);
+        }
+
+        return Task.FromResult(new SourceFetchResult(UidValidity, readable, unreadableUid));
     }
 }
