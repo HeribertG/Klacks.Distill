@@ -114,7 +114,7 @@ public class ProviderLogLeakTests
         var response = await provider.ProcessAsync(new LLMProviderRequest { Message = "hi", ModelId = ModelId });
 
         response.Success.ShouldBeFalse();
-        response.Error.ShouldContain(Marker);
+        response.Error.ShouldNotBeNull().ShouldContain(Marker);
         capture.Messages.ShouldNotBeEmpty();
         AssertNoMarker(capture);
     }
