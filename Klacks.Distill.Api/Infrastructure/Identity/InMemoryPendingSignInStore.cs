@@ -13,24 +13,50 @@ public sealed class InMemoryPendingSignInStore : IPendingSignInStore
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, PendingMicrosoftSignIn> _signIns = [];
+    private int _reserved;
 
     public bool TryAdd(PendingMicrosoftSignIn signIn, DateTime nowUtc)
     {
         lock (_gate)
         {
-            var expired = _signIns.Values.Where(entry => entry.ExpiresUtc <= nowUtc).Select(entry => entry.Id).ToList();
-            foreach (var id in expired)
-            {
-                _signIns.Remove(id);
-            }
-
-            if (_signIns.Count >= MicrosoftMailboxDefaults.MaxPendingSignIns)
+            if (!HasRoom(nowUtc))
             {
                 return false;
             }
 
             _signIns[signIn.Id] = signIn;
             return true;
+        }
+    }
+
+    public bool TryReserve(DateTime nowUtc)
+    {
+        lock (_gate)
+        {
+            if (!HasRoom(nowUtc))
+            {
+                return false;
+            }
+
+            _reserved++;
+            return true;
+        }
+    }
+
+    public void AddReserved(PendingMicrosoftSignIn signIn)
+    {
+        lock (_gate)
+        {
+            _reserved = Math.Max(0, _reserved - 1);
+            _signIns[signIn.Id] = signIn;
+        }
+    }
+
+    public void ReleaseReservation()
+    {
+        lock (_gate)
+        {
+            _reserved = Math.Max(0, _reserved - 1);
         }
     }
 
@@ -74,5 +100,16 @@ public sealed class InMemoryPendingSignInStore : IPendingSignInStore
         {
             _signIns.Remove(signInId);
         }
+    }
+
+    private bool HasRoom(DateTime nowUtc)
+    {
+        var expired = _signIns.Values.Where(entry => entry.ExpiresUtc <= nowUtc).Select(entry => entry.Id).ToList();
+        foreach (var id in expired)
+        {
+            _signIns.Remove(id);
+        }
+
+        return _signIns.Count + _reserved < MicrosoftMailboxDefaults.MaxPendingSignIns;
     }
 }

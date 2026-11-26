@@ -12,8 +12,25 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 /// </summary>
 public interface IPendingSignInStore
 {
-    /// <returns>False when the store already holds the maximum of sign-ins that have not expired</returns>
+    /// <returns>False when the store already holds the maximum of sign-ins that have not expired, reserved places included</returns>
     bool TryAdd(PendingMicrosoftSignIn signIn, DateTime nowUtc);
+
+    /// <summary>
+    /// Reserves a place before Microsoft is asked, so that a full store refuses a start without a device code request. A reserved
+    /// place counts against the maximum until <see cref="AddReserved"/> fills it or <see cref="ReleaseReservation"/> gives it back.
+    /// </summary>
+    /// <returns>False when the store already holds the maximum, reserved places included</returns>
+    bool TryReserve(DateTime nowUtc);
+
+    /// <summary>
+    /// Adds a sign-in into a place reserved with <see cref="TryReserve"/>.
+    /// </summary>
+    void AddReserved(PendingMicrosoftSignIn signIn);
+
+    /// <summary>
+    /// Gives back a place reserved with <see cref="TryReserve"/> that was not filled.
+    /// </summary>
+    void ReleaseReservation();
 
     PendingMicrosoftSignIn? Find(Guid signInId);
 

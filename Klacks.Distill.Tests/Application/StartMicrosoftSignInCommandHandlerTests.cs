@@ -33,6 +33,7 @@ public class StartMicrosoftSignInCommandHandlerTests
     private const int MaxLifetimeSeconds = 900;
     private const int MinIntervalSeconds = 1;
     private const int Capacity = 3;
+    private const int TestTimeoutSeconds = 10;
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
 
@@ -131,7 +132,41 @@ public class StartMicrosoftSignInCommandHandlerTests
 
         outcome.Result.ShouldBe(StartMicrosoftSignInResult.TooManyPending);
         outcome.Started.ShouldBeNull();
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
         LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_start_waiting_for_microsoft_holds_a_place_so_concurrent_starts_never_exceed_the_bound()
+    {
+        var answer = new TaskCompletionSource<MicrosoftDeviceCodeStart>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>()).Returns(answer.Task);
+
+        var waiting = Enumerable.Range(0, Capacity).Select(_ => CreateHandler().Handle(NewAccountCommand(), CancellationToken.None)).ToList();
+        var refused = await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        answer.SetResult(MicrosoftDeviceCodeStart.Started(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, ExpiresInSeconds, IntervalSeconds)));
+        var started = await Task.WhenAll(waiting);
+
+        refused.Result.ShouldBe(StartMicrosoftSignInResult.TooManyPending);
+        started.ShouldAllBe(outcome => outcome.Result == StartMicrosoftSignInResult.Started);
+        await _tokenClient.Received(Capacity).StartDeviceCodeAsync(Arg.Any<CancellationToken>());
+        _store.TryAdd(NewHeldSignIn(), Now).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_start_that_microsoft_does_not_answer_or_that_is_cancelled_frees_its_place()
+    {
+        _tokenClient.StartDeviceCodeAsync(Arg.Any<CancellationToken>()).Returns(
+            _ => Task.FromResult(MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable)),
+            _ => Task.FromException<MicrosoftDeviceCodeStart>(new OperationCanceledException()));
+
+        (await CreateHandler().Handle(NewAccountCommand(), CancellationToken.None)).Result.ShouldBe(StartMicrosoftSignInResult.MicrosoftUnavailable);
+        await Should.ThrowAsync<OperationCanceledException>(() => CreateHandler().Handle(NewAccountCommand(), CancellationToken.None));
+
+        for (var index = 0; index < Capacity; index++)
+        {
+            _store.TryAdd(NewHeldSignIn(), Now).ShouldBeTrue();
+        }
     }
 
     [Test]

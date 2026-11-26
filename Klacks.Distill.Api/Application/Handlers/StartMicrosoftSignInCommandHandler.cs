@@ -17,7 +17,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Starts a Microsoft device code sign-in and holds it with its device code; the answer carries only what the user needs. Without a
 /// configured client id nothing is sent to Microsoft; a new account for a mailbox that already has an account (any kind, same mail
 /// server, user name compared without case) is refused before Microsoft is asked. When Microsoft rejects the configured application
-/// itself, the result says so, apart from an outage. The interval is at least one second and the lifetime at most fifteen minutes,
+/// itself, the result says so, apart from an outage. A place in the store is reserved before Microsoft is asked, so a full store
+/// refuses without a device code request; the place is given back when Microsoft gives no codes, on an error or on cancellation. The interval is at least one second and the lifetime at most fifteen minutes,
 /// whatever Microsoft answers.
 /// </summary>
 /// <param name="repository">Finds the account whose sign-in is renewed and the accounts that already read the mailbox</param>
@@ -74,35 +75,53 @@ public sealed class StartMicrosoftSignInCommandHandler(
             throw new ArgumentException("A Microsoft sign-in needs either an input or an account id.", nameof(request));
         }
 
-        var start = await tokenClient.StartDeviceCodeAsync(cancellationToken);
-        if (start.Codes is not { } codes)
+        if (!pendingSignIns.TryReserve(clock.UtcNow))
         {
-            return NotStarted(start.Kind == MicrosoftDeviceCodeStartKind.ClientRejected
-                ? StartMicrosoftSignInResult.ClientRejected
-                : StartMicrosoftSignInResult.MicrosoftUnavailable);
+            return NotStarted(StartMicrosoftSignInResult.TooManyPending);
         }
 
+        var filled = false;
+        try
+        {
+            var start = await tokenClient.StartDeviceCodeAsync(cancellationToken);
+            if (start.Codes is not { } codes)
+            {
+                return NotStarted(start.Kind == MicrosoftDeviceCodeStartKind.ClientRejected
+                    ? StartMicrosoftSignInResult.ClientRejected
+                    : StartMicrosoftSignInResult.MicrosoftUnavailable);
+            }
+
+            var signIn = NewSignIn(codes, displayName, mailboxAddress, request.AccountId);
+            pendingSignIns.AddReserved(signIn);
+            filled = true;
+            return new StartMicrosoftSignInOutcome(
+                StartMicrosoftSignInResult.Started,
+                new MicrosoftSignInStarted(signIn.Id, codes.UserCode, codes.VerificationUri, signIn.ExpiresUtc, signIn.IntervalSeconds));
+        }
+        finally
+        {
+            if (!filled)
+            {
+                pendingSignIns.ReleaseReservation();
+            }
+        }
+    }
+
+    private PendingMicrosoftSignIn NewSignIn(MicrosoftDeviceCode codes, string displayName, string mailboxAddress, Guid? accountId)
+    {
         var now = clock.UtcNow;
         var interval = Math.Max(MicrosoftMailboxDefaults.MinIntervalSeconds, codes.IntervalSeconds);
-        var signIn = new PendingMicrosoftSignIn
+        return new PendingMicrosoftSignIn
         {
             Id = Guid.NewGuid(),
             DeviceCode = codes.DeviceCode,
             DisplayName = displayName,
             MailboxAddress = mailboxAddress,
-            AccountId = request.AccountId,
+            AccountId = accountId,
             ExpiresUtc = now.AddSeconds(Math.Min(codes.ExpiresInSeconds, MicrosoftMailboxDefaults.MaxSignInLifetimeSeconds)),
             IntervalSeconds = interval,
             NextPollUtc = now.AddSeconds(interval),
         };
-        if (!pendingSignIns.TryAdd(signIn, now))
-        {
-            return NotStarted(StartMicrosoftSignInResult.TooManyPending);
-        }
-
-        return new StartMicrosoftSignInOutcome(
-            StartMicrosoftSignInResult.Started,
-            new MicrosoftSignInStarted(signIn.Id, codes.UserCode, codes.VerificationUri, signIn.ExpiresUtc, interval));
     }
 
     private StartMicrosoftSignInOutcome NotStarted(StartMicrosoftSignInResult result)

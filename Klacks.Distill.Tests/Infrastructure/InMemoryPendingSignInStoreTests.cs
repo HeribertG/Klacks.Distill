@@ -63,6 +63,24 @@ public class InMemoryPendingSignInStoreTests
     }
 
     [Test]
+    public void A_reserved_place_counts_against_the_bound_until_it_is_filled_or_released()
+    {
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryAdd(NewSignIn(Now), Now).ShouldBeTrue();
+
+        _store.TryReserve(Now).ShouldBeFalse();
+        _store.TryAdd(NewSignIn(Now), Now).ShouldBeFalse();
+
+        var filled = NewSignIn(Now);
+        _store.AddReserved(filled);
+        _store.Find(filled.Id).ShouldNotBeNull();
+        _store.ReleaseReservation();
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeFalse();
+    }
+
+    [Test]
     public void A_removed_sign_in_frees_its_place()
     {
         var signIns = Enumerable.Range(0, Capacity).Select(_ => NewSignIn(Now)).ToList();
