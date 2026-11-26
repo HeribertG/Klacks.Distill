@@ -16,7 +16,7 @@ namespace Klacks.Distill.Api.Infrastructure.Identity;
 /// Hand-written client for the two endpoints of Microsoft's identity platform that Distill needs (device code and token), without
 /// MSAL and without a token cache. The address is always https://login.microsoftonline.com/{tenant}/..., the tenant comes only from
 /// the settings, and redirects are not followed. Only 200 and 400 answers are read (OAuth errors come as 400); every other status,
-/// a network failure, a timeout or an unreadable answer is a failure. Log lines carry the operation, the HTTP status, the exception
+/// a network failure, a timeout or an unreadable answer is a failure (a poll reports it as unavailable, not as final). Log lines carry the operation, the HTTP status, the exception
 /// type or the result kind; never a body, a code, a token or Microsoft's error text.
 /// </summary>
 /// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
@@ -90,7 +90,7 @@ public sealed class MicrosoftTokenClient(
             },
             MicrosoftIdentityConstants.PollOperation,
             cancellationToken);
-        var result = reply is null ? MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Failed) : ToPollResult(reply);
+        var result = reply is null ? MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Unavailable) : ToPollResult(reply);
         if (result.Kind is not (MicrosoftTokenPollKind.Succeeded or MicrosoftTokenPollKind.Pending or MicrosoftTokenPollKind.SlowDown))
         {
             logger.LogWarning(

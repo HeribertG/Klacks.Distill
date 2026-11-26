@@ -155,7 +155,7 @@ public class MicrosoftTokenClientTests
         var client = CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, UnreadableAnswer));
 
         (await client.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
-        (await client.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Failed);
+        (await client.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
         (await client.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
 
         string.Join("\n", _logs.AllText).ShouldNotContain("Bad gateway");
@@ -220,12 +220,27 @@ public class MicrosoftTokenClientTests
         var timeout = CreateClient(new ThrowingHttpMessageHandler(new TaskCanceledException($"timed out {DescriptionMarker}")));
 
         (await network.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
-        (await network.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Failed);
+        (await network.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
+        (await timeout.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
         (await timeout.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
 
         var logged = string.Join("\n", _logs.AllText);
         logged.ShouldContain(nameof(HttpRequestException));
         logged.ShouldContain(nameof(TaskCanceledException));
+        LogShowsNoSecret();
+    }
+
+    [TestCase(HttpStatusCode.InternalServerError)]
+    [TestCase(HttpStatusCode.ServiceUnavailable)]
+    [TestCase(HttpStatusCode.TooManyRequests)]
+    public async Task A_poll_answered_with_a_server_status_is_unavailable_and_not_a_final_failure(HttpStatusCode statusCode)
+    {
+        var handler = new RecordingHttpMessageHandler(statusCode, ErrorAnswer("server_error"));
+
+        var result = await CreateClient(handler).PollDeviceCodeAsync(DeviceCode, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenPollKind.Unavailable);
+        result.Tokens.ShouldBeNull();
         LogShowsNoSecret();
     }
 
