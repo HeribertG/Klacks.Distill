@@ -13,9 +13,12 @@ internal static class TestDatabase
 
     private static bool _migrated;
 
+    internal static string ConnectionString =>
+        Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault;
+
     internal static DistillDbContext CreateContext()
     {
-        var connection = Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault;
+        var connection = ConnectionString;
         var options = new DbContextOptionsBuilder<DistillDbContext>()
             .UseNpgsql(connection)
             .UseSnakeCaseNamingConvention()

@@ -1,0 +1,26 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Queries;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Infrastructure.Mediator;
+
+namespace Klacks.Distill.Api.Application.Handlers;
+
+/// <summary>
+/// Lists the source accounts without their secrets.
+/// </summary>
+/// <param name="repository">Reads the accounts</param>
+public sealed class ListSourceAccountsQueryHandler(ISourceAccountRepository repository)
+    : IRequestHandler<ListSourceAccountsQuery, List<SourceAccountSummary>>
+{
+    public async Task<List<SourceAccountSummary>> Handle(ListSourceAccountsQuery request, CancellationToken cancellationToken)
+    {
+        var accounts = await repository.ListAsync(cancellationToken);
+        return accounts
+            .Select(account => new SourceAccountSummary(
+                account.Id, account.DisplayName, account.Host, account.UserName, account.Folder,
+                account.IsEnabled, account.LastSyncUtc, account.LastError))
+            .ToList();
+    }
+}

@@ -1,0 +1,255 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Klacks.Distill.Tests.Integration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Api;
+
+[TestFixture]
+public class LocalApiTests
+{
+    private const string ExpectedDatabase = "distill_test";
+    private const string MailboxPassword = "mailbox-secret-5d41402a";
+    private const string LlmKey = "llm-key-secret-7b8c9d0e";
+    private const string ExceptionMarker = "EXCEPTION-MARKER-3e2f1a";
+    private const string LocalModelId = "local-chat";
+    private const string RemoteModelId = "remote-chat";
+    private const string UnknownId = "does-not-exist";
+
+    private static readonly string[] ProviderProperties =
+        ["providerId", "providerName", "baseUrl", "requiresApiKey", "hasApiKey", "isEnabled"];
+
+    private static readonly string[] AccountProperties =
+        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError"];
+
+    private DistillApiFactory _factory = null!;
+    private HttpClient _client = null!;
+
+    [OneTimeSetUp]
+    public async Task OneTimeSetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _factory = new DistillApiFactory();
+        _client = _factory.CreateClient();
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<DistillDbContext>();
+        context.Database.GetDbConnection().Database.ShouldBe(ExpectedDatabase);
+    }
+
+    [OneTimeTearDown]
+    public void OneTimeTearDown()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+    }
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
+        _factory.Logs.Messages.Clear();
+        _factory.Logs.Exceptions.Clear();
+    }
+
+    [Test]
+    public async Task The_lists_start_empty_and_the_six_presets_are_listed_disabled_without_a_key()
+    {
+        var accounts = await _client.GetStringAsync("/api/source-accounts");
+        var notes = await _client.GetStringAsync("/api/notes");
+        var models = await _client.GetStringAsync("/api/llm/models");
+        var providers = await GetArrayAsync("/api/llm/providers");
+
+        accounts.ShouldBe("[]");
+        notes.ShouldBe("[]");
+        models.ShouldBe("[]");
+        providers.Count.ShouldBe(6);
+        providers.ShouldAllBe(provider => !provider.GetProperty("hasApiKey").GetBoolean() && !provider.GetProperty("isEnabled").GetBoolean());
+    }
+
+    [Test]
+    public async Task A_mailbox_password_and_an_llm_key_never_appear_in_any_response_or_log()
+    {
+        var created = await _client.PostAsJsonAsync("/api/source-accounts", NewAccount(MailboxPassword));
+        var updated = await _client.PutAsJsonAsync(
+            $"/api/llm/providers/{LlmProviderIds.DeepSeek}", new { apiKey = LlmKey, isEnabled = true });
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+        updated.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var protectedSecrets = await ReadProtectedSecretsAsync();
+        protectedSecrets.Count.ShouldBe(2);
+
+        var everything = string.Join(
+            "\n",
+            await created.Content.ReadAsStringAsync(),
+            await updated.Content.ReadAsStringAsync(),
+            await _client.GetStringAsync("/api/source-accounts"),
+            await _client.GetStringAsync("/api/llm/providers"),
+            await _client.GetStringAsync("/api/llm/models"),
+            await _client.GetStringAsync("/api/notes"),
+            string.Join("\n", _factory.Logs.AllText));
+
+        everything.ShouldNotContain(MailboxPassword);
+        everything.ShouldNotContain(LlmKey);
+        foreach (var protectedSecret in protectedSecrets)
+        {
+            protectedSecret.ShouldNotContain(MailboxPassword);
+            protectedSecret.ShouldNotContain(LlmKey);
+            everything.ShouldNotContain(protectedSecret);
+        }
+    }
+
+    [Test]
+    public async Task The_summaries_expose_only_the_documented_properties_and_a_boolean_for_the_key()
+    {
+        await _client.PostAsJsonAsync("/api/source-accounts", NewAccount(MailboxPassword));
+        await _client.PutAsJsonAsync($"/api/llm/providers/{LlmProviderIds.DeepSeek}", new { apiKey = LlmKey, isEnabled = true });
+
+        var accounts = await GetArrayAsync("/api/source-accounts");
+        var providers = await GetArrayAsync("/api/llm/providers");
+
+        accounts.Single().EnumerateObject().Select(property => property.Name).ShouldBe(AccountProperties, ignoreOrder: true);
+        foreach (var provider in providers)
+        {
+            provider.EnumerateObject().Select(property => property.Name).ShouldBe(ProviderProperties, ignoreOrder: true);
+        }
+
+        providers.Single(provider => provider.GetProperty("providerId").GetString() == LlmProviderIds.DeepSeek)
+            .GetProperty("hasApiKey").ValueKind.ShouldBe(JsonValueKind.True);
+    }
+
+    [Test]
+    public async Task Rejected_input_does_not_echo_the_secret_it_carried()
+    {
+        var tooLongKey = LlmKey + new string('x', FieldLimits.SecretInputLength);
+
+        var badKey = await _client.PutAsJsonAsync($"/api/llm/providers/{LlmProviderIds.DeepSeek}", new { apiKey = tooLongKey, isEnabled = true });
+        var badAccount = await _client.PostAsJsonAsync("/api/source-accounts", NewAccount(MailboxPassword, port: 0));
+
+        badKey.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        badAccount.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await badKey.Content.ReadAsStringAsync()).ShouldNotContain(LlmKey);
+        (await badAccount.Content.ReadAsStringAsync()).ShouldNotContain(MailboxPassword);
+        (await _client.GetStringAsync("/api/source-accounts")).ShouldBe("[]");
+    }
+
+    [Test]
+    public async Task A_model_of_a_provider_that_is_not_ready_cannot_become_default_and_the_default_stays()
+    {
+        await _client.PutAsJsonAsync($"/api/llm/providers/{LlmProviderIds.Ollama}", new { isEnabled = true });
+        (await AddModelAsync(LocalModelId, LlmProviderIds.Ollama)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await AddModelAsync(RemoteModelId, LlmProviderIds.DeepSeek)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SetDefaultAsync(LocalModelId)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var notReady = await SetDefaultAsync(RemoteModelId);
+        var unknown = await SetDefaultAsync(UnknownId);
+
+        notReady.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await DefaultModelIdsAsync()).ShouldBe([LocalModelId]);
+    }
+
+    [Test]
+    public async Task A_model_of_a_disabled_provider_cannot_become_default()
+    {
+        (await AddModelAsync(LocalModelId, LlmProviderIds.Ollama)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var response = await SetDefaultAsync(LocalModelId);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await DefaultModelIdsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Adding_a_model_reports_an_unknown_provider_and_a_duplicate_id()
+    {
+        (await AddModelAsync(LocalModelId, LlmProviderIds.Ollama)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await AddModelAsync(LocalModelId, LlmProviderIds.Ollama)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await AddModelAsync(RemoteModelId, UnknownId)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await GetArrayAsync("/api/llm/models")).Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Updating_an_unknown_provider_is_not_found()
+    {
+        var response = await _client.PutAsJsonAsync($"/api/llm/providers/{UnknownId}", new { apiKey = LlmKey, isEnabled = true });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task A_manual_run_returns_the_counters_of_the_pipeline()
+    {
+        await using var factory = new DistillApiFactory(services =>
+            services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Result = new PipelineRunResult(5, 4, 3, 2, 1, 6, 7) }));
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/api/pipeline/run", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var counters = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        counters.GetProperty("fetched").GetInt32().ShouldBe(5);
+        counters.GetProperty("skippedNoLlm").GetInt32().ShouldBe(7);
+    }
+
+    [Test]
+    public async Task An_exception_inside_a_request_never_reaches_the_response()
+    {
+        await using var factory = new DistillApiFactory(services =>
+            services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Failure = new InvalidOperationException(ExceptionMarker) }));
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/api/pipeline/run", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        var body = await response.Content.ReadAsStringAsync();
+        body.ShouldNotContain(ExceptionMarker);
+        body.ShouldNotContain(nameof(InvalidOperationException));
+        body.ShouldNotContain("Klacks.Distill");
+    }
+
+    private static object NewAccount(string password, int port = 993) => new
+    {
+        displayName = "Private", host = "imap.example.org", port, useSsl = true, userName = "me", password,
+    };
+
+    private Task<HttpResponseMessage> AddModelAsync(string modelId, string providerId) =>
+        _client.PostAsJsonAsync("/api/llm/models", new { modelId, modelName = modelId, apiModelId = modelId, providerId });
+
+    private Task<HttpResponseMessage> SetDefaultAsync(string modelId) =>
+        _client.PutAsync($"/api/llm/models/{modelId}/default", content: null);
+
+    private async Task<List<JsonElement>> GetArrayAsync(string path)
+    {
+        var document = JsonDocument.Parse(await _client.GetStringAsync(path));
+        return document.RootElement.EnumerateArray().Select(element => element.Clone()).ToList();
+    }
+
+    private static async Task<List<string>> ReadProtectedSecretsAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var accountSecrets = await context.SourceAccounts.Select(account => account.ProtectedSecret).ToListAsync();
+        var keys = await context.LlmProviderSettings
+            .Where(provider => provider.ProtectedApiKey != null)
+            .Select(provider => provider.ProtectedApiKey!)
+            .ToListAsync();
+        return accountSecrets.Concat(keys).ToList();
+    }
+
+    private static async Task<List<string>> DefaultModelIdsAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.LlmModelSettings.Where(model => model.IsDefault).Select(model => model.ModelId).ToListAsync();
+    }
+}

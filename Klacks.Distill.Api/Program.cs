@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
+using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -15,6 +16,8 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+builder.Services.AddMediator(typeof(Program).Assembly);
 
 builder.Services.AddDbContext<DistillDbContext>(options => options
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
@@ -55,5 +58,6 @@ if (!EF.IsDesignTime)
     await startupScope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
 }
 
+app.UseExceptionHandler();
 app.MapControllers();
 app.Run();
