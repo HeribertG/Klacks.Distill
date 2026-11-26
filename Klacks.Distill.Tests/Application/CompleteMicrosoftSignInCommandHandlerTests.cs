@@ -278,6 +278,27 @@ public class CompleteMicrosoftSignInCommandHandlerTests
     }
 
     [Test]
+    public async Task A_caller_that_cancels_while_microsoft_answers_with_the_tokens_does_not_lose_the_sign_in()
+    {
+        var signIn = Hold(null);
+        using var caller = new CancellationTokenSource();
+        _tokenClient.PollDeviceCodeAsync(DeviceCode, Arg.Any<CancellationToken>()).Returns(async call =>
+        {
+            var token = call.Arg<CancellationToken>();
+            await caller.CancelAsync();
+            token.ThrowIfCancellationRequested();
+            await Task.Yield();
+            return MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken));
+        });
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), caller.Token);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Completed);
+        await _repository.Received(1).AddAsync(Arg.Any<SourceAccount>(), Arg.Any<CancellationToken>());
+        _store.Find(signIn.Id).ShouldBeNull();
+    }
+
+    [Test]
     public async Task The_new_access_token_is_tried_on_the_pinned_microsoft_mail_server_with_the_mailbox_address()
     {
         var signIn = Hold(null);

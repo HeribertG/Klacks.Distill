@@ -22,8 +22,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// and the insert happen under one process-wide lock), or for the existing account whose sign-in is renewed (its references and notes
 /// stay, and an access token cached for it from the old sign-in is dropped). Saving and dropping happen inside the refresh lock of
 /// the account, so a refresh with the old refresh token that is in flight finishes and writes first and the renewal comes last; the
-/// lock is not held during the mail server check. Once Microsoft has issued the tokens the device code is spent, so this part is not
-/// cancellable. The access token of the sign-in itself is not kept. Declined, expired and failed sign-ins end and are forgotten; a
+/// lock is not held during the mail server check. Nothing from the poll on is cancellable by the caller: Microsoft accepts a device
+/// code only once, so an answer with the tokens that a dropped connection discarded would lose the sign-in. The poll stays bounded by
+/// the timeout of the HTTP client, the mail server check by its own timeout. The access token of the sign-in itself is not kept. Declined, expired and failed sign-ins end and are forgotten; a
 /// poll that got no usable answer from Microsoft does not end the sign-in, it is asked again after the interval. Log lines carry the
 /// result kind and the account id, never a code, a token or a mailbox address.
 /// </summary>
@@ -65,7 +66,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
             return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Pending, null);
         }
 
-        var poll = await tokenClient.PollDeviceCodeAsync(signIn.DeviceCode, cancellationToken);
+        var poll = await tokenClient.PollDeviceCodeAsync(signIn.DeviceCode, CancellationToken.None);
         switch (poll.Kind)
         {
             case MicrosoftTokenPollKind.Pending:
