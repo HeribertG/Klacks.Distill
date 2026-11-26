@@ -91,7 +91,7 @@ Test prüft das), nicht Microsoft.
    aber eine lokale Einstellung). `start-distill.ps1 -MicrosoftEinrichten` fragt sie ab und speichert sie als `MicrosoftSignIn:ClientId` in den User
    Secrets; ohne gültige ID lehnt Distill jede Microsoft-Anmeldung ab (409) und fragt Microsoft gar nicht erst. Die ID oder den Tenant
    später zu ändern verlangt vermutlich bei jedem Microsoft-Postfach eine neue Anmeldung.
-2. IMAP im Postfach einschalten (bei Outlook.com ab Werk aus; bei Microsoft 365 entscheidet die IT).
+2. IMAP im Postfach einschalten (bei Outlook.com unter Einstellungen, Mail, "Forwarding and IMAP", "Let devices and apps use IMAP"; bei Microsoft 365 entscheidet die IT).
 3. `smoke-setup.ps1`: Anzeigename und Mail-Adresse eingeben. Das Skript zeigt eine Adresse von Microsoft und einen Code, bietet an, die
    Seite im Browser zu öffnen, und wartet. Du meldest dich dort mit genau dem Microsoft-Konto dieses Postfachs an und bestätigst. Danach
    prüft Distill einmal, ob der Mailserver den Zugang annimmt (nur lesend, bis etwa 20 Sekunden), speichert erst dann und testet das Postfach.
