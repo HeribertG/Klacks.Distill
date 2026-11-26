@@ -17,6 +17,7 @@ namespace Klacks.Distill.Tests.Integration;
 public class MigrationDefaultsTests
 {
     private const string MigrationBeforeNoteKind = "20261126093007_LlmSettings";
+    private const string MigrationBeforeBulkPreChecked = "20261126131358_AddNoteKind";
     private const string AccountId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private const string MessageId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 
@@ -50,7 +51,20 @@ public class MigrationDefaultsTests
         kind.ShouldBe((int)NoteKind.Notification);
     }
 
-    private static async Task InsertOldRowsAsync(DbContext context)
+    [Test]
+    public async Task A_reference_stored_before_the_pre_check_column_existed_counts_as_not_pre_checked()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeBulkPreChecked);
+        await InsertOldRowsAsync(context, withNote: false);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        var preChecked = await context.Database.SqlQueryRaw<bool>("SELECT bulk_pre_checked AS \"Value\" FROM message_ref").SingleAsync();
+        preChecked.ShouldBeFalse();
+    }
+
+    private static async Task InsertOldRowsAsync(DbContext context, bool withNote = true)
     {
         await context.Database.ExecuteSqlRawAsync(
             $"INSERT INTO source_account (id, kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc) " +
@@ -58,6 +72,11 @@ public class MigrationDefaultsTests
         await context.Database.ExecuteSqlRawAsync(
             $"INSERT INTO message_ref (id, source_account_id, external_id, platform, sender_name, sender_address, subject, received_utc, state, attempts, created_utc) " +
             $"VALUES ('{MessageId}', '{AccountId}', '1:1', 0, 'S', 'a@b.c', 'Sub', now(), 1, 0, now())");
+        if (!withNote)
+        {
+            return;
+        }
+
         await context.Database.ExecuteSqlRawAsync(
             $"INSERT INTO message_note (id, message_ref_id, topic, gist, importance, reason, language, created_utc, expires_utc) " +
             $"VALUES (gen_random_uuid(), '{MessageId}', 'T', 'G', 4, 'R', 'en', now(), now())");

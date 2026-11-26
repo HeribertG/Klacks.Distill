@@ -14,9 +14,6 @@ namespace Klacks.Distill.Api.Application.Services;
 /// </summary>
 internal static class DistillerPrompt
 {
-    private const string BlockEnd = "</message>";
-    private const string BlockEndStart = "</message";
-    private const string NeutralisedBlockEndStart = "< /message";
     private const string NoteLanguagePlaceholder = "{NoteLanguage}";
     private const string ReceivedFormat = "yyyy-MM-ddTHH:mmZ";
 
@@ -54,18 +51,12 @@ internal static class DistillerPrompt
 
     internal static string UserText(SourceMessage message) => $"""
         <message>
-        From: {Header(message.SenderName, FieldLimits.NameLength)} <{Header(message.SenderAddress, FieldLimits.HostLength)}>
-        Subject: {Header(message.Subject, FieldLimits.SubjectLength)}
+        From: {PromptFields.Header(message.SenderName, FieldLimits.NameLength)} <{PromptFields.Header(message.SenderAddress, FieldLimits.HostLength)}>
+        Subject: {PromptFields.Header(message.Subject, FieldLimits.SubjectLength)}
         Received: {message.ReceivedUtc.ToString(ReceivedFormat, CultureInfo.InvariantCulture)}
         Platform: {message.Platform}
 
-        {Neutralise(TextSanitizer.Clean(message.BodyText, DistillerDefaults.MaxBodyChars, allowLineBreaks: true))}
-        {BlockEnd}
+        {PromptFields.Neutralise(TextSanitizer.Clean(message.BodyText, DistillerDefaults.MaxBodyChars, allowLineBreaks: true))}
+        {PromptFields.BlockEnd}
         """;
-
-    private static string Header(string text, int maxLength) =>
-        Neutralise(TextSanitizer.Clean(text, maxLength, allowLineBreaks: false));
-
-    private static string Neutralise(string text) =>
-        text.Replace(BlockEndStart, NeutralisedBlockEndStart, StringComparison.OrdinalIgnoreCase);
 }

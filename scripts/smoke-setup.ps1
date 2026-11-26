@@ -202,7 +202,7 @@ if (-not $configureLlm) {
 else {
     Write-Host ''
     Write-Host '--- KI-Anbieter ---' -ForegroundColor Cyan
-    Write-Host 'Wichtig: Der Anbieter, den du jetzt wählst, erhält Absender, Betreff und Text der Mails, die Distill zusammenfasst (als Massenmail erkannte Mails wie Newsletter werden nicht gesendet).' -ForegroundColor Yellow
+    Write-Host 'Wichtig: Der Anbieter, den du jetzt wählst, erhält Absender, Betreff und Text der Mails, die Distill zusammenfasst (von als Massenmail erkannten Mails wie Newsletter gehen nur Absender und Betreff zu einer kurzen Vorprüfung, nie der Text, ausser die Vorprüfung hält die Mail für wichtig).' -ForegroundColor Yellow
     Write-Host ''
     for ($index = 0; $index -lt $providers.Count; $index++) {
         $item = $providers[$index]

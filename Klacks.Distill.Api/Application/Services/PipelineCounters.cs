@@ -22,6 +22,12 @@ internal sealed class PipelineCounters
 
     internal int LlmUnavailable { get; set; }
 
+    internal int BulkPromoted { get; set; }
+
+    internal int BulkUnchecked { get; set; }
+
+    internal bool ProviderDown { get; set; }
+
     internal PipelineRunResult ToResult() =>
-        new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable);
+        new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable, BulkPromoted, BulkUnchecked);
 }

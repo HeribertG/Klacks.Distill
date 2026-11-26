@@ -32,7 +32,7 @@ public sealed class MessageDistiller(IOptions<DistillOptions> options) : IMessag
             {
                 response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId, options.Value.NoteLanguage), cancellationToken);
             }
-            catch (Exception exception) when (IsTransportFailure(exception, cancellationToken))
+            catch (Exception exception) when (LlmCallGuard.IsTransportFailure(exception, cancellationToken))
             {
                 return await FailureOutcomeAsync(llm, inputTokens, outputTokens, cancellationToken);
             }
@@ -57,22 +57,8 @@ public sealed class MessageDistiller(IOptions<DistillOptions> options) : IMessag
     private static async Task<DistillOutcome> FailureOutcomeAsync(
         ConfiguredLlm llm, int inputTokens, int outputTokens, CancellationToken cancellationToken)
     {
-        var providerWorks = await ProviderWorksAsync(llm, cancellationToken);
+        var providerWorks = await LlmCallGuard.ProviderWorksAsync(llm, cancellationToken);
         return new DistillOutcome(null, inputTokens, outputTokens, ProviderUnavailable: !providerWorks);
-    }
-
-    private static async Task<bool> ProviderWorksAsync(ConfiguredLlm llm, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            var probe = await llm.Provider.TestModelAsync(llm.ApiModelId);
-            return probe is { Passed: true };
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
     }
 
     private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId, string noteLanguage) => new()
@@ -84,8 +70,4 @@ public sealed class MessageDistiller(IOptions<DistillOptions> options) : IMessag
         MaxTokens = DistillerDefaults.MaxOutputTokens,
         ThinkingBudgetTokens = ThinkingBudgetConstants.Disabled,
     };
-
-    private static bool IsTransportFailure(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or TimeoutException
-        || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 }

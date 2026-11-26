@@ -1,0 +1,58 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
+
+namespace Klacks.Distill.Api.Application.Services;
+
+/// <summary>
+/// Stateless. Decides with a single tool-less LLM call, from platform, sender and subject only, whether a message recognised as bulk
+/// deserves the full distillation. It never sees the body, makes one call without a retry, and never throws for a failed call: an
+/// answer that is not a clean verdict is reported as no verdict, and a failed call is followed by one probe of the provider (as in
+/// the distiller) to tell a provider that cannot be used from a call that failed for another reason.
+/// </summary>
+public sealed class BulkRelevanceChecker : IBulkRelevanceChecker
+{
+    public async Task<BulkCheckOutcome> CheckAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
+    {
+        LLMProviderResponse response;
+        try
+        {
+            response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId), cancellationToken);
+        }
+        catch (Exception exception) when (LlmCallGuard.IsTransportFailure(exception, cancellationToken))
+        {
+            return await FailureOutcomeAsync(llm, 0, 0, cancellationToken);
+        }
+
+        var inputTokens = response.Usage.InputTokens;
+        var outputTokens = response.Usage.OutputTokens;
+        if (!response.Success)
+        {
+            return await FailureOutcomeAsync(llm, inputTokens, outputTokens, cancellationToken);
+        }
+
+        bool? verdict = BulkRelevanceParser.TryParse(response.Content, out var deservesFullLook) ? deservesFullLook : null;
+        return new BulkCheckOutcome(verdict, inputTokens, outputTokens);
+    }
+
+    private static async Task<BulkCheckOutcome> FailureOutcomeAsync(
+        ConfiguredLlm llm, int inputTokens, int outputTokens, CancellationToken cancellationToken)
+    {
+        var providerWorks = await LlmCallGuard.ProviderWorksAsync(llm, cancellationToken);
+        return new BulkCheckOutcome(null, inputTokens, outputTokens, ProviderUnavailable: !providerWorks);
+    }
+
+    private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId) => new()
+    {
+        SystemPrompt = BulkRelevancePrompt.SystemText,
+        Message = BulkRelevancePrompt.UserText(message),
+        ModelId = apiModelId,
+        Temperature = BulkCheckDefaults.Temperature,
+        MaxTokens = BulkCheckDefaults.MaxOutputTokens,
+        ThinkingBudgetTokens = ThinkingBudgetConstants.Disabled,
+    };
+}

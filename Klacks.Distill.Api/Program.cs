@@ -37,6 +37,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();
 builder.Services.AddSingleton<ISourceConnectionTester, ImapConnectionTester>();
 builder.Services.AddSingleton<IMessageDistiller, MessageDistiller>();
+builder.Services.AddSingleton<IBulkRelevanceChecker, BulkRelevanceChecker>();
 
 builder.Services.Configure<DistillOptions>(builder.Configuration.GetSection(DistillOptions.SectionName));
 builder.Services.AddSingleton<IDistillClock, DistillClock>();

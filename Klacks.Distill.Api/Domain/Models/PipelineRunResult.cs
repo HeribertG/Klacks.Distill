@@ -10,4 +10,6 @@ public sealed record PipelineRunResult(
     int Deferred,
     int SkippedForBudget,
     int SkippedNoLlm,
-    int LlmUnavailable);
+    int LlmUnavailable,
+    int BulkPromoted,
+    int BulkUnchecked);

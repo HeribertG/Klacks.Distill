@@ -37,6 +37,7 @@ public class DistillPipelineTests
     private DistillDbContext _context = null!;
     private FakeSourceReader _reader = null!;
     private FakeDistiller _distiller = null!;
+    private FakeBulkChecker _bulkChecker = null!;
     private FakeLlmProviderFactory _llmFactory = null!;
     private DataProtectionSecretProtector _protector = null!;
     private DistillPipeline _pipeline = null!;
@@ -48,6 +49,7 @@ public class DistillPipelineTests
         _context = TestDatabase.CreateContext();
         _reader = new FakeSourceReader();
         _distiller = new FakeDistiller();
+        _bulkChecker = new FakeBulkChecker();
         _llmFactory = new FakeLlmProviderFactory();
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
 
@@ -57,12 +59,14 @@ public class DistillPipelineTests
         _pipeline = CreatePipeline(new MessageRepository(_context), _distiller);
     }
 
-    private DistillPipeline CreatePipeline(IMessageRepository messages, IMessageDistiller distiller, ILogger<DistillPipeline>? logger = null) => new(
+    private DistillPipeline CreatePipeline(
+        IMessageRepository messages, IMessageDistiller distiller, ILogger<DistillPipeline>? logger = null, IBulkRelevanceChecker? bulkChecker = null) => new(
         new SourceAccountRepository(_context),
         messages,
         new LlmUsageRepository(_context),
         _reader,
         distiller,
+        bulkChecker ?? _bulkChecker,
         _protector,
         new FixedClock(Now),
         _llmFactory,
@@ -125,7 +129,7 @@ public class DistillPipelineTests
     }
 
     [Test]
-    public async Task A_bulk_message_is_stored_without_an_llm_call()
+    public async Task A_bulk_message_the_precheck_rejects_is_stored_without_a_distiller_call()
     {
         _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
 
@@ -450,7 +454,7 @@ public class DistillPipelineTests
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true), Message(10), Message(11, isBulk: true), Message(12)];
         _reader.MessagesByAccount[AccountB] = [Message(7, isBulk: true), Message(8)];
-        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller());
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller(), bulkChecker: new BulkRelevanceChecker());
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
 
@@ -611,6 +615,201 @@ public class DistillPipelineTests
         result.LlmUnavailable.ShouldBe(0);
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.SingleAsync()).Attempts.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_bulk_message_the_precheck_finds_relevant_becomes_a_note_and_both_calls_are_counted_as_tokens()
+    {
+        _bulkChecker.RelevantUids.Add(10);
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkPromoted.ShouldBe(1);
+        result.Distilled.ShouldBe(1);
+        result.Bulk.ShouldBe(0);
+        result.BulkUnchecked.ShouldBe(0);
+        _distiller.DistilledUids.ShouldBe([10]);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Distilled);
+        (await check.MessageNotes.CountAsync()).ShouldBe(1);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(10);
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(FakeBulkChecker.TokensPerCall + FakeDistiller.TokensPerCall);
+    }
+
+    [Test]
+    public async Task A_bulk_message_the_precheck_finds_not_relevant_is_stored_as_checked_bulk_without_a_distiller_call()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Bulk.ShouldBe(1);
+        result.BulkPromoted.ShouldBe(0);
+        result.BulkUnchecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([10]);
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Bulk);
+        stored.BulkPreChecked.ShouldBeTrue();
+        (await check.MessageNotes.CountAsync()).ShouldBe(0);
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(FakeBulkChecker.TokensPerCall);
+    }
+
+    [Test]
+    public async Task Without_a_usable_llm_a_bulk_message_is_stored_unchecked_and_the_mailbox_advances()
+    {
+        _llmFactory.Configured = false;
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        AssertStoredUnchecked(result);
+        _bulkChecker.CheckedUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(10);
+    }
+
+    [Test]
+    public async Task With_the_daily_budget_used_up_a_bulk_message_is_stored_unchecked_without_a_check()
+    {
+        _context.LlmUsageDays.Add(new LlmUsageDay { Day = DateOnly.FromDateTime(Now), InputTokens = Budget });
+        await _context.SaveChangesAsync();
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        AssertStoredUnchecked(result);
+        result.SkippedForBudget.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(10);
+    }
+
+    [Test]
+    public async Task An_unavailable_provider_in_the_precheck_stores_the_message_unchecked_counts_the_tokens_and_stops_llm_work_for_the_pass()
+    {
+        _bulkChecker.UidsWithUnavailableProvider.Add(10);
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true), Message(11), Message(12, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Bulk.ShouldBe(2);
+        result.BulkUnchecked.ShouldBe(2);
+        result.LlmUnavailable.ShouldBe(1);
+        result.Deferred.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([10]);
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.CountAsync(message => message.State == ProcessingState.Bulk && !message.BulkPreChecked)).ShouldBe(2);
+        (await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:11")).Attempts.ShouldBe(0);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(10);
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(FakeBulkChecker.TokensPerCall);
+    }
+
+    [Test]
+    public async Task An_invalid_precheck_answer_stores_the_message_unchecked_without_using_an_attempt_and_the_next_bulk_message_is_still_checked()
+    {
+        _bulkChecker.UidsWithoutAnswer.Add(10);
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true), Message(11, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Bulk.ShouldBe(2);
+        result.BulkUnchecked.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBe([10, 11]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.OrderBy(message => message.ExternalId).Select(message => message.BulkPreChecked).ToListAsync()).ShouldBe([false, true]);
+        (await check.MessageRefs.Select(message => message.Attempts).ToListAsync()).ShouldAllBe(attempts => attempts == 0);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(11);
+    }
+
+    [Test]
+    public async Task A_failing_precheck_never_blocks_the_mailbox_and_its_exception_text_is_not_logged()
+    {
+        const string CheckerSecret = "CHECKER-FAILURE-TEXT-5d2b";
+        var logs = new LogCapture();
+        _bulkChecker.UidsThatThrow.Add(10);
+        _bulkChecker.FailureMessage = CheckerSecret;
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true), Message(11)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, new CapturingLogger<DistillPipeline>(logs));
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Bulk.ShouldBe(1);
+        result.BulkUnchecked.ShouldBe(1);
+        result.Distilled.ShouldBe(1);
+        string.Join("\n", logs.AllText).ShouldNotContain(CheckerSecret);
+        logs.Exceptions.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:10")).Attempts.ShouldBe(0);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(11);
+    }
+
+    [Test]
+    public async Task A_promoted_message_whose_distillation_fails_is_handled_like_any_other_message()
+    {
+        _bulkChecker.RelevantUids.Add(10);
+        _distiller.UidsWithoutNote.Add(10);
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkPromoted.ShouldBe(1);
+        result.Deferred.ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Pending);
+        stored.Attempts.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task With_the_real_checker_a_relevant_bulk_message_becomes_a_note_through_two_provider_calls()
+    {
+        var provider = Substitute.For<ILLMProvider>();
+        provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
+            new LLMProviderResponse { Content = call.Arg<LLMProviderRequest>().SystemPrompt.Contains("deservesFullLook") ? """{"deservesFullLook":true}""" : ValidNoteJson });
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller(), bulkChecker: new BulkRelevanceChecker());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        await provider.Received(2).ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>());
+        result.BulkPromoted.ShouldBe(1);
+        result.Distilled.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task With_the_real_checker_an_unusable_provider_stores_bulk_mail_unchecked_and_uses_no_attempt()
+    {
+        var provider = Substitute.For<ILLMProvider>();
+        provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LLMProviderResponse { Success = false, Error = "401", Usage = new LLMUsage { InputTokens = 30 } });
+        provider.TestModelAsync(Arg.Any<string>(), Arg.Any<string?>()).Returns(new LLMModelTestResult("m", "m", false, "down", 1));
+        _llmFactory.Provider = provider;
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true), Message(11, isBulk: true)];
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller(), bulkChecker: new BulkRelevanceChecker());
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        await provider.Received(1).ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>());
+        result.Bulk.ShouldBe(2);
+        result.BulkUnchecked.ShouldBe(2);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.Select(message => message.Attempts).ToListAsync()).ShouldAllBe(attempts => attempts == 0);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(11);
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(30);
+    }
+
+    private static void AssertStoredUnchecked(PipelineRunResult result)
+    {
+        result.Bulk.ShouldBe(1);
+        result.BulkUnchecked.ShouldBe(1);
+        result.BulkPromoted.ShouldBe(0);
+        result.Deferred.ShouldBe(0);
     }
 
     private static MessageDistiller NewDistiller() => new(Options.Create(new DistillOptions()));

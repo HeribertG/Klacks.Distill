@@ -14,7 +14,9 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// One pass over all enabled source accounts: fetch what is new, store a reference, distill, store the
-/// note. A message that could not be distilled is not passed, so the next pass fetches it again; after
+/// note. A message recognised as bulk first gets a relevance pre-check on sender and subject only: when it deserves a full look it
+/// takes the normal path, otherwise (or when no pre-check is possible: no usable LLM, budget used up, provider unavailable, no clean
+/// answer) it is stored as bulk and the pass goes on, so the pre-check never blocks a mailbox. A message that could not be distilled is not passed, so the next pass fetches it again; after
 /// the last attempt it is marked failed. A message the reader could not read gets the same attempt counting, but
 /// only once every earlier message of the pass was passed. The default LLM model is resolved once per pass and handed to the
 /// distiller for every message; without a usable one only bulk mail is handled and the other messages wait
@@ -27,6 +29,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="usage">Daily token counter for the budget</param>
 /// <param name="reader">Reads new messages of an account</param>
 /// <param name="distiller">Turns one message into a note</param>
+/// <param name="bulkChecker">Decides from sender and subject alone whether a bulk message deserves a full look</param>
 /// <param name="protector">Decrypts the stored account secret</param>
 /// <param name="clock">UTC now and the installation's "today"</param>
 /// <param name="llmFactory">Resolves the default LLM model once per pass</param>
@@ -38,12 +41,20 @@ public sealed class DistillPipeline(
     ILlmUsageRepository usage,
     ISourceReader reader,
     IMessageDistiller distiller,
+    IBulkRelevanceChecker bulkChecker,
     ISecretProtector protector,
     IDistillClock clock,
     ILlmProviderFactory llmFactory,
     IOptions<DistillOptions> options,
     ILogger<DistillPipeline> logger) : IDistillPipeline
 {
+    private enum BulkDecision
+    {
+        KeepChecked,
+        KeepUnchecked,
+        Promote,
+    }
+
     private enum MessageStep
     {
         Passed,
@@ -154,14 +165,26 @@ public sealed class DistillPipeline(
 
         if (message.IsBulk)
         {
-            messageRef.State = ProcessingState.Bulk;
-            if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
+            var decision = await PreCheckBulkAsync(messageRef, message, llm, counters, cancellationToken);
+            if (decision != BulkDecision.Promote)
             {
-                return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+                messageRef.State = ProcessingState.Bulk;
+                messageRef.BulkPreChecked = decision == BulkDecision.KeepChecked;
+                if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
+                {
+                    return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+                }
+
+                counters.Bulk++;
+                if (!messageRef.BulkPreChecked)
+                {
+                    counters.BulkUnchecked++;
+                }
+
+                return MessageStep.Passed;
             }
 
-            counters.Bulk++;
-            return MessageStep.Passed;
+            counters.BulkPromoted++;
         }
 
         if (llm is null)
@@ -170,13 +193,13 @@ public sealed class DistillPipeline(
             return MessageStep.Blocked;
         }
 
-        if (counters.LlmUnavailable > 0)
+        if (counters.ProviderDown)
         {
             counters.LlmUnavailable++;
             return MessageStep.LlmUnavailable;
         }
 
-        if (await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= options.Value.DailyTokenBudget)
+        if (await IsBudgetUsedUpAsync(cancellationToken))
         {
             counters.SkippedForBudget++;
             return MessageStep.Blocked;
@@ -197,6 +220,7 @@ public sealed class DistillPipeline(
         await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
         if (outcome.ProviderUnavailable)
         {
+            counters.ProviderDown = true;
             counters.LlmUnavailable++;
             return MessageStep.LlmUnavailable;
         }
@@ -215,6 +239,44 @@ public sealed class DistillPipeline(
         counters.Distilled++;
         return MessageStep.Passed;
     }
+
+    private async Task<BulkDecision> PreCheckBulkAsync(
+        MessageRef messageRef, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        if (llm is null || counters.ProviderDown || await IsBudgetUsedUpAsync(cancellationToken))
+        {
+            return BulkDecision.KeepUnchecked;
+        }
+
+        BulkCheckOutcome outcome;
+        try
+        {
+            outcome = await bulkChecker.CheckAsync(llm, message, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                "Bulk message {MessageRefId} could not be checked ({ExceptionType})", messageRef.Id, exception.GetType().Name);
+            return BulkDecision.KeepUnchecked;
+        }
+
+        await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
+        if (outcome.ProviderUnavailable)
+        {
+            counters.ProviderDown = true;
+            return BulkDecision.KeepUnchecked;
+        }
+
+        return outcome.DeservesFullLook switch
+        {
+            true => BulkDecision.Promote,
+            false => BulkDecision.KeepChecked,
+            null => BulkDecision.KeepUnchecked,
+        };
+    }
+
+    private async Task<bool> IsBudgetUsedUpAsync(CancellationToken cancellationToken) =>
+        await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= options.Value.DailyTokenBudget;
 
     private async Task<MessageStep> FailedAttemptStepAsync(
         MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken) =>

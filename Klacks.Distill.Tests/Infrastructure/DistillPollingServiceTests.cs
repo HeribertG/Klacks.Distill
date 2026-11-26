@@ -23,7 +23,7 @@ public class DistillPollingServiceTests
     public void SetUp()
     {
         _pipeline = Substitute.For<IDistillPipeline>();
-        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0));
+        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
         _gate = Substitute.For<IPipelineRunGate>();
         _provider = new ServiceCollection().AddScoped(_ => _pipeline).BuildServiceProvider();
         _logs = new LogCapture();
@@ -41,6 +41,19 @@ public class DistillPollingServiceTests
 
         await _pipeline.DidNotReceive().RunOnceAsync(Arg.Any<CancellationToken>());
         _logs.Messages.ShouldContain(message => message.Contains("skipped", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Test]
+    public async Task The_pass_result_line_names_the_two_bulk_counters()
+    {
+        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 7, 9));
+        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
+
+        await NewService().RunPassAsync(CancellationToken.None);
+
+        var line = _logs.Messages.Single(message => message.StartsWith("Pipeline pass:", StringComparison.Ordinal));
+        line.ShouldContain("bulk promoted 7");
+        line.ShouldContain("bulk unchecked 9");
     }
 
     [Test]
@@ -90,7 +103,7 @@ public class DistillPollingServiceTests
         _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(_ =>
         {
             ran.TrySetResult();
-            return new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0);
+            return new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         });
         var service = new DistillPollingService(
             _provider.GetRequiredService<IServiceScopeFactory>(),

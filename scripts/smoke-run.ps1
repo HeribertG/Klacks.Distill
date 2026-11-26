@@ -33,7 +33,7 @@ $runMessages = @{
 $counterExplanations = @(
     @('fetched', 'Gelesen', 'So viele Mails hat Distill in diesem Lauf (nur lesend) vom Postfach geholt, auch schon früher verarbeitete.'),
     @('distilled', 'Zusammengefasst', 'Aus so vielen Mails ist eine Notiz entstanden.'),
-    @('bulk', 'Massenmails', 'Als Newsletter, Mailingliste oder Automatik-Antwort erkannt: ohne KI-Aufruf abgelegt, keine Notiz, nichts an den Anbieter gesendet.'),
+    @('bulk', 'Massenmails', 'Als Newsletter, Mailingliste oder Automatik-Antwort erkannt und als unwichtig abgelegt: keine Notiz, der Text ging nie an den Anbieter.'),
     @('failed', 'Aufgegeben', 'Nach mehreren erfolglosen Versuchen endgültig aufgegeben (Liste weiter unten).'),
     @('deferred', 'Zurückgestellt', 'Der Versuch ist diesmal gescheitert; die Mail wird beim nächsten Lauf noch einmal versucht.'),
     @('skippedForBudget', 'Tageslimit', 'Wegen des täglichen Token-Budgets übersprungen; diese Mails warten auf den nächsten Tag.'),
@@ -101,7 +101,7 @@ else {
 Write-Host ''
 Write-Host ("Gleich werden {0} gelesen: " -f $mailboxCountText) -NoNewline -ForegroundColor Yellow
 Write-Host (($enabledAccounts | ForEach-Object { '«' + (ConvertTo-DistillScreenText $_.displayName) + '»' }) -join ', ')
-Write-Host ("Aus jedem Postfach werden höchstens {0} Mails {1} nur lesend geholt, und alle, die nicht als Massenmail erkannt werden, gehen an den Anbieter {2} (Modell {3})." -f
+Write-Host ("Aus jedem Postfach werden höchstens {0} Mails {1} nur lesend geholt, und alle, die nicht als Massenmail erkannt werden, gehen mit ihrem Text an den Anbieter {2} (Modell {3}). Von Massenmails gehen nur Absender und Betreff zur Vorprüfung, der Text nur dann, wenn sie wichtig scheinen." -f
     $maxMessagesPerAccount, $window, (ConvertTo-DistillScreenText $defaultProvider.providerName), (ConvertTo-DistillScreenText $defaultModel.modelName)) -ForegroundColor Yellow
 Write-Host 'Das kann viele Minuten dauern. Mit Strg+C brichst du den Lauf ab; schon fertige Notizen bleiben gespeichert.'
 if (-not (Read-DistillYesNo 'Jetzt einen Lauf starten?' $false)) {
