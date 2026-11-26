@@ -1407,6 +1407,21 @@ public class DistillPipelineTests
     }
 
     [Test]
+    public async Task Bulk_mail_stored_unchecked_in_this_pass_does_not_use_up_the_recheck_limit_of_older_mail()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, receivedUtc: Now.AddDays(-1));
+        var newUids = Enumerable.Range(1, BulkCheckDefaults.RecheckLimitPerAccount).Select(index => StoredPosition + index).ToList();
+        _bulkChecker.UidsWithoutAnswer.UnionWith(newUids);
+        _reader.MessagesByAccount[AccountA] = newUids.Select(uid => Message(uid, isBulk: true)).ToList();
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkUnchecked.ShouldBe(BulkCheckDefaults.RecheckLimitPerAccount);
+        result.BulkRechecked.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBe(newUids.Append(5));
+    }
+
+    [Test]
     public async Task A_promoted_bulk_message_that_has_to_wait_is_not_prechecked_or_counted_again_in_the_next_pass()
     {
         _bulkChecker.RelevantUids.Add(10);

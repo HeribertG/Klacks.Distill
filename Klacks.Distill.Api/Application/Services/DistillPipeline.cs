@@ -29,7 +29,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays. When the mail server
 /// refuses an access token, the token is dropped and the account is read exactly once more with a new one; a second refusal is recorded
 /// like any other account failure.
-/// After all accounts were read, stored bulk mail without a verdict is checked again: at most a fixed number per account, newest first,
+/// After all accounts were read, stored bulk mail without a verdict is checked again: at most a fixed number per account, newest first (mail stored in this same pass is left out before the limit),
 /// only for accounts read successfully in this pass, and only while an LLM call is possible. The check sees the stored sender and
 /// subject only. "Not worth a look" marks the message checked. "Worth a look" is stored as a promotion before anything else happens,
 /// then exactly that message is read again, read-only, by its stored UID validity and UID, and distilled like a new one. A promoted
@@ -246,8 +246,9 @@ public sealed class DistillPipeline(
         SourceAccount account, long uidValidity, ConfiguredLlm llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var candidates = await messages.ListUncheckedBulkAsync(
-            account.Id, BulkCheckDefaults.MaxCheckTries, BulkCheckDefaults.RecheckLimitPerAccount, cancellationToken);
-        foreach (var messageRef in candidates.Where(candidate => !counters.StoredUncheckedThisPass.Contains(candidate.Id)))
+            account.Id, BulkCheckDefaults.MaxCheckTries, counters.StoredUncheckedThisPass, BulkCheckDefaults.RecheckLimitPerAccount,
+            cancellationToken);
+        foreach (var messageRef in candidates)
         {
             if (!ExternalMessageId.TryParse(messageRef.ExternalId, out var storedUidValidity, out var uid) || storedUidValidity != uidValidity)
             {

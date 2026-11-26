@@ -91,9 +91,11 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         .Take(take)
         .ToListAsync(cancellationToken);
 
-    public Task<List<MessageRef>> ListUncheckedBulkAsync(Guid accountId, int maxTries, int take, CancellationToken cancellationToken) =>
+    public Task<List<MessageRef>> ListUncheckedBulkAsync(
+        Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken) =>
         context.MessageRefs
             .Where(message => message.SourceAccountId == accountId
+                && !excludedIds.Contains(message.Id)
                 && message.State == ProcessingState.Bulk
                 && !message.BulkPreChecked
                 && (message.BulkPromoted || message.BulkCheckTries < maxTries))

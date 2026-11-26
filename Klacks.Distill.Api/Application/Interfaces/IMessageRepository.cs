@@ -46,6 +46,8 @@ public interface IMessageRepository
     /// </summary>
     /// <param name="accountId">The account whose references are wanted</param>
     /// <param name="maxTries">References that are not promoted and have this many check tries or more are left out</param>
+    /// <param name="excludedIds">References left out before the limit is applied (those stored in the current pass)</param>
     /// <param name="take">Maximum number of entries</param>
-    Task<List<MessageRef>> ListUncheckedBulkAsync(Guid accountId, int maxTries, int take, CancellationToken cancellationToken);
+    Task<List<MessageRef>> ListUncheckedBulkAsync(
+        Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken);
 }
