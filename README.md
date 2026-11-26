@@ -20,7 +20,12 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
 2. **Fenster 2, einrichten:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-setup.ps1`
    Fragt dich nach: KI-Anbieter (Nummer), API-Schlüssel (unsichtbar), Modell-ID und Anzeigename, dann je Postfach den Namen
-   (zum Beispiel "Privat" oder "Firma"), den IMAP-Server, SSL ja/nein, Port, Benutzernamen und das Passwort (unsichtbar).
+   (zum Beispiel "Privat" oder "Firma"), die E-Mail-Adresse, den IMAP-Server, SSL ja/nein, Port, Benutzernamen und das Passwort (unsichtbar).
+   Den IMAP-Server schlägt das Skript aus der E-Mail-Adresse vor: Es schlägt nur die Domain (den Teil nach dem @) bei deinem DNS-Server nach
+   (MX- und SRV-Eintrag `_imaps._tcp`), probiert die Kandidaten (SRV-Ziel, MX-Rechner mit `imap` als erstem Namensteil, `imap.<domain>`,
+   `mail.<domain>`) mit einer kurzen, leeren Verbindung auf Port 993 und bietet den ersten erreichbaren an (Enter = übernehmen). Du kannst
+   immer einen anderen Servernamen eintippen; ein Name mit `@`, `://`, `/`, Leerzeichen oder `:` wird abgelehnt. Als Benutzername wird die
+   E-Mail-Adresse vorgeschlagen.
    Du kannst es jederzeit wiederholen. Der gewählte KI-Anbieter erhält den Text deiner Mails.
    Jedes neue Postfach wird sofort getestet (Anmeldung und Ordner INBOX, nur lesend, ohne eine Mail zu lesen). Du siehst pro Ergebnis
    einen eigenen Satz: verbunden, Anmeldung abgelehnt, Server nicht erreichbar, verschlüsselte Verbindung fehlgeschlagen,
@@ -32,8 +37,10 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-run.ps1`
    Fragt einmal nach Bestätigung (sie nennt die Zahl der aktivierten Postfächer und dass pro Postfach höchstens 50 Mails der letzten
    7 Tage gelesen werden), liest dann alle aktivierten Postfächer und zeigt Zähler, Notizen und aufgegebene Mails auf dem Bildschirm,
-   jeweils mit dem Namen des Postfachs. Es schreibt nichts auf die Platte. Nur der letzte Block ("zum Weitergeben geeignet") enthält
-   keine Mail-Inhalte; alles darüber ist privat. Er nennt je Postfach nur Zahlen (Notizen, aufgegebene Mails, letzter Fehlertyp)
+   jeweils mit dem Namen des Postfachs. Die Notizen-Tabelle hat eine Spalte "Art" (Anfrage, Antwort, Meldung); ein Abschnitt "Als Massenmail
+   abgelegt" listet die Massenmails mit "Geprüft" ja/nein (ja = die Vorprüfung hat Absender und Betreff gesehen). Es schreibt nichts auf die Platte. Nur der letzte Block ("zum Weitergeben geeignet") enthält
+   keine Mail-Inhalte; alles darüber ist privat. Er nennt die Zähler des Laufs (auch "Massen, wichtig" und "Massen, ungeprüft"), die Zahl der
+   Notizen je Art und je Wichtigkeit und je Postfach nur Zahlen (Notizen, aufgegebene Mails, letzter Fehlertyp)
    unter dem Anzeigenamen. Wähle also Anzeigenamen, die du weitergeben darfst.
 
 Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (Antwort: `ok`, `kind` und `messageCount`; `kind` ist

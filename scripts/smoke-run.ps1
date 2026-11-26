@@ -6,7 +6,7 @@
 # lines are a summary without mail content that is safe to share.
 #
 # Calls: GET /api/llm/providers, GET /api/llm/models, GET /api/source-accounts, GET /api/notes, GET /api/messages/failed,
-#        POST /api/pipeline/run
+#        GET /api/messages/bulk, POST /api/pipeline/run
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -16,6 +16,8 @@ $ErrorActionPreference = 'Stop'
 $maxMessagesPerAccount = 50
 $backfillDays = 7
 $listLimit = 100
+$kindNames = @{ Request = 'Anfrage'; Reply = 'Antwort'; Notification = 'Meldung' }
+$kindOrder = @('Request', 'Reply', 'Notification')
 $runTimeoutSeconds = 3600
 $importanceLevels = 1..5
 $highImportanceFrom = 4
@@ -33,7 +35,9 @@ $runMessages = @{
 $counterExplanations = @(
     @('fetched', 'Gelesen', 'So viele Mails hat Distill in diesem Lauf (nur lesend) vom Postfach geholt, auch schon früher verarbeitete.'),
     @('distilled', 'Zusammengefasst', 'Aus so vielen Mails ist eine Notiz entstanden.'),
-    @('bulk', 'Massenmails', 'Als Newsletter, Mailingliste oder Automatik-Antwort erkannt und als unwichtig abgelegt: keine Notiz, der Text ging nie an den Anbieter.'),
+    @('bulk', 'Massenmails', 'Als Newsletter, Mailingliste oder Automatik-Antwort erkannt und abgelegt (geprüft oder ungeprüft, siehe die zwei Zeilen darunter): keine Notiz, der Text ging nie an den Anbieter.'),
+    @('bulkPromoted', 'Massen, wichtig', 'Als Massenmail erkannt, aber die Vorprüfung (sie sieht nur Absender und Betreff) hielt sie für wichtig: Sie wurden wie normale Mails zusammengefasst und stehen als Notiz in der Liste.'),
+    @('bulkUnchecked', 'Massen, ungeprüft', 'Als Massenmail abgelegt, ohne dass die Vorprüfung sie ansehen konnte (kein Modell, Tageslimit, Anbieter gestört oder keine brauchbare Antwort). Der Text ging nie an den Anbieter.'),
     @('failed', 'Aufgegeben', 'Nach mehreren erfolglosen Versuchen endgültig aufgegeben (Liste weiter unten).'),
     @('deferred', 'Zurückgestellt', 'Der Versuch ist diesmal gescheitert; die Mail wird beim nächsten Lauf noch einmal versucht.'),
     @('skippedForBudget', 'Tageslimit', 'Wegen des täglichen Token-Budgets übersprungen; diese Mails warten auf den nächsten Tag.'),
@@ -54,6 +58,13 @@ function Get-SenderText {
     $name = ConvertTo-DistillScreenText $Item.senderName
     $text = if ($name -ne '') { $name } else { ConvertTo-DistillScreenText $Item.senderAddress }
     return ConvertTo-DistillScreenText $text $senderWidth
+}
+
+function ConvertTo-KindName {
+    param($Value)
+    $key = [string]$Value
+    if ($kindNames.ContainsKey($key)) { return $kindNames[$key] }
+    return ConvertTo-DistillScreenText $Value
 }
 
 function Get-ListCountText {
@@ -132,6 +143,7 @@ if ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
 $accountsAfter = Get-DistillList '/api/source-accounts'
 $notes = Get-DistillList '/api/notes'
 $failed = Get-DistillList '/api/messages/failed'
+$bulk = Get-DistillList '/api/messages/bulk'
 
 Write-Host ''
 Write-Host '=== Postfächer ===' -ForegroundColor Cyan
@@ -154,6 +166,7 @@ else {
     $rows = foreach ($note in $notes) {
         [pscustomobject]@{
             Empfangen   = ConvertTo-DistillLocalTime $note.receivedUtc
+            Art         = ConvertTo-KindName $note.kind
             Wichtigkeit = $note.importance
             Postfach    = ConvertTo-DistillScreenText $note.sourceAccountName $accountWidth
             Plattform   = ConvertTo-DistillPlatformName $note.platform
@@ -162,6 +175,7 @@ else {
         }
     }
     $rows | Format-Table -AutoSize | Out-Host
+    Write-Host 'Art: Anfrage = jemand will etwas von dir (auch automatisch, zum Beispiel "Bestätige deine Anmeldung"). Antwort = jemand antwortet auf etwas, das du gesendet hast. Meldung = Information, die nichts von dir verlangt. Anfragen und Antworten haben nie weniger als Wichtigkeit 3.'
     Write-Host 'Wichtigkeit: 5 = dringend und persönlich, heute handeln. 4 = persönlich, Antwort oder Entscheid nötig. 3 = persönlich, gut zu wissen. 2 = automatische Meldung mit etwas Relevanz. 1 = Werbung, Newsletter, Rauschen.'
     Write-Host ''
 }
@@ -169,7 +183,7 @@ else {
 $important = @($notes | Where-Object { $_.importance -ge $highImportanceFrom })
 Write-Host ("=== Wichtig (Stufe {0} und {1}): {2} ===" -f $highImportanceFrom, ($importanceLevels | Select-Object -Last 1), $important.Count) -ForegroundColor Cyan
 foreach ($note in $important) {
-    Write-Host ("[{0}] {1}  ({2}, {3}, Postfach {4})" -f $note.importance, (ConvertTo-DistillScreenText $note.topic), (Get-SenderText $note), (ConvertTo-DistillLocalTime $note.receivedUtc), (ConvertTo-DistillScreenText $note.sourceAccountName)) -ForegroundColor White
+    Write-Host ("[{0}] {1}: {2}  ({3}, {4}, Postfach {5})" -f $note.importance, (ConvertTo-KindName $note.kind), (ConvertTo-DistillScreenText $note.topic), (Get-SenderText $note), (ConvertTo-DistillLocalTime $note.receivedUtc), (ConvertTo-DistillScreenText $note.sourceAccountName)) -ForegroundColor White
     Write-Host ("    Kurz:            {0}" -f (ConvertTo-DistillScreenText $note.gist))
     Write-Host ("    Erwartete Aktion: {0}" -f $(if ($note.expectedAction) { ConvertTo-DistillScreenText $note.expectedAction } else { '-' }))
     $deadlineText = '-'
@@ -202,9 +216,32 @@ else {
     $failedRows | Format-Table -AutoSize | Out-Host
 }
 
+Write-Host ''
+Write-Host ("=== Als Massenmail abgelegt ({0}) ===" -f (Get-ListCountText $bulk.Count)) -ForegroundColor Cyan
+if ($bulk.Count -eq 0) {
+    Write-Host '  Keine.'
+}
+else {
+    $bulkRows = foreach ($item in $bulk) {
+        [pscustomobject]@{
+            Empfangen = ConvertTo-DistillLocalTime $item.receivedUtc
+            Postfach  = ConvertTo-DistillScreenText $item.sourceAccountName $accountWidth
+            Absender  = Get-SenderText $item
+            Betreff   = ConvertTo-DistillScreenText $item.subject $subjectWidth
+            Geprüft   = $(if ($item.preChecked) { 'ja' } else { 'nein' })
+        }
+    }
+    $bulkRows | Format-Table -AutoSize | Out-Host
+    Write-Host 'Geprüft = ja: Die Vorprüfung hat nur Absender und Betreff angesehen und die Mail als unwichtig beurteilt. Geprüft = nein: Es gab keine Vorprüfung (kein Modell, Tageslimit, Anbieter gestört oder keine brauchbare Antwort); die Mail wurde nur wegen ihrer Kopfzeilen als Massenmail abgelegt.'
+}
+
 $perLevel = foreach ($level in $importanceLevels) {
     '{0}={1}' -f $level, @($notes | Where-Object { $_.importance -eq $level }).Count
 }
+$perKind = foreach ($kind in $kindOrder) {
+    '{0}={1}' -f $kindNames[$kind], @($notes | Where-Object { $_.kind -eq $kind }).Count
+}
+$bulkCheckedCount = @($bulk | Where-Object { $_.preChecked }).Count
 $accountLines = foreach ($account in $accountsAfter) {
     $noteCount = @($notes | Where-Object { $_.sourceAccountId -eq $account.id }).Count
     $failedCount = @($failed | Where-Object { $_.sourceAccountId -eq $account.id }).Count
@@ -218,9 +255,11 @@ Write-Host 'ALLES OBERHALB DIESER ZEILE IST PRIVAT (Mail-Inhalte, Namen, Betreff
 Write-Host 'Nur der folgende Block darf an andere weitergegeben werden.' -ForegroundColor Magenta
 Write-Host '#####################################################################' -ForegroundColor Magenta
 Write-Host '=== ZUM WEITERGEBEN GEEIGNET (ohne Mail-Inhalt) ===' -ForegroundColor Green
-Write-Host ('Zähler des Laufs: gelesen={0} zusammengefasst={1} massenmails={2} aufgegeben={3} zurückgestellt={4} tageslimit={5} ohneModell={6} anbieterGestört={7}' -f
-    $result.fetched, $result.distilled, $result.bulk, $result.failed, $result.deferred, $result.skippedForBudget, $result.skippedNoLlm, $result.llmUnavailable)
+Write-Host ('Zähler des Laufs: gelesen={0} zusammengefasst={1} massenmails={2} massenWichtig={3} massenUngeprüft={4} aufgegeben={5} zurückgestellt={6} tageslimit={7} ohneModell={8} anbieterGestört={9}' -f
+    $result.fetched, $result.distilled, $result.bulk, $result.bulkPromoted, $result.bulkUnchecked, $result.failed, $result.deferred, $result.skippedForBudget, $result.skippedNoLlm, $result.llmUnavailable)
 Write-Host ("Notizen je Wichtigkeit (Stufe=Anzahl, höchstens die neuesten {0}): {1}" -f $listLimit, ($perLevel -join ' '))
+Write-Host ("Notizen je Art (höchstens die neuesten {0}): {1}" -f $listLimit, ($perKind -join ' '))
+Write-Host ("Als Massenmail abgelegt: {0}, davon von der Vorprüfung gesehen: {1}" -f (Get-ListCountText $bulk.Count), $bulkCheckedCount)
 Write-Host ("Aufgegebene Mails: {0}" -f (Get-ListCountText $failed.Count))
 Write-Host ("Je Postfach (Anzeigename, nur Zahlen; Notizen und Aufgegebene aus den neuesten {0}):" -f $listLimit)
 $accountLines | ForEach-Object { Write-Host $_ }
