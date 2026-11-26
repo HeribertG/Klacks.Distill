@@ -483,3 +483,8 @@ $RECYCLE.BIN/
 *.swp
 
 keyring/
+
+# Angular UI
+Klacks.Distill.Ui/dist/
+Klacks.Distill.Ui/.angular/
+Klacks.Distill.Ui/out-tsc/

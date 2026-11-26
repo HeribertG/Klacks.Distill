@@ -1,0 +1,7 @@
+/dist
+/out-tsc
+/.angular
+/node_modules
+/test-results
+/coverage
+npm-debug.log

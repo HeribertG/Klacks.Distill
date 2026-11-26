@@ -1,0 +1,48 @@
+{
+  "name": "klacks-distill-ui",
+  "version": "0.0.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0"
+  },
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build && node scripts/check-index-csp.mjs",
+    "test": "ng test --watch=false",
+    "lint": "ng lint"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@fontsource/roboto": "^5.2.10",
+    "@fortawesome/angular-fontawesome": "^5.0.0",
+    "@fortawesome/free-solid-svg-icons": "^6.6.0",
+    "@ng-bootstrap/ng-bootstrap": "^21.0.0",
+    "@ngx-translate/core": "^15.0.0",
+    "@popperjs/core": "^2.11.6",
+    "bootstrap": "^5.3.3",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0",
+    "zone.js": "~0.15.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@angular/localize": "^22.3.0",
+    "@eslint/js": "^9.28.0",
+    "@types/node": "^22.5.5",
+    "angular-eslint": "^22.8.0",
+    "eslint": "^9.28.0",
+    "jsdom": "^27.2.0",
+    "typescript": "^6.0.2",
+    "typescript-eslint": "^8.33.1",
+    "vitest": "^4.0.14"
+  }
+}
