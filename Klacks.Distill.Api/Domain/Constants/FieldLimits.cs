@@ -1,0 +1,17 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Distill.Api.Domain.Constants;
+
+public static class FieldLimits
+{
+    public const int NameLength = 200;
+    public const int HostLength = 255;
+    public const int SecretLength = 4000;
+    public const int ExternalIdLength = 100;
+    public const int SubjectLength = 500;
+    public const int TopicLength = 200;
+    public const int GistLength = 1000;
+    public const int ReasonLength = 500;
+    public const int LanguageLength = 10;
+    public const int ErrorLength = 200;
+}

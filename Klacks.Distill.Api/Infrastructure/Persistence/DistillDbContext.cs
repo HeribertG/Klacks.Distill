@@ -1,0 +1,53 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Distill.Api.Infrastructure.Persistence;
+
+/// <summary>
+/// EF Core context of Klacks.Distill. Message bodies are never stored; a message is kept as a
+/// reference (sender, subject, time) plus the distilled note.
+/// </summary>
+/// <param name="options">Provider and connection configuration</param>
+public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbContext(options)
+{
+    public DbSet<SourceAccount> SourceAccounts => Set<SourceAccount>();
+
+    public DbSet<MessageRef> MessageRefs => Set<MessageRef>();
+
+    public DbSet<MessageNote> MessageNotes => Set<MessageNote>();
+
+    public DbSet<LlmUsageDay> LlmUsageDays => Set<LlmUsageDay>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SourceAccount>(entity => entity.ToTable("source_account"));
+
+        modelBuilder.Entity<MessageRef>(entity =>
+        {
+            entity.ToTable("message_ref");
+            entity.HasIndex(message => new { message.SourceAccountId, message.ExternalId }).IsUnique();
+            entity.HasOne<SourceAccount>()
+                .WithMany()
+                .HasForeignKey(message => message.SourceAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MessageNote>(entity =>
+        {
+            entity.ToTable("message_note");
+            entity.HasIndex(note => note.MessageRefId).IsUnique();
+            entity.HasOne<MessageRef>()
+                .WithMany()
+                .HasForeignKey(note => note.MessageRefId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LlmUsageDay>(entity =>
+        {
+            entity.ToTable("llm_usage_day");
+            entity.HasKey(usage => usage.Day);
+        });
+    }
+}

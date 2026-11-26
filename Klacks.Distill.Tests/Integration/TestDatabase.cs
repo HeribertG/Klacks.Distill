@@ -1,0 +1,38 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Distill.Tests.Integration;
+
+internal static class TestDatabase
+{
+    private const string ConnectionVariable = "DISTILL_TEST_DB";
+    private const string LocalDefault =
+        "Host=localhost;Port=5434;Database=distill_test;Username=postgres;Password=admin";
+
+    private static bool _migrated;
+
+    internal static DistillDbContext CreateContext()
+    {
+        var connection = Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault;
+        var options = new DbContextOptionsBuilder<DistillDbContext>()
+            .UseNpgsql(connection)
+            .UseSnakeCaseNamingConvention()
+            .Options;
+        return new DistillDbContext(options);
+    }
+
+    internal static async Task ResetAsync()
+    {
+        await using var context = CreateContext();
+        if (!_migrated)
+        {
+            await context.Database.MigrateAsync();
+            _migrated = true;
+        }
+
+        await context.Database.ExecuteSqlRawAsync(
+            "TRUNCATE message_note, message_ref, source_account, llm_usage_day CASCADE");
+    }
+}
