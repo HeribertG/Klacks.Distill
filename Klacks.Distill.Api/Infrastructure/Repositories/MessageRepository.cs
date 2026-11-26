@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
@@ -57,17 +58,49 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         }
     }
 
-    public Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken) =>
-        (from note in context.MessageNotes.AsNoTracking()
-         join message in context.MessageRefs.AsNoTracking() on note.MessageRefId equals message.Id
-         join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
-         orderby message.ReceivedUtc descending, message.Id
-         select new NoteListItem(
-             message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
-             message.Subject, message.ReceivedUtc, note.Topic, note.Gist, note.ExpectedAction, note.Deadline, note.Importance,
-             note.Kind, note.Reason))
-        .Take(take)
-        .ToListAsync(cancellationToken);
+    public async Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken)
+    {
+        var rows = from note in context.MessageNotes.AsNoTracking()
+                   join message in context.MessageRefs.AsNoTracking() on note.MessageRefId equals message.Id
+                   join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
+                   select new { note, message, account };
+
+        if (filter.MinImportance is { } minImportance)
+        {
+            rows = rows.Where(row => row.note.Importance >= minImportance);
+        }
+
+        if (filter.Kind is { } kind)
+        {
+            rows = rows.Where(row => row.note.Kind == kind);
+        }
+
+        if (filter.AccountId is { } accountId)
+        {
+            rows = rows.Where(row => row.account.Id == accountId);
+        }
+
+        if (filter.HasDeadline is { } hasDeadline)
+        {
+            rows = hasDeadline ? rows.Where(row => row.note.Deadline != null) : rows.Where(row => row.note.Deadline == null);
+        }
+
+        var total = await rows.CountAsync(cancellationToken);
+        var ordered = filter.Sort == NoteSort.Received
+            ? rows.OrderByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id)
+            : rows.OrderByDescending(row => row.note.Importance).ThenByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id);
+
+        var items = await ordered
+            .Skip((filter.Page - ListPaging.FirstPage) * filter.PageSize)
+            .Take(filter.PageSize)
+            .Select(row => new NoteListItem(
+                row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
+                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.note.Topic, row.note.Gist,
+                row.note.ExpectedAction, row.note.Deadline, row.note.Importance, row.note.Kind, row.note.Reason))
+            .ToListAsync(cancellationToken);
+
+        return new PagedList<NoteListItem>(items, total, filter.Page, filter.PageSize);
+    }
 
     public Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken) =>
         (from message in context.MessageRefs.AsNoTracking()

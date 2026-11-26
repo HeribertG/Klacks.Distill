@@ -12,6 +12,7 @@ This file is the current contract of the API for the web UI and the scripts; the
 - Validation failures: **400** with ASP.NET Core problem details (`errors` per field, never the submitted value).
 - **Security headers:** every response, also refusals, 401, 404, 500 and UI files, carries `Content-Security-Policy` (below), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; every `/api` answer also carries `Cache-Control: no-store`.
 - Unknown `/api` route: 404 when signed in, 401 otherwise; never the UI's `index.html`.
+- Lists answer `PagedList`: `{ "items": [...], "totalCount": 0, "page": 1, "pageSize": 50 }`; query `page` >= 1 (<= 100000), `pageSize` 1-100 (default 50). `totalCount` counts every entry that matches the filter, not only the page.
 - Other error bodies are either empty (request guard, cookie handler) or problem details with only `type`, `title`, `status`, `traceId` (controller results under `[ApiController]`). The UI decides by status code only; no error body carries a detail text.
 
 ## Page "Anmeldung / Ersteinrichtung"
@@ -27,6 +28,17 @@ This file is the current contract of the API for the web UI and the scripts; the
 The session routes refuse a body over 16 KB (`SessionRequestLimits.MaxBodyBytes`) with 413 before it is read.
 
 Sign-in and password change share one brake: after 5 wrong passwords every attempt is refused with 429 for 5 minutes, also one with the right password.
+
+## Page "Notizen"
+
+| Method | Route | Request | Responses |
+|---|---|---|---|
+| GET | `/api/notes` | query: `minImportance` (1-5), `kind` (`Request`\|`Reply`\|`Notification`), `accountId` (guid), `hasDeadline` (bool), `sort` (`Importance` default \| `Received`), `page`, `pageSize` | 200 `PagedList<NoteListItem>`; 400 |
+| GET | `/api/source-accounts` | – | 200 `SourceAccountSummary[]` (for the account filter) |
+
+`sort=Importance` orders by importance (high first), then newest received, then message id; `sort=Received` orders newest received first. Filters combine with AND.
+
+`NoteListItem`: `messageRefId` (guid), `sourceAccountId` (guid), `sourceAccountName`, `platform` (`Mail` \| `LinkedIn` \| `Reddit`), `senderName`, `senderAddress`, `subject`, `receivedUtc`, `topic`, `gist`, `expectedAction` (nullable), `deadline` (date, nullable), `importance` (1-5), `kind`, `reason`.
 
 ## Page "Postfächer"
 

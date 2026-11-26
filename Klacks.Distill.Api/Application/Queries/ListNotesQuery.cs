@@ -5,4 +5,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Queries;
 
-public sealed record ListNotesQuery : IRequest<List<NoteListItem>>;
+/// <summary>
+/// Asks for one page of notes, filtered and ordered by the filter.
+/// </summary>
+/// <param name="Filter">Filters, sort order and page</param>
+public sealed record ListNotesQuery(NoteListFilter Filter) : IRequest<PagedList<NoteListItem>>;

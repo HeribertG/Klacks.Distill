@@ -25,7 +25,10 @@ public interface IMessageRepository
     /// </summary>
     void DiscardUnsavedChanges();
 
-    Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken);
+    /// <summary>
+    /// Lists one page of notes with the header data of their messages, filtered and ordered as the filter says.
+    /// </summary>
+    Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// Lists the references marked failed, newest received first.

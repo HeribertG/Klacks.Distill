@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Repositories;
@@ -45,7 +47,8 @@ public class MessageRepositoryAccountNameTests
         }
 
         await using var readContext = TestDatabase.CreateContext();
-        var notes = await new MessageRepository(readContext).ListNotesAsync(ListLimit, CancellationToken.None);
+        var notes = (await new MessageRepository(readContext).ListNotesAsync(
+            new NoteListFilter { Sort = NoteSort.Received, PageSize = ListPaging.MaxPageSize }, CancellationToken.None)).Items;
 
         notes.Select(note => note.Subject).ShouldBe(["Private third", "Work second", "Private first"]);
         notes.Select(note => note.SourceAccountName).ShouldBe([PrivateName, WorkName, PrivateName]);

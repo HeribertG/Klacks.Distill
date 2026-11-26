@@ -64,6 +64,6 @@ internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOn
         Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken) =>
         inner.ListUncheckedBulkAsync(accountId, maxTries, excludedIds, take, cancellationToken);
 
-    public Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken) =>
-        inner.ListNotesAsync(take, cancellationToken);
+    public Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken) =>
+        inner.ListNotesAsync(filter, cancellationToken);
 }

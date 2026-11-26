@@ -15,7 +15,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DistillApi.ps1')
 
-# Mirrors the API: ImapDefaults.MaxMessagesPerPass / InitialBackfillDays, NoteListLimit and FailedListLimit,
+# Mirrors the API: ImapDefaults.MaxMessagesPerPass / InitialBackfillDays, ListPaging.MaxPageSize and FailedListLimit,
 # BulkCheckDefaults.MaxCheckTries / RecheckLimitPerAccount, PipelineDefaults.MaxMessageAttempts.
 $maxMessagesPerAccount = 50
 $backfillDays = 7
@@ -95,7 +95,7 @@ Connect-DistillSession
 $providers = Get-DistillList '/api/llm/providers'
 $models = Get-DistillList '/api/llm/models'
 $accounts = Get-DistillList '/api/source-accounts'
-$notesBefore = Get-DistillList '/api/notes'
+$notesBefore = Get-DistillPageItems '/api/notes?sort=Received&pageSize=100'
 $failedBefore = Get-DistillList '/api/messages/failed'
 
 $defaultModel = @($models | Where-Object { $_.isDefault }) | Select-Object -First 1
@@ -167,7 +167,7 @@ if ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
 }
 
 $accountsAfter = Get-DistillList '/api/source-accounts'
-$notes = Get-DistillList '/api/notes'
+$notes = Get-DistillPageItems '/api/notes?sort=Received&pageSize=100'
 $failed = Get-DistillList '/api/messages/failed'
 $bulk = Get-DistillList '/api/messages/bulk'
 

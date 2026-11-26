@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// The distilled notes, newest first.
+/// The distilled notes, one page at a time: by default the most important first; filters for importance, kind, account and deadline.
 /// </summary>
 /// <param name="mediator">Dispatches queries</param>
 [ApiController]
@@ -16,6 +16,6 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 public sealed class NotesController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
-    public Task<List<NoteListItem>> List(CancellationToken cancellationToken) =>
-        mediator.Send(new ListNotesQuery(), cancellationToken);
+    public Task<PagedList<NoteListItem>> List([FromQuery] NoteListFilter filter, CancellationToken cancellationToken) =>
+        mediator.Send(new ListNotesQuery(filter), cancellationToken);
 }

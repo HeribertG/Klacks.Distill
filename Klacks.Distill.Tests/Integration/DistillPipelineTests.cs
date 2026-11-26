@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
@@ -44,6 +45,7 @@ public class DistillPipelineTests
         """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en","kind":"Notification"}""";
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly NoteListFilter AllNotes = new() { Sort = NoteSort.Received, PageSize = ListPaging.MaxPageSize };
     private static readonly Guid AccountA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid AccountB = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
@@ -148,7 +150,7 @@ public class DistillPipelineTests
         _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
         await _pipeline.RunOnceAsync(CancellationToken.None);
 
-        var notes = await new MessageRepository(_context).ListNotesAsync(PipelineDefaults.NoteListLimit, CancellationToken.None);
+        var notes = (await new MessageRepository(_context).ListNotesAsync(AllNotes, CancellationToken.None)).Items;
 
         notes.Select(note => note.Kind).Order().ShouldBe([NoteKind.Request, NoteKind.Reply]);
     }

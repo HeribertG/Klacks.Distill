@@ -80,6 +80,8 @@ Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (A
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
 `SignInNotConfigured` oder `SignInServiceUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
 unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
+`GET /api/notes` liefert die Notizen seitenweise (`items`, `totalCount`, `page`, `pageSize`; höchstens 100 je Seite), standardmässig die wichtigsten
+zuerst; Filter `minImportance`, `kind`, `accountId`, `hasDeadline`, Sortierung `sort=Received` für die neuesten zuerst.
 `GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, höchstens 100) mit Absender, Betreff, `preChecked`
 (ist die Mail erledigt, also als unwichtig beurteilt, aufgegeben oder nicht mehr im Postfach?) und `promoted` (als wichtig beurteilt,
 wartet noch auf die Zusammenfassung; `preChecked` ist dann false); `GET /api/messages/failed` listet die aufgegebenen Mails.

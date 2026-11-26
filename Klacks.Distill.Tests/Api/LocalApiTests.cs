@@ -106,12 +106,15 @@ public class LocalApiTests
     public async Task The_lists_start_empty_and_the_six_presets_are_listed_disabled_without_a_key()
     {
         var accounts = await _client.GetStringAsync("/api/source-accounts");
-        var notes = await _client.GetStringAsync("/api/notes");
+        var notes = JsonDocument.Parse(await _client.GetStringAsync("/api/notes")).RootElement;
         var models = await _client.GetStringAsync("/api/llm/models");
         var providers = await GetArrayAsync("/api/llm/providers");
 
         accounts.ShouldBe("[]");
-        notes.ShouldBe("[]");
+        notes.GetProperty("items").GetArrayLength().ShouldBe(0);
+        notes.GetProperty("totalCount").GetInt32().ShouldBe(0);
+        notes.GetProperty("page").GetInt32().ShouldBe(ListPaging.FirstPage);
+        notes.GetProperty("pageSize").GetInt32().ShouldBe(ListPaging.DefaultPageSize);
         models.ShouldBe("[]");
         providers.Count.ShouldBe(6);
         providers.ShouldAllBe(provider => !provider.GetProperty("hasApiKey").GetBoolean() && !provider.GetProperty("isEnabled").GetBoolean());
@@ -416,13 +419,33 @@ public class LocalApiTests
             await context.SaveChangesAsync();
         }
 
-        var notes = await GetArrayAsync("/api/notes");
+        var notes = await GetItemsAsync("/api/notes?sort=Received&pageSize=100");
 
         notes.Single().GetProperty("sourceAccountId").GetGuid().ShouldBe(accountId);
         notes.Single().GetProperty("sourceAccountName").GetString().ShouldBe("Private");
         notes.Single().GetProperty("platform").GetString().ShouldBe("Mail");
         notes.Single().GetProperty("importance").GetInt32().ShouldBe(4);
         notes.Single().GetProperty("kind").GetString().ShouldBe("Reply");
+    }
+
+    [TestCase("/api/notes?pageSize=0")]
+    [TestCase("/api/notes?pageSize=101")]
+    [TestCase("/api/notes?page=0")]
+    [TestCase("/api/notes?minImportance=6")]
+    [TestCase("/api/notes?kind=Gossip")]
+    [TestCase("/api/notes?sort=Sender")]
+    public async Task A_list_query_outside_the_rules_is_refused(string path)
+    {
+        (await _client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task The_notes_page_has_exactly_the_documented_envelope()
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/api/notes"));
+
+        document.RootElement.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["items", "totalCount", "page", "pageSize"], ignoreOrder: true);
     }
 
     [Test]
@@ -517,6 +540,12 @@ public class LocalApiTests
 
     private Task<HttpResponseMessage> SetDefaultAsync(string modelId) =>
         _client.PutAsync($"/api/llm/models/{modelId}/default", content: null);
+
+    private async Task<List<JsonElement>> GetItemsAsync(string path)
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync(path));
+        return document.RootElement.GetProperty("items").EnumerateArray().Select(element => element.Clone()).ToList();
+    }
 
     private async Task<List<JsonElement>> GetArrayAsync(string path)
     {

@@ -180,6 +180,12 @@ function Get-DistillList {
     return , @($response.Data)
 }
 
+function Get-DistillPageItems {
+    param([Parameter(Mandatory)][string]$Path, [hashtable]$Messages = @{})
+    $response = Invoke-DistillStep -Method GET -Path $Path -Messages $Messages
+    return , @($response.Data.items)
+}
+
 function Assert-DistillApiRunning {
     $probe = Invoke-DistillApi -Method GET -Path $script:DistillSessionPath -TimeoutSeconds 5
     if ($probe.Failure -eq 'connection' -or $probe.Failure -eq 'timeout') {
