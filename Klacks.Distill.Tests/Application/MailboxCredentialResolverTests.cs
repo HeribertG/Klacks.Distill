@@ -310,6 +310,50 @@ public class MailboxCredentialResolverTests
     }
 
     [Test]
+    public async Task A_caller_that_waited_for_the_lock_and_finds_the_flag_set_does_not_refresh_and_asks_for_a_new_sign_in()
+    {
+        var account = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));
+        var slowRefresh = new TaskCompletionSource<MicrosoftTokenRefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(_ => slowRefresh.Task);
+        var first = CreateResolver().ResolveAsync(account, CancellationToken.None);
+        var second = CreateResolver().ResolveAsync(account, CancellationToken.None);
+        second.IsCompleted.ShouldBeFalse();
+        var flagged = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken), needsSignIn: true);
+        flagged.Id = account.Id;
+        _accounts.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(flagged);
+
+        slowRefresh.SetResult(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed));
+        var results = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
+
+        results[0].Status.ShouldBe(MailboxCredentialStatus.SignInServiceUnreachable);
+        results[1].Status.ShouldBe(MailboxCredentialStatus.SignInRequired);
+        await _tokenClient.Received(1).RefreshAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        _cache.TokenCount.ShouldBe(0);
+        _cache.LockCount.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_caller_that_waited_for_the_lock_and_finds_the_account_deleted_does_not_refresh_and_reports_it_unreadable()
+    {
+        var account = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));
+        var slowRefresh = new TaskCompletionSource<MicrosoftTokenRefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(_ => slowRefresh.Task);
+        var first = CreateResolver().ResolveAsync(account, CancellationToken.None);
+        var second = CreateResolver().ResolveAsync(account, CancellationToken.None);
+        second.IsCompleted.ShouldBeFalse();
+        _accounts.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns((SourceAccount?)null);
+
+        slowRefresh.SetResult(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed));
+        var results = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
+
+        results[1].Status.ShouldBe(MailboxCredentialStatus.Unreadable);
+        results[1].Credential.ShouldBeNull();
+        await _tokenClient.Received(1).RefreshAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        _cache.TokenCount.ShouldBe(0);
+        _cache.LockCount.ShouldBe(0);
+    }
+
+    [Test]
     public async Task Two_different_accounts_are_not_serialised_against_each_other()
     {
         var slow = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));
