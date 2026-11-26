@@ -31,17 +31,18 @@ public interface IMessageRepository
     Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lists the references marked failed, newest received first.
+    /// Lists one page of the references marked failed, newest received first. <c>TotalCount</c> counts all of them.
     /// </summary>
-    /// <param name="take">Maximum number of entries</param>
-    Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken);
+    /// <param name="paging">Page and page size</param>
+    Task<PagedList<FailedMessageItem>> ListFailedAsync(PageRequest paging, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lists the references stored as bulk mail, newest received first. A bulk message that was promoted to a note is not listed; one
-    /// that was judged worth a look and still waits to become a note is listed as promoted and not pre-checked.
+    /// Lists one page of the references stored as bulk mail, newest received first. A bulk message that was promoted to a note is not
+    /// listed; one that was judged worth a look and still waits to become a note is listed as promoted and not pre-checked.
+    /// <c>TotalCount</c> counts all matches.
     /// </summary>
-    /// <param name="take">Maximum number of entries</param>
-    Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken);
+    /// <param name="filter">Waiting-only switch, page and page size</param>
+    Task<PagedList<BulkMessageItem>> ListBulkAsync(BulkListFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// Returns tracked references of one account that are stored as bulk mail, not marked checked, and either promoted (judged worth a

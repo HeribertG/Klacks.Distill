@@ -5,4 +5,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Queries;
 
-public sealed record ListBulkMessagesQuery : IRequest<List<BulkMessageItem>>;
+/// <summary>
+/// Asks for one page of the bulk messages.
+/// </summary>
+/// <param name="Filter">The waiting-only switch and the page</param>
+public sealed record ListBulkMessagesQuery(BulkListFilter Filter) : IRequest<PagedList<BulkMessageItem>>;

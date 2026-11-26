@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -90,6 +91,42 @@ public class MessageRepositoryListTests
         beyond.TotalCount.ShouldBe(TotalNotes);
     }
 
+    [Test]
+    public async Task The_bulk_list_pages_and_the_waiting_filter_keeps_only_promoted_unchecked_messages()
+    {
+        await SeedBulkAsync(_workId, "8:1", Start.AddHours(1), "Checked", preChecked: true, promoted: false);
+        await SeedBulkAsync(_workId, "8:2", Start.AddHours(2), "Waiting", preChecked: false, promoted: true);
+        await SeedBulkAsync(_workId, "8:3", Start.AddHours(3), "Unchecked", preChecked: false, promoted: false);
+        await SeedBulkAsync(_workId, "8:4", Start, "Promoted and checked", preChecked: true, promoted: true);
+
+        await using var context = TestDatabase.CreateContext();
+        var repository = new MessageRepository(context);
+        var all = await repository.ListBulkAsync(new BulkListFilter(), CancellationToken.None);
+        var waiting = await repository.ListBulkAsync(new BulkListFilter { WaitingOnly = true }, CancellationToken.None);
+        var second = await repository.ListBulkAsync(new BulkListFilter { Page = SecondPage, PageSize = PageSizeOfTwo }, CancellationToken.None);
+
+        all.Items.Select(item => item.Subject).ShouldBe(["Unchecked", "Waiting", "Checked", "Promoted and checked"]);
+        all.TotalCount.ShouldBe(4);
+        waiting.Items.Select(item => item.Subject).ShouldBe(["Waiting"]);
+        waiting.TotalCount.ShouldBe(1);
+        second.Items.Select(item => item.Subject).ShouldBe(["Checked", "Promoted and checked"]);
+        second.TotalCount.ShouldBe(4);
+    }
+
+    [Test]
+    public async Task The_failed_list_pages_newest_first_with_the_total()
+    {
+        await SeedFailedAsync(_privateId, "9:1", Start.AddHours(1), "Old");
+        await SeedFailedAsync(_privateId, "9:2", Start.AddHours(2), "Middle");
+        await SeedFailedAsync(_privateId, "9:3", Start.AddHours(3), "New");
+
+        await using var context = TestDatabase.CreateContext();
+        var page = await new MessageRepository(context).ListFailedAsync(new PageRequest { PageSize = PageSizeOfTwo }, CancellationToken.None);
+
+        page.Items.Select(item => item.Subject).ShouldBe(["New", "Middle"]);
+        page.TotalCount.ShouldBe(3);
+    }
+
     private static async Task<PagedList<NoteListItem>> ListAsync(NoteListFilter filter)
     {
         await using var context = TestDatabase.CreateContext();
@@ -107,6 +144,25 @@ public class MessageRepositoryListTests
             Id = Guid.NewGuid(), MessageRefId = reference.Id, Topic = "Topic", Gist = "Gist", Importance = importance, Kind = kind,
             Deadline = deadline, Reason = "Reason", Language = "en", CreatedUtc = received, ExpiresUtc = received.AddDays(NoteLifetimeDays),
         });
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SeedBulkAsync(Guid accountId, string externalId, DateTime received, string subject, bool preChecked, bool promoted)
+    {
+        var reference = NewRef(accountId, externalId, ProcessingState.Bulk, received, subject);
+        reference.BulkPreChecked = preChecked;
+        reference.BulkPromoted = promoted;
+        await using var context = TestDatabase.CreateContext();
+        context.MessageRefs.Add(reference);
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SeedFailedAsync(Guid accountId, string externalId, DateTime received, string subject)
+    {
+        var reference = NewRef(accountId, externalId, ProcessingState.Failed, received, subject);
+        reference.Attempts = PipelineDefaults.MaxMessageAttempts;
+        await using var context = TestDatabase.CreateContext();
+        context.MessageRefs.Add(reference);
         await context.SaveChangesAsync();
     }
 

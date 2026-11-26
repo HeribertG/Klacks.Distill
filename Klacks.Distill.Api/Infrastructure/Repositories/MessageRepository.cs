@@ -102,27 +102,51 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         return new PagedList<NoteListItem>(items, total, filter.Page, filter.PageSize);
     }
 
-    public Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken) =>
-        (from message in context.MessageRefs.AsNoTracking()
-         join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
-         where message.State == ProcessingState.Failed
-         orderby message.ReceivedUtc descending, message.Id
-         select new FailedMessageItem(
-             message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
-             message.Subject, message.ReceivedUtc, message.Attempts))
-        .Take(take)
-        .ToListAsync(cancellationToken);
+    public async Task<PagedList<FailedMessageItem>> ListFailedAsync(PageRequest paging, CancellationToken cancellationToken)
+    {
+        var rows = from message in context.MessageRefs.AsNoTracking()
+                   join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
+                   where message.State == ProcessingState.Failed
+                   select new { message, account };
 
-    public Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken) =>
-        (from message in context.MessageRefs.AsNoTracking()
-         join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
-         where message.State == ProcessingState.Bulk
-         orderby message.ReceivedUtc descending, message.Id
-         select new BulkMessageItem(
-             message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
-             message.Subject, message.ReceivedUtc, message.BulkPreChecked, message.BulkPromoted))
-        .Take(take)
-        .ToListAsync(cancellationToken);
+        var total = await rows.CountAsync(cancellationToken);
+        var items = await rows
+            .OrderByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id)
+            .Skip((paging.Page - ListPaging.FirstPage) * paging.PageSize)
+            .Take(paging.PageSize)
+            .Select(row => new FailedMessageItem(
+                row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
+                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.Attempts))
+            .ToListAsync(cancellationToken);
+
+        return new PagedList<FailedMessageItem>(items, total, paging.Page, paging.PageSize);
+    }
+
+    public async Task<PagedList<BulkMessageItem>> ListBulkAsync(BulkListFilter filter, CancellationToken cancellationToken)
+    {
+        var rows = from message in context.MessageRefs.AsNoTracking()
+                   join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
+                   where message.State == ProcessingState.Bulk
+                   select new { message, account };
+
+        if (filter.WaitingOnly)
+        {
+            rows = rows.Where(row => row.message.BulkPromoted && !row.message.BulkPreChecked);
+        }
+
+        var total = await rows.CountAsync(cancellationToken);
+        var items = await rows
+            .OrderByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id)
+            .Skip((filter.Page - ListPaging.FirstPage) * filter.PageSize)
+            .Take(filter.PageSize)
+            .Select(row => new BulkMessageItem(
+                row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
+                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.BulkPreChecked,
+                row.message.BulkPromoted))
+            .ToListAsync(cancellationToken);
+
+        return new PagedList<BulkMessageItem>(items, total, filter.Page, filter.PageSize);
+    }
 
     public Task<List<MessageRef>> ListUncheckedBulkAsync(
         Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken) =>

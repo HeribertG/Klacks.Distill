@@ -14,7 +14,6 @@ public class MessageRepositoryAccountNameTests
 {
     private const string PrivateName = "Private";
     private const string WorkName = "Work";
-    private const int ListLimit = 100;
     private const int Attempts = 3;
 
     private static readonly DateTime Start = new(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
@@ -68,7 +67,8 @@ public class MessageRepositoryAccountNameTests
         }
 
         await using var readContext = TestDatabase.CreateContext();
-        var failed = await new MessageRepository(readContext).ListFailedAsync(ListLimit, CancellationToken.None);
+        var failed = (await new MessageRepository(readContext).ListFailedAsync(
+            new PageRequest { PageSize = ListPaging.MaxPageSize }, CancellationToken.None)).Items;
 
         failed.Select(item => item.Subject).ShouldBe(["Work new", "Private old"]);
         failed.Select(item => item.SourceAccountName).ShouldBe([WorkName, PrivateName]);

@@ -52,6 +52,15 @@ Sign-in and password change share one brake: after 5 wrong passwords every attem
 | POST | `/api/microsoft-sign-ins/accounts/{accountId}` | – | renew: same as start; 400 not a Microsoft account; 404 |
 | POST | `/api/microsoft-sign-ins/{signInId}/complete` | – | 200 renewed / 201 created `{ accountId, renewed, mailboxVerified }`; 202 still waiting (call again after `intervalSeconds`); 404; 409 declined; 410 expired; 412; 422; 424 mailbox refused the login; 502 |
 
+## Page "Abgelegt und aufgegeben"
+
+| Method | Route | Request | Responses |
+|---|---|---|---|
+| GET | `/api/messages/bulk` | query: `waitingOnly` (bool, default false), `page`, `pageSize` | 200 `PagedList<BulkMessageItem>`, newest first; 400 |
+| GET | `/api/messages/failed` | query: `page`, `pageSize` | 200 `PagedList<FailedMessageItem>`, newest first; 400 |
+
+`BulkMessageItem`: `messageRefId`, `sourceAccountId`, `sourceAccountName`, `platform`, `senderName`, `senderAddress`, `subject`, `receivedUtc`, `preChecked`, `promoted`. State for the UI: `promoted && !preChecked` = waiting (judged worth a look, not yet a note); `preChecked` = done; neither = still being re-checked. `waitingOnly=true` lists only the waiting ones. `FailedMessageItem`: the same header fields plus `attempts`.
+
 ## Page "KI-Einstellungen"
 
 | Method | Route | Request | Responses |

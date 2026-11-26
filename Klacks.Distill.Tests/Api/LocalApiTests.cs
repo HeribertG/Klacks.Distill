@@ -328,7 +328,7 @@ public class LocalApiTests
             await context.SaveChangesAsync();
         }
 
-        var items = await GetArrayAsync("/api/messages/failed");
+        var items = await GetItemsAsync("/api/messages/failed");
 
         items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New failure", "Old failure"]);
         items[0].EnumerateObject().Select(property => property.Name).ShouldBe(FailedMessageProperties, ignoreOrder: true);
@@ -342,7 +342,7 @@ public class LocalApiTests
     [Test]
     public async Task The_failed_message_list_is_empty_when_nothing_failed()
     {
-        (await _client.GetStringAsync("/api/messages/failed")).ShouldBe("[]");
+        await ShouldBeEmptyPageAsync("/api/messages/failed");
     }
 
     [Test]
@@ -363,7 +363,7 @@ public class LocalApiTests
             await context.SaveChangesAsync();
         }
 
-        var items = await GetArrayAsync("/api/messages/bulk");
+        var items = await GetItemsAsync("/api/messages/bulk");
 
         items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New digest", "Worth a look", "Old digest"]);
         items[0].EnumerateObject().Select(property => property.Name).ShouldBe(BulkMessageProperties, ignoreOrder: true);
@@ -379,26 +379,28 @@ public class LocalApiTests
     [Test]
     public async Task The_bulk_message_list_is_empty_when_there_is_no_bulk_mail()
     {
-        (await _client.GetStringAsync("/api/messages/bulk")).ShouldBe("[]");
+        await ShouldBeEmptyPageAsync("/api/messages/bulk");
     }
 
     [Test]
-    public async Task The_bulk_message_list_never_returns_more_than_the_limit()
+    public async Task The_bulk_message_list_never_returns_more_than_one_page_and_names_the_total()
     {
         var accountId = Guid.NewGuid();
         var start = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
         await using (var context = TestDatabase.CreateContext())
         {
             context.SourceAccounts.Add(NewStoredAccount(accountId, "Private", start));
-            context.MessageRefs.AddRange(Enumerable.Range(0, PipelineDefaults.BulkListLimit + 5)
+            context.MessageRefs.AddRange(Enumerable.Range(0, ListPaging.MaxPageSize + 5)
                 .Select(index => FailedRef(accountId, $"7:{index}", ProcessingState.Bulk, start.AddMinutes(index), $"Digest {index}")));
             await context.SaveChangesAsync();
         }
 
-        var items = await GetArrayAsync("/api/messages/bulk");
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/api/messages/bulk?pageSize=100"));
+        var items = document.RootElement.GetProperty("items");
 
-        items.Count.ShouldBe(PipelineDefaults.BulkListLimit);
-        items[0].GetProperty("subject").GetString().ShouldBe($"Digest {PipelineDefaults.BulkListLimit + 4}");
+        items.GetArrayLength().ShouldBe(ListPaging.MaxPageSize);
+        document.RootElement.GetProperty("totalCount").GetInt32().ShouldBe(ListPaging.MaxPageSize + 5);
+        items[0].GetProperty("subject").GetString().ShouldBe($"Digest {ListPaging.MaxPageSize + 4}");
     }
 
     [Test]
@@ -434,6 +436,8 @@ public class LocalApiTests
     [TestCase("/api/notes?minImportance=6")]
     [TestCase("/api/notes?kind=Gossip")]
     [TestCase("/api/notes?sort=Sender")]
+    [TestCase("/api/messages/bulk?pageSize=0")]
+    [TestCase("/api/messages/failed?page=0")]
     public async Task A_list_query_outside_the_rules_is_refused(string path)
     {
         (await _client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -540,6 +544,13 @@ public class LocalApiTests
 
     private Task<HttpResponseMessage> SetDefaultAsync(string modelId) =>
         _client.PutAsync($"/api/llm/models/{modelId}/default", content: null);
+
+    private async Task ShouldBeEmptyPageAsync(string path)
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync(path));
+        document.RootElement.GetProperty("items").GetArrayLength().ShouldBe(0);
+        document.RootElement.GetProperty("totalCount").GetInt32().ShouldBe(0);
+    }
 
     private async Task<List<JsonElement>> GetItemsAsync(string path)
     {

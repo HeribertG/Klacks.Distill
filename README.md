@@ -82,9 +82,10 @@ Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (A
 unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
 `GET /api/notes` liefert die Notizen seitenweise (`items`, `totalCount`, `page`, `pageSize`; höchstens 100 je Seite), standardmässig die wichtigsten
 zuerst; Filter `minImportance`, `kind`, `accountId`, `hasDeadline`, Sortierung `sort=Received` für die neuesten zuerst.
-`GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, höchstens 100) mit Absender, Betreff, `preChecked`
+`GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, seitenweise wie die Notizen, höchstens 100 je Seite; mit
+`waitingOnly=true` nur die als wichtig beurteilten, noch wartenden) mit Absender, Betreff, `preChecked`
 (ist die Mail erledigt, also als unwichtig beurteilt, aufgegeben oder nicht mehr im Postfach?) und `promoted` (als wichtig beurteilt,
-wartet noch auf die Zusammenfassung; `preChecked` ist dann false); `GET /api/messages/failed` listet die aufgegebenen Mails.
+wartet noch auf die Zusammenfassung; `preChecked` ist dann false); `GET /api/messages/failed` listet die aufgegebenen Mails, ebenfalls seitenweise (neueste zuerst, höchstens 100 je Seite).
 
 ## Passwort vergessen
 

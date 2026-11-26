@@ -15,7 +15,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DistillApi.ps1')
 
-# Mirrors the API: ImapDefaults.MaxMessagesPerPass / InitialBackfillDays, ListPaging.MaxPageSize and FailedListLimit,
+# Mirrors the API: ImapDefaults.MaxMessagesPerPass / InitialBackfillDays, ListPaging.MaxPageSize,
 # BulkCheckDefaults.MaxCheckTries / RecheckLimitPerAccount, PipelineDefaults.MaxMessageAttempts.
 $maxMessagesPerAccount = 50
 $backfillDays = 7
@@ -96,7 +96,7 @@ $providers = Get-DistillList '/api/llm/providers'
 $models = Get-DistillList '/api/llm/models'
 $accounts = Get-DistillList '/api/source-accounts'
 $notesBefore = Get-DistillPageItems '/api/notes?sort=Received&pageSize=100'
-$failedBefore = Get-DistillList '/api/messages/failed'
+$failedBefore = Get-DistillPageItems '/api/messages/failed?pageSize=100'
 
 $defaultModel = @($models | Where-Object { $_.isDefault }) | Select-Object -First 1
 $defaultProvider = $null
@@ -168,8 +168,8 @@ if ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
 
 $accountsAfter = Get-DistillList '/api/source-accounts'
 $notes = Get-DistillPageItems '/api/notes?sort=Received&pageSize=100'
-$failed = Get-DistillList '/api/messages/failed'
-$bulk = Get-DistillList '/api/messages/bulk'
+$failed = Get-DistillPageItems '/api/messages/failed?pageSize=100'
+$bulk = Get-DistillPageItems '/api/messages/bulk?pageSize=100'
 
 Write-Host ''
 Write-Host '=== Postfächer ===' -ForegroundColor Cyan

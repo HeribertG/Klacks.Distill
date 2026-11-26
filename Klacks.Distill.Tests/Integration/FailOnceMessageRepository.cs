@@ -54,11 +54,11 @@ internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOn
 
     public void DiscardUnsavedChanges() => inner.DiscardUnsavedChanges();
 
-    public Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken) =>
-        inner.ListFailedAsync(take, cancellationToken);
+    public Task<PagedList<FailedMessageItem>> ListFailedAsync(PageRequest paging, CancellationToken cancellationToken) =>
+        inner.ListFailedAsync(paging, cancellationToken);
 
-    public Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken) =>
-        inner.ListBulkAsync(take, cancellationToken);
+    public Task<PagedList<BulkMessageItem>> ListBulkAsync(BulkListFilter filter, CancellationToken cancellationToken) =>
+        inner.ListBulkAsync(filter, cancellationToken);
 
     public Task<List<MessageRef>> ListUncheckedBulkAsync(
         Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken) =>

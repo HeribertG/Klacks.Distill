@@ -16,10 +16,10 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 public sealed class MessagesController(IMediator mediator) : ControllerBase
 {
     [HttpGet("bulk")]
-    public Task<List<BulkMessageItem>> ListBulk(CancellationToken cancellationToken) =>
-        mediator.Send(new ListBulkMessagesQuery(), cancellationToken);
+    public Task<PagedList<BulkMessageItem>> ListBulk([FromQuery] BulkListFilter filter, CancellationToken cancellationToken) =>
+        mediator.Send(new ListBulkMessagesQuery(filter), cancellationToken);
 
     [HttpGet("failed")]
-    public Task<List<FailedMessageItem>> ListFailed(CancellationToken cancellationToken) =>
-        mediator.Send(new ListFailedMessagesQuery(), cancellationToken);
+    public Task<PagedList<FailedMessageItem>> ListFailed([FromQuery] PageRequest paging, CancellationToken cancellationToken) =>
+        mediator.Send(new ListFailedMessagesQuery(paging), cancellationToken);
 }

@@ -46,6 +46,8 @@ public class DistillPipelineTests
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
     private static readonly NoteListFilter AllNotes = new() { Sort = NoteSort.Received, PageSize = ListPaging.MaxPageSize };
+    private static readonly PageRequest AllFailed = new() { PageSize = ListPaging.MaxPageSize };
+    private static readonly BulkListFilter AllBulk = new() { PageSize = ListPaging.MaxPageSize };
     private static readonly Guid AccountA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid AccountB = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
@@ -601,7 +603,7 @@ public class DistillPipelineTests
             await pipeline.RunOnceAsync(CancellationToken.None);
         }
 
-        var failed = await repository.ListFailedAsync(PipelineDefaults.FailedListLimit, CancellationToken.None);
+        var failed = (await repository.ListFailedAsync(AllFailed, CancellationToken.None)).Items;
         failed.Select(item => item.Subject).ShouldBe(["Subject 10"]);
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:11")).State.ShouldBe(ProcessingState.Distilled);
@@ -1090,7 +1092,7 @@ public class DistillPipelineTests
         var stored = await check.MessageRefs.SingleAsync();
         stored.State.ShouldBe(ProcessingState.Distilled);
         (await check.MessageNotes.SingleAsync()).MessageRefId.ShouldBe(stored.Id);
-        (await new MessageRepository(check).ListBulkAsync(PipelineDefaults.BulkListLimit, CancellationToken.None)).ShouldBeEmpty();
+        (await new MessageRepository(check).ListBulkAsync(AllBulk, CancellationToken.None)).Items.ShouldBeEmpty();
         (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(FakeBulkChecker.TokensPerCall + FakeDistiller.TokensPerCall);
         (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(StoredPosition);
     }
@@ -1183,7 +1185,7 @@ public class DistillPipelineTests
         var stored = await check.MessageRefs.SingleAsync();
         stored.State.ShouldBe(ProcessingState.Failed);
         stored.Attempts.ShouldBe(PipelineDefaults.MaxMessageAttempts);
-        (await new MessageRepository(check).ListFailedAsync(PipelineDefaults.FailedListLimit, CancellationToken.None)).Count.ShouldBe(1);
+        (await new MessageRepository(check).ListFailedAsync(AllFailed, CancellationToken.None)).Items.Count.ShouldBe(1);
     }
 
     [Test]
@@ -1209,7 +1211,7 @@ public class DistillPipelineTests
         stored.BulkPreChecked.ShouldBeFalse();
         stored.BulkPromoted.ShouldBeTrue();
         stored.Attempts.ShouldBe(2);
-        var listed = (await new MessageRepository(check).ListBulkAsync(PipelineDefaults.BulkListLimit, CancellationToken.None)).Single();
+        var listed = (await new MessageRepository(check).ListBulkAsync(AllBulk, CancellationToken.None)).Items.Single();
         listed.PreChecked.ShouldBeFalse();
         listed.Promoted.ShouldBeTrue();
     }

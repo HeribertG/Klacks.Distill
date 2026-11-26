@@ -5,4 +5,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Queries;
 
-public sealed record ListFailedMessagesQuery : IRequest<List<FailedMessageItem>>;
+/// <summary>
+/// Asks for one page of the failed messages.
+/// </summary>
+/// <param name="Paging">The page</param>
+public sealed record ListFailedMessagesQuery(PageRequest Paging) : IRequest<PagedList<FailedMessageItem>>;
