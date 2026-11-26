@@ -419,7 +419,7 @@ public class DistillPipelineTests
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true), Message(10), Message(11, isBulk: true), Message(12)];
         _reader.MessagesByAccount[AccountB] = [Message(7, isBulk: true), Message(8)];
-        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller());
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
 
@@ -447,7 +447,7 @@ public class DistillPipelineTests
             .Returns<Task<LLMProviderResponse>>(_ => throw new HttpRequestException("unreachable"));
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
-        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller());
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
 
@@ -467,7 +467,7 @@ public class DistillPipelineTests
             .Returns(new LLMProviderResponse { Content = "not json" });
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(10)];
-        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller());
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
 
@@ -512,7 +512,7 @@ public class DistillPipelineTests
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(10)];
         _reader.MessagesByAccount[AccountB] = [Message(5)];
-        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller());
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
 
@@ -532,7 +532,7 @@ public class DistillPipelineTests
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
         var repository = new MessageRepository(_context);
-        var pipeline = CreatePipeline(repository, new MessageDistiller());
+        var pipeline = CreatePipeline(repository, NewDistiller());
 
         for (var pass = 0; pass < PipelineDefaults.MaxMessageAttempts; pass++)
         {
@@ -552,7 +552,7 @@ public class DistillPipelineTests
         var provider = ProviderRejectingSubject("Subject", probePasses: false);
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
-        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller());
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
 
@@ -572,7 +572,7 @@ public class DistillPipelineTests
         provider.TestModelAsync(Arg.Any<string>(), Arg.Any<string?>()).Returns(new LLMModelTestResult("m", "m", true, null, 1));
         _llmFactory.Provider = provider;
         _reader.MessagesByAccount[AccountA] = [Message(10)];
-        var pipeline = CreatePipeline(new MessageRepository(_context), new MessageDistiller());
+        var pipeline = CreatePipeline(new MessageRepository(_context), NewDistiller());
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
 
@@ -581,6 +581,8 @@ public class DistillPipelineTests
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.SingleAsync()).Attempts.ShouldBe(1);
     }
+
+    private static MessageDistiller NewDistiller() => new(Options.Create(new DistillOptions()));
 
     private static ILLMProvider ProviderRejectingSubject(string subjectMarker, bool probePasses)
     {

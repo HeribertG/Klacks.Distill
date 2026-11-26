@@ -2,9 +2,11 @@
 
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -15,7 +17,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// provider is reported as unavailable. The probe result carries no token counts, so probe tokens are not counted. The caller passes the LLM it resolved
 /// once for the whole pass (provider and API model id of the default model).
 /// </summary>
-public sealed class MessageDistiller : IMessageDistiller
+/// <param name="options">Holds the language in which notes are written</param>
+public sealed class MessageDistiller(IOptions<DistillOptions> options) : IMessageDistiller
 {
     public async Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
     {
@@ -27,7 +30,7 @@ public sealed class MessageDistiller : IMessageDistiller
             LLMProviderResponse response;
             try
             {
-                response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId), cancellationToken);
+                response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId, options.Value.NoteLanguage), cancellationToken);
             }
             catch (Exception exception) when (IsTransportFailure(exception, cancellationToken))
             {
@@ -72,9 +75,9 @@ public sealed class MessageDistiller : IMessageDistiller
         }
     }
 
-    private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId) => new()
+    private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId, string noteLanguage) => new()
     {
-        SystemPrompt = DistillerPrompt.SystemText,
+        SystemPrompt = DistillerPrompt.SystemText(noteLanguage),
         Message = DistillerPrompt.UserText(message),
         ModelId = apiModelId,
         Temperature = DistillerDefaults.Temperature,

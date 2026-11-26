@@ -1,11 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -28,7 +30,7 @@ public class MessageDistillerTests
         _requests = [];
         _provider = Substitute.For<ILLMProvider>();
         _llm = new ConfiguredLlm(_provider, "test-model");
-        _distiller = new MessageDistiller();
+        _distiller = NewDistiller(new DistillOptions());
     }
 
     [Test]
@@ -220,6 +222,29 @@ public class MessageDistillerTests
 
         _requests[0].ThinkingBudgetTokens.ShouldBe(0);
     }
+
+    [Test]
+    public async Task The_configured_note_language_reaches_the_system_prompt_of_the_request()
+    {
+        Answers(Response(ValidJson, 1, 1));
+        var distiller = NewDistiller(new DistillOptions { NoteLanguage = "de" });
+
+        await distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
+
+        _requests[0].SystemPrompt.ShouldContain("language with the code \"de\"");
+    }
+
+    [Test]
+    public async Task Without_a_configured_note_language_the_default_reaches_the_system_prompt()
+    {
+        Answers(Response(ValidJson, 1, 1));
+
+        await _distiller.DistillAsync(_llm, Message("b"), CancellationToken.None);
+
+        _requests[0].SystemPrompt.ShouldContain($"language with the code \"{DistillerDefaults.DefaultNoteLanguage}\"");
+    }
+
+    private static MessageDistiller NewDistiller(DistillOptions options) => new(Options.Create(options));
 
     private void Answers(params LLMProviderResponse[] responses)
     {

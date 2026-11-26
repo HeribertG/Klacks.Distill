@@ -2,8 +2,8 @@
 #Requires -Version 7
 
 # Starts the Distill API in the foreground for the supervised first run. Before it starts, it stores two user secrets of the
-# Api project: Distill:PollingEnabled = false (the smoke run is exactly one manual pass, no timer) and, unless one exists,
-# Distill:TimeZoneId = Europe/Zurich. `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
+# Api project: Distill:PollingEnabled = false (the smoke run is exactly one manual pass, no timer) and, unless they exist,
+# Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written). `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
 # environment that loads user secrets.
 
 Set-StrictMode -Version Latest
@@ -13,6 +13,8 @@ $ErrorActionPreference = 'Stop'
 $pollingKey = 'Distill:PollingEnabled'
 $timeZoneKey = 'Distill:TimeZoneId'
 $defaultTimeZone = 'Europe/Zurich'
+$noteLanguageKey = 'Distill:NoteLanguage'
+$defaultNoteLanguage = 'de'
 $launchProfile = 'http'
 $projectPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'Klacks.Distill.Api'
 
@@ -58,6 +60,13 @@ if ($storedKeys -contains $timeZoneKey) {
 else {
     Set-StoredSecret -Key $timeZoneKey -Value $defaultTimeZone
     Write-Host "Zeitzone gesetzt: $defaultTimeZone"
+}
+if ($storedKeys -contains $noteLanguageKey) {
+    Write-Host "Sprache der Notizen: schon eingestellt ($noteLanguageKey), bleibt unverändert."
+}
+else {
+    Set-StoredSecret -Key $noteLanguageKey -Value $defaultNoteLanguage
+    Write-Host "Sprache der Notizen gesetzt: $defaultNoteLanguage (Deutsch, egal in welcher Sprache die Mail geschrieben ist)."
 }
 
 Write-Host ''

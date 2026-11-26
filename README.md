@@ -3,7 +3,8 @@
 Distill liest ein IMAP-Postfach nur lesend und lässt jede neue Mail von einem KI-Modell zu einer kurzen Notiz verdichten:
 Thema, Kern, erwartete Aktion, Frist und Wichtigkeit von 1 bis 5. Massenmails (Newsletter, Mailinglisten) erkennt es selbst
 und sendet sie nicht an die KI. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, ohne Anmeldung, nur vom eigenen
-Rechner erreichbar). Postfach-Passwörter und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
+Rechner erreichbar). Die Notizen sind immer in einer festen Sprache geschrieben (Einstellung `Distill:NoteLanguage`, Standard `en`;
+`start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Postfach-Passwörter und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
 Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
 
 ## Erster Probelauf

@@ -11,4 +11,6 @@ public static class DistillerDefaults
     public const int MinImportance = 1;
     public const int MaxImportance = 5;
     public const string DeadlineFormat = "yyyy-MM-dd";
+    public const string DefaultNoteLanguage = "en";
+    public const string NoteLanguagePattern = @"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}\z";
 }
