@@ -1,0 +1,45 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Tests.Api;
+
+/// <summary>
+/// Stands in for Microsoft: returns the configured device code, the queued poll answers (pending when the queue is empty) and the
+/// configured refresh answer, and records what it was asked.
+/// </summary>
+internal sealed class FakeMicrosoftTokenClient : IMicrosoftTokenClient
+{
+    internal MicrosoftDeviceCode? DeviceCode { get; set; }
+
+    internal Queue<MicrosoftTokenPollResult> PollResults { get; } = new();
+
+    internal MicrosoftTokenRefreshResult RefreshResult { get; set; } = MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed);
+
+    internal int StartCount { get; private set; }
+
+    internal List<string> PolledDeviceCodes { get; } = [];
+
+    internal List<string> RefreshedTokens { get; } = [];
+
+    public Task<MicrosoftDeviceCode?> StartDeviceCodeAsync(CancellationToken cancellationToken)
+    {
+        StartCount++;
+        return Task.FromResult(DeviceCode);
+    }
+
+    public Task<MicrosoftTokenPollResult> PollDeviceCodeAsync(string deviceCode, CancellationToken cancellationToken)
+    {
+        PolledDeviceCodes.Add(deviceCode);
+        return Task.FromResult(
+            PollResults.Count > 0 ? PollResults.Dequeue() : MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Pending));
+    }
+
+    public Task<MicrosoftTokenRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        RefreshedTokens.Add(refreshToken);
+        return Task.FromResult(RefreshResult);
+    }
+}

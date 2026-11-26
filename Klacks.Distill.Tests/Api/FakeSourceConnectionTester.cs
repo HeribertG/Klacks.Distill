@@ -15,10 +15,20 @@ internal sealed class FakeSourceConnectionTester : ISourceConnectionTester
 
     internal List<MailboxCredential> ReceivedCredentials { get; } = [];
 
+    internal List<string> ReceivedHosts { get; } = [];
+
+    internal void Forget()
+    {
+        TestedAccountIds.Clear();
+        ReceivedCredentials.Clear();
+        ReceivedHosts.Clear();
+    }
+
     public Task<SourceConnectionTestResult> TestAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
         TestedAccountIds.Add(account.Id);
         ReceivedCredentials.Add(credential);
+        ReceivedHosts.Add(account.Host);
         return Task.FromResult(Result);
     }
 }
