@@ -3,7 +3,8 @@
 namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
-/// Outcome of a mailbox connection test. Carries only the kind of failure, never a server reply.
+/// Outcome of a mailbox connection test. Carries only the kind of failure, never a server reply. The last three concern Microsoft
+/// accounts: a new sign-in is needed, the Microsoft sign-in is not configured, or Microsoft's sign-in service could not be reached.
 /// </summary>
 public enum SourceConnectionTestKind
 {
@@ -13,4 +14,7 @@ public enum SourceConnectionTestKind
     TlsFailed = 3,
     FolderNotFound = 4,
     Failed = 5,
+    SignInRequired = 6,
+    SignInNotConfigured = 7,
+    SignInServiceUnreachable = 8,
 }

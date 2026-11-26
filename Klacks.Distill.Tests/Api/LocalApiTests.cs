@@ -408,6 +408,9 @@ public class LocalApiTests
     [TestCase(false, "TlsFailed", null)]
     [TestCase(false, "FolderNotFound", null)]
     [TestCase(false, "Failed", null)]
+    [TestCase(false, "SignInRequired", null)]
+    [TestCase(false, "SignInNotConfigured", null)]
+    [TestCase(false, "SignInServiceUnreachable", null)]
     public async Task The_connection_test_answers_with_ok_a_result_kind_as_string_and_the_message_count(
         bool ok, string kindName, int? messageCount)
     {

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
@@ -23,6 +24,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// without using an attempt. When the provider itself fails (an error result or an unreachable endpoint), the message that met the failure
 /// is not at fault: it uses no attempt, no further LLM call is made in this pass, bulk mail behind it is still stored, and the other messages
 /// are counted as waiting; the mailbox position stays before the first waiting message. A failing account never stops the other accounts.
+/// An account whose login credential cannot be produced (stored secret unreadable, Microsoft sign-in needed, not configured or not
+/// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
@@ -30,7 +33,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="reader">Reads new messages of an account</param>
 /// <param name="distiller">Turns one message into a note</param>
 /// <param name="bulkChecker">Decides from sender and subject alone whether a bulk message deserves a full look</param>
-/// <param name="protector">Decrypts the stored account secret</param>
+/// <param name="credentials">Produces the login credential of an account (password or Microsoft access token)</param>
 /// <param name="clock">UTC now and the installation's "today"</param>
 /// <param name="llmFactory">Resolves the default LLM model once per pass</param>
 /// <param name="options">Daily token budget</param>
@@ -42,7 +45,7 @@ public sealed class DistillPipeline(
     ISourceReader reader,
     IMessageDistiller distiller,
     IBulkRelevanceChecker bulkChecker,
-    ISecretProtector protector,
+    IMailboxCredentialResolver credentials,
     IDistillClock clock,
     ILlmProviderFactory llmFactory,
     IOptions<DistillOptions> options,
@@ -89,8 +92,16 @@ public sealed class DistillPipeline(
     private async Task ProcessAccountAsync(
         SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
-        var secret = protector.Unprotect(account.ProtectedSecret);
-        var fetch = await reader.FetchNewAsync(account, MailboxCredential.Password(secret), cancellationToken);
+        var resolution = await credentials.ResolveAsync(account, cancellationToken);
+        if (resolution.Credential is not { } credential)
+        {
+            logger.LogWarning("Source account {AccountId} was not read: {CredentialStatus}", account.Id, resolution.Status);
+            await accounts.SaveSyncStateAsync(
+                account.Id, account.UidValidity, account.LastSeenUid, CredentialError(resolution.Status), clock.UtcNow, cancellationToken);
+            return;
+        }
+
+        var fetch = await reader.FetchNewAsync(account, credential, cancellationToken);
         var lastSeen = account.UidValidity == fetch.UidValidity ? account.LastSeenUid : null;
 
         var allPassed = true;
@@ -316,6 +327,14 @@ public sealed class DistillPipeline(
         await messages.SaveStateAsync(messageRef, null, cancellationToken);
         return exhausted;
     }
+
+    private static string CredentialError(MailboxCredentialStatus status) => status switch
+    {
+        MailboxCredentialStatus.SignInRequired => SourceAccountErrors.SignInRequired,
+        MailboxCredentialStatus.SignInNotConfigured => SourceAccountErrors.SignInNotConfigured,
+        MailboxCredentialStatus.SignInServiceUnreachable => SourceAccountErrors.SignInServiceUnreachable,
+        _ => nameof(CryptographicException),
+    };
 
     private MessageRef NewRef(Guid accountId, SourceMessage message) => new()
     {

@@ -7,12 +7,18 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Removes an account with its message references and notes from the own storage of Distill. Nothing happens on the mail server.
+/// Removes an account with its message references and notes from the own storage of Distill, and drops its access token from memory.
+/// Nothing happens on the mail server.
 /// </summary>
 /// <param name="repository">Removes the account</param>
-public sealed class DeleteSourceAccountCommandHandler(ISourceAccountRepository repository)
+/// <param name="tokenCache">Drops a cached Microsoft access token of the account</param>
+public sealed class DeleteSourceAccountCommandHandler(ISourceAccountRepository repository, IMicrosoftAccessTokenCache tokenCache)
     : IRequestHandler<DeleteSourceAccountCommand, bool>
 {
-    public Task<bool> Handle(DeleteSourceAccountCommand request, CancellationToken cancellationToken) =>
-        repository.RemoveAsync(request.AccountId, cancellationToken);
+    public async Task<bool> Handle(DeleteSourceAccountCommand request, CancellationToken cancellationToken)
+    {
+        var removed = await repository.RemoveAsync(request.AccountId, cancellationToken);
+        tokenCache.Forget(request.AccountId);
+        return removed;
+    }
 }

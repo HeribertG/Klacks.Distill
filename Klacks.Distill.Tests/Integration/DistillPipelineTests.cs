@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
@@ -9,6 +10,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
+using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -27,6 +29,11 @@ namespace Klacks.Distill.Tests.Integration;
 public class DistillPipelineTests
 {
     private const int Budget = 1000;
+    private const string TestClientId = "11111111-2222-3333-4444-555555555555";
+    private const string AccessToken = "access-token-marker-2c3d";
+    private const string RefreshToken = "refresh-token-marker-4e5f";
+    private const string RotatedRefreshToken = "rotated-refresh-marker-6a7b";
+    private const string MailboxPassword = "mailbox-secret-5d41402a";
     private const string ValidNoteJson =
         """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en","kind":"Notification"}""";
 
@@ -40,6 +47,7 @@ public class DistillPipelineTests
     private FakeBulkChecker _bulkChecker = null!;
     private FakeLlmProviderFactory _llmFactory = null!;
     private DataProtectionSecretProtector _protector = null!;
+    private IMicrosoftTokenClient _tokenClient = null!;
     private DistillPipeline _pipeline = null!;
 
     [SetUp]
@@ -52,22 +60,33 @@ public class DistillPipelineTests
         _bulkChecker = new FakeBulkChecker();
         _llmFactory = new FakeLlmProviderFactory();
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
+        _tokenClient = Substitute.For<IMicrosoftTokenClient>();
 
-        _context.SourceAccounts.Add(NewAccount(AccountA, "A", _protector.Protect("secret")));
+        _context.SourceAccounts.Add(NewAccount(AccountA, "A", _protector.Protect(MailboxPassword)));
         await _context.SaveChangesAsync();
 
         _pipeline = CreatePipeline(new MessageRepository(_context), _distiller);
     }
 
     private DistillPipeline CreatePipeline(
-        IMessageRepository messages, IMessageDistiller distiller, ILogger<DistillPipeline>? logger = null, IBulkRelevanceChecker? bulkChecker = null) => new(
+        IMessageRepository messages,
+        IMessageDistiller distiller,
+        ILogger<DistillPipeline>? logger = null,
+        IBulkRelevanceChecker? bulkChecker = null,
+        string clientId = TestClientId) => new(
         new SourceAccountRepository(_context),
         messages,
         new LlmUsageRepository(_context),
         _reader,
         distiller,
         bulkChecker ?? _bulkChecker,
-        _protector,
+        new MailboxCredentialResolver(
+            new SourceAccountRepository(_context),
+            _protector,
+            _tokenClient,
+            new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
+            Options.Create(new MicrosoftSignInOptions { ClientId = clientId }),
+            NullLogger<MailboxCredentialResolver>.Instance),
         new FixedClock(Now),
         _llmFactory,
         Options.Create(new DistillOptions { DailyTokenBudget = Budget }),
@@ -803,6 +822,170 @@ public class DistillPipelineTests
         (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(11);
         (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(30);
     }
+
+    [Test]
+    public async Task A_password_account_is_read_with_its_decrypted_password()
+    {
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var credential = _reader.ReceivedCredentials.Single();
+        credential.IsAccessToken.ShouldBeFalse();
+        credential.Secret.ShouldBe(MailboxPassword);
+        await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
+    }
+
+    [Test]
+    public async Task A_microsoft_account_is_read_with_a_fresh_access_token_and_a_rotated_refresh_token_is_stored()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        await _context.SaveChangesAsync();
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>())
+            .Returns(MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, RotatedRefreshToken)));
+        _reader.MessagesByAccount[AccountB] = [Message(10)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        _reader.ReadAccountIds.ShouldBe([AccountA, AccountB]);
+        _reader.ReceivedCredentials[1].IsAccessToken.ShouldBeTrue();
+        _reader.ReceivedCredentials[1].Secret.ShouldBe(AccessToken);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        _protector.Unprotect(stored.ProtectedSecret).ShouldBe(RotatedRefreshToken);
+        stored.LastError.ShouldBeNull();
+        stored.LastSeenUid.ShouldBe(10);
+    }
+
+    [Test]
+    public async Task A_rejected_refresh_marks_the_account_skips_it_uses_no_attempt_and_the_next_pass_does_not_ask_microsoft_again()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        _context.MessageRefs.Add(PendingRef(AccountB, 3, attempts: 1));
+        await _context.SaveChangesAsync();
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>())
+            .Returns(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Rejected));
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+
+        var first = await _pipeline.RunOnceAsync(CancellationToken.None);
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.Distilled.ShouldBe(1);
+        first.Deferred.ShouldBe(0);
+        first.Failed.ShouldBe(0);
+        _reader.ReadAccountIds.ShouldBe([AccountA, AccountA]);
+        await _tokenClient.Received(1).RefreshAsync(RefreshToken, Arg.Any<CancellationToken>());
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.NeedsSignIn.ShouldBeTrue();
+        b.LastError.ShouldBe(SourceAccountErrors.SignInRequired);
+        _protector.Unprotect(b.ProtectedSecret).ShouldBe(RefreshToken);
+        (await check.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountB)).Attempts.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task An_unreachable_microsoft_is_recorded_without_asking_for_a_new_sign_in_and_uses_no_attempt()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        _context.MessageRefs.Add(PendingRef(AccountB, 3, attempts: 1));
+        await _context.SaveChangesAsync();
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>())
+            .Returns(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed));
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        _reader.ReadAccountIds.ShouldBe([AccountA]);
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.NeedsSignIn.ShouldBeFalse();
+        b.LastError.ShouldBe(SourceAccountErrors.SignInServiceUnreachable);
+        _protector.Unprotect(b.ProtectedSecret).ShouldBe(RefreshToken);
+        (await check.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountB)).Attempts.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_microsoft_account_without_a_configured_sign_in_is_recorded_and_microsoft_is_not_asked()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        await _context.SaveChangesAsync();
+
+        await CreatePipeline(new MessageRepository(_context), _distiller, clientId: string.Empty).RunOnceAsync(CancellationToken.None);
+
+        _reader.ReadAccountIds.ShouldBe([AccountA]);
+        await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync(account => account.Id == AccountB)).LastError.ShouldBe(SourceAccountErrors.SignInNotConfigured);
+    }
+
+    [Test]
+    public async Task A_password_that_cannot_be_decrypted_is_recorded_as_a_cryptographic_error_and_the_other_account_is_read()
+    {
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", "not-a-protected-value"));
+        await _context.SaveChangesAsync();
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        _reader.ReadAccountIds.ShouldBe([AccountA]);
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.LastError.ShouldBe(nameof(CryptographicException));
+        b.NeedsSignIn.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_refresh_token_that_cannot_be_decrypted_asks_for_a_new_sign_in_and_the_other_account_is_read()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", "not-a-protected-value"));
+        await _context.SaveChangesAsync();
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        _reader.ReadAccountIds.ShouldBe([AccountA]);
+        await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.LastError.ShouldBe(SourceAccountErrors.SignInRequired);
+        b.NeedsSignIn.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task No_log_entry_of_a_pass_with_microsoft_accounts_carries_a_token_or_a_password()
+    {
+        var logs = new LogCapture();
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        _context.SourceAccounts.Add(MicrosoftAccount(Guid.NewGuid(), "C", _protector.Protect(RotatedRefreshToken)));
+        await _context.SaveChangesAsync();
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>())
+            .Returns(MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, RotatedRefreshToken)));
+        _tokenClient.RefreshAsync(RotatedRefreshToken, Arg.Any<CancellationToken>())
+            .Returns(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Rejected));
+        _reader.FailingAccounts.Add(AccountB);
+        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, new CapturingLogger<DistillPipeline>(logs));
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        logs.Messages.ShouldNotBeEmpty();
+        var logged = string.Join("\n", logs.AllText);
+        foreach (var secret in new[] { AccessToken, RefreshToken, RotatedRefreshToken, MailboxPassword, _reader.FailureMessage })
+        {
+            logged.ShouldNotContain(secret);
+        }
+    }
+
+    private static SourceAccount MicrosoftAccount(Guid id, string name, string protectedRefreshToken) => new()
+    {
+        Id = id, AuthKind = SourceAuthKind.MicrosoftOAuth, DisplayName = name, Host = "outlook.office365.com", Port = 993, UseSsl = true,
+        UserName = "someone@outlook.com", ProtectedSecret = protectedRefreshToken, Folder = "INBOX", IsEnabled = true, CreatedUtc = Now,
+    };
+
+    private static MessageRef PendingRef(Guid accountId, long uid, int attempts) => new()
+    {
+        Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = $"{FakeSourceReader.UidValidity}:{uid}", Platform = MessagePlatform.Mail,
+        ReceivedUtc = Now, State = ProcessingState.Pending, Attempts = attempts, CreatedUtc = Now,
+    };
 
     private static void AssertStoredUnchecked(PipelineRunResult result)
     {
