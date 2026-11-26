@@ -57,4 +57,24 @@ describe('PasswordInputComponent', () => {
     expect(input.getAttribute('maxlength')).toBe('128');
     expect(input.getAttribute('name')).toBe('newPassword');
   });
+
+  it('marks the input for the dialog autofocus only when asked', () => {
+    const { fixture, input } = create();
+    expect(input.hasAttribute('ngbautofocus')).toBe(false);
+
+    fixture.componentRef.setInput('focusOnOpen', true);
+    fixture.detectChanges();
+
+    expect(input.hasAttribute('ngbautofocus')).toBe(true);
+  });
+
+  it('moves the keyboard focus into the input on focus()', () => {
+    const { fixture, input } = create();
+    document.body.appendChild(fixture.nativeElement as HTMLElement);
+
+    fixture.componentInstance.focus();
+
+    expect(document.activeElement).toBe(input);
+    (fixture.nativeElement as HTMLElement).remove();
+  });
 });

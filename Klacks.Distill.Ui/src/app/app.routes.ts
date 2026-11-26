@@ -1,9 +1,29 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { Routes } from '@angular/router';
+import { setupRequiredGuard } from './application/session/setup-required.guard';
+import { signedInGuard } from './application/session/signed-in.guard';
+import { signedOutGuard } from './application/session/signed-out.guard';
+import { AppPaths } from './domain/constants/app-paths.constants';
 import { ShellComponent } from './presentation/surface/shell/shell.component';
 
 export const routes: Routes = [
-  { path: '', component: ShellComponent, children: [] },
+  {
+    path: AppPaths.SETUP,
+    canActivate: [setupRequiredGuard],
+    loadComponent: () => import('./presentation/auth/setup/setup.component').then((m) => m.SetupComponent),
+  },
+  {
+    path: AppPaths.LOGIN,
+    canActivate: [signedOutGuard],
+    loadComponent: () => import('./presentation/auth/login/login.component').then((m) => m.LoginComponent),
+  },
+  {
+    path: '',
+    component: ShellComponent,
+    canActivate: [signedInGuard],
+    runGuardsAndResolvers: 'always',
+    children: [],
+  },
   { path: '**', redirectTo: '' },
 ];

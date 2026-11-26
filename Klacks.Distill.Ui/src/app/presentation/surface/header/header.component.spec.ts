@@ -1,16 +1,26 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { ThemeService } from '../../../application/preferences/theme.service';
+import { SessionService } from '../../../application/session/session.service';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
 import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { ToastService } from '../../toast/toast.service';
+import { ChangePasswordDialogComponent } from '../change-password-dialog/change-password-dialog.component';
 import { HeaderComponent } from './header.component';
 
 describe('HeaderComponent', () => {
+  let http: HttpTestingController;
+
   const create = () => {
     const storage = {
       read: (key: string) => (key === StorageKeys.LANGUAGE ? 'en' : 'light'),
@@ -19,10 +29,14 @@ describe('HeaderComponent', () => {
     TestBed.configureTestingModule({
       imports: [HeaderComponent],
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
         { provide: PreferenceStorageService, useValue: storage },
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
       ],
     });
+    http = TestBed.inject(HttpTestingController);
     TestBed.inject(TranslateService).use('en');
     const fixture = TestBed.createComponent(HeaderComponent);
     fixture.detectChanges();
@@ -30,6 +44,7 @@ describe('HeaderComponent', () => {
   };
 
   afterEach(() => {
+    http.verify();
     vi.restoreAllMocks();
     document.documentElement.removeAttribute('lang');
     document.documentElement.removeAttribute('data-theme');
@@ -70,5 +85,98 @@ describe('HeaderComponent', () => {
 
     expect(toggle).toHaveBeenCalledTimes(1);
     expect(button.getAttribute('aria-label')).toBe('Switch to the light look');
+  });
+
+  describe('session actions', () => {
+    const openWith = (result: Promise<unknown>) => {
+      const configure = vi.fn();
+      const open = vi.spyOn(TestBed.inject(NgbModal), 'open').mockReturnValue({
+        componentInstance: { configure },
+        result,
+      } as unknown as NgbModalRef);
+      return { open, configure };
+    };
+
+    const settle = async (fixture: ComponentFixture<HeaderComponent>): Promise<void> => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('opens the change-password dialog', () => {
+      const { host } = create();
+      const { open } = openWith(Promise.resolve(true));
+
+      (host.querySelector('#header-change-password') as HTMLButtonElement).click();
+
+      expect(open).toHaveBeenCalledWith(ChangePasswordDialogComponent);
+    });
+
+    it('asks first, saying that every sign-in everywhere ends, then signs out and opens the sign-in page', async () => {
+      const { fixture, host } = create();
+      const { open, configure } = openWith(Promise.resolve(true));
+      const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const session = TestBed.inject(SessionService);
+      session.state.set('SignedIn');
+
+      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
+      await settle(fixture);
+
+      expect(open).toHaveBeenCalledWith(ConfirmDialogComponent);
+      expect(configure).toHaveBeenCalledWith({
+        titleKey: 'header.sign-out',
+        message: TestBed.inject(TranslateService).instant('header.sign-out-question'),
+        confirmKey: 'header.sign-out',
+      });
+      const request = http.expectOne({ method: 'POST', url: '/api/session/logout' });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+
+      expect(session.state()).toBe('SignedOut');
+      expect(navigateByUrl).toHaveBeenCalledWith('/login');
+    });
+
+    it('does nothing when the question is cancelled', async () => {
+      const { fixture, host } = create();
+      openWith(Promise.reject(new Error('dismissed')));
+
+      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
+      await settle(fixture);
+
+      http.expectNone('/api/session/logout');
+    });
+
+    it('stays signed in and says so when the sign-out did not reach the API', async () => {
+      const { fixture, host } = create();
+      openWith(Promise.resolve(true));
+      const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const showError = vi.spyOn(TestBed.inject(ToastService), 'showError');
+      const session = TestBed.inject(SessionService);
+      session.state.set('SignedIn');
+
+      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
+      await settle(fixture);
+      http.expectOne('/api/session/logout').error(new ProgressEvent('error'), { status: 0, statusText: '' });
+      await settle(fixture);
+
+      expect(showError).toHaveBeenCalledWith(TestBed.inject(TranslateService).instant('header.sign-out-failed'));
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      expect(session.state()).toBe('SignedIn');
+    });
+
+    it('signs out only once while a sign-out runs', async () => {
+      const { fixture, host } = create();
+      openWith(Promise.resolve(true));
+      const button = host.querySelector('#header-sign-out') as HTMLButtonElement;
+
+      button.click();
+      await settle(fixture);
+      expect(button.disabled).toBe(true);
+      button.click();
+      await settle(fixture);
+
+      const requests = http.match('/api/session/logout');
+      expect(requests.length).toBe(1);
+      requests[0].flush(null, { status: 204, statusText: 'No Content' });
+    });
   });
 });

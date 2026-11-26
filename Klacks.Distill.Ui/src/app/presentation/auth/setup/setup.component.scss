@@ -1,0 +1,32 @@
+@use "../auth-card";
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 32px;
+}
+
+.intro {
+  margin-bottom: 16px;
+}
+
+.rules {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+
+.rules li::before {
+  content: "○ ";
+}
+
+.rules li.ok::before {
+  content: "● ";
+  color: var(--standartGreenColor);
+}
+
+.field-error {
+  min-height: 1.5em;
+  margin-top: 4px;
+  color: var(--bs-danger);
+}

@@ -1,0 +1,39 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export const ApiRoutes = {
+  PREFIX: '/api',
+  SESSION: '/api/session',
+  SESSION_SETUP: '/api/session/setup',
+  SESSION_LOGIN: '/api/session/login',
+  SESSION_LOGOUT: '/api/session/logout',
+  SESSION_PASSWORD: '/api/session/password',
+  NOTES: '/api/notes',
+  SOURCE_ACCOUNTS: '/api/source-accounts',
+  MAILBOX_PROPOSAL: '/api/mailbox-settings/proposal',
+  MICROSOFT_SIGN_INS: '/api/microsoft-sign-ins',
+  MESSAGES_BULK: '/api/messages/bulk',
+  MESSAGES_FAILED: '/api/messages/failed',
+  LLM_PROVIDERS: '/api/llm/providers',
+  LLM_MODELS: '/api/llm/models',
+  SETTINGS: '/api/settings',
+  PIPELINE_START: '/api/pipeline/start',
+  PIPELINE_STATUS: '/api/pipeline/status',
+} as const;
+
+export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
+  ApiRoutes.SESSION,
+  ApiRoutes.SESSION_SETUP,
+  ApiRoutes.SESSION_LOGIN,
+  ApiRoutes.SESSION_LOGOUT,
+];
+
+const segment = (value: string): string => encodeURIComponent(value);
+
+export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCOUNTS}/${segment(id)}`;
+export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
+export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
+export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
+export const microsoftCompleteUrl = (signInId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/${segment(signInId)}/complete`;
+export const llmProviderUrl = (providerId: string): string => `${ApiRoutes.LLM_PROVIDERS}/${segment(providerId)}`;
+export const llmModelUrl = (modelId: string): string => `${ApiRoutes.LLM_MODELS}/${segment(modelId)}`;
+export const llmModelDefaultUrl = (modelId: string): string => `${llmModelUrl(modelId)}/default`;

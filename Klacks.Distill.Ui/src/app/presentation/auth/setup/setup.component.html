@@ -1,0 +1,54 @@
+<div class="background">
+  <main class="container first">
+    <h1 class="auth-title">{{ 'setup.title' | translate }}</h1>
+    <p class="intro">{{ 'setup.intro' | translate: ruleParams() }}</p>
+
+    <form class="auth-form" (submit)="submit($event)" novalidate>
+      <label class="form-label" for="setup-password">{{ 'setup.password' | translate }}</label>
+      <app-password-input
+        #firstField
+        inputId="setup-password"
+        name="new-password"
+        autocomplete="new-password"
+        [focusOnOpen]="true"
+        [maxLength]="maxLength()"
+        [required]="true"
+        [invalid]="errorKey() !== null"
+        describedBy="setup-rules setup-error"
+        [(value)]="password"
+      />
+
+      <label class="form-label mt-3" for="setup-repeat">{{ 'setup.repeat' | translate }}</label>
+      <app-password-input
+        inputId="setup-repeat"
+        name="repeat-password"
+        autocomplete="new-password"
+        [maxLength]="maxLength()"
+        [required]="true"
+        describedBy="setup-rules setup-error"
+        [(value)]="repeat"
+      />
+
+      <ul class="rules" id="setup-rules" aria-live="polite">
+        <li [class.ok]="lengthOk()">{{ 'setup.rule.length' | translate: ruleParams() }}</li>
+        <li [class.ok]="repeatOk()">{{ 'setup.rule.match' | translate }}</li>
+      </ul>
+
+      <div class="field-error" id="setup-error" role="alert" aria-live="assertive">
+        @if (errorKey(); as key) {
+          {{ key | translate: ruleParams() }}
+        }
+      </div>
+
+      @if (ownerExists()) {
+        <button type="button" class="btn normal-btn mt-2" id="setup-to-login" (click)="goToLogin()">
+          {{ 'setup.to-login' | translate }}
+        </button>
+      } @else {
+        <button type="submit" class="btn btn-primary save-btn mt-3" id="setup-submit" [disabled]="busy()">
+          {{ 'setup.submit' | translate }}
+        </button>
+      }
+    </form>
+  </main>
+</div>

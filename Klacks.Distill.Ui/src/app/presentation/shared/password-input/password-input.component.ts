@@ -12,8 +12,9 @@
  * @param invalid - Marks the input as invalid for assistive technology
  * @param required - Marks the input as required for assistive technology
  * @param maxLength - Optional maximum number of characters, none when null
+ * @param focusOnOpen - Puts the keyboard focus into the input once it is shown (also the autofocus target of a dialog)
  */
-import { ChangeDetectionStrategy, Component, input, model, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, input, model, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
@@ -37,11 +38,24 @@ export class PasswordInputComponent {
   readonly invalid = input<boolean>(false);
   readonly required = input<boolean>(false);
   readonly maxLength = input<number | null>(null);
+  readonly focusOnOpen = input<boolean>(false);
 
   readonly showPassword = signal(false);
 
   readonly faEye = faEye;
   readonly faEyeSlash = faEyeSlash;
+
+  private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
+
+  constructor() {
+    afterNextRender(() => {
+      if (this.focusOnOpen()) this.focus();
+    });
+  }
+
+  focus(): void {
+    this.field().nativeElement.focus();
+  }
 
   toggleVisibility(): void {
     this.showPassword.update((visible) => !visible);

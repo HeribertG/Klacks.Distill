@@ -1,0 +1,232 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpHeaders, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { importProvidersFrom } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { SessionService } from '../../../application/session/session.service';
+import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { LoginComponent } from './login.component';
+
+describe('LoginComponent', () => {
+  let fixture: ComponentFixture<LoginComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let navigateByUrl: ReturnType<typeof vi.spyOn>;
+  let translate: TranslateService;
+
+  const create = async (returnUrl?: string): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [LoginComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+      ],
+    });
+    translate = TestBed.inject(TranslateService);
+    translate.use('en');
+    http = TestBed.inject(HttpTestingController);
+    navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fixture = TestBed.createComponent(LoginComponent);
+    if (returnUrl !== undefined) fixture.componentRef.setInput('returnUrl', returnUrl);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    host = fixture.nativeElement as HTMLElement;
+  };
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+  });
+
+  const field = (): HTMLInputElement => host.querySelector('#login-password') as HTMLInputElement;
+  const submitButton = (): HTMLButtonElement => host.querySelector('#login-submit') as HTMLButtonElement;
+  const alertText = (): string => (host.querySelector('#login-error')?.textContent ?? '').trim();
+
+  const type = async (value: string): Promise<void> => {
+    field().value = value;
+    field().dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  const submit = async (): Promise<void> => {
+    (host.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  const answer = async (status: number, headers?: Record<string, string>): Promise<void> => {
+    http
+      .expectOne({ method: 'POST', url: '/api/session/login' })
+      .flush(null, { status, statusText: 'x', headers: headers ? new HttpHeaders(headers) : undefined });
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  it('labels the field, asks the browser for the stored password and puts the focus into it', async () => {
+    await create();
+
+    expect(host.querySelector('label[for="login-password"]')?.textContent?.trim()).toBe('Password');
+    expect(field().getAttribute('autocomplete')).toBe('current-password');
+    expect(field().getAttribute('maxlength')).toBe('128');
+    expect(document.activeElement === field() || field().hasAttribute('ngbautofocus')).toBe(true);
+    expect(host.querySelector('#login-error')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('shows "enter your password" for an empty field and sends nothing', async () => {
+    await create();
+
+    await submit();
+
+    expect(alertText()).toBe('Enter your password.');
+    http.expectNone('/api/session/login');
+  });
+
+  it('sends the password and empties the field before the answer arrives', async () => {
+    await create();
+    await type('correct horse battery');
+
+    await submit();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/session/login' });
+    expect(request.request.body).toEqual({ password: 'correct horse battery' });
+    expect(fixture.componentInstance.password()).toBe('');
+    expect(field().value).toBe('');
+    expect(submitButton().disabled).toBe(true);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it.each([
+    [undefined, '/notes'],
+    ['/mailboxes', '/mailboxes'],
+    ['//evil.example', '/notes'],
+    ['/%2F%2Fevil.example', '/notes'],
+    ['/login', '/notes'],
+  ])('opens the safe target after sign-in (returnUrl %j → %s)', async (returnUrl, target) => {
+    await create(returnUrl);
+    await type('correct horse battery');
+    await submit();
+
+    await answer(204);
+
+    expect(navigateByUrl).toHaveBeenCalledWith(target);
+  });
+
+  it('says the password is wrong on 401, stays on the page and re-enables the button', async () => {
+    await create();
+    await type('wrong one');
+    await submit();
+
+    await answer(401);
+
+    expect(alertText()).toBe('The password is not correct.');
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+    expect(field().getAttribute('aria-describedby')).toBe('login-error');
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(submitButton().disabled).toBe(false);
+    expect(field().value).toBe('');
+  });
+
+  it('shows the wait from Retry-After in whole minutes on 429, and no retry button', async () => {
+    await create();
+    await type('any');
+    await submit();
+
+    await answer(429, { 'Retry-After': '287' });
+
+    expect(alertText()).toBe(translate.instant('login.error.locked', { minutes: 5 }));
+    expect(host.querySelector('.alert button')).toBeNull();
+  });
+
+  it('shows at least one minute for a short lock', async () => {
+    await create();
+    await type('any');
+    await submit();
+
+    await answer(429, { 'Retry-After': '1' });
+
+    expect(alertText()).toBe(translate.instant('login.error.locked', { minutes: 1 }));
+  });
+
+  it('shows "wait a few minutes" on 429 without a usable Retry-After', async () => {
+    await create();
+    await type('any');
+    await submit();
+
+    await answer(429);
+
+    expect(alertText()).toBe('Too many wrong attempts. Please wait a few minutes and try again.');
+  });
+
+  it('opens the setup on 409 (no owner yet)', async () => {
+    await create();
+    await type('any');
+    await submit();
+
+    await answer(409);
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/setup');
+  });
+
+  it.each([
+    [0, 'errors.unreachable'],
+    [500, 'errors.generic'],
+    [403, 'errors.generic'],
+    [413, 'errors.generic'],
+  ])('maps status %i to %s and stays usable', async (status, key) => {
+    await create();
+    await type('any');
+    await submit();
+
+    await answer(status);
+
+    expect(alertText()).toBe(translate.instant(key));
+    expect(submitButton().disabled).toBe(false);
+    expect(field().value).toBe('');
+  });
+
+  it('shows "not reachable" with a retry, and the retry opens the setup when no owner exists', async () => {
+    await create();
+    TestBed.inject(SessionService).checkFailed.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.querySelector('.alert')?.textContent).toContain('Distill cannot be reached.');
+    (host.querySelector('.alert button') as HTMLButtonElement).click();
+    http.expectOne('/api/session').flush({ state: 'SetupRequired', passwordMinLength: 12, passwordMaxLength: 128 });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/setup');
+    expect(host.querySelector('.alert')).toBeNull();
+  });
+
+  it('opens the requested page when the retry finds a session', async () => {
+    await create('/mailboxes');
+    TestBed.inject(SessionService).checkFailed.set(true);
+    fixture.detectChanges();
+
+    (host.querySelector('.alert button') as HTMLButtonElement).click();
+    http.expectOne('/api/session').flush({ state: 'SignedIn', passwordMinLength: 12, passwordMaxLength: 128 });
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/mailboxes');
+  });
+
+  it('sends no second request while the first one runs', async () => {
+    await create();
+    await type('correct horse battery');
+    await submit();
+    await type('correct horse battery');
+
+    await submit();
+
+    const requests = http.match('/api/session/login');
+    expect(requests.length).toBe(1);
+    requests[0].flush(null, { status: 204, statusText: 'No Content' });
+  });
+});

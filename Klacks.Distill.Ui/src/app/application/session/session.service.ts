@@ -1,0 +1,69 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Knows the session state of the owner as the API reports it (GET /api/session) and runs setup, sign-in, password change
+ * and sign-out. Holds nothing secret: the session is the HttpOnly cookie, passwords pass straight through to the request
+ * and are never kept. A sign-out marks the session signed out only after the API confirmed it (204); the API then ends
+ * every session of the owner everywhere.
+ * @param state - Last state the API reported; null before the first answer
+ * @param checkFailed - True when the last state request did not get an answer (API down or a server error)
+ * @param passwordMinLength - Password rule of the API (characters)
+ * @param passwordMaxLength - Password rule of the API (characters)
+ */
+import { inject, Injectable, signal } from '@angular/core';
+import { catchError, map, Observable, of, tap } from 'rxjs';
+import { ChangePasswordRequest } from '../../domain/models/session/change-password-request.interface';
+import { SessionInfo } from '../../domain/models/session/session-info.interface';
+import { SessionState } from '../../domain/models/session/session-state.type';
+import { DataSessionService } from '../../infrastructure/api/data-session.service';
+
+const DEFAULT_PASSWORD_MIN_LENGTH = 12;
+const DEFAULT_PASSWORD_MAX_LENGTH = 128;
+
+@Injectable({ providedIn: 'root' })
+export class SessionService {
+  private readonly api = inject(DataSessionService);
+
+  readonly state = signal<SessionState | null>(null);
+  readonly checkFailed = signal(false);
+  readonly passwordMinLength = signal(DEFAULT_PASSWORD_MIN_LENGTH);
+  readonly passwordMaxLength = signal(DEFAULT_PASSWORD_MAX_LENGTH);
+
+  refresh(): Observable<SessionState | null> {
+    return this.api.getSession().pipe(
+      tap((info) => this.accept(info)),
+      map((info) => info.state),
+      catchError(() => {
+        this.checkFailed.set(true);
+        return of(null);
+      }),
+    );
+  }
+
+  setup(password: string): Observable<void> {
+    return this.api.setup({ password }).pipe(tap(() => this.state.set('SignedIn')));
+  }
+
+  login(password: string): Observable<void> {
+    return this.api.login({ password }).pipe(tap(() => this.state.set('SignedIn')));
+  }
+
+  changePassword(request: ChangePasswordRequest): Observable<void> {
+    return this.api.changePassword(request);
+  }
+
+  logout(): Observable<void> {
+    return this.api.logout().pipe(tap(() => this.markSignedOut()));
+  }
+
+  markSignedOut(): void {
+    this.state.set('SignedOut');
+  }
+
+  private accept(info: SessionInfo): void {
+    this.checkFailed.set(false);
+    this.state.set(info.state);
+    this.passwordMinLength.set(info.passwordMinLength);
+    this.passwordMaxLength.set(info.passwordMaxLength);
+  }
+}

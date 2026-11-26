@@ -1,0 +1,88 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * First-start page: the owner chooses the password of the only account (length rule from the API) and types it twice.
+ * On success the API signs in at once and the notes open. Both fields are emptied when the request is sent, whatever the
+ * answer. When someone else set the password meanwhile (409), the page says so and offers the sign-in instead.
+ */
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
+import { TranslateModule } from '@ngx-translate/core';
+import { finalize } from 'rxjs';
+import {
+  PASSWORD_MISMATCH_KEY,
+  PASSWORD_RULES_KEY,
+  SETUP_ERROR_KEYS,
+} from '../../../application/session/session-error-keys.constants';
+import { SessionService } from '../../../application/session/session.service';
+import { DEFAULT_SIGNED_IN_URL, LOGIN_URL } from '../../../domain/constants/app-paths.constants';
+import { HttpStatus } from '../../../domain/constants/http-status.constants';
+import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
+import { statusOf } from '../../../domain/helpers/http-status.helper';
+import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
+
+@Component({
+  selector: 'app-setup',
+  imports: [TranslateModule, PasswordInputComponent],
+  templateUrl: './setup.component.html',
+  styleUrl: './setup.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class SetupComponent {
+  private readonly session = inject(SessionService);
+  private readonly router = inject(Router);
+  private readonly firstField = viewChild.required<PasswordInputComponent>('firstField');
+
+  readonly minLength = this.session.passwordMinLength;
+  readonly maxLength = this.session.passwordMaxLength;
+  readonly password = signal('');
+  readonly repeat = signal('');
+  readonly busy = signal(false);
+  readonly errorKey = signal<string | null>(null);
+  readonly ownerExists = signal(false);
+
+  readonly lengthOk = computed(() => {
+    const length = this.password().length;
+    return length >= this.minLength() && length <= this.maxLength();
+  });
+  readonly repeatOk = computed(() => this.password().length > 0 && this.password() === this.repeat());
+  readonly ruleParams = computed(() => ({ min: this.minLength(), max: this.maxLength() }));
+
+  submit(event: Event): void {
+    event.preventDefault();
+    if (this.busy() || this.ownerExists()) return;
+    if (!this.lengthOk()) {
+      this.showKey(PASSWORD_RULES_KEY);
+      return;
+    }
+    if (!this.repeatOk()) {
+      this.showKey(PASSWORD_MISMATCH_KEY);
+      return;
+    }
+    const password = this.password();
+    this.password.set('');
+    this.repeat.set('');
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.session
+      .setup(password)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL),
+        error: (error: unknown) => {
+          const status = statusOf(error);
+          this.ownerExists.set(status === HttpStatus.CONFLICT);
+          this.showKey(errorKeyFor(status, SETUP_ERROR_KEYS));
+        },
+      });
+  }
+
+  goToLogin(): void {
+    void this.router.navigateByUrl(LOGIN_URL);
+  }
+
+  private showKey(key: string): void {
+    this.errorKey.set(key);
+    this.firstField().focus();
+  }
+}

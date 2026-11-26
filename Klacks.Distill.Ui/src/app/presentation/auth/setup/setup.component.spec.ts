@@ -1,0 +1,166 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { importProvidersFrom } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { SessionService } from '../../../application/session/session.service';
+import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { SetupComponent } from './setup.component';
+
+describe('SetupComponent', () => {
+  let fixture: ComponentFixture<SetupComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let navigateByUrl: ReturnType<typeof vi.spyOn>;
+  let translate: TranslateService;
+
+  const create = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [SetupComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+      ],
+    });
+    translate = TestBed.inject(TranslateService);
+    translate.use('en');
+    const session = TestBed.inject(SessionService);
+    session.passwordMinLength.set(14);
+    session.passwordMaxLength.set(100);
+    http = TestBed.inject(HttpTestingController);
+    navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fixture = TestBed.createComponent(SetupComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    host = fixture.nativeElement as HTMLElement;
+  };
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+  });
+
+  const input = (id: string): HTMLInputElement => host.querySelector(`#${id}`) as HTMLInputElement;
+  const alertText = (): string => (host.querySelector('#setup-error')?.textContent ?? '').trim();
+
+  const type = async (id: string, value: string): Promise<void> => {
+    input(id).value = value;
+    input(id).dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  const fill = async (password: string, repeat = password): Promise<void> => {
+    await type('setup-password', password);
+    await type('setup-repeat', repeat);
+  };
+
+  const submit = async (): Promise<void> => {
+    (host.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  const answer = async (status: number): Promise<void> => {
+    http.expectOne({ method: 'POST', url: '/api/session/setup' }).flush(null, { status, statusText: 'x' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  it('shows the length rule of the API and asks the browser for a new password in both fields', async () => {
+    await create();
+
+    expect(host.querySelector('.intro')?.textContent).toContain('at least 14 characters');
+    expect(host.querySelector('.rules')?.textContent).toContain('14 to 100 characters');
+    for (const id of ['setup-password', 'setup-repeat']) {
+      expect(input(id).getAttribute('autocomplete')).toBe('new-password');
+      expect(input(id).getAttribute('maxlength')).toBe('100');
+      expect(input(id).getAttribute('aria-describedby')).toBe('setup-rules setup-error');
+      expect(host.querySelector(`label[for="${id}"]`)).not.toBeNull();
+    }
+    expect(document.activeElement === input('setup-password') || input('setup-password').hasAttribute('ngbautofocus')).toBe(true);
+    expect(host.querySelector('#setup-error')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('refuses a too short password and two different entries without sending', async () => {
+    await create();
+
+    await fill('too short');
+    await submit();
+    expect(alertText()).toBe('The password must be 14 to 100 characters long.');
+
+    await fill('a long enough password', 'a long enough passw0rd');
+    await submit();
+    expect(alertText()).toBe('The two entries differ.');
+
+    http.expectNone('/api/session/setup');
+  });
+
+  it('sends the password once, empties both fields before the answer and opens the notes on 204', async () => {
+    await create();
+    await fill('a long enough password');
+
+    await submit();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/session/setup' });
+    expect(request.request.body).toEqual({ password: 'a long enough password' });
+    expect(fixture.componentInstance.password()).toBe('');
+    expect(fixture.componentInstance.repeat()).toBe('');
+    expect(input('setup-password').value).toBe('');
+    expect(input('setup-repeat').value).toBe('');
+    expect((host.querySelector('#setup-submit') as HTMLButtonElement).disabled).toBe(true);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/notes');
+  });
+
+  it('explains on 409 that Distill is set up already and offers the sign-in instead of the submit', async () => {
+    await create();
+    await fill('a long enough password');
+    await submit();
+
+    await answer(409);
+
+    expect(alertText()).toBe('Distill is already set up. Sign in with your password.');
+    expect(host.querySelector('#setup-submit')).toBeNull();
+    (host.querySelector('#setup-to-login') as HTMLButtonElement).click();
+    expect(navigateByUrl).toHaveBeenCalledWith('/login');
+  });
+
+  it.each([
+    [400, 'The password must be 14 to 100 characters long.'],
+    [0, 'errors.unreachable'],
+    [413, 'errors.generic'],
+    [500, 'errors.generic'],
+  ])('maps status %i to its text and stays usable', async (status, expected) => {
+    await create();
+    await fill('a long enough password');
+    await submit();
+
+    await answer(status);
+
+    const text = expected.includes(' ') ? expected : translate.instant(expected);
+    expect(alertText()).toBe(text);
+    expect((host.querySelector('#setup-submit') as HTMLButtonElement).disabled).toBe(false);
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('sends no second request while the first one runs', async () => {
+    await create();
+    await fill('a long enough password');
+    await submit();
+    await fill('a long enough password');
+
+    await submit();
+
+    const requests = http.match('/api/session/setup');
+    expect(requests.length).toBe(1);
+    requests[0].flush(null, { status: 204, statusText: 'No Content' });
+  });
+});
