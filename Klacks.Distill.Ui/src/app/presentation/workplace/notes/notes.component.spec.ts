@@ -1,0 +1,468 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { importProvidersFrom } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { LanguageService } from '../../../application/preferences/language.service';
+import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
+import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
+import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
+import { PagedList } from '../../../domain/models/shared/paged-list.interface';
+import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
+import { NotesComponent } from './notes.component';
+
+const ACCOUNT: SourceAccountSummary = {
+  id: 'a-1',
+  displayName: 'Privat',
+  host: 'imap.example.org',
+  userName: 'me@example.org',
+  folder: 'INBOX',
+  isEnabled: true,
+  lastSyncUtc: null,
+  lastError: null,
+  authKind: 'Password',
+  needsSignIn: false,
+};
+
+const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
+  messageRefId: 'ref-1',
+  sourceAccountId: 'a-1',
+  sourceAccountName: 'Privat',
+  platform: 'Mail',
+  senderName: 'Anna Muster',
+  senderAddress: 'anna@example.org',
+  subject: 'Offerte Dachsanierung',
+  receivedUtc: '2026-11-26T08:30:00Z',
+  topic: 'Offerte bis Dezember',
+  gist: 'Anna wartet auf deine Zusage.',
+  expectedAction: 'Zusage oder Absage schicken',
+  deadline: '2026-12-01',
+  importance: 4,
+  kind: 'Request',
+  reason: 'Eine Frist und eine direkte Frage.',
+  ...overrides,
+});
+
+const pageOf = (items: readonly NoteListItem[], totalCount = items.length, page = 1): PagedList<NoteListItem> => ({
+  items,
+  totalCount,
+  page,
+  pageSize: 50,
+});
+
+describe('NotesComponent', () => {
+  let fixture: ComponentFixture<NotesComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let translate: TranslateService;
+  let storedLanguage = 'en';
+
+  const create = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [NotesComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: PreferenceStorageService,
+          useValue: { read: (key: string) => (key === StorageKeys.LANGUAGE ? storedLanguage : null), write: vi.fn() },
+        },
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+      ],
+    });
+    translate = TestBed.inject(TranslateService);
+    TestBed.inject(LanguageService).start();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(NotesComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    host = fixture.nativeElement as HTMLElement;
+  };
+
+  const settle = async (): Promise<void> => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  const notesRequest = (): TestRequest => {
+    const requests = http.match((candidate) => candidate.url === '/api/notes');
+    expect(requests.length).toBe(1);
+    return requests[0];
+  };
+
+  const open = async (list: PagedList<NoteListItem>, accounts: readonly SourceAccountSummary[] = [ACCOUNT]): Promise<void> => {
+    await create();
+    http.expectOne('/api/source-accounts').flush(accounts);
+    notesRequest().flush(list);
+    await settle();
+  };
+
+  const choose = async (id: string, value: string): Promise<void> => {
+    const select = host.querySelector(`#${id}`) as HTMLSelectElement;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    await settle();
+  };
+
+  const articles = (): HTMLElement[] => Array.from(host.querySelectorAll('article'));
+  const text = (element: Element | null): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+    storedLanguage = 'en';
+    document.documentElement.removeAttribute('lang');
+  });
+
+  describe('a note', () => {
+    it('shows importance with a text, kind, sender, subject, time, gist, expected action, deadline and reason', async () => {
+      await open(pageOf([note()]));
+
+      const article = articles()[0];
+      expect(text(article.querySelector('h2'))).toBe('Offerte bis Dezember');
+      expect(text(article.querySelector('.importance'))).toBe('Importance 4');
+      expect(text(article.querySelector('.kind'))).toBe('Request');
+      expect(text(article)).toContain('Anna wartet auf deine Zusage.');
+      expect(text(article)).toContain('What to do');
+      expect(text(article)).toContain('Zusage oder Absage schicken');
+      expect(text(article.querySelector('.deadline'))).toBe('Deadline: Dec 1, 2026');
+      expect(text(article)).toContain('From Anna Muster');
+      expect(text(article)).toContain('anna@example.org');
+      expect(text(article)).toContain('Subject: Offerte Dachsanierung');
+      expect(text(article)).toContain('Mailbox: Privat');
+      expect(text(article.querySelector('.received'))).toMatch(/^Received: Nov 26, 2026/);
+      expect(text(article.querySelector('details summary'))).toBe('Why this importance?');
+      expect(text(article.querySelector('details'))).toContain('Eine Frist und eine direkte Frage.');
+    });
+
+    it('hides the expected action and the deadline when there are none', async () => {
+      await open(pageOf([note({ expectedAction: null, deadline: null })]));
+
+      const article = articles()[0];
+      expect(article.querySelector('.expected-action')).toBeNull();
+      expect(article.querySelector('.deadline')).toBeNull();
+      expect(text(article)).not.toContain('What to do');
+    });
+
+    it.each([
+      ['Request', 'Request', 'Anfrage'],
+      ['Reply', 'Reply', 'Antwort'],
+      ['Notification', 'Notification', 'Meldung'],
+    ] as const)('names the kind %s as %s in English and %s in German', async (kind, english, german) => {
+      await open(pageOf([note({ kind })]));
+      expect(text(host.querySelector('.kind'))).toBe(english);
+
+      TestBed.inject(LanguageService).setLanguage('de');
+      await settle();
+
+      expect(text(host.querySelector('.kind'))).toBe(german);
+    });
+
+    it('shows the importance as text in every level, so it is not carried by colour alone', async () => {
+      await open(pageOf([1, 2, 3, 4, 5].map((importance) => note({ messageRefId: `r${importance}`, importance }))));
+
+      expect(articles().map((article) => text(article.querySelector('.importance')))).toEqual([
+        'Importance 1',
+        'Importance 2',
+        'Importance 3',
+        'Importance 4',
+        'Importance 5',
+      ]);
+      expect(articles().map((article) => article.querySelector('.importance')?.className.match(/importance-(high|mid|low)/)?.[1])).toEqual([
+        'low',
+        'low',
+        'mid',
+        'high',
+        'high',
+      ]);
+    });
+
+    it('shows the address when the sender has no name', async () => {
+      await open(pageOf([note({ senderName: '', senderAddress: 'noreply@example.org' })]));
+
+      expect(text(articles()[0])).toContain('From noreply@example.org');
+    });
+
+    it('renders every text from the note as plain text, never as HTML or as a link', async () => {
+      const hostile = '<img src="x" onerror="alert(1)"><a href="javascript:alert(1)">klick</a>';
+      await open(
+        pageOf([
+          note({
+            topic: hostile,
+            gist: hostile,
+            expectedAction: hostile,
+            reason: hostile,
+            subject: hostile,
+            senderName: hostile,
+            senderAddress: 'mailto:evil@example.org',
+            sourceAccountName: hostile,
+          }),
+        ]),
+      );
+
+      const article = articles()[0];
+      expect(article.querySelector('img')).toBeNull();
+      expect(article.querySelector('a')).toBeNull();
+      expect(text(article.querySelector('h2'))).toBe(hostile);
+      expect(text(article)).toContain('mailto:evil@example.org');
+    });
+  });
+
+  describe('dates and times', () => {
+    it('shows a deadline as the same calendar day when the browser is west of UTC', async () => {
+      const previous = process.env['TZ'];
+      process.env['TZ'] = 'America/Los_Angeles';
+      try {
+        expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('America/Los_Angeles');
+        await open(pageOf([note({ deadline: '2026-12-01' })]));
+
+        expect(text(host.querySelector('.deadline'))).toBe('Deadline: Dec 1, 2026');
+      } finally {
+        if (previous === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = previous;
+      }
+    });
+
+    it('shows a deadline as the same calendar day when the browser is east of UTC', async () => {
+      const previous = process.env['TZ'];
+      process.env['TZ'] = 'Pacific/Auckland';
+      try {
+        expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('Pacific/Auckland');
+        await open(pageOf([note({ deadline: '2026-12-01' })]));
+
+        expect(text(host.querySelector('.deadline'))).toBe('Deadline: Dec 1, 2026');
+      } finally {
+        if (previous === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = previous;
+      }
+    });
+
+    it('shows the received time in the time zone of the browser', async () => {
+      const previous = process.env['TZ'];
+      process.env['TZ'] = 'Pacific/Auckland';
+      try {
+        await open(pageOf([note({ receivedUtc: '2026-11-26T23:30:00Z' })]));
+
+        expect(text(host.querySelector('.received'))).toContain('Nov 27, 2026');
+      } finally {
+        if (previous === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = previous;
+      }
+    });
+
+    it('shows the dates in German and renders them again when the language changes', async () => {
+      await open(pageOf([note()]));
+      expect(text(host.querySelector('.deadline'))).toBe('Deadline: Dec 1, 2026');
+
+      TestBed.inject(LanguageService).setLanguage('de');
+      await settle();
+
+      expect(text(host.querySelector('.deadline'))).toBe('Frist: 01.12.2026');
+      expect(text(host.querySelector('.received'))).toMatch(/^Erhalten: 26\.11\.2026/);
+    });
+  });
+
+  describe('filters and order', () => {
+    it('labels every control and the search form', async () => {
+      await open(pageOf([note()]));
+
+      const form = host.querySelector('form') as HTMLFormElement;
+      expect(form.getAttribute('role')).toBe('search');
+      expect(form.getAttribute('aria-label')).toBe('Filter notes');
+      expect(['importance', 'kind', 'mailbox', 'deadline', 'sort'].map((name) => text(host.querySelector(`label[for="notes-filter-${name}"]`)))).toEqual([
+        'Importance',
+        'Kind',
+        'Mailbox',
+        'Deadline',
+        'Order',
+      ]);
+    });
+
+    it('offers importance from 1 to 5 and every mailbox', async () => {
+      await open(pageOf([note()]), [ACCOUNT, { ...ACCOUNT, id: 'a-2', displayName: 'Arbeit' }]);
+
+      const options = (id: string): string[] => Array.from(host.querySelectorAll(`#${id} option`)).map((option) => text(option));
+      expect(options('notes-filter-importance')).toEqual(['all', '1 or more', '2 or more', '3 or more', '4 or more', '5 or more']);
+      expect(options('notes-filter-mailbox')).toEqual(['all', 'Privat', 'Arbeit']);
+      expect(options('notes-filter-kind')).toEqual(['all', 'Request', 'Reply', 'Notification']);
+      expect(options('notes-filter-deadline')).toEqual(['all', 'with deadline', 'without deadline']);
+      expect(options('notes-filter-sort')).toEqual(['most important first', 'newest first']);
+    });
+
+    it('asks for the kind "Request" on page 1 when the kind is chosen', async () => {
+      await open(pageOf([note()]));
+
+      await choose('notes-filter-kind', 'Request');
+
+      const request = notesRequest();
+      expect(request.request.params.get('kind')).toBe('Request');
+      expect(request.request.params.get('page')).toBe('1');
+      request.flush(pageOf([note()]));
+    });
+
+    it('asks for the chosen mailbox', async () => {
+      await open(pageOf([note()]));
+
+      await choose('notes-filter-mailbox', 'a-1');
+
+      const request = notesRequest();
+      expect(request.request.params.get('accountId')).toBe('a-1');
+      request.flush(pageOf([note()]));
+    });
+
+    it('asks for the importance, the deadline and the order that were chosen', async () => {
+      await open(pageOf([note()]));
+
+      await choose('notes-filter-importance', '3');
+      notesRequest().flush(pageOf([note()]));
+      await settle();
+      await choose('notes-filter-deadline', 'yes');
+      notesRequest().flush(pageOf([note()]));
+      await settle();
+      await choose('notes-filter-sort', 'Received');
+
+      const request = notesRequest();
+      expect(request.request.params.get('minImportance')).toBe('3');
+      expect(request.request.params.get('hasDeadline')).toBe('true');
+      expect(request.request.params.get('sort')).toBe('Received');
+      request.flush(pageOf([note()]));
+    });
+
+    it('asks for notes without a deadline with hasDeadline=false', async () => {
+      await open(pageOf([note()]));
+
+      await choose('notes-filter-deadline', 'no');
+
+      const request = notesRequest();
+      expect(request.request.params.get('hasDeadline')).toBe('false');
+      request.flush(pageOf([]));
+    });
+
+    it('drops a filter again when "all" is chosen', async () => {
+      await open(pageOf([note()]));
+      await choose('notes-filter-kind', 'Reply');
+      notesRequest().flush(pageOf([note()]));
+      await settle();
+
+      await choose('notes-filter-kind', '');
+
+      const request = notesRequest();
+      expect(request.request.params.has('kind')).toBe(false);
+      request.flush(pageOf([note()]));
+    });
+  });
+
+  describe('empty states', () => {
+    it('says there are no notes yet when nothing is filtered', async () => {
+      await open(pageOf([]));
+
+      expect(text(host.querySelector('.empty'))).toBe('No notes yet. As soon as a pass has read new mail, they appear here.');
+      expect(host.querySelector('.empty button')).toBeNull();
+    });
+
+    it('says that no note matches the filters, and resets them with one action', async () => {
+      await open(pageOf([note()]));
+      await choose('notes-filter-kind', 'Reply');
+      notesRequest().flush(pageOf([]));
+      await settle();
+
+      expect(text(host.querySelector('.empty'))).toContain('No note matches this selection.');
+      const reset = host.querySelector('.empty button') as HTMLButtonElement;
+      expect(text(reset)).toBe('Reset filters');
+      reset.click();
+      await settle();
+
+      const request = notesRequest();
+      expect(request.request.params.has('kind')).toBe(false);
+      expect(request.request.params.get('page')).toBe('1');
+      request.flush(pageOf([note()]));
+      await settle();
+      expect((host.querySelector('#notes-filter-kind') as HTMLSelectElement).value).toBe('');
+      expect(host.querySelector('.empty')).toBeNull();
+    });
+
+    it('speaks German without formal address', async () => {
+      storedLanguage = 'de';
+      await open(pageOf([]));
+
+      expect(text(host.querySelector('.empty'))).toBe('Noch keine Notizen. Sobald ein Abruf neue Mails gelesen hat, stehen sie hier.');
+    });
+  });
+
+  describe('loading and failure', () => {
+    it('says that it loads, in a polite status region', async () => {
+      await create();
+
+      const status = host.querySelector('[role="status"]') as HTMLElement;
+      expect(status.getAttribute('aria-live')).toBe('polite');
+      expect(text(status)).toBe('Loading …');
+      http.expectOne('/api/source-accounts').flush([]);
+      notesRequest().flush(pageOf([]));
+      await settle();
+      expect(text(host.querySelector('[role="status"]'))).toBe('');
+    });
+
+    it('shows the generic error in an alert and repeats the request with the reload button', async () => {
+      await create();
+      http.expectOne('/api/source-accounts').flush([]);
+      notesRequest().flush(null, { status: 500, statusText: 'Server Error' });
+      await settle();
+
+      const alert = host.querySelector('[role="alert"]') as HTMLElement;
+      expect(text(alert)).toContain(translate.instant('errors.generic'));
+      expect(host.querySelector('.empty')).toBeNull();
+      (alert.querySelector('button') as HTMLButtonElement).click();
+      await settle();
+
+      notesRequest().flush(pageOf([note()]));
+      await settle();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(articles().length).toBe(1);
+    });
+
+    it('says that the API is not reachable when there was no answer', async () => {
+      await create();
+      http.expectOne('/api/source-accounts').flush([]);
+      notesRequest().error(new ProgressEvent('error'));
+      await settle();
+
+      expect(text(host.querySelector('[role="alert"]'))).toContain(translate.instant('errors.unreachable'));
+    });
+
+    it('does not show the old notes next to an error for another filter', async () => {
+      await open(pageOf([note()]));
+      await choose('notes-filter-kind', 'Reply');
+
+      notesRequest().flush(null, { status: 500, statusText: 'Server Error' });
+      await settle();
+
+      expect(articles().length).toBe(0);
+      expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    });
+  });
+
+  describe('paging', () => {
+    it('shows no pagination for one page of notes', async () => {
+      await open(pageOf([note()], 50));
+
+      expect(host.querySelector('app-simple-pagination')).toBeNull();
+    });
+
+    it('shows the pagination for more than 50 notes and asks for page 2', async () => {
+      await open(pageOf([note()], 120));
+
+      expect(host.querySelector('app-simple-pagination')).not.toBeNull();
+      const links = Array.from(host.querySelectorAll('ngb-pagination a.page-link'));
+      (links.find((link) => text(link) === '2') as HTMLElement).click();
+      await settle();
+
+      const request = notesRequest();
+      expect(request.request.params.get('page')).toBe('2');
+      request.flush(pageOf([note({ messageRefId: 'ref-2' })], 120, 2));
+    });
+  });
+});

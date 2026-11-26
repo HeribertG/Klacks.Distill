@@ -23,7 +23,13 @@ export const routes: Routes = [
     component: ShellComponent,
     canActivate: [signedInGuard],
     runGuardsAndResolvers: 'always',
-    children: [],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: AppPaths.NOTES },
+      {
+        path: AppPaths.NOTES,
+        loadComponent: () => import('./presentation/workplace/notes/notes.component').then((m) => m.NotesComponent),
+      },
+    ],
   },
   { path: '**', redirectTo: '' },
 ];

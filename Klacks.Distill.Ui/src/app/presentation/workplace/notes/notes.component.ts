@@ -1,0 +1,89 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The notes page: the distilled notes as cards (importance with a text, kind, sender, gist, what is expected, deadline,
+ * the reason for the rating) with filters for importance, kind, mailbox and deadline, an order and paging. Every text of a
+ * note is shown as plain text, never as HTML. State and requests live in the page service, which ends with the page.
+ */
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { TranslateModule } from '@ngx-translate/core';
+import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
+import { LanguageService } from '../../../application/preferences/language.service';
+import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
+import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
+import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
+import { NOTE_KIND_KEYS } from './note-kind-keys.constants';
+import {
+  ANY_OPTION_VALUE,
+  DEADLINE_NO_VALUE,
+  DEADLINE_YES_VALUE,
+  HIGH_IMPORTANCE_FROM,
+  IMPORTANCE_CLASS_HIGH,
+  IMPORTANCE_CLASS_LOW,
+  IMPORTANCE_CLASS_MID,
+  IMPORTANCE_OPTIONS,
+  MID_IMPORTANCE_FROM,
+  NOTE_KINDS,
+  NOTE_SORT_KEYS,
+  NOTE_SORTS,
+} from './notes-filter-options.constants';
+
+@Component({
+  selector: 'app-notes',
+  imports: [TranslateModule, SimplePaginationComponent, TimestampPipe, CalendarDatePipe],
+  providers: [NotesPageService],
+  templateUrl: './notes.component.html',
+  styleUrl: './notes.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class NotesComponent implements OnInit {
+  protected readonly notes = inject(NotesPageService);
+  protected readonly language = inject(LanguageService).language;
+
+  protected readonly importanceOptions = IMPORTANCE_OPTIONS;
+  protected readonly kindOptions = NOTE_KINDS;
+  protected readonly sortOptions = NOTE_SORTS;
+  protected readonly kindKeys = NOTE_KIND_KEYS;
+  protected readonly sortKeys = NOTE_SORT_KEYS;
+  protected readonly anyValue = ANY_OPTION_VALUE;
+  protected readonly deadlineYesValue = DEADLINE_YES_VALUE;
+  protected readonly deadlineNoValue = DEADLINE_NO_VALUE;
+
+  protected readonly filtersActive = computed(() => {
+    const filter = this.notes.filter();
+    return filter.minImportance !== null || filter.kind !== null || filter.accountId !== null || filter.hasDeadline !== null;
+  });
+
+  ngOnInit(): void {
+    this.notes.load();
+  }
+
+  protected importanceClass(importance: number): string {
+    if (importance >= HIGH_IMPORTANCE_FROM) return IMPORTANCE_CLASS_HIGH;
+    return importance >= MID_IMPORTANCE_FROM ? IMPORTANCE_CLASS_MID : IMPORTANCE_CLASS_LOW;
+  }
+
+  protected chooseImportance(value: string): void {
+    this.notes.changeFilter({ minImportance: IMPORTANCE_OPTIONS.find((option) => String(option) === value) ?? null });
+  }
+
+  protected chooseKind(value: string): void {
+    this.notes.changeFilter({ kind: NOTE_KINDS.find((kind) => kind === value) ?? null });
+  }
+
+  protected chooseMailbox(value: string): void {
+    this.notes.changeFilter({ accountId: this.notes.accounts().find((account) => account.id === value)?.id ?? null });
+  }
+
+  protected chooseDeadline(value: string): void {
+    this.notes.changeFilter({ hasDeadline: value === DEADLINE_YES_VALUE ? true : value === DEADLINE_NO_VALUE ? false : null });
+  }
+
+  protected chooseSort(value: string): void {
+    this.notes.changeFilter({ sort: NOTE_SORTS.find((sort) => sort === value) ?? DEFAULT_NOTE_FILTER.sort });
+  }
+
+  protected resetFilters(): void {
+    this.notes.changeFilter({ minImportance: null, kind: null, accountId: null, hasDeadline: null });
+  }
+}

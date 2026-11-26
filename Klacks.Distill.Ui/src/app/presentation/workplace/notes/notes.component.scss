@@ -1,0 +1,182 @@
+.notes-page {
+  max-width: 960px;
+}
+
+.notes-title {
+  margin: 0 0 16px;
+  font-size: var(--fontSizeHeadline);
+  font-weight: 600;
+  color: var(--colorWorkplaceHeadline);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+
+  .filter {
+    display: flex;
+    flex-direction: column;
+    min-width: 150px;
+  }
+
+  .form-label {
+    margin-bottom: 4px;
+    font-size: var(--fontSizeLabel);
+    color: var(--colorLabel);
+  }
+}
+
+.status {
+  min-height: 1.5em;
+  margin-bottom: 8px;
+  color: var(--colorInactive);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  .error-text {
+    margin: 0;
+  }
+}
+
+.empty {
+  padding: 24px;
+  border: 1px dashed var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+  color: var(--colorLabel);
+
+  p {
+    margin: 0 0 12px;
+  }
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.note-card {
+  padding: 14px 16px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+  color: var(--standartTextColor);
+}
+
+.note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.importance,
+.kind,
+.deadline {
+  padding: 2px 10px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 12px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.importance-high {
+  background-color: var(--alertDangerBackground);
+  border-color: var(--alertDangerBorder);
+  color: var(--alertDangerText);
+}
+
+.importance-mid {
+  background-color: var(--alertWarningBackground);
+  border-color: var(--alertWarningBorder);
+  color: var(--alertWarningText);
+}
+
+.importance-low {
+  background-color: var(--alertNeutralBackground);
+  color: var(--alertNeutralText);
+}
+
+.kind {
+  background-color: var(--backgroundColorSubCards);
+  color: var(--colorLabel);
+}
+
+.deadline {
+  background-color: var(--alertWarningBackground);
+  border-color: var(--alertWarningBorder);
+  color: var(--alertWarningText);
+}
+
+.note-topic {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gist {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.expected-action {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 8px;
+
+  .label {
+    font-size: var(--fontSizeLabel);
+    font-weight: 600;
+    color: var(--colorLabel);
+  }
+
+  .action-text {
+    overflow-wrap: anywhere;
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0 0 8px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+  overflow-wrap: anywhere;
+
+  .address {
+    margin-inline-start: -12px;
+  }
+}
+
+.reason {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+
+  summary {
+    cursor: pointer;
+  }
+
+  p {
+    margin: 6px 0 0;
+    overflow-wrap: anywhere;
+  }
+}
