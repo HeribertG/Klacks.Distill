@@ -70,6 +70,10 @@ Sign-in and password change share one brake: after 5 wrong passwords every attem
 | GET | `/api/llm/models` | – | 200 `[{ modelId, modelName, apiModelId, providerId, isEnabled, isDefault }]` |
 | POST | `/api/llm/models` | `{ modelId, modelName, apiModelId, providerId }` | 204; 404 unknown provider; 409 exists; 400 |
 | PUT | `/api/llm/models/{modelId}/default` | – | 204; 404; 409 not usable (provider off, no key, endpoint not allowed, model disabled) |
+| GET | `/api/settings` | – | 200 `{ noteLanguage, dailyTokenBudget, tokensUsedToday }` (effective values: the stored value, else the configuration `Distill:NoteLanguage` / `Distill:DailyTokenBudget`; `tokensUsedToday` = input + output tokens of today) |
+| PUT | `/api/settings` | `{ noteLanguage, dailyTokenBudget }` (both required) | 204; 400 |
+
+`noteLanguage` is a short BCP-47 style code (2-3 letters, up to two more subtags of 2-8 letters or digits, at most 10 characters in all, ASCII only, no spaces or line breaks, for example `de`, `en-GB`); anything else is refused with 400 and nothing is stored, because the value goes into the LLM prompt. `dailyTokenBudget` is 0 to 100000000. **A `dailyTokenBudget` of 0 means that no LLM call is made at all (nothing is distilled and no bulk mail is pre-checked; messages wait without using an attempt); there is no value for unlimited, use the maximum.** Both values are read once per pass: a change applies from the next pass on, and a stored value wins over the configuration.
 
 ## Page "Abruf"
 

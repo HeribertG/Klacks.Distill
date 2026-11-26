@@ -3,13 +3,11 @@
 using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
-using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -21,7 +19,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// verdict while it waits, so a later pass neither checks nor counts it again. A message that could not be distilled is not passed, so the next pass fetches it again; after
 /// the last attempt it is marked failed. A message the reader could not read gets the same attempt counting, but
 /// only once every earlier message of the pass was passed. The default LLM model is resolved once per pass and handed to the
-/// distiller for every message; without a usable one only bulk mail is handled and the other messages wait
+/// distiller for every message, together with the note language; the language and the daily token budget come from the settings, read once per pass. Without a usable model only bulk mail is handled and the other messages wait
 /// without using an attempt. When the provider itself fails (an error result or an unreachable endpoint), the message that met the failure
 /// is not at fault: it uses no attempt, no further LLM call is made in this pass, bulk mail behind it is still stored, and the other messages
 /// are counted as waiting; the mailbox position stays before the first waiting message. A failing account never stops the other accounts.
@@ -50,7 +48,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="credentials">Produces the login credential of an account (password or Microsoft access token)</param>
 /// <param name="clock">UTC now and the installation's "today"</param>
 /// <param name="llmFactory">Resolves the default LLM model once per pass</param>
-/// <param name="options">Daily token budget</param>
+/// <param name="settings">Daily token budget and note language, read once per pass</param>
 /// <param name="logger">Logs failures without message content</param>
 public sealed class DistillPipeline(
     ISourceAccountRepository accounts,
@@ -62,7 +60,7 @@ public sealed class DistillPipeline(
     IMailboxCredentialResolver credentials,
     IDistillClock clock,
     ILlmProviderFactory llmFactory,
-    IOptions<DistillOptions> options,
+    IDistillSettingsProvider settings,
     ILogger<DistillPipeline> logger) : IDistillPipeline
 {
     private enum BulkDecision
@@ -481,10 +479,12 @@ public sealed class DistillPipeline(
             return DistillStep.BudgetUsedUp;
         }
 
+        var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
+
         DistillOutcome outcome;
         try
         {
-            outcome = await distiller.DistillAsync(llm, message, cancellationToken);
+            outcome = await distiller.DistillAsync(llm, message, noteLanguage, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -550,7 +550,7 @@ public sealed class DistillPipeline(
     }
 
     private async Task<bool> IsBudgetUsedUpAsync(CancellationToken cancellationToken) =>
-        await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= options.Value.DailyTokenBudget;
+        await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= (await settings.GetAsync(cancellationToken)).DailyTokenBudget;
 
     private async Task<MessageStep> FailedAttemptStepAsync(
         MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken) =>

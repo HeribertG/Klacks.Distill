@@ -57,6 +57,8 @@ builder.Services.AddScoped<ISourceAccountRepository, SourceAccountRepository>();
 builder.Services.AddScoped<IMailboxCredentialResolver, MailboxCredentialResolver>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
+builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository>();
+builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
 builder.Services.AddScoped<IDistillPipeline, DistillPipeline>();
 builder.Services.AddSingleton<IPipelineRunGate, PipelineRunGate>();
 builder.Services.AddHostedService<DistillPollingService>();

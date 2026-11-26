@@ -22,6 +22,34 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.DistillSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("DailyTokenBudget")
+                        .HasColumnType("integer")
+                        .HasColumnName("daily_token_budget");
+
+                    b.Property<string>("NoteLanguage")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("note_language");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_distill_setting");
+
+                    b.ToTable("distill_setting", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_distill_setting_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.LlmModelSetting", b =>
                 {
                     b.Property<Guid>("Id")

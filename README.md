@@ -14,8 +14,8 @@ genau diese Mail noch einmal nur lesend aus dem Postfach und fasst sie zusammen;
 Postfach nicht erreichbar, misslungener Versuch), bleibt das Urteil gespeichert, und ein späterer Lauf versucht es ohne neue Vorprüfung
 noch einmal (nach drei misslungenen Versuchen gilt die Mail als aufgegeben). Liegt sie nicht mehr im Postfach, bleibt sie abgelegt; gibt
 die Vorprüfung auch beim dritten Versuch keine brauchbare Antwort, wird sie nicht mehr geprüft. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, nur vom eigenen
-Rechner erreichbar, mit Anmeldung: ein Konto, ein Passwort, beim ersten Start festgelegt). Die Notizen sind immer in einer festen Sprache geschrieben (Einstellung `Distill:NoteLanguage`, Standard `en`;
-`start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
+Rechner erreichbar, mit Anmeldung: ein Konto, ein Passwort, beim ersten Start festgelegt). Die Notizen sind immer in einer festen Sprache geschrieben: in der Sprache, die du in den KI-Einstellungen wählst (`PUT /api/settings`), sonst in der Einstellung `Distill:NoteLanguage` (Standard `en`;
+`start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Ebenso das Tageslimit an Tokens (`dailyTokenBudget`, Standard 2 000 000; 0 hält jeden KI-Aufruf an, einen Wert für unbegrenzt gibt es nicht). Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
 Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
 
 ## Erster Probelauf

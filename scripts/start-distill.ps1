@@ -3,7 +3,7 @@
 
 # Starts the Distill API in the foreground for the supervised first run. Before it starts, it stores two user secrets of the
 # Api project: Distill:PollingEnabled = false (the smoke run is exactly one manual pass, no timer) and, unless they exist,
-# Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written). If the Microsoft
+# Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written; only the fallback, a language chosen in the web UI wins). If the Microsoft
 # application id (MicrosoftSignIn:ClientId, not a secret but a local setting) is handled only on request: without a parameter the
 # script never asks for it and, if none is stored, prints one info line. With -MicrosoftEinrichten it asks for the id (Enter skips
 # it); if one is already stored, it first asks whether to replace it (Enter = keep). The API reads the setting only at its start,

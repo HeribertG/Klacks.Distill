@@ -27,6 +27,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<OwnerAccount> OwnerAccounts => Set<OwnerAccount>();
 
+    public DbSet<DistillSetting> DistillSettings => Set<DistillSetting>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<SourceAccount>(entity => entity.ToTable("source_account"));
@@ -75,6 +77,13 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("owner_account", table =>
                 table.HasCheckConstraint("ck_owner_account_single_row", $"id = {SingleRowIds.OwnerAccount}"));
             entity.Property(owner => owner.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<DistillSetting>(entity =>
+        {
+            entity.ToTable("distill_setting", table =>
+                table.HasCheckConstraint("ck_distill_setting_single_row", $"id = {SingleRowIds.DistillSetting}"));
+            entity.Property(setting => setting.Id).ValueGeneratedNever();
         });
     }
 }

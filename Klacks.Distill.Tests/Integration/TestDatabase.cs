@@ -32,7 +32,7 @@ internal static class TestDatabase
         await EnsureMigratedAsync(context);
 
         await context.Database.ExecuteSqlRawAsync(
-            "TRUNCATE message_note, message_ref, source_account, llm_usage_day, llm_model_setting, llm_provider_setting CASCADE");
+            "TRUNCATE message_note, message_ref, source_account, llm_usage_day, llm_model_setting, llm_provider_setting, distill_setting CASCADE");
     }
 
     internal static async Task RemoveOwnerAsync()

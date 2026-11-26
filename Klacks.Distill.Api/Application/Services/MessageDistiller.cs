@@ -2,11 +2,9 @@
 
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
-using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -15,12 +13,11 @@ namespace Klacks.Distill.Api.Application.Services;
 /// therefore distort a note at worst; it cannot trigger an action. A failed call (an error result, an unreachable endpoint, a timeout)
 /// is followed by one probe of the provider: if the probe passes the message is at fault (no note, attempt counted), otherwise the
 /// provider is reported as unavailable. The probe result carries no token counts, so probe tokens are not counted. The caller passes the LLM it resolved
-/// once for the whole pass (provider and API model id of the default model).
+/// once for the whole pass (provider and API model id of the default model) and the language of the note; only a short language code can reach the prompt.
 /// </summary>
-/// <param name="options">Holds the language in which notes are written</param>
-public sealed class MessageDistiller(IOptions<DistillOptions> options) : IMessageDistiller
+public sealed class MessageDistiller : IMessageDistiller
 {
-    public async Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
+    public async Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, string noteLanguage, CancellationToken cancellationToken)
     {
         var inputTokens = 0;
         var outputTokens = 0;
@@ -30,7 +27,7 @@ public sealed class MessageDistiller(IOptions<DistillOptions> options) : IMessag
             LLMProviderResponse response;
             try
             {
-                response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId, options.Value.NoteLanguage), cancellationToken);
+                response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId, noteLanguage), cancellationToken);
             }
             catch (Exception exception) when (LlmCallGuard.IsTransportFailure(exception, cancellationToken))
             {
