@@ -62,7 +62,9 @@ public sealed class MicrosoftTokenClient(
         var userCode = ReadString(root, MicrosoftIdentityConstants.UserCodeProperty);
         var verificationUri = ReadString(root, MicrosoftIdentityConstants.VerificationUriProperty);
         var expiresIn = ReadSeconds(root, MicrosoftIdentityConstants.ExpiresInProperty);
-        var interval = ReadSeconds(root, MicrosoftIdentityConstants.IntervalProperty) ?? MicrosoftIdentityConstants.DefaultIntervalSeconds;
+        var interval = Math.Max(
+            ReadSeconds(root, MicrosoftIdentityConstants.IntervalProperty) ?? MicrosoftIdentityConstants.DefaultIntervalSeconds,
+            MicrosoftIdentityConstants.DefaultIntervalSeconds);
         if (string.IsNullOrEmpty(deviceCode) || string.IsNullOrEmpty(userCode) || expiresIn is not > 0 || !IsHttps(verificationUri))
         {
             logger.LogWarning("Microsoft sign-in request {Operation} gave an unusable answer", MicrosoftIdentityConstants.StartOperation);

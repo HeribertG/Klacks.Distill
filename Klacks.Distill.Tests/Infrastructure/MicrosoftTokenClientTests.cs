@@ -68,6 +68,29 @@ public class MicrosoftTokenClientTests
         LogShowsNoSecret();
     }
 
+    [TestCase(0)]
+    [TestCase(-3)]
+    [TestCase(1)]
+    public async Task An_interval_below_the_default_is_raised_to_the_default(int announcedInterval)
+    {
+        var answer = DeviceCodeAnswer.Replace($"\"interval\":{IntervalSeconds}", $"\"interval\":{announcedInterval}", StringComparison.Ordinal);
+        answer.ShouldContain($"\"interval\":{announcedInterval}");
+
+        var codes = await CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, answer)).StartDeviceCodeAsync(CancellationToken.None);
+
+        codes!.IntervalSeconds.ShouldBe(IntervalSeconds);
+    }
+
+    [Test]
+    public async Task A_longer_interval_than_the_default_is_kept()
+    {
+        var answer = DeviceCodeAnswer.Replace($"\"interval\":{IntervalSeconds}", "\"interval\":12", StringComparison.Ordinal);
+
+        var codes = await CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, answer)).StartDeviceCodeAsync(CancellationToken.None);
+
+        codes!.IntervalSeconds.ShouldBe(12);
+    }
+
     [TestCase("", MicrosoftSignInOptions.DefaultTenant)]
     [TestCase(ClientId, "evil.example/x")]
     [TestCase(ClientId, "a b")]
