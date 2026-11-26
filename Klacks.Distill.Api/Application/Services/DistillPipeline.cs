@@ -17,7 +17,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// One pass over all enabled source accounts: fetch what is new, store a reference, distill, store the
 /// note. A message recognised as bulk first gets a relevance pre-check on sender and subject only: when it deserves a full look it
 /// takes the normal path, otherwise (or when no pre-check is possible: no usable LLM, budget used up, provider unavailable, no clean
-/// answer) it is stored as bulk and the pass goes on, so the pre-check never blocks a mailbox. A message that could not be distilled is not passed, so the next pass fetches it again; after
+/// answer) it is stored as bulk and the pass goes on, so the pre-check never blocks a mailbox. A promoted bulk message keeps that
+/// verdict while it waits, so a later pass neither checks nor counts it again. A message that could not be distilled is not passed, so the next pass fetches it again; after
 /// the last attempt it is marked failed. A message the reader could not read gets the same attempt counting, but
 /// only once every earlier message of the pass was passed. The default LLM model is resolved once per pass and handed to the
 /// distiller for every message; without a usable one only bulk mail is handled and the other messages wait
@@ -28,11 +29,19 @@ namespace Klacks.Distill.Api.Application.Services;
 /// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays. When the mail server
 /// refuses an access token, the token is dropped and the account is read exactly once more with a new one; a second refusal is recorded
 /// like any other account failure.
+/// After all accounts were read, stored bulk mail without a verdict is checked again: at most a fixed number per account, newest first,
+/// only for accounts read successfully in this pass, and only while an LLM call is possible. The check sees the stored sender and
+/// subject only. "Not worth a look" marks the message checked. "Worth a look" reads exactly that message again, read-only, by its stored
+/// UID validity and UID, and distills it like a new one; a message that is gone or belongs to an earlier UID validity is marked
+/// checked, while a mailbox that cannot be reached leaves it unchecked and records nothing. A check without a usable answer uses one of
+/// a fixed number of check tries (the first sight counts too); after the last one the message is marked checked and given up. A failed
+/// distillation of a promoted stored message uses a normal attempt and ends failed after the last one. This phase never writes the
+/// mailbox position or the last error of an account.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
 /// <param name="usage">Daily token counter for the budget</param>
-/// <param name="reader">Reads new messages of an account</param>
+/// <param name="reader">Reads new messages of an account, or one stored message again</param>
 /// <param name="distiller">Turns one message into a note</param>
 /// <param name="bulkChecker">Decides from sender and subject alone whether a bulk message deserves a full look</param>
 /// <param name="credentials">Produces the login credential of an account (password or Microsoft access token)</param>
@@ -55,8 +64,9 @@ public sealed class DistillPipeline(
 {
     private enum BulkDecision
     {
+        NotPossible,
+        NoAnswer,
         KeepChecked,
-        KeepUnchecked,
         Promote,
     }
 
@@ -67,16 +77,29 @@ public sealed class DistillPipeline(
         LlmUnavailable,
     }
 
+    private enum DistillStep
+    {
+        Distilled,
+        AttemptUsed,
+        AttemptsExhausted,
+        BudgetUsedUp,
+        ProviderUnavailable,
+    }
+
     public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
     {
         var counters = new PipelineCounters();
         var llm = await llmFactory.ResolveDefaultAsync(cancellationToken);
+        var readAccounts = new List<(SourceAccount Account, long UidValidity)>();
 
         foreach (var account in await accounts.ListEnabledAsync(cancellationToken))
         {
             try
             {
-                await ProcessAccountAsync(account, llm, counters, cancellationToken);
+                if (await ProcessAccountAsync(account, llm, counters, cancellationToken) is { } uidValidity)
+                {
+                    readAccounts.Add((account, uidValidity));
+                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -88,16 +111,35 @@ public sealed class DistillPipeline(
             }
         }
 
+        if (llm is not null)
+        {
+            foreach (var (account, uidValidity) in readAccounts)
+            {
+                try
+                {
+                    await RecheckStoredBulkAsync(account, uidValidity, llm, counters, cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(
+                        "Stored bulk mail of source account {AccountId} could not be checked again ({ExceptionType})",
+                        account.Id, exception.GetType().Name);
+                    messages.DiscardUnsavedChanges();
+                }
+            }
+        }
+
         return counters.ToResult();
     }
 
-    private async Task ProcessAccountAsync(
+    private async Task<long?> ProcessAccountAsync(
         SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
-        var fetch = await FetchAsync(account, cancellationToken);
+        var fetch = await ReadMailboxAsync(
+            account, (credential, token) => reader.FetchNewAsync(account, credential, token), recordCredentialFailure: true, cancellationToken);
         if (fetch is null)
         {
-            return;
+            return null;
         }
 
         var lastSeen = account.UidValidity == fetch.UidValidity ? account.LastSeenUid : null;
@@ -135,11 +177,17 @@ public sealed class DistillPipeline(
         }
 
         await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, null, clock.UtcNow, cancellationToken);
+        return fetch.UidValidity;
     }
 
-    private async Task<SourceFetchResult?> FetchAsync(SourceAccount account, CancellationToken cancellationToken)
+    private async Task<T?> ReadMailboxAsync<T>(
+        SourceAccount account,
+        Func<MailboxCredential, CancellationToken, Task<T>> read,
+        bool recordCredentialFailure,
+        CancellationToken cancellationToken)
+        where T : class
     {
-        var credential = await ResolveCredentialAsync(account, cancellationToken);
+        var credential = await ResolveCredentialAsync(account, recordCredentialFailure, cancellationToken);
         if (credential is null)
         {
             return null;
@@ -147,7 +195,7 @@ public sealed class DistillPipeline(
 
         try
         {
-            return await reader.FetchNewAsync(account, credential, cancellationToken);
+            return await read(credential, cancellationToken);
         }
         catch (MailboxLoginRejectedException) when (credential.IsAccessToken)
         {
@@ -155,7 +203,7 @@ public sealed class DistillPipeline(
             logger.LogWarning("The mail server rejected the access token of source account {AccountId}; trying once with a new one", account.Id);
         }
 
-        var renewed = await ResolveCredentialAsync(account, cancellationToken);
+        var renewed = await ResolveCredentialAsync(account, recordCredentialFailure, cancellationToken);
         if (renewed is null)
         {
             return null;
@@ -163,7 +211,7 @@ public sealed class DistillPipeline(
 
         try
         {
-            return await reader.FetchNewAsync(account, renewed, cancellationToken);
+            return await read(renewed, cancellationToken);
         }
         catch (MailboxLoginRejectedException)
         {
@@ -172,7 +220,8 @@ public sealed class DistillPipeline(
         }
     }
 
-    private async Task<MailboxCredential?> ResolveCredentialAsync(SourceAccount account, CancellationToken cancellationToken)
+    private async Task<MailboxCredential?> ResolveCredentialAsync(
+        SourceAccount account, bool recordFailure, CancellationToken cancellationToken)
     {
         var resolution = await credentials.ResolveAsync(account, cancellationToken);
         if (resolution.Credential is { } credential)
@@ -181,9 +230,121 @@ public sealed class DistillPipeline(
         }
 
         logger.LogWarning("Source account {AccountId} was not read: {CredentialStatus}", account.Id, resolution.Status);
-        await accounts.SaveSyncStateAsync(
-            account.Id, account.UidValidity, account.LastSeenUid, CredentialError(resolution.Status), clock.UtcNow, cancellationToken);
+        if (recordFailure)
+        {
+            await accounts.SaveSyncStateAsync(
+                account.Id, account.UidValidity, account.LastSeenUid, CredentialError(resolution.Status), clock.UtcNow, cancellationToken);
+        }
+
         return null;
+    }
+
+    private async Task RecheckStoredBulkAsync(
+        SourceAccount account, long uidValidity, ConfiguredLlm llm, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        var candidates = await messages.ListUncheckedBulkAsync(
+            account.Id, BulkCheckDefaults.MaxCheckTries, BulkCheckDefaults.RecheckLimitPerAccount, cancellationToken);
+        foreach (var messageRef in candidates.Where(candidate => !counters.StoredUncheckedThisPass.Contains(candidate.Id)))
+        {
+            if (!ExternalMessageId.TryParse(messageRef.ExternalId, out var storedUidValidity, out var uid) || storedUidValidity != uidValidity)
+            {
+                await MarkGoneAsync(messageRef, counters, cancellationToken);
+                continue;
+            }
+
+            var decision = await PreCheckBulkAsync(messageRef, StoredAsMessage(messageRef, uid), llm, counters, cancellationToken);
+            if (decision == BulkDecision.NotPossible)
+            {
+                return;
+            }
+
+            counters.BulkRechecked++;
+            if (decision == BulkDecision.Promote)
+            {
+                if (!await PromoteStoredAsync(account, messageRef, storedUidValidity, uid, llm, counters, cancellationToken))
+                {
+                    return;
+                }
+
+                continue;
+            }
+
+            if (decision == BulkDecision.NoAnswer)
+            {
+                RegisterNoAnswer(messageRef, counters);
+            }
+            else
+            {
+                messageRef.BulkPreChecked = true;
+            }
+
+            await messages.SaveStateAsync(messageRef, null, cancellationToken);
+        }
+    }
+
+    private async Task<bool> PromoteStoredAsync(
+        SourceAccount account,
+        MessageRef messageRef,
+        long uidValidity,
+        long uid,
+        ConfiguredLlm llm,
+        PipelineCounters counters,
+        CancellationToken cancellationToken)
+    {
+        var fetch = await ReadMailboxAsync(
+            account,
+            (credential, token) => reader.FetchStoredAsync(account, credential, uidValidity, uid, token),
+            recordCredentialFailure: false,
+            cancellationToken);
+        if (fetch is null)
+        {
+            return false;
+        }
+
+        if (fetch.Status is StoredMessageStatus.Gone or StoredMessageStatus.FolderChanged)
+        {
+            await MarkGoneAsync(messageRef, counters, cancellationToken);
+            return true;
+        }
+
+        if (fetch.Message is not { } message)
+        {
+            logger.LogWarning("Stored message {MessageRefId} could not be read again", messageRef.Id);
+            await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+            return true;
+        }
+
+        switch (await DistillAndStoreAsync(messageRef, message, llm, counters, cancellationToken))
+        {
+            case DistillStep.Distilled:
+                counters.BulkRecheckPromoted++;
+                return true;
+            case DistillStep.BudgetUsedUp:
+                counters.SkippedForBudget++;
+                return false;
+            case DistillStep.ProviderUnavailable:
+                counters.LlmUnavailable++;
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    private async Task MarkGoneAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        messageRef.BulkPreChecked = true;
+        await messages.SaveStateAsync(messageRef, null, cancellationToken);
+        counters.BulkRecheckGone++;
+    }
+
+    private static void RegisterNoAnswer(MessageRef messageRef, PipelineCounters counters)
+    {
+        messageRef.BulkCheckTries++;
+        if (messageRef.BulkCheckTries >= BulkCheckDefaults.MaxCheckTries)
+        {
+            messageRef.BulkPreChecked = true;
+            counters.BulkRecheckGivenUp++;
+        }
     }
 
     private async Task<bool> ProcessUnreadableAsync(
@@ -221,13 +382,18 @@ public sealed class DistillPipeline(
             return MessageStep.Passed;
         }
 
-        if (message.IsBulk)
+        if (message.IsBulk && !messageRef.BulkPreChecked)
         {
             var decision = await PreCheckBulkAsync(messageRef, message, llm, counters, cancellationToken);
             if (decision != BulkDecision.Promote)
             {
                 messageRef.State = ProcessingState.Bulk;
                 messageRef.BulkPreChecked = decision == BulkDecision.KeepChecked;
+                if (decision == BulkDecision.NoAnswer)
+                {
+                    RegisterNoAnswer(messageRef, counters);
+                }
+
                 if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
                 {
                     return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
@@ -237,11 +403,14 @@ public sealed class DistillPipeline(
                 if (!messageRef.BulkPreChecked)
                 {
                     counters.BulkUnchecked++;
+                    counters.StoredUncheckedThisPass.Add(messageRef.Id);
                 }
 
                 return MessageStep.Passed;
             }
 
+            messageRef.BulkPreChecked = true;
+            await TrySaveStateAsync(messageRef, null, cancellationToken);
             counters.BulkPromoted++;
         }
 
@@ -257,10 +426,30 @@ public sealed class DistillPipeline(
             return MessageStep.LlmUnavailable;
         }
 
+        switch (await DistillAndStoreAsync(messageRef, message, llm, counters, cancellationToken))
+        {
+            case DistillStep.Distilled:
+                counters.Distilled++;
+                return MessageStep.Passed;
+            case DistillStep.AttemptsExhausted:
+                return MessageStep.Passed;
+            case DistillStep.BudgetUsedUp:
+                counters.SkippedForBudget++;
+                return MessageStep.Blocked;
+            case DistillStep.ProviderUnavailable:
+                counters.LlmUnavailable++;
+                return MessageStep.LlmUnavailable;
+            default:
+                return MessageStep.Blocked;
+        }
+    }
+
+    private async Task<DistillStep> DistillAndStoreAsync(
+        MessageRef messageRef, SourceMessage message, ConfiguredLlm llm, PipelineCounters counters, CancellationToken cancellationToken)
+    {
         if (await IsBudgetUsedUpAsync(cancellationToken))
         {
-            counters.SkippedForBudget++;
-            return MessageStep.Blocked;
+            return DistillStep.BudgetUsedUp;
         }
 
         DistillOutcome outcome;
@@ -272,30 +461,28 @@ public sealed class DistillPipeline(
         {
             logger.LogWarning(
                 "Message {MessageRefId} could not be distilled ({ExceptionType})", messageRef.Id, exception.GetType().Name);
-            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+            return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
         await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
         if (outcome.ProviderUnavailable)
         {
             counters.ProviderDown = true;
-            counters.LlmUnavailable++;
-            return MessageStep.LlmUnavailable;
+            return DistillStep.ProviderUnavailable;
         }
 
         if (outcome.Note is null)
         {
-            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+            return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
         messageRef.State = ProcessingState.Distilled;
         if (!await TrySaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note), cancellationToken))
         {
-            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+            return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
-        counters.Distilled++;
-        return MessageStep.Passed;
+        return DistillStep.Distilled;
     }
 
     private async Task<BulkDecision> PreCheckBulkAsync(
@@ -303,7 +490,7 @@ public sealed class DistillPipeline(
     {
         if (llm is null || counters.ProviderDown || await IsBudgetUsedUpAsync(cancellationToken))
         {
-            return BulkDecision.KeepUnchecked;
+            return BulkDecision.NotPossible;
         }
 
         BulkCheckOutcome outcome;
@@ -315,21 +502,21 @@ public sealed class DistillPipeline(
         {
             logger.LogWarning(
                 "Bulk message {MessageRefId} could not be checked ({ExceptionType})", messageRef.Id, exception.GetType().Name);
-            return BulkDecision.KeepUnchecked;
+            return BulkDecision.NoAnswer;
         }
 
         await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
         if (outcome.ProviderUnavailable)
         {
             counters.ProviderDown = true;
-            return BulkDecision.KeepUnchecked;
+            return BulkDecision.NotPossible;
         }
 
         return outcome.DeservesFullLook switch
         {
             true => BulkDecision.Promote,
             false => BulkDecision.KeepChecked,
-            null => BulkDecision.KeepUnchecked,
+            null => BulkDecision.NoAnswer,
         };
     }
 
@@ -339,6 +526,9 @@ public sealed class DistillPipeline(
     private async Task<MessageStep> FailedAttemptStepAsync(
         MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken) =>
         await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken) ? MessageStep.Passed : MessageStep.Blocked;
+
+    private async Task<DistillStep> AttemptStepAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken) =>
+        await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken) ? DistillStep.AttemptsExhausted : DistillStep.AttemptUsed;
 
     private async Task<bool> TrySaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
     {
@@ -382,6 +572,10 @@ public sealed class DistillPipeline(
         MailboxCredentialStatus.SignInServiceUnreachable => SourceAccountErrors.SignInServiceUnreachable,
         _ => nameof(CryptographicException),
     };
+
+    private static SourceMessage StoredAsMessage(MessageRef messageRef, long uid) => new(
+        uid, messageRef.ExternalId, messageRef.SenderName, messageRef.SenderAddress, messageRef.Subject, messageRef.ReceivedUtc,
+        string.Empty, IsBulk: true, messageRef.Platform);
 
     private MessageRef NewRef(Guid accountId, SourceMessage message) => new()
     {

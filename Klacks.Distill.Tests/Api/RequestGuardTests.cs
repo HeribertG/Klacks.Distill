@@ -33,7 +33,7 @@ public partial class RequestGuardTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        _pipeline = new StubDistillPipeline { Result = new PipelineRunResult(FetchedCount, 0, 0, 0, 0, 0, 0, 0, 0, 0) };
+        _pipeline = new StubDistillPipeline { Result = new PipelineRunResult(FetchedCount, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) };
         _factory = new DistillApiFactory(services => services.AddScoped<IDistillPipeline>(_ => _pipeline));
         _client = _factory.CreateClient();
     }

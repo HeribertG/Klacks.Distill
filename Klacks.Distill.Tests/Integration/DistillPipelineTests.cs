@@ -37,6 +37,9 @@ public class DistillPipelineTests
     private const string MailboxPassword = "mailbox-secret-5d41402a";
     private const string SecondAccessToken = "second-access-marker-7d6e";
     private const int TokenLifetimeSeconds = 3600;
+    private const long StoredPosition = 100;
+    private const string StoredSenderName = "Bulk sender";
+    private const string StoredSenderAddress = "news@example.org";
     private const string ValidNoteJson =
         """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en","kind":"Notification"}""";
 
@@ -1024,6 +1027,475 @@ public class DistillPipelineTests
         b.LastError.ShouldBe(nameof(MailboxLoginRejectedException));
         b.NeedsSignIn.ShouldBeFalse();
         (await check.MessageRefs.SingleAsync(message => message.SourceAccountId == AccountB)).Attempts.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_stored_unchecked_bulk_message_the_recheck_rejects_is_marked_checked_without_mailbox_access()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(1);
+        result.BulkRecheckPromoted.ShouldBe(0);
+        result.Fetched.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([5]);
+        _reader.StoredFetches.ShouldBeEmpty();
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Bulk);
+        stored.BulkPreChecked.ShouldBeTrue();
+        stored.Attempts.ShouldBe(0);
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(FakeBulkChecker.TokensPerCall);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(StoredPosition);
+    }
+
+    [Test]
+    public async Task The_recheck_sees_only_the_stored_sender_and_subject()
+    {
+        var checker = Substitute.For<IBulkRelevanceChecker>();
+        checker.CheckAsync(Arg.Any<ConfiguredLlm>(), Arg.Any<SourceMessage>(), Arg.Any<CancellationToken>())
+            .Returns(new BulkCheckOutcome(false, 1, 0));
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, bulkChecker: checker);
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        await checker.Received(1).CheckAsync(
+            Arg.Any<ConfiguredLlm>(),
+            Arg.Is<SourceMessage>(message => message.Uid == 5 && message.SenderName == StoredSenderName
+                && message.SenderAddress == StoredSenderAddress && message.Subject == "Stored subject 5" && message.BodyText == string.Empty),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_stored_bulk_message_the_recheck_finds_relevant_is_read_again_and_becomes_a_note()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.RelevantUids.Add(5);
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(1);
+        result.BulkRecheckPromoted.ShouldBe(1);
+        result.Distilled.ShouldBe(0);
+        result.Fetched.ShouldBe(0);
+        _reader.StoredFetches.ShouldBe([5]);
+        _distiller.DistilledUids.ShouldBe([5]);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Distilled);
+        (await check.MessageNotes.SingleAsync()).MessageRefId.ShouldBe(stored.Id);
+        (await new MessageRepository(check).ListBulkAsync(PipelineDefaults.BulkListLimit, CancellationToken.None)).ShouldBeEmpty();
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(FakeBulkChecker.TokensPerCall + FakeDistiller.TokensPerCall);
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(StoredPosition);
+    }
+
+    [Test]
+    public async Task A_relevant_stored_message_that_is_gone_from_the_mailbox_stays_bulk_and_is_marked_checked()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.RelevantUids.Add(5);
+
+        var first = await _pipeline.RunOnceAsync(CancellationToken.None);
+        var second = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.BulkRechecked.ShouldBe(1);
+        first.BulkRecheckGone.ShouldBe(1);
+        first.BulkRecheckPromoted.ShouldBe(0);
+        second.BulkRechecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([5]);
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Bulk);
+        stored.BulkPreChecked.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_stored_message_of_an_earlier_folder_validity_is_marked_checked_without_a_check_or_a_mailbox_read()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, uidValidity: FakeSourceReader.UidValidity - 1);
+        _bulkChecker.RelevantUids.Add(5);
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRecheckGone.ShouldBe(1);
+        result.BulkRechecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBeEmpty();
+        _reader.StoredFetches.ShouldBeEmpty();
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).BulkPreChecked.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_mailbox_that_cannot_be_reached_for_the_second_read_leaves_the_messages_unchecked_and_records_nothing()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, receivedUtc: Now.AddMinutes(-1));
+        await StoreUncheckedBulkAsync(AccountA, 6, receivedUtc: Now.AddMinutes(-2));
+        _bulkChecker.RelevantUids.UnionWith([5, 6]);
+        _reader.StoredFetchFailingAccounts.Add(AccountA);
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(1);
+        result.BulkRecheckPromoted.ShouldBe(0);
+        result.Deferred.ShouldBe(0);
+        result.Failed.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([5]);
+        _reader.StoredFetches.ShouldBe([5]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.ToListAsync()).ShouldAllBe(message =>
+            message.State == ProcessingState.Bulk && !message.BulkPreChecked && message.Attempts == 0 && message.BulkCheckTries == 0);
+        var account = await check.SourceAccounts.SingleAsync();
+        account.LastError.ShouldBeNull();
+        account.LastSeenUid.ShouldBe(StoredPosition);
+    }
+
+    [Test]
+    public async Task A_promoted_stored_message_whose_distillation_keeps_failing_ends_failed_after_the_last_attempt()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.RelevantUids.Add(5);
+        _distiller.UidsWithoutNote.Add(5);
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true)];
+
+        var first = await _pipeline.RunOnceAsync(CancellationToken.None);
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+        var third = await _pipeline.RunOnceAsync(CancellationToken.None);
+        var fourth = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.Deferred.ShouldBe(1);
+        third.Failed.ShouldBe(1);
+        fourth.BulkRechecked.ShouldBe(0);
+        _distiller.DistilledUids.ShouldBe([5, 5, 5]);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Failed);
+        stored.Attempts.ShouldBe(PipelineDefaults.MaxMessageAttempts);
+        (await new MessageRepository(check).ListFailedAsync(PipelineDefaults.FailedListLimit, CancellationToken.None)).Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_promoted_stored_message_that_cannot_be_read_uses_an_attempt()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.RelevantUids.Add(5);
+        _reader.UnreadableUids.Add(5);
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Deferred.ShouldBe(1);
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Bulk);
+        stored.BulkPreChecked.ShouldBeFalse();
+        stored.Attempts.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_promoted_stored_message_that_meets_the_used_up_budget_waits_without_using_an_attempt()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.RelevantUids.Add(5);
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true)];
+        _context.LlmUsageDays.Add(new LlmUsageDay { Day = DateOnly.FromDateTime(Now), InputTokens = Budget - FakeBulkChecker.TokensPerCall });
+        await _context.SaveChangesAsync();
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(1);
+        result.BulkRecheckPromoted.ShouldBe(0);
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Bulk);
+        stored.BulkPreChecked.ShouldBeFalse();
+        stored.Attempts.ShouldBe(0);
+        stored.BulkCheckTries.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Without_a_usable_llm_or_with_the_budget_used_up_stored_bulk_mail_is_not_rechecked()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _llmFactory.Configured = false;
+        var withoutLlm = await _pipeline.RunOnceAsync(CancellationToken.None);
+        _llmFactory.Configured = true;
+        _context.LlmUsageDays.Add(new LlmUsageDay { Day = DateOnly.FromDateTime(Now), InputTokens = Budget });
+        await _context.SaveChangesAsync();
+
+        var overBudget = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        withoutLlm.BulkRechecked.ShouldBe(0);
+        overBudget.BulkRechecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.BulkPreChecked.ShouldBeFalse();
+        stored.BulkCheckTries.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_unavailable_provider_in_the_recheck_consumes_no_try_and_stops_further_checks_in_the_pass()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, receivedUtc: Now.AddMinutes(-1));
+        await StoreUncheckedBulkAsync(AccountA, 6, receivedUtc: Now.AddMinutes(-2));
+        _bulkChecker.UidsWithUnavailableProvider.Add(5);
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        _bulkChecker.CheckedUids.ShouldBe([5]);
+        result.BulkRecheckGivenUp.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.ToListAsync()).ShouldAllBe(message => !message.BulkPreChecked && message.BulkCheckTries == 0);
+        (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(FakeBulkChecker.TokensPerCall);
+    }
+
+    [Test]
+    public async Task A_provider_that_went_down_for_new_mail_prevents_any_recheck_in_the_pass()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.UidsWithUnavailableProvider.Add(StoredPosition + 1);
+        _reader.MessagesByAccount[AccountA] = [Message(StoredPosition + 1, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBe([StoredPosition + 1]);
+    }
+
+    [Test]
+    public async Task A_recheck_without_a_usable_answer_is_given_up_after_the_last_try_and_never_checked_again()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.UidsWithoutAnswer.Add(5);
+
+        var results = new List<PipelineRunResult>();
+        for (var pass = 0; pass <= BulkCheckDefaults.MaxCheckTries; pass++)
+        {
+            results.Add(await _pipeline.RunOnceAsync(CancellationToken.None));
+        }
+
+        _bulkChecker.CheckedUids.Count.ShouldBe(BulkCheckDefaults.MaxCheckTries);
+        results.Sum(result => result.BulkRecheckGivenUp).ShouldBe(1);
+        results[BulkCheckDefaults.MaxCheckTries - 1].BulkRecheckGivenUp.ShouldBe(1);
+        results[BulkCheckDefaults.MaxCheckTries].BulkRechecked.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.State.ShouldBe(ProcessingState.Bulk);
+        stored.BulkPreChecked.ShouldBeTrue();
+        stored.BulkCheckTries.ShouldBe(BulkCheckDefaults.MaxCheckTries);
+        stored.Attempts.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_recheck_that_throws_counts_as_a_try_without_a_usable_answer()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        _bulkChecker.UidsThatThrow.Add(5);
+
+        for (var pass = 0; pass <= BulkCheckDefaults.MaxCheckTries; pass++)
+        {
+            await _pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        _bulkChecker.CheckedUids.Count.ShouldBe(BulkCheckDefaults.MaxCheckTries);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).BulkPreChecked.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_new_bulk_message_without_a_usable_answer_uses_its_first_try_and_is_not_checked_again_in_the_same_pass()
+    {
+        _bulkChecker.UidsWithoutAnswer.Add(10);
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+
+        var first = await _pipeline.RunOnceAsync(CancellationToken.None);
+        var second = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.BulkUnchecked.ShouldBe(1);
+        first.BulkRechecked.ShouldBe(0);
+        second.BulkRechecked.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBe([10, 10]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).BulkCheckTries.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task A_pass_rechecks_at_most_the_limit_per_account_newest_first()
+    {
+        var total = BulkCheckDefaults.RecheckLimitPerAccount + 2;
+        for (var uid = 1; uid <= total; uid++)
+        {
+            await StoreUncheckedBulkAsync(AccountA, uid, receivedUtc: Now.AddMinutes(uid));
+        }
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(BulkCheckDefaults.RecheckLimitPerAccount);
+        _bulkChecker.CheckedUids.ShouldBe(Enumerable.Range(3, BulkCheckDefaults.RecheckLimitPerAccount).Reverse().Select(uid => (long)uid));
+    }
+
+    [Test]
+    public async Task A_promoted_bulk_message_that_has_to_wait_is_not_prechecked_or_counted_again_in_the_next_pass()
+    {
+        _bulkChecker.RelevantUids.Add(10);
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+        _context.LlmUsageDays.Add(new LlmUsageDay { Day = DateOnly.FromDateTime(Now), InputTokens = Budget - FakeBulkChecker.TokensPerCall });
+        await _context.SaveChangesAsync();
+
+        var first = await _pipeline.RunOnceAsync(CancellationToken.None);
+        await _context.LlmUsageDays.ExecuteUpdateAsync(setters => setters.SetProperty(day => day.InputTokens, 0));
+        var second = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.BulkPromoted.ShouldBe(1);
+        first.SkippedForBudget.ShouldBe(1);
+        second.BulkPromoted.ShouldBe(0);
+        second.Distilled.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBe([10]);
+        _distiller.DistilledUids.ShouldBe([10]);
+    }
+
+    [Test]
+    public async Task A_microsoft_account_gets_its_stored_message_read_again_after_one_rejected_token()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        await _context.SaveChangesAsync();
+        await StoreUncheckedBulkAsync(AccountB, 5);
+        _bulkChecker.RelevantUids.Add(5);
+        _reader.MessagesByAccount[AccountB] = [Message(5, isBulk: true)];
+        _reader.StoredAccessTokenRejections = 1;
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, null, TokenLifetimeSeconds)),
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(SecondAccessToken, null, TokenLifetimeSeconds)));
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRecheckPromoted.ShouldBe(1);
+        _reader.StoredFetches.ShouldBe([5, 5]);
+        _reader.ReceivedCredentials.TakeLast(2).Select(credential => credential.Secret).ShouldBe([AccessToken, SecondAccessToken]);
+        await _tokenClient.Received(2).RefreshAsync(RefreshToken, Arg.Any<CancellationToken>());
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync(account => account.Id == AccountB)).LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_token_rejected_twice_for_the_second_read_leaves_the_message_unchecked_and_records_no_error()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        await _context.SaveChangesAsync();
+        await StoreUncheckedBulkAsync(AccountB, 5);
+        _bulkChecker.RelevantUids.Add(5);
+        _reader.MessagesByAccount[AccountB] = [Message(5, isBulk: true)];
+        _reader.StoredAccessTokenRejections = int.MaxValue;
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(AccessToken, null, TokenLifetimeSeconds)),
+            MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(SecondAccessToken, null, TokenLifetimeSeconds)));
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRecheckPromoted.ShouldBe(0);
+        _reader.StoredFetches.ShouldBe([5, 5]);
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.LastError.ShouldBeNull();
+        b.LastSeenUid.ShouldBe(StoredPosition);
+        var stored = await check.MessageRefs.SingleAsync();
+        stored.BulkPreChecked.ShouldBeFalse();
+        stored.Attempts.ShouldBe(0);
+        stored.BulkCheckTries.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_account_that_needs_a_new_sign_in_gets_no_recheck()
+    {
+        var account = MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken));
+        account.NeedsSignIn = true;
+        _context.SourceAccounts.Add(account);
+        await _context.SaveChangesAsync();
+        await StoreUncheckedBulkAsync(AccountB, 5);
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(0);
+        _bulkChecker.CheckedUids.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_account_whose_normal_read_failed_gets_no_recheck_and_the_next_account_is_rechecked()
+    {
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", _protector.Protect(MailboxPassword)));
+        await _context.SaveChangesAsync();
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        await StoreUncheckedBulkAsync(AccountB, 6);
+        _reader.FailingAccounts.Add(AccountA);
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRechecked.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBe([6]);
+    }
+
+    [Test]
+    public async Task A_failing_second_read_in_one_account_does_not_stop_the_recheck_of_the_next_account()
+    {
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", _protector.Protect(MailboxPassword)));
+        await _context.SaveChangesAsync();
+        await StoreUncheckedBulkAsync(AccountA, 5);
+        await StoreUncheckedBulkAsync(AccountB, 6);
+        _bulkChecker.RelevantUids.UnionWith([5, 6]);
+        _reader.StoredFetchFailingAccounts.Add(AccountA);
+        _reader.MessagesByAccount[AccountB] = [Message(6, isBulk: true)];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.BulkRecheckPromoted.ShouldBe(1);
+        _distiller.DistilledUids.ShouldBe([6]);
+    }
+
+    [Test]
+    public async Task No_log_entry_of_a_recheck_carries_the_sender_the_subject_or_a_failure_text()
+    {
+        var logs = new LogCapture();
+        await StoreUncheckedBulkAsync(AccountA, 5, receivedUtc: Now.AddMinutes(-1));
+        await StoreUncheckedBulkAsync(AccountA, 6, receivedUtc: Now.AddMinutes(-2));
+        _bulkChecker.UidsThatThrow.Add(5);
+        _bulkChecker.FailureMessage = "CHECKER-FAILURE-TEXT-9a1c";
+        _bulkChecker.RelevantUids.Add(6);
+        _reader.StoredFetchFailingAccounts.Add(AccountA);
+        _reader.FailureMessage = "MAILBOX-FAILURE-TEXT-3e7f";
+        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, new CapturingLogger<DistillPipeline>(logs));
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        logs.Messages.ShouldNotBeEmpty();
+        logs.Exceptions.ShouldBeEmpty();
+        var logged = string.Join("\n", logs.AllText);
+        foreach (var secret in new[] { StoredSenderName, StoredSenderAddress, "Stored subject", _bulkChecker.FailureMessage, _reader.FailureMessage })
+        {
+            logged.ShouldNotContain(secret);
+        }
+    }
+
+    private async Task StoreUncheckedBulkAsync(
+        Guid accountId, long uid, long uidValidity = FakeSourceReader.UidValidity, DateTime? receivedUtc = null)
+    {
+        await _context.SourceAccounts.Where(account => account.Id == accountId).ExecuteUpdateAsync(setters => setters
+            .SetProperty(account => account.UidValidity, FakeSourceReader.UidValidity)
+            .SetProperty(account => account.LastSeenUid, StoredPosition));
+        _context.MessageRefs.Add(new MessageRef
+        {
+            Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = $"{uidValidity}:{uid}", Platform = MessagePlatform.Mail,
+            SenderName = StoredSenderName, SenderAddress = StoredSenderAddress, Subject = $"Stored subject {uid}",
+            ReceivedUtc = receivedUtc ?? Now, State = ProcessingState.Bulk, CreatedUtc = Now,
+        });
+        await _context.SaveChangesAsync();
     }
 
     private static SourceAccount MicrosoftAccount(Guid id, string name, string protectedRefreshToken) => new()

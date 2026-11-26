@@ -4,6 +4,10 @@ using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Services;
 
+/// <summary>
+/// Counters and shared state of one pass: whether the provider is down for the rest of the pass, and which references were stored
+/// as unchecked bulk in this pass (they are not checked a second time in the same pass).
+/// </summary>
 internal sealed class PipelineCounters
 {
     internal int Fetched { get; set; }
@@ -26,8 +30,19 @@ internal sealed class PipelineCounters
 
     internal int BulkUnchecked { get; set; }
 
+    internal int BulkRechecked { get; set; }
+
+    internal int BulkRecheckPromoted { get; set; }
+
+    internal int BulkRecheckGivenUp { get; set; }
+
+    internal int BulkRecheckGone { get; set; }
+
     internal bool ProviderDown { get; set; }
 
+    internal HashSet<Guid> StoredUncheckedThisPass { get; } = [];
+
     internal PipelineRunResult ToResult() =>
-        new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable, BulkPromoted, BulkUnchecked);
+        new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable, BulkPromoted, BulkUnchecked,
+            BulkRechecked, BulkRecheckPromoted, BulkRecheckGivenUp, BulkRecheckGone);
 }

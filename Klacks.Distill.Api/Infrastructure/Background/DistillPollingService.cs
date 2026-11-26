@@ -49,9 +49,9 @@ public sealed class DistillPollingService(
             await using var scope = scopeFactory.CreateAsyncScope();
             var result = await scope.ServiceProvider.GetRequiredService<IDistillPipeline>().RunOnceAsync(stoppingToken);
             logger.LogInformation(
-                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}, bulk promoted {BulkPromoted}, bulk unchecked {BulkUnchecked}",
+                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}, bulk promoted {BulkPromoted}, bulk unchecked {BulkUnchecked}, bulk rechecked {BulkRechecked}, bulk recheck promoted {BulkRecheckPromoted}, bulk recheck given up {BulkRecheckGivenUp}, bulk recheck gone {BulkRecheckGone}",
                 result.Fetched, result.Distilled, result.Bulk, result.Failed, result.Deferred, result.SkippedForBudget, result.SkippedNoLlm, result.LlmUnavailable,
-                result.BulkPromoted, result.BulkUnchecked);
+                result.BulkPromoted, result.BulkUnchecked, result.BulkRechecked, result.BulkRecheckPromoted, result.BulkRecheckGivenUp, result.BulkRecheckGone);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

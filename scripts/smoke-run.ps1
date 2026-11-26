@@ -12,9 +12,12 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DistillApi.ps1')
 
-# Mirrors the API: ImapDefaults.MaxMessagesPerPass / InitialBackfillDays, NoteListLimit and FailedListLimit.
+# Mirrors the API: ImapDefaults.MaxMessagesPerPass / InitialBackfillDays, NoteListLimit and FailedListLimit,
+# BulkCheckDefaults.MaxCheckTries / RecheckLimitPerAccount.
 $maxMessagesPerAccount = 50
 $backfillDays = 7
+$maxCheckTries = 3
+$recheckPerAccount = 10
 $listLimit = 100
 $kindNames = @{ Request = 'Anfrage'; Reply = 'Antwort'; Notification = 'Meldung' }
 $kindOrder = @('Request', 'Reply', 'Notification')
@@ -34,10 +37,14 @@ $runMessages = @{
 
 $counterExplanations = @(
     @('fetched', 'Gelesen', 'So viele Mails hat Distill in diesem Lauf (nur lesend) vom Postfach geholt, auch schon früher verarbeitete.'),
-    @('distilled', 'Zusammengefasst', 'Aus so vielen Mails ist eine Notiz entstanden.'),
+    @('distilled', 'Zusammengefasst', 'Aus so vielen neu gelesenen Mails ist eine Notiz entstanden (nachgeprüfte Massenmails zählen unter "Nachgeprüft, wichtig").'),
     @('bulk', 'Massenmails', 'Als Newsletter, Mailingliste oder Automatik-Antwort erkannt und abgelegt (geprüft oder ungeprüft, siehe die zwei Zeilen darunter): keine Notiz, der Text ging nie an den Anbieter.'),
     @('bulkPromoted', 'Massen, wichtig', 'Als Massenmail erkannt, aber die Vorprüfung (sie sieht nur Absender und Betreff) hielt sie für wichtig: Sie wurden wie normale Mails zusammengefasst und stehen als Notiz in der Liste.'),
-    @('bulkUnchecked', 'Massen, ungeprüft', 'Als Massenmail abgelegt, ohne dass die Vorprüfung sie ansehen konnte (kein Modell, Tageslimit, Anbieter gestört oder keine brauchbare Antwort). Der Text ging nie an den Anbieter.'),
+    @('bulkUnchecked', 'Massen, ungeprüft', 'Als Massenmail abgelegt, ohne dass die Vorprüfung sie ansehen konnte (kein Modell, Tageslimit, Anbieter gestört oder keine brauchbare Antwort). Der Text ging nie an den Anbieter. Ein späterer Lauf prüft sie nach.'),
+    @('bulkRechecked', 'Massen, nachgeprüft', "Früher ungeprüft abgelegte Massenmails, die diesmal nachträglich vorgeprüft wurden, wieder nur mit Absender und Betreff. Höchstens $recheckPerAccount je Postfach und Lauf, die neuesten zuerst."),
+    @('bulkRecheckPromoted', 'Nachgeprüft, wichtig', 'Davon hielt die Vorprüfung so viele für wichtig: Distill hat genau diese Mails noch einmal nur lesend aus dem Postfach geholt und zusammengefasst. Sie stehen jetzt als Notiz in der Liste.'),
+    @('bulkRecheckGivenUp', 'Massen, aufgegeben', "Für so viele Massenmails gab die Vorprüfung auch beim $maxCheckTries. Versuch keine brauchbare Antwort. Sie bleiben abgelegt und werden nicht mehr geprüft (Geprüft = ja)."),
+    @('bulkRecheckGone', 'Massen, verschwunden', 'So viele abgelegte Massenmails liegen nicht mehr im Postfach (gelöscht, verschoben oder der Ordner wurde neu aufgebaut). Sie bleiben abgelegt und werden nicht mehr geprüft (Geprüft = ja).'),
     @('failed', 'Aufgegeben', 'Nach mehreren erfolglosen Versuchen endgültig aufgegeben (Liste weiter unten).'),
     @('deferred', 'Zurückgestellt', 'Der Versuch ist diesmal gescheitert; die Mail wird beim nächsten Lauf noch einmal versucht.'),
     @('skippedForBudget', 'Tageslimit', 'Wegen des täglichen Token-Budgets übersprungen; diese Mails warten auf den nächsten Tag.'),
@@ -232,7 +239,7 @@ else {
         }
     }
     $bulkRows | Format-Table -AutoSize | Out-Host
-    Write-Host 'Geprüft = ja: Die Vorprüfung hat nur Absender und Betreff angesehen und die Mail als unwichtig beurteilt. Geprüft = nein: Es gab keine Vorprüfung (kein Modell, Tageslimit, Anbieter gestört oder keine brauchbare Antwort); die Mail wurde nur wegen ihrer Kopfzeilen als Massenmail abgelegt.'
+    Write-Host ("Geprüft = ja: Die Mail ist erledigt und wird nicht mehr angesehen. Meist hat die Vorprüfung (nur Absender und Betreff) sie als unwichtig beurteilt; seltener gab die Vorprüfung auch nach {0} Versuchen keine brauchbare Antwort, oder die Mail lag nicht mehr im Postfach, als Distill sie nachholen wollte. Geprüft = nein: Es gab noch keine Vorprüfung (kein Modell, Tageslimit, Anbieter gestört oder keine brauchbare Antwort); die Mail wurde nur wegen ihrer Kopfzeilen als Massenmail abgelegt, und ein späterer Lauf prüft sie nach (höchstens {1} je Postfach und Lauf)." -f $maxCheckTries, $recheckPerAccount)
 }
 
 $perLevel = foreach ($level in $importanceLevels) {
@@ -255,11 +262,12 @@ Write-Host 'ALLES OBERHALB DIESER ZEILE IST PRIVAT (Mail-Inhalte, Namen, Betreff
 Write-Host 'Nur der folgende Block darf an andere weitergegeben werden.' -ForegroundColor Magenta
 Write-Host '#####################################################################' -ForegroundColor Magenta
 Write-Host '=== ZUM WEITERGEBEN GEEIGNET (ohne Mail-Inhalt) ===' -ForegroundColor Green
-Write-Host ('Zähler des Laufs: gelesen={0} zusammengefasst={1} massenmails={2} massenWichtig={3} massenUngeprüft={4} aufgegeben={5} zurückgestellt={6} tageslimit={7} ohneModell={8} anbieterGestört={9}' -f
-    $result.fetched, $result.distilled, $result.bulk, $result.bulkPromoted, $result.bulkUnchecked, $result.failed, $result.deferred, $result.skippedForBudget, $result.skippedNoLlm, $result.llmUnavailable)
+Write-Host ('Zähler des Laufs: gelesen={0} zusammengefasst={1} massenmails={2} massenWichtig={3} massenUngeprüft={4} aufgegeben={5} zurückgestellt={6} tageslimit={7} ohneModell={8} anbieterGestört={9} massenNachgeprüft={10} nachgeprüftWichtig={11} massenAufgegeben={12} massenVerschwunden={13}' -f
+    $result.fetched, $result.distilled, $result.bulk, $result.bulkPromoted, $result.bulkUnchecked, $result.failed, $result.deferred, $result.skippedForBudget, $result.skippedNoLlm, $result.llmUnavailable,
+    $result.bulkRechecked, $result.bulkRecheckPromoted, $result.bulkRecheckGivenUp, $result.bulkRecheckGone)
 Write-Host ("Notizen je Wichtigkeit (Stufe=Anzahl, höchstens die neuesten {0}): {1}" -f $listLimit, ($perLevel -join ' '))
 Write-Host ("Notizen je Art (höchstens die neuesten {0}): {1}" -f $listLimit, ($perKind -join ' '))
-Write-Host ("Als Massenmail abgelegt: {0}, davon von der Vorprüfung gesehen: {1}" -f (Get-ListCountText $bulk.Count), $bulkCheckedCount)
+Write-Host ("Als Massenmail abgelegt: {0}, davon erledigt (Geprüft = ja): {1}" -f (Get-ListCountText $bulk.Count), $bulkCheckedCount)
 Write-Host ("Aufgegebene Mails: {0}" -f (Get-ListCountText $failed.Count))
 Write-Host ("Je Postfach (Anzeigename, nur Zahlen; Notizen und Aufgegebene aus den neuesten {0}):" -f $listLimit)
 $accountLines | ForEach-Object { Write-Host $_ }
