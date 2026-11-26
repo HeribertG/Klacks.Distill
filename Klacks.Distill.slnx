@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Klacks.Distill.Api/Klacks.Distill.Api.csproj" />
+  <Project Path="Klacks.Distill.Tests/Klacks.Distill.Tests.csproj" />
+</Solution>
