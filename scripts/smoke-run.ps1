@@ -253,7 +253,7 @@ else {
             Postfach  = ConvertTo-DistillScreenText $item.sourceAccountName $accountWidth
             Absender  = Get-SenderText $item
             Betreff   = ConvertTo-DistillScreenText $item.subject $subjectWidth
-            Geprüft   = $(if ($item.preChecked) { 'ja' } elseif ($item.promoted) { 'wichtig, wartet' } else { 'nein' })
+            Geprüft   = $(if ($item.preChecked) { 'ja' } elseif ($item.PSObject.Properties['promoted'] -and $item.promoted) { 'wichtig, wartet' } else { 'nein' })
         }
     }
     $bulkRows | Format-Table -AutoSize | Out-Host
@@ -267,7 +267,7 @@ $perKind = foreach ($kind in $kindOrder) {
     '{0}={1}' -f $kindNames[$kind], @($notes | Where-Object { $_.kind -eq $kind }).Count
 }
 $bulkCheckedCount = @($bulk | Where-Object { $_.preChecked }).Count
-$bulkWaitingCount = @($bulk | Where-Object { -not $_.preChecked -and $_.promoted }).Count
+$bulkWaitingCount = @($bulk | Where-Object { -not $_.preChecked -and $_.PSObject.Properties['promoted'] -and $_.promoted }).Count
 $accountLines = foreach ($account in $accountsAfter) {
     $noteCount = @($notes | Where-Object { $_.sourceAccountId -eq $account.id }).Count
     $failedCount = @($failed | Where-Object { $_.sourceAccountId -eq $account.id }).Count
