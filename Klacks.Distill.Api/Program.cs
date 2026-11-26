@@ -26,9 +26,7 @@ builder.Services.AddDbContext<DistillDbContext>(options => options
 builder.Services.AddDistillDataProtection(builder.Configuration);
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 
-builder.Services.AddHttpClient(
-    LlmProviderFactory.HttpClientName,
-    client => client.Timeout = TimeSpan.FromMinutes(LlmProviderFactory.HttpTimeoutMinutes));
+builder.Services.AddLlmHttpClient();
 builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
 builder.Services.AddScoped<LlmProviderPresetSeeder>();
 builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();

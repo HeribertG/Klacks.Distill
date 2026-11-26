@@ -11,8 +11,10 @@ using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Tests.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -52,7 +54,7 @@ public class DistillPipelineTests
         _pipeline = CreatePipeline(new MessageRepository(_context), _distiller);
     }
 
-    private DistillPipeline CreatePipeline(IMessageRepository messages, IMessageDistiller distiller) => new(
+    private DistillPipeline CreatePipeline(IMessageRepository messages, IMessageDistiller distiller, ILogger<DistillPipeline>? logger = null) => new(
         new SourceAccountRepository(_context),
         messages,
         new LlmUsageRepository(_context),
@@ -62,7 +64,7 @@ public class DistillPipelineTests
         new FixedClock(Now),
         _llmFactory,
         Options.Create(new DistillOptions { DailyTokenBudget = Budget }),
-        NullLogger<DistillPipeline>.Instance);
+        logger ?? NullLogger<DistillPipeline>.Instance);
 
     [TearDown]
     public async Task TearDown() => await _context.DisposeAsync();
@@ -471,6 +473,31 @@ public class DistillPipelineTests
         result.LlmUnavailable.ShouldBe(0);
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.SingleAsync()).Attempts.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task No_log_entry_carries_the_message_of_an_exception_from_the_reader_or_the_distiller()
+    {
+        const string ReaderSecret = "READER-SERVER-REPLY-3f9a";
+        const string DistillerSecret = "DISTILLER-SERVER-REPLY-7c1e";
+        var logs = new LogCapture();
+        _context.SourceAccounts.Add(NewAccount(AccountB, "B", _protector.Protect("secret")));
+        await _context.SaveChangesAsync();
+        _reader.FailingAccounts.Add(AccountA);
+        _reader.FailureMessage = ReaderSecret;
+        _reader.MessagesByAccount[AccountB] = [Message(5), Message(6)];
+        _distiller.UidsThatThrow.Add(5);
+        _distiller.FailureMessage = DistillerSecret;
+        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, new CapturingLogger<DistillPipeline>(logs));
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        logs.Messages.ShouldNotBeEmpty();
+        string.Join("\n", logs.AllText).ShouldNotContain(ReaderSecret);
+        string.Join("\n", logs.AllText).ShouldNotContain(DistillerSecret);
+        logs.Exceptions.ShouldBeEmpty();
+        string.Join("\n", logs.Messages).ShouldContain(nameof(IOException));
+        string.Join("\n", logs.Messages).ShouldContain(nameof(HttpRequestException));
     }
 
     private static SourceAccount NewAccount(Guid id, string name, string protectedSecret) => new()

@@ -19,13 +19,15 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     internal Func<SourceMessage, DistilledNote>? NoteFactory { get; set; }
 
+    internal string FailureMessage { get; set; } = "llm unreachable";
+
     public Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
     {
         DistilledUids.Add(message.Uid);
         ApiModelIds.Add(llm.ApiModelId);
         if (UidsThatThrow.Contains(message.Uid))
         {
-            throw new HttpRequestException("llm unreachable");
+            throw new HttpRequestException(FailureMessage);
         }
 
         var note = UidsWithoutNote.Contains(message.Uid)

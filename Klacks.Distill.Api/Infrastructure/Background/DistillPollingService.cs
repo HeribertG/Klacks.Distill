@@ -27,7 +27,7 @@ public sealed class DistillPollingService(
             return;
         }
 
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(options.Value.PollIntervalMinutes));
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(DistillOptions.MinPollIntervalMinutes, options.Value.PollIntervalMinutes)));
         do
         {
             await RunPassAsync(stoppingToken);
@@ -57,7 +57,7 @@ public sealed class DistillPollingService(
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Pipeline pass failed");
+            logger.LogError("Pipeline pass failed ({ExceptionType})", exception.GetType().Name);
         }
     }
 

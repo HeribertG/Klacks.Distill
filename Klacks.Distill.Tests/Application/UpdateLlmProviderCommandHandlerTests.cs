@@ -174,25 +174,125 @@ public class UpdateLlmProviderCommandHandlerTests
     }
 
     [Test]
-    public async Task A_stored_key_makes_plain_http_to_another_machine_invalid_unless_the_same_request_clears_it()
+    public async Task A_stored_key_makes_plain_http_to_the_same_machine_invalid_unless_the_same_request_clears_it()
     {
         _provider.RequiresApiKey = false;
+        _provider.BaseUrl = HomeNetworkUrl;
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         var kept = await _handler.Handle(
-            new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = true }),
             CancellationToken.None);
         var cleared = await _handler.Handle(
-            new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, ClearApiKey = true, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ClearApiKey = true, IsEnabled = true }),
             CancellationToken.None);
 
         kept.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
         cleared.ShouldBe(UpdateLlmProviderResult.Updated);
+        _provider.ProtectedApiKey.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_stored_key_is_cleared_when_the_endpoint_moves_to_plain_http_on_another_machine()
+    {
+        _provider.RequiresApiKey = false;
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, IsEnabled = true }),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.Updated);
         _provider.BaseUrl.ShouldBe(HomeNetworkUrl);
         _provider.ProtectedApiKey.ShouldBeNull();
     }
+
+    [TestCase("https://llm.example.org/v1/")]
+    [TestCase("http://localhost:11434/v1/")]
+    [TestCase("https://api.deepseek.com:8443/v1/")]
+    public async Task Moving_to_another_host_scheme_or_port_clears_the_stored_key_unless_a_key_comes_with_it(string baseUrl)
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        var cleared = await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }),
+            CancellationToken.None);
+
+        cleared.ShouldBe(UpdateLlmProviderResult.Updated);
+        _provider.BaseUrl.ShouldBe(baseUrl);
+        _provider.ProtectedApiKey.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Changing_only_the_scheme_of_the_same_host_clears_the_stored_key()
+    {
+        _provider.BaseUrl = "http://localhost:11434/v1/";
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://localhost:11434/v1/", IsEnabled = true }),
+            CancellationToken.None);
+
+        _provider.ProtectedApiKey.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_key_in_the_same_request_replaces_the_cleared_key_when_the_host_changes()
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek,
+                new LlmProviderUpdateInput { BaseUrl = "https://llm.example.org/v1/", ApiKey = NewApiKey, IsEnabled = true }),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.Updated);
+        _protector.Unprotect(_provider.ProtectedApiKey!).ShouldBe(NewApiKey);
+    }
+
+    [TestCase("https://api.deepseek.com/v2/other")]
+    [TestCase("HTTPS://API.DEEPSEEK.COM/v1/")]
+    [TestCase("https://api.deepseek.com:443/v1/")]
+    public async Task Changing_only_the_path_keeps_the_stored_key(string baseUrl)
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }),
+            CancellationToken.None);
+
+        _protector.Unprotect(_provider.ProtectedApiKey!).ShouldBe(ApiKey);
+    }
+
+    [Test]
+    public async Task A_first_endpoint_for_a_provider_without_one_clears_the_stored_key()
+    {
+        _provider.BaseUrl = null;
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://llm.example.org/v1/", IsEnabled = true }),
+            CancellationToken.None);
+
+        _provider.ProtectedApiKey.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_stored_key_is_kept_when_no_endpoint_is_sent()
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "  ", IsEnabled = true }),
+            CancellationToken.None);
+
+        _protector.Unprotect(_provider.ProtectedApiKey!).ShouldBe(ApiKey);
+    }
+
 
     [Test]
     public async Task Plain_http_to_this_machine_is_accepted_with_a_key()

@@ -34,6 +34,18 @@ internal static class LlmProviderEndpointRule
         return uri.Scheme == Uri.UriSchemeHttp && (IsThisMachine(uri.DnsSafeHost) || (!requiresApiKey && !hasApiKey));
     }
 
+    /// <summary>
+    /// True when both URLs are absolute and name the same scheme, host and port (path and case do not matter).
+    /// </summary>
+    /// <param name="storedBaseUrl">The endpoint stored today; null or unparsable counts as different</param>
+    /// <param name="newBaseUrl">The endpoint the change would store</param>
+    internal static bool IsSameEndpoint(string? storedBaseUrl, string? newBaseUrl) =>
+        Uri.TryCreate(storedBaseUrl, UriKind.Absolute, out var stored)
+        && Uri.TryCreate(newBaseUrl, UriKind.Absolute, out var changed)
+        && stored.Scheme == changed.Scheme
+        && stored.Port == changed.Port
+        && string.Equals(stored.DnsSafeHost, changed.DnsSafeHost, StringComparison.OrdinalIgnoreCase);
+
     private static bool IsThisMachine(string host) =>
         string.Equals(host, LocalHostName, StringComparison.OrdinalIgnoreCase)
         || (IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address));

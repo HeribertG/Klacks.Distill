@@ -7,6 +7,8 @@ namespace Klacks.Distill.Tests.Architecture;
 [TestFixture]
 public class NoSendCodeGuardTests
 {
+    private const string MailKitMarker = "MailKit";
+
     private static readonly string[] ForbiddenTokens =
     [
         "SmtpClient",
@@ -19,6 +21,16 @@ public class NoSendCodeGuardTests
         "MoveToAsync",
         "AppendAsync",
         "ExpungeAsync",
+    ];
+
+    private static readonly string[] ForbiddenImapWriteMembers =
+    [
+        "StoreAsync",
+        "CopyToAsync",
+        "DeleteAsync",
+        "CreateAsync",
+        "RenameAsync",
+        "SubscribeAsync",
     ];
 
     [Test]
@@ -38,6 +50,31 @@ public class NoSendCodeGuardTests
         FindForbiddenTokens("using var client = new SmtpClient();").ShouldBe(["SmtpClient"]);
     }
 
-    private static IReadOnlyList<string> FindForbiddenTokens(string source) =>
-        ForbiddenTokens.Where(token => source.Contains(token, StringComparison.Ordinal)).ToList();
+    [TestCase("StoreAsync")]
+    [TestCase("CopyToAsync")]
+    [TestCase("DeleteAsync")]
+    [TestCase("CreateAsync")]
+    [TestCase("RenameAsync")]
+    [TestCase("SubscribeAsync")]
+    public void The_guard_detects_an_imap_write_member_in_a_file_that_uses_mailkit(string member)
+    {
+        FindForbiddenTokens($"using MailKit.Net.Imap;\nawait folder.{member}(uid, flags);").ShouldBe([member]);
+    }
+
+    [Test]
+    public void The_imap_write_members_are_only_forbidden_in_files_that_reference_mailkit()
+    {
+        FindForbiddenTokens("await stream.CopyToAsync(target);").ShouldBeEmpty();
+    }
+
+    private static IReadOnlyList<string> FindForbiddenTokens(string source)
+    {
+        var tokens = ForbiddenTokens.AsEnumerable();
+        if (source.Contains(MailKitMarker, StringComparison.Ordinal))
+        {
+            tokens = tokens.Concat(ForbiddenImapWriteMembers);
+        }
+
+        return tokens.Where(token => source.Contains(token, StringComparison.Ordinal)).ToList();
+    }
 }

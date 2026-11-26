@@ -67,6 +67,44 @@ public class DistillPollingServiceTests
         lease.Received(1).Dispose();
     }
 
+    [Test]
+    public async Task A_failing_pass_logs_the_exception_type_but_never_its_message()
+    {
+        const string Secret = "POLL-SERVER-REPLY-52ab";
+        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
+        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns<Task<PipelineRunResult>>(_ => throw new InvalidOperationException(Secret));
+
+        await NewService().RunPassAsync(CancellationToken.None);
+
+        string.Join(Environment.NewLine, _logs.AllText).ShouldNotContain(Secret);
+        _logs.Exceptions.ShouldBeEmpty();
+        _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException)));
+    }
+
+    [TestCase(0)]
+    [TestCase(-5)]
+    public async Task A_poll_interval_below_one_minute_is_treated_as_one_minute_and_does_not_stop_the_host(int minutes)
+    {
+        var ran = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
+        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            ran.TrySetResult();
+            return new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0);
+        });
+        var service = new DistillPollingService(
+            _provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new DistillOptions { PollIntervalMinutes = minutes }),
+            _gate,
+            new CapturingLogger<DistillPollingService>(_logs));
+
+        await service.StartAsync(CancellationToken.None);
+        await ran.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await service.StopAsync(CancellationToken.None);
+
+        service.ExecuteTask!.IsFaulted.ShouldBeFalse();
+    }
+
     private DistillPollingService NewService() => new(
         _provider.GetRequiredService<IServiceScopeFactory>(),
         Options.Create(new DistillOptions()),

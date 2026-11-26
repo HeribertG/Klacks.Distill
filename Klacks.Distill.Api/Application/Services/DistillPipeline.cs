@@ -64,7 +64,8 @@ public sealed class DistillPipeline(
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                logger.LogWarning(exception, "Source account {AccountId} could not be processed", account.Id);
+                logger.LogWarning(
+                    "Source account {AccountId} could not be processed ({ExceptionType})", account.Id, exception.GetType().Name);
                 messages.DiscardUnsavedChanges();
                 await accounts.SaveSyncStateAsync(
                     account.Id, account.UidValidity, account.LastSeenUid, exception.GetType().Name, clock.UtcNow, CancellationToken.None);
@@ -188,7 +189,8 @@ public sealed class DistillPipeline(
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(exception, "Message {MessageRefId} could not be distilled", messageRef.Id);
+            logger.LogWarning(
+                "Message {MessageRefId} could not be distilled ({ExceptionType})", messageRef.Id, exception.GetType().Name);
             return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
