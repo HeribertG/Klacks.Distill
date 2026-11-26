@@ -26,7 +26,7 @@ Gerätecode liegen unter `login.microsoftonline.com/{tenant}/oauth2/v2.0/`.
 - Distill öffnet nur den Ordner INBOX und nur **lesend**, holt neue Mails und fasst sie zusammen. Es sendet nie eine Mail und ändert
   nie etwas im Postfach (nichts löschen, verschieben, markieren, ablegen).
 - Ehrlich gesagt: Die Berechtigung `IMAP.AccessAsUser.All` heisst bei Microsoft technisch "IMAP-Zugriff als der Benutzer" und ist
-  **nicht auf Lesen beschränkt**. Die Zustimmungsseite von Microsoft wird dir also nicht "nur lesen" zusagen. Dass Distill nur liest, sichert
+  **nicht auf Lesen beschränkt**. Die Zustimmungsseite von Microsoft sagt dir deshalb vermutlich nicht "nur lesen" zu (**[laut Plan, vor dem ersten Versuch am echten Portal zu prüfen]**). Dass Distill nur liest, sichert
   Distill selbst: Der Ordner wird nur lesend geöffnet, der Code enthält keine Funktion zum Senden oder Ändern, und ein
   automatischer Test (`NoSendCodeGuardTests`) schlägt bei jedem Testlauf an, wenn so etwas auftaucht. Das ist ein Versprechen des
   Programms, keine Sperre bei Microsoft.
@@ -48,7 +48,10 @@ Was das für dich heisst:
 2. Lies auf der Anmeldeseite genau, was Microsoft zur Karte schreibt (Prüfung, mögliche Abbuchung, Ablauf der Gratisphase).
    Distill nutzt von Azure nur die App-Registrierung und keinen kostenpflichtigen Dienst; ob Microsoft für die Registrierung selbst
    etwas verlangt, ist hier **nicht geprüft**. Buche in Azure nichts anderes dazu.
-3. Danach hast du ein Konto mit Verzeichnis, und es geht bei "Schritte" weiter.
+3. **Offen, nicht geprüft:** ob das kostenlose Azure-Konto automatisch ein Verzeichnis (Microsoft Entra ID) mitbringt, in dem sich eine
+   App-Registrierung anlegen lässt. Belegt ist nur, dass Microsoft ein *neues* Verzeichnis für Arbeits- und Schulkonten zahlenden Kunden
+   vorbehält. Zeigt das Portal nach der Anmeldung kein Verzeichnis oder verlangt es ein bezahltes Abonnement, **hör auf, buche nichts**
+   und melde dich (mit dem, was das Portal anzeigt). Sonst geht es bei "Schritte im Portal" weiter.
 
 ## Schritte im Portal
 
@@ -78,11 +81,13 @@ Der einfache Weg: `scripts\start-distill.ps1` starten. Fehlt die ID, fragt das S
 und speichert sie so wie Zeitzone und Notizsprache. Enter überspringt die Frage (zum Beispiel solange du noch keine ID hast); das
 Skript fragt dann beim nächsten Start wieder. Ist schon eine ID gespeichert, fasst das Skript sie nicht an.
 
-Von Hand geht es mit:
+Von Hand (und zum Korrigieren einer falsch eingetragenen ID) geht es mit:
 
 ```powershell
 dotnet user-secrets set MicrosoftSignIn:ClientId <Anwendungs-ID> --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api
 ```
+
+Eine falsch eingetragene, aber formal gültige ID merkt Distill nicht selbst; erst Microsoft lehnt sie ab (Distill meldet dann, Microsoft habe die Anmeldung nicht gestartet). Mit dem Befehl oben ersetzt du sie; `start-distill.ps1` fragt nur, solange gar keine ID gespeichert ist.
 
 Die API liest die Einstellung nur beim Start. Nach dem Eintragen die API also neu starten (Strg+C im Fenster der API, dann
 `start-distill.ps1`). Ohne ID lehnt Distill jede Microsoft-Anmeldung ab und fragt Microsoft gar nicht erst.
@@ -115,7 +120,7 @@ eintragen. Erlaubt sind für den Tenant nur Buchstaben, Ziffern, Punkte und Bind
 - Auf der Zustimmungsseite zeigt Microsoft vermutlich einen Hinweis auf einen nicht verifizierten Herausgeber, solange die
   Anwendung nicht verifiziert ist. **[laut Plan, vor dem ersten Versuch am echten Portal zu prüfen]**
 - Bei Microsoft 365 kann die IT die Zustimmung für solche Anwendungen sperren oder IMAP für das Postfach ausschalten. Dann muss die
-  IT die Anwendung freigeben beziehungsweise IMAP erlauben.
+  IT die Anwendung freigeben beziehungsweise IMAP erlauben. **[laut Plan, vor dem ersten Versuch zu prüfen]**
 - Meldet sich Distill mit "Der Mailserver hat die Anmeldung abgelehnt", obwohl die Anmeldung bei Microsoft geklappt hat, sind es meist
   zwei Gründe: IMAP ist im Postfach aus, oder du hast dich bei Microsoft mit einem anderen Konto angemeldet als dem der Mail-Adresse.
   In diesem Fall speichert Distill nichts.
@@ -140,6 +145,8 @@ eintragen. Erlaubt sind für den Tenant nur Buchstaben, Ziffern, Punkte und Bind
 - Jede Installation braucht eine eigene Anwendungs-ID aus einer eigenen App-Registrierung (öffentlicher Client, kein Geheimnis,
   Berechtigungen wie oben). Distill liefert keine eigene Anwendungs-ID mit.
 - Einstellungen (Konfigurationsschlüssel `MicrosoftSignIn`): `ClientId` (leer ausgeliefert) und `Tenant` (`common`). Möglich sind
-  User Secrets, Umgebungsvariablen (`MicrosoftSignIn__ClientId`) oder eine lokale, nicht eingecheckte Konfigurationsdatei. Die ID gehört nie
+  User Secrets, Umgebungsvariablen (`MicrosoftSignIn__ClientId`) oder eine lokale, nicht eingecheckte Konfigurationsdatei. Achtung: User Secrets
+  lädt .NET nur in der Umgebung `Development` (so startet `start-distill.ps1` die API). Wer die API anders startet, zum Beispiel als `Production`, muss
+  die ID über eine Umgebungsvariable oder eine Konfigurationsdatei setzen; sonst wird sie ohne Warnung ignoriert, und Distill antwortet mit 409. Die ID gehört nie
   in eine eingecheckte Datei.
 - Ohne gültige ID antwortet die API auf die Anmeldeaufrufe mit 409 und sendet nichts an Microsoft.

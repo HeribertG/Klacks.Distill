@@ -45,6 +45,8 @@ $microsoftCompleteTimeoutSeconds = 90
 $microsoftFallbackLifetimeSeconds = 900
 $microsoftRecheckDelaySeconds = 3
 $guidePath = Join-Path (Split-Path $PSScriptRoot -Parent) 'docs\microsoft-app-registration.md'
+$apiProjectPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'Klacks.Distill.Api'
+$microsoftStartTimeoutSeconds = 45
 
 $providerUpdateMessages = @{
     404 = 'Diesen Anbieter kennt die API nicht.'
@@ -96,7 +98,7 @@ $accountDeleteMessages = @{
 
 $microsoftNotConfiguredText = "Die Microsoft-Anmeldung ist in Distill noch nicht eingerichtet. Dafür braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst (zuerst ein Azure-Konto, dann die Registrierung). Die Schritte stehen in $guidePath. Hast du die ID schon? Dann beende die API (Strg+C in ihrem Fenster) und starte start-distill.ps1 noch einmal; es fragt dich dort danach. Danach startest du dieses Skript noch einmal."
 $microsoftTooManyText = 'Es laufen schon drei Microsoft-Anmeldungen, die noch nicht abgeschlossen sind. Warte höchstens 15 Minuten, bis sie ablaufen, und versuche es dann noch einmal.'
-$microsoftUnavailableText = 'Microsoft hat die Anmeldung nicht gestartet oder war nicht erreichbar. Prüfe deine Internetverbindung und die eingetragene Anwendungs-ID und versuche es später noch einmal.'
+$microsoftUnavailableText = "Microsoft hat die Anmeldung nicht gestartet oder war nicht erreichbar. Prüfe deine Internetverbindung und die eingetragene Anwendungs-ID und versuche es später noch einmal. Ist die ID falsch eingetragen, ersetze sie mit:  dotnet user-secrets set MicrosoftSignIn:ClientId <richtige ID> --project '$apiProjectPath'  und starte die API danach neu (Strg+C im Fenster der API, dann start-distill.ps1)."
 $microsoftStartMessages = @{
     409 = $microsoftNotConfiguredText
     400 = 'Die API hat die Angaben abgelehnt: Der Anzeigename oder die Mail-Adresse fehlt, ist zu lang (höchstens 200 Zeichen), oder die Adresse ist keine gültige Mail-Adresse. Es wurde nichts an Microsoft geschickt.'
@@ -425,7 +427,7 @@ function Wait-MicrosoftSignIn {
 
 function Invoke-MicrosoftStart {
     param([Parameter(Mandatory)][string]$Path, [hashtable]$Body, [Parameter(Mandatory)][hashtable]$Messages)
-    $response = Invoke-DistillApi -Method POST -Path $Path -Body $Body
+    $response = Invoke-DistillApi -Method POST -Path $Path -Body $Body -TimeoutSeconds $microsoftStartTimeoutSeconds
     if ($response.Success -and $response.StatusCode -eq 200 -and $null -ne $response.Data) {
         return [pscustomobject]@{ Started = $response.Data; StatusCode = 200 }
     }
@@ -571,7 +573,7 @@ function Add-Mailbox {
         $domain = $Matches['domain']
 
         if (Test-MicrosoftConsumerDomain $domain) {
-            Write-Host ("Die Adresse gehört zu Microsoft (Outlook.com, Hotmail oder Live). Dafür meldest du dich bei Microsoft an; Distill bekommt dein Passwort nie.") -ForegroundColor Green
+            Write-Host 'Die Adresse gehört vermutlich zu Microsoft (Outlook.com, Hotmail oder Live). Dafür meldest du dich bei Microsoft an; Distill bekommt dein Passwort nie.' -ForegroundColor Green
             $useMicrosoft = Read-DistillYesNo 'Mit Microsoft anmelden? (Bei Nein richtest du das Postfach mit einem Passwort ein.)' $true
         }
         else {
