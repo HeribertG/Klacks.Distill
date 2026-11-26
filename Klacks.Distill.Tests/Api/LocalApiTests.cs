@@ -6,6 +6,7 @@ using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Tests.Integration;
@@ -28,6 +29,9 @@ public class LocalApiTests
 
     private static readonly string[] ProviderProperties =
         ["providerId", "providerName", "baseUrl", "requiresApiKey", "hasApiKey", "isEnabled"];
+
+    private static readonly string[] FailedMessageProperties =
+        ["messageRefId", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts"];
 
     private static readonly string[] AccountProperties =
         ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError"];
@@ -235,6 +239,47 @@ public class LocalApiTests
         body.ShouldNotContain(nameof(InvalidOperationException));
         body.ShouldNotContain("Klacks.Distill");
     }
+
+    [Test]
+    public async Task The_failed_messages_are_listed_newest_first_and_only_the_failed_ones()
+    {
+        var accountId = Guid.NewGuid();
+        var oldest = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(new SourceAccount
+            {
+                Id = accountId, DisplayName = "Private", Host = "imap.example.org", Port = 993, UseSsl = true, UserName = "me",
+                ProtectedSecret = "x", Folder = "INBOX", IsEnabled = true, CreatedUtc = oldest,
+            });
+            context.MessageRefs.AddRange(
+                FailedRef(accountId, "7:1", ProcessingState.Failed, oldest, "Old failure"),
+                FailedRef(accountId, "7:2", ProcessingState.Failed, oldest.AddDays(3), "New failure"),
+                FailedRef(accountId, "7:3", ProcessingState.Pending, oldest.AddDays(5), "Still waiting"),
+                FailedRef(accountId, "7:4", ProcessingState.Distilled, oldest.AddDays(6), "Done"));
+            await context.SaveChangesAsync();
+        }
+
+        var items = await GetArrayAsync("/api/messages/failed");
+
+        items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New failure", "Old failure"]);
+        items[0].EnumerateObject().Select(property => property.Name).ShouldBe(FailedMessageProperties, ignoreOrder: true);
+        items[0].GetProperty("attempts").GetInt32().ShouldBe(PipelineDefaults.MaxMessageAttempts);
+        items[0].GetProperty("senderAddress").GetString().ShouldBe("anna@example.org");
+    }
+
+    [Test]
+    public async Task The_failed_message_list_is_empty_when_nothing_failed()
+    {
+        (await _client.GetStringAsync("/api/messages/failed")).ShouldBe("[]");
+    }
+
+    private static MessageRef FailedRef(Guid accountId, string externalId, ProcessingState state, DateTime received, string subject) => new()
+    {
+        Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = externalId, Platform = MessagePlatform.Mail,
+        SenderName = "Anna", SenderAddress = "anna@example.org", Subject = subject, ReceivedUtc = received, State = state,
+        Attempts = PipelineDefaults.MaxMessageAttempts, CreatedUtc = received,
+    };
 
     private static object NewAccount(string password, int port = 993) => new
     {

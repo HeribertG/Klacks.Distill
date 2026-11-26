@@ -26,4 +26,10 @@ public interface IMessageRepository
     void DiscardUnsavedChanges();
 
     Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Lists the references marked failed, newest received first.
+    /// </summary>
+    /// <param name="take">Maximum number of entries</param>
+    Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken);
 }

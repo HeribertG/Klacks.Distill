@@ -54,6 +54,9 @@ internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOn
 
     public void DiscardUnsavedChanges() => inner.DiscardUnsavedChanges();
 
+    public Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken) =>
+        inner.ListFailedAsync(take, cancellationToken);
+
     public Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken) =>
         inner.ListNotesAsync(take, cancellationToken);
 }

@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
@@ -65,6 +66,16 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
              note.Topic, note.Gist, note.ExpectedAction, note.Deadline, note.Importance, note.Reason))
         .Take(take)
         .ToListAsync(cancellationToken);
+
+    public Task<List<FailedMessageItem>> ListFailedAsync(int take, CancellationToken cancellationToken) =>
+        context.MessageRefs.AsNoTracking()
+            .Where(message => message.State == ProcessingState.Failed)
+            .OrderByDescending(message => message.ReceivedUtc)
+            .ThenBy(message => message.Id)
+            .Take(take)
+            .Select(message => new FailedMessageItem(
+                message.Id, message.Platform, message.SenderName, message.SenderAddress, message.Subject, message.ReceivedUtc, message.Attempts))
+            .ToListAsync(cancellationToken);
 
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
