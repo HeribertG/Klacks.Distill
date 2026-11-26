@@ -1,0 +1,33 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Distill.Tests.Architecture;
+
+internal static class RepositoryPaths
+{
+    private const string ApiProjectFolder = "Klacks.Distill.Api";
+    private static readonly string[] ExcludedSegments = ["bin", "obj", "Migrations"];
+
+    internal static string ApiRoot()
+    {
+        var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, ApiProjectFolder)))
+        {
+            directory = directory.Parent;
+        }
+
+        if (directory is null)
+        {
+            throw new InvalidOperationException("Repository root not found above the test directory.");
+        }
+
+        return Path.Combine(directory.FullName, ApiProjectFolder);
+    }
+
+    internal static IEnumerable<string> ApiSourceFiles() =>
+        Directory.EnumerateFiles(ApiRoot(), "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path
+                .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Any(segment => ExcludedSegments.Contains(segment)));
+
+    internal static string Relative(string path) => Path.GetRelativePath(ApiRoot(), path);
+}
