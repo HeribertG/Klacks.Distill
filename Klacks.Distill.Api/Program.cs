@@ -12,7 +12,6 @@ using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Time;
 using Klacks.Distill.Api.Presentation.Middleware;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,11 +23,7 @@ builder.Services.AddDbContext<DistillDbContext>(options => options
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
     .UseSnakeCaseNamingConvention());
 
-var keyRingPath = builder.Configuration["Security:KeyRingPath"]
-    ?? Path.Combine(builder.Environment.ContentRootPath, "keyring");
-builder.Services.AddDataProtection()
-    .SetApplicationName("Klacks.Distill")
-    .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
+builder.Services.AddDistillDataProtection(builder.Configuration);
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 
 builder.Services.AddHttpClient(
