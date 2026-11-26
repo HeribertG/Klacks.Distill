@@ -18,4 +18,5 @@ public sealed record NoteListItem(
     string? ExpectedAction,
     DateOnly? Deadline,
     int Importance,
+    NoteKind Kind,
     string Reason);

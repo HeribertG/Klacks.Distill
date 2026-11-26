@@ -314,7 +314,7 @@ public class LocalApiTests
             context.MessageNotes.Add(new MessageNote
             {
                 Id = Guid.NewGuid(), MessageRefId = failedRef.Id, Topic = "Topic", Gist = "Gist", Importance = 4, Reason = "Reason",
-                Language = "en", CreatedUtc = received, ExpiresUtc = received.AddDays(NoteLifetimeDays),
+                Language = "en", Kind = NoteKind.Reply, CreatedUtc = received, ExpiresUtc = received.AddDays(NoteLifetimeDays),
             });
             await context.SaveChangesAsync();
         }
@@ -325,6 +325,7 @@ public class LocalApiTests
         notes.Single().GetProperty("sourceAccountName").GetString().ShouldBe("Private");
         notes.Single().GetProperty("platform").GetString().ShouldBe("Mail");
         notes.Single().GetProperty("importance").GetInt32().ShouldBe(4);
+        notes.Single().GetProperty("kind").GetString().ShouldBe("Reply");
     }
 
     [Test]

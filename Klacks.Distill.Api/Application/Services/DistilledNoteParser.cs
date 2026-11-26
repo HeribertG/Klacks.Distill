@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 
@@ -24,6 +25,7 @@ internal static class DistilledNoteParser
     private const string ImportanceField = "importance";
     private const string ReasonField = "reason";
     private const string LanguageField = "language";
+    private const string KindField = "kind";
 
     internal static bool TryParse(string content, out DistilledNote? note)
     {
@@ -58,13 +60,13 @@ internal static class DistilledNoteParser
                 return false;
             }
 
-            if (!TryReadDeadline(root, out var deadline))
+            if (!TryReadDeadline(root, out var deadline) || !TryReadKind(root, out var kind))
             {
                 return false;
             }
 
             note = new DistilledNote(
-                topic, gist, ReadText(root, ExpectedActionField, FieldLimits.GistLength, allowLineBreaks: true), deadline, importance, reason, language);
+                topic, gist, ReadText(root, ExpectedActionField, FieldLimits.GistLength, allowLineBreaks: true), deadline, importance, reason, language, kind);
             return true;
         }
         catch (JsonException)
@@ -82,6 +84,18 @@ internal static class DistilledNoteParser
 
         var text = TextSanitizer.Clean(element.GetString()?.Trim(), maxLength, allowLineBreaks).Trim();
         return text.Length == 0 ? null : text;
+    }
+
+    private static bool TryReadKind(JsonElement root, out NoteKind kind)
+    {
+        kind = default;
+        if (!root.TryGetProperty(KindField, out var element) || element.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var name = element.GetString();
+        return name is not null && Enum.IsDefined(typeof(NoteKind), name) && Enum.TryParse(name, ignoreCase: false, out kind);
     }
 
     private static bool TryReadDeadline(JsonElement root, out DateOnly? deadline)

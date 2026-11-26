@@ -28,7 +28,7 @@ public class DistillPipelineTests
 {
     private const int Budget = 1000;
     private const string ValidNoteJson =
-        """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en"}""";
+        """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en","kind":"Notification"}""";
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Guid AccountA = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -91,6 +91,37 @@ public class DistillPipelineTests
         account.LastSeenUid.ShouldBe(10);
         account.UidValidity.ShouldBe(FakeSourceReader.UidValidity);
         account.LastError.ShouldBeNull();
+    }
+
+    [TestCase(NoteKind.Request, 1, 3)]
+    [TestCase(NoteKind.Reply, 2, 3)]
+    [TestCase(NoteKind.Request, 4, 4)]
+    [TestCase(NoteKind.Notification, 1, 1)]
+    public async Task The_kind_is_stored_and_a_request_or_reply_is_raised_to_the_importance_floor(NoteKind kind, int modelImportance, int storedImportance)
+    {
+        _distiller.NoteFactory = _ => new DistilledNote("T", "G", null, null, modelImportance, "Because", "en", kind);
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var note = await check.MessageNotes.SingleAsync();
+        note.Kind.ShouldBe(kind);
+        note.Importance.ShouldBe(storedImportance);
+        note.Reason.ShouldBe("Because");
+    }
+
+    [Test]
+    public async Task The_notes_list_returns_the_kind_of_each_note()
+    {
+        _distiller.NoteFactory = message => new DistilledNote(
+            "T", "G", null, null, 3, "R", "en", message.Uid == 10 ? NoteKind.Reply : NoteKind.Request);
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var notes = await new MessageRepository(_context).ListNotesAsync(PipelineDefaults.NoteListLimit, CancellationToken.None);
+
+        notes.Select(note => note.Kind).Order().ShouldBe([NoteKind.Request, NoteKind.Reply]);
     }
 
     [Test]
@@ -335,7 +366,7 @@ public class DistillPipelineTests
     [Test]
     public async Task A_note_with_nul_characters_in_its_fields_is_stored_without_them()
     {
-        _distiller.NoteFactory = _ => new DistilledNote("To\0pic", "Gi\0st", "Ac\0tion", null, 3, "Rea\0son", "e\0n");
+        _distiller.NoteFactory = _ => new DistilledNote("To\0pic", "Gi\0st", "Ac\0tion", null, 3, "Rea\0son", "e\0n", NoteKind.Notification);
         _reader.MessagesByAccount[AccountA] = [Message(10)];
 
         var result = await _pipeline.RunOnceAsync(CancellationToken.None);

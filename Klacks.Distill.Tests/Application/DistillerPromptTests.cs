@@ -81,6 +81,15 @@ public class DistillerPromptTests
     }
 
     [Test]
+    public void The_system_text_names_the_three_kinds_and_the_importance_floor()
+    {
+        var text = DistillerPrompt.SystemText("de");
+
+        text.ShouldContain("\"kind\": one of \"Request\", \"Reply\", \"Notification\"");
+        text.ShouldContain("A Request or a Reply has an importance of at least 3");
+    }
+
+    [Test]
     public void The_language_field_still_names_the_language_of_the_message()
     {
         var text = DistillerPrompt.SystemText("de");

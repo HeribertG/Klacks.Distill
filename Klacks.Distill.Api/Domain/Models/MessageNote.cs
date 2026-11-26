@@ -2,6 +2,7 @@
 
 using System.ComponentModel.DataAnnotations;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Domain.Models;
 
@@ -23,6 +24,8 @@ public class MessageNote
     public DateOnly? Deadline { get; set; }
 
     public int Importance { get; set; }
+
+    public NoteKind Kind { get; set; } = NoteKind.Notification;
 
     [MaxLength(FieldLimits.ReasonLength)]
     public string Reason { get; set; } = string.Empty;

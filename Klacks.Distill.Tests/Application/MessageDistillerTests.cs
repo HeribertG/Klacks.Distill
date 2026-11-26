@@ -17,7 +17,7 @@ namespace Klacks.Distill.Tests.Application;
 public class MessageDistillerTests
 {
     private const string ValidJson =
-        """{"topic":"Offer","gist":"Anna wants a decision.","expectedAction":"Decide","deadline":null,"importance":4,"reason":"Decision","language":"en"}""";
+        """{"topic":"Offer","gist":"Anna wants a decision.","expectedAction":"Decide","deadline":null,"importance":4,"reason":"Decision","language":"en","kind":"Request"}""";
 
     private ILLMProvider _provider = null!;
     private ConfiguredLlm _llm = null!;

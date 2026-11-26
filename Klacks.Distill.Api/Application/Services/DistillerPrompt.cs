@@ -33,12 +33,17 @@ internal static class DistillerPrompt
           "deadline": a date as "yyyy-MM-dd" if the message names one, otherwise null,
           "importance": integer 1 to 5,
           "reason": one sentence explaining the importance,
+          "kind": one of "Request", "Reply", "Notification",
           "language": ISO 639-1 code of the language of the MESSAGE (not the language of your note)
         }
 
         Importance: 5 = urgent and personal, needs action today. 4 = personal, needs a reply or decision.
         3 = personal information worth knowing. 2 = automated notification with some relevance.
         1 = advertising, newsletter, noise.
+
+        Kind: "Request" = someone asks the recipient for something, including an automated request such as
+        "confirm your sign-up" or "approve this payment". "Reply" = someone answers something the recipient sent.
+        "Notification" = information that asks nothing of the recipient. A Request or a Reply has an importance of at least 3.
 
         Write topic, gist, expectedAction and reason in the language with the code "{NoteLanguage}", whatever language the message
         is written in. Keep proper names, product names and quoted wording as they are.

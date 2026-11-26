@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -32,7 +33,7 @@ internal sealed class FakeDistiller : IMessageDistiller
 
         var note = UidsWithoutNote.Contains(message.Uid)
             ? null
-            : NoteFactory?.Invoke(message) ?? new DistilledNote($"Topic {message.Uid}", "Gist", null, null, 3, "Reason", "en");
+            : NoteFactory?.Invoke(message) ?? new DistilledNote($"Topic {message.Uid}", "Gist", null, null, 3, "Reason", "en", NoteKind.Notification);
         return Task.FromResult(new DistillOutcome(note, TokensPerCall, 0));
     }
 }

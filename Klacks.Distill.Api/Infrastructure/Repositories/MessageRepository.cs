@@ -65,7 +65,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
          select new NoteListItem(
              message.Id, account.Id, account.DisplayName, message.Platform, message.SenderName, message.SenderAddress,
              message.Subject, message.ReceivedUtc, note.Topic, note.Gist, note.ExpectedAction, note.Deadline, note.Importance,
-             note.Reason))
+             note.Kind, note.Reason))
         .Take(take)
         .ToListAsync(cancellationToken);
 

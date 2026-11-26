@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
+
 namespace Klacks.Distill.Api.Domain.Models;
 
 public sealed record DistilledNote(
@@ -9,4 +11,5 @@ public sealed record DistilledNote(
     DateOnly? Deadline,
     int Importance,
     string Reason,
-    string Language);
+    string Language,
+    NoteKind Kind);
