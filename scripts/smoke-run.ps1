@@ -5,6 +5,9 @@
 # the counters, the sync state of the mailboxes, the notes and the failed messages on screen. Writes nothing to disk. The last
 # lines are a summary without mail content that is safe to share.
 #
+# A Microsoft mailbox that needs a new sign-in (flag or last error type SignInRequired) is announced before the run and skipped by it;
+# the error types of a pass have a plain German hint each.
+#
 # Calls: GET /api/llm/providers, GET /api/llm/models, GET /api/source-accounts, GET /api/notes, GET /api/messages/failed,
 #        GET /api/messages/bulk, POST /api/pipeline/run
 
@@ -53,11 +56,15 @@ $counterExplanations = @(
 )
 
 $errorHints = @{
-    AuthenticationException = 'Meist: Anmeldung am Postfach fehlgeschlagen (Benutzername, Passwort oder App-Passwort prüfen).'
-    SocketException         = 'Meist: Der Server war nicht erreichbar (Servername und Port prüfen).'
-    SslHandshakeException   = 'Meist: Die verschlüsselte Verbindung kam nicht zustande (SSL-Einstellung und Port prüfen).'
-    CryptographicException  = 'Meist: Das gespeicherte Passwort lässt sich nicht entschlüsseln (Schlüsselspeicher geändert?). Lege das Postfach neu an.'
-    OperationCanceledException = 'Der Abruf wurde abgebrochen.'
+    AuthenticationException     = 'Meist: Anmeldung am Postfach fehlgeschlagen (Benutzername, Passwort oder App-Passwort prüfen).'
+    SocketException             = 'Meist: Der Server war nicht erreichbar (Servername und Port prüfen).'
+    SslHandshakeException       = 'Meist: Die verschlüsselte Verbindung kam nicht zustande (SSL-Einstellung und Port prüfen).'
+    CryptographicException      = 'Meist: Das gespeicherte Passwort lässt sich nicht entschlüsseln (Schlüsselspeicher geändert?). Lege das Postfach neu an.'
+    OperationCanceledException  = 'Der Abruf wurde abgebrochen.'
+    MailboxLoginRejectedException = 'Der Mailserver hat die Anmeldung abgelehnt: Ist IMAP für das Postfach eingeschaltet? Gehört die Adresse zum angemeldeten Microsoft-Konto?'
+    SignInRequired              = 'Für dieses Microsoft-Postfach ist eine neue Anmeldung nötig (Microsoft nimmt die gespeicherte Anmeldung nicht mehr an, oder sie lässt sich nicht mehr lesen); das Postfach wurde übersprungen. Starte smoke-setup.ps1, wähle das Postfach und dann «a» (neu bei Microsoft anmelden). Notizen und Lesestand bleiben erhalten.'
+    MicrosoftSignInNotConfigured = 'Die Microsoft-Anmeldung ist in Distill nicht eingerichtet (es fehlt die Anwendungs-ID); das Postfach wurde übersprungen. Anleitung: docs\microsoft-app-registration.md. Danach start-distill.ps1 noch einmal starten; es fragt nach der ID.'
+    MicrosoftSignInUnreachable  = 'Der Anmeldedienst von Microsoft war nicht erreichbar oder hat gerade nicht geantwortet; das Postfach wurde übersprungen. Der nächste Lauf versucht es wieder; prüfe deine Internetverbindung.'
 }
 
 function Get-SenderText {
@@ -102,15 +109,25 @@ $enabledAccounts = @($accounts | Where-Object { $_.isEnabled })
 if ($enabledAccounts.Count -eq 0) {
     Stop-DistillScript ('Es ist noch kein aktives Postfach eingerichtet. Führe zuerst aus:  pwsh -File "{0}"' -f (Join-Path $PSScriptRoot 'smoke-setup.ps1'))
 }
+$needSignIn = @($enabledAccounts | Where-Object { Test-DistillSignInNeeded $_ })
+if ($needSignIn.Count -gt 0) {
+    Write-Host ''
+    Write-Host ("Diese Microsoft-Postfächer brauchen eine neue Anmeldung und werden in diesem Lauf übersprungen: {0}. Neu anmelden: smoke-setup.ps1 starten, das Postfach wählen, dann «a»." -f
+        (($needSignIn | ForEach-Object { '«' + (ConvertTo-DistillScreenText $_.displayName) + '»' }) -join ', ')) -ForegroundColor Yellow
+    if ($needSignIn.Count -eq $enabledAccounts.Count) {
+        Stop-DistillScript 'Kein einziges Postfach kann gelesen werden, weil alle eine neue Anmeldung brauchen. Melde sie zuerst neu an (smoke-setup.ps1) und starte diesen Lauf dann noch einmal.'
+    }
+}
+$readableAccounts = @($enabledAccounts | Where-Object { -not (Test-DistillSignInNeeded $_) })
 
 Write-Host ''
 Write-Host 'Stand vorher:' -ForegroundColor Cyan
 Write-Host ("  Notizen:               {0}" -f (Get-ListCountText $notesBefore.Count))
 Write-Host ("  Aufgegebene Mails:     {0}" -f (Get-ListCountText $failedBefore.Count))
 
-$neverRead = @($enabledAccounts | Where-Object { $null -eq $_.lastSyncUtc })
-$mailboxCountText = if ($enabledAccounts.Count -eq 1) { '1 aktiviertes Postfach' } else { "$($enabledAccounts.Count) aktivierte Postfächer" }
-$window = if ($neverRead.Count -eq $enabledAccounts.Count) {
+$neverRead = @($readableAccounts | Where-Object { $null -eq $_.lastSyncUtc })
+$mailboxCountText = if ($readableAccounts.Count -eq 1) { '1 aktiviertes Postfach' } else { "$($readableAccounts.Count) aktivierte Postfächer" }
+$window = if ($neverRead.Count -eq $readableAccounts.Count) {
     "der letzten $backfillDays Tage"
 }
 else {
@@ -118,7 +135,7 @@ else {
 }
 Write-Host ''
 Write-Host ("Gleich werden {0} gelesen: " -f $mailboxCountText) -NoNewline -ForegroundColor Yellow
-Write-Host (($enabledAccounts | ForEach-Object { '«' + (ConvertTo-DistillScreenText $_.displayName) + '»' }) -join ', ')
+Write-Host (($readableAccounts | ForEach-Object { '«' + (ConvertTo-DistillScreenText $_.displayName) + '»' }) -join ', ')
 Write-Host ("Aus jedem Postfach werden höchstens {0} Mails {1} nur lesend geholt, und alle, die nicht als Massenmail erkannt werden, gehen mit ihrem Text an den Anbieter {2} (Modell {3}). Von Massenmails gehen nur Absender und Betreff zur Vorprüfung, der Text nur dann, wenn sie wichtig scheinen." -f
     $maxMessagesPerAccount, $window, (ConvertTo-DistillScreenText $defaultProvider.providerName), (ConvertTo-DistillScreenText $defaultModel.modelName)) -ForegroundColor Yellow
 Write-Host 'Das kann viele Minuten dauern. Mit Strg+C brichst du den Lauf ab; schon fertige Notizen bleiben gespeichert.'
@@ -252,8 +269,9 @@ $bulkCheckedCount = @($bulk | Where-Object { $_.preChecked }).Count
 $accountLines = foreach ($account in $accountsAfter) {
     $noteCount = @($notes | Where-Object { $_.sourceAccountId -eq $account.id }).Count
     $failedCount = @($failed | Where-Object { $_.sourceAccountId -eq $account.id }).Count
-    '  Postfach «{0}»: Notizen={1} aufgegeben={2} letzter Fehlertyp={3}' -f
-        (ConvertTo-DistillScreenText $account.displayName), $noteCount, $failedCount, $(if ($account.lastError) { ConvertTo-DistillScreenText $account.lastError } else { 'keiner' })
+    '  Postfach «{0}»: Anmeldung={1} neueAnmeldungNötig={2} Notizen={3} aufgegeben={4} letzter Fehlertyp={5}' -f
+        (ConvertTo-DistillScreenText $account.displayName), $(if (Test-DistillMicrosoftAccount $account) { 'Microsoft' } else { 'Passwort' }),
+        $(if (Test-DistillSignInNeeded $account) { 'ja' } else { 'nein' }), $noteCount, $failedCount, $(if ($account.lastError) { ConvertTo-DistillScreenText $account.lastError } else { 'keiner' })
 }
 
 Write-Host ''

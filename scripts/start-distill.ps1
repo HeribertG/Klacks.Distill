@@ -3,7 +3,10 @@
 
 # Starts the Distill API in the foreground for the supervised first run. Before it starts, it stores two user secrets of the
 # Api project: Distill:PollingEnabled = false (the smoke run is exactly one manual pass, no timer) and, unless they exist,
-# Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written). `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
+# Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written). If the Microsoft
+# application id (MicrosoftSignIn:ClientId, not a secret but a local setting) is not stored yet, it asks for it once; Enter skips
+# it, and the question comes again at the next start until it is stored. An id that is already stored is never asked for or
+# changed. The API reads the setting only at its start, so a new id needs this restart. `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
 # environment that loads user secrets.
 
 Set-StrictMode -Version Latest
@@ -15,6 +18,9 @@ $timeZoneKey = 'Distill:TimeZoneId'
 $defaultTimeZone = 'Europe/Zurich'
 $noteLanguageKey = 'Distill:NoteLanguage'
 $defaultNoteLanguage = 'de'
+$microsoftClientIdKey = 'MicrosoftSignIn:ClientId'
+$microsoftClientIdPattern = '^[A-Za-z0-9][A-Za-z0-9-]{0,99}$'
+$guidePath = Join-Path (Split-Path $PSScriptRoot -Parent) 'docs\microsoft-app-registration.md'
 $launchProfile = 'http'
 $projectPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'Klacks.Distill.Api'
 
@@ -51,6 +57,21 @@ function Set-StoredSecret {
     }
 }
 
+function Read-MicrosoftClientId {
+    while ($true) {
+        $answer = (Read-Host 'Anwendungs-ID von Microsoft (Enter = später)').Trim()
+        if ($answer -eq '') { return $null }
+        if ($answer -notmatch $microsoftClientIdPattern) {
+            Write-Host 'Das sieht nicht wie eine Anwendungs-ID aus. Erlaubt sind nur Buchstaben, Ziffern und Bindestriche, ohne Leerzeichen und ohne Klammern. Kopiere die ID noch einmal aus dem Microsoft-Portal.' -ForegroundColor Yellow
+            continue
+        }
+        $parsed = [guid]::Empty
+        if ([guid]::TryParse($answer, [ref]$parsed) -or (Read-DistillYesNo 'Die ID sieht anders aus als üblich (üblich ist ein Muster wie 12345678-abcd-1234-abcd-1234567890ab). Trotzdem verwenden?' $false)) {
+            return $answer
+        }
+    }
+}
+
 $storedKeys = Get-StoredSecretKeys
 Set-StoredSecret -Key $pollingKey -Value 'false'
 Write-Host "Automatische Abfrage ausgeschaltet ($pollingKey = false): Es läuft nur der eine Lauf, den du selbst startest."
@@ -67,6 +88,23 @@ if ($storedKeys -contains $noteLanguageKey) {
 else {
     Set-StoredSecret -Key $noteLanguageKey -Value $defaultNoteLanguage
     Write-Host "Sprache der Notizen gesetzt: $defaultNoteLanguage (Deutsch, egal in welcher Sprache die Mail geschrieben ist)."
+}
+
+if ($storedKeys -contains $microsoftClientIdKey) {
+    Write-Host "Microsoft-Anmeldung: Anwendungs-ID schon eingestellt ($microsoftClientIdKey), bleibt unverändert."
+}
+else {
+    Write-Host ''
+    Write-Host 'Für Microsoft-Postfächer (Outlook.com, Hotmail, Microsoft 365) braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst. Postfächer mit Passwort gehen auch ohne.'
+    Write-Host "Hast du die ID noch nicht, drücke einfach Enter. Die Anleitung dazu steht in $guidePath und beginnt bei einem Azure-Konto."
+    $clientId = Read-MicrosoftClientId
+    if ($clientId) {
+        Set-StoredSecret -Key $microsoftClientIdKey -Value $clientId
+        Write-Host 'Anwendungs-ID gespeichert (nur auf diesem Rechner, in den User Secrets des Api-Projekts).'
+    }
+    else {
+        Write-Host 'Keine Anwendungs-ID eingetragen: Microsoft-Postfächer lassen sich noch nicht anmelden. Dieses Skript fragt beim nächsten Start wieder.'
+    }
 }
 
 Write-Host ''

@@ -15,6 +15,8 @@ $script:DistillScriptsDir = $PSScriptRoot
 $script:DistillHeartbeatMilliseconds = 5000
 $script:DistillDefaultTimeoutSeconds = 30
 $script:DistillControlCharacters = '[\p{Cc}\p{Cf}]'
+$script:DistillMicrosoftAuthKind = 'MicrosoftOAuth'
+$script:DistillSignInRequiredError = 'SignInRequired'
 
 function Invoke-DistillApi {
     param(
@@ -231,4 +233,15 @@ function Read-DistillSecret {
         if ($secret.Length -gt 0) { return $secret }
         Write-Host 'Die Eingabe war leer. Bitte noch einmal.' -ForegroundColor Yellow
     }
+}
+
+function Test-DistillMicrosoftAccount {
+    param([Parameter(Mandatory)]$Account)
+    return [string]$Account.authKind -eq $script:DistillMicrosoftAuthKind
+}
+
+function Test-DistillSignInNeeded {
+    param([Parameter(Mandatory)]$Account)
+    if (-not (Test-DistillMicrosoftAccount $Account)) { return $false }
+    return [bool]$Account.needsSignIn -or [string]$Account.lastError -eq $script:DistillSignInRequiredError
 }
