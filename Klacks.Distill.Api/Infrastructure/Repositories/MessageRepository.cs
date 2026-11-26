@@ -1,0 +1,46 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Distill.Api.Infrastructure.Repositories;
+
+/// <summary>
+/// Stores message references and their notes. Every write commits immediately.
+/// </summary>
+/// <param name="context">Database context of the current scope</param>
+public sealed class MessageRepository(DistillDbContext context) : IMessageRepository
+{
+    public Task<MessageRef?> FindRefAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
+        context.MessageRefs.FirstOrDefaultAsync(
+            message => message.SourceAccountId == accountId && message.ExternalId == externalId, cancellationToken);
+
+    public async Task AddRefAsync(MessageRef messageRef, CancellationToken cancellationToken)
+    {
+        context.MessageRefs.Add(messageRef);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task SaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
+    {
+        if (note is not null)
+        {
+            context.MessageNotes.Add(note);
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public Task<List<NoteListItem>> ListNotesAsync(int take, CancellationToken cancellationToken) =>
+        (from note in context.MessageNotes.AsNoTracking()
+         join message in context.MessageRefs.AsNoTracking() on note.MessageRefId equals message.Id
+         orderby message.ReceivedUtc descending, message.Id
+         select new NoteListItem(
+             message.Id, message.Platform, message.SenderName, message.SenderAddress, message.Subject, message.ReceivedUtc,
+             note.Topic, note.Gist, note.ExpectedAction, note.Deadline, note.Importance, note.Reason))
+        .Take(take)
+        .ToListAsync(cancellationToken);
+}

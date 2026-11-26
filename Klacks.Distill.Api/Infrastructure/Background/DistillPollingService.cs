@@ -1,0 +1,66 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Distill.Api.Infrastructure.Background;
+
+/// <summary>
+/// Runs the pipeline at the configured interval, each pass in its own scope. No exception leaves a
+/// pass, because an exception escaping a background service stops the host.
+/// </summary>
+/// <param name="scopeFactory">Creates the scope of one pass</param>
+/// <param name="options">Poll interval and the on/off switch</param>
+/// <param name="logger">Logs pass results and failures</param>
+public sealed class DistillPollingService(
+    IServiceScopeFactory scopeFactory,
+    IOptions<DistillOptions> options,
+    ILogger<DistillPollingService> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!options.Value.PollingEnabled)
+        {
+            return;
+        }
+
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(options.Value.PollIntervalMinutes));
+        do
+        {
+            await RunPassAsync(stoppingToken);
+        }
+        while (await WaitAsync(timer, stoppingToken));
+    }
+
+    private async Task RunPassAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<IDistillPipeline>().RunOnceAsync(stoppingToken);
+            logger.LogInformation(
+                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}",
+                result.Fetched, result.Distilled, result.Bulk, result.Failed, result.Deferred, result.SkippedForBudget, result.SkippedNoLlm);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Pipeline pass failed");
+        }
+    }
+
+    private static async Task<bool> WaitAsync(PeriodicTimer timer, CancellationToken stoppingToken)
+    {
+        try
+        {
+            return await timer.WaitForNextTickAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+}

@@ -1,12 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Api.Infrastructure.Time;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +37,14 @@ builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();
 builder.Services.AddSingleton<IMessageDistiller, MessageDistiller>();
+
+builder.Services.Configure<DistillOptions>(builder.Configuration.GetSection(DistillOptions.SectionName));
+builder.Services.AddSingleton<IDistillClock, DistillClock>();
+builder.Services.AddScoped<ISourceAccountRepository, SourceAccountRepository>();
+builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
+builder.Services.AddScoped<IDistillPipeline, DistillPipeline>();
+builder.Services.AddHostedService<DistillPollingService>();
 
 var app = builder.Build();
 

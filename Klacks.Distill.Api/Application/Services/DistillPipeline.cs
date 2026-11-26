@@ -1,0 +1,192 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Distill.Api.Application.Services;
+
+/// <summary>
+/// One pass over all enabled source accounts: fetch what is new, store a reference, distill, store the
+/// note. A message that could not be distilled is not passed, so the next pass fetches it again; after
+/// the last attempt it is marked failed. The default LLM model is resolved once per pass and handed to the
+/// distiller for every message; without a usable one only bulk mail is handled and the other messages wait
+/// without using an attempt. A failing account never stops the other accounts.
+/// </summary>
+/// <param name="accounts">Source accounts and their sync state</param>
+/// <param name="messages">Message references and notes</param>
+/// <param name="usage">Daily token counter for the budget</param>
+/// <param name="reader">Reads new messages of an account</param>
+/// <param name="distiller">Turns one message into a note</param>
+/// <param name="protector">Decrypts the stored account secret</param>
+/// <param name="clock">UTC now and the installation's "today"</param>
+/// <param name="llmFactory">Resolves the default LLM model once per pass</param>
+/// <param name="options">Daily token budget</param>
+/// <param name="logger">Logs failures without message content</param>
+public sealed class DistillPipeline(
+    ISourceAccountRepository accounts,
+    IMessageRepository messages,
+    ILlmUsageRepository usage,
+    ISourceReader reader,
+    IMessageDistiller distiller,
+    ISecretProtector protector,
+    IDistillClock clock,
+    ILlmProviderFactory llmFactory,
+    IOptions<DistillOptions> options,
+    ILogger<DistillPipeline> logger) : IDistillPipeline
+{
+    public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
+    {
+        var counters = new PipelineCounters();
+        var llm = await llmFactory.ResolveDefaultAsync(cancellationToken);
+
+        foreach (var account in await accounts.ListEnabledAsync(cancellationToken))
+        {
+            try
+            {
+                await ProcessAccountAsync(account, llm, counters, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(exception, "Source account {AccountId} could not be processed", account.Id);
+                await accounts.SaveSyncStateAsync(
+                    account.Id, account.UidValidity, account.LastSeenUid, exception.GetType().Name, clock.UtcNow, CancellationToken.None);
+            }
+        }
+
+        return counters.ToResult();
+    }
+
+    private async Task ProcessAccountAsync(
+        SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        var secret = protector.Unprotect(account.ProtectedSecret);
+        var fetch = await reader.FetchNewAsync(account, secret, cancellationToken);
+        var lastSeen = account.UidValidity == fetch.UidValidity ? account.LastSeenUid : null;
+
+        foreach (var message in fetch.Messages.OrderBy(message => message.Uid))
+        {
+            counters.Fetched++;
+            if (!await ProcessMessageAsync(account, message, llm, counters, cancellationToken))
+            {
+                break;
+            }
+
+            lastSeen = message.Uid;
+        }
+
+        await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, null, clock.UtcNow, cancellationToken);
+    }
+
+    private async Task<bool> ProcessMessageAsync(
+        SourceAccount account, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
+        if (messageRef is null)
+        {
+            messageRef = NewRef(account.Id, message);
+            await messages.AddRefAsync(messageRef, cancellationToken);
+        }
+
+        if (messageRef.State != ProcessingState.Pending)
+        {
+            return true;
+        }
+
+        if (message.IsBulk)
+        {
+            messageRef.State = ProcessingState.Bulk;
+            await messages.SaveStateAsync(messageRef, null, cancellationToken);
+            counters.Bulk++;
+            return true;
+        }
+
+        if (llm is null)
+        {
+            counters.SkippedNoLlm++;
+            return false;
+        }
+
+        if (await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= options.Value.DailyTokenBudget)
+        {
+            counters.SkippedForBudget++;
+            return false;
+        }
+
+        DistillOutcome outcome;
+        try
+        {
+            outcome = await distiller.DistillAsync(llm, message, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Message {MessageRefId} could not be distilled", messageRef.Id);
+            return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+        }
+
+        await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
+        if (outcome.Note is null)
+        {
+            return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+        }
+
+        messageRef.State = ProcessingState.Distilled;
+        await messages.SaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note), cancellationToken);
+        counters.Distilled++;
+        return true;
+    }
+
+    private async Task<bool> RegisterFailedAttemptAsync(
+        MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        messageRef.Attempts++;
+        var exhausted = messageRef.Attempts >= PipelineDefaults.MaxMessageAttempts;
+        if (exhausted)
+        {
+            messageRef.State = ProcessingState.Failed;
+            counters.Failed++;
+        }
+        else
+        {
+            counters.Deferred++;
+        }
+
+        await messages.SaveStateAsync(messageRef, null, cancellationToken);
+        return exhausted;
+    }
+
+    private MessageRef NewRef(Guid accountId, SourceMessage message) => new()
+    {
+        Id = Guid.NewGuid(),
+        SourceAccountId = accountId,
+        ExternalId = message.ExternalId,
+        Platform = message.Platform,
+        SenderName = Limit(message.SenderName, FieldLimits.NameLength),
+        SenderAddress = Limit(message.SenderAddress, FieldLimits.HostLength),
+        Subject = Limit(message.Subject, FieldLimits.SubjectLength),
+        ReceivedUtc = message.ReceivedUtc,
+        State = ProcessingState.Pending,
+        CreatedUtc = clock.UtcNow,
+    };
+
+    private MessageNote NewNote(Guid messageRefId, DistilledNote note) => new()
+    {
+        Id = Guid.NewGuid(),
+        MessageRefId = messageRefId,
+        Topic = note.Topic,
+        Gist = note.Gist,
+        ExpectedAction = note.ExpectedAction,
+        Deadline = note.Deadline,
+        Importance = note.Importance,
+        Reason = note.Reason,
+        Language = note.Language,
+        CreatedUtc = clock.UtcNow,
+        ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),
+    };
+
+    private static string Limit(string text, int maxLength) => text.Length > maxLength ? text[..maxLength] : text;
+}

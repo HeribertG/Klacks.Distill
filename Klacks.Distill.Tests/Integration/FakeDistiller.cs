@@ -1,0 +1,34 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Tests.Integration;
+
+internal sealed class FakeDistiller : IMessageDistiller
+{
+    internal const int TokensPerCall = 100;
+
+    internal List<long> DistilledUids { get; } = [];
+
+    internal HashSet<long> UidsWithoutNote { get; } = [];
+
+    internal HashSet<long> UidsThatThrow { get; } = [];
+
+    internal List<string> ApiModelIds { get; } = [];
+
+    public Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
+    {
+        DistilledUids.Add(message.Uid);
+        ApiModelIds.Add(llm.ApiModelId);
+        if (UidsThatThrow.Contains(message.Uid))
+        {
+            throw new HttpRequestException("llm unreachable");
+        }
+
+        var note = UidsWithoutNote.Contains(message.Uid)
+            ? null
+            : new DistilledNote($"Topic {message.Uid}", "Gist", null, null, 3, "Reason", "en");
+        return Task.FromResult(new DistillOutcome(note, TokensPerCall, 0));
+    }
+}

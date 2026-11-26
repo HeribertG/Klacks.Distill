@@ -1,0 +1,27 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Tests.Integration;
+
+internal sealed class FakeSourceReader : ISourceReader
+{
+    internal const long UidValidity = 7;
+
+    internal Dictionary<Guid, List<SourceMessage>> MessagesByAccount { get; } = [];
+
+    internal HashSet<Guid> FailingAccounts { get; } = [];
+
+    public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, string secret, CancellationToken cancellationToken)
+    {
+        if (FailingAccounts.Contains(account.Id))
+        {
+            throw new IOException("connection refused");
+        }
+
+        var all = MessagesByAccount.GetValueOrDefault(account.Id) ?? [];
+        var fresh = all.Where(message => account.LastSeenUid is null || message.Uid > account.LastSeenUid).ToList();
+        return Task.FromResult(new SourceFetchResult(UidValidity, fresh));
+    }
+}

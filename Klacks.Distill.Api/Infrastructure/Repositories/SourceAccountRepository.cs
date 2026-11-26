@@ -1,0 +1,44 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Distill.Api.Infrastructure.Repositories;
+
+/// <summary>
+/// Stores source accounts and their sync state. Every write commits immediately.
+/// </summary>
+/// <param name="context">Database context of the current scope</param>
+public sealed class SourceAccountRepository(DistillDbContext context) : ISourceAccountRepository
+{
+    public async Task AddAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        context.SourceAccounts.Add(account);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken) =>
+        context.SourceAccounts.AsNoTracking().OrderBy(account => account.DisplayName).ToListAsync(cancellationToken);
+
+    public Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken) =>
+        context.SourceAccounts.AsNoTracking()
+            .Where(account => account.IsEnabled)
+            .OrderBy(account => account.DisplayName)
+            .ToListAsync(cancellationToken);
+
+    public async Task SaveSyncStateAsync(
+        Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken)
+    {
+        await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.UidValidity, uidValidity)
+                    .SetProperty(account => account.LastSeenUid, lastSeenUid)
+                    .SetProperty(account => account.LastError, error)
+                    .SetProperty(account => account.LastSyncUtc, syncUtc),
+                cancellationToken);
+    }
+}

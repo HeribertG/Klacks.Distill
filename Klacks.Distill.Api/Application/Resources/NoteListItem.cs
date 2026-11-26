@@ -1,0 +1,19 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Enums;
+
+namespace Klacks.Distill.Api.Application.Resources;
+
+public sealed record NoteListItem(
+    Guid MessageRefId,
+    MessagePlatform Platform,
+    string SenderName,
+    string SenderAddress,
+    string Subject,
+    DateTime ReceivedUtc,
+    string Topic,
+    string Gist,
+    string? ExpectedAction,
+    DateOnly? Deadline,
+    int Importance,
+    string Reason);
