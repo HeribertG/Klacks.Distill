@@ -229,6 +229,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("attempts");
 
+                    b.Property<int>("BulkCheckTries")
+                        .HasColumnType("integer")
+                        .HasColumnName("bulk_check_tries");
+
                     b.Property<bool>("BulkPreChecked")
                         .HasColumnType("boolean")
                         .HasColumnName("bulk_pre_checked");

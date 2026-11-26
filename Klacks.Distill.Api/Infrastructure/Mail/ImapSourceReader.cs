@@ -8,8 +8,8 @@ using MailKit.Search;
 namespace Klacks.Distill.Api.Infrastructure.Mail;
 
 /// <summary>
-/// Reads new messages of one IMAP folder. The folder is opened read-only, so nothing in the mailbox
-/// changes, not even the seen flag. Transport encryption is mandatory.
+/// Reads new messages of one IMAP folder, or one stored message again by its UID. The folder is opened read-only, so nothing in the
+/// mailbox changes, not even the seen flag. Transport encryption is mandatory.
 /// </summary>
 /// <param name="timeProvider">Clock for the first-run window</param>
 /// <param name="logger">Logs an unreadable message by account id, UID and exception type, never by content</param>
@@ -51,5 +51,28 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
 
         await session.DisconnectAsync(cancellationToken);
         return new SourceFetchResult(uidValidity, collected.Messages, collected.UnreadableUid);
+    }
+
+    public async Task<StoredMessageFetch> FetchStoredAsync(
+        SourceAccount account, MailboxCredential credential, long uidValidity, long uid, CancellationToken cancellationToken)
+    {
+        using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, credential, cancellationToken);
+        var folder = session.Folder;
+
+        var lookup = await ImapStoredMessageLookup.FindAsync(
+            uidValidity,
+            uid,
+            (long)folder.UidValidity,
+            async (id, token) => (await folder.SearchAsync(SearchQuery.Uids([new UniqueId(id)]), token)).Count > 0,
+            (id, token) => folder.GetMessageAsync(new UniqueId(id), token),
+            cancellationToken);
+
+        if (lookup.UnreadableErrorType is { } errorType)
+        {
+            logger.LogWarning("Stored message {Uid} of source account {AccountId} could not be read: {ErrorType}", uid, account.Id, errorType);
+        }
+
+        await session.DisconnectAsync(cancellationToken);
+        return lookup.Fetch;
     }
 }

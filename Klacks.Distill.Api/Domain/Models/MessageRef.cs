@@ -34,5 +34,7 @@ public class MessageRef
 
     public bool BulkPreChecked { get; set; }
 
+    public int BulkCheckTries { get; set; }
+
     public DateTime CreatedUtc { get; set; }
 }

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 
@@ -22,9 +23,15 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal List<MailboxCredential> ReceivedCredentials { get; } = [];
 
+    internal HashSet<Guid> StoredFetchFailingAccounts { get; } = [];
+
+    internal List<long> StoredFetches { get; } = [];
+
     internal string FailureMessage { get; set; } = "connection refused";
 
     internal int AccessTokenRejections { get; set; }
+
+    internal int StoredAccessTokenRejections { get; set; }
 
     public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
@@ -62,5 +69,37 @@ internal sealed class FakeSourceReader : ISourceReader
         }
 
         return Task.FromResult(new SourceFetchResult(UidValidity, readable, unreadableUid));
+    }
+
+    public Task<StoredMessageFetch> FetchStoredAsync(
+        SourceAccount account, MailboxCredential credential, long uidValidity, long uid, CancellationToken cancellationToken)
+    {
+        StoredFetches.Add(uid);
+        ReceivedCredentials.Add(credential);
+        if (FailingAccounts.Contains(account.Id) || StoredFetchFailingAccounts.Contains(account.Id))
+        {
+            throw new IOException(FailureMessage);
+        }
+
+        if (credential.IsAccessToken && StoredAccessTokenRejections > 0)
+        {
+            StoredAccessTokenRejections--;
+            throw new MailboxLoginRejectedException();
+        }
+
+        if (uidValidity != UidValidity)
+        {
+            return Task.FromResult(new StoredMessageFetch(StoredMessageStatus.FolderChanged));
+        }
+
+        if (UnreadableUids.Contains(uid))
+        {
+            return Task.FromResult(new StoredMessageFetch(StoredMessageStatus.Unreadable));
+        }
+
+        var message = (MessagesByAccount.GetValueOrDefault(account.Id) ?? []).FirstOrDefault(candidate => candidate.Uid == uid);
+        return Task.FromResult(message is null
+            ? new StoredMessageFetch(StoredMessageStatus.Gone)
+            : new StoredMessageFetch(StoredMessageStatus.Found, message));
     }
 }

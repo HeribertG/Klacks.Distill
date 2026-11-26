@@ -38,4 +38,13 @@ public interface IMessageRepository
     /// </summary>
     /// <param name="take">Maximum number of entries</param>
     Task<List<BulkMessageItem>> ListBulkAsync(int take, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns tracked references of one account that are stored as bulk mail without a pre-check verdict and have used fewer than
+    /// <paramref name="maxTries"/> check tries, newest received first.
+    /// </summary>
+    /// <param name="accountId">The account whose references are wanted</param>
+    /// <param name="maxTries">References with this many check tries or more are left out</param>
+    /// <param name="take">Maximum number of entries</param>
+    Task<List<MessageRef>> ListUncheckedBulkAsync(Guid accountId, int maxTries, int take, CancellationToken cancellationToken);
 }
