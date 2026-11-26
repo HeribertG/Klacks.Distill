@@ -9,7 +9,8 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// <summary>
 /// Serves the built web UI from the folder <c>Ui:RootPath</c> when it holds an <c>index.html</c>: files anonymously before
 /// authentication (never below <c>/api</c>; dotfiles, hidden and system files stay hidden), and the index page for every path without
-/// a file extension outside <c>/api</c>. The index page is sent with <c>Cache-Control: no-cache</c>. An unknown <c>/api</c> path is
+/// a file extension outside <c>/api</c>. The index page is sent with <c>Cache-Control: no-cache</c>. A folder that is or contains the
+/// application folder, or holds configuration files, is not served at all (<see cref="UiRootSafety"/>). An unknown <c>/api</c> path is
 /// 404 behind the session and never the index page.
 /// </summary>
 public static class UiHostingSetup
@@ -21,6 +22,12 @@ public static class UiHostingSetup
             string.IsNullOrWhiteSpace(configured) ? UiHosting.DefaultRootFolder : configured, app.Environment.ContentRootPath);
         if (File.Exists(Path.Combine(root, UiHosting.IndexFile)))
         {
+            if (UiRootSafety.ExposesConfiguration(root, app.Environment.ContentRootPath))
+            {
+                app.Logger.LogWarning("The configured web UI folder would expose configuration files; the web UI is not hosted");
+                return null;
+            }
+
             return new PhysicalFileProvider(root);
         }
 

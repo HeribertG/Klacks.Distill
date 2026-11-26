@@ -132,6 +132,22 @@ public class OwnerAccountRepositoryTests
     }
 
     [Test]
+    public async Task A_new_security_stamp_replaces_only_the_stamp()
+    {
+        await SeedAsync();
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new OwnerAccountRepository(context).SaveSecurityStampAsync(SecondStamp, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        var stored = await ReadAsync();
+        stored.SecurityStamp.ShouldBe(SecondStamp);
+        stored.PasswordHash.ShouldBe(FirstHash);
+        stored.PasswordChangedUtc.ShouldBe(Created);
+    }
+
+    [Test]
     public async Task Changes_without_an_owner_report_false()
     {
         await using var context = TestDatabase.CreateContext();
@@ -139,6 +155,7 @@ public class OwnerAccountRepositoryTests
 
         (await repository.SavePasswordAsync(SecondHash, SecondStamp, Changed, CancellationToken.None)).ShouldBeFalse();
         (await repository.SavePasswordHashAsync(FirstHash, SecondHash, CancellationToken.None)).ShouldBeFalse();
+        (await repository.SaveSecurityStampAsync(SecondStamp, CancellationToken.None)).ShouldBeFalse();
     }
 
     private static OwnerAccount NewOwner(string hash, string stamp) => new()

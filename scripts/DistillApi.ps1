@@ -40,6 +40,7 @@ function Invoke-DistillApi {
 
     $handler = [System.Net.Http.HttpClientHandler]::new()
     $handler.UseProxy = $false
+    $handler.AllowAutoRedirect = $false
     $handler.CookieContainer = $script:DistillCookies
     $client = [System.Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
@@ -138,6 +139,9 @@ function Get-DistillFailureText {
     }
 
     $code = $Response.StatusCode
+    if ($code -ge 300 -and $code -lt 400) {
+        return "Fehler (Status $code): Die API hat auf eine andere Adresse verwiesen. Das Skript folgt keiner Weiterleitung, damit dein Passwort nie an eine andere Adresse geschickt wird. Prüfe, ob unter $($script:DistillBaseUrl) wirklich die Distill-API läuft."
+    }
     if ($Messages.ContainsKey($code)) { return "Fehler (Status $code): $($Messages[$code])" }
 
     $common = switch ($code) {

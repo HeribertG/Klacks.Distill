@@ -52,6 +52,17 @@ internal sealed class InMemoryOwnerAccountRepository : IOwnerAccountRepository
         return Task.FromResult(true);
     }
 
+    public Task<bool> SaveSecurityStampAsync(string securityStamp, CancellationToken cancellationToken)
+    {
+        if (Owner is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        Owner.SecurityStamp = securityStamp;
+        return Task.FromResult(true);
+    }
+
     private static OwnerAccount? Copy(OwnerAccount? owner) => owner is null ? null : new OwnerAccount
     {
         Id = owner.Id,

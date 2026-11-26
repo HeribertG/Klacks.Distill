@@ -10,6 +10,7 @@ using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -32,6 +33,10 @@ public class SessionApiTests
     private const string SetupRequired = "SetupRequired";
     private const string SignedIn = "SignedIn";
     private const string SignedOut = "SignedOut";
+    private const string FrameworkWebCategory = "Microsoft.AspNetCore";
+    private const string FrameworkDataCategory = "Microsoft.EntityFrameworkCore";
+    private const string FrameworkWebMarker = "Request starting";
+    private const string FrameworkDataMarker = "Executed DbCommand";
     private const int SessionDays = 14;
     private const int DayTolerance = 1;
     private const int PastClockOffsetDays = 60;
@@ -173,15 +178,44 @@ public class SessionApiTests
     }
 
     [Test]
-    public async Task The_sign_out_ends_the_session()
+    public async Task The_sign_out_ends_the_session_on_the_server_so_a_copied_cookie_stops_working()
     {
-        using var client = await SetupOwnerAsync();
+        using var client = _factory.CreateGuardedClient();
+        var copiedCookie = SessionCookieValue(await PostAsync(client, SetupPath, new { password = Password }));
+        (await StateWithCookieAsync(_factory, copiedCookie)).ShouldBe(SignedIn);
 
         (await PostAsync(client, LogoutPath, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await StateAsync(client)).GetProperty("state").GetString().ShouldBe(SignedOut);
-        (await PostAsync(client, PasswordPath, new { currentPassword = Password, newPassword = NewPassword })).StatusCode
-            .ShouldBe(HttpStatusCode.Unauthorized);
+        (await StateWithCookieAsync(_factory, copiedCookie)).ShouldBe(SignedOut);
+        (await PostPasswordWithCookieAsync(_factory, copiedCookie)).ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task A_sign_out_ends_every_other_session_as_well()
+    {
+        using var first = await SetupOwnerAsync();
+        using var second = _factory.CreateGuardedClient();
+        (await PostAsync(second, LoginPath, new { password = Password })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await PostAsync(first, LogoutPath, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await StateAsync(second)).GetProperty("state").GetString().ShouldBe(SignedOut);
+        using var fresh = _factory.CreateGuardedClient();
+        (await PostAsync(fresh, LoginPath, new { password = Password })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task An_anonymous_sign_out_changes_nothing_and_leaves_a_signed_in_session_signed_in()
+    {
+        using var signedIn = await SetupOwnerAsync();
+        var (_, stampBefore) = await StoredOwnerAsync();
+        using var anonymous = _factory.CreateGuardedClient();
+
+        (await PostAsync(anonymous, LogoutPath, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await StoredOwnerAsync()).Stamp.ShouldBe(stampBefore);
+        (await StateAsync(signedIn)).GetProperty("state").GetString().ShouldBe(SignedIn);
     }
 
     [Test]
@@ -338,6 +372,71 @@ public class SessionApiTests
 
         logs.ShouldNotContain(CookieValueOnly(firstCookie));
         logs.ShouldNotContain(CookieValueOnly(secondCookie));
+    }
+
+    [Test]
+    public async Task No_secret_appears_in_any_response_or_log_line_at_information_level_including_sign_out_and_failing_paths()
+    {
+        _factory.Dispose();
+        _factory = new DistillApiFactory(services =>
+        {
+            services.AddSingleton<TimeProvider>(_time);
+            services.Configure<LoggerFilterOptions>(options =>
+            {
+                options.Rules.Add(new LoggerFilterRule(null, FrameworkWebCategory, LogLevel.Information, null));
+                options.Rules.Add(new LoggerFilterRule(null, FrameworkDataCategory, LogLevel.Information, null));
+            });
+        });
+        var secrets = new List<string> { Password, WrongPassword, NewPassword };
+        var cookies = new List<string>();
+
+        using var first = _factory.CreateGuardedClient();
+        cookies.Add(SessionCookieValue(await PostAsync(first, SetupPath, new { password = Password })));
+        await RememberStoredOwnerAsync(secrets);
+        using var second = _factory.CreateGuardedClient();
+        cookies.Add(SessionCookieValue(await PostAsync(second, LoginPath, new { password = Password })));
+        await PostAsync(second, LoginPath, new { password = WrongPassword });
+        await PostAsync(first, PasswordPath, new { currentPassword = WrongPassword, newPassword = NewPassword });
+        cookies.Add(SessionCookieValue(await PostAsync(first, PasswordPath, new { currentPassword = Password, newPassword = NewPassword })));
+        await RememberStoredOwnerAsync(secrets);
+        await PostAsync(first, LogoutPath, null);
+        await RememberStoredOwnerAsync(secrets);
+        await PostAsync(first, LogoutPath, null);
+        foreach (var cookie in cookies)
+        {
+            await StateWithCookieAsync(_factory, cookie);
+            await PostPasswordWithCookieAsync(_factory, cookie);
+        }
+
+        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        {
+            await PostAsync(second, LoginPath, new { password = WrongPassword });
+        }
+
+        (await PostAsync(second, LoginPath, new { password = NewPassword })).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        await PostAsync(second, SetupPath, new { password = "x" });
+
+        var logs = string.Join("\n", _factory.Logs.AllText);
+        var responses = string.Join("\n", _responses);
+        logs.ShouldContain(FrameworkWebMarker);
+        logs.ShouldContain(FrameworkDataMarker);
+        foreach (var secret in secrets)
+        {
+            responses.ShouldNotContain(secret);
+            logs.ShouldNotContain(secret);
+        }
+
+        foreach (var cookie in cookies)
+        {
+            logs.ShouldNotContain(CookieValueOnly(cookie));
+        }
+    }
+
+    private async Task RememberStoredOwnerAsync(List<string> secrets)
+    {
+        var (hash, stamp) = await StoredOwnerAsync();
+        secrets.Add(hash);
+        secrets.Add(stamp);
     }
 
     private async Task<HttpClient> SetupOwnerAsync()

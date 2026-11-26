@@ -53,4 +53,9 @@ public sealed class OwnerAccountRepository(DistillDbContext context) : IOwnerAcc
         await context.OwnerAccounts
             .Where(owner => owner.Id == SingleRowIds.OwnerAccount && owner.PasswordHash == verifiedPasswordHash)
             .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash), cancellationToken) == 1;
+
+    public async Task<bool> SaveSecurityStampAsync(string securityStamp, CancellationToken cancellationToken) =>
+        await context.OwnerAccounts
+            .Where(owner => owner.Id == SingleRowIds.OwnerAccount)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.SecurityStamp, securityStamp), cancellationToken) == 1;
 }

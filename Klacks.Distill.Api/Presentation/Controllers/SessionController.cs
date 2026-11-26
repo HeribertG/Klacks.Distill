@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -16,11 +17,13 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
 /// The owner session: state (anonymous), first-start setup (anonymous, only while no owner exists), sign-in (anonymous, throttled),
-/// sign-out (anonymous, always 204) and password change (signed in). No answer carries a password, a stamp or a reason text;
-/// 401 on sign-in means "wrong password", 429 means "locked, try later" with <c>Retry-After</c> in seconds.
+/// sign-out (anonymous, always 204; with a valid session it also ends every session on the server) and password change (signed in).
+/// No answer carries a password, a stamp or a reason text; 401 on sign-in means "wrong password", 429 means "locked, try later" with
+/// <c>Retry-After</c> in seconds. A body over <see cref="SessionRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// </summary>
 /// <param name="mediator">Dispatches the commands and the query</param>
 [ApiController]
+[RequestSizeLimit(SessionRequestLimits.MaxBodyBytes)]
 [Route("api/session")]
 public sealed class SessionController(IMediator mediator) : ControllerBase
 {
@@ -66,8 +69,13 @@ public sealed class SessionController(IMediator mediator) : ControllerBase
 
     [AllowAnonymous]
     [HttpPost("logout")]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            await mediator.Send(new SignOutOwnerCommand(), cancellationToken);
+        }
+
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return NoContent();
     }

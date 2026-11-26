@@ -29,4 +29,10 @@ public interface IOwnerAccountRepository
     /// <param name="passwordHash">The new hash of the same password</param>
     /// <returns>False when no owner exists or the hash changed meanwhile (a password change or reset won); nothing is written then</returns>
     Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces only the security stamp, which ends every session issued with the old one. The hash and the change time stay.
+    /// </summary>
+    /// <returns>False when no owner exists</returns>
+    Task<bool> SaveSecurityStampAsync(string securityStamp, CancellationToken cancellationToken);
 }

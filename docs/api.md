@@ -7,7 +7,8 @@ This file is the current contract of the API for the web UI and the scripts; the
 - JSON with camelCase names; enums are strings; times are UTC ISO 8601; dates `yyyy-MM-dd`.
 - **Request guard:** every request that is not `GET`, `HEAD` or `OPTIONS` must carry `X-Distill-Request: 1` (on every path, also outside `/api`); any request below `/api` marked `Sec-Fetch-Site: cross-site` is refused. Refusal: **403, empty body**. This runs before the session check. A `GET` or `HEAD` outside `/api` (a UI page or file) is not checked, so the UI loads from a link in a mail; "below `/api`" means the path segment `/api` in any letter case (`/api`, `/API/notes`), not `/apix`.
 - **Session:** every route except the four anonymous session routes (`GET /api/session`, `POST /api/session/setup`, `POST /api/session/login`, `POST /api/session/logout`) needs the cookie `distill_session` (sent by the browser automatically on the same origin). Without a valid session: **401, empty body, never a redirect.** The UI answers a 401 by showing the sign-in page (after asking `GET /api/session`). A guard test (`AnonymousEndpointGuardTests`) fails on any other anonymous endpoint.
-- The session cookie `distill_session` is `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` only when the request is https, persistent with 14 days sliding expiry. It is checked against the owner row on every request: a password change or a removed owner ends every session issued before.
+- **Host names:** only `localhost` and `127.0.0.1` (any port) are accepted as the `Host` of a request (`AllowedHosts`); any other name is refused with 400, so a web page on another name that resolves to 127.0.0.1 cannot talk to the API (DNS rebinding).
+- The session cookie `distill_session` is `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` only when the request is https, persistent with 14 days sliding expiry. It is checked against the owner row on every request: a password change, a sign-out or a removed owner ends every session issued before.
 - Validation failures: **400** with ASP.NET Core problem details (`errors` per field, never the submitted value).
 - **Security headers:** every response, also refusals, 401, 404, 500 and UI files, carries `Content-Security-Policy` (below), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; every `/api` answer also carries `Cache-Control: no-store`.
 - Unknown `/api` route: 404 when signed in, 401 otherwise; never the UI's `index.html`.
@@ -20,8 +21,10 @@ This file is the current contract of the API for the web UI and the scripts; the
 | GET | `/api/session` (anonymous) | – | 200 `{ "state": "SetupRequired" \| "SignedOut" \| "SignedIn", "passwordMinLength": 12, "passwordMaxLength": 128 }` |
 | POST | `/api/session/setup` (anonymous) | `{ "password": string }` (12–128 chars) | 204 + session cookie (signed in); 400 rule violated; 409 an owner exists already |
 | POST | `/api/session/login` (anonymous) | `{ "password": string }` (1–128 chars) | 204 + session cookie; 401 wrong password; 429 locked, header `Retry-After: <seconds>`; 409 no owner yet (show setup); 400 malformed |
-| POST | `/api/session/logout` (anonymous) | – | 204, cookie deleted |
+| POST | `/api/session/logout` (anonymous) | – | 204, cookie deleted. With a valid session it also writes a new security stamp, which ends **every** session everywhere (single owner, intended); a copied cookie stops working. Without a valid session it is a no-op that only deletes the caller's cookie. |
 | POST | `/api/session/password` | `{ "currentPassword": string, "newPassword": string }` (new: 12–128) | 204 + renewed cookie (all other sessions end); 422 current password wrong; 429 locked + `Retry-After`; 400 rule violated; 401 session invalid |
+
+The session routes refuse a body over 16 KB (`SessionRequestLimits.MaxBodyBytes`) with 413 before it is read.
 
 Sign-in and password change share one brake: after 5 wrong passwords every attempt is refused with 429 for 5 minutes, also one with the right password.
 
@@ -58,7 +61,7 @@ Every route in these three tables needs the session: without it the answer is 40
 
 ## Hosting contract for part 2
 
-- The built UI goes into `Klacks.Distill.Api\wwwroot` (configurable as `Ui:RootPath`, absolute or relative to the API's content root) with `index.html` at its root. The folder is ignored by git; the built UI is never committed. Without an `index.html` in it, no UI route is mapped and `/` answers 401 like any unknown path.
+- The built UI goes into `Klacks.Distill.Api\wwwroot` (configurable as `Ui:RootPath`, absolute or relative to the API's content root) with `index.html` at its root. The folder is ignored by git; the built UI is never committed. Without an `index.html` in it, no UI route is mapped and `/` answers 401 like any unknown path. The UI is also not hosted (one warning line, no path) when the folder is the API's content root, contains it, or holds any `appsettings*.json` below it; behaviour is then as without a build.
 - Files are served anonymously, never below `/api` (a file `wwwroot/api/x.js` is not served). Every `GET`/`HEAD` path without a file extension outside `/api` returns `index.html` (client-side routing); a missing file with an extension is not answered with `index.html`.
 - `index.html` is sent with `Cache-Control: no-cache` (the browser revalidates it, so an update is seen at once); the other files carry no cache rule of their own, so part 2 should build with hashed file names (`outputHashing: all`, the Angular default for production).
 - Not served: dotfiles, hidden and system files (default exclusion of the file provider), paths that leave the folder (`..`, also encoded), Windows alternate data streams (`main.js::$DATA`), files with an extension the server does not know. Symbolic links inside the folder are followed; the folder belongs to the owner. Source maps (`.map`) would be served like any other file; the production build emits none by default.

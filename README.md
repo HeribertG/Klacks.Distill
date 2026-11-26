@@ -67,9 +67,14 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    Notizen, aufgegebene Mails, letzter Fehlertyp) unter dem Anzeigenamen. Wähle also Anzeigenamen, die du weitergeben darfst.
 
 Jeder Aufruf der API ausser `GET /api/session` braucht die Anmeldung; ohne sie antwortet die API mit 401 (Einzelheiten: `docs/api.md`).
-Die Weboberfläche liefert dieselbe API unter `http://127.0.0.1:5080/` aus, sobald ihr Build im Ordner `Klacks.Distill.Api\wwwroot` liegt
-(anderer Ordner: Einstellung `Ui:RootPath`; ohne `index.html` darin gibt es nur die API). Die Dateien der Oberfläche kommen ohne Anmeldung,
-alles unter `/api` nur mit ihr. Der Schutz gegen fremde Webseiten (Header `X-Distill-Request: 1`, kein Aufruf von einer fremden Seite) gilt für
+Abmelden beendet die Anmeldung auf dem Server und damit alle Anmeldungen überall, auch in anderen Browsern, denn es gibt nur dich als Nutzer;
+ein kopierter Anmelde-Cookie nützt danach nichts mehr. Die Skripte melden sich am Ende nicht ab: Ein Skriptlauf wirft dich also nicht aus dem
+Browser. Anmeldungen enden nur durch Abmelden, einen Passwortwechsel, `reset-password.ps1` oder nach 14 Tagen ohne Nutzung.
+Die API liefert unter `http://127.0.0.1:5080/` auch die Weboberfläche aus, sobald sie gebaut ist: Ihr Build liegt im Ordner
+`Klacks.Distill.Api\wwwroot` (anderer Ordner: Einstellung `Ui:RootPath`; ohne `index.html` darin gibt es nur die API; ein Ordner, der den
+Programmordner ist oder einschliesst oder Konfigurationsdateien `appsettings*.json` enthält, wird nie ausgeliefert). Die Dateien der Oberfläche
+kommen ohne Anmeldung, alles unter `/api` nur mit ihr. Nur `localhost` und `127.0.0.1` werden als Adresse angenommen (Einstellung `AllowedHosts`),
+damit eine fremde Webseite Distill nicht über einen anderen Namen ansprechen kann. Der Schutz gegen fremde Webseiten (Header `X-Distill-Request: 1`, kein Aufruf von einer fremden Seite) gilt für
 `/api` und für jeden Schreibaufruf, damit sich die Oberfläche auch über einen Link aus einer Mail öffnen lässt. Der Ordner `wwwroot` ist nicht im Git.
 Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (Antwort: `ok`, `kind` und `messageCount`; `kind` ist
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
