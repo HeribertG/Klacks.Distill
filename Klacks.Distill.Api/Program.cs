@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
 using Klacks.Distill.Api.Infrastructure.Persistence;
@@ -30,6 +31,7 @@ builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();
+builder.Services.AddSingleton<IMessageDistiller, MessageDistiller>();
 
 var app = builder.Build();
 

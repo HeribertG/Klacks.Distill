@@ -1,0 +1,109 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Api.Application.Services;
+
+/// <summary>
+/// Validates the distiller's model output. Anything that is not a complete, in-range note is rejected;
+/// nothing is guessed or repaired.
+/// </summary>
+internal static class DistilledNoteParser
+{
+    private const char ObjectStart = '{';
+    private const char ObjectEnd = '}';
+    private const string TopicField = "topic";
+    private const string GistField = "gist";
+    private const string ExpectedActionField = "expectedAction";
+    private const string DeadlineField = "deadline";
+    private const string ImportanceField = "importance";
+    private const string ReasonField = "reason";
+    private const string LanguageField = "language";
+
+    internal static bool TryParse(string content, out DistilledNote? note)
+    {
+        note = null;
+        var start = content.IndexOf(ObjectStart);
+        var end = content.LastIndexOf(ObjectEnd);
+        if (start < 0 || end <= start)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(content[start..(end + 1)]);
+            var root = document.RootElement;
+
+            var topic = ReadText(root, TopicField, FieldLimits.TopicLength);
+            var gist = ReadText(root, GistField, FieldLimits.GistLength);
+            var reason = ReadText(root, ReasonField, FieldLimits.ReasonLength);
+            var language = ReadText(root, LanguageField, FieldLimits.LanguageLength);
+            if (topic is null || gist is null || reason is null || language is null)
+            {
+                return false;
+            }
+
+            if (!root.TryGetProperty(ImportanceField, out var importanceElement)
+                || importanceElement.ValueKind != JsonValueKind.Number
+                || !importanceElement.TryGetInt32(out var importance)
+                || importance < DistillerDefaults.MinImportance
+                || importance > DistillerDefaults.MaxImportance)
+            {
+                return false;
+            }
+
+            if (!TryReadDeadline(root, out var deadline))
+            {
+                return false;
+            }
+
+            note = new DistilledNote(
+                topic, gist, ReadText(root, ExpectedActionField, FieldLimits.GistLength), deadline, importance, reason, language);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ReadText(JsonElement root, string field, int maxLength)
+    {
+        if (!root.TryGetProperty(field, out var element) || element.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var text = element.GetString()?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        return text.Length > maxLength ? text[..maxLength] : text;
+    }
+
+    private static bool TryReadDeadline(JsonElement root, out DateOnly? deadline)
+    {
+        deadline = null;
+        if (!root.TryGetProperty(DeadlineField, out var element) || element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.String
+            || !DateOnly.TryParseExact(
+                element.GetString(), DistillerDefaults.DeadlineFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            return false;
+        }
+
+        deadline = parsed;
+        return true;
+    }
+}
