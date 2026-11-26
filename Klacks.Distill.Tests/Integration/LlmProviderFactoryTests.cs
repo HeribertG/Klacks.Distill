@@ -110,12 +110,13 @@ public class LlmProviderFactoryTests
     public async Task A_stored_key_from_another_key_ring_resolves_to_null_and_logs_one_error()
     {
         var foreignProtector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
-        await AddProviderWithStoredKeyAsync(foreignProtector.Protect(ApiKey), requiresApiKey: true);
+        var foreignValue = foreignProtector.Protect(ApiKey);
+        await AddProviderWithStoredKeyAsync(foreignValue, requiresApiKey: true);
         await AddDefaultModelAsync();
 
         (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
 
-        AssertOneErrorWithoutSecrets(foreignProtector.Protect(ApiKey));
+        AssertOneErrorWithoutSecrets(foreignValue);
     }
 
     [Test]
