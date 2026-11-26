@@ -91,6 +91,28 @@ public class LlmSettingsRepositoryTests
         await Should.ThrowAsync<DbUpdateException>(() => other.SaveChangesAsync());
     }
 
+    [Test]
+    public async Task A_model_that_is_not_the_default_is_removed()
+    {
+        await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None);
+
+        (await _repository.RemoveNonDefaultModelAsync(SecondModelId, CancellationToken.None)).ShouldBeTrue();
+
+        (await _repository.ListModelsAsync(CancellationToken.None)).Select(model => model.ModelId).ShouldBe([FirstModelId]);
+    }
+
+    [Test]
+    public async Task The_default_model_and_an_unknown_model_are_not_removed()
+    {
+        await _repository.SetDefaultModelAsync(FirstModelId, CancellationToken.None);
+
+        (await _repository.RemoveNonDefaultModelAsync(FirstModelId, CancellationToken.None)).ShouldBeFalse();
+        (await _repository.RemoveNonDefaultModelAsync(UnknownModelId, CancellationToken.None)).ShouldBeFalse();
+
+        (await DefaultModelIdsAsync()).ShouldBe([FirstModelId]);
+        (await _repository.ListModelsAsync(CancellationToken.None)).Count.ShouldBe(2);
+    }
+
     private async Task<List<string>> DefaultModelIdsAsync()
     {
         await using var check = TestDatabase.CreateContext();

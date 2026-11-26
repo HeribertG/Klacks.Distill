@@ -68,8 +68,9 @@ Sign-in and password change share one brake: after 5 wrong passwords every attem
 | GET | `/api/llm/providers` | – | 200 `[{ providerId, providerName, baseUrl, requiresApiKey, hasApiKey, isEnabled }]` (keys never returned) |
 | PUT | `/api/llm/providers/{providerId}` | `{ apiKey?, clearApiKey, baseUrl?, isEnabled }` | 204; 404; 400 (endpoint not allowed, key too long) |
 | GET | `/api/llm/models` | – | 200 `[{ modelId, modelName, apiModelId, providerId, isEnabled, isDefault }]` |
-| POST | `/api/llm/models` | `{ modelId, modelName, apiModelId, providerId }` | 204; 404 unknown provider; 409 exists; 400 |
+| POST | `/api/llm/models` | `{ modelId, modelName, apiModelId, providerId }` | 204; 404 unknown provider; 409 exists; 400 (also when `modelId` contains a `/` or consists only of dots: it is a path segment of the routes below and such an id could never be addressed again; `apiModelId` may contain a `/`, for example `meta/llama-3`) |
 | PUT | `/api/llm/models/{modelId}/default` | – | 204; 404; 409 not usable (provider off, no key, endpoint not allowed, model disabled) |
+| DELETE | `/api/llm/models/{modelId}` | – | 204; 404; 409 it is the default model (choose another default first) |
 | GET | `/api/settings` | – | 200 `{ noteLanguage, dailyTokenBudget, tokensUsedToday }` (effective values: the stored value, else the configuration `Distill:NoteLanguage` / `Distill:DailyTokenBudget`; `tokensUsedToday` = input + output tokens of today) |
 | PUT | `/api/settings` | `{ noteLanguage, dailyTokenBudget }` (both required) | 204; 400 |
 

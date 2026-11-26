@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.ComponentModel.DataAnnotations;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
 
 namespace Klacks.Distill.Api.Application.Resources;
@@ -9,6 +10,7 @@ public sealed class LlmModelInput
 {
     [Required]
     [MaxLength(FieldLimits.ModelIdLength)]
+    [RegularExpression(LlmModelIdRules.AddressablePattern)]
     public string ModelId { get; set; } = string.Empty;
 
     [Required]

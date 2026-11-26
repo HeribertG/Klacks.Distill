@@ -50,6 +50,18 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         };
     }
 
+    [HttpDelete("models/{modelId}")]
+    public async Task<IActionResult> DeleteModel(string modelId, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new DeleteLlmModelCommand(modelId), cancellationToken);
+        return result switch
+        {
+            DeleteLlmModelResult.Deleted => NoContent(),
+            DeleteLlmModelResult.UnknownModel => NotFound(),
+            _ => Conflict(),
+        };
+    }
+
     [HttpPut("models/{modelId}/default")]
     public async Task<IActionResult> SetDefaultModel(string modelId, CancellationToken cancellationToken)
     {

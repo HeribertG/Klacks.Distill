@@ -65,5 +65,8 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
         return true;
     }
 
+    public async Task<bool> RemoveNonDefaultModelAsync(string modelId, CancellationToken cancellationToken) =>
+        await context.LlmModelSettings.Where(model => model.ModelId == modelId && !model.IsDefault).ExecuteDeleteAsync(cancellationToken) == 1;
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 }

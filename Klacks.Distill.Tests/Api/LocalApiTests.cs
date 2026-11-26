@@ -204,6 +204,49 @@ public class LocalApiTests
     }
 
     [Test]
+    public async Task A_model_can_be_deleted_except_the_default_one()
+    {
+        await _client.PutAsJsonAsync($"/api/llm/providers/{LlmProviderIds.Ollama}", new { isEnabled = true });
+        (await AddModelAsync(LocalModelId, LlmProviderIds.Ollama)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await AddModelAsync(RemoteModelId, LlmProviderIds.DeepSeek)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SetDefaultAsync(LocalModelId)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await _client.DeleteAsync($"/api/llm/models/{LocalModelId}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await _client.DeleteAsync($"/api/llm/models/{RemoteModelId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.DeleteAsync($"/api/llm/models/{UnknownId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        var models = await GetArrayAsync("/api/llm/models");
+        models.Select(model => model.GetProperty("modelId").GetString()).ShouldBe([LocalModelId]);
+        (await DefaultModelIdsAsync()).ShouldBe([LocalModelId]);
+    }
+
+    [TestCase("provider/model-name")]
+    [TestCase("/")]
+    [TestCase(".")]
+    [TestCase("..")]
+    [TestCase(" . ")]
+    public async Task A_model_id_that_no_route_can_address_is_refused_at_creation(string modelId)
+    {
+        var response = await AddModelAsync(modelId, LlmProviderIds.Ollama);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await GetArrayAsync("/api/llm/models")).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_model_with_a_slash_in_its_api_model_id_is_accepted_and_can_be_deleted_by_its_own_id()
+    {
+        const string apiModelId = "meta/llama-3";
+        const string modelId = "llama-3:latest";
+        var add = await _client.PostAsJsonAsync(
+            "/api/llm/models", new { modelId, modelName = modelId, apiModelId, providerId = LlmProviderIds.Ollama });
+
+        add.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await GetArrayAsync("/api/llm/models")).Single().GetProperty("apiModelId").GetString().ShouldBe(apiModelId);
+        (await _client.DeleteAsync($"/api/llm/models/{Uri.EscapeDataString(modelId)}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
     public async Task A_model_of_a_disabled_provider_cannot_become_default()
     {
         (await AddModelAsync(LocalModelId, LlmProviderIds.Ollama)).StatusCode.ShouldBe(HttpStatusCode.NoContent);

@@ -32,5 +32,11 @@ public interface ILlmSettingsRepository
     /// <param name="modelId">Model id of the stored model that becomes the default</param>
     Task<bool> SetDefaultModelAsync(string modelId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Removes a model that is not the default, in one statement. Returns false when no such model was removed (unknown or default).
+    /// </summary>
+    /// <param name="modelId">Model id of the stored model to remove</param>
+    Task<bool> RemoveNonDefaultModelAsync(string modelId, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
