@@ -63,7 +63,7 @@ $errorHints = @{
     OperationCanceledException  = 'Der Abruf wurde abgebrochen.'
     MailboxLoginRejectedException = 'Der Mailserver hat die Anmeldung abgelehnt: Ist IMAP für das Postfach eingeschaltet? Gehört die Adresse zum angemeldeten Microsoft-Konto?'
     SignInRequired              = 'Für dieses Microsoft-Postfach ist eine neue Anmeldung nötig (Microsoft nimmt die gespeicherte Anmeldung nicht mehr an, oder sie lässt sich nicht mehr lesen); das Postfach wurde übersprungen. Starte smoke-setup.ps1, wähle das Postfach und dann «a» (neu bei Microsoft anmelden). Notizen und Lesestand bleiben erhalten.'
-    MicrosoftSignInNotConfigured = 'Die Microsoft-Anmeldung ist in Distill nicht eingerichtet (es fehlt die Anwendungs-ID); das Postfach wurde übersprungen. Anleitung: docs\microsoft-app-registration.md. Danach start-distill.ps1 noch einmal starten; es fragt nach der ID.'
+    MicrosoftSignInNotConfigured = 'Die Microsoft-Anmeldung ist in Distill nicht eingerichtet (es fehlt die Anwendungs-ID); das Postfach wurde übersprungen. Anleitung: docs\microsoft-app-registration.md. Danach start-distill.ps1 mit dem Schalter -MicrosoftEinrichten noch einmal starten; es fragt dich dann nach der ID.'
     MicrosoftSignInUnreachable  = 'Der Anmeldedienst von Microsoft war nicht erreichbar oder hat gerade nicht geantwortet; das Postfach wurde übersprungen. Der nächste Lauf versucht es wieder; prüfe deine Internetverbindung.'
 }
 
