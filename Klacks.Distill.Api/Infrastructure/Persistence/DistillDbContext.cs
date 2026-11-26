@@ -20,6 +20,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<LlmUsageDay> LlmUsageDays => Set<LlmUsageDay>();
 
+    public DbSet<LlmProviderSetting> LlmProviderSettings => Set<LlmProviderSetting>();
+
+    public DbSet<LlmModelSetting> LlmModelSettings => Set<LlmModelSetting>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<SourceAccount>(entity => entity.ToTable("source_account"));
@@ -48,6 +52,19 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
         {
             entity.ToTable("llm_usage_day");
             entity.HasKey(usage => usage.Day);
+        });
+
+        modelBuilder.Entity<LlmProviderSetting>(entity =>
+        {
+            entity.ToTable("llm_provider_setting");
+            entity.HasIndex(provider => provider.ProviderId).IsUnique();
+        });
+
+        modelBuilder.Entity<LlmModelSetting>(entity =>
+        {
+            entity.ToTable("llm_model_setting");
+            entity.HasIndex(model => model.ModelId).IsUnique();
+            entity.HasIndex(model => model.IsDefault).IsUnique().HasFilter("\"is_default\" = true");
         });
     }
 }

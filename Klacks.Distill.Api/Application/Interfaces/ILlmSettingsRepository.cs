@@ -1,0 +1,32 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Api.Application.Interfaces;
+
+/// <summary>
+/// Self-committing: every add and <see cref="SetDefaultModelAsync"/> is saved immediately.
+/// <see cref="FindProviderAsync"/> and <see cref="FindModelAsync"/> return tracked entities; change them and call
+/// <see cref="SaveChangesAsync"/>. <see cref="SetDefaultModelAsync"/> writes past the change tracker, so a model
+/// entity loaded before it keeps its old <c>IsDefault</c> value.
+/// </summary>
+public interface ILlmSettingsRepository
+{
+    Task<List<LlmProviderSetting>> ListProvidersAsync(CancellationToken cancellationToken);
+
+    Task<LlmProviderSetting?> FindProviderAsync(string providerId, CancellationToken cancellationToken);
+
+    Task AddProvidersAsync(IReadOnlyCollection<LlmProviderSetting> providers, CancellationToken cancellationToken);
+
+    Task<List<LlmModelSetting>> ListModelsAsync(CancellationToken cancellationToken);
+
+    Task<LlmModelSetting?> FindModelAsync(string modelId, CancellationToken cancellationToken);
+
+    Task AddModelAsync(LlmModelSetting model, CancellationToken cancellationToken);
+
+    Task<LlmModelSetting?> FindDefaultModelAsync(CancellationToken cancellationToken);
+
+    Task SetDefaultModelAsync(string modelId, CancellationToken cancellationToken);
+
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}

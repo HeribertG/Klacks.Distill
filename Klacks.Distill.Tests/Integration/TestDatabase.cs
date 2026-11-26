@@ -33,6 +33,6 @@ internal static class TestDatabase
         }
 
         await context.Database.ExecuteSqlRawAsync(
-            "TRUNCATE message_note, message_ref, source_account, llm_usage_day CASCADE");
+            "TRUNCATE message_note, message_ref, source_account, llm_usage_day, llm_model_setting, llm_provider_setting CASCADE");
     }
 }

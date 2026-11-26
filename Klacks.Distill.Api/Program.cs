@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Persistence;
+using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +22,19 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 
+builder.Services.AddHttpClient(LlmProviderFactory.HttpClientName);
+builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
+builder.Services.AddScoped<LlmProviderPresetSeeder>();
+builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();
+
 var app = builder.Build();
+
+if (!EF.IsDesignTime)
+{
+    await using var startupScope = app.Services.CreateAsyncScope();
+    await startupScope.ServiceProvider.GetRequiredService<DistillDbContext>().Database.MigrateAsync();
+    await startupScope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
+}
+
 app.MapControllers();
 app.Run();

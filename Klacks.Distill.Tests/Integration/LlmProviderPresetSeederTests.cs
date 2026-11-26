@@ -1,0 +1,63 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Klacks.Distill.Api.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Integration;
+
+[TestFixture]
+public class LlmProviderPresetSeederTests
+{
+    private const int PresetCount = 6;
+    private const string ExistingProtectedKey = "protected-key-kept";
+
+    [SetUp]
+    public Task SetUp() => TestDatabase.ResetAsync();
+
+    [Test]
+    public async Task Seeding_twice_adds_each_preset_once_disabled_and_without_key()
+    {
+        await SeedAsync();
+        await SeedAsync();
+
+        await using var check = TestDatabase.CreateContext();
+        var providers = await check.LlmProviderSettings.ToListAsync();
+        providers.Count.ShouldBe(PresetCount);
+        providers.ShouldAllBe(provider => !provider.IsEnabled && provider.ProtectedApiKey == null);
+        providers.Single(provider => provider.ProviderId == LlmProviderIds.Ollama).RequiresApiKey.ShouldBeFalse();
+        providers.Single(provider => provider.ProviderId == LlmProviderIds.Anthropic).ApiVersion.ShouldBe("2023-06-01");
+        (await check.LlmModelSettings.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_existing_provider_is_left_untouched()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.LlmProviderSettings.Add(new LlmProviderSetting
+            {
+                Id = Guid.NewGuid(), ProviderId = LlmProviderIds.DeepSeek, ProviderName = "DeepSeek",
+                BaseUrl = "https://api.deepseek.com/v1/", ProtectedApiKey = ExistingProtectedKey, RequiresApiKey = true, IsEnabled = true,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await SeedAsync();
+
+        await using var check = TestDatabase.CreateContext();
+        var deepSeek = await check.LlmProviderSettings.SingleAsync(provider => provider.ProviderId == LlmProviderIds.DeepSeek);
+        deepSeek.ProtectedApiKey.ShouldBe(ExistingProtectedKey);
+        deepSeek.IsEnabled.ShouldBeTrue();
+        (await check.LlmProviderSettings.CountAsync()).ShouldBe(PresetCount);
+    }
+
+    private static async Task SeedAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        await new LlmProviderPresetSeeder(new LlmSettingsRepository(context)).SeedAsync(CancellationToken.None);
+    }
+}

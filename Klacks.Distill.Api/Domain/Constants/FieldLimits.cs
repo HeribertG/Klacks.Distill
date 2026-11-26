@@ -14,4 +14,9 @@ public static class FieldLimits
     public const int ReasonLength = 500;
     public const int LanguageLength = 10;
     public const int ErrorLength = 200;
+    public const int ProviderIdLength = 50;
+    public const int ModelIdLength = 100;
+    public const int UrlLength = 500;
+    public const int ApiVersionLength = 50;
+    public const int ApiKeyLength = 1000;
 }
