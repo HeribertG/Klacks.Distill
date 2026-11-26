@@ -2,11 +2,13 @@
 #Requires -Version 7
 
 # Interactive and repeatable setup for the first supervised run, run by the owner while the API runs: picks the LLM provider
-# (key, enable), adds a model and makes it the default, and creates the IMAP mailbox account. Secrets are read as SecureString,
-# sent once in a request body and never printed or stored by this script.
+# (key, enable), adds a model and makes it the default, and creates one or several IMAP mailbox accounts. Every new mailbox is
+# tested right away (a failed test offers to delete it and enter the data again); existing mailboxes can be tested and deleted
+# here too. Secrets are read as SecureString, sent once in a request body and never printed or stored by this script.
 #
 # Calls: GET /api/llm/providers, PUT /api/llm/providers/{id}, GET /api/llm/models, POST /api/llm/models,
-#        PUT /api/llm/models/{id}/default, GET /api/source-accounts, POST /api/source-accounts
+#        PUT /api/llm/models/{id}/default, GET /api/source-accounts, POST /api/source-accounts,
+#        POST /api/source-accounts/{id}/test, DELETE /api/source-accounts/{id}
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -60,6 +62,114 @@ function Get-KeyStatusText {
     return $(if ($Provider.hasApiKey) { 'gespeichert' } else { 'fehlt' })
 }
 
+$connectionTestTimeoutSeconds = 60
+$accountTestMessages = @{
+    404 = 'Die API kennt dieses Postfach nicht.'
+    timeout = 'Der Verbindungstest hat nicht rechtzeitig geantwortet.'
+}
+$accountDeleteMessages = @{
+    404 = 'Die API kennt dieses Postfach nicht (mehr).'
+}
+
+function Get-ConnectionResultText {
+    param($Result)
+    switch ([string]$Result.kind) {
+        'Connected' {
+            $count = if ($null -ne $Result.messageCount) { " Im Ordner INBOX liegen $($Result.messageCount) Nachrichten." } else { '' }
+            return "Verbindung hergestellt: Die Anmeldung hat geklappt und der Ordner INBOX liess sich nur lesend öffnen.$count"
+        }
+        'AuthenticationFailed' { return 'Die Anmeldung wurde abgelehnt. Prüfe Benutzername und Passwort. Bei vielen Anbietern brauchst du ein eigenes App-Passwort statt deines normalen Passworts.' }
+        'ServerUnreachable' { return 'Der Server ist nicht erreichbar. Prüfe den Servernamen, den Port und deine Internetverbindung.' }
+        'TlsFailed' { return 'Die verschlüsselte Verbindung kam nicht zustande. Prüfe, ob der Port zur gewählten Verschlüsselung passt (meist 993 für SSL/TLS und 143 für STARTTLS).' }
+        'FolderNotFound' { return 'Der Ordner INBOX wurde auf dem Server nicht gefunden. Prüfe, ob das Postfach einen Eingangsordner mit diesem Namen hat.' }
+        'Failed' { return 'Die Verbindung ist aus einem anderen Grund fehlgeschlagen. Der Fehlertyp steht im Fenster der API. Ist das Passwort vielleicht nach einem Wechsel des Schlüsselspeichers nicht mehr lesbar? Dann lege das Postfach neu an.' }
+        default { return 'Der Verbindungstest hat eine Antwort geliefert, die dieses Skript nicht kennt. Vermutlich passen API und Skript nicht zusammen.' }
+    }
+}
+
+function Test-Mailbox {
+    param([Parameter(Mandatory)][string]$AccountId, [Parameter(Mandatory)][string]$DisplayName)
+    Write-Host ("Teste die Verbindung zu «{0}» (das kann bis zu 20 Sekunden dauern) ..." -f (ConvertTo-DistillScreenText $DisplayName))
+    $response = Invoke-DistillApi -Method POST -Path ('/api/source-accounts/' + [uri]::EscapeDataString($AccountId) + '/test') -TimeoutSeconds $connectionTestTimeoutSeconds
+    if (-not $response.Success -or $null -eq $response.Data) {
+        Write-Host (Get-DistillFailureText -Response $response -Messages $accountTestMessages) -ForegroundColor Red
+        return $null
+    }
+    $color = if ($response.Data.ok) { 'Green' } else { 'Red' }
+    Write-Host (Get-ConnectionResultText $response.Data) -ForegroundColor $color
+    return $response.Data
+}
+
+function Remove-Mailbox {
+    param([Parameter(Mandatory)][string]$AccountId)
+    $null = Invoke-DistillStep -Method DELETE -Path ('/api/source-accounts/' + [uri]::EscapeDataString($AccountId)) -Messages $accountDeleteMessages
+    Write-Host 'Postfach gelöscht (nur in Distill; auf dem Mailserver wurde nichts verändert).' -ForegroundColor Green
+}
+
+function Add-Mailbox {
+    Write-Host 'Distill liest das Postfach nur lesend und nur den Ordner INBOX. Bei vielen Anbietern brauchst du dafür ein eigenes App-Passwort statt deines normalen Passworts.'
+    while ($true) {
+        $displayName = Read-DistillRequiredText 'Anzeigename des Postfachs (nur für dich, zum Beispiel "Privat" oder "Firma")' $maxNameLength
+        $imapHost = Read-DistillRequiredText 'IMAP-Server (nur der Rechnername, ohne imap:// und ohne Pfad)' $maxHostLength
+        while ($imapHost -match '[/\s:]') {
+            Write-Host 'Bitte nur den Rechnernamen eingeben, ohne Schrägstriche, Leerzeichen oder Doppelpunkt.' -ForegroundColor Yellow
+            $imapHost = Read-DistillRequiredText 'IMAP-Server' $maxHostLength
+        }
+        $useSsl = Read-DistillYesNo 'Verschlüsselte Verbindung von Anfang an (SSL/TLS)? Bei Nein wird STARTTLS verwendet' $true
+        $suggestedPort = if ($useSsl) { $defaultImapSslPort } else { $defaultImapStartTlsPort }
+        $port = Read-DistillNumber 'Port' $minPort $maxPort $suggestedPort
+        $userName = Read-DistillRequiredText 'Benutzername für das Postfach' $maxNameLength
+        $password = Read-DistillSecret 'Passwort des Postfachs (die Eingabe bleibt unsichtbar)'
+
+        $created = Invoke-DistillStep -Method POST -Path '/api/source-accounts' -Messages $accountCreateMessages -Body @{
+            displayName = $displayName; host = $imapHost; port = $port; useSsl = $useSsl; userName = $userName } `
+            -SecretFields @{ password = $password }
+        $password.Dispose()
+        $password = $null
+        Write-Host 'Postfach angelegt.' -ForegroundColor Green
+
+        $accountId = [string]$created.Data
+        $result = Test-Mailbox -AccountId $accountId -DisplayName $displayName
+        if ($result -and $result.ok) { return }
+
+        if (-not (Read-DistillYesNo 'Der Test ist fehlgeschlagen. Dieses Postfach löschen und die Angaben noch einmal eingeben?' $true)) {
+            Write-Host 'Das Postfach bleibt eingerichtet, obwohl der Test fehlgeschlagen ist. Du kannst es später in diesem Skript erneut testen oder löschen.' -ForegroundColor Yellow
+            return
+        }
+        Remove-Mailbox -AccountId $accountId
+    }
+}
+
+function Show-MailboxList {
+    param($Accounts)
+    for ($index = 0; $index -lt $Accounts.Count; $index++) {
+        $account = $Accounts[$index]
+        Write-Host ("  [{0}] {1}  (Server {2}, Benutzer {3}, Ordner {4}, letzter Abruf: {5})" -f
+            ($index + 1), (ConvertTo-DistillScreenText $account.displayName), (ConvertTo-DistillScreenText $account.host),
+            (ConvertTo-DistillScreenText $account.userName), (ConvertTo-DistillScreenText $account.folder), (ConvertTo-DistillLocalTime $account.lastSyncUtc))
+    }
+}
+
+function Edit-ExistingMailboxes {
+    while ($true) {
+        $accounts = Get-DistillList '/api/source-accounts'
+        if ($accounts.Count -eq 0) { return }
+        Write-Host 'Eingerichtete Postfächer:'
+        Show-MailboxList $accounts
+        if (-not (Read-DistillYesNo 'Ein vorhandenes Postfach testen oder löschen?' $false)) { return }
+        $picked = $accounts[(Read-DistillNumber 'Nummer des Postfachs' 1 $accounts.Count) - 1]
+        $action = ''
+        while ($action -notin 't', 'l') {
+            $action = (Read-Host 'Testen (t) oder löschen (l)?').Trim().ToLowerInvariant()
+        }
+        if ($action -eq 't') {
+            $null = Test-Mailbox -AccountId ([string]$picked.id) -DisplayName $picked.displayName
+        }
+        elseif (Read-DistillYesNo ("«{0}» mit allen dazugehörigen Notizen aus Distill löschen? Auf dem Mailserver ändert sich nichts." -f (ConvertTo-DistillScreenText $picked.displayName)) $false) {
+            Remove-Mailbox -AccountId ([string]$picked.id)
+        }
+    }
+}
 Write-Host ''
 Write-Host '=== Distill: Einrichtung für den ersten Probelauf ===' -ForegroundColor Cyan
 Assert-DistillApiRunning
@@ -158,45 +268,21 @@ else {
     Write-Host 'Das Modell ist jetzt das Standardmodell.' -ForegroundColor Green
 }
 
-# ---------------------------------------------------------------- Mailbox
+# ---------------------------------------------------------------- Mailboxes
 
 Write-Host ''
-Write-Host '--- Postfach ---' -ForegroundColor Cyan
-$accounts = Get-DistillList '/api/source-accounts'
-$createAccount = $true
-if ($accounts.Count -gt 0) {
-    Write-Host 'Es ist schon ein Postfach eingerichtet:'
-    foreach ($account in $accounts) {
-        Write-Host ("  - {0}  ({1}, Benutzer {2}, Ordner {3}, aktiviert: {4}, letzter Abruf: {5})" -f
-            (ConvertTo-DistillScreenText $account.displayName), (ConvertTo-DistillScreenText $account.host),
-            (ConvertTo-DistillScreenText $account.userName), (ConvertTo-DistillScreenText $account.folder),
-            $(if ($account.isEnabled) { 'ja' } else { 'nein' }), (ConvertTo-DistillLocalTime $account.lastSyncUtc))
+Write-Host '--- Postfächer ---' -ForegroundColor Cyan
+Edit-ExistingMailboxes
+while ($true) {
+    $accounts = Get-DistillList '/api/source-accounts'
+    if ($accounts.Count -eq 0) {
+        $addMore = Read-DistillYesNo 'Es ist noch kein Postfach eingerichtet. Jetzt eines hinzufügen?' $true
     }
-    $createAccount = Read-DistillYesNo 'Noch ein weiteres Postfach anlegen? (Nein = das vorhandene behalten)' $false
-    if ($createAccount) {
-        Write-Host 'Hinweis: Ein bestehendes Postfach lässt sich über die API weder ändern noch löschen; ein weiteres wird zusätzlich gelesen.' -ForegroundColor Yellow
+    else {
+        $addMore = Read-DistillYesNo 'Weiteres Postfach hinzufügen?' $false
     }
-}
-
-if ($createAccount) {
-    Write-Host 'Distill liest das Postfach nur lesend und nur den Ordner INBOX. Bei vielen Anbietern brauchst du dafür ein eigenes App-Passwort statt deines normalen Passworts.'
-    $displayName = Read-DistillRequiredText 'Anzeigename des Postfachs (nur für dich)' $maxNameLength
-    $imapHost = Read-DistillRequiredText 'IMAP-Server (nur der Rechnername, ohne imap:// und ohne Pfad)' $maxHostLength
-    while ($imapHost -match '[/\s:]') {
-        Write-Host 'Bitte nur den Rechnernamen eingeben, ohne Schrägstriche, Leerzeichen oder Doppelpunkt.' -ForegroundColor Yellow
-        $imapHost = Read-DistillRequiredText 'IMAP-Server' $maxHostLength
-    }
-    $useSsl = Read-DistillYesNo 'Verschlüsselte Verbindung von Anfang an (SSL/TLS)? Bei Nein wird STARTTLS verwendet' $true
-    $suggestedPort = if ($useSsl) { $defaultImapSslPort } else { $defaultImapStartTlsPort }
-    $port = Read-DistillNumber 'Port' $minPort $maxPort $suggestedPort
-    $userName = Read-DistillRequiredText 'Benutzername für das Postfach' $maxNameLength
-    $password = Read-DistillSecret 'Passwort des Postfachs (die Eingabe bleibt unsichtbar)'
-
-    $null = Invoke-DistillStep -Method POST -Path '/api/source-accounts' -Messages $accountCreateMessages -Body @{
-        displayName = $displayName; host = $imapHost; port = $port; useSsl = $useSsl; userName = $userName } `
-        -SecretFields @{ password = $password }
-    $password = $null
-    Write-Host 'Postfach angelegt.' -ForegroundColor Green
+    if (-not $addMore) { break }
+    Add-Mailbox
 }
 
 # ---------------------------------------------------------------- Summary
@@ -215,15 +301,22 @@ if ($defaultModel) {
 else {
     Write-Host 'Standardmodell:     keines (Der KI-Teil ist nicht eingerichtet.)' -ForegroundColor Yellow
 }
+
+$failedTests = 0
 foreach ($account in $accounts) {
     Write-Host ("Postfach:           {0}  (Server {1}, Benutzer {2})" -f
         (ConvertTo-DistillScreenText $account.displayName), (ConvertTo-DistillScreenText $account.host), (ConvertTo-DistillScreenText $account.userName))
+    $result = Test-Mailbox -AccountId ([string]$account.id) -DisplayName $account.displayName
+    if (-not ($result -and $result.ok)) { $failedTests++ }
 }
 if ($accounts.Count -eq 0) {
     Write-Host 'Postfach:           keines' -ForegroundColor Yellow
 }
 
 Write-Host ''
+if ($failedTests -gt 0) {
+    Write-Host ("Achtung: Beim Verbindungstest sind {0} von {1} Postfächern durchgefallen. Der Lauf würde dort einen Fehler melden. Starte dieses Skript noch einmal, um sie zu testen oder zu löschen." -f $failedTests, $accounts.Count) -ForegroundColor Yellow
+}
 if ($defaultModel -and $accounts.Count -gt 0) {
     Write-Host 'Als Nächstes den Lauf starten (im selben zweiten Fenster):' -ForegroundColor Green
     Write-Host ("  pwsh -File `"{0}`"" -f (Join-Path $PSScriptRoot 'smoke-run.ps1'))

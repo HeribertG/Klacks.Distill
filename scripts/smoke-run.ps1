@@ -22,6 +22,7 @@ $highImportanceFrom = 4
 $senderWidth = 30
 $topicWidth = 60
 $subjectWidth = 50
+$accountWidth = 20
 
 $runMessages = @{
     409     = 'Es läuft schon ein Lauf (zum Beispiel ein früher gestarteter). Warte, bis er fertig ist, und starte dieses Skript dann noch einmal.'
@@ -90,6 +91,7 @@ Write-Host ("  Notizen:               {0}" -f (Get-ListCountText $notesBefore.Co
 Write-Host ("  Aufgegebene Mails:     {0}" -f (Get-ListCountText $failedBefore.Count))
 
 $neverRead = @($enabledAccounts | Where-Object { $null -eq $_.lastSyncUtc })
+$mailboxCountText = if ($enabledAccounts.Count -eq 1) { '1 aktiviertes Postfach' } else { "$($enabledAccounts.Count) aktivierte Postfächer" }
 $window = if ($neverRead.Count -eq $enabledAccounts.Count) {
     "der letzten $backfillDays Tage"
 }
@@ -97,7 +99,9 @@ else {
     "(neue seit dem letzten Abruf; bei einem noch nie gelesenen Postfach aus den letzten $backfillDays Tagen)"
 }
 Write-Host ''
-Write-Host ("Gleich werden pro Postfach höchstens {0} Mails {1} nur lesend aus dem Postfach geholt, und alle, die nicht als Massenmail erkannt werden, gehen an den Anbieter {2} (Modell {3})." -f
+Write-Host ("Gleich werden {0} gelesen: " -f $mailboxCountText) -NoNewline -ForegroundColor Yellow
+Write-Host (($enabledAccounts | ForEach-Object { '«' + (ConvertTo-DistillScreenText $_.displayName) + '»' }) -join ', ')
+Write-Host ("Aus jedem Postfach werden höchstens {0} Mails {1} nur lesend geholt, und alle, die nicht als Massenmail erkannt werden, gehen an den Anbieter {2} (Modell {3})." -f
     $maxMessagesPerAccount, $window, (ConvertTo-DistillScreenText $defaultProvider.providerName), (ConvertTo-DistillScreenText $defaultModel.modelName)) -ForegroundColor Yellow
 Write-Host 'Das kann viele Minuten dauern. Mit Strg+C brichst du den Lauf ab; schon fertige Notizen bleiben gespeichert.'
 if (-not (Read-DistillYesNo 'Jetzt einen Lauf starten?' $false)) {
@@ -119,7 +123,7 @@ foreach ($entry in $counterExplanations) {
     Write-Host ("  {0,-20}{1,5}   {2}" -f $entry[1], $result.($entry[0]), $entry[2])
 }
 if ($result.fetched -ge $maxMessagesPerAccount) {
-    Write-Host ("Hinweis: Pro Postfach liest ein Lauf höchstens {0} Mails. Es kann noch mehr im Postfach liegen; ein weiterer Lauf holt den Rest." -f $maxMessagesPerAccount) -ForegroundColor Yellow
+    Write-Host ("Hinweis: Pro Postfach liest ein Lauf höchstens {0} Mails. Liegt in einem Postfach mehr, holt ein weiterer Lauf den Rest." -f $maxMessagesPerAccount) -ForegroundColor Yellow
 }
 if ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
     Write-Host 'Hinweis: Mails warteten auf den KI-Anbieter. Prüfe Schlüssel, Modell-ID und Guthaben beim Anbieter, dann starte den Lauf noch einmal.' -ForegroundColor Yellow
@@ -151,6 +155,7 @@ else {
         [pscustomobject]@{
             Empfangen   = ConvertTo-DistillLocalTime $note.receivedUtc
             Wichtigkeit = $note.importance
+            Postfach    = ConvertTo-DistillScreenText $note.sourceAccountName $accountWidth
             Plattform   = ConvertTo-DistillPlatformName $note.platform
             Absender    = Get-SenderText $note
             Thema       = ConvertTo-DistillScreenText $note.topic $topicWidth
@@ -164,7 +169,7 @@ else {
 $important = @($notes | Where-Object { $_.importance -ge $highImportanceFrom })
 Write-Host ("=== Wichtig (Stufe {0} und {1}): {2} ===" -f $highImportanceFrom, ($importanceLevels | Select-Object -Last 1), $important.Count) -ForegroundColor Cyan
 foreach ($note in $important) {
-    Write-Host ("[{0}] {1}  ({2}, {3})" -f $note.importance, (ConvertTo-DistillScreenText $note.topic), (Get-SenderText $note), (ConvertTo-DistillLocalTime $note.receivedUtc)) -ForegroundColor White
+    Write-Host ("[{0}] {1}  ({2}, {3}, Postfach {4})" -f $note.importance, (ConvertTo-DistillScreenText $note.topic), (Get-SenderText $note), (ConvertTo-DistillLocalTime $note.receivedUtc), (ConvertTo-DistillScreenText $note.sourceAccountName)) -ForegroundColor White
     Write-Host ("    Kurz:            {0}" -f (ConvertTo-DistillScreenText $note.gist))
     Write-Host ("    Erwartete Aktion: {0}" -f $(if ($note.expectedAction) { ConvertTo-DistillScreenText $note.expectedAction } else { '-' }))
     $deadlineText = '-'
@@ -187,6 +192,7 @@ else {
     $failedRows = foreach ($item in $failed) {
         [pscustomobject]@{
             Empfangen = ConvertTo-DistillLocalTime $item.receivedUtc
+            Postfach  = ConvertTo-DistillScreenText $item.sourceAccountName $accountWidth
             Plattform = ConvertTo-DistillPlatformName $item.platform
             Absender  = Get-SenderText $item
             Betreff   = ConvertTo-DistillScreenText $item.subject $subjectWidth
@@ -199,8 +205,11 @@ else {
 $perLevel = foreach ($level in $importanceLevels) {
     '{0}={1}' -f $level, @($notes | Where-Object { $_.importance -eq $level }).Count
 }
-$accountLines = for ($index = 0; $index -lt $accountsAfter.Count; $index++) {
-    '  Postfach {0}: letzter Fehlertyp = {1}' -f ($index + 1), $(if ($accountsAfter[$index].lastError) { ConvertTo-DistillScreenText $accountsAfter[$index].lastError } else { 'keiner' })
+$accountLines = foreach ($account in $accountsAfter) {
+    $noteCount = @($notes | Where-Object { $_.sourceAccountId -eq $account.id }).Count
+    $failedCount = @($failed | Where-Object { $_.sourceAccountId -eq $account.id }).Count
+    '  Postfach «{0}»: Notizen={1} aufgegeben={2} letzter Fehlertyp={3}' -f
+        (ConvertTo-DistillScreenText $account.displayName), $noteCount, $failedCount, $(if ($account.lastError) { ConvertTo-DistillScreenText $account.lastError } else { 'keiner' })
 }
 
 Write-Host ''
@@ -213,5 +222,6 @@ Write-Host ('Zähler des Laufs: gelesen={0} zusammengefasst={1} massenmails={2} 
     $result.fetched, $result.distilled, $result.bulk, $result.failed, $result.deferred, $result.skippedForBudget, $result.skippedNoLlm, $result.llmUnavailable)
 Write-Host ("Notizen je Wichtigkeit (Stufe=Anzahl, höchstens die neuesten {0}): {1}" -f $listLimit, ($perLevel -join ' '))
 Write-Host ("Aufgegebene Mails: {0}" -f (Get-ListCountText $failed.Count))
+Write-Host ("Je Postfach (Anzeigename, nur Zahlen; Notizen und Aufgegebene aus den neuesten {0}):" -f $listLimit)
 $accountLines | ForEach-Object { Write-Host $_ }
 Write-Host '=== ENDE DES BLOCKS ===' -ForegroundColor Green

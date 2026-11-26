@@ -18,7 +18,7 @@ $script:DistillControlCharacters = '[\p{Cc}\p{Cf}]'
 
 function Invoke-DistillApi {
     param(
-        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'PUT')][string]$Method,
+        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'PUT', 'DELETE')][string]$Method,
         [Parameter(Mandatory)][string]$Path,
         [hashtable]$Body,
         [hashtable]$SecretFields,
@@ -139,7 +139,7 @@ function Get-DistillFailureText {
 
 function Invoke-DistillStep {
     param(
-        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'PUT')][string]$Method,
+        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'PUT', 'DELETE')][string]$Method,
         [Parameter(Mandatory)][string]$Path,
         [hashtable]$Body,
         [hashtable]$SecretFields,
@@ -188,12 +188,7 @@ function ConvertTo-DistillLocalTime {
 
 function ConvertTo-DistillPlatformName {
     param($Value)
-    switch ([string]$Value) {
-        '0' { return 'Mail' }
-        '1' { return 'LinkedIn' }
-        '2' { return 'Reddit' }
-        default { return ConvertTo-DistillScreenText $Value }
-    }
+    return ConvertTo-DistillScreenText $Value
 }
 
 function Read-DistillYesNo {
