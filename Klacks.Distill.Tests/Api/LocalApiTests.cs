@@ -73,6 +73,18 @@ public class LocalApiTests
     }
 
     [Test]
+    public async Task The_access_token_cache_and_its_locks_are_shared_across_scopes_while_the_resolver_is_per_scope()
+    {
+        await using var pass = _factory.Services.CreateAsyncScope();
+        await using var request = _factory.Services.CreateAsyncScope();
+
+        pass.ServiceProvider.GetRequiredService<IMicrosoftAccessTokenCache>()
+            .ShouldBeSameAs(request.ServiceProvider.GetRequiredService<IMicrosoftAccessTokenCache>());
+        pass.ServiceProvider.GetRequiredService<IMailboxCredentialResolver>()
+            .ShouldNotBeSameAs(request.ServiceProvider.GetRequiredService<IMailboxCredentialResolver>());
+    }
+
+    [Test]
     public async Task The_lists_start_empty_and_the_six_presets_are_listed_disabled_without_a_key()
     {
         var accounts = await _client.GetStringAsync("/api/source-accounts");
