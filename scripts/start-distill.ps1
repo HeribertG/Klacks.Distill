@@ -1,0 +1,78 @@
+﻿# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#Requires -Version 7
+
+# Starts the Distill API in the foreground for the supervised first run. Before it starts, it stores two user secrets of the
+# Api project: Distill:PollingEnabled = false (the smoke run is exactly one manual pass, no timer) and, unless one exists,
+# Distill:TimeZoneId = Europe/Zurich. `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
+# environment that loads user secrets.
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'DistillApi.ps1')
+
+$pollingKey = 'Distill:PollingEnabled'
+$timeZoneKey = 'Distill:TimeZoneId'
+$defaultTimeZone = 'Europe/Zurich'
+$launchProfile = 'http'
+$projectPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'Klacks.Distill.Api'
+
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+    Stop-DistillScript 'Das Programm "dotnet" wurde nicht gefunden. Installiere das .NET 10 SDK und öffne danach ein neues PowerShell-Fenster.'
+}
+if (-not (Test-Path (Join-Path $projectPath 'Klacks.Distill.Api.csproj'))) {
+    Stop-DistillScript "Das Api-Projekt wurde nicht gefunden: $projectPath"
+}
+
+$probe = Invoke-DistillApi -Method GET -Path '/api/llm/providers' -TimeoutSeconds 3
+if ($probe.StatusCode -gt 0) {
+    Write-Host "Eine Distill-API antwortet bereits unter $($script:DistillBaseUrl)." -ForegroundColor Yellow
+    Write-Host 'Wenn du sie nicht mit diesem Skript gestartet hast, beende sie (Strg+C in ihrem Fenster) und starte dieses Skript noch einmal.'
+    Write-Host 'Nur so ist sicher, dass die automatische Abfrage ausgeschaltet ist.'
+    exit 1
+}
+
+function Get-StoredSecretKeys {
+    $lines = & dotnet user-secrets list --json --project $projectPath 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Stop-DistillScript 'Die gespeicherten Einstellungen (User Secrets) des Api-Projekts konnten nicht gelesen werden.'
+    }
+    $json = (($lines | Where-Object { $_ -notmatch '^\s*//' }) -join "`n").Trim()
+    if (-not $json.StartsWith('{')) { return @() }
+    return @((ConvertFrom-Json -InputObject $json).PSObject.Properties.Name)
+}
+
+function Set-StoredSecret {
+    param([string]$Key, [string]$Value)
+    $null = & dotnet user-secrets set $Key $Value --project $projectPath 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Stop-DistillScript "Die Einstellung $Key konnte nicht gespeichert werden."
+    }
+}
+
+$storedKeys = Get-StoredSecretKeys
+Set-StoredSecret -Key $pollingKey -Value 'false'
+Write-Host "Automatische Abfrage ausgeschaltet ($pollingKey = false): Es läuft nur der eine Lauf, den du selbst startest."
+if ($storedKeys -contains $timeZoneKey) {
+    Write-Host "Zeitzone: schon eingestellt ($timeZoneKey), bleibt unverändert."
+}
+else {
+    Set-StoredSecret -Key $timeZoneKey -Value $defaultTimeZone
+    Write-Host "Zeitzone gesetzt: $defaultTimeZone"
+}
+
+Write-Host ''
+Write-Host "Die API startet jetzt und lauscht danach unter $($script:DistillBaseUrl)." -ForegroundColor Green
+Write-Host 'Beim ersten Start kann das eine Minute dauern (Build). Sobald unten "Now listening on" steht, ist sie bereit.'
+Write-Host 'Dieses Fenster bleibt offen und zeigt das Protokoll der API.'
+Write-Host 'Beenden: Strg+C in diesem Fenster.' -ForegroundColor Green
+Write-Host 'Als Nächstes: zweites PowerShell-Fenster öffnen und smoke-setup.ps1 ausführen.'
+Write-Host ''
+
+$previousEnvironment = $env:ASPNETCORE_ENVIRONMENT
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+try {
+    & dotnet run --project $projectPath --launch-profile $launchProfile
+}
+finally {
+    $env:ASPNETCORE_ENVIRONMENT = $previousEnvironment
+}

@@ -1,0 +1,217 @@
+﻿# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#Requires -Version 7
+
+# The supervised first run, started by the owner: asks for confirmation, triggers exactly ONE manual pipeline pass, then shows
+# the counters, the sync state of the mailboxes, the notes and the failed messages on screen. Writes nothing to disk. The last
+# lines are a summary without mail content that is safe to share.
+#
+# Calls: GET /api/llm/providers, GET /api/llm/models, GET /api/source-accounts, GET /api/notes, GET /api/messages/failed,
+#        POST /api/pipeline/run
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'DistillApi.ps1')
+
+# Mirrors the API: ImapDefaults.MaxMessagesPerPass / InitialBackfillDays, NoteListLimit and FailedListLimit.
+$maxMessagesPerAccount = 50
+$backfillDays = 7
+$listLimit = 100
+$runTimeoutSeconds = 3600
+$importanceLevels = 1..5
+$highImportanceFrom = 4
+$senderWidth = 30
+$topicWidth = 60
+$subjectWidth = 50
+
+$runMessages = @{
+    409     = 'Es läuft schon ein Lauf (zum Beispiel ein früher gestarteter). Warte, bis er fertig ist, und starte dieses Skript dann noch einmal.'
+    500     = 'Der Lauf ist in der API mit einem internen Fehler abgebrochen. Schau im Fenster der API nach dem Fehlertyp. Was schon fertig war, bleibt gespeichert.'
+    timeout = "Nach $($runTimeoutSeconds / 60) Minuten kam keine Antwort. Die Anfrage wurde abgebrochen und damit auch der Lauf in der API. Fertige Notizen bleiben gespeichert; schon verarbeitete Mails werden beim nächsten Lauf nicht noch einmal an den Anbieter gesendet."
+}
+
+$counterExplanations = @(
+    @('fetched', 'Gelesen', 'So viele Mails hat Distill in diesem Lauf (nur lesend) vom Postfach geholt, auch schon früher verarbeitete.'),
+    @('distilled', 'Zusammengefasst', 'Aus so vielen Mails ist eine Notiz entstanden.'),
+    @('bulk', 'Massenmails', 'Als Newsletter, Mailingliste oder Automatik-Antwort erkannt: ohne KI-Aufruf abgelegt, keine Notiz, nichts an den Anbieter gesendet.'),
+    @('failed', 'Aufgegeben', 'Nach mehreren erfolglosen Versuchen endgültig aufgegeben (Liste weiter unten).'),
+    @('deferred', 'Zurückgestellt', 'Der Versuch ist diesmal gescheitert; die Mail wird beim nächsten Lauf noch einmal versucht.'),
+    @('skippedForBudget', 'Tageslimit', 'Wegen des täglichen Token-Budgets übersprungen; diese Mails warten auf den nächsten Tag.'),
+    @('skippedNoLlm', 'Ohne Modell', 'Es gab kein nutzbares Standardmodell; die Mails warten, ohne einen Versuch zu verbrauchen.'),
+    @('llmUnavailable', 'KI-Anbieter gestört', 'Der Anbieter meldete einen Fehler oder war nicht erreichbar; diese Mails warten, ohne einen Versuch zu verbrauchen.')
+)
+
+$errorHints = @{
+    AuthenticationException = 'Meist: Anmeldung am Postfach fehlgeschlagen (Benutzername, Passwort oder App-Passwort prüfen).'
+    SocketException         = 'Meist: Der Server war nicht erreichbar (Servername und Port prüfen).'
+    SslHandshakeException   = 'Meist: Die verschlüsselte Verbindung kam nicht zustande (SSL-Einstellung und Port prüfen).'
+    CryptographicException  = 'Meist: Das gespeicherte Passwort lässt sich nicht entschlüsseln (Schlüsselspeicher geändert?). Lege das Postfach neu an.'
+    OperationCanceledException = 'Der Abruf wurde abgebrochen.'
+}
+
+function Get-SenderText {
+    param($Item)
+    $name = ConvertTo-DistillScreenText $Item.senderName
+    $text = if ($name -ne '') { $name } else { ConvertTo-DistillScreenText $Item.senderAddress }
+    return ConvertTo-DistillScreenText $text $senderWidth
+}
+
+function Get-ListCountText {
+    param([int]$Count)
+    return $(if ($Count -ge $listLimit) { "mindestens $Count (die API liefert höchstens $listLimit)" } else { "$Count" })
+}
+
+Write-Host ''
+Write-Host '=== Distill: erster Probelauf ===' -ForegroundColor Cyan
+Assert-DistillApiRunning
+
+$providers = Get-DistillList '/api/llm/providers'
+$models = Get-DistillList '/api/llm/models'
+$accounts = Get-DistillList '/api/source-accounts'
+$notesBefore = Get-DistillList '/api/notes'
+$failedBefore = Get-DistillList '/api/messages/failed'
+
+$defaultModel = @($models | Where-Object { $_.isDefault }) | Select-Object -First 1
+$defaultProvider = $null
+if ($defaultModel) {
+    $defaultProvider = @($providers | Where-Object { $_.providerId -eq $defaultModel.providerId }) | Select-Object -First 1
+}
+$providerReady = $defaultProvider -and $defaultModel.isEnabled -and $defaultProvider.isEnabled -and (-not $defaultProvider.requiresApiKey -or $defaultProvider.hasApiKey)
+if (-not $providerReady) {
+    Stop-DistillScript ('Es ist noch kein nutzbares Standardmodell eingerichtet. Führe zuerst aus:  pwsh -File "{0}"' -f (Join-Path $PSScriptRoot 'smoke-setup.ps1'))
+}
+$enabledAccounts = @($accounts | Where-Object { $_.isEnabled })
+if ($enabledAccounts.Count -eq 0) {
+    Stop-DistillScript ('Es ist noch kein aktives Postfach eingerichtet. Führe zuerst aus:  pwsh -File "{0}"' -f (Join-Path $PSScriptRoot 'smoke-setup.ps1'))
+}
+
+Write-Host ''
+Write-Host 'Stand vorher:' -ForegroundColor Cyan
+Write-Host ("  Notizen:               {0}" -f (Get-ListCountText $notesBefore.Count))
+Write-Host ("  Aufgegebene Mails:     {0}" -f (Get-ListCountText $failedBefore.Count))
+
+$neverRead = @($enabledAccounts | Where-Object { $null -eq $_.lastSyncUtc })
+$window = if ($neverRead.Count -eq $enabledAccounts.Count) {
+    "der letzten $backfillDays Tage"
+}
+else {
+    "(neue seit dem letzten Abruf; bei einem noch nie gelesenen Postfach aus den letzten $backfillDays Tagen)"
+}
+Write-Host ''
+Write-Host ("Gleich werden pro Postfach höchstens {0} Mails {1} nur lesend aus dem Postfach geholt, und alle, die nicht als Massenmail erkannt werden, gehen an den Anbieter {2} (Modell {3})." -f
+    $maxMessagesPerAccount, $window, (ConvertTo-DistillScreenText $defaultProvider.providerName), (ConvertTo-DistillScreenText $defaultModel.modelName)) -ForegroundColor Yellow
+Write-Host 'Das kann viele Minuten dauern. Mit Strg+C brichst du den Lauf ab; schon fertige Notizen bleiben gespeichert.'
+if (-not (Read-DistillYesNo 'Jetzt einen Lauf starten?' $false)) {
+    Write-Host 'Abgebrochen, es wurde nichts gelesen und nichts gesendet.'
+    exit 0
+}
+
+Write-Host ''
+Write-Host 'Der Lauf läuft. Jeder Punkt bedeutet: es arbeitet noch.' -ForegroundColor Cyan
+$run = Invoke-DistillStep -Method POST -Path '/api/pipeline/run' -Messages $runMessages -TimeoutSeconds $runTimeoutSeconds -Heartbeat
+$result = $run.Data
+if ($null -eq $result) {
+    Stop-DistillScript 'Die API hat den Lauf bestätigt, aber keine Zähler geliefert. Das passt vermutlich nicht zu diesem Skript.'
+}
+
+Write-Host ''
+Write-Host '=== Ergebnis des Laufs ===' -ForegroundColor Cyan
+foreach ($entry in $counterExplanations) {
+    Write-Host ("  {0,-20}{1,5}   {2}" -f $entry[1], $result.($entry[0]), $entry[2])
+}
+if ($result.fetched -ge $maxMessagesPerAccount) {
+    Write-Host ("Hinweis: Pro Postfach liest ein Lauf höchstens {0} Mails. Es kann noch mehr im Postfach liegen; ein weiterer Lauf holt den Rest." -f $maxMessagesPerAccount) -ForegroundColor Yellow
+}
+if ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
+    Write-Host 'Hinweis: Mails warteten auf den KI-Anbieter. Prüfe Schlüssel, Modell-ID und Guthaben beim Anbieter, dann starte den Lauf noch einmal.' -ForegroundColor Yellow
+}
+
+$accountsAfter = Get-DistillList '/api/source-accounts'
+$notes = Get-DistillList '/api/notes'
+$failed = Get-DistillList '/api/messages/failed'
+
+Write-Host ''
+Write-Host '=== Postfächer ===' -ForegroundColor Cyan
+foreach ($account in $accountsAfter) {
+    $errorType = if ($account.lastError) { ConvertTo-DistillScreenText $account.lastError } else { $null }
+    Write-Host ("  {0}: letzter Abruf {1}, letzter Fehlertyp: {2}" -f
+        (ConvertTo-DistillScreenText $account.displayName), (ConvertTo-DistillLocalTime $account.lastSyncUtc), $(if ($errorType) { $errorType } else { 'keiner' }))
+    if ($errorType) {
+        $hint = if ($errorHints.ContainsKey($errorType)) { $errorHints[$errorType] } else { 'Genaueres steht im Fenster der API.' }
+        Write-Host "    $hint" -ForegroundColor Yellow
+    }
+}
+
+Write-Host ''
+Write-Host ("=== Notizen ({0}) ===" -f (Get-ListCountText $notes.Count)) -ForegroundColor Cyan
+if ($notes.Count -eq 0) {
+    Write-Host '  Keine Notizen.'
+}
+else {
+    $rows = foreach ($note in $notes) {
+        [pscustomobject]@{
+            Empfangen   = ConvertTo-DistillLocalTime $note.receivedUtc
+            Wichtigkeit = $note.importance
+            Plattform   = ConvertTo-DistillPlatformName $note.platform
+            Absender    = Get-SenderText $note
+            Thema       = ConvertTo-DistillScreenText $note.topic $topicWidth
+        }
+    }
+    $rows | Format-Table -AutoSize | Out-Host
+    Write-Host 'Wichtigkeit: 5 = dringend und persönlich, heute handeln. 4 = persönlich, Antwort oder Entscheid nötig. 3 = persönlich, gut zu wissen. 2 = automatische Meldung mit etwas Relevanz. 1 = Werbung, Newsletter, Rauschen.'
+    Write-Host ''
+}
+
+$important = @($notes | Where-Object { $_.importance -ge $highImportanceFrom })
+Write-Host ("=== Wichtig (Stufe {0} und {1}): {2} ===" -f $highImportanceFrom, ($importanceLevels | Select-Object -Last 1), $important.Count) -ForegroundColor Cyan
+foreach ($note in $important) {
+    Write-Host ("[{0}] {1}  ({2}, {3})" -f $note.importance, (ConvertTo-DistillScreenText $note.topic), (Get-SenderText $note), (ConvertTo-DistillLocalTime $note.receivedUtc)) -ForegroundColor White
+    Write-Host ("    Kurz:            {0}" -f (ConvertTo-DistillScreenText $note.gist))
+    Write-Host ("    Erwartete Aktion: {0}" -f $(if ($note.expectedAction) { ConvertTo-DistillScreenText $note.expectedAction } else { '-' }))
+    $deadlineText = '-'
+    if ($note.deadline) {
+        $deadline = [datetime]::MinValue
+        $deadlineText = if ([datetime]::TryParseExact([string]$note.deadline, 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$deadline)) {
+            $deadline.ToString('dd.MM.yyyy', [cultureinfo]::InvariantCulture)
+        }
+        else { ConvertTo-DistillScreenText $note.deadline }
+    }
+    Write-Host ("    Frist:           {0}" -f $deadlineText)
+}
+
+Write-Host ''
+Write-Host ("=== Aufgegebene Mails ({0}) ===" -f (Get-ListCountText $failed.Count)) -ForegroundColor Cyan
+if ($failed.Count -eq 0) {
+    Write-Host '  Keine.'
+}
+else {
+    $failedRows = foreach ($item in $failed) {
+        [pscustomobject]@{
+            Empfangen = ConvertTo-DistillLocalTime $item.receivedUtc
+            Plattform = ConvertTo-DistillPlatformName $item.platform
+            Absender  = Get-SenderText $item
+            Betreff   = ConvertTo-DistillScreenText $item.subject $subjectWidth
+            Versuche  = $item.attempts
+        }
+    }
+    $failedRows | Format-Table -AutoSize | Out-Host
+}
+
+$perLevel = foreach ($level in $importanceLevels) {
+    '{0}={1}' -f $level, @($notes | Where-Object { $_.importance -eq $level }).Count
+}
+$accountLines = for ($index = 0; $index -lt $accountsAfter.Count; $index++) {
+    '  Postfach {0}: letzter Fehlertyp = {1}' -f ($index + 1), $(if ($accountsAfter[$index].lastError) { ConvertTo-DistillScreenText $accountsAfter[$index].lastError } else { 'keiner' })
+}
+
+Write-Host ''
+Write-Host '#####################################################################' -ForegroundColor Magenta
+Write-Host 'ALLES OBERHALB DIESER ZEILE IST PRIVAT (Mail-Inhalte, Namen, Betreffs).' -ForegroundColor Magenta
+Write-Host 'Nur der folgende Block darf an andere weitergegeben werden.' -ForegroundColor Magenta
+Write-Host '#####################################################################' -ForegroundColor Magenta
+Write-Host '=== ZUM WEITERGEBEN GEEIGNET (ohne Mail-Inhalt) ===' -ForegroundColor Green
+Write-Host ('Zähler des Laufs: gelesen={0} zusammengefasst={1} massenmails={2} aufgegeben={3} zurückgestellt={4} tageslimit={5} ohneModell={6} anbieterGestört={7}' -f
+    $result.fetched, $result.distilled, $result.bulk, $result.failed, $result.deferred, $result.skippedForBudget, $result.skippedNoLlm, $result.llmUnavailable)
+Write-Host ("Notizen je Wichtigkeit (Stufe=Anzahl, höchstens die neuesten {0}): {1}" -f $listLimit, ($perLevel -join ' '))
+Write-Host ("Aufgegebene Mails: {0}" -f (Get-ListCountText $failed.Count))
+$accountLines | ForEach-Object { Write-Host $_ }
+Write-Host '=== ENDE DES BLOCKS ===' -ForegroundColor Green
