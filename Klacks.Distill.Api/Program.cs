@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Infrastructure.Llm;
+using Klacks.Distill.Api.Infrastructure.Mail;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -26,6 +27,9 @@ builder.Services.AddHttpClient(LlmProviderFactory.HttpClientName);
 builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
 builder.Services.AddScoped<LlmProviderPresetSeeder>();
 builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();
 
 var app = builder.Build();
 
