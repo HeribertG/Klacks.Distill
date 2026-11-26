@@ -1,0 +1,30 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.RegularExpressions;
+
+namespace Klacks.Distill.Api.Application.Options;
+
+/// <summary>
+/// Settings of the Microsoft sign-in (device code flow of a public client, no secret). Without a usable client id no request goes
+/// to Microsoft. The tenant is placed into the path of Microsoft's address, so only plain names and ids are accepted.
+/// </summary>
+public sealed partial class MicrosoftSignInOptions
+{
+    public const string SectionName = "MicrosoftSignIn";
+    public const string DefaultTenant = "common";
+
+    public string ClientId { get; set; } = string.Empty;
+
+    public string Tenant { get; set; } = DefaultTenant;
+
+    /// <summary>
+    /// True when the client id and the tenant are both set and contain only characters that cannot change a URL or a form field.
+    /// </summary>
+    public bool IsConfigured => ClientIdPattern().IsMatch(ClientId) && TenantPattern().IsMatch(Tenant);
+
+    [GeneratedRegex(@"\A[A-Za-z0-9-]{1,100}\z")]
+    private static partial Regex ClientIdPattern();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9.-]{1,100}\z")]
+    private static partial Regex TenantPattern();
+}

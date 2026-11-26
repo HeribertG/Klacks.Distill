@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Infrastructure.Background;
+using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -29,6 +30,9 @@ builder.Services.AddDistillDataProtection(builder.Configuration);
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 
 builder.Services.AddLlmHttpClient();
+builder.Services.Configure<MicrosoftSignInOptions>(builder.Configuration.GetSection(MicrosoftSignInOptions.SectionName));
+builder.Services.AddMicrosoftLoginHttpClient();
+builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();
 builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
 builder.Services.AddScoped<LlmProviderPresetSeeder>();
 builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();

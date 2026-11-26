@@ -1,0 +1,291 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Identity;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Infrastructure;
+
+/// <summary>
+/// Runs the client against stub handlers; nothing contacts Microsoft. Every test that gets an answer also checks that no code,
+/// token, client id or Microsoft error text reaches the log.
+/// </summary>
+[TestFixture]
+public class MicrosoftTokenClientTests
+{
+    private const string ClientId = "11111111-2222-3333-4444-555555555555";
+    private const string DeviceCode = "device-code-marker-9a1b";
+    private const string UserCode = "USERCODE7";
+    private const string VerificationUri = "https://microsoft.com/devicelogin";
+    private const string AccessToken = "access-token-marker-2c3d";
+    private const string RefreshToken = "refresh-token-marker-4e5f";
+    private const string RotatedRefreshToken = "rotated-refresh-marker-6a7b";
+    private const string DescriptionMarker = "description-marker-8c9d";
+    private const string DeviceCodeEndpoint = "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode";
+    private const string TokenEndpoint = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+    private const string ImapScopes = "https://outlook.office.com/IMAP.AccessAsUser.All offline_access";
+    private const string DeviceCodeGrant = "urn:ietf:params:oauth:grant-type:device_code";
+    private const string RefreshGrant = "refresh_token";
+    private const string AnswerWithoutAccessToken = """{"token_type":"Bearer"}""";
+    private const string UnreadableAnswer = "<html>Bad gateway </html>";
+    private const int ExpiresInSeconds = 900;
+    private const int IntervalSeconds = 5;
+    private const int AccessTokenLifetimeSeconds = 3600;
+
+    private static readonly string DeviceCodeAnswer =
+        $$"""{"device_code":"{{DeviceCode}}","user_code":"{{UserCode}}","verification_uri":"{{VerificationUri}}","expires_in":{{ExpiresInSeconds}},"interval":{{IntervalSeconds}},"message":"To sign in, use a web browser to open the page {{VerificationUri}} and enter the code {{UserCode}} to authenticate."}""";
+
+    private LogCapture _logs = null!;
+
+    [SetUp]
+    public void SetUp() => _logs = new LogCapture();
+
+    [Test]
+    public async Task Start_posts_the_client_id_and_the_imap_scope_to_the_device_code_endpoint_and_returns_the_codes()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, DeviceCodeAnswer);
+
+        var codes = await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None);
+
+        codes.ShouldNotBeNull();
+        codes.DeviceCode.ShouldBe(DeviceCode);
+        codes.UserCode.ShouldBe(UserCode);
+        codes.VerificationUri.ShouldBe(VerificationUri);
+        codes.ExpiresInSeconds.ShouldBe(ExpiresInSeconds);
+        codes.IntervalSeconds.ShouldBe(IntervalSeconds);
+        handler.Methods.ShouldBe([HttpMethod.Post]);
+        handler.Uris.Single().AbsoluteUri.ShouldBe(DeviceCodeEndpoint);
+        var form = Form(handler.Bodies.Single());
+        form.Keys.ShouldBe(["client_id", "scope"], ignoreOrder: true);
+        form["client_id"].ShouldBe(ClientId);
+        form["scope"].ShouldBe(ImapScopes);
+        LogShowsNoSecret();
+    }
+
+    [TestCase("", MicrosoftSignInOptions.DefaultTenant)]
+    [TestCase(ClientId, "evil.example/x")]
+    [TestCase(ClientId, "a b")]
+    public async Task Without_a_usable_client_id_or_tenant_nothing_is_sent(string clientId, string tenant)
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, DeviceCodeAnswer);
+        var client = CreateClient(handler, clientId, tenant);
+
+        (await client.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await client.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Failed);
+        (await client.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
+        handler.Uris.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_refused_start_gives_null_and_logs_neither_the_answer_nor_a_code()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, ErrorAnswer("invalid_scope"));
+
+        (await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_start_answer_whose_page_is_not_https_is_not_used()
+    {
+        var handler = new RecordingHttpMessageHandler(
+            HttpStatusCode.OK, DeviceCodeAnswer.Replace("https://", "http://", StringComparison.Ordinal));
+
+        (await CreateClient(handler).StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+
+        LogShowsNoSecret();
+    }
+
+    [TestCase("authorization_pending", MicrosoftTokenPollKind.Pending)]
+    [TestCase("slow_down", MicrosoftTokenPollKind.SlowDown)]
+    [TestCase("authorization_declined", MicrosoftTokenPollKind.Declined)]
+    [TestCase("expired_token", MicrosoftTokenPollKind.Expired)]
+    [TestCase("bad_verification_code", MicrosoftTokenPollKind.Failed)]
+    [TestCase("invalid_client", MicrosoftTokenPollKind.Failed)]
+    public async Task A_poll_maps_each_microsoft_error_and_logs_no_code(string error, MicrosoftTokenPollKind expected)
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, ErrorAnswer(error));
+
+        var result = await CreateClient(handler).PollDeviceCodeAsync(DeviceCode, CancellationToken.None);
+
+        result.Kind.ShouldBe(expected);
+        result.Tokens.ShouldBeNull();
+        handler.Uris.Single().AbsoluteUri.ShouldBe(TokenEndpoint);
+        var form = Form(handler.Bodies.Single());
+        form.Keys.ShouldBe(["grant_type", "client_id", "device_code"], ignoreOrder: true);
+        form["grant_type"].ShouldBe(DeviceCodeGrant);
+        form["client_id"].ShouldBe(ClientId);
+        form["device_code"].ShouldBe(DeviceCode);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_successful_poll_returns_both_tokens_and_logs_none()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, TokenAnswer(RefreshToken));
+
+        var result = await CreateClient(handler).PollDeviceCodeAsync(DeviceCode, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenPollKind.Succeeded);
+        result.Tokens!.AccessToken.ShouldBe(AccessToken);
+        result.Tokens.RefreshToken.ShouldBe(RefreshToken);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_successful_answer_without_an_access_token_is_a_failure()
+    {
+        var client = CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, AnswerWithoutAccessToken));
+
+        (await client.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Failed);
+        (await client.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task An_answer_that_is_not_json_is_a_failure_and_never_reaches_the_log()
+    {
+        var client = CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, UnreadableAnswer));
+
+        (await client.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await client.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Failed);
+        (await client.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
+
+        string.Join("\n", _logs.AllText).ShouldNotContain("Bad gateway");
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_refresh_sends_the_refresh_grant_with_the_scope_and_returns_the_rotated_token()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, TokenAnswer(RotatedRefreshToken));
+
+        var result = await CreateClient(handler).RefreshAsync(RefreshToken, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenRefreshKind.Refreshed);
+        result.Tokens!.AccessToken.ShouldBe(AccessToken);
+        result.Tokens.RefreshToken.ShouldBe(RotatedRefreshToken);
+        result.Tokens.ExpiresInSeconds.ShouldBe(AccessTokenLifetimeSeconds);
+        handler.Uris.Single().AbsoluteUri.ShouldBe(TokenEndpoint);
+        var form = Form(handler.Bodies.Single());
+        form.Keys.ShouldBe(["grant_type", "client_id", "refresh_token", "scope"], ignoreOrder: true);
+        form["grant_type"].ShouldBe(RefreshGrant);
+        form["client_id"].ShouldBe(ClientId);
+        form["refresh_token"].ShouldBe(RefreshToken);
+        form["scope"].ShouldBe(ImapScopes);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_refresh_answer_without_a_new_refresh_token_returns_none()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, TokenAnswer(null));
+
+        var result = await CreateClient(handler).RefreshAsync(RefreshToken, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenRefreshKind.Refreshed);
+        result.Tokens!.AccessToken.ShouldBe(AccessToken);
+        result.Tokens.RefreshToken.ShouldBeNull();
+    }
+
+    [TestCase(HttpStatusCode.BadRequest, "invalid_grant", MicrosoftTokenRefreshKind.Rejected)]
+    [TestCase(HttpStatusCode.BadRequest, "interaction_required", MicrosoftTokenRefreshKind.Rejected)]
+    [TestCase(HttpStatusCode.BadRequest, "invalid_client", MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(HttpStatusCode.Unauthorized, "invalid_client", MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(HttpStatusCode.InternalServerError, "server_error", MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(HttpStatusCode.Found, "redirect", MicrosoftTokenRefreshKind.Failed)]
+    public async Task A_refused_refresh_is_rejected_only_for_a_dead_grant_and_logs_no_token(
+        HttpStatusCode statusCode, string error, MicrosoftTokenRefreshKind expected)
+    {
+        var handler = new RecordingHttpMessageHandler(statusCode, ErrorAnswer(error));
+
+        var result = await CreateClient(handler).RefreshAsync(RefreshToken, CancellationToken.None);
+
+        result.Kind.ShouldBe(expected);
+        result.Tokens.ShouldBeNull();
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_network_failure_or_a_timeout_is_a_failure_that_logs_only_the_exception_type()
+    {
+        var network = CreateClient(new ThrowingHttpMessageHandler(new HttpRequestException($"connection refused {DescriptionMarker}")));
+        var timeout = CreateClient(new ThrowingHttpMessageHandler(new TaskCanceledException($"timed out {DescriptionMarker}")));
+
+        (await network.StartDeviceCodeAsync(CancellationToken.None)).ShouldBeNull();
+        (await network.PollDeviceCodeAsync(DeviceCode, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenPollKind.Failed);
+        (await timeout.RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
+
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldContain(nameof(HttpRequestException));
+        logged.ShouldContain(nameof(TaskCanceledException));
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_cancellation_by_the_caller_propagates()
+    {
+        using var source = new CancellationTokenSource();
+        await source.CancelAsync();
+        var client = CreateClient(new RecordingHttpMessageHandler(HttpStatusCode.OK, DeviceCodeAnswer));
+
+        await Should.ThrowAsync<OperationCanceledException>(() => client.StartDeviceCodeAsync(source.Token));
+    }
+
+    [Test]
+    public void The_types_that_carry_codes_or_tokens_never_show_them_as_text()
+    {
+        var tokens = new MicrosoftTokens(AccessToken, RefreshToken);
+        var texts = new[]
+        {
+            new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, ExpiresInSeconds, IntervalSeconds).ToString(),
+            tokens.ToString(),
+            MicrosoftTokenPollResult.Succeeded(tokens).ToString(),
+            MicrosoftTokenRefreshResult.Refreshed(tokens).ToString(),
+        };
+
+        foreach (var text in texts.OfType<string>())
+        {
+            text.ShouldNotContain(DeviceCode);
+            text.ShouldNotContain(AccessToken);
+            text.ShouldNotContain(RefreshToken);
+        }
+    }
+
+    private MicrosoftTokenClient CreateClient(
+        HttpMessageHandler handler, string clientId = ClientId, string tenant = MicrosoftSignInOptions.DefaultTenant)
+    {
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(handler, disposeHandler: false));
+        return new MicrosoftTokenClient(
+            factory,
+            Options.Create(new MicrosoftSignInOptions { ClientId = clientId, Tenant = tenant }),
+            new CapturingLogger<MicrosoftTokenClient>(_logs));
+    }
+
+    private void LogShowsNoSecret()
+    {
+        var logged = string.Join("\n", _logs.AllText);
+        foreach (var secret in new[] { DeviceCode, UserCode, AccessToken, RefreshToken, RotatedRefreshToken, DescriptionMarker, ClientId })
+        {
+            logged.ShouldNotContain(secret);
+        }
+    }
+
+    private static Dictionary<string, string> Form(string body) =>
+        QueryHelpers.ParseQuery(body).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
+
+    private static string ErrorAnswer(string error) =>
+        $$"""{"error":"{{error}}","error_description":"AADSTS70016: {{DescriptionMarker}} {{DeviceCode}} {{RefreshToken}}","error_codes":[70016]}""";
+
+    private static string TokenAnswer(string? refreshToken) => refreshToken is null
+        ? $$"""{"token_type":"Bearer","scope":"{{ImapScopes}}","expires_in":{{AccessTokenLifetimeSeconds}},"access_token":"{{AccessToken}}"}"""
+        : $$"""{"token_type":"Bearer","scope":"{{ImapScopes}}","expires_in":{{AccessTokenLifetimeSeconds}},"access_token":"{{AccessToken}}","refresh_token":"{{refreshToken}}"}""";
+}

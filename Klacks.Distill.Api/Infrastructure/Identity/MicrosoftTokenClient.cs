@@ -1,0 +1,246 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Distill.Api.Infrastructure.Identity;
+
+/// <summary>
+/// Hand-written client for the two endpoints of Microsoft's identity platform that Distill needs (device code and token), without
+/// MSAL and without a token cache. The address is always https://login.microsoftonline.com/{tenant}/..., the tenant comes only from
+/// the settings, and redirects are not followed. Only 200 and 400 answers are read (OAuth errors come as 400); every other status,
+/// a network failure, a timeout or an unreadable answer is a failure. Log lines carry the operation, the HTTP status, the exception
+/// type or the result kind; never a body, a code, a token or Microsoft's error text.
+/// </summary>
+/// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
+/// <param name="options">Client id and tenant</param>
+/// <param name="logger">Logs failures without any code or token</param>
+public sealed class MicrosoftTokenClient(
+    IHttpClientFactory httpClientFactory,
+    IOptions<MicrosoftSignInOptions> options,
+    ILogger<MicrosoftTokenClient> logger) : IMicrosoftTokenClient
+{
+    public async Task<MicrosoftDeviceCode?> StartDeviceCodeAsync(CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (!settings.IsConfigured)
+        {
+            return null;
+        }
+
+        using var reply = await PostAsync(
+            MicrosoftIdentityConstants.DeviceCodePathFormat,
+            new Dictionary<string, string>
+            {
+                [MicrosoftIdentityConstants.ClientIdField] = settings.ClientId,
+                [MicrosoftIdentityConstants.ScopeField] = MicrosoftIdentityConstants.Scopes,
+            },
+            MicrosoftIdentityConstants.StartOperation,
+            cancellationToken);
+        if (reply is null)
+        {
+            return null;
+        }
+
+        if (reply.StatusCode != HttpStatusCode.OK)
+        {
+            logger.LogWarning(
+                "Microsoft sign-in request {Operation} was refused with status {StatusCode}",
+                MicrosoftIdentityConstants.StartOperation, (int)reply.StatusCode);
+            return null;
+        }
+
+        var root = reply.Body.RootElement;
+        var deviceCode = ReadString(root, MicrosoftIdentityConstants.DeviceCodeProperty);
+        var userCode = ReadString(root, MicrosoftIdentityConstants.UserCodeProperty);
+        var verificationUri = ReadString(root, MicrosoftIdentityConstants.VerificationUriProperty);
+        var expiresIn = ReadSeconds(root, MicrosoftIdentityConstants.ExpiresInProperty);
+        var interval = ReadSeconds(root, MicrosoftIdentityConstants.IntervalProperty) ?? MicrosoftIdentityConstants.DefaultIntervalSeconds;
+        if (string.IsNullOrEmpty(deviceCode) || string.IsNullOrEmpty(userCode) || expiresIn is not > 0 || !IsHttps(verificationUri))
+        {
+            logger.LogWarning("Microsoft sign-in request {Operation} gave an unusable answer", MicrosoftIdentityConstants.StartOperation);
+            return null;
+        }
+
+        return new MicrosoftDeviceCode(deviceCode, userCode, verificationUri, expiresIn.Value, interval);
+    }
+
+    public async Task<MicrosoftTokenPollResult> PollDeviceCodeAsync(string deviceCode, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (!settings.IsConfigured)
+        {
+            return MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Failed);
+        }
+
+        using var reply = await PostAsync(
+            MicrosoftIdentityConstants.TokenPathFormat,
+            new Dictionary<string, string>
+            {
+                [MicrosoftIdentityConstants.GrantTypeField] = MicrosoftIdentityConstants.DeviceCodeGrantType,
+                [MicrosoftIdentityConstants.ClientIdField] = settings.ClientId,
+                [MicrosoftIdentityConstants.DeviceCodeField] = deviceCode,
+            },
+            MicrosoftIdentityConstants.PollOperation,
+            cancellationToken);
+        var result = reply is null ? MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Failed) : ToPollResult(reply);
+        if (result.Kind is not (MicrosoftTokenPollKind.Succeeded or MicrosoftTokenPollKind.Pending or MicrosoftTokenPollKind.SlowDown))
+        {
+            logger.LogWarning(
+                "Microsoft sign-in request {Operation} ended: {Kind}", MicrosoftIdentityConstants.PollOperation, result.Kind);
+        }
+
+        return result;
+    }
+
+    public async Task<MicrosoftTokenRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (!settings.IsConfigured)
+        {
+            return MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed);
+        }
+
+        using var reply = await PostAsync(
+            MicrosoftIdentityConstants.TokenPathFormat,
+            new Dictionary<string, string>
+            {
+                [MicrosoftIdentityConstants.GrantTypeField] = MicrosoftIdentityConstants.RefreshTokenGrantType,
+                [MicrosoftIdentityConstants.ClientIdField] = settings.ClientId,
+                [MicrosoftIdentityConstants.RefreshTokenField] = refreshToken,
+                [MicrosoftIdentityConstants.ScopeField] = MicrosoftIdentityConstants.Scopes,
+            },
+            MicrosoftIdentityConstants.RefreshOperation,
+            cancellationToken);
+        var result = reply is null ? MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed) : ToRefreshResult(reply);
+        if (result.Kind != MicrosoftTokenRefreshKind.Refreshed)
+        {
+            logger.LogWarning(
+                "Microsoft sign-in request {Operation} ended: {Kind}", MicrosoftIdentityConstants.RefreshOperation, result.Kind);
+        }
+
+        return result;
+    }
+
+    private static MicrosoftTokenPollResult ToPollResult(Reply reply)
+    {
+        if (reply.StatusCode == HttpStatusCode.OK)
+        {
+            var tokens = ReadTokens(reply.Body.RootElement);
+            return tokens is null ? MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Failed) : MicrosoftTokenPollResult.Succeeded(tokens);
+        }
+
+        return MicrosoftTokenPollResult.Of(ReadString(reply.Body.RootElement, MicrosoftIdentityConstants.ErrorProperty) switch
+        {
+            MicrosoftIdentityConstants.AuthorizationPendingError => MicrosoftTokenPollKind.Pending,
+            MicrosoftIdentityConstants.SlowDownError => MicrosoftTokenPollKind.SlowDown,
+            MicrosoftIdentityConstants.AuthorizationDeclinedError => MicrosoftTokenPollKind.Declined,
+            MicrosoftIdentityConstants.ExpiredTokenError => MicrosoftTokenPollKind.Expired,
+            _ => MicrosoftTokenPollKind.Failed,
+        });
+    }
+
+    private static MicrosoftTokenRefreshResult ToRefreshResult(Reply reply)
+    {
+        if (reply.StatusCode == HttpStatusCode.OK)
+        {
+            var tokens = ReadTokens(reply.Body.RootElement);
+            return tokens is null
+                ? MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed)
+                : MicrosoftTokenRefreshResult.Refreshed(tokens);
+        }
+
+        return MicrosoftTokenRefreshResult.Of(ReadString(reply.Body.RootElement, MicrosoftIdentityConstants.ErrorProperty) switch
+        {
+            MicrosoftIdentityConstants.InvalidGrantError or MicrosoftIdentityConstants.InteractionRequiredError => MicrosoftTokenRefreshKind.Rejected,
+            _ => MicrosoftTokenRefreshKind.Failed,
+        });
+    }
+
+    private async Task<Reply?> PostAsync(
+        string pathFormat, Dictionary<string, string> fields, string operation, CancellationToken cancellationToken)
+    {
+        var endpoint = new UriBuilder(Uri.UriSchemeHttps, MicrosoftIdentityConstants.AuthorityHost)
+        {
+            Path = string.Format(CultureInfo.InvariantCulture, pathFormat, options.Value.Tenant),
+        }.Uri;
+
+        using var client = httpClientFactory.CreateClient(MicrosoftIdentityConstants.HttpClientName);
+        using var content = new FormUrlEncodedContent(fields);
+        try
+        {
+            using var response = await client.PostAsync(endpoint, content, cancellationToken);
+            if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.BadRequest))
+            {
+                logger.LogWarning(
+                    "Microsoft sign-in request {Operation} was answered with status {StatusCode}", operation, (int)response.StatusCode);
+                return null;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var body = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            return new Reply(response.StatusCode, body);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            logger.LogWarning("Microsoft sign-in request {Operation} failed: {ErrorType}", operation, exception.GetType().Name);
+            return null;
+        }
+    }
+
+    private static MicrosoftTokens? ReadTokens(JsonElement root)
+    {
+        var accessToken = ReadString(root, MicrosoftIdentityConstants.AccessTokenProperty);
+        return string.IsNullOrEmpty(accessToken)
+            ? null
+            : new MicrosoftTokens(
+                accessToken,
+                ReadString(root, MicrosoftIdentityConstants.RefreshTokenProperty),
+                ReadSeconds(root, MicrosoftIdentityConstants.ExpiresInProperty));
+    }
+
+    private static string? ReadString(JsonElement root, string name) =>
+        root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static int? ReadSeconds(JsonElement root, string name)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+        {
+            return number;
+        }
+
+        return value.ValueKind == JsonValueKind.String
+            && int.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+                ? parsed
+                : null;
+    }
+
+    private static bool IsHttps([NotNullWhen(true)] string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+
+    private sealed class Reply(HttpStatusCode statusCode, JsonDocument body) : IDisposable
+    {
+        internal HttpStatusCode StatusCode { get; } = statusCode;
+
+        internal JsonDocument Body { get; } = body;
+
+        public void Dispose() => Body.Dispose();
+    }
+}
