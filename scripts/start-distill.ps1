@@ -4,10 +4,14 @@
 # Starts the Distill API in the foreground for the supervised first run. Before it starts, it stores two user secrets of the
 # Api project: Distill:PollingEnabled = false (the smoke run is exactly one manual pass, no timer) and, unless they exist,
 # Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written). If the Microsoft
-# application id (MicrosoftSignIn:ClientId, not a secret but a local setting) is not stored yet, it asks for it once; Enter skips
-# it, and the question comes again at the next start until it is stored. An id that is already stored is never asked for or
-# changed. The API reads the setting only at its start, so a new id needs this restart. `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
+# application id (MicrosoftSignIn:ClientId, not a secret but a local setting) is handled only on request: without a parameter the
+# script never asks for it and, if none is stored, prints one info line. With -MicrosoftEinrichten it asks for the id (Enter skips
+# it); if one is already stored, it first asks whether to replace it (Enter = keep). The API reads the setting only at its start,
+# so a new id needs this restart. `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
 # environment that loads user secrets.
+# -MicrosoftEinrichten: ask for (or replace) the Microsoft application id.
+
+param([switch]$MicrosoftEinrichten)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -58,8 +62,9 @@ function Set-StoredSecret {
 }
 
 function Read-MicrosoftClientId {
+    param([string]$Prompt = 'Anwendungs-ID von Microsoft (Enter = später)')
     while ($true) {
-        $answer = (Read-Host 'Anwendungs-ID von Microsoft (Enter = später)').Trim()
+        $answer = (Read-Host $Prompt).Trim()
         if ($answer -eq '') { return $null }
         if ($answer -notmatch $microsoftClientIdPattern) {
             Write-Host 'Das sieht nicht wie eine Anwendungs-ID aus. Erlaubt sind nur Buchstaben, Ziffern und Bindestriche, ohne Leerzeichen und ohne Klammern. Kopiere die ID noch einmal aus dem Microsoft-Portal.' -ForegroundColor Yellow
@@ -90,20 +95,41 @@ else {
     Write-Host "Sprache der Notizen gesetzt: $defaultNoteLanguage (Deutsch, egal in welcher Sprache die Mail geschrieben ist)."
 }
 
-if ($storedKeys -contains $microsoftClientIdKey) {
-    Write-Host "Microsoft-Anmeldung: Anwendungs-ID schon eingestellt ($microsoftClientIdKey), bleibt unverändert."
-}
-else {
-    Write-Host ''
-    Write-Host 'Für Microsoft-Postfächer (Outlook.com, Hotmail, Microsoft 365) braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst. Postfächer mit Passwort gehen auch ohne.'
-    Write-Host "Hast du die ID noch nicht, drücke einfach Enter. Die Anleitung dazu steht in $guidePath und beginnt bei einem Azure-Konto."
-    $clientId = Read-MicrosoftClientId
-    if ($clientId) {
-        Set-StoredSecret -Key $microsoftClientIdKey -Value $clientId
-        Write-Host 'Anwendungs-ID gespeichert (nur auf diesem Rechner, in den User Secrets des Api-Projekts).'
+$clientIdStored = $storedKeys -contains $microsoftClientIdKey
+if (-not $MicrosoftEinrichten) {
+    if ($clientIdStored) {
+        Write-Host "Microsoft-Anmeldung: Anwendungs-ID schon eingestellt ($microsoftClientIdKey), bleibt unverändert."
     }
     else {
-        Write-Host 'Keine Anwendungs-ID eingetragen: Microsoft-Postfächer lassen sich noch nicht anmelden. Dieses Skript fragt beim nächsten Start wieder.'
+        Write-Host 'Microsoft-Postfächer sind noch nicht eingerichtet; Postfächer mit Passwort gehen auch ohne. Zum späteren Einrichten startest du dieses Skript einmal mit -MicrosoftEinrichten (Anleitung: docs\microsoft-app-registration.md).'
+    }
+}
+else {
+    $askForClientId = $true
+    if ($clientIdStored) {
+        Write-Host ''
+        Write-Host "Microsoft-Anmeldung: Anwendungs-ID schon eingestellt ($microsoftClientIdKey)."
+        $askForClientId = Read-DistillYesNo 'Durch eine neue Anwendungs-ID ersetzen? (Enter = behalten)' $false
+        if (-not $askForClientId) {
+            Write-Host 'Die gespeicherte Anwendungs-ID bleibt unverändert.'
+        }
+    }
+    if ($askForClientId) {
+        Write-Host ''
+        Write-Host 'Für Microsoft-Postfächer (Outlook.com, Hotmail, Microsoft 365) braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst. Postfächer mit Passwort gehen auch ohne.'
+        Write-Host "Hast du die ID noch nicht, drücke einfach Enter. Die Anleitung dazu steht in $guidePath und beginnt bei einem Azure-Konto."
+        $clientIdPrompt = if ($clientIdStored) { 'Neue Anwendungs-ID von Microsoft (Enter = alte behalten)' } else { 'Anwendungs-ID von Microsoft (Enter = später)' }
+        $clientId = Read-MicrosoftClientId -Prompt $clientIdPrompt
+        if ($clientId) {
+            Set-StoredSecret -Key $microsoftClientIdKey -Value $clientId
+            Write-Host 'Anwendungs-ID gespeichert (nur auf diesem Rechner, in den User Secrets des Api-Projekts).'
+        }
+        elseif ($clientIdStored) {
+            Write-Host 'Die gespeicherte Anwendungs-ID bleibt unverändert.'
+        }
+        else {
+            Write-Host 'Keine Anwendungs-ID eingetragen: Microsoft-Postfächer lassen sich noch nicht anmelden. Zum Einrichten startest du dieses Skript später noch einmal mit -MicrosoftEinrichten.'
+        }
     }
 }
 

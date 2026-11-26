@@ -23,8 +23,9 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
 1. **Fenster 1, die API starten und offen lassen:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\start-distill.ps1`
    Es schaltet die automatische Abfrage aus (es läuft nur der eine Lauf, den du selbst startest). Warte auf "Now listening on". Beenden mit Strg+C.
-   Fehlt noch die Microsoft-Anwendungs-ID (Einstellung `MicrosoftSignIn:ClientId`), fragt es einmal danach; Enter überspringt die Frage
-   (Passwort-Postfächer gehen auch ohne), und es fragt beim nächsten Start wieder. Eine gespeicherte ID fasst es nicht an.
+   Es fragt nie nach der Microsoft-Anwendungs-ID (Einstellung `MicrosoftSignIn:ClientId`); fehlt sie, steht nur ein Hinweis da
+   (Passwort-Postfächer gehen auch ohne). Zum Eintragen oder Ersetzen: `start-distill.ps1 -MicrosoftEinrichten`; ist schon eine ID
+   gespeichert, fragt es zuerst, ob es sie ersetzen soll (Enter = behalten).
    Die Einstellung bleibt in den User Secrets des Api-Projekts; wieder einschalten: `dotnet user-secrets remove Distill:PollingEnabled --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`.
 2. **Fenster 2, einrichten:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-setup.ps1`
@@ -83,7 +84,7 @@ Test prüft das), nicht Microsoft.
 **Einrichtung** (ausführlich, mit allem, was noch zu prüfen ist: [`docs/microsoft-app-registration.md`](docs/microsoft-app-registration.md)):
 
 1. Einmalig ein Azure-Konto anlegen und die Anwendung bei Microsoft registrieren; das ergibt die Anwendungs-ID (kein Geheimnis,
-   aber eine lokale Einstellung). `start-distill.ps1` fragt sie ab und speichert sie als `MicrosoftSignIn:ClientId` in den User
+   aber eine lokale Einstellung). `start-distill.ps1 -MicrosoftEinrichten` fragt sie ab und speichert sie als `MicrosoftSignIn:ClientId` in den User
    Secrets; ohne gültige ID lehnt Distill jede Microsoft-Anmeldung ab (409) und fragt Microsoft gar nicht erst. Die ID oder den Tenant
    später zu ändern verlangt vermutlich bei jedem Microsoft-Postfach eine neue Anmeldung.
 2. IMAP im Postfach einschalten (bei Outlook.com ab Werk aus; bei Microsoft 365 entscheidet die IT).

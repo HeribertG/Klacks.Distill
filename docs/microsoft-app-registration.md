@@ -77,9 +77,10 @@ Was das für dich heisst:
 Die ID ist **kein Geheimnis**, aber die Einstellung ist **lokal**: Sie steht nur auf diesem Rechner, in den User Secrets des
 Api-Projekts, und nie in einer Datei im Repository (in `appsettings.json` steht nur ein leerer Platzhalter).
 
-Der einfache Weg: `scripts\start-distill.ps1` starten. Fehlt die ID, fragt das Skript einmal danach ("Anwendungs-ID von Microsoft")
-und speichert sie so wie Zeitzone und Notizsprache. Enter überspringt die Frage (zum Beispiel solange du noch keine ID hast); das
-Skript fragt dann beim nächsten Start wieder. Ist schon eine ID gespeichert, fasst das Skript sie nicht an.
+Der einfache Weg: `scripts\start-distill.ps1 -MicrosoftEinrichten` starten. Das Skript fragt dann nach der ID ("Anwendungs-ID von Microsoft")
+und speichert sie so wie Zeitzone und Notizsprache. Enter überspringt die Frage (zum Beispiel solange du noch keine ID hast). Ohne den
+Schalter fragt das Skript nie nach der ID; fehlt sie, zeigt es nur einen Hinweis. Ist schon eine ID gespeichert, fragt es mit dem Schalter
+zuerst, ob es sie ersetzen soll (Enter = behalten); ohne den Schalter fasst es sie nicht an.
 
 Von Hand (und zum Korrigieren einer falsch eingetragenen ID) geht es mit:
 
@@ -87,7 +88,7 @@ Von Hand (und zum Korrigieren einer falsch eingetragenen ID) geht es mit:
 dotnet user-secrets set MicrosoftSignIn:ClientId <Anwendungs-ID> --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api
 ```
 
-Eine falsch eingetragene, aber formal gültige ID merkt Distill nicht selbst; erst Microsoft lehnt sie ab (Distill meldet dann, Microsoft habe die Anmeldung nicht gestartet). Mit dem Befehl oben ersetzt du sie; `start-distill.ps1` fragt nur, solange gar keine ID gespeichert ist.
+Eine falsch eingetragene, aber formal gültige ID merkt Distill nicht selbst; erst Microsoft lehnt sie ab (Distill meldet dann, Microsoft habe die Anmeldung nicht gestartet). Mit dem Befehl oben ersetzt du sie; einfacher geht es mit `start-distill.ps1 -MicrosoftEinrichten`, das bei einer gespeicherten ID fragt, ob es sie ersetzen soll.
 
 Die API liest die Einstellung nur beim Start. Nach dem Eintragen die API also neu starten (Strg+C im Fenster der API, dann
 `start-distill.ps1`). Ohne ID lehnt Distill jede Microsoft-Anmeldung ab und fragt Microsoft gar nicht erst.

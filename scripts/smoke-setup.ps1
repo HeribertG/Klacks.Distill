@@ -96,7 +96,7 @@ $accountDeleteMessages = @{
     404 = 'Die API kennt dieses Postfach nicht (mehr).'
 }
 
-$microsoftNotConfiguredText = "Die Microsoft-Anmeldung ist in Distill noch nicht eingerichtet. Dafür braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst (zuerst ein Azure-Konto, dann die Registrierung). Die Schritte stehen in $guidePath. Hast du die ID schon? Dann beende die API (Strg+C in ihrem Fenster) und starte start-distill.ps1 noch einmal; es fragt dich dort danach. Danach startest du dieses Skript noch einmal."
+$microsoftNotConfiguredText = "Die Microsoft-Anmeldung ist in Distill noch nicht eingerichtet. Dafür braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst (zuerst ein Azure-Konto, dann die Registrierung). Die Schritte stehen in $guidePath. Hast du die ID schon? Dann beende die API (Strg+C in ihrem Fenster) und starte start-distill.ps1 mit dem Schalter -MicrosoftEinrichten noch einmal; es fragt dich dann danach. Danach startest du dieses Skript noch einmal."
 $microsoftTooManyText = 'Es laufen schon drei Microsoft-Anmeldungen, die noch nicht abgeschlossen sind. Warte höchstens 15 Minuten, bis sie ablaufen, und versuche es dann noch einmal.'
 $microsoftUnavailableText = "Microsoft hat die Anmeldung nicht gestartet oder war nicht erreichbar. Prüfe deine Internetverbindung und die eingetragene Anwendungs-ID und versuche es später noch einmal. Ist die ID falsch eingetragen, ersetze sie mit:  dotnet user-secrets set MicrosoftSignIn:ClientId <richtige ID> --project '$apiProjectPath'  und starte die API danach neu (Strg+C im Fenster der API, dann start-distill.ps1)."
 $microsoftStartMessages = @{
