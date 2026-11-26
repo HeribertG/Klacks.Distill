@@ -16,15 +16,25 @@ namespace Klacks.Distill.Tests.Api;
 /// Starts the real application against the test database with polling switched off and a temporary key ring.
 /// </summary>
 /// <param name="overrides">Optional service replacements applied after the application's own registrations</param>
-internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = null) : WebApplicationFactory<Program>
+/// <param name="keyRingPath">Optional key ring folder shared with another factory; the caller then deletes it</param>
+internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = null, string? keyRingPath = null)
+    : WebApplicationFactory<Program>
 {
-    private readonly string _keyRingPath = Path.Combine(Path.GetTempPath(), $"distill-api-tests-{Guid.NewGuid():N}");
+    private readonly string _keyRingPath = keyRingPath ?? Path.Combine(Path.GetTempPath(), $"distill-api-tests-{Guid.NewGuid():N}");
+    private readonly bool _ownsKeyRing = keyRingPath is null;
 
     internal LogCapture Logs { get; } = new();
 
     internal HttpClient CreateGuardedClient()
     {
         var client = CreateClient();
+        client.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+        return client;
+    }
+
+    internal HttpClient CreateGuardedClient(bool allowAutoRedirect)
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = allowAutoRedirect });
         client.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
         return client;
     }
@@ -50,7 +60,7 @@ internal sealed class DistillApiFactory(Action<IServiceCollection>? overrides = 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing && Directory.Exists(_keyRingPath))
+        if (disposing && _ownsKeyRing && Directory.Exists(_keyRingPath))
         {
             Directory.Delete(_keyRingPath, recursive: true);
         }

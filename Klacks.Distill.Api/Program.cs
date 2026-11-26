@@ -14,6 +14,7 @@ using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Time;
 using Klacks.Distill.Api.Presentation.Middleware;
+using Klacks.Distill.Api.Presentation.Security;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,6 +28,7 @@ builder.Services.AddDbContext<DistillDbContext>(options => options
     .UseSnakeCaseNamingConvention());
 
 builder.Services.AddDistillDataProtection(builder.Configuration);
+builder.Services.AddDistillSession();
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 builder.Services.AddSingleton<IOwnerPasswordHasher, AspNetOwnerPasswordHasher>();
 builder.Services.AddSingleton<ILoginThrottle, InMemoryLoginThrottle>();
@@ -69,5 +71,7 @@ if (!EF.IsDesignTime)
 
 app.UseExceptionHandler();
 app.UseMiddleware<RequestGuardMiddleware>();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 app.Run();
