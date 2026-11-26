@@ -82,13 +82,14 @@ und speichert sie so wie Zeitzone und Notizsprache. Enter überspringt die Frage
 Schalter fragt das Skript nie nach der ID; fehlt sie, zeigt es nur einen Hinweis. Ist schon eine ID gespeichert, fragt es mit dem Schalter
 zuerst, ob es sie ersetzen soll (Enter = behalten); ohne den Schalter fasst es sie nicht an.
 
-Von Hand (und zum Korrigieren einer falsch eingetragenen ID) geht es mit:
+Von Hand geht es im Ordner des Repositorys (dort, wo `README.md` liegt) mit dem folgenden Befehl. Ersetze vorher
+`00000000-0000-0000-0000-000000000000` durch deine Anwendungs-ID; die Anführungszeichen bleiben stehen:
 
 ```powershell
-dotnet user-secrets set MicrosoftSignIn:ClientId <Anwendungs-ID> --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api
+dotnet user-secrets set MicrosoftSignIn:ClientId "00000000-0000-0000-0000-000000000000" --project .\Klacks.Distill.Api
 ```
 
-Eine falsch eingetragene, aber formal gültige ID merkt Distill nicht selbst; erst Microsoft lehnt sie ab. Antwortet Microsoft dabei mit `invalid_client` oder `unauthorized_client`, meldet Distill, Microsoft habe die Anwendung abgelehnt, und verweist auf diese Anleitung (API: Status 412); bei jeder anderen Ablehnung meldet es nur, Microsoft habe die Anmeldung nicht gestartet. Welche Antwort Microsoft bei einer falschen ID wirklich gibt, ist **nicht geprüft**. Mit dem Befehl oben ersetzt du sie; einfacher geht es mit `start-distill.ps1 -MicrosoftEinrichten`, das bei einer gespeicherten ID fragt, ob es sie ersetzen soll.
+Eine falsch eingetragene, aber formal gültige ID merkt Distill nicht selbst; erst Microsoft lehnt sie ab. Antwortet Microsoft dabei mit `invalid_client` oder `unauthorized_client`, meldet Distill, Microsoft habe die Anwendung abgelehnt, und verweist auf diese Anleitung (API: Status 412); bei jeder anderen Ablehnung meldet es nur, Microsoft habe die Anmeldung nicht gestartet. Welche Antwort Microsoft bei einer falschen ID wirklich gibt, ist **nicht geprüft**. Am einfachsten ersetzt du sie mit `start-distill.ps1 -MicrosoftEinrichten` (vorher die API mit Strg+C beenden): Das Skript fragt bei einer gespeicherten ID, ob es sie ersetzen soll. Der Befehl oben geht auch.
 
 Die API liest die Einstellung nur beim Start. Nach dem Eintragen die API also neu starten (Strg+C im Fenster der API, dann
 `start-distill.ps1`). Ohne ID lehnt Distill jede Microsoft-Anmeldung ab und fragt Microsoft gar nicht erst.

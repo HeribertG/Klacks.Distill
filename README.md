@@ -115,7 +115,7 @@ weiter. Neu anmelden: `smoke-setup.ps1`, Postfach wählen, dann "a". Notizen und
 - `POST /api/microsoft-sign-ins/{signInId}/complete` (ohne Body), frühestens alle `intervalSeconds` Sekunden:
   200 erneuert, 201 neues Postfach angelegt (Antwort jeweils `accountId`, `renewed`, `mailboxVerified`; `mailboxVerified: false` heisst gespeichert,
   aber der Mailserver liess sich gerade nicht prüfen, dann den Verbindungstest wiederholen), 202 noch nicht fertig (leere Antwort, weiter
-  nachfragen), 404 unbekannte oder schon beendete Anmeldung, 409 abgelehnt, 410 Code abgelaufen, 422 für die Adresse gibt es inzwischen
+  nachfragen), 404 unbekannte oder schon beendete Anmeldung oder das zu erneuernde Postfach wurde inzwischen gelöscht, 409 abgelehnt, 410 Code abgelaufen, 422 für die Adresse gibt es inzwischen
   ein Postfach, 424 Microsoft hat angemeldet, aber der Mailserver lehnt den Zugang ab (falsches Konto oder IMAP aus; nichts gespeichert),
   412 Microsoft lehnt die Anwendung selbst ab (falsche Anwendungs-ID oder App-Registrierung; auch wenn Microsoft das mit 401
   meldet, nichts gespeichert), 502 anderer endgültiger Fehler bei Microsoft. Eine Störung (5xx, 429, Zeitüberschreitung, unlesbare
@@ -123,7 +123,9 @@ weiter. Neu anmelden: `smoke-setup.ps1`, Postfach wählen, dann "a". Notizen und
   am Mailserver anmeldet.
 - Die Postfachliste (`GET /api/source-accounts`) hat dafür die Felder `authKind` (`Password` oder `MicrosoftOAuth`) und `needsSignIn`.
 
-**Grenzen.** Höchstens drei Anmeldungen warten gleichzeitig; eine Anmeldung lebt höchstens 15 Minuten (danach 410); Distill fragt
+**Grenzen.** Höchstens drei Anmeldungen warten gleichzeitig; eine Anmeldung lebt höchstens 15 Minuten (danach 410, solange Distill sie noch
+kennt; 404, wenn sie schon beendet ist, zum Beispiel nach einem 410, wenn der Start einer anderen Anmeldung sie als abgelaufen aufgeräumt hat oder
+wenn die API inzwischen neu gestartet wurde); Distill fragt
 Microsoft höchstens einmal pro Intervall; es gibt nur den Ordner INBOX.
 
 **Datenschutz.** An Microsoft geht die Anmeldung selbst: Anwendungs-ID, Berechtigungen, später der Erneuerungs-Token und der
