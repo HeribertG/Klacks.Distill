@@ -22,8 +22,11 @@ public interface IOwnerAccountRepository
     Task<bool> SavePasswordAsync(string passwordHash, string securityStamp, DateTime changedUtc, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Replaces only the hash (re-hash of the same password with current parameters); the stamp and the change time stay.
-    /// Returns false when no owner exists.
+    /// Replaces only the hash (re-hash of the same password with current parameters), and only while the stored hash is still the
+    /// one that was verified; the stamp and the change time stay.
     /// </summary>
-    Task<bool> SavePasswordHashAsync(string passwordHash, CancellationToken cancellationToken);
+    /// <param name="verifiedPasswordHash">The stored hash the password was checked against</param>
+    /// <param name="passwordHash">The new hash of the same password</param>
+    /// <returns>False when no owner exists or the hash changed meanwhile (a password change or reset won); nothing is written then</returns>
+    Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash, CancellationToken cancellationToken);
 }

@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -29,6 +30,7 @@ public class OwnerSessionHandlerTests
 
     private InMemoryOwnerAccountRepository _repository = null!;
     private AspNetOwnerPasswordHasher _hasher = null!;
+    private CountingOwnerPasswordHasher _counting = null!;
     private AdjustableTimeProvider _time = null!;
     private InMemoryLoginThrottle _throttle = null!;
     private FixedClock _clock = null!;
@@ -39,6 +41,7 @@ public class OwnerSessionHandlerTests
     {
         _repository = new InMemoryOwnerAccountRepository();
         _hasher = new AspNetOwnerPasswordHasher();
+        _counting = new CountingOwnerPasswordHasher(_hasher);
         _time = new AdjustableTimeProvider(Start);
         _throttle = new InMemoryLoginThrottle(_time);
         _clock = new FixedClock(Start.UtcDateTime);
@@ -134,20 +137,89 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
+    public async Task A_locked_sign_in_never_reaches_the_password_check()
+    {
+        await SetupAsync();
+        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        {
+            await LoginAsync(WrongPassword);
+        }
+
+        (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.Locked);
+
+        _counting.VerifyCount.ShouldBe(LoginThrottleDefaults.MaxFailedAttempts);
+    }
+
+    [Test]
+    public async Task A_locked_password_change_never_reaches_the_password_check()
+    {
+        await SetupAsync();
+        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        {
+            await ChangeAsync(WrongPassword, NewPassword);
+        }
+
+        (await ChangeAsync(Password, NewPassword)).Result.ShouldBe(ChangeOwnerPasswordResult.Locked);
+
+        _counting.VerifyCount.ShouldBe(LoginThrottleDefaults.MaxFailedAttempts);
+    }
+
+    [Test]
+    public async Task Sign_in_and_password_change_share_one_counter_of_password_checks()
+    {
+        await SetupAsync();
+        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        {
+            if (attempt % 2 == 0)
+            {
+                await LoginAsync(WrongPassword);
+            }
+            else
+            {
+                await ChangeAsync(WrongPassword, NewPassword);
+            }
+        }
+
+        (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.Locked);
+        (await ChangeAsync(Password, NewPassword)).Result.ShouldBe(ChangeOwnerPasswordResult.Locked);
+
+        _counting.VerifyCount.ShouldBe(LoginThrottleDefaults.MaxFailedAttempts);
+    }
+
+    [Test]
     public async Task A_hash_in_an_older_format_is_replaced_at_the_next_sign_in_and_the_stamp_stays()
     {
         await SetupAsync();
         var stamp = _repository.Owner!.SecurityStamp;
-        _repository.Owner.PasswordHash = new PasswordHasher<OwnerAccount>(Options.Create(new PasswordHasherOptions
-        {
-            CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2,
-        })).HashPassword(new OwnerAccount(), Password);
+        _repository.Owner.PasswordHash = OldFormatHash(Password);
 
         (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.SignedIn);
 
         _repository.RehashCount.ShouldBe(1);
         _hasher.Verify(_repository.Owner.PasswordHash, Password).ShouldBe(OwnerPasswordCheck.Correct);
         _repository.Owner.SecurityStamp.ShouldBe(stamp);
+    }
+
+    [Test]
+    public async Task A_rehash_never_overwrites_a_password_changed_meanwhile_and_the_sign_in_carries_the_stamp_it_read()
+    {
+        await SetupAsync();
+        var oldStamp = _repository.Owner!.SecurityStamp;
+        _repository.Owner.PasswordHash = OldFormatHash(Password);
+        _repository.BeforeRehash = () =>
+        {
+            _repository.Owner!.PasswordHash = _hasher.Hash(NewPassword);
+            _repository.Owner.SecurityStamp = SecurityStamps.New();
+        };
+
+        var outcome = await LoginAsync(Password);
+
+        outcome.Result.ShouldBe(OwnerLoginResult.SignedIn);
+        outcome.SecurityStamp.ShouldBe(oldStamp);
+        _repository.Owner!.SecurityStamp.ShouldNotBe(oldStamp);
+        _hasher.Verify(_repository.Owner.PasswordHash, NewPassword).ShouldBe(OwnerPasswordCheck.Correct);
+        _hasher.Verify(_repository.Owner.PasswordHash, Password).ShouldBe(OwnerPasswordCheck.Wrong);
+        _repository.RehashCount.ShouldBe(0);
     }
 
     [Test]
@@ -198,16 +270,22 @@ public class OwnerSessionHandlerTests
         _logs.Messages.ShouldNotBeEmpty();
     }
 
+    private static string OldFormatHash(string password) =>
+        new PasswordHasher<OwnerAccount>(Options.Create(new PasswordHasherOptions
+        {
+            CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2,
+        })).HashPassword(new OwnerAccount(), password);
+
     private SetupOwnerCommandHandler NewSetupHandler() =>
         new(_repository, _hasher, _clock, new CapturingLogger<SetupOwnerCommandHandler>(_logs));
 
     private Task<SetupOwnerOutcome> SetupAsync() => NewSetupHandler().Handle(new SetupOwnerCommand(Password), CancellationToken.None);
 
     private Task<OwnerLoginOutcome> LoginAsync(string password) =>
-        new LoginOwnerCommandHandler(_repository, _hasher, _throttle, new CapturingLogger<LoginOwnerCommandHandler>(_logs))
+        new LoginOwnerCommandHandler(_repository, _counting, _throttle, new CapturingLogger<LoginOwnerCommandHandler>(_logs))
             .Handle(new LoginOwnerCommand(password), CancellationToken.None);
 
     private Task<ChangeOwnerPasswordOutcome> ChangeAsync(string current, string next) =>
-        new ChangeOwnerPasswordCommandHandler(_repository, _hasher, _throttle, _clock, new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
+        new ChangeOwnerPasswordCommandHandler(_repository, _counting, _throttle, _clock, new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
             .Handle(new ChangeOwnerPasswordCommand(current, next), CancellationToken.None);
 }

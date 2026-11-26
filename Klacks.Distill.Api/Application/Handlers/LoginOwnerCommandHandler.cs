@@ -10,7 +10,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Checks the owner password under the login throttle. A locked attempt is refused before the password is looked at; a correct
-/// password in an old hash format is re-hashed and saved.
+/// password in an old hash format is re-hashed and saved, but only over the hash it was checked against. When a password change won
+/// that race, the sign-in still succeeds with the stamp read together with the checked hash; the stamp check on the next request
+/// ends that session, so the security stamp stays the single arbiter.
 /// </summary>
 /// <param name="repository">Reads the owner row, saves a re-hash</param>
 /// <param name="hasher">Checks the password</param>
@@ -44,9 +46,10 @@ public sealed class LoginOwnerCommandHandler(
         }
 
         throttle.Succeeded();
-        if (check == OwnerPasswordCheck.CorrectRehashNeeded)
+        if (check == OwnerPasswordCheck.CorrectRehashNeeded
+            && !await repository.SavePasswordHashAsync(owner.PasswordHash, hasher.Hash(request.Password), cancellationToken))
         {
-            await repository.SavePasswordHashAsync(hasher.Hash(request.Password), cancellationToken);
+            logger.LogInformation("Owner password re-hash skipped: the password was changed meanwhile");
         }
 
         logger.LogInformation("Owner signed in");

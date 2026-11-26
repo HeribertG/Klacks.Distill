@@ -14,6 +14,7 @@ public class OwnerAccountRepositoryTests
 {
     private const string FirstHash = "hash-one";
     private const string SecondHash = "hash-two";
+    private const string ThirdHash = "hash-three";
     private const string FirstStamp = "stamp-one";
     private const string SecondStamp = "stamp-two";
     private const string CheckViolation = "23514";
@@ -102,7 +103,7 @@ public class OwnerAccountRepositoryTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new OwnerAccountRepository(context).SavePasswordHashAsync(SecondHash, CancellationToken.None)).ShouldBeTrue();
+            (await new OwnerAccountRepository(context).SavePasswordHashAsync(FirstHash, SecondHash, CancellationToken.None)).ShouldBeTrue();
         }
 
         var stored = await ReadAsync();
@@ -112,13 +113,32 @@ public class OwnerAccountRepositoryTests
     }
 
     [Test]
+    public async Task A_rehash_over_a_hash_that_changed_meanwhile_writes_nothing()
+    {
+        await SeedAsync();
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new OwnerAccountRepository(context).SavePasswordAsync(SecondHash, SecondStamp, Changed, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new OwnerAccountRepository(context).SavePasswordHashAsync(FirstHash, ThirdHash, CancellationToken.None)).ShouldBeFalse();
+        }
+
+        var stored = await ReadAsync();
+        stored.PasswordHash.ShouldBe(SecondHash);
+        stored.SecurityStamp.ShouldBe(SecondStamp);
+    }
+
+    [Test]
     public async Task Changes_without_an_owner_report_false()
     {
         await using var context = TestDatabase.CreateContext();
         var repository = new OwnerAccountRepository(context);
 
         (await repository.SavePasswordAsync(SecondHash, SecondStamp, Changed, CancellationToken.None)).ShouldBeFalse();
-        (await repository.SavePasswordHashAsync(SecondHash, CancellationToken.None)).ShouldBeFalse();
+        (await repository.SavePasswordHashAsync(FirstHash, SecondHash, CancellationToken.None)).ShouldBeFalse();
     }
 
     private static OwnerAccount NewOwner(string hash, string stamp) => new()

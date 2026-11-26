@@ -11,6 +11,8 @@ internal sealed class InMemoryOwnerAccountRepository : IOwnerAccountRepository
 
     internal int RehashCount { get; private set; }
 
+    internal Action? BeforeRehash { get; set; }
+
     public Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Copy(Owner));
 
     public Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken)
@@ -37,9 +39,10 @@ internal sealed class InMemoryOwnerAccountRepository : IOwnerAccountRepository
         return Task.FromResult(true);
     }
 
-    public Task<bool> SavePasswordHashAsync(string passwordHash, CancellationToken cancellationToken)
+    public Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash, CancellationToken cancellationToken)
     {
-        if (Owner is null)
+        BeforeRehash?.Invoke();
+        if (Owner is null || Owner.PasswordHash != verifiedPasswordHash)
         {
             return Task.FromResult(false);
         }

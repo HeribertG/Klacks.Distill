@@ -215,6 +215,27 @@ public class SessionApiTests
     }
 
     [Test]
+    public async Task After_five_wrong_current_passwords_the_change_is_locked_with_retry_after_and_the_session_stays()
+    {
+        using var client = await SetupOwnerAsync();
+        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        {
+            (await PostAsync(client, PasswordPath, new { currentPassword = WrongPassword, newPassword = NewPassword })).StatusCode
+                .ShouldBe(HttpStatusCode.UnprocessableEntity);
+        }
+
+        var locked = await PostAsync(client, PasswordPath, new { currentPassword = Password, newPassword = NewPassword });
+
+        locked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        locked.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
+        locked.Headers.Contains(SetCookieHeader).ShouldBeFalse();
+        (await StateAsync(client)).GetProperty("state").GetString().ShouldBe(SignedIn);
+        _time.Advance(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
+        (await PostAsync(client, PasswordPath, new { currentPassword = Password, newPassword = NewPassword })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
     public async Task A_password_change_needs_the_current_password_and_ends_every_other_session()
     {
         using var changer = await SetupOwnerAsync();

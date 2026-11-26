@@ -49,8 +49,8 @@ public sealed class OwnerAccountRepository(DistillDbContext context) : IOwnerAcc
                     .SetProperty(owner => owner.PasswordChangedUtc, changedUtc),
                 cancellationToken) == 1;
 
-    public async Task<bool> SavePasswordHashAsync(string passwordHash, CancellationToken cancellationToken) =>
+    public async Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash, CancellationToken cancellationToken) =>
         await context.OwnerAccounts
-            .Where(owner => owner.Id == SingleRowIds.OwnerAccount)
+            .Where(owner => owner.Id == SingleRowIds.OwnerAccount && owner.PasswordHash == verifiedPasswordHash)
             .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash), cancellationToken) == 1;
 }
