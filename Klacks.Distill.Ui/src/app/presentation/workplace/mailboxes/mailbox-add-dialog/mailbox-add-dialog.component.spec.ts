@@ -298,11 +298,20 @@ describe('MailboxAddDialogComponent', () => {
       expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'microsoft', displayName: 'Firma', mailboxAddress: 'me@firma.ch' });
     });
 
-    it('offers no Microsoft 365 way when the Microsoft sign-in is not set up, and says why', async () => {
+    it('does not warn about the Microsoft sign-in for an ordinary address, even when it is not set up', async () => {
       await toServerStep(proposalOf({ microsoftSignInConfigured: false }));
 
-      expect(el<HTMLButtonElement>('#mailbox-add-microsoft-365').disabled).toBe(true);
+      expect(el('.microsoft-note')).toBeNull();
+      expect(textOf(el('#mailbox-add-error'))).toBe('');
+    });
+
+    it('says why the Microsoft 365 way does not work when it is chosen but not set up, and stays', async () => {
+      await toServerStep(proposalOf({ microsoftSignInConfigured: false }));
+
+      await click('#mailbox-add-microsoft-365');
+
       expect(textOf(el('.microsoft-note'))).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      expect(activeModal.close).not.toHaveBeenCalled();
     });
   });
 
@@ -444,8 +453,9 @@ describe('MailboxAddDialogComponent', () => {
     it('does not offer the sign-in when it is not set up, and still no password step', async () => {
       await typeMicrosoftHost('outlook.office365.com', proposalOf({ microsoftSignInConfigured: false }));
 
-      expect(el<HTMLButtonElement>('#mailbox-add-microsoft-365').disabled).toBe(true);
       expect(textOf(el('.microsoft-note'))).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      await click('#mailbox-add-microsoft-365');
+      expect(activeModal.close).not.toHaveBeenCalled();
       expect(passwordField()).toBeNull();
     });
 

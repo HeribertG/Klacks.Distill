@@ -140,13 +140,13 @@
             type="button"
             class="link-button"
             id="mailbox-add-microsoft-365"
-            [disabled]="!microsoftReady() || busy()"
-            [attr.aria-describedby]="microsoftReady() ? null : 'mailbox-add-microsoft-note'"
+            [disabled]="busy()"
+            [attr.aria-describedby]="showMicrosoftNote() ? 'mailbox-add-microsoft-note' : null"
             (click)="chooseMicrosoft365()"
           >
             {{ 'mailbox-add.microsoft-365' | translate }}
           </button>
-          @if (!microsoftReady()) {
+          @if (showMicrosoftNote()) {
             <p class="microsoft-note" id="mailbox-add-microsoft-note">{{ 'device-code.error.not-configured' | translate }}</p>
           }
         </form>

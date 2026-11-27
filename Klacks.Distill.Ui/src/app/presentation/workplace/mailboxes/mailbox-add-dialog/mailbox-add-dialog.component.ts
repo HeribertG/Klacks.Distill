@@ -7,8 +7,8 @@
  * password lives in the field only while it is typed: it is emptied before the request leaves, on every way back, on
  * cancel and when the dialog is destroyed. The connection is tested right after the mailbox is created, with the result
  * in plain words. A Microsoft mailbox (recognised from the address or chosen by hand for Microsoft 365) is handed back to
- * the page, which opens the device-code sign-in; when the Microsoft sign-in is not set up, that is said before anything
- * else is typed. When the session ends, the new mailbox is gone or the page behind the dialog has ended (browser back), the
+ * the page, which opens the device-code sign-in; when the Microsoft sign-in is not set up, that is said as soon as the
+ * address leads there, the reader chooses Microsoft 365 or types a Microsoft server, and never for another address. When the session ends, the new mailbox is gone or the page behind the dialog has ended (browser back), the
  * dialog closes by itself; while the check of the new mailbox runs after the page ended, a close button is shown, so the
  * check step is never a dead end. Open it with openGuardedDialog, the page's injector and dismissWhenOwnerEnds false (it
  * reacts to the end of the page itself). On every step change the focus moves into the new step (its
@@ -48,6 +48,7 @@ import {
   serverDraftErrorKey,
   toMailboxServer,
 } from '../../../../domain/helpers/mailbox-form.helper';
+import { isMicrosoftMailHost } from '../../../../domain/helpers/mail-host.helper';
 import { mailboxIdentity } from '../../../../domain/helpers/secret-identity.helper';
 import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
 import { MailboxServerDraft } from '../../../../domain/models/mailboxes/mailbox-server-draft.interface';
@@ -102,7 +103,11 @@ export class MailboxAddDialogComponent {
     return proposal ? (proposal.providerName ?? proposal.domain) : '';
   });
   readonly punycodeDomain = computed(() => this.flow.proposal()?.domain.includes(PUNYCODE_PREFIX) ?? false);
-  readonly microsoftReady = computed(() => this.flow.proposal()?.microsoftSignInConfigured ?? false);
+  private readonly microsoftChosen = signal(false);
+  readonly showMicrosoftNote = computed(
+    () =>
+      !(this.flow.proposal()?.microsoftSignInConfigured ?? false) && (this.microsoftChosen() || isMicrosoftMailHost(this.draft().host)),
+  );
   readonly outcomeParams = computed(() => ({ count: this.flow.outcome()?.messageCount ?? 0 }));
   readonly passwordRejected = computed(() => this.flow.outcome()?.key === CONNECTION_TEST_KEYS.AuthenticationFailed);
   readonly passwordDescribedBy = computed(() =>
@@ -185,7 +190,12 @@ export class MailboxAddDialogComponent {
 
   chooseMicrosoft365(): void {
     const proposal = this.flow.proposal();
-    if (proposal) this.continueWithMicrosoft(proposal);
+    if (!proposal) return;
+    if (!proposal.microsoftSignInConfigured) {
+      this.microsoftChosen.set(true);
+      return;
+    }
+    this.continueWithMicrosoft(proposal);
   }
 
   submitServer(event: Event): void {
@@ -212,6 +222,7 @@ export class MailboxAddDialogComponent {
 
   backToAddress(): void {
     this.localErrorKey.set(null);
+    this.microsoftChosen.set(false);
     this.flow.backToAddress();
   }
 
