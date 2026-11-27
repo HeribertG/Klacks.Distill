@@ -14,8 +14,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// The distiller prompt of a chat message (design section 6.3): the mail system text plus the chat rules, and a user text with the
 /// place instead of a subject, the body cut to 3000 characters, and an optional context block of at most three earlier messages (each
 /// at most 400 characters, at most 1500 characters together, oldest dropped first) that is labelled as data and never as the message
-/// to distill. The message and the context are quoted data blocks; the system text does not depend on them. Only display names reach
-/// the prompt, never a platform user id; an empty name becomes <see cref="UnknownSender"/> and an empty conversation label
+/// to distill. The message and the context are quoted data blocks; the system text does not depend on them. The sender and context
+/// names are display names, never a platform user id (the sender's id travels only as the address, which this prompt does not print);
+/// ids inside a message text are removed by the reader before the text gets here (Slack's mention and channel markup, see the Slack
+/// reader). An empty name becomes <see cref="UnknownSender"/> and an empty conversation label
 /// <see cref="UnknownConversation"/>, neither of which reads like a name. Every field is cleaned and both closing tags are neutralised,
 /// so no text can end a block early. The JSON schema of the answer is the mail one.
 /// </summary>

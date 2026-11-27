@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
@@ -115,6 +116,20 @@ public class ChatPipelineTests
         _mailReader.ReadAccountIds.ShouldBeEmpty();
         _chatReader.ReadAccountIds.ShouldBeEmpty();
         await credentials.DidNotReceiveWithAnyArgs().ResolveAsync(default!, default);
+    }
+
+    [Test]
+    public async Task A_flagged_message_without_text_delivered_again_in_distill_mode_gets_the_label_key_as_its_gist()
+    {
+        await SeedPendingChatRefAsync(5, excludedFromAi: true);
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(5, ChatContext.Mention, string.Empty) with { ContentLabel = NotifyPreviewLabels.Photo }];
+
+        var result = await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        result.Notified.ShouldBe(1);
+        _distiller.DistilledExternalIds.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageNotes.SingleAsync()).Gist.ShouldBe(NotifyPreviewLabels.Photo);
     }
 
     [Test]

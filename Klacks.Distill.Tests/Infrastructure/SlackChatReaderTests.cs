@@ -184,6 +184,36 @@ public class SlackChatReaderTests
     }
 
     [Test]
+    public async Task In_distill_mode_a_message_without_text_carries_its_label_key_besides_the_empty_body()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(1, Anna, string.Empty, subtype: "file_share", fileMimeType: "audio/ogg"), Message(2, Anna, "text"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        result.Messages.Select(message => message.ContentLabel).ShouldBe([null, NotifyPreviewLabels.Voice]);
+        result.Messages[1].BodyText.ShouldBeEmpty();
+    }
+
+    [TestCase(SourceProcessingMode.Distill)]
+    [TestCase(SourceProcessingMode.NotifyOnly)]
+    public async Task Slack_markup_is_replaced_and_no_raw_user_or_channel_id_leaves_the_reader(SourceProcessingMode mode)
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel,
+            Message(1, Anna, "frag <@U0BOBB01> in <#C0CHAN99|ops> und <#C0CHAN98>, <!here>: <https://x.example/a|doc>"),
+            Message(2, Anna, "vorher <@U0BOBB01>"));
+
+        var result = await FetchAsync([MentionCursor(60)], mode);
+
+        var texts = result.Messages.Select(message => message.BodyText)
+            .Concat(result.Messages.SelectMany(message => message.Context!.Select(line => line.Text)))
+            .ToList();
+        texts.ShouldAllBe(text => !text.Contains(Bob) && !text.Contains("C0CHAN99") && !text.Contains("C0CHAN98") && !text.Contains('<'));
+        result.Messages.Last().BodyText.ShouldBe("frag @someone in #ops und #channel, @here: doc (https://x.example/a)");
+    }
+
+    [Test]
     public async Task In_notify_only_mode_with_the_preview_switched_off_no_text_leaves_the_reader()
     {
         Conversations(SlackJson.Im(DirectChannel, Anna));

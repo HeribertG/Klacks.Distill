@@ -177,14 +177,15 @@ internal sealed class MessageProcessor(
 
     /// <summary>
     /// Writes the template note of a reference without any model. The preview is taken only from a message at hand (the reader's
-    /// boundary already reduced it to the preview in NotifyOnly mode) and only while the account shows previews; a reference read again
+    /// boundary already reduced it to the preview in NotifyOnly mode; a message without text gives its label key, also when it was
+    /// delivered in Distill mode) and only while the account shows previews; a reference read again
     /// from the store alone (<paramref name="message"/> null, decision D12) gets the fixed sentence.
     /// </summary>
     internal async Task<MessageStep> NotifyAsync(
         SourceAccount account, MessageRef messageRef, SourceMessage? message, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
-        var preview = account.NotifyPreviewEnabled && message is not null ? NotifyPreview.Build(message.BodyText) : null;
+        var preview = account.NotifyPreviewEnabled && message is not null ? PreviewOf(message) : null;
         messageRef.State = ProcessingState.Distilled;
         var note = NewNote(messageRef, NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview), withoutAi: true);
         if (!await TrySaveStateAsync(messageRef, note, cancellationToken))
@@ -194,6 +195,12 @@ internal sealed class MessageProcessor(
 
         counters.Notified++;
         return MessageStep.Passed;
+    }
+
+    private static string? PreviewOf(SourceMessage message)
+    {
+        var preview = NotifyPreview.Build(message.BodyText);
+        return preview.Length > 0 ? preview : message.ContentLabel;
     }
 
     internal async Task<bool> CanDistillAsync(ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken) =>

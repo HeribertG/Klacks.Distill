@@ -39,7 +39,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// Amendment A leaves it (or a label key for a message without text), and nothing at all when the account's preview is switched off.
 /// A message whose external id is among the account's references excluded from AI never becomes a context line (neither its text nor
 /// its sender name); a context message Distill never captured (older than a cursor, or not addressed to the owner) was never flagged
-/// and may be context, as the design allows. Every context line carries its own external id. Log lines carry the account id and counts only.
+/// and may be context, as the design allows. Every context line carries its own external id. Before a text is used (body, context line
+/// or preview) Slack's markup is replaced (<see cref="SlackMarkup"/>, names from the cache only, no extra call), so no raw user or
+/// channel id is handed on in a text. Log lines carry the account id and counts only.
 /// </summary>
 /// <param name="client">The read-only Slack client</param>
 /// <param name="names">Cached display names</param>
@@ -628,21 +630,30 @@ public sealed class SlackChatReader(
         {
             foreach (var line in candidate.ContextMessages)
             {
-                context.Add(new ChatContextLine(
-                    ChatMessageId.Build(candidate.ConversationId, line.Ts), await NameOfAsync(pass, line.UserId, cancellationToken), line.Text));
+                var lineSender = await NameOfAsync(pass, line.UserId, cancellationToken);
+                context.Add(new ChatContextLine(ChatMessageId.Build(candidate.ConversationId, line.Ts), lineSender, Render(pass, line.Text)));
             }
         }
 
         return new SourceMessage(
             ChatUid, candidate.ExternalId, sender, candidate.UserId, subject, SlackTimestamp.ToUtc(candidate.Ts),
-            BodyFor(pass, candidate), false, MessagePlatform.Slack, candidate.Context, context, candidate.ThreadTs);
+            BodyFor(pass, candidate), false, MessagePlatform.Slack, candidate.Context, context, candidate.ThreadTs,
+            ContentLabelFor(pass, candidate));
     }
 
-    private static string BodyFor(SlackPass pass, SlackCandidate candidate)
+    private static string? ContentLabelFor(SlackPass pass, SlackCandidate candidate) =>
+        (pass.WithText || pass.WithPreview) && NotifyPreview.Build(candidate.Text).Length == 0 ? LabelFor(candidate.FirstFileMimeType) : null;
+
+    private string Render(SlackPass pass, string text) =>
+        SlackMarkup.Render(
+            text,
+            userId => pass.NamesOfThisPass.TryGetValue(userId, out var known) && known.Length > 0 ? known : names.TryGet(pass.Account.Id, userId));
+
+    private string BodyFor(SlackPass pass, SlackCandidate candidate)
     {
         if (pass.WithText)
         {
-            return candidate.Text;
+            return Render(pass, candidate.Text);
         }
 
         if (!pass.WithPreview)
@@ -650,7 +661,7 @@ public sealed class SlackChatReader(
             return string.Empty;
         }
 
-        var preview = NotifyPreview.Build(candidate.Text);
+        var preview = NotifyPreview.Build(Render(pass, candidate.Text));
         return preview.Length > 0 ? preview : LabelFor(candidate.FirstFileMimeType);
     }
 
