@@ -85,6 +85,19 @@ public class SecretBodyLimitApiTests
     }
 
     [Test]
+    public async Task The_token_renewal_route_still_works_with_a_normal_body()
+    {
+        var created = await _client.PostAsync(
+            "/api/slack-accounts", new StringContent($"{{\"userToken\":\"{Token}\"}}", Encoding.UTF8, JsonMediaType));
+        var accountId = System.Text.Json.JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+
+        var renewed = await _client.PutAsync(
+            $"/api/slack-accounts/{accountId}/token", new StringContent($"{{\"userToken\":\"{Token}\"}}", Encoding.UTF8, JsonMediaType));
+
+        renewed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
     public async Task A_retry_after_from_slack_is_capped()
     {
         _verifier.Result = SlackTokenCheck.Limited(AbsurdRetryAfterSeconds);

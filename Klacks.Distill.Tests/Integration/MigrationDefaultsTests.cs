@@ -23,6 +23,8 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeMessengerSources = "20261126231319_DistillSetting";
     private const string AccountId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private const string MessageId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private const string MigrationBeforeConstraints = "20261127095203_MessengerSources";
+    private const string MicrosoftAccountId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
     private const string SlackAccountId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     private const string SlackMessageId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
 
@@ -137,6 +139,28 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync()).ShouldBe([Guid.Parse(AccountId)]);
         (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM message_ref").ToListAsync()).ShouldBe([Guid.Parse(MessageId)]);
         (await context.Database.SqlQueryRaw<Guid>("SELECT message_ref_id AS \"Value\" FROM message_note").ToListAsync()).ShouldBe([Guid.Parse(MessageId)]);
+    }
+
+    [Test]
+    public async Task The_constraints_migration_keeps_mail_accounts_of_both_sign_ins_and_valid_slack_rows()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeConstraints);
+        await InsertOldRowsAsync(context, withNote: false);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc) " +
+            $"VALUES ('{MicrosoftAccountId}', {(int)SourceKind.Imap}, {(int)SourceAuthKind.MicrosoftOAuth}, 'M', 'outlook.office365.com', 993, true, 'm@outlook.com', 'x', 'INBOX', true, now())");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'x', '', true, now(), 'T0TEAM01', 'U0SELF01')");
+        await context.Database.ExecuteSqlRawAsync(
+            $"UPDATE message_ref SET excluded_from_ai = true WHERE id = '{MessageId}'");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([Guid.Parse(AccountId), Guid.Parse(MicrosoftAccountId), Guid.Parse(SlackAccountId)], ignoreOrder: true);
+        (await context.Database.SqlQueryRaw<bool>("SELECT excluded_from_ai AS \"Value\" FROM message_ref").SingleAsync()).ShouldBeTrue();
     }
 
     private static async Task InsertOldRowsAsync(DbContext context, bool withNote = true)
