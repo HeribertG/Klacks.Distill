@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
@@ -17,7 +18,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// with a new one.
 /// A Slack account is never handed to the mail tester: its stored token is checked at Slack (identity and scope probes); a refused
 /// token marks the account as needing a new token, exactly as a pass would; a token of another workspace or Slack user is Failed;
-/// Connected carries no message count. A kind without a test answers Failed without contacting anything.
+/// Connected carries no message count. A pair of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not know answers
+/// Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
 /// <param name="credentials">Produces the login credential (password or access token)</param>
@@ -38,12 +40,12 @@ public sealed class TestSourceAccountConnectionCommandHandler(
             return null;
         }
 
-        if (account.Kind == SourceKind.Slack)
+        if (SourceAccountKinds.IsSlack(account))
         {
             return await TestSlackAsync(account, cancellationToken);
         }
 
-        if (account.Kind != SourceKind.Imap)
+        if (!SourceAccountKinds.IsMailbox(account))
         {
             return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }

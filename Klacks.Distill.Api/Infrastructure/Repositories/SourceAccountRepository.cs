@@ -62,7 +62,7 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     public async Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
     {
         var updated = await context.SourceAccounts
-            .Where(account => account.Id == accountId && account.AuthKind == SourceAuthKind.MicrosoftOAuth)
+            .Where(account => account.Id == accountId && account.Kind == SourceKind.Imap && account.AuthKind == SourceAuthKind.MicrosoftOAuth)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(account => account.ProtectedSecret, protectedSecret)
@@ -78,7 +78,7 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     public async Task<bool> SavePasswordSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
     {
         var updated = await context.SourceAccounts
-            .Where(account => account.Id == accountId && account.AuthKind == SourceAuthKind.Password)
+            .Where(account => account.Id == accountId && account.Kind == SourceKind.Imap && account.AuthKind == SourceAuthKind.Password)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ProtectedSecret, protectedSecret), cancellationToken);
         return updated > 0;
     }

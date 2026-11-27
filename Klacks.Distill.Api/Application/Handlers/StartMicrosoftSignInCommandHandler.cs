@@ -8,6 +8,7 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Microsoft.Extensions.Options;
 
@@ -52,7 +53,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
                 return NotStarted(StartMicrosoftSignInResult.UnknownAccount);
             }
 
-            if (account.AuthKind != SourceAuthKind.MicrosoftOAuth)
+            if (!SourceAccountKinds.IsMicrosoftMailbox(account))
             {
                 return NotStarted(StartMicrosoftSignInResult.NotMicrosoftAccount);
             }

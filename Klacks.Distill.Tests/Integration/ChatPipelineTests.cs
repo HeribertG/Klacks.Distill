@@ -70,6 +70,31 @@ public class ChatPipelineTests
         (await check.SourceAccounts.SingleAsync(account => account.Id == MailAccount)).LastSeenUid.ShouldBe(10);
     }
 
+    [TestCase(SourceKind.Imap, SourceAuthKind.SlackUserToken)]
+    [TestCase(SourceKind.Imap, (SourceAuthKind)99)]
+    [TestCase((SourceKind)7, SourceAuthKind.Password)]
+    [TestCase(SourceKind.Slack, SourceAuthKind.Password)]
+    public async Task An_account_whose_kinds_are_not_a_known_pair_is_neither_resolved_nor_read(SourceKind kind, SourceAuthKind authKind)
+    {
+        var account = NewMailAccount();
+        account.Kind = kind;
+        account.AuthKind = authKind;
+        var accounts = Substitute.For<ISourceAccountRepository>();
+        accounts.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns([account]);
+        var credentials = Substitute.For<IMailboxCredentialResolver>();
+        _mailReader.MessagesByAccount[MailAccount] = [MailMessage(10)];
+        var pipeline = new DistillPipeline(
+            accounts, new MessageRepository(_context), new LlmUsageRepository(_context), _mailReader, _distiller, new FakeBulkChecker(),
+            credentials, new FixedClock(Now), _llmFactory,
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            NullLogger<DistillPipeline>.Instance);
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        _mailReader.ReadAccountIds.ShouldBeEmpty();
+        await credentials.DidNotReceiveWithAnyArgs().ResolveAsync(default!, default);
+    }
+
     private DistillPipeline CreatePipeline(ILogger<DistillPipeline>? logger = null, EffectiveDistillSettings? settings = null) => new(
         new SourceAccountRepository(_context),
         new MessageRepository(_context),

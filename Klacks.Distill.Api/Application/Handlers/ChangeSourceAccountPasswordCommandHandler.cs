@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
@@ -26,7 +27,7 @@ public sealed class ChangeSourceAccountPasswordCommandHandler(ISourceAccountRepo
             return ChangeSourceAccountPasswordResult.UnknownAccount;
         }
 
-        if (account.AuthKind != SourceAuthKind.Password)
+        if (!SourceAccountKinds.IsPasswordMailbox(account))
         {
             return ChangeSourceAccountPasswordResult.NotPasswordAccount;
         }

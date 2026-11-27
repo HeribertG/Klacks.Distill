@@ -38,7 +38,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// a fixed number of check tries (the first sight counts too); after the last one the message is marked checked and given up. A failed
 /// distillation or re-read of a promoted stored message uses a normal attempt and ends failed after the last one. This phase never writes
 /// the mailbox position or the last error of an account.
-/// Only mail accounts are read by this pass; an account of another kind is never handed to the mail reader.
+/// Only mail accounts are read by this pass (<see cref="SourceAccountKinds.IsMailbox"/>: a mail kind with a known mail sign-in); an
+/// account of another kind or with an unknown pair of kinds is never handed to the credential resolver or the mail reader.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
@@ -94,7 +95,7 @@ public sealed class DistillPipeline(
         var llm = await llmFactory.ResolveDefaultAsync(cancellationToken);
         var readAccounts = new List<(SourceAccount Account, long UidValidity)>();
 
-        foreach (var account in (await accounts.ListEnabledAsync(cancellationToken)).Where(account => account.Kind == SourceKind.Imap))
+        foreach (var account in (await accounts.ListEnabledAsync(cancellationToken)).Where(SourceAccountKinds.IsMailbox))
         {
             try
             {

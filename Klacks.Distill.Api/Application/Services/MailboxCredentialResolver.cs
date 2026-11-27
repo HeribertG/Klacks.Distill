@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Services;
@@ -22,9 +23,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// without setting the flag, because Microsoft did not reject anything. An account deleted meanwhile is reported as unreadable. Log
 /// lines carry the account id only.
 /// A Slack account gets its decrypted user token (no cache, no refresh, no Microsoft configuration needed); while it needs a new token,
-/// or when the token can no longer be decrypted, it is not read (the flag is not set for an undecryptable token). The Slack branch is
-/// decided first: an account whose kind or sign-in kind says Slack while the other does not is never read, so a Slack token never
-/// reaches a mail login and no stored secret of such a row reaches Microsoft.
+/// or when the token can no longer be decrypted, it is not read (the flag is not set for an undecryptable token). The pair of kind and
+/// sign-in kind is checked first against <see cref="SourceAccountKinds"/>: any pair that is not known, including values no enum member
+/// has, is unreadable before anything is decrypted, so a Slack token never reaches a mail login and no stored secret of such a row
+/// reaches Microsoft. The Microsoft path is taken only for a mailbox with a Microsoft sign-in.
 /// </summary>
 /// <param name="accounts">Re-reads the account, stores a rotated refresh token and the "needs new sign-in" flag</param>
 /// <param name="protector">Decrypts the stored secret and encrypts a rotated refresh token</param>
@@ -42,16 +44,27 @@ public sealed class MailboxCredentialResolver(
 {
     public async Task<MailboxCredentialResolution> ResolveAsync(SourceAccount account, CancellationToken cancellationToken)
     {
-        if (account.Kind == SourceKind.Slack || account.AuthKind == SourceAuthKind.SlackUserToken)
+        if (!SourceAccountKinds.IsValidPair(account.Kind, account.AuthKind))
+        {
+            logger.LogWarning("Source account {AccountId} has a kind that does not fit its sign-in; it is not read", account.Id);
+            return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.Unreadable);
+        }
+
+        if (SourceAccountKinds.IsSlack(account))
         {
             return ResolveSlack(account);
         }
 
-        if (account.AuthKind == SourceAuthKind.Password)
+        if (SourceAccountKinds.IsPasswordMailbox(account))
         {
             return TryUnprotect(account, out var password)
                 ? MailboxCredentialResolution.Resolved(MailboxCredential.Password(password))
                 : MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.Unreadable);
+        }
+
+        if (!SourceAccountKinds.IsMicrosoftMailbox(account))
+        {
+            return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.Unreadable);
         }
 
         if (account.NeedsSignIn)
@@ -104,12 +117,6 @@ public sealed class MailboxCredentialResolver(
 
     private MailboxCredentialResolution ResolveSlack(SourceAccount account)
     {
-        if (account.Kind != SourceKind.Slack || account.AuthKind != SourceAuthKind.SlackUserToken)
-        {
-            logger.LogWarning("Source account {AccountId} has a kind that does not fit its sign-in; it is not read", account.Id);
-            return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.Unreadable);
-        }
-
         if (account.NeedsSignIn)
         {
             return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInRequired);
