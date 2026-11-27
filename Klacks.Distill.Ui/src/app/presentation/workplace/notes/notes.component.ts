@@ -38,6 +38,7 @@ import { LanguageService } from '../../../application/preferences/language.servi
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
+import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { DEADLINE_KEYS } from './deadline-keys.constants';
@@ -59,11 +60,18 @@ import {
   NOTE_SORTS,
 } from './notes-filter-options.constants';
 
-const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
 
 @Component({
   selector: 'app-notes',
-  imports: [TranslateModule, SimplePaginationComponent, TimestampPipe, CalendarDatePipe, NoteWritingHintComponent, ChatOriginComponent],
+  imports: [
+    TranslateModule,
+    SimplePaginationComponent,
+    TimestampPipe,
+    CalendarDatePipe,
+    NoteWritingHintComponent,
+    ChatOriginComponent,
+    ShownAccountNamePipe,
+  ],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
   styleUrl: './notes.component.scss',
@@ -88,7 +96,6 @@ export class NotesComponent implements OnInit {
   protected readonly anyValue = ANY_OPTION_VALUE;
   protected readonly deadlineYesValue = DEADLINE_YES_VALUE;
   protected readonly deadlineNoValue = DEADLINE_NO_VALUE;
-  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly filtersActive = computed(() => {
     const filter = this.notes.filter();

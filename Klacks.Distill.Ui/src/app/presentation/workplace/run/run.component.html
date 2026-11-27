@@ -159,7 +159,7 @@
           <tbody>
             @for (row of mailboxRows(); track row.account.id) {
               <tr>
-                <td class="name">{{ nameOf(row.account) ?? (unnamedKey | translate) }}</td>
+                <td class="name">{{ nameOf(row.account) | shownAccountName }}</td>
                 <td class="kind">{{ kindKey(row.account) | translate }}</td>
                 <td class="last-sync">
                   @if (row.account.lastSyncUtc; as lastSync) {

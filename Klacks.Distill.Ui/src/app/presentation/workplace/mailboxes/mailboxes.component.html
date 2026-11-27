@@ -46,21 +46,18 @@
         </thead>
         <tbody>
           @for (row of rows(); track row.account.id) {
-            @let name = nameOf(row.account) ?? (unnamedKey | translate);
+            @let name = nameOf(row.account) | shownAccountName;
             <tr class="mailbox-row">
               <td class="name">{{ name }}</td>
               <td class="address">{{ row.account.userName }}</td>
               <td class="sign-in">
+                {{ kindKey(row.account) | translate }}
                 @if (isSlack(row.account)) {
-                  {{ 'mailboxes.kind.slack' | translate }}
                   @if (row.account.host) {
                     <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
                   }
                   <small class="server mode">{{ modeKey(row.account) | translate }}</small>
-                } @else if (isMicrosoft(row.account)) {
-                  {{ 'mailboxes.sign-in.microsoft' | translate }}
-                } @else {
-                  {{ 'mailboxes.sign-in.password' | translate }}
+                } @else if (!isMicrosoft(row.account)) {
                   <small class="server">{{ 'mailboxes.server' | translate: { host: row.account.host } }}</small>
                 }
               </td>

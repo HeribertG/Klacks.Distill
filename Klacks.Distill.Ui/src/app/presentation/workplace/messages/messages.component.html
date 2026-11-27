@@ -77,7 +77,7 @@
                     @for (item of result.items; track item.messageRefId) {
                       <tr>
                         <td class="received">{{ item.receivedUtc | timestamp: language() }}</td>
-                        <td class="mailbox">{{ accountNameOf(item) ?? (unnamedKey | translate) }}</td>
+                        <td class="mailbox">{{ accountNameOf(item) | shownAccountName }}</td>
                         <td class="sender">
                           @if (isChat(item)) {
                             <span class="sender-name">{{ item.senderName || ('chat-context.someone' | translate) }}</span>
@@ -149,7 +149,7 @@
                     @for (item of result.items; track item.messageRefId) {
                       <tr>
                         <td class="received">{{ item.receivedUtc | timestamp: language() }}</td>
-                        <td class="mailbox">{{ accountNameOf(item) ?? (unnamedKey | translate) }}</td>
+                        <td class="mailbox">{{ accountNameOf(item) | shownAccountName }}</td>
                         <td class="sender">
                           @if (isChat(item)) {
                             <span class="sender-name">{{ item.senderName || ('chat-context.someone' | translate) }}</span>

@@ -53,6 +53,7 @@ import { slackTokenErrorKey } from '../../../../domain/helpers/slack-token.helpe
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
 import { SlackAccountCreated } from '../../../../domain/models/slack/slack-account-created.interface';
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
+import { ShownAccountNamePipe } from '../../../shared/pipes/shown-account-name.pipe';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { CopyState } from '../device-code-dialog/copy-state.type';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
@@ -64,7 +65,6 @@ const NUMBERED_STEPS: readonly SlackAddStep[] = ['about', 'create', 'install', '
 const DONE_STEP: SlackAddStep = 'done';
 const HEADING_ID = 'slack-add-step-heading';
 const FINISH_ID = 'slack-add-finish';
-const UNNAMED_KEY = 'mailboxes.slack-unnamed';
 const STEP_FOCUS_IDS: Partial<Record<SlackAddStep, string>> = {
   about: HEADING_ID,
   create: HEADING_ID,
@@ -74,7 +74,14 @@ const STEP_FOCUS_IDS: Partial<Record<SlackAddStep, string>> = {
 
 @Component({
   selector: 'app-slack-add-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ProcessingModeChoiceComponent, SlackRefusalComponent],
+  imports: [
+    TranslateModule,
+    PasswordInputComponent,
+    UsernameHintComponent,
+    ProcessingModeChoiceComponent,
+    SlackRefusalComponent,
+    ShownAccountNamePipe,
+  ],
   providers: [SlackAddFlowService],
   templateUrl: './slack-add-dialog.component.html',
   styleUrl: './slack-add-dialog.component.scss',
@@ -93,7 +100,6 @@ export class SlackAddDialogComponent {
   readonly tokenMaxLength = SlackConstants.TOKEN_MAX_LENGTH;
   readonly totalSteps = NUMBERED_STEPS.length;
   readonly notifyOnlyMode = NOTIFY_ONLY_MODE;
-  readonly unnamedKey = UNNAMED_KEY;
 
   readonly step = signal<SlackAddStep>(NUMBERED_STEPS[0]);
   readonly displayName = signal('');

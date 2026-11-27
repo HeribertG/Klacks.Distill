@@ -16,6 +16,7 @@
  * @param accounts - The accounts as the API listed them; empty before the answer or when they could not be read
  */
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE } from '../../domain/constants/paging.constants';
 import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
@@ -59,7 +60,7 @@ export class MessagesPageService {
   }
 
   loadAccounts(): void {
-    this.accountsApi.list().subscribe({
+    this.accountsApi.list().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (accounts) => this.accountList.set(accounts),
       error: () => this.accountList.set([]),
     });

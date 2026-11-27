@@ -29,7 +29,7 @@
       <select id="notes-filter-mailbox" class="form-select" #mailbox (change)="chooseMailbox(mailbox.value)">
         <option [value]="anyValue" [selected]="notes.filter().accountId === null">{{ 'notes.filter.any' | translate }}</option>
         @for (account of notes.accounts(); track account.id) {
-          <option [value]="account.id" [selected]="notes.filter().accountId === account.id">{{ accountOptionName(account) ?? (unnamedKey | translate) }}</option>
+          <option [value]="account.id" [selected]="notes.filter().accountId === account.id">{{ accountOptionName(account) | shownAccountName }}</option>
         }
       </select>
     </div>
@@ -137,7 +137,7 @@
                 }
                 <span class="subject">{{ 'notes.subject' | translate: { subject: note.subject } }}</span>
               }
-              <span class="mailbox">{{ 'notes.mailbox' | translate: { name: noteAccountName(note) ?? (unnamedKey | translate) } }}</span>
+              <span class="mailbox">{{ 'notes.mailbox' | translate: { name: (noteAccountName(note) | shownAccountName) } }}</span>
               <span class="received">{{ 'notes.received' | translate: { date: (note.receivedUtc | timestamp: language()) } }}</span>
             </p>
 

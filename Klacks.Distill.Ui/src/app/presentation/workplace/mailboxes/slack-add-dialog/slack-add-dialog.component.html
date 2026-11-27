@@ -119,9 +119,9 @@
         <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1">{{ 'slack-add.done.title' | translate }}</h3>
         <p class="result-ok">
           @if (created.slackUserName) {
-            {{ 'slack-add.done.connected' | translate: { workspace: workspaceLabel() ?? (unnamedKey | translate), user: created.slackUserName } }}
+            {{ 'slack-add.done.connected' | translate: { workspace: (workspaceLabel() | shownAccountName), user: created.slackUserName } }}
           } @else {
-            {{ 'slack-add.done.connected-workspace' | translate: { workspace: workspaceLabel() ?? (unnamedKey | translate) } }}
+            {{ 'slack-add.done.connected-workspace' | translate: { workspace: (workspaceLabel() | shownAccountName) } }}
           }
         </p>
         @if (created.workspaceDomain) {

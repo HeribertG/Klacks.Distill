@@ -17,28 +17,23 @@ import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/
 import { LanguageService } from '../../../application/preferences/language.service';
 import { RunPageService } from '../../../application/run/run-page.service';
 import { COUNTER_EXPLAIN_KEYS, COUNTER_KEYS, NO_RESULT_KEY, OUTCOME_KEYS, RESULT_KEYS } from '../../../application/run/run-text-keys.constants';
-import { SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
+import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { groupCounters } from '../../../domain/helpers/counter-groups.helper';
 import { durationSeconds, formatDuration } from '../../../domain/helpers/duration-format.helper';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
-import { SourceAuthKind } from '../../../domain/models/mailboxes/source-auth-kind.type';
 import { CounterGroups } from '../../../domain/models/pipeline/counter-groups.interface';
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
+import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { TimeOfDayPipe } from '../../shared/pipes/time-of-day.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { RefreshButtonComponent } from '../../shared/refresh-button/refresh-button.component';
 
-const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
-const SLACK_KIND_KEY = 'mailboxes.kind.slack';
-const MICROSOFT_SIGN_IN_KEY = 'mailboxes.sign-in.microsoft';
-const PASSWORD_SIGN_IN_KEY = 'mailboxes.sign-in.password';
-const MICROSOFT_AUTH_KIND: SourceAuthKind = 'MicrosoftOAuth';
 
 @Component({
   selector: 'app-run',
-  imports: [TranslateModule, RefreshButtonComponent, TimestampPipe, TimeOfDayPipe, NoteWritingHintComponent],
+  imports: [TranslateModule, RefreshButtonComponent, TimestampPipe, TimeOfDayPipe, NoteWritingHintComponent, ShownAccountNamePipe],
   providers: [RunPageService, NoteWritingReadinessService],
   templateUrl: './run.component.html',
   styleUrl: './run.component.scss',
@@ -54,7 +49,6 @@ export class RunComponent implements OnInit {
   protected readonly counterKeys = COUNTER_KEYS;
   protected readonly explainKeys = COUNTER_EXPLAIN_KEYS;
   protected readonly noResultKey = NO_RESULT_KEY;
-  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly lastPass = computed<PipelineLastPass | null>(() => this.run.status()?.lastPass ?? null);
 
@@ -88,7 +82,6 @@ export class RunComponent implements OnInit {
   }
 
   protected kindKey(account: SourceAccountSummary): string {
-    if (account.kind === SLACK_KIND) return SLACK_KIND_KEY;
-    return account.authKind === MICROSOFT_AUTH_KIND ? MICROSOFT_SIGN_IN_KEY : PASSWORD_SIGN_IN_KEY;
+    return accountKindKey(account);
   }
 }

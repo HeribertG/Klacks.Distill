@@ -30,17 +30,17 @@ import { BulkMessageItem } from '../../../domain/models/messages/bulk-message-it
 import { BulkState } from '../../../domain/models/messages/bulk-state.type';
 import { FailedMessageItem } from '../../../domain/models/messages/failed-message-item.interface';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
+import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { BULK_LEGEND_KEYS, BULK_LEGEND_STATES, BULK_STATE_KEYS } from './bulk-state-keys.constants';
 
-const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
 const SUBJECT_COLUMN_KEY = 'messages.column.subject';
 const SUBJECT_OR_CONVERSATION_COLUMN_KEY = 'messages.column.subject-or-conversation';
 
 @Component({
   selector: 'app-messages',
-  imports: [TranslateModule, NgbNavModule, SimplePaginationComponent, TimestampPipe, ChatOriginComponent],
+  imports: [TranslateModule, NgbNavModule, SimplePaginationComponent, TimestampPipe, ChatOriginComponent, ShownAccountNamePipe],
   providers: [MessagesPageService],
   templateUrl: './messages.component.html',
   styleUrl: './messages.component.scss',
@@ -59,7 +59,6 @@ export class MessagesComponent implements OnInit {
   protected readonly stateKeys = BULK_STATE_KEYS;
   protected readonly legendStates = BULK_LEGEND_STATES;
   protected readonly legendKeys = BULK_LEGEND_KEYS;
-  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly loading = computed(() =>
     this.messages.activeTab() === BULK_TAB ? this.messages.bulk.loading() : this.messages.failed.loading(),

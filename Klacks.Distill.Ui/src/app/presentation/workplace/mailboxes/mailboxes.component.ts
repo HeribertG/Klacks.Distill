@@ -30,7 +30,8 @@ import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
-import { SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
+import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
+import { MICROSOFT_AUTH_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
@@ -38,6 +39,8 @@ import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-ac
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
+import { shownAccountName } from '../../shared/account-name/shown-account-name.helper';
+import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { ToastService } from '../../toast/toast.service';
 import { AccountKindChoice } from './account-kind-dialog/account-kind-choice.type';
@@ -59,7 +62,6 @@ const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
 const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
-const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
 const UNKNOWN_MODE_KEY = 'mailboxes.mode.unknown';
 const STALE_ERROR_KEY = 'mailboxes.stale-error';
 const SLACK_STALE_ERROR_KEY = 'mailboxes.stale-error-slack';
@@ -84,7 +86,7 @@ const LARGE_DIALOG = 'lg';
 
 @Component({
   selector: 'app-mailboxes',
-  imports: [TranslateModule, TimestampPipe],
+  imports: [TranslateModule, TimestampPipe, ShownAccountNamePipe],
   providers: [MailboxesPageService],
   templateUrl: './mailboxes.component.html',
   styleUrl: './mailboxes.component.scss',
@@ -100,8 +102,6 @@ export class MailboxesComponent implements OnInit {
   private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly addButton = viewChild.required<ElementRef<HTMLButtonElement>>('addButton');
-
-  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly rows = computed<readonly MailboxRow[]>(() =>
     this.page.accounts().map((account) => ({ account, state: mailboxState(account), lastAttemptFailed: lastAttemptFailed(account) })),
@@ -129,7 +129,11 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected isMicrosoft(account: SourceAccountSummary): boolean {
-    return account.authKind === 'MicrosoftOAuth';
+    return account.authKind === MICROSOFT_AUTH_KIND;
+  }
+
+  protected kindKey(account: SourceAccountSummary): string {
+    return accountKindKey(account);
   }
 
   protected isBusy(account: SourceAccountSummary): boolean {
@@ -179,7 +183,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   private afterSlackAdd(result: SlackAddResult): void {
-    const name = result.displayName ?? this.translate.instant(SLACK_UNNAMED_KEY);
+    const name = shownAccountName(result.displayName, this.translate);
     this.toast.showSuccess(this.translate.instant(SLACK_ADDED_KEY, { name }));
     if (!this.page.gone()) this.page.load();
   }
@@ -283,7 +287,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   private shownName(account: SourceAccountSummary): string {
-    return this.nameOf(account) ?? this.translate.instant(SLACK_UNNAMED_KEY);
+    return shownAccountName(this.nameOf(account), this.translate);
   }
 
   private afterAdd(result: MailboxAddResult): void {
