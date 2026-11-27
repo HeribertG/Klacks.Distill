@@ -25,8 +25,14 @@ internal static class RawHttpClient
     {
         using var client = new TcpClient();
         await client.ConnectAsync(Loopback, port);
-        var request = new StringBuilder($"{method} {rawPath} HTTP/1.0{LineEnd}{HostHeader}: {Loopback}:{port}{LineEnd}");
-        foreach (var header in headers ?? new Dictionary<string, string>())
+        var sent = headers ?? new Dictionary<string, string>();
+        var request = new StringBuilder($"{method} {rawPath} HTTP/1.0{LineEnd}");
+        if (!sent.Keys.Contains(HostHeader, StringComparer.OrdinalIgnoreCase))
+        {
+            request.Append($"{HostHeader}: {Loopback}:{port}{LineEnd}");
+        }
+
+        foreach (var header in sent)
         {
             request.Append($"{header.Key}: {header.Value}{LineEnd}");
         }

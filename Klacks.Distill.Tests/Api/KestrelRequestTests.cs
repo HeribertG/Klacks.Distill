@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Net.Http.Headers;
@@ -15,6 +16,10 @@ public class KestrelRequestTests
     private const string SetupPath = "/api/session/setup";
     private const string JsonMediaType = "application/json";
     private const string ListeningPort = "5080";
+    private const string ForeignHost = "evil.example";
+    private const string HostHeader = "Host";
+    private const string HtmlMediaType = "text/html";
+    private const string ProblemMediaType = "application/problem+json";
     private const int OversizedBodyBytes = 64 * 1024;
     private const int TooLongPasswordBytes = 12 * 1024;
 
@@ -65,7 +70,27 @@ public class KestrelRequestTests
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
         _factory.Logs.ErrorCount.ShouldBe(0);
         _factory.Logs.Exceptions.ShouldBeEmpty();
-        (await response.Content.ReadAsStringAsync()).ShouldNotContain("aaaa");
+        var text = await response.Content.ReadAsStringAsync();
+        text.ShouldNotContain("aaaa");
+        using var problem = JsonDocument.Parse(text);
+        problem.RootElement.GetProperty("status").GetInt32().ShouldBe((int)HttpStatusCode.RequestEntityTooLarge);
+        response.Content.Headers.ContentType!.MediaType.ShouldBe(ProblemMediaType);
+    }
+
+    [Test]
+    public async Task A_foreign_host_name_is_refused_by_the_server_with_an_html_page_and_none_of_the_application_headers()
+    {
+        var port = new Uri(_factory.KestrelAddresses.Single()).Port;
+        var headers = new Dictionary<string, string> { [HostHeader] = ForeignHost };
+
+        var response = await RawHttpClient.SendAsync(port, "GET", "/api/session", headers);
+
+        response.Status.ShouldBe((int)HttpStatusCode.BadRequest);
+        response.Headers["Content-Type"].ShouldStartWith(HtmlMediaType);
+        response.Body.ShouldNotBeEmpty();
+        response.Headers.ContainsKey(HeaderNames.ContentSecurityPolicy).ShouldBeFalse();
+        response.Headers.ContainsKey(HeaderNames.XContentTypeOptions).ShouldBeFalse();
+        response.Headers.ContainsKey(HeaderNames.CacheControl).ShouldBeFalse();
     }
 
     [Test]

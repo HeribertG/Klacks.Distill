@@ -256,6 +256,17 @@ public class UiHostingTests
         body.ShouldNotContain(IndexMarker);
     }
 
+    [TestCase(DeepLink)]
+    [TestCase("/")]
+    [TestCase("/" + ScriptName)]
+    [TestCase(NotesPath)]
+    public async Task A_cross_site_options_request_is_refused_on_every_path_though_a_cross_site_read_of_a_page_is_not(string path)
+    {
+        var (status, _) = await SendRawAsync(HttpMethods.Options, path, cookie: null, crossSite: true);
+
+        status.ShouldBe(StatusCodes.Status403Forbidden, path);
+    }
+
     [TestCase("/api/pipeline/run")]
     [TestCase("/API/pipeline/run")]
     [TestCase("//api/pipeline/run")]
