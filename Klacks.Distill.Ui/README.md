@@ -25,7 +25,9 @@ Checked on 2026-11-27 against the installed packages in `node_modules` and the f
 | `assets/standard-styles/modal-buttons.scss`, `pagination.scss`, `required-field.scss`, `standard-bootstrap-accents.scss`, `standard-button.scss`, `standard-controls.scss`, `standard-modal.scss`, `standard-tabs.scss`, `typography.scss` | same paths | none (byte-identical, checked by hash) |
 | `assets/standard-styles/standard-search-input.scss` | same path | none (byte-identical, checked by hash); included once in `src/styles.scss` instead of by the component |
 | `assets/standard-styles/colors.scss` | same path | the six `$voiceState…` variables removed |
-| `assets/standard-styles/color-themes.scss` | same path | only the first 293 of 1169 lines kept: the light theme (`:root`) and the dark theme (`:root[data-theme="dark"]`); the other themes removed |
+| `assets/standard-styles/color-themes.scss` | same path | none (byte-identical, checked by hash): all eight themes since 2026-11-27 (light, dark, high-contrast, blue, warm, oled, dimmed, klacks) |
+| `assets/standard-styles/standard-home-page.scss`, `standard-card-interior.scss`, `standard-dashboard.scss`, `nav-collapse.scss` | same paths | none (byte-identical, checked by hash); `standard-dashboard.scss` has no user yet (the sister product's profile page does not load it either) |
+| `styles.scss` (rule `.bottom-border-space`) | `styles.scss` lines 100-102 | none |
 | `app/presentation/auth/_auth-card.scss` | same path | the background image replaced by `var(--backgroundColorWindow)` (95% unchanged lines) |
 | `app/presentation/shared/password-input/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | translated aria-labels, `signal` for the shown state, `name` and `maxLength` inputs, later the toggle labels as inputs (44% and 68% unchanged lines at the copy) |
 | `app/presentation/shared/simple-pagination/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | `page` is a `model()` signal, default label key, later the translated labels of the direction links (54% and 78% unchanged lines at the copy) |
@@ -45,8 +47,12 @@ These files started from a Klacks.Ui file but share less than 60% of their lines
 | `app/layer-dependencies.guard.spec.ts`, `app/testing/layer-dependencies.testing.ts` | `app/layer-dependencies.guard.spec.ts`, `app/layer-dependencies.testing.ts` | 33% and 29% |
 | `app/cookie-only-session.guard.spec.ts`, `app/write-retry.guard.spec.ts` | the files of the same names | 47% and 54% |
 | `app/presentation/shared/confirm-dialog/` | `app/presentation/modal/deletewindow/` | new component, only the idea of the dialog follows the model |
+| `app/presentation/workplace/profile/profile-home/`, `profile-custom-setting/` (`.html`, `.scss`) | `app/presentation/workplace/profile/profile-home/`, `profile-custom-setting/` | 50% to 97%; one tile row instead of two, `h1`/`h2` with `margin: 0`, no `standard-controls` (global here) and no `toggle-switch` (not in Distill) |
+| `app/presentation/workplace/profile/profile-password/` | the custom-setting card | new tile in the same frame |
+| `app/infrastructure/i18n/distill-translate-loader.ts`, `src/build-info.ts` | `app/infrastructure/i18n/klacks-translate-loader.ts`, `build-info.ts` | 34% and 55%; no plugin texts, plain `BuildInfo` interface (no injection token) |
+| `app/domain/constants/theme-options.constants.ts` | `AVAILABLE_THEMES` in `app/presentation/services/theme.service.ts` | order kept, labels as i18n keys instead of English text |
 
-Nothing else was copied: no images, photos, logos, flags or icon components (icons come from `@fortawesome/free-solid-svg-icons`), no fonts of Klacks (the font is `@fontsource/roboto`), no Klacks text. `src/assets/` holds only the SCSS files named above.
+Nothing else was copied: no images, photos, logos, flags or icon components (icons come from `@fortawesome/free-solid-svg-icons`), no fonts of Klacks (the font is `@fontsource/roboto`), no Klacks text. `src/assets/` holds the SCSS files named above and the four language files in `assets/i18n/` (de, en, fr, it; fr and it machine-translated and checked, shared terms taken from the sister product's fr/it files). A new text needs all four files; the catalogue guard checks this.
 
 ### Packages that end up in the delivered files
 
