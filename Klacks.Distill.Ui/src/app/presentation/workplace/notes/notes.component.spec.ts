@@ -153,7 +153,7 @@ describe('NotesComponent', () => {
       expect(text(article)).toContain('From Anna Muster');
       expect(text(article)).toContain('anna@example.org');
       expect(text(article)).toContain('Subject: Offerte Dachsanierung');
-      expect(text(article)).toContain('Mailbox: Privat');
+      expect(text(article)).toContain('Account: Privat');
       expect(text(article.querySelector('.received'))).toMatch(/^Received: Nov 26, 2026/);
       expect(text(article.querySelector('details summary'))).toBe('Why this importance?');
       expect(text(article.querySelector('details'))).toContain('Eine Frist und eine direkte Frage.');
@@ -310,7 +310,7 @@ describe('NotesComponent', () => {
       expect(['importance', 'kind', 'mailbox', 'deadline', 'sort'].map((name) => text(host.querySelector(`label[for="notes-filter-${name}"]`)))).toEqual([
         'Importance',
         'Kind',
-        'Mailbox',
+        'Account',
         'Deadline',
         'Order',
       ]);

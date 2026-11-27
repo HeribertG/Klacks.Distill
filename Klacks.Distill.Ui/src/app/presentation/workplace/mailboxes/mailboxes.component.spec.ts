@@ -112,7 +112,7 @@ describe('MailboxesComponent', () => {
     it('has a heading, an intro that says the mailboxes are only read, and an alert region from the start', async () => {
       await open();
 
-      expect(textOf(host.querySelector('h1'))).toBe('Mailboxes');
+      expect(textOf(host.querySelector('h1'))).toBe('Accounts');
       expect(textOf(host.querySelector('.intro'))).toContain('only reads these mailboxes');
       expect(host.querySelector('.page-alert')?.getAttribute('role')).toBe('alert');
       expect(pageAlert()).toBe('');
@@ -121,7 +121,7 @@ describe('MailboxesComponent', () => {
     it('has a button to add a mailbox in the head of the list', async () => {
       await open();
 
-      expect(textOf(host.querySelector('.page-head button.add-mailbox'))).toBe('Add mailbox');
+      expect(textOf(host.querySelector('.page-head button.add-mailbox'))).toBe('Add account');
     });
 
     it('offers the button to add a mailbox also when there is none yet', async () => {
@@ -145,7 +145,7 @@ describe('MailboxesComponent', () => {
       await open([]);
 
       expect(host.querySelector('table')).toBeNull();
-      expect(textOf(host.querySelector('.empty'))).toContain('No mailbox is set up yet');
+      expect(textOf(host.querySelector('.empty'))).toContain('No account is set up yet');
     });
 
     it('names a failed load and offers to load again', async () => {
@@ -173,8 +173,8 @@ describe('MailboxesComponent', () => {
 
       expect(Array.from(host.querySelectorAll('thead th')).map((header) => textOf(header))).toEqual([
         'Name',
-        'Mail address',
-        'Sign-in',
+        'Address or user name',
+        'Kind and sign-in',
         'Last attempt',
         'State',
         'Actions',
@@ -182,7 +182,7 @@ describe('MailboxesComponent', () => {
       const row = cells(rows()[0]);
       expect(textOf(row[0])).toBe('Privat');
       expect(textOf(row[1])).toBe('ich@example.org');
-      expect(textOf(row[2])).toBe('Password Server: imap.example.org');
+      expect(textOf(row[2])).toBe('Mail with password Server: imap.example.org');
       expect(textOf(row[3])).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
       expect(textOf(row[4])).toBe('OK');
     });
@@ -204,7 +204,7 @@ describe('MailboxesComponent', () => {
       await open([account(), MICROSOFT]);
 
       const microsoft = rows()[1];
-      expect(textOf(cells(microsoft)[2])).toBe('Microsoft');
+      expect(textOf(cells(microsoft)[2])).toBe('Mail with Microsoft');
       expect(button(microsoft, 'password-button')).toBeNull();
       expect(button(microsoft, 'test-button')).not.toBeNull();
       expect(button(microsoft, 'delete-button')).not.toBeNull();
@@ -368,7 +368,7 @@ describe('MailboxesComponent', () => {
       answerList([account({ id: 'a-2', displayName: 'Arbeit' })]);
       await settle(fixture);
 
-      expect(pageAlert()).toBe('This mailbox no longer exists in Distill. The list has been reloaded.');
+      expect(pageAlert()).toBe('This account no longer exists in Distill. The list has been reloaded.');
       expect(rows().map((row) => textOf(cells(row)[0]))).toEqual(['Arbeit']);
     });
 
@@ -512,7 +512,7 @@ describe('MailboxesComponent', () => {
       await render();
 
       expect(document.body.querySelector('ngb-modal-window')).toBeNull();
-      expect(pageAlert()).toBe('This mailbox no longer exists in Distill. The list has been reloaded.');
+      expect(pageAlert()).toBe('This account no longer exists in Distill. The list has been reloaded.');
     });
 
     it('is closed by the session interceptor when the session ends during the save (401), although the dialog is busy', async () => {
@@ -715,7 +715,7 @@ describe('MailboxesComponent', () => {
       answerList([]);
       await render();
 
-      expect(pageAlert()).toBe('This mailbox no longer exists in Distill. The list has been reloaded.');
+      expect(pageAlert()).toBe('This account no longer exists in Distill. The list has been reloaded.');
       expect(toastTexts()).toEqual([]);
     });
 

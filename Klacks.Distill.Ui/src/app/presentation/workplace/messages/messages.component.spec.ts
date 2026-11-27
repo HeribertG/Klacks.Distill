@@ -165,7 +165,7 @@ describe('MessagesComponent', () => {
     it('shows time, mailbox, sender with address, subject and state of every mail', async () => {
       await open(pageOf([bulk()]));
 
-      expect(headers()).toEqual(['Received', 'Mailbox', 'Sender', 'Subject', 'State']);
+      expect(headers()).toEqual(['Received', 'Account', 'Sender', 'Subject', 'State']);
       const [received, mailbox, sender, subject, state] = cells(rows()[0]);
       expect(received).toMatch(/^Nov 26, 2026/);
       expect(mailbox).toBe('Privat');
@@ -309,7 +309,7 @@ describe('MessagesComponent', () => {
 
       await openFailedTab(pageOf([failed()]));
 
-      expect(headers()).toEqual(['Received', 'Mailbox', 'Sender', 'Subject', 'Attempts']);
+      expect(headers()).toEqual(['Received', 'Account', 'Sender', 'Subject', 'Attempts']);
       const [received, mailbox, sender, subject, attempts] = cells(rows()[0]);
       expect(received).toMatch(/^Nov 25, 2026/);
       expect(mailbox).toBe('Arbeit');

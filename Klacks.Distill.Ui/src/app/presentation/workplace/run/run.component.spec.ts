@@ -399,7 +399,7 @@ describe('RunComponent', () => {
       expect(items).toHaveLength(4);
       expect(items[0]).toContain('12');
       expect(items[0]).toContain('Fetched');
-      expect(items[0]).toContain('New mails that Distill read from the mailboxes.');
+      expect(items[0]).toContain('New mails and chat messages that Distill read from your accounts.');
       expect(items[2]).toContain('Deferred');
       expect(items[2]).toContain('Distill tries again at the next pass.');
       expect(items[3]).toContain('Waiting (daily limit)');
@@ -459,7 +459,7 @@ describe('RunComponent', () => {
     it('says plainly that no mailbox is set up', async () => {
       await open(IDLE, []);
 
-      expect(text(host.querySelector('.mailboxes'))).toContain('No mailbox is set up yet');
+      expect(text(host.querySelector('.mailboxes'))).toContain('No account is set up yet');
     });
 
     it('reads the mailboxes again when a pass has ended', async () => {
@@ -480,7 +480,7 @@ describe('RunComponent', () => {
 
       expect(text(host.querySelector('.mailboxes-error'))).toContain(translate.instant('errors.generic'));
       expect(host.querySelector('.mailboxes-error')?.getAttribute('role')).toBe('alert');
-      expect(text(host.querySelector('.mailboxes'))).not.toContain('No mailbox is set up yet');
+      expect(text(host.querySelector('.mailboxes'))).not.toContain('No account is set up yet');
 
       (host.querySelector('button.reload-mailboxes') as HTMLButtonElement).click();
       http.expectOne(ACCOUNTS_URL).flush([account()]);
