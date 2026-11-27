@@ -103,6 +103,12 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(textOf(cells(rows()[0])[2])).toContain('Mode: only notify');
     });
 
+    it.each(['Other', 'toString', '__proto__'])('says "mode unknown" for a mode this UI does not know (%s)', async (processingMode) => {
+      await open([slack({ processingMode: processingMode as SourceAccountSummary['processingMode'] })]);
+
+      expect(textOf(cells(rows()[0])[2].querySelector('small.mode'))).toBe('Mode: unknown');
+    });
+
     it('leaves the workspace line out when the API gave no workspace address', async () => {
       await open([slack({ host: '' })]);
 

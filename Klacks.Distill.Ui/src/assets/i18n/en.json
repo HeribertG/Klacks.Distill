@@ -324,6 +324,7 @@
   "mailboxes.last-attempt-failed": "{{time}}, without success",
   "mailboxes.mode.distill": "Mode: summarise with AI",
   "mailboxes.mode.notify-only": "Mode: only notify",
+  "mailboxes.mode.unknown": "Mode: unknown",
   "mailboxes.never": "never",
   "mailboxes.reload": "Reload",
   "mailboxes.server": "Server: {{host}}",

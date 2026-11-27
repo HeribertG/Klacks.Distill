@@ -20,7 +20,8 @@ export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_
     return failureOutcome(UNKNOWN_KIND_KEY);
   }
   if (kind === SLACK_KIND) {
-    return { key: SLACK_CONNECTION_TEST_KEYS[result.kind] ?? CONNECTION_TEST_KEYS[result.kind], ok: result.ok, messageCount: result.messageCount };
+    const slackKey = Object.hasOwn(SLACK_CONNECTION_TEST_KEYS, result.kind) ? SLACK_CONNECTION_TEST_KEYS[result.kind] : undefined;
+    return { key: slackKey ?? CONNECTION_TEST_KEYS[result.kind], ok: result.ok, messageCount: result.messageCount };
   }
   const key = result.kind === 'Connected' && result.messageCount === null ? CONNECTED_WITHOUT_COUNT_KEY : CONNECTION_TEST_KEYS[result.kind];
   return { key, ok: result.ok, messageCount: result.messageCount };

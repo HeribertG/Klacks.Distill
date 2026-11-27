@@ -10,7 +10,7 @@
  * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
- * A Slack account shows its workspace address and its processing mode, offers the connection test, "Schlüssel erneuern"
+ * A Slack account shows its workspace address and its processing mode ("unknown" for a mode this UI does not know), offers the connection test, "Schlüssel erneuern"
  * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
  * after a password change), "Modus ändern" (a dialog for the processing mode and the preview switch) and delete (its own
  * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
@@ -60,6 +60,7 @@ const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
 const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
 const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
+const UNKNOWN_MODE_KEY = 'mailboxes.mode.unknown';
 const DELETE_CONFIRM_KEY = 'mailboxes.delete.confirm';
 const DELETE_DONE_KEY = 'mailboxes.delete.done';
 const SWITCH_TITLE_KEY = 'mailboxes.switch-microsoft.title';
@@ -98,7 +99,6 @@ export class MailboxesComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly addButton = viewChild.required<ElementRef<HTMLButtonElement>>('addButton');
 
-  protected readonly modeKeys = PROCESSING_MODE_ROW_KEYS;
   protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly rows = computed<readonly MailboxRow[]>(() =>
@@ -111,6 +111,11 @@ export class MailboxesComponent implements OnInit {
 
   protected isSlack(account: SourceAccountSummary): boolean {
     return account.kind === SLACK_KIND;
+  }
+
+  protected modeKey(account: SourceAccountSummary): string {
+    const mode = account.processingMode;
+    return Object.hasOwn(PROCESSING_MODE_ROW_KEYS, mode) ? PROCESSING_MODE_ROW_KEYS[mode] : UNKNOWN_MODE_KEY;
   }
 
   protected nameOf(account: SourceAccountSummary): string | null {

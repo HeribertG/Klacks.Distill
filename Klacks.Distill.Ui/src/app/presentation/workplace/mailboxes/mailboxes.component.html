@@ -56,7 +56,7 @@
                   @if (row.account.host) {
                     <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
                   }
-                  <small class="server mode">{{ modeKeys[row.account.processingMode] | translate }}</small>
+                  <small class="server mode">{{ modeKey(row.account) | translate }}</small>
                 } @else if (isMicrosoft(row.account)) {
                   {{ 'mailboxes.sign-in.microsoft' | translate }}
                 } @else {

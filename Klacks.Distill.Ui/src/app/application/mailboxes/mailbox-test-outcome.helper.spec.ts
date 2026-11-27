@@ -69,8 +69,15 @@ describe('toOutcome for a Slack account', () => {
     expect(toOutcome(answer(kind), 'Slack')).toEqual({ key, ok: false, messageCount: null });
   });
 
-  it('falls back to the general failure text for a kind it does not know, also for Slack', () => {
-    expect(toOutcome(answer('SomethingNew', { ok: true, messageCount: 1 }), 'Slack')).toEqual({ key: 'connection-test.kind.failed', ok: false, messageCount: null });
+  it.each(['SomethingNew', 'constructor', 'toString', '__proto__', ''])(
+    'falls back to the general failure text for the unknown kind "%s", also for Slack',
+    (kind) => {
+      expect(toOutcome(answer(kind, { ok: true, messageCount: 1 }), 'Slack')).toEqual({ key: 'connection-test.kind.failed', ok: false, messageCount: null });
+    },
+  );
+
+  it('takes the general sentence for a known kind that has no Slack sentence', () => {
+    expect(toOutcome(answer('ServerUnreachable'), 'Slack').key).toBe('connection-test.kind.server-unreachable');
   });
 
   it('keeps the mail sentences when the kind is mail', () => {

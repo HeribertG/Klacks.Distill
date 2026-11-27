@@ -324,6 +324,7 @@
   "mailboxes.last-attempt-failed": "{{time}}, ohne Erfolg",
   "mailboxes.mode.distill": "Modus: mit KI verdichten",
   "mailboxes.mode.notify-only": "Modus: nur melden",
+  "mailboxes.mode.unknown": "Modus: unbekannt",
   "mailboxes.never": "noch nie",
   "mailboxes.reload": "Neu laden",
   "mailboxes.server": "Server: {{host}}",
