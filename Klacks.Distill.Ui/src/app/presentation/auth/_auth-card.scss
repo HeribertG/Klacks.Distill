@@ -1,5 +1,7 @@
-// Shared look of the card pages shown before sign-in (login, first-start setup): plain themed background, centred card
-// that fits narrow screens and scrolls when it is taller than the viewport, and the themed page title.
+// Shared look of the card pages shown before sign-in (login, first-start setup): a background photo (the owner's choice,
+// provenance noted in the README) over the themed window colour, centred card that fits narrow screens and scrolls when it is
+// taller than the viewport, and the themed page title. The url() is relative to this partial; the Angular Sass importer
+// rebases it for each component stylesheet and the build copies the file into its media folder.
 
 .background {
   display: flex;
@@ -8,6 +10,9 @@
   padding-block: 1rem;
   box-sizing: border-box;
   background-color: var(--backgroundColorWindow);
+  background-image: url("../../../assets/images/login-background.jpg");
+  background-position: center;
+  background-size: cover;
 }
 
 .container {
