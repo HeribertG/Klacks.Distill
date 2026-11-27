@@ -122,7 +122,7 @@ else {
     if ($askForClientId) {
         Write-Host ''
         Write-Host 'Für Microsoft-Postfächer (Outlook.com, Hotmail, Microsoft 365) braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst. Postfächer mit Passwort gehen auch ohne.'
-        Write-Host "Hast du die ID noch nicht, drücke einfach Enter. Die Anleitung dazu steht in $guidePath und beginnt bei einem Azure-Konto."
+        Write-Host "Hast du die ID noch nicht, drücke einfach Enter. Die Anleitung dazu steht in $guidePath; du brauchst dafür ein Verzeichnis bei Microsoft, nicht zwingend ein Azure-Abonnement."
         $clientIdPrompt = if ($clientIdStored) { 'Neue Anwendungs-ID von Microsoft (Enter = alte behalten)' } else { 'Anwendungs-ID von Microsoft (Enter = später)' }
         $clientId = Read-MicrosoftClientId -Prompt $clientIdPrompt
         if ($clientId) {
