@@ -11,6 +11,8 @@ internal static class TestDatabase
     private const string LocalDefault =
         "Host=localhost;Port=5434;Database=distill_test;Username=postgres;Password=admin";
 
+    private const int MaxColumnSlotsBeforeRecreate = 1000;
+
     private static bool _migrated;
 
     internal static string ConnectionString =>
@@ -46,8 +48,21 @@ internal static class TestDatabase
     {
         if (!_migrated)
         {
+            await RecreateWhenColumnSlotsRunOutAsync(context);
             await context.Database.MigrateAsync();
             _migrated = true;
+        }
+    }
+
+    private static async Task RecreateWhenColumnSlotsRunOutAsync(DistillDbContext context)
+    {
+        var used = await context.Database.SqlQueryRaw<int>(
+                "SELECT coalesce(max(a.attnum), 0)::int AS \"Value\" FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid " +
+                "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r'")
+            .SingleAsync();
+        if (used > MaxColumnSlotsBeforeRecreate)
+        {
+            await context.Database.ExecuteSqlRawAsync("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
         }
     }
 }
