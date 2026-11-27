@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Dialog to change the owner password: the current password once, the new one twice (length rule from the API). The
+ * Dialog to change the owner password: the current password once, the new one twice (length rule from the API; a password
+ * of only spaces is refused with its own message, a current one of only spaces counts as empty, as for the API). The
  * entries are checked first; then all three fields are emptied and the change is sent. On success a short toast says
  * so and the dialog closes (the API renews this browser's session and ends every other one). The fields are also
  * emptied on cancel and when the dialog is destroyed, which is what Esc and a click on the backdrop do. While the change
@@ -17,6 +18,7 @@ import {
   CHANGE_PASSWORD_ERROR_KEYS,
   EMPTY_PASSWORD_KEY,
   LOCKED_WITH_WAIT_KEY,
+  PASSWORD_BLANK_KEY,
   PASSWORD_MISMATCH_KEY,
   PASSWORD_RULES_KEY,
 } from '../../../application/session/session-error-keys.constants';
@@ -107,7 +109,8 @@ export class ChangePasswordDialogComponent {
   }
 
   private clientCheck(): string | null {
-    if (this.current().length === 0) return EMPTY_PASSWORD_KEY;
+    if (this.current().trim() === '') return EMPTY_PASSWORD_KEY;
+    if (this.next().length > 0 && this.next().trim() === '') return PASSWORD_BLANK_KEY;
     const length = this.next().length;
     if (length < this.minLength() || length > this.maxLength()) return PASSWORD_RULES_KEY;
     if (this.next() !== this.repeat()) return PASSWORD_MISMATCH_KEY;

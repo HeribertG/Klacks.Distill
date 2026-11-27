@@ -77,6 +77,26 @@ describe('ChangePasswordDialogComponent', () => {
     await fixture.whenStable();
   };
 
+  it('refuses a new password of only spaces with its own plain message and sends nothing', async () => {
+    await create();
+    await fill('current-password-1', ' '.repeat(16));
+
+    await submit();
+
+    expect(alertText()).toBe('A password of only spaces does not work. Choose one with letters, digits or signs.');
+    http.expectNone('/api/session/password');
+  });
+
+  it('treats a current password of only spaces like an empty one', async () => {
+    await create();
+    await fill('   ', 'new-password-long-1');
+
+    await submit();
+
+    expect(alertText()).toBe(translate.instant('login.error.empty'));
+    http.expectNone('/api/session/password');
+  });
+
   it('has three labelled fields with the right browser hints, the rule and the hint about other sign-ins', async () => {
     await create();
 

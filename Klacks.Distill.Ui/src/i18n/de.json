@@ -407,6 +407,7 @@
   "run.status.running-no-time": "Ein Abruf läuft …",
   "run.status.unknown": "Distill antwortet gerade nicht; ob ein Abruf läuft, ist unbekannt.",
   "run.title": "Abruf",
+  "setup.error.blank": "Ein Passwort nur aus Leerzeichen geht nicht. Wähle eines mit Buchstaben, Ziffern oder Zeichen.",
   "setup.error.exists": "Distill ist schon eingerichtet. Melde dich mit deinem Passwort an.",
   "setup.error.mismatch": "Die beiden Eingaben sind verschieden.",
   "setup.error.rules": "Das Passwort muss {{min}} bis {{max}} Zeichen lang sein.",

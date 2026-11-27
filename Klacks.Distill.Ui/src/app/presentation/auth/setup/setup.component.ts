@@ -2,6 +2,7 @@
 
 /**
  * First-start page: the owner chooses the password of the only account (length rule from the API) and types it twice.
+ * A password of only spaces is refused with its own message, as the API refuses it too.
  * On success the API signs in at once and the notes open. Both fields are emptied when the request is sent, whatever the
  * answer. When someone else set the password meanwhile (409), the page says so and offers the sign-in instead.
  */
@@ -10,6 +11,7 @@ import { Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import {
+  PASSWORD_BLANK_KEY,
   PASSWORD_MISMATCH_KEY,
   PASSWORD_RULES_KEY,
   SETUP_ERROR_KEYS,
@@ -52,6 +54,10 @@ export class SetupComponent {
   submit(event: Event): void {
     event.preventDefault();
     if (this.busy() || this.ownerExists()) return;
+    if (this.password().length > 0 && this.password().trim() === '') {
+      this.showKey(PASSWORD_BLANK_KEY);
+      return;
+    }
     if (!this.lengthOk()) {
       this.showKey(PASSWORD_RULES_KEY);
       return;

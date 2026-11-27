@@ -407,6 +407,7 @@
   "run.status.running-no-time": "A pass is running …",
   "run.status.unknown": "Distill does not answer right now; whether a pass is running is unknown.",
   "run.title": "Pass",
+  "setup.error.blank": "A password of only spaces does not work. Choose one with letters, digits or signs.",
   "setup.error.exists": "Distill is already set up. Sign in with your password.",
   "setup.error.mismatch": "The two entries differ.",
   "setup.error.rules": "The password must be {{min}} to {{max}} characters long.",

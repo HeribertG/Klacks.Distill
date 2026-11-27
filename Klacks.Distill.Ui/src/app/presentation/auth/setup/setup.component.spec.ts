@@ -73,6 +73,16 @@ describe('SetupComponent', () => {
     await fixture.whenStable();
   };
 
+  it('refuses a password of only spaces with its own plain message and sends nothing', async () => {
+    await create();
+    await fill(' '.repeat(20));
+
+    await submit();
+
+    expect(alertText()).toBe('A password of only spaces does not work. Choose one with letters, digits or signs.');
+    http.expectNone('/api/session/setup');
+  });
+
   it('shows the length rule of the API and asks the browser for a new password in both fields', async () => {
     await create();
 

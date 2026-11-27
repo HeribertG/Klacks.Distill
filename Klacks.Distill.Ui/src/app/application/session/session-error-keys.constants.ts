@@ -24,3 +24,4 @@ export const LOCKED_WITH_WAIT_KEY = 'login.error.locked';
 export const EMPTY_PASSWORD_KEY = 'login.error.empty';
 export const PASSWORD_RULES_KEY = 'setup.error.rules';
 export const PASSWORD_MISMATCH_KEY = 'setup.error.mismatch';
+export const PASSWORD_BLANK_KEY = 'setup.error.blank';
