@@ -75,7 +75,7 @@ public sealed class DistillPipeline(
     private MessageProcessor? _processor;
 
     private MessageProcessor Processor =>
-        _processor ??= new MessageProcessor(messages, usage, distiller, bulkChecker, clock, settings, logger);
+        _processor ??= new MessageProcessor(accounts, messages, usage, distiller, bulkChecker, clock, settings, logger);
 
     private ChatAccountPass? _chatPass;
 
@@ -152,7 +152,7 @@ public sealed class DistillPipeline(
         foreach (var message in fetch.Messages.OrderBy(message => message.Uid))
         {
             counters.Fetched++;
-            var step = await Processor.ProcessMessageAsync(account, message, llm, counters, cancellationToken);
+            var step = await Processor.ProcessMessageAsync(account, message, llm, counters, SourceProcessingMode.Distill, cancellationToken);
             if (step == MessageStep.Blocked)
             {
                 allPassed = false;

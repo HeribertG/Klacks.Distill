@@ -24,9 +24,13 @@ namespace Klacks.Distill.Api.Application.Services;
 /// from AI (one ids-only query, so a reference flagged earlier in the same pass counts); such lines are dropped and the distiller gets
 /// the excluded ids, so it refuses any that slipped through. A group message is captured with the group label of the note language as its subject (<see cref="ChatNoteTextSelector"/>);
 /// every other subject is stored as the reader gave it. The preview switch of the account is absolute: with it off, no template note
-/// carries message text, whatever mode the reference was captured or delivered in. It logs through the pipeline's logger so log lines
+/// carries message text, whatever mode the reference was captured or delivered in. Before each chat message (and, in the re-read,
+/// before each template note and each model call) the account's kind, mode, preview switch and enabled flag are read again by key and
+/// the fresh values decide; a chat account that is gone or disabled stops being handled in this pass, without an error. A message the
+/// reader delivered in NotifyOnly mode is handled and flagged as notify-only even when the account is Distill again by now. It logs through the pipeline's logger so log lines
 /// keep their category and templates.
 /// </summary>
+/// <param name="accounts">Reads a chat account's mode, preview switch and enabled flag again before each message</param>
 /// <param name="messages">Message references and notes</param>
 /// <param name="usage">Daily token counter for the budget</param>
 /// <param name="distiller">Turns one message into a note</param>
@@ -35,6 +39,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="settings">Daily token budget and note language, read once per pass</param>
 /// <param name="logger">The pipeline's logger</param>
 internal sealed class MessageProcessor(
+    ISourceAccountRepository accounts,
     IMessageRepository messages,
     ILlmUsageRepository usage,
     IMessageDistiller distiller,
@@ -46,12 +51,19 @@ internal sealed class MessageProcessor(
     private static readonly IReadOnlySet<string> NoExcludedIds = new HashSet<string>(StringComparer.Ordinal);
 
     internal async Task<MessageStep> ProcessMessageAsync(
-        SourceAccount account, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
+        SourceAccount account, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, SourceProcessingMode readMode,
+        CancellationToken cancellationToken)
     {
+        if (!await RefreshAsync(account, cancellationToken))
+        {
+            return MessageStep.AccountStopped;
+        }
+
+        var readWithoutAi = readMode != SourceProcessingMode.Distill;
         var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
         if (messageRef is null)
         {
-            messageRef = NewRef(account, message, await SubjectOfAsync(message, cancellationToken));
+            messageRef = NewRef(account, message, await SubjectOfAsync(message, cancellationToken), readWithoutAi);
             await messages.AddRefAsync(messageRef, cancellationToken);
         }
 
@@ -60,7 +72,7 @@ internal sealed class MessageProcessor(
             return MessageStep.Passed;
         }
 
-        if (RequiresNotifyOnly(account, messageRef))
+        if (readWithoutAi || RequiresNotifyOnly(account, messageRef))
         {
             return await NotifyAsync(account, messageRef, message, counters, cancellationToken);
         }
@@ -132,6 +144,31 @@ internal sealed class MessageProcessor(
             default:
                 return MessageStep.Blocked;
         }
+    }
+
+    /// <summary>
+    /// Reads kind, mode, preview switch and enabled flag of a chat account again by key and puts the fresh values on
+    /// <paramref name="account"/>, so a change made while the pass runs takes effect for the next message. A mail account is not read
+    /// again (its kind and mode cannot change).
+    /// </summary>
+    /// <returns>False when the account no longer exists or is disabled: its messages are not handled any further in this pass</returns>
+    internal async Task<bool> RefreshAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (SourceAccountKinds.IsMailbox(account))
+        {
+            return true;
+        }
+
+        var state = await accounts.FindProcessingStateAsync(account.Id, cancellationToken);
+        if (state is not { IsEnabled: true })
+        {
+            return false;
+        }
+
+        account.Kind = state.Kind;
+        account.ProcessingMode = state.ProcessingMode;
+        account.NotifyPreviewEnabled = state.NotifyPreviewEnabled;
+        return true;
     }
 
     internal static bool RequiresNotifyOnly(SourceAccount account, MessageRef messageRef) =>
@@ -377,7 +414,7 @@ internal sealed class MessageProcessor(
             ? ChatNoteTextSelector.For((await settings.GetAsync(cancellationToken)).NoteLanguage).GroupMessageLabel
             : message.Subject;
 
-    private MessageRef NewRef(SourceAccount account, SourceMessage message, string subject) => new()
+    private MessageRef NewRef(SourceAccount account, SourceMessage message, string subject, bool readWithoutAi) => new()
     {
         Id = Guid.NewGuid(),
         SourceAccountId = account.Id,
@@ -390,7 +427,8 @@ internal sealed class MessageProcessor(
         State = ProcessingState.Pending,
         CreatedUtc = clock.UtcNow,
         ChatContext = message.ChatContext,
-        ExcludedFromAi = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.NotifyOnly,
+        ExcludedFromAi = readWithoutAi
+            || SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.NotifyOnly,
         ChatThreadTs = message.ThreadTs is { } threadTs && ChatMessageId.IsTimestamp(threadTs) ? threadTs : null,
     };
 

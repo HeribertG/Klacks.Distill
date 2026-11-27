@@ -16,6 +16,13 @@ public interface ISourceAccountRepository
     Task<SourceAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Reads kind, processing mode, preview switch and enabled flag of one account by key, fresh from the database (a projection, never
+    /// a tracked entity).
+    /// </summary>
+    /// <returns>Null when no account has this id</returns>
+    Task<AccountProcessingState?> FindProcessingStateAsync(Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Removes the account; the database removes its message references and their notes with it.
     /// </summary>
     /// <returns>False when no account has this id</returns>

@@ -7,4 +7,5 @@ internal enum MessageStep
     Passed,
     Blocked,
     LlmUnavailable,
+    AccountStopped,
 }

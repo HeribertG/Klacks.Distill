@@ -462,8 +462,9 @@ public class ChatPipelineTests
         var account = await context.SourceAccounts.AsNoTracking().SingleAsync(row => row.Id == SlackAccount);
         var logs = new LogCapture();
         var processor = new MessageProcessor(
-            new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker, new FixedClock(Now),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)), new CapturingLogger<DistillPipeline>(logs));
+            new SourceAccountRepository(context), new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker,
+            new FixedClock(Now), new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)),
+            new CapturingLogger<DistillPipeline>(logs));
         var llm = await _llmFactory.ResolveDefaultAsync(CancellationToken.None);
         var counters = new PipelineCounters();
 
@@ -486,13 +487,17 @@ public class ChatPipelineTests
         await using var context = TestDatabase.CreateContext();
         var account = await context.SourceAccounts.AsNoTracking().SingleAsync(row => row.Id == SlackAccount);
         account.Kind = (SourceKind)99;
+        var accounts = Substitute.For<ISourceAccountRepository>();
+        accounts.FindProcessingStateAsync(SlackAccount, Arg.Any<CancellationToken>())
+            .Returns(new AccountProcessingState(account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, IsEnabled: true));
         var processor = new MessageProcessor(
-            new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker, new FixedClock(Now),
+            accounts, new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker, new FixedClock(Now),
             new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)), NullLogger.Instance);
         var counters = new PipelineCounters();
         var llm = await _llmFactory.ResolveDefaultAsync(CancellationToken.None);
 
-        var step = await processor.ProcessMessageAsync(account, Chat(4, ChatContext.DirectMessage, isBulk: true), llm, counters, CancellationToken.None);
+        var step = await processor.ProcessMessageAsync(
+            account, Chat(4, ChatContext.DirectMessage, isBulk: true), llm, counters, SourceProcessingMode.Distill, CancellationToken.None);
 
         step.ShouldBe(MessageStep.Passed);
         counters.Notified.ShouldBe(1);

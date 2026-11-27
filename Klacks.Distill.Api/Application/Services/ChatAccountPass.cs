@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// copies), the external ids stored in the search window and the external ids excluded from AI (kept out of every context); capture every returned message and notify or distill it with the shared
 /// rules (a blocked LLM only counts the message as waiting: chat positions do not wait, decision D22); store the cursors only after
 /// the references, so a pass that ends early (an exception or a cancellation) keeps the stored cursors in front of everything it did
-/// not finish. Then at most 20 waiting chat messages are taken again, oldest first, not those handled in this pass, and split before
+/// not finish. Before each message the account's mode, preview switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
+/// an account removed or disabled meanwhile stops here without an error and without writing cursors or state. Then at most 20 waiting
+/// chat messages are taken again, oldest first, not those handled in this pass, each decided with the account's fresh values before
 /// any model is involved: a flagged one, or any while the account is NotifyOnly, gets the template note without a call to the source
 /// and without a preview (decision D12); only the others are fetched again, only while the source is usable and an LLM call is
 /// possible, distilled, or marked failed without an attempt when gone. Finally the last sync time and the last error are written. A
@@ -66,48 +68,75 @@ internal sealed class ChatAccountPass(
         foreach (var message in fetch.Messages)
         {
             counters.Fetched++;
-            await processor.ProcessMessageAsync(account, message, llm, counters, cancellationToken);
+            if (await processor.ProcessMessageAsync(account, message, llm, counters, mode, cancellationToken) == MessageStep.AccountStopped)
+            {
+                LogStopped(account);
+                return;
+            }
+
             handled.Add(message.ExternalId);
         }
 
         await cursors.ReplaceAsync(account.Id, fetch.Cursors, cancellationToken);
 
         var sourceUsable = fetch.LastError is not (SourceAccountErrors.SlackRateLimited or SourceAccountErrors.SlackUnavailable);
-        var lastError = await RereadAsync(account, credential, llm, handled, aiExcluded, sourceUsable, counters, cancellationToken)
-            ?? fetch.LastError;
-        await SaveStateAsync(account, lastError, cancellationToken);
+        var (rereadError, stopped) = await RereadAsync(account, credential, llm, handled, aiExcluded, sourceUsable, counters, cancellationToken);
+        if (stopped)
+        {
+            LogStopped(account);
+            return;
+        }
+
+        await SaveStateAsync(account, rereadError ?? fetch.LastError, cancellationToken);
     }
 
-    private async Task<string?> RereadAsync(
+    private async Task<(string? Error, bool Stopped)> RereadAsync(
         SourceAccount account, MailboxCredential credential, ConfiguredLlm? llm, List<string> handled, IReadOnlySet<string> aiExcluded,
         bool sourceUsable, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var waiting = await messages.ListPendingChatAsync(account.Id, handled, SlackDefaults.MaxRereadsPerPass, cancellationToken);
-        var withoutAi = waiting.Where(messageRef => MessageProcessor.RequiresNotifyOnly(account, messageRef)).ToList();
-        foreach (var messageRef in withoutAi)
+        var distilling = sourceUsable;
+        string? error = null;
+        foreach (var messageRef in waiting)
         {
-            await processor.NotifyAsync(account, messageRef, null, counters, cancellationToken);
-        }
+            if (!await processor.RefreshAsync(account, cancellationToken))
+            {
+                return (null, true);
+            }
 
-        if (!sourceUsable)
-        {
-            return null;
-        }
+            if (MessageProcessor.RequiresNotifyOnly(account, messageRef))
+            {
+                await processor.NotifyAsync(account, messageRef, null, counters, cancellationToken);
+                continue;
+            }
 
-        foreach (var messageRef in waiting.Except(withoutAi))
-        {
+            if (!distilling)
+            {
+                continue;
+            }
+
             if (!await processor.CanDistillAsync(llm, counters, cancellationToken))
             {
-                return null;
+                distilling = false;
+                continue;
             }
 
             var stored = await reader.FetchStoredAsync(account, credential, messageRef, aiExcluded, cancellationToken);
             switch (stored.Status)
             {
                 case ChatStoredStatus.Found when stored.Message is { } message:
-                    if (!await processor.DistillStoredChatAsync(account, messageRef, message, llm!, counters, cancellationToken))
+                    if (!await processor.RefreshAsync(account, cancellationToken))
                     {
-                        return null;
+                        return (null, true);
+                    }
+
+                    if (MessageProcessor.RequiresNotifyOnly(account, messageRef))
+                    {
+                        await processor.NotifyAsync(account, messageRef, null, counters, cancellationToken);
+                    }
+                    else if (!await processor.DistillStoredChatAsync(account, messageRef, message, llm!, counters, cancellationToken))
+                    {
+                        distilling = false;
                     }
 
                     break;
@@ -116,14 +145,20 @@ internal sealed class ChatAccountPass(
                     break;
                 case ChatStoredStatus.SignInRequired:
                     await MarkNeedsNewTokenAsync(account, cancellationToken);
-                    return SourceAccountErrors.SignInRequired;
+                    error = SourceAccountErrors.SignInRequired;
+                    distilling = false;
+                    break;
                 default:
-                    return null;
+                    distilling = false;
+                    break;
             }
         }
 
-        return null;
+        return (error, false);
     }
+
+    private void LogStopped(SourceAccount account) =>
+        logger.LogInformation("Source account {AccountId} was removed or disabled during its pass; its handling stopped", account.Id);
 
     private async Task MarkNeedsNewTokenAsync(SourceAccount account, CancellationToken cancellationToken)
     {

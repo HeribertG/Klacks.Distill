@@ -29,6 +29,11 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     public Task<SourceAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.TryGetValue(accountId, out var account) ? Copy(account) : null);
 
+    public Task<AccountProcessingState?> FindProcessingStateAsync(Guid accountId, CancellationToken cancellationToken) =>
+        Task.FromResult(_accounts.TryGetValue(accountId, out var account)
+            ? new AccountProcessingState(account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, account.IsEnabled)
+            : null);
+
     public Task<bool> RemoveAsync(Guid accountId, CancellationToken cancellationToken) => Task.FromResult(_accounts.Remove(accountId));
 
     public Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken) =>
