@@ -30,6 +30,18 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         await SaveAsync(cancellationToken);
     }
 
+    public async Task AddChatBacklogRefAsync(MessageRef messageRef, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        context.MessageRefs.Add(messageRef);
+        await SaveAsync(cancellationToken);
+        await context.SourceAccounts
+            .Where(account => account.Id == messageRef.SourceAccountId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(account => account.ChatBacklogTaken, account => account.ChatBacklogTaken + 1), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task SaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
     {
         if (note is not null)

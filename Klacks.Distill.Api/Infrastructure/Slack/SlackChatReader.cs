@@ -16,8 +16,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// (<c>users.conversations</c>, then <c>conversations.history</c> per conversation from its cursor, at most 60 calls per pass, 15 of
 /// them for the longest unpolled ones; a DM thread parent registers a thread). B: mentions of him by one windowed
 /// <c>search.messages</c> (at most 3 pages), each new match read with <c>conversations.replies</c> for context and to register its
-/// thread, at most <see cref="SlackDefaults.MaxMentionRepliesCallsPerPass"/> per pass: newest first on the first pass (D14), oldest
-/// first later; a match beyond the cap (or after a stop, also the one whose read the time limit cancelled) is deferred, so the mention cursor stays in front of it and a later pass
+/// thread, at most <see cref="SlackDefaults.MaxMentionRepliesCallsPerPass"/> per pass: those after the account's backlog boundary
+/// first, oldest first, then those of the backlog, newest first; a match beyond the cap (or after a stop, also the one whose read the time limit cancelled) is deferred, so the mention cursor stays in front of it and a later pass
 /// reads it (already captured ones are skipped there without a call). C: his own recent messages by search (only those past the search cursor) register the threads he writes in, and a top-level
 /// channel post of his for one day after he posted it (at most 20 replies calls per pass). D: every followed thread (window 7 days from
 /// his last message or mention, one day for his own post, at most 40 per pass, round robin) gives its new replies. E: names from
@@ -31,7 +31,10 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// Slack's alphabet (the client drops or neutralises them and counts them on each page; the reader checks again as a second line and
 /// logs the total as a count). Every page walk stops at its page limit or when Slack repeats its page cursor. An account
 /// without a valid own user id is not read. The mode used is the stricter of the given mode and the account's effective mode; a stored
-/// message excluded from AI is read again like a notify-only one. At most 50 messages per pass (decision D14); cursors advance only over handled items (D15). A
+/// message excluded from AI is read again like a notify-only one. At most 50 messages per pass (decision D14); of the messages at or
+/// before the account's backlog boundary only those within its budget are taken, newest first, the rest of the backlog window counts
+/// as handled; every later message is delivered, oldest first (<see cref="SlackPass"/>); a delivered backlog message is marked
+/// <see cref="SourceMessage.IsChatBacklog"/>, and the result says when the whole backlog window has been walked. Cursors advance only over handled items (D15). A
 /// refused token stops at once and asks for a new one; a rate limit, another failure or a cancelled token (the caller's time limit
 /// for the account; reported as <c>SlackRateLimited</c>) stops the account and keeps what was read; a
 /// search that is not allowed or restricted leaves A and D working and says so. Full text and context leave the reader only in
@@ -108,13 +111,14 @@ public sealed class SlackChatReader(
         if (skipped > 0)
         {
             logger.LogInformation(
-                "The first Slack pass of source account {AccountId} skipped {SkippedFirstRun} older messages", account.Id, skipped);
+                "A Slack pass of source account {AccountId} skipped {SkippedFirstRun} messages from before its backlog boundary", account.Id, skipped);
         }
 
         var messages = new List<SourceMessage>();
         foreach (var candidate in selected)
         {
-            messages.Add(await ToSourceMessageAsync(pass, candidate, cancellationToken));
+            var message = await ToSourceMessageAsync(pass, candidate, cancellationToken);
+            messages.Add(message with { IsChatBacklog = pass.IsBacklog(candidate.Ts) });
         }
 
         if (pass.MalformedSkipped > 0)
@@ -124,7 +128,7 @@ public sealed class SlackChatReader(
                 account.Id, pass.MalformedSkipped);
         }
 
-        return new ChatFetchResult(messages, pass.Cursors(), pass.LastError, false, skipped);
+        return new ChatFetchResult(messages, pass.Cursors(), pass.LastError, false, skipped, pass.BacklogWalked());
     }
 
     public async Task<ChatStoredFetch> FetchStoredAsync(
@@ -233,6 +237,7 @@ public sealed class SlackChatReader(
             pass.EnsureCursor(ChatCursorKind.Conversation, conversation.Id, string.Empty, string.Empty, pass.WindowStartTs);
         }
 
+        pass.BacklogLeftUnread |= !complete;
         if (complete)
         {
             foreach (var stale in pass.CursorsOf(ChatCursorKind.Conversation).Where(stored => !byId.ContainsKey(stored.ConversationId)))
@@ -373,7 +378,9 @@ public sealed class SlackChatReader(
         }
 
         var matches = found.Where(match => cursor.LastTs is null || SlackTimestamp.IsNewer(match.Ts, cursor.LastTs)).ToList();
-        foreach (var match in pass.FirstRun ? matches.AsEnumerable().Reverse() : matches)
+        var laterOldestFirst = matches.Where(match => !pass.IsBacklog(match.Ts));
+        var backlogNewestFirst = matches.Where(match => pass.IsBacklog(match.Ts)).Reverse();
+        foreach (var match in laterOldestFirst.Concat(backlogNewestFirst))
         {
             var externalId = ChatMessageId.Build(match.ChannelId, match.Ts);
             if (pass.Stopped)
@@ -467,6 +474,7 @@ public sealed class SlackChatReader(
         {
             if (pass.Stopped || pass.DiscoveryCalls >= SlackDefaults.MaxDiscoveryCallsPerPass)
             {
+                pass.BacklogLeftUnread = true;
                 return;
             }
 
@@ -607,6 +615,7 @@ public sealed class SlackChatReader(
         var query = string.Format(CultureInfo.InvariantCulture, SlackApiConstants.WindowedQueryFormat, baseQuery, afterDate);
         var matches = new List<SlackSearchMatch>();
         var pagesWithNewMatches = 0;
+        var walkedToTheEnd = false;
         for (var page = FirstSearchPage;
              page <= SlackDefaults.MaxSearchPagesWalked && pagesWithNewMatches < SlackDefaults.MaxSearchPages;
              page++)
@@ -627,10 +636,12 @@ public sealed class SlackChatReader(
 
             if (page >= result.Value.Pages || found.Count == 0)
             {
+                walkedToTheEnd = true;
                 break;
             }
         }
 
+        pass.BacklogLeftUnread |= !walkedToTheEnd;
         return matches
             .Where(match => SlackTimestamp.IsNewer(match.Ts, pass.WindowStartTs))
             .DistinctBy(match => ChatMessageId.Build(match.ChannelId, match.Ts))

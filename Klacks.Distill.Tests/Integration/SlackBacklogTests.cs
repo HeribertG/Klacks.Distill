@@ -1,0 +1,390 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Identity;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Klacks.Distill.Api.Infrastructure.Repositories;
+using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Api.Infrastructure.Slack;
+using Klacks.Distill.Tests.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Integration;
+
+/// <summary>
+/// The backlog rule of a Slack account, over whole passes on the test database with a fake Slack: the first pass attempt fixes the
+/// boundary; at most <see cref="SlackDefaults.FirstRunBacklogMessages"/> messages from the seven days before it are ever captured,
+/// newest first; everything after it is read completely, whatever stopped or broke an earlier pass. Times are minutes before or
+/// after the start of the first pass.
+/// </summary>
+[TestFixture]
+public class SlackBacklogTests
+{
+    private const string Token = "xoxp-1111-2222-token-marker-5f6a";
+    private const string Self = "U0SELF01";
+    private const string Anna = "U0ANNA01";
+    private const string Bob = "U0BOBB01";
+    private const string TeamId = "T0TEAM01";
+    private const string MentionChannel = "C0MEN0001";
+    private const string MentionQueryStart = "<@U0SELF01>";
+    private const int SearchPageSize = 100;
+    private const int LaterPasses = 6;
+
+    private static readonly DateTime Start = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly Guid SlackAccount = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    private readonly List<string> _directs = [];
+    private readonly Dictionary<string, List<object>> _history = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<object>> _replies = new(StringComparer.Ordinal);
+    private readonly List<string> _mentionTs = [];
+    private readonly HashSet<string> _rateLimitedHistory = new(StringComparer.Ordinal);
+
+    private DistillDbContext _context = null!;
+    private FakeSlackHttpHandler _slack = null!;
+    private MovableClock _clock = null!;
+    private ManualTimeProvider _time = null!;
+    private DataProtectionSecretProtector _protector = null!;
+    private Action? _onReplies;
+    private bool _tokenRefused;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        _directs.Clear();
+        _history.Clear();
+        _replies.Clear();
+        _mentionTs.Clear();
+        _rateLimitedHistory.Clear();
+        _onReplies = null;
+        _tokenRefused = false;
+        await TestDatabase.ResetAsync();
+        _context = TestDatabase.CreateContext();
+        _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
+        _clock = new MovableClock(Start);
+        _time = new ManualTimeProvider(new DateTimeOffset(Start));
+        _slack = new FakeSlackHttpHandler();
+        _slack.On(SlackApiMethods.UsersConversations, _ => _tokenRefused
+            ? FakeSlackAnswer.Error("token_revoked")
+            : FakeSlackAnswer.Json(SlackJson.Conversations(null, _directs.Select(id => SlackJson.Im(id, Anna)).ToArray())));
+        _slack.On(SlackApiMethods.ConversationsHistory, AnswerHistory);
+        _slack.On(SlackApiMethods.ConversationsReplies, request =>
+        {
+            _onReplies?.Invoke();
+            return FakeSlackAnswer.Json(SlackJson.Replies(
+                _replies.TryGetValue(request.Form["channel"], out var thread) ? thread.ToArray() : []));
+        });
+        _slack.On(SlackApiMethods.SearchMessages, request => FakeSlackAnswer.Json(
+            request.Form["query"].StartsWith(MentionQueryStart, StringComparison.Ordinal)
+                ? MentionPage(int.Parse(request.Form["page"]))
+                : SlackJson.Search(1, 1)));
+        _slack.On(SlackApiMethods.UsersInfo, request => FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
+        _context.SourceAccounts.Add(new SourceAccount
+        {
+            Id = SlackAccount, Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack",
+            Host = "example.slack.com", UseSsl = true, UserName = "me", ProtectedSecret = _protector.Protect(Token), IsEnabled = true,
+            CreatedUtc = Start, ExternalTeamId = TeamId, ExternalUserId = Self,
+        });
+        await _context.SaveChangesAsync();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _slack.Dispose();
+        await _context.DisposeAsync();
+    }
+
+    [Test]
+    public async Task A_time_limit_inside_the_first_mention_walk_loses_none_of_the_newest_and_every_later_mention_arrives()
+    {
+        const int OldMentions = 100;
+        const int NewMentions = 30;
+        const int CancelAtCall = 11;
+        _mentionTs.AddRange(Enumerable.Range(1, OldMentions).Select(Before));
+        var calls = 0;
+        _onReplies = () =>
+        {
+            if (++calls == CancelAtCall)
+            {
+                _time.Advance(SlackDefaults.AccountReadTimeLimit + TimeSpan.FromSeconds(1));
+            }
+        };
+
+        await RunAsync();
+        _onReplies = null;
+        _clock.UtcNow = Start.AddHours(1);
+        _mentionTs.AddRange(Enumerable.Range(1, NewMentions).Select(After));
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.Where(IsBacklog).ShouldBe(
+            Enumerable.Range(1, SlackDefaults.FirstRunBacklogMessages).Select(minutes => Mention(Before(minutes))), ignoreOrder: true);
+        stored.Where(id => !IsBacklog(id)).ShouldBe(Enumerable.Range(1, NewMentions).Select(minutes => Mention(After(minutes))), ignoreOrder: true);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task Conversations_the_first_pass_did_not_reach_bring_no_old_week_later_but_their_new_messages_arrive()
+    {
+        const int Conversations = 70;
+        foreach (var number in Enumerable.Range(1, Conversations))
+        {
+            var id = $"D0C{number:D5}";
+            _directs.Add(id);
+            _history[id] = [SlackJson.Message(Before(number), Anna, $"old {number}")];
+        }
+
+        await RunAsync();
+        var polled = _slack.RequestsFor(SlackApiMethods.ConversationsHistory).Select(request => request.Form["channel"]).ToHashSet();
+        var unreached = _directs.Where(id => !polled.Contains(id)).ToList();
+        unreached.ShouldNotBeEmpty();
+        _clock.UtcNow = Start.AddHours(1);
+        var fresh = SlackJson.Message(After(5), Anna, "new");
+        _history[unreached[0]].Insert(0, fresh);
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.Count(IsBacklog).ShouldBeLessThanOrEqualTo(SlackDefaults.FirstRunBacklogMessages);
+        stored.ShouldNotContain(id => IsBacklog(id) && unreached.Contains(ChannelOf(id)));
+        stored.ShouldContain(ChatMessageId.Build(unreached[0], After(5)));
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(stored.Count(IsBacklog));
+    }
+
+    [Test]
+    public async Task A_first_pass_stopped_before_the_mention_step_brings_no_old_week_of_mentions_beyond_the_budget_later()
+    {
+        const int OldMentions = 80;
+        const int OldDirectMessages = 5;
+        _directs.AddRange(["D0AAAA01", "D0BBBB01"]);
+        _history["D0AAAA01"] = Enumerable.Range(1, OldDirectMessages).Select(minutes => SlackJson.Message(Before(minutes), Anna, "dm")).ToList();
+        _history["D0BBBB01"] = [];
+        _rateLimitedHistory.Add("D0BBBB01");
+        _mentionTs.AddRange(Enumerable.Range(10, OldMentions).Select(Before));
+
+        await RunAsync();
+        _slack.RequestsFor(SlackApiMethods.SearchMessages).ShouldBeEmpty();
+        _rateLimitedHistory.Clear();
+        _clock.UtcNow = Start.AddHours(1);
+        _mentionTs.Add(After(3));
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.Count(IsBacklog).ShouldBeLessThanOrEqualTo(SlackDefaults.FirstRunBacklogMessages);
+        stored.ShouldContain(Mention(After(3)));
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(stored.Count(IsBacklog));
+    }
+
+    [Test]
+    public async Task A_pass_that_breaks_before_its_cursors_are_saved_does_not_start_a_new_first_run_and_every_later_message_arrives()
+    {
+        const int OldMessages = 30;
+        const int StoredBeforeTheFailure = 10;
+        const int NewMessages = 60;
+        const string Conversation = "D0CONV01";
+        _directs.Add(Conversation);
+        _history[Conversation] = Enumerable.Range(1, OldMessages).Select(minutes => SlackJson.Message(Before(minutes), Anna, "old")).ToList();
+        var failing = new FailOnceMessageRepository(
+            new MessageRepository(_context), FailOnceMessageRepository.Target.FirstRefAdd, StoredBeforeTheFailure);
+
+        await RunAsync(failing);
+        (await StoredExternalIdsAsync()).Count.ShouldBe(StoredBeforeTheFailure);
+        (await _context.ChatCursors.AsNoTracking().CountAsync()).ShouldBe(0);
+        _clock.UtcNow = Start.AddHours(2);
+        _history[Conversation].InsertRange(
+            0, Enumerable.Range(1, NewMessages).Reverse().Select(minutes => SlackJson.Message(After(minutes), Anna, "new")));
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.Where(id => !IsBacklog(id)).ShouldBe(
+            Enumerable.Range(1, NewMessages).Select(minutes => ChatMessageId.Build(Conversation, After(minutes))), ignoreOrder: true);
+        var account = await AccountAsync();
+        account.ChatBacklogBoundaryUtc.ShouldBe(Start);
+        account.ChatBacklogTaken.ShouldBe(stored.Count(IsBacklog));
+    }
+
+    [Test]
+    public async Task A_token_refused_on_the_first_attempt_keeps_its_boundary_and_its_backlog_window_after_the_renewal()
+    {
+        const string Conversation = "D0CONV01";
+        var inside = Start.AddDays(-6);
+        var outside = Start.AddDays(-SlackDefaults.InitialBackfillDays).AddHours(-1);
+        var afterwards = Start.AddDays(1);
+        _tokenRefused = true;
+        _directs.Add(Conversation);
+        _history[Conversation] =
+        [
+            SlackJson.Message(SlackTimestamp.FromUtc(afterwards), Anna, "after"),
+            SlackJson.Message(SlackTimestamp.FromUtc(inside), Anna, "inside"),
+            SlackJson.Message(SlackTimestamp.FromUtc(outside), Anna, "outside"),
+        ];
+
+        await RunAsync();
+        var refused = await AccountAsync();
+        refused.NeedsSignIn.ShouldBeTrue();
+        _tokenRefused = false;
+        await using (var renew = TestDatabase.CreateContext())
+        {
+            (await new SourceAccountRepository(renew).SaveRenewedSlackTokenAsync(SlackAccount, TeamId, Self, _protector.Protect(Token), CancellationToken.None))
+                .ShouldBeTrue();
+        }
+
+        _clock.UtcNow = Start.AddDays(3);
+        await RunLaterPassesAsync();
+
+        (await StoredExternalIdsAsync()).ShouldBe(
+            [ChatMessageId.Build(Conversation, SlackTimestamp.FromUtc(inside)), ChatMessageId.Build(Conversation, SlackTimestamp.FromUtc(afterwards))],
+            ignoreOrder: true);
+        refused.ChatBacklogBoundaryUtc.ShouldBe(Start);
+        (await AccountAsync()).ChatBacklogBoundaryUtc.ShouldBe(Start);
+    }
+
+    [Test]
+    public async Task Of_120_older_messages_across_direct_messages_threads_and_mentions_exactly_the_newest_50_are_captured_and_counted()
+    {
+        const int Candidates = 120;
+        const int Kinds = 3;
+        const int ThreadParentMinutes = 300;
+        const string Conversation = "D0CONV01";
+        var parentTs = Before(ThreadParentMinutes);
+        var minutes = Enumerable.Range(1, Candidates).ToList();
+        _directs.Add(Conversation);
+        _history[Conversation] = minutes.Where(minute => minute % Kinds == 0)
+            .Select(minute => SlackJson.Message(Before(minute), Anna, "dm"))
+            .Append(SlackJson.Message(parentTs, Self, "my question", parentTs, Candidates / Kinds))
+            .ToList();
+        _replies[Conversation] = minutes.Where(minute => minute % Kinds == 1).Reverse()
+            .Select(minute => SlackJson.Message(Before(minute), Bob, "reply", parentTs))
+            .Prepend(SlackJson.Message(parentTs, Self, "my question", parentTs, Candidates / Kinds))
+            .ToList();
+        _mentionTs.AddRange(minutes.Where(minute => minute % Kinds == 2).Select(Before));
+
+        await RunAsync();
+        _clock.UtcNow = Start.AddHours(1);
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        var expected = minutes.Take(SlackDefaults.FirstRunBacklogMessages).Select(minute => (minute % Kinds) switch
+        {
+            2 => Mention(Before(minute)),
+            _ => ChatMessageId.Build(Conversation, Before(minute)),
+        });
+        stored.Where(IsBacklog).ShouldBe(expected, ignoreOrder: true);
+        stored.Count.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task A_first_pass_that_walks_the_whole_backlog_window_closes_the_backlog_so_a_conversation_found_later_brings_no_old_message()
+    {
+        const int OldMessages = 5;
+        _directs.Add("D0AAAA01");
+        _history["D0AAAA01"] = Enumerable.Range(1, OldMessages).Select(minutes => SlackJson.Message(Before(minutes), Anna, "old")).ToList();
+
+        await RunAsync();
+        var walked = await AccountAsync();
+        walked.ChatBacklogClosedUtc.ShouldBe(Start);
+        walked.ChatBacklogTaken.ShouldBe(OldMessages);
+        _clock.UtcNow = Start.AddHours(1);
+        _directs.Add("D0BBBB01");
+        _history["D0BBBB01"] = [SlackJson.Message(After(10), Anna, "new"), SlackJson.Message(Before(30), Anna, "old")];
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.ShouldContain(ChatMessageId.Build("D0BBBB01", After(10)));
+        stored.ShouldNotContain(ChatMessageId.Build("D0BBBB01", Before(30)));
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(OldMessages);
+    }
+
+    private FakeSlackAnswer AnswerHistory(FakeSlackRequest request)
+    {
+        var channel = request.Form["channel"];
+        if (_rateLimitedHistory.Contains(channel))
+        {
+            return FakeSlackAnswer.RateLimited(120);
+        }
+
+        var oldest = request.Form.GetValueOrDefault("oldest");
+        var messages = (_history.TryGetValue(channel, out var stored) ? stored : [])
+            .Where(message => SlackTimestamp.IsNewer(TsOf(message), oldest))
+            .ToArray();
+        return FakeSlackAnswer.Json(SlackJson.History(null, messages));
+    }
+
+    private string MentionPage(int page)
+    {
+        var ordered = _mentionTs.OrderBy(ts => ts, SlackTimestamp.Comparer).ToList();
+        var pages = Math.Max(1, (ordered.Count + SearchPageSize - 1) / SearchPageSize);
+        var matches = ordered.Skip((page - 1) * SearchPageSize).Take(SearchPageSize)
+            .Select(ts => SlackJson.Match(MentionChannel, "general", ts, Bob, $"<@{Self}> look"))
+            .ToArray();
+        return SlackJson.Search(page, pages, matches);
+    }
+
+    private async Task RunLaterPassesAsync()
+    {
+        for (var pass = 0; pass < LaterPasses; pass++)
+        {
+            await RunAsync();
+        }
+    }
+
+    private Task RunAsync(IMessageRepository? messages = null) => CreatePipeline(messages).RunOnceAsync(CancellationToken.None);
+
+    private DistillPipeline CreatePipeline(IMessageRepository? messages)
+    {
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_slack, disposeHandler: false));
+        var client = new SlackApiClient(factory, new ImmediateSlackRequestPacer(), NullLogger<SlackApiClient>.Instance);
+        var reader = new SlackChatReader(client, new SlackUserNameCache(TimeProvider.System), _clock, NullLogger<SlackChatReader>.Instance);
+        return new DistillPipeline(
+            new SourceAccountRepository(_context), messages ?? new MessageRepository(_context), new LlmUsageRepository(_context),
+            new FakeSourceReader(), reader, new ChatCursorRepository(_context), new FakeDistiller(), new FakeBulkChecker(),
+            new MailboxCredentialResolver(
+                new SourceAccountRepository(_context), _protector, Substitute.For<IMicrosoftTokenClient>(),
+                new InMemoryMicrosoftAccessTokenCache(TimeProvider.System), Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }),
+                NullLogger<MailboxCredentialResolver>.Instance),
+            _clock, new FakeLlmProviderFactory(),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000)),
+            NullLogger<DistillPipeline>.Instance, _time);
+    }
+
+    private static async Task<List<string>> StoredExternalIdsAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.MessageRefs.AsNoTracking()
+            .Where(message => message.SourceAccountId == SlackAccount)
+            .Select(message => message.ExternalId)
+            .ToListAsync();
+    }
+
+    private static async Task<SourceAccount> AccountAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == SlackAccount);
+    }
+
+    private static bool IsBacklog(string externalId) =>
+        ChatMessageId.TryParse(externalId, out _, out var ts) && !SlackTimestamp.IsNewer(ts, SlackTimestamp.FromUtc(Start));
+
+    private static string ChannelOf(string externalId) => ChatMessageId.TryParse(externalId, out var channel, out _) ? channel : string.Empty;
+
+    private static string TsOf(object message) => (string)((Dictionary<string, object?>)message)["ts"]!;
+
+    private static string Mention(string ts) => ChatMessageId.Build(MentionChannel, ts);
+
+    private static string Before(int minutes) => SlackTimestamp.FromUtc(Start.AddMinutes(-minutes));
+
+    private static string After(int minutes) => SlackTimestamp.FromUtc(Start.AddMinutes(minutes));
+}

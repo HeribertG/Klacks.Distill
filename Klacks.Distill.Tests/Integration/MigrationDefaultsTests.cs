@@ -31,6 +31,7 @@ public class MigrationDefaultsTests
     private const string SlackMessageId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
     private const string SecondSlackMessageId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
     private const string MigrationBeforeGistKind = "20261127142055_MessengerSourceModeConstraint";
+    private const string MigrationBeforeChatBacklog = "20261127160130_NoteGistKind";
 
     private DistillDbContext _context = null!;
 
@@ -209,6 +210,45 @@ public class MigrationDefaultsTests
         (await GistKindOfAsync(context, MessageId)).ShouldBe((int)NoteGistKind.Summary);
         (await GistKindOfAsync(context, SlackMessageId)).ShouldBe((int)NoteGistKind.ContentLabel);
         (await GistKindOfAsync(context, SecondSlackMessageId)).ShouldBe((int)NoteGistKind.Template);
+    }
+
+    [Test]
+    public async Task A_slack_account_read_before_the_backlog_columns_existed_gets_its_creation_as_boundary_and_a_closed_backlog()
+    {
+        const string CreatedUtc = "2026-11-20 08:00:00+00";
+        const string NeverReadSlackAccountId = "abababab-abab-abab-abab-abababababab";
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeChatBacklog);
+        await InsertOldRowsAsync(context, withNote: false);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'x', '', true, '{CreatedUtc}', 'T0TEAM01', 'U0SELF01')");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id) " +
+            $"VALUES ('{NeverReadSlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'N', 'other.slack.com', 0, true, 'anna', 'x', '', true, '{CreatedUtc}', 'T0TEAM02', 'U0SELF02')");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO chat_cursor (id, source_account_id, cursor_kind, conversation_id, thread_ts, conversation_label, last_ts) " +
+            $"VALUES (gen_random_uuid(), '{SlackAccountId}', 0, 'D0CONV01', '', 'Anna', '1763020800.000000')");
+        await InsertSlackRefAsync(context, SlackMessageId, "1763200000.000100", "'2026-11-15 10:00:00+00'");
+        await InsertSlackRefAsync(context, SecondSlackMessageId, "1763700000.000200", "'2026-11-21 04:40:00+00'");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>(
+                $"SELECT chat_backlog_boundary_utc IS NULL AND chat_backlog_closed_utc IS NULL AND chat_backlog_taken = 0 AS \"Value\" FROM source_account WHERE id IN ('{AccountId}', '{NeverReadSlackAccountId}')")
+            .ToListAsync()).ShouldBe([true, true]);
+        (await context.Database.SqlQueryRaw<bool>(
+                $"SELECT chat_backlog_boundary_utc = '{CreatedUtc}' AND chat_backlog_closed_utc IS NOT NULL AS \"Value\" FROM source_account WHERE id = '{SlackAccountId}'")
+            .SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<int>($"SELECT chat_backlog_taken AS \"Value\" FROM source_account WHERE id = '{SlackAccountId}'")
+            .SingleAsync()).ShouldBe(1);
+    }
+
+    private static async Task InsertSlackRefAsync(DbContext context, string messageId, string ts, string receivedUtc)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_ref (id, source_account_id, external_id, platform, sender_name, sender_address, subject, received_utc, state, attempts, created_utc, chat_context) " +
+            $"VALUES ('{messageId}', '{SlackAccountId}', 'D0CONV01:{ts}', {(int)MessagePlatform.Slack}, 'Anna', 'U0ANNA01', 'Anna', {receivedUtc}, 1, 0, now(), 0)");
     }
 
     private static async Task InsertSlackNoteWithoutAiAsync(DbContext context, string messageId, string ts, string gist)

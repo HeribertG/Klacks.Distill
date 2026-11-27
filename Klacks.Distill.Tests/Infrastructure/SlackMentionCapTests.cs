@@ -14,8 +14,9 @@ namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
 /// The mention walk reads at most <see cref="SlackDefaults.MaxMentionRepliesCallsPerPass"/> threads per pass, against a fake Slack
-/// holding 300 mentions on three search pages. The first pass takes the newest; later passes take the oldest not yet captured; the
-/// mention cursor never passes a mention that was not read, so every mention arrives in some pass.
+/// holding 300 mentions on three search pages. All of them are older than the backlog boundary of a first pass: that pass and the
+/// next ones take the newest until the backlog budget is used, and no older one comes later. On a later pass with a closed backlog
+/// (boundary before the mentions) they are taken oldest first and the mention cursor never passes a mention that was not read.
 /// </summary>
 [TestFixture]
 public class SlackMentionCapTests
@@ -28,6 +29,7 @@ public class SlackMentionCapTests
     private const int MentionCount = 300;
     private const int PageSize = 100;
     private const int Pages = 3;
+    private const int LaterPasses = 5;
 
     private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Guid AccountId = Guid.Parse("22222222-2222-2222-2222-222222222222");
@@ -60,7 +62,7 @@ public class SlackMentionCapTests
     [Test]
     public async Task A_later_pass_reads_the_oldest_mentions_up_to_the_cap_and_the_cursor_stops_before_the_rest()
     {
-        var result = await FetchAsync([MentionCursor(MentionCount + 10)], known: []);
+        var result = await FetchAsync([MentionCursor(MentionCount + 10)], known: [], account: ClosedBacklogAccount(MentionCount + 10));
 
         RepliesCalls().ShouldBe(SlackDefaults.MaxMentionRepliesCallsPerPass);
         MinutesOf(result).ShouldBe(Range(MentionCount, SlackDefaults.MaxMentionRepliesCallsPerPass));
@@ -68,9 +70,10 @@ public class SlackMentionCapTests
     }
 
     [Test]
-    public async Task The_first_pass_reads_the_newest_mentions_and_later_passes_pick_up_every_other_one()
+    public async Task The_first_pass_reads_the_newest_mentions_and_later_passes_take_only_what_is_left_of_the_backlog_budget()
     {
-        var first = await FetchAsync([], known: []);
+        var account = Account(boundaryUtc: Now);
+        var first = await FetchAsync([], known: [], account: account);
 
         RepliesCalls().ShouldBe(SlackDefaults.MaxMentionRepliesCallsPerPass);
         MinutesOf(first).ShouldBe(Range(SlackDefaults.MaxMentionRepliesCallsPerPass, SlackDefaults.MaxMentionRepliesCallsPerPass));
@@ -78,17 +81,19 @@ public class SlackMentionCapTests
         (cursor.LastTs is null || !SlackTimestamp.IsNewer(cursor.LastTs, Ts(MentionCount))).ShouldBeTrue();
 
         var captured = first.Messages.Select(message => message.ExternalId).ToHashSet(StringComparer.Ordinal);
+        account.ChatBacklogTaken += first.Messages.Count(message => message.IsChatBacklog);
         var cursors = first.Cursors;
-        for (var pass = 0; pass < MentionCount && captured.Count < MentionCount; pass++)
+        for (var pass = 0; pass < LaterPasses; pass++)
         {
-            var next = await FetchAsync(cursors, captured);
-            next.Messages.ShouldNotBeEmpty();
+            var next = await FetchAsync(cursors, captured, account);
             next.Messages.ShouldAllBe(message => !captured.Contains(message.ExternalId));
             captured.UnionWith(next.Messages.Select(message => message.ExternalId));
+            account.ChatBacklogTaken += next.Messages.Count(message => message.IsChatBacklog);
             cursors = next.Cursors;
         }
 
-        captured.Count.ShouldBe(MentionCount);
+        captured.Order(StringComparer.Ordinal).ShouldBe(Range(SlackDefaults.FirstRunBacklogMessages, SlackDefaults.FirstRunBacklogMessages));
+        account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
     }
 
     [Test]
@@ -107,7 +112,7 @@ public class SlackMentionCapTests
             return FakeSlackAnswer.Json(SlackJson.Replies());
         });
 
-        var result = await FetchAsync([], known: [], limit.Token);
+        var result = await FetchAsync([], known: [], cancellationToken: limit.Token);
 
         result.LastError.ShouldBe(SourceAccountErrors.SlackRateLimited);
         result.Messages.Count.ShouldBe(CancelAtCall - 1);
@@ -116,12 +121,13 @@ public class SlackMentionCapTests
     }
 
     private Task<ChatFetchResult> FetchAsync(
-        IReadOnlyList<ChatCursor> cursors, IReadOnlyCollection<string> known, CancellationToken cancellationToken = default)
+        IReadOnlyList<ChatCursor> cursors, IReadOnlyCollection<string> known, SourceAccount? account = null,
+        CancellationToken cancellationToken = default)
     {
         _repliesBefore = _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Count;
         return _reader.FetchNewAsync(
-            Account(), MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, cursors, known.ToHashSet(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal), cancellationToken);
+            account ?? Account(), MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, cursors,
+            known.ToHashSet(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal), cancellationToken);
     }
 
     private int RepliesCalls() => _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Count - _repliesBefore;
@@ -148,11 +154,18 @@ public class SlackMentionCapTests
 
     private static string Ts(int minutesAgo) => SlackTimestamp.FromUtc(Now.AddMinutes(-minutesAgo));
 
-    private static SourceAccount Account() => new()
+    private static SourceAccount Account(DateTime? boundaryUtc = null) => new()
     {
         Id = AccountId, Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack", Host = "example.slack.com",
-        UserName = "me", IsEnabled = true, ExternalTeamId = "T0TEAM01", ExternalUserId = Self,
+        UserName = "me", IsEnabled = true, ExternalTeamId = "T0TEAM01", ExternalUserId = Self, ChatBacklogBoundaryUtc = boundaryUtc,
     };
+
+    private static SourceAccount ClosedBacklogAccount(int boundaryMinutesAgo)
+    {
+        var account = Account(Now.AddMinutes(-boundaryMinutesAgo));
+        account.ChatBacklogClosedUtc = Now.AddMinutes(-boundaryMinutesAgo);
+        return account;
+    }
 
     private static ChatCursor MentionCursor(int lastMinutesAgo) => new()
     {

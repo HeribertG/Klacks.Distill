@@ -179,4 +179,18 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
                 cancellationToken);
         return updated > 0;
     }
+
+    public async Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken)
+    {
+        await context.SourceAccounts
+            .Where(account => account.Id == accountId && account.Kind != SourceKind.Imap && account.ChatBacklogBoundaryUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ChatBacklogBoundaryUtc, boundaryUtc), cancellationToken);
+    }
+
+    public async Task CloseChatBacklogAsync(Guid accountId, DateTime closedUtc, CancellationToken cancellationToken)
+    {
+        await context.SourceAccounts
+            .Where(account => account.Id == accountId && account.ChatBacklogClosedUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ChatBacklogClosedUtc, closedUtc), cancellationToken);
+    }
 }

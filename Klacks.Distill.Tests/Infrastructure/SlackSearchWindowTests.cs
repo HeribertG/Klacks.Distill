@@ -13,8 +13,8 @@ namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
 /// The search walk over mentions against a fake Slack search that sorts as asked (<c>sort_dir</c>) and pages by 100: a walk capped by
-/// its page limit continues where it stopped in the next pass, so every match is delivered exactly once, and mentions the first pass
-/// skipped (older than the newest kept) do not come back later.
+/// its page limit continues where it stopped in the next pass (an account whose closed backlog boundary lies before the matches), so
+/// every match is delivered exactly once, and mentions the first pass skipped (backlog beyond the budget) do not come back later.
 /// </summary>
 [TestFixture]
 public class SlackSearchWindowTests
@@ -66,10 +66,13 @@ public class SlackSearchWindowTests
         _mentionMinutes.AddRange(Enumerable.Range(1, Matches));
         IReadOnlyList<ChatCursor> cursors = [MentionCursor(Matches + 10)];
         var delivered = new List<string>();
+        var account = Account();
+        account.ChatBacklogBoundaryUtc = Now.AddMinutes(-(Matches + 10));
+        account.ChatBacklogClosedUtc = Now.AddMinutes(-(Matches + 10));
 
         for (var pass = 0; pass < Matches && delivered.Count < Matches; pass++)
         {
-            var result = await FetchAsync(cursors, delivered);
+            var result = await FetchAsync(cursors, delivered, account);
             result.Messages.ShouldNotBeEmpty();
             delivered.AddRange(result.Messages.Select(message => message.ExternalId));
             cursors = result.Cursors;
@@ -99,9 +102,9 @@ public class SlackSearchWindowTests
         second.Messages.ShouldBeEmpty();
     }
 
-    private Task<ChatFetchResult> FetchAsync(IReadOnlyList<ChatCursor> cursors, IReadOnlyCollection<string> known) =>
+    private Task<ChatFetchResult> FetchAsync(IReadOnlyList<ChatCursor> cursors, IReadOnlyCollection<string> known, SourceAccount? account = null) =>
         _reader.FetchNewAsync(
-            Account(), MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, cursors, known.ToHashSet(StringComparer.Ordinal),
+            account ?? Account(), MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, cursors, known.ToHashSet(StringComparer.Ordinal),
             new HashSet<string>(StringComparer.Ordinal), CancellationToken.None);
 
     private string MentionPage(int page, bool ascending)

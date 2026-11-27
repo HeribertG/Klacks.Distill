@@ -8,17 +8,21 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
-/// Wraps the real repository and makes the first reference add or the first note save fail for real: it hands the
-/// inner repository an entity that breaks a column limit, so the database rejects it and the entity stays tracked.
+/// Wraps the real repository and makes the first reference add (or the first one after a number of successful adds, chat backlog
+/// adds included) or the first note save fail for real: it hands the inner repository an entity that breaks a column limit, so the
+/// database rejects it and the entity stays tracked.
 /// </summary>
 /// <param name="inner">The real repository that stores everything else</param>
 /// <param name="failureKind">Which first write is poisoned</param>
-internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOnceMessageRepository.Target failureKind) : IMessageRepository
+/// <param name="refAddsBeforeFailure">How many reference adds succeed before the poisoned one</param>
+internal sealed class FailOnceMessageRepository(
+    IMessageRepository inner, FailOnceMessageRepository.Target failureKind, int refAddsBeforeFailure = 0) : IMessageRepository
 {
     private const char Filler = 'x';
     private const int OverLimitMargin = 100;
 
     private bool _failed;
+    private int _refAdds;
 
     internal enum Target
     {
@@ -31,14 +35,25 @@ internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOn
 
     public Task AddRefAsync(MessageRef messageRef, CancellationToken cancellationToken)
     {
-        if (failureKind != Target.FirstRefAdd || _failed)
+        PoisonIfDue(messageRef);
+        return inner.AddRefAsync(messageRef, cancellationToken);
+    }
+
+    public Task AddChatBacklogRefAsync(MessageRef messageRef, CancellationToken cancellationToken)
+    {
+        PoisonIfDue(messageRef);
+        return inner.AddChatBacklogRefAsync(messageRef, cancellationToken);
+    }
+
+    private void PoisonIfDue(MessageRef messageRef)
+    {
+        if (failureKind != Target.FirstRefAdd || _failed || _refAdds++ < refAddsBeforeFailure)
         {
-            return inner.AddRefAsync(messageRef, cancellationToken);
+            return;
         }
 
         _failed = true;
         messageRef.ExternalId = new string(Filler, FieldLimits.ExternalIdLength + OverLimitMargin);
-        return inner.AddRefAsync(messageRef, cancellationToken);
     }
 
     public Task SaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)

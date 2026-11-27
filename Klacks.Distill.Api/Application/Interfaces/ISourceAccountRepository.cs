@@ -88,4 +88,14 @@ public interface ISourceAccountRepository
     /// <returns>False when no account has this id</returns>
     Task<bool> SaveProcessingModeAsync(
         Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores the backlog boundary of a chat account, and only while it has none: a boundary once written is never moved.
+    /// </summary>
+    Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Closes the backlog of a chat account for good, and only while it is not closed yet.
+    /// </summary>
+    Task CloseChatBacklogAsync(Guid accountId, DateTime closedUtc, CancellationToken cancellationToken);
 }

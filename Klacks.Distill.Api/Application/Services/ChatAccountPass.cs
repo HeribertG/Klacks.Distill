@@ -13,7 +13,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// copies), the external ids stored in the search window and the external ids excluded from AI (kept out of every context); capture every returned message and notify or distill it with the shared
 /// rules (a blocked LLM only counts the message as waiting: chat positions do not wait, decision D22); store the cursors only after
 /// the references, so a pass that ends early (an exception or a cancellation) keeps the stored cursors in front of everything it did
-/// not finish. Before each message the account's mode, preview switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
+/// not finish. Before the first read of an account, its backlog boundary (<see cref="ChatBacklog"/>) is written in a write of its own,
+/// once, so no crash, time limit or refused token can move it; while the backlog is open, the stored external ids handed to the reader
+/// reach back to the window before that boundary; after the cursors are stored, a read that walked the whole backlog window closes the
+/// backlog for good. A new reference of a backlog message is counted in the same transaction that stores it. Before each message the account's mode, preview switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
 /// an account removed or disabled meanwhile stops here without an error and without writing cursors or state. Then at most 20 waiting
 /// chat messages are taken again, oldest first, not those handled in this pass, each decided with the account's fresh values before
 /// any model is involved: a flagged one, or any while the account is NotifyOnly, gets the template note without a call to the source
@@ -62,9 +65,9 @@ internal sealed class ChatAccountPass(
         }
 
         var mode = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode);
+        await FixBacklogBoundaryAsync(account, cancellationToken);
         var storedCursors = await cursors.ListAsync(account.Id, cancellationToken);
-        var knownSince = clock.UtcNow.AddDays(-(SlackDefaults.InitialBackfillDays + SlackDefaults.SearchOverlapDays));
-        var known = await messages.ListExternalIdsSinceAsync(account.Id, knownSince, cancellationToken);
+        var known = await messages.ListExternalIdsSinceAsync(account.Id, KnownSince(account), cancellationToken);
         var aiExcluded = await messages.ListAiExcludedExternalIdsAsync(account.Id, null, cancellationToken);
         var (fetch, _) = await budget.ReadAsync(
             token => reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, token), cancellationToken);
@@ -90,6 +93,10 @@ internal sealed class ChatAccountPass(
         }
 
         await cursors.ReplaceAsync(account.Id, fetch.Cursors, cancellationToken);
+        if (fetch.BacklogWalked && ChatBacklog.IsOpen(account))
+        {
+            await accounts.CloseChatBacklogAsync(account.Id, clock.UtcNow, cancellationToken);
+        }
 
         var sourceUsable = fetch.LastError is not (SourceAccountErrors.SlackRateLimited or SourceAccountErrors.SlackUnavailable);
         var (rereadError, stopped) = await RereadAsync(
@@ -205,6 +212,26 @@ internal sealed class ChatAccountPass(
                 _used += timeProvider.GetUtcNow() - started;
             }
         }
+    }
+
+    private async Task FixBacklogBoundaryAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (account.ChatBacklogBoundaryUtc is not null)
+        {
+            return;
+        }
+
+        var boundary = ChatBacklog.WholeSeconds(clock.UtcNow);
+        await accounts.SaveChatBacklogBoundaryAsync(account.Id, boundary, cancellationToken);
+        account.ChatBacklogBoundaryUtc = boundary;
+    }
+
+    private DateTime KnownSince(SourceAccount account)
+    {
+        var lookBack = TimeSpan.FromDays(SlackDefaults.InitialBackfillDays + SlackDefaults.SearchOverlapDays);
+        var since = clock.UtcNow - lookBack;
+        var backlogSince = ChatBacklog.BoundaryOf(account, clock.UtcNow) - lookBack;
+        return ChatBacklog.IsOpen(account) && backlogSince < since ? backlogSince : since;
     }
 
     private void LogStopped(SourceAccount account) =>

@@ -9,12 +9,15 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// A search walk reads at most <see cref="MaxSearchPages"/> pages that hold matches past its cursor; pages before the cursor (seen in
 /// an earlier pass) do not count, up to <see cref="MaxSearchPagesWalked"/> pages in all. <see cref="AccountReadTimeLimit"/> bounds the Slack reading of one account in one pass (new messages and the re-read together;
 /// model calls are not counted); <see cref="MaxNameLookupsPerPass"/> bounds the <c>users.info</c> calls of one account in one pass.
+/// <see cref="FirstRunBacklogMessages"/> is the budget of messages from the <see cref="InitialBackfillDays"/> before an account's
+/// backlog boundary (the start of its first pass attempt) that may ever be captured for it; it is at most <see cref="MaxNewMessagesPerPass"/>.
 /// </summary>
 public static class SlackDefaults
 {
     public const int InitialBackfillDays = 7;
     public const int SearchOverlapDays = 1;
     public const int MaxNewMessagesPerPass = 50;
+    public const int FirstRunBacklogMessages = 50;
     public const int MaxConversationCallsPerPass = 60;
     public const int ReservedOldestPolledCalls = 15;
     public const int MaxThreadCallsPerPass = 40;

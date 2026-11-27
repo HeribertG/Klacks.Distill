@@ -24,6 +24,7 @@ public partial class AiEligibleQueryGuardTests
     {
         ["MessageRepository.FindRefAsync"] = "dedup lookup of one reference by account and external id",
         ["MessageRepository.AddRefAsync"] = "insert, not a selection",
+        ["MessageRepository.AddChatBacklogRefAsync"] = "insert with the backlog count of its account, not a selection",
         ["MessageRepository.ListNotesAsync"] = "note list for the UI",
         ["MessageRepository.ListFailedAsync"] = "failed list for the UI",
         ["MessageRepository.ListBulkAsync"] = "bulk list for the UI",

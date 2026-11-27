@@ -17,6 +17,12 @@ public interface IMessageRepository
 
     Task AddRefAsync(MessageRef messageRef, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Adds the reference of a chat message from before its account's backlog boundary and counts it in the account's backlog count,
+    /// both in one transaction, so the count never differs from the stored backlog references.
+    /// </summary>
+    Task AddChatBacklogRefAsync(MessageRef messageRef, CancellationToken cancellationToken);
+
     Task SaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken);
 
     /// <summary>

@@ -143,6 +143,26 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(found);
     }
 
+    public Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken)
+    {
+        if (_accounts.TryGetValue(accountId, out var account))
+        {
+            account.ChatBacklogBoundaryUtc ??= boundaryUtc;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task CloseChatBacklogAsync(Guid accountId, DateTime closedUtc, CancellationToken cancellationToken)
+    {
+        if (_accounts.TryGetValue(accountId, out var account))
+        {
+            account.ChatBacklogClosedUtc ??= closedUtc;
+        }
+
+        return Task.CompletedTask;
+    }
+
     private bool Matches(Guid accountId, string usedProtectedSecret, out SourceAccount? account) =>
         _accounts.TryGetValue(accountId, out account)
         && (!conditionalWrites || string.Equals(account.ProtectedSecret, usedProtectedSecret, StringComparison.Ordinal));
@@ -155,5 +175,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         NeedsSignIn = account.NeedsSignIn, LastError = account.LastError, LastSyncUtc = account.LastSyncUtc, CreatedUtc = account.CreatedUtc,
         ProcessingMode = account.ProcessingMode, NotifyPreviewEnabled = account.NotifyPreviewEnabled,
         ExternalTeamId = account.ExternalTeamId, ExternalUserId = account.ExternalUserId, SlackWorkspaceUrl = account.SlackWorkspaceUrl,
+        ChatBacklogBoundaryUtc = account.ChatBacklogBoundaryUtc, ChatBacklogTaken = account.ChatBacklogTaken,
+        ChatBacklogClosedUtc = account.ChatBacklogClosedUtc,
     };
 }

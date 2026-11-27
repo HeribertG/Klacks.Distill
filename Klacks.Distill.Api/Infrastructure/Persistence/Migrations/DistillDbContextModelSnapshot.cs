@@ -453,6 +453,18 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("auth_kind");
 
+                    b.Property<DateTime?>("ChatBacklogBoundaryUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("chat_backlog_boundary_utc");
+
+                    b.Property<DateTime?>("ChatBacklogClosedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("chat_backlog_closed_utc");
+
+                    b.Property<int>("ChatBacklogTaken")
+                        .HasColumnType("integer")
+                        .HasColumnName("chat_backlog_taken");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_utc");

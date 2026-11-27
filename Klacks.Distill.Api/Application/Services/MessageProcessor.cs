@@ -64,7 +64,14 @@ internal sealed class MessageProcessor(
         if (messageRef is null)
         {
             messageRef = NewRef(account, message, await SubjectOfAsync(message, cancellationToken), readWithoutAi);
-            await messages.AddRefAsync(messageRef, cancellationToken);
+            if (message.IsChatBacklog)
+            {
+                await messages.AddChatBacklogRefAsync(messageRef, cancellationToken);
+            }
+            else
+            {
+                await messages.AddRefAsync(messageRef, cancellationToken);
+            }
         }
 
         if (messageRef.State != ProcessingState.Pending)

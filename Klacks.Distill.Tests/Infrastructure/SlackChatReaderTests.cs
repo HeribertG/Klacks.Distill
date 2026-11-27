@@ -15,8 +15,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
-/// Steps A to E of design section 3.3 against the fake Slack. Times are minutes before a fixed now; a test that wants "a later pass"
-/// starts with at least one stored cursor, because an account without cursors is on its first pass.
+/// Steps A to E of design section 3.3 against the fake Slack. Times are minutes before a fixed now. The account has no backlog
+/// boundary, so every read is its first pass attempt (boundary now, everything older is backlog within the budget); a test that wants
+/// "a later pass" with messages after the boundary gives the account a closed backlog boundary before its messages.
 /// </summary>
 [TestFixture]
 public class SlackChatReaderTests
@@ -246,9 +247,9 @@ public class SlackChatReaderTests
         Conversations(SlackJson.Im(DirectChannel, Anna));
         HistoryOf(DirectChannel, Enumerable.Range(1, 60).ToList());
 
-        var first = await FetchAsync([ConversationCursor(DirectChannel, 100), MentionCursor(100)]);
+        var first = await FetchAsync([ConversationCursor(DirectChannel, 100), MentionCursor(100)], closedBacklogMinutesAgo: 100);
         var firstLastTs = first.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Conversation).LastTs;
-        var second = await FetchAsync(first.Cursors);
+        var second = await FetchAsync(first.Cursors, closedBacklogMinutesAgo: 100);
 
         first.Messages.Count.ShouldBe(SlackDefaults.MaxNewMessagesPerPass);
         first.Messages[0].ExternalId.ShouldBe($"{DirectChannel}:{Ts(60)}");
@@ -783,10 +784,19 @@ public class SlackChatReaderTests
 
     private Task<ChatFetchResult> FetchAsync(
         IReadOnlyList<ChatCursor> cursors, SourceProcessingMode mode = SourceProcessingMode.Distill, IReadOnlyCollection<string>? known = null,
-        bool previewEnabled = true) =>
-        _reader.FetchNewAsync(
-            Account(previewEnabled), MailboxCredential.AccessToken(Token), mode, cursors, (known ?? []).ToHashSet(StringComparer.Ordinal),
-            NoIds, CancellationToken.None);
+        bool previewEnabled = true, int? closedBacklogMinutesAgo = null)
+    {
+        var account = Account(previewEnabled);
+        if (closedBacklogMinutesAgo is { } minutesAgo)
+        {
+            account.ChatBacklogBoundaryUtc = Now.AddMinutes(-minutesAgo);
+            account.ChatBacklogClosedUtc = Now.AddMinutes(-minutesAgo);
+        }
+
+        return _reader.FetchNewAsync(
+            account, MailboxCredential.AccessToken(Token), mode, cursors, (known ?? []).ToHashSet(StringComparer.Ordinal), NoIds,
+            CancellationToken.None);
+    }
 
     private SlackChatReader CreateReader() => CreateReader(Now);
 
