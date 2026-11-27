@@ -8,7 +8,8 @@
  * through changePassword into the request body and is never stored here. A 401 shows nothing (the sign-in page takes
  * over). A 404 on any action puts one message on the page, which a reload of the list does not clear (the next action
  * does, also adding a mailbox or a new sign-in through clearActionError), and reads the list again. Provided by the page
- * component, so everything ends with the page.
+ * component, so everything ends with the page. microsoftSignInReady asks the proposal of an address whether the Microsoft
+ * sign-in is set up; when it is not, or the question fails, it says so on the page and answers false.
  * @param accounts - Mailboxes as the API listed them last
  * @param loading - True while the list is read
  * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
@@ -36,6 +37,8 @@ import {
   DELETE_ERROR_KEYS,
   MAILBOX_GONE_KEY,
   MAILBOX_PASSWORD_ERROR_KEYS,
+  SWITCH_CHECK_FAILED_KEY,
+  SWITCH_NOT_READY_KEY,
   TEST_ERROR_KEYS,
 } from './mailbox-text-keys.constants';
 
@@ -83,6 +86,20 @@ export class MailboxesPageService {
 
   clearActionError(): void {
     this.actionErrorKeyState.set(null);
+  }
+
+  microsoftSignInReady(address: string): Observable<boolean> {
+    this.actionErrorKeyState.set(null);
+    return this.api.propose({ address: address.trim() }).pipe(
+      map((proposal) => proposal.microsoftSignInConfigured),
+      tap((ready) => {
+        if (!ready) this.actionErrorKeyState.set(SWITCH_NOT_READY_KEY);
+      }),
+      catchError((error: unknown) => {
+        if (statusOf(error) !== HttpStatus.UNAUTHORIZED) this.actionErrorKeyState.set(SWITCH_CHECK_FAILED_KEY);
+        return of(false);
+      }),
+    );
   }
 
   test(id: string): void {

@@ -6,7 +6,8 @@
  * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox, the password change of a password mailbox (a
  * dialog, followed by a connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens
  * in the mailbox itself). A password mailbox on a Microsoft server (same host rule as the add dialog) is never offered a
- * password field: Microsoft mailboxes accept no password here, so its action explains that and, once confirmed, removes the
+ * password field: Microsoft mailboxes accept no password here, so its action first checks that the Microsoft sign-in is
+ * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
  * Names, addresses and server names come from outside and are only shown as text. The state and the actions live in the
@@ -131,6 +132,15 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected switchToMicrosoft(account: SourceAccountSummary): void {
+    this.page
+      .microsoftSignInReady(account.userName)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((ready) => {
+        if (ready) this.confirmSwitch(account);
+      });
+  }
+
+  private confirmSwitch(account: SourceAccountSummary): void {
     this.confirm(SWITCH_TITLE_KEY, SWITCH_MESSAGE_KEY, SWITCH_CONFIRM_KEY, account).then(
       () =>
         this.delete(account, () =>

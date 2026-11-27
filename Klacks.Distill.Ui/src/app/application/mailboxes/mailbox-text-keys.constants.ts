@@ -44,3 +44,5 @@ export const CREATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.UNPROCESSABLE_ENTITY]: MAILBOX_DUPLICATE_KEY,
 };
 
+export const SWITCH_NOT_READY_KEY = 'mailboxes.switch-microsoft.not-ready';
+export const SWITCH_CHECK_FAILED_KEY = 'mailboxes.switch-microsoft.check-failed';

@@ -537,6 +537,31 @@ describe('MailboxesComponent', () => {
 
   describe('a password mailbox on a Microsoft server', () => {
     const OLD_MICROSOFT = account({ id: 'p-1', displayName: 'Firma', host: 'outlook.office365.com', userName: 'ich@firma.example.com' });
+    const PROPOSAL = '/api/mailbox-settings/proposal';
+    const askToSwitch = async (configured: boolean | 'fails'): Promise<void> => {
+      button(rows()[0], 'switch-microsoft-button').click();
+      await render();
+      const proposal = http.expectOne({ method: 'POST', url: PROPOSAL });
+      expect(proposal.request.body).toEqual({ address: 'ich@firma.example.com' });
+      if (configured === 'fails') {
+        proposal.flush(null, { status: 500, statusText: 'Server Error' });
+      } else {
+        proposal.flush({
+          address: 'ich@firma.example.com',
+          domain: 'firma.example.com',
+          kind: 'Microsoft',
+          source: 'Derived',
+          providerName: null,
+          host: null,
+          port: null,
+          useSsl: null,
+          userName: 'ich@firma.example.com',
+          appPasswordLikely: false,
+          microsoftSignInConfigured: configured,
+        });
+      }
+      await render();
+    };
 
     it('offers the Microsoft sign-in instead of a password change', async () => {
       await open([OLD_MICROSOFT]);
@@ -550,8 +575,7 @@ describe('MailboxesComponent', () => {
     it('explains first, never shows a password field, and sends nothing on cancel', async () => {
       await open([OLD_MICROSOFT]);
 
-      button(rows()[0], 'switch-microsoft-button').click();
-      await render();
+      await askToSwitch(true);
 
       expect(modalAccessibleName()).toBe('Sign in with Microsoft?');
       const body = textOf(inModal('.modal-body'));
@@ -566,8 +590,7 @@ describe('MailboxesComponent', () => {
     it('removes the old entry after the confirmation and starts the Microsoft sign-in for the same address', async () => {
       await open([OLD_MICROSOFT]);
 
-      button(rows()[0], 'switch-microsoft-button').click();
-      await render();
+      await askToSwitch(true);
       inModal<HTMLButtonElement>('.modal-footer .btn-danger').click();
       await render();
       http.expectOne({ method: 'DELETE', url: '/api/source-accounts/p-1' }).flush(null, NO_CONTENT);
@@ -582,11 +605,32 @@ describe('MailboxesComponent', () => {
       await render();
     });
 
+    it('removes nothing and says why when the Microsoft sign-in is not set up', async () => {
+      await open([OLD_MICROSOFT]);
+
+      await askToSwitch(false);
+
+      expect(document.body.querySelector('ngb-modal-window')).toBeNull();
+      expect(pageAlert()).toContain('Microsoft mailboxes do not accept a password in Distill');
+      expect(pageAlert()).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      http.expectNone({ method: 'DELETE', url: '/api/source-accounts/p-1' });
+      expect(rows().length).toBe(1);
+    });
+
+    it('removes nothing when it cannot check whether the Microsoft sign-in is set up', async () => {
+      await open([OLD_MICROSOFT]);
+
+      await askToSwitch('fails');
+
+      expect(document.body.querySelector('ngb-modal-window')).toBeNull();
+      expect(pageAlert()).toContain('Nothing was changed');
+      http.expectNone({ method: 'DELETE', url: '/api/source-accounts/p-1' });
+    });
+
     it('starts no sign-in when the old entry could not be removed', async () => {
       await open([OLD_MICROSOFT]);
 
-      button(rows()[0], 'switch-microsoft-button').click();
-      await render();
+      await askToSwitch(true);
       inModal<HTMLButtonElement>('.modal-footer .btn-danger').click();
       await render();
       http.expectOne({ method: 'DELETE', url: '/api/source-accounts/p-1' }).flush(null, { status: 500, statusText: 'Server Error' });
