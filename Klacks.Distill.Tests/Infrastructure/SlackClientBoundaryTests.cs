@@ -155,6 +155,32 @@ public class SlackClientBoundaryTests
         identity.TeamName.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NameLength);
     }
 
+    [TestCase("https://evil.example.com/")]
+    [TestCase("https://example.slack.com/archives")]
+    [TestCase("http://example.slack.com/")]
+    [TestCase("https://user@example.slack.com/")]
+    [TestCase("not a url")]
+    public async Task A_workspace_url_that_fails_the_rule_gives_neither_a_host_nor_a_link_base(string url)
+    {
+        _slack.OnJson(SlackApiMethods.AuthTest, SlackJson.AuthTest("T0TEAM01", "Example", "U0SELF01", "anna", url));
+
+        var identity = (await CreateClient().AuthTestAsync(AccountId, Token, CancellationToken.None)).Value!;
+
+        identity.WorkspaceDomain.ShouldBeEmpty();
+        identity.WorkspaceUrl.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_workspace_host_is_taken_from_the_validated_url()
+    {
+        _slack.OnJson(SlackApiMethods.AuthTest, SlackJson.AuthTest("T0TEAM01", "Example", "U0SELF01", "anna", "https://Acme.enterprise.slack.com/"));
+
+        var identity = (await CreateClient().AuthTestAsync(AccountId, Token, CancellationToken.None)).Value!;
+
+        identity.WorkspaceDomain.ShouldBe("acme.enterprise.slack.com");
+        identity.WorkspaceUrl.ShouldBe("https://acme.enterprise.slack.com/");
+    }
+
     private Task<SlackCallResult<SlackPage<SlackMessage>>> History() =>
         CreateClient().HistoryAsync(AccountId, Token, Channel, "1.000000", null, 200, CancellationToken.None);
 

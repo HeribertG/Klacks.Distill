@@ -9,7 +9,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="TeamName">Workspace name</param>
 /// <param name="UserId">The owner's own Slack user id</param>
 /// <param name="UserName">The owner's Slack user name</param>
-/// <param name="WorkspaceDomain">Host part of the workspace address, for example <c>example.slack.com</c>; empty when Slack gave none</param>
+/// <param name="WorkspaceDomain">Host part of the workspace address, for example <c>example.slack.com</c>; taken only from a <paramref name="WorkspaceUrl"/> that passed the rule; empty otherwise</param>
 /// <param name="WorkspaceUrl">The workspace base URL for open links, only when it passed <see cref="Services.SlackWorkspaceUrlRule"/>; otherwise null</param>
 public sealed record SlackIdentity(
     string TeamId, string TeamName, string UserId, string UserName, string WorkspaceDomain, string? WorkspaceUrl = null);

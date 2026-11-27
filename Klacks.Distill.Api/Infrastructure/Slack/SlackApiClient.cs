@@ -58,13 +58,14 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
             return SlackCallResult<SlackIdentity>.Fail(SlackCallKind.Failed);
         }
 
+        var workspaceUrl = SlackWorkspaceUrlRule.Normalize(ReadString(root, SlackApiConstants.UrlProperty));
         return SlackCallResult<SlackIdentity>.Ok(new SlackIdentity(
             teamId,
             TextSanitizer.CleanName(ReadString(root, SlackApiConstants.TeamProperty), FieldLimits.NameLength),
             userId,
             TextSanitizer.CleanName(ReadString(root, SlackApiConstants.UserProperty), FieldLimits.NameLength),
-            DomainOf(ReadString(root, SlackApiConstants.UrlProperty)),
-            SlackWorkspaceUrlRule.Normalize(ReadString(root, SlackApiConstants.UrlProperty))));
+            DomainOf(workspaceUrl),
+            workspaceUrl));
     }
 
     public async Task<SlackCallResult<SlackPage<SlackConversation>>> ListDirectConversationsAsync(
@@ -373,10 +374,8 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
         return string.IsNullOrEmpty(cursor) ? null : cursor;
     }
 
-    private static string DomainOf(string? url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IdnHost.Length <= FieldLimits.HostLength
-            ? uri.IdnHost
-            : string.Empty;
+    private static string DomainOf(string? validatedWorkspaceUrl) =>
+        validatedWorkspaceUrl is not null && Uri.TryCreate(validatedWorkspaceUrl, UriKind.Absolute, out var uri) ? uri.IdnHost : string.Empty;
 
     private static void AddIfPresent(Dictionary<string, string> arguments, string field, string? value)
     {
