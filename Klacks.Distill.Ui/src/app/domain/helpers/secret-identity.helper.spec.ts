@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { OWNER_USERNAME } from '../constants/owner-username.constants';
-import { apiKeyIdentity, mailboxIdentity } from './secret-identity.helper';
+import { apiKeyIdentity, mailboxIdentity, slackTokenIdentity } from './secret-identity.helper';
 
 describe('secret identity', () => {
   describe('mailboxIdentity', () => {
@@ -31,6 +31,17 @@ describe('secret identity', () => {
     it('is never the owner', () => {
       expect(apiKeyIdentity('owner')).toBe('api-key:owner');
       expect(apiKeyIdentity('')).not.toBe(OWNER_USERNAME);
+    });
+  });
+
+  describe('slackTokenIdentity', () => {
+    it('is the fixed text "slack-token:" and the name of the account, trimmed', () => {
+      expect(slackTokenIdentity(' Team Muster ')).toBe('slack-token:Team Muster');
+    });
+
+    it.each(['', 'owner', 'OWNER'])('is never the owner, also for the name %j', (name) => {
+      expect(slackTokenIdentity(name).toLowerCase()).not.toBe(OWNER_USERNAME);
+      expect(slackTokenIdentity(name).startsWith('slack-token:')).toBe(true);
     });
   });
 });
