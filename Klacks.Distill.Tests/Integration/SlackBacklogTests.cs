@@ -307,6 +307,29 @@ public class SlackBacklogTests
         (await AccountAsync()).ChatBacklogTaken.ShouldBe(OldMessages);
     }
 
+    [Test]
+    public async Task A_backlog_count_that_fails_leaves_no_reference_and_no_tracked_row_and_the_next_pass_stores_the_message_once()
+    {
+        const string Conversation = "D0CONV01";
+        _directs.Add(Conversation);
+        _history[Conversation] = [SlackJson.Message(Before(10), Anna, "old")];
+        var failing = new FailingBacklogCountInterceptor();
+        await _context.DisposeAsync();
+        _context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(failing).Options);
+
+        await RunAsync();
+
+        failing.Fired.ShouldBeTrue();
+        (await StoredExternalIdsAsync()).ShouldBeEmpty();
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(0);
+        _context.ChangeTracker.Entries<MessageRef>().ShouldBeEmpty();
+        _clock.UtcNow = Start.AddHours(1);
+        await RunAsync();
+
+        (await StoredExternalIdsAsync()).ShouldBe([ChatMessageId.Build(Conversation, Before(10))]);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(1);
+    }
+
     private FakeSlackAnswer AnswerHistory(FakeSlackRequest request)
     {
         var channel = request.Form["channel"];

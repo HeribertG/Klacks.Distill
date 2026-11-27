@@ -34,12 +34,22 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         context.MessageRefs.Add(messageRef);
-        await SaveAsync(cancellationToken);
-        await context.SourceAccounts
-            .Where(account => account.Id == messageRef.SourceAccountId)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(account => account.ChatBacklogTaken, account => account.ChatBacklogTaken + 1), cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await SaveAsync(cancellationToken, acceptAllChangesOnSuccess: false);
+            await context.SourceAccounts
+                .Where(account => account.Id == messageRef.SourceAccountId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(account => account.ChatBacklogTaken, account => account.ChatBacklogTaken + 1), cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            context.Entry(messageRef).State = EntityState.Detached;
+            throw;
+        }
+
+        context.ChangeTracker.AcceptAllChanges();
     }
 
     public async Task SaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
@@ -244,12 +254,12 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         return ids.ToHashSet(StringComparer.Ordinal);
     }
 
-    private async Task SaveAsync(CancellationToken cancellationToken)
+    private async Task SaveAsync(CancellationToken cancellationToken, bool acceptAllChangesOnSuccess = true)
     {
         KeepAiExclusion();
         try
         {
-            await context.SaveChangesAsync(cancellationToken);
+            await context.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         }
         catch (DbUpdateException exception)
         {
