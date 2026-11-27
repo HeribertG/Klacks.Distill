@@ -31,9 +31,8 @@ import {
   DEVICE_CODE_MAX_TOTAL_WAIT_MINUTES,
   DEVICE_CODE_MAX_VALIDITY_MINUTES,
   DEVICE_CODE_MIN_INTERVAL_SECONDS,
-  MILLISECONDS_PER_SECOND,
-  SECONDS_PER_MINUTE,
 } from '../../domain/constants/polling.constants';
+import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from '../../domain/constants/time.constants';
 import { parseTimestamp } from '../../domain/helpers/date-format.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { isTransientStatus, statusOf } from '../shared/http-status.helper';

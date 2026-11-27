@@ -14,7 +14,7 @@
 import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { SessionService } from '../../application/session/session.service';
 import { SessionState } from '../../domain/models/session/session-state.type';
-import { IToast } from './toast.interface';
+import { Toast } from './toast.interface';
 
 const SUCCESS_TOAST_CLASS = 'bg-success text-light';
 const ERROR_TOAST_CLASS = 'bg-danger text-light';
@@ -28,7 +28,7 @@ const SESSION_ENDED: SessionState = 'SignedOut';
 export class ToastService {
   private idCounter = 0;
 
-  readonly toasts = signal<IToast[]>([]);
+  readonly toasts = signal<Toast[]>([]);
 
   constructor() {
     const session = inject(SessionService);
@@ -37,12 +37,12 @@ export class ToastService {
     });
   }
 
-  show(textOrTpl: string, options: Partial<IToast> = {}): IToast | null {
+  show(textOrTpl: string, options: Partial<Toast> = {}): Toast | null {
     if (textOrTpl === '') return null;
 
     if (this.findToast(textOrTpl)) return null;
 
-    const toast: IToast = {
+    const toast: Toast = {
       id: `toast_${++this.idCounter}_${Date.now()}`,
       textOrTpl,
       ...options,
@@ -60,7 +60,7 @@ export class ToastService {
     this.show(text, { classname: ERROR_TOAST_CLASS, delay: ERROR_TOAST_DELAY_MS });
   }
 
-  remove(toast: IToast | undefined): void {
+  remove(toast: Toast | undefined): void {
     if (!toast) return;
     this.toasts.update(arr => arr.filter((t) => t.id !== toast.id));
   }

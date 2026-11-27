@@ -23,7 +23,7 @@ import { DEVICE_CODE_RESTARTABLE_KEYS } from '../../../../application/mailboxes/
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { MICROSOFT_SIGN_IN_HOSTS } from '../../../../domain/constants/microsoft-sign-in-hosts.constants';
 import { safeHttpsUrl } from '../../../../domain/helpers/safe-https-url.helper';
-import { TimeOfDayPipe } from '../../../shared/pipes/time.pipe';
+import { TimeOfDayPipe } from '../../../shared/pipes/time-of-day.pipe';
 import { CopyState } from './copy-state.type';
 import { DeviceCodeDialogRequest } from './device-code-dialog-request.type';
 import { DeviceCodeDialogResult } from './device-code-dialog-result.interface';

@@ -20,7 +20,7 @@ import { durationSeconds, formatDuration } from '../../../domain/helpers/duratio
 import { CounterGroups } from '../../../domain/models/pipeline/counter-groups.interface';
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
-import { TimeOfDayPipe } from '../../shared/pipes/time.pipe';
+import { TimeOfDayPipe } from '../../shared/pipes/time-of-day.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { RefreshButtonComponent } from '../../shared/refresh-button/refresh-button.component';
 

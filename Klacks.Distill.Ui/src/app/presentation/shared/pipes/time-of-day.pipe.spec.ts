@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { formatTime } from '../../../domain/helpers/date-format.helper';
-import { TimeOfDayPipe } from './time.pipe';
+import { TimeOfDayPipe } from './time-of-day.pipe';
 
 describe('TimeOfDayPipe', () => {
   const pipe = new TimeOfDayPipe();

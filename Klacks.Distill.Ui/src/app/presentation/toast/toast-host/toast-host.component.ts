@@ -5,7 +5,7 @@
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { NgbToast } from '@ng-bootstrap/ng-bootstrap';
-import { IToast } from '../toast.interface';
+import { Toast } from '../toast.interface';
 import { ToastService } from '../toast.service';
 
 const DEFAULT_TOAST_DELAY_MS = 5000;
@@ -23,7 +23,7 @@ export class ToastHostComponent {
   readonly toasts = this.toastService.toasts;
   readonly defaultDelayMs = DEFAULT_TOAST_DELAY_MS;
 
-  remove(toast: IToast): void {
+  remove(toast: Toast): void {
     this.toastService.remove(toast);
   }
 }

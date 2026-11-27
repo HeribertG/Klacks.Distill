@@ -8,7 +8,7 @@
  * @param totalSeconds - Duration in whole seconds
  * @param language - UI language (de or en)
  */
-import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from '../constants/polling.constants';
+import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from '../constants/time.constants';
 import { parseTimestamp } from './date-format.helper';
 
 const MINUTES_PER_HOUR = 60;

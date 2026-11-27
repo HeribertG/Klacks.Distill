@@ -24,7 +24,7 @@ import {
 } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
-import { SECONDS_PER_MINUTE } from '../../../domain/constants/polling.constants';
+import { SECONDS_PER_MINUTE } from '../../../domain/constants/time.constants';
 import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
 import { statusOf } from '../../../application/shared/http-status.helper';
 import { retryAfterSeconds } from '../../../application/shared/retry-after.helper';
