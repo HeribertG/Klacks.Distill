@@ -9,7 +9,9 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// One pass over one chat account (design section 6.1): resolve the token; read with the effective mode, the stored cursors (untracked
+/// One pass over one chat account (design section 6.1): resolve the token; right before the read, take the account's mode, preview
+/// switch, bot switch and enabled flag again (<see cref="MessageProcessor.RefreshAsync"/>; an account removed or disabled by then is
+/// not read); read with the effective mode, the stored cursors (untracked
 /// copies), the external ids stored in the search window and the external ids excluded from AI (kept out of every context); capture every returned message and notify or distill it with the shared
 /// rules (a blocked LLM only counts the message as waiting: chat positions do not wait, decision D22); store the cursors only after
 /// the references, so a pass that ends early (an exception or a cancellation) keeps the stored cursors in front of everything it did
@@ -65,12 +67,18 @@ internal sealed class ChatAccountPass(
             return;
         }
 
-        var mode = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode);
         await FixBacklogBoundaryAsync(account, cancellationToken);
         await CloseExpiredBacklogAsync(account, cancellationToken);
         var storedCursors = await cursors.ListAsync(account.Id, cancellationToken);
         var known = await messages.ListExternalIdsSinceAsync(account.Id, KnownSince(account), cancellationToken);
         var aiExcluded = await messages.ListAiExcludedExternalIdsAsync(account.Id, null, cancellationToken);
+        if (!await processor.RefreshAsync(account, cancellationToken))
+        {
+            LogStopped(account);
+            return;
+        }
+
+        var mode = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode);
         var (fetch, _) = await budget.ReadAsync(
             token => reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, token), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

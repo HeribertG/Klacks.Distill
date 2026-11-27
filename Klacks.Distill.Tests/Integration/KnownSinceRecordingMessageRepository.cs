@@ -7,12 +7,16 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
-/// Wraps the real repository and records the start of every window of stored external ids a pass asks for, in call order.
+/// Wraps the real repository and records the start of every window of stored external ids a pass asks for, in call order;
+/// <see cref="BeforeTheRead"/> runs once, after the pass listed the account's references excluded from AI (its last step before the
+/// reader is called).
 /// </summary>
 /// <param name="inner">The real repository that answers every call</param>
 internal sealed class KnownSinceRecordingMessageRepository(IMessageRepository inner) : IMessageRepository
 {
     internal List<DateTime> KnownSince { get; } = [];
+
+    internal Func<Task>? BeforeTheRead { get; set; }
 
     public Task<HashSet<string>> ListExternalIdsSinceAsync(Guid accountId, DateTime receivedSinceUtc, CancellationToken cancellationToken)
     {
@@ -50,9 +54,18 @@ internal sealed class KnownSinceRecordingMessageRepository(IMessageRepository in
         Guid accountId, IReadOnlyCollection<string> excludedExternalIds, int take, CancellationToken cancellationToken) =>
         inner.ListPendingChatAsync(accountId, excludedExternalIds, take, cancellationToken);
 
-    public Task<HashSet<string>> ListAiExcludedExternalIdsAsync(
-        Guid accountId, IReadOnlyCollection<string>? amongExternalIds, CancellationToken cancellationToken) =>
-        inner.ListAiExcludedExternalIdsAsync(accountId, amongExternalIds, cancellationToken);
+    public async Task<HashSet<string>> ListAiExcludedExternalIdsAsync(
+        Guid accountId, IReadOnlyCollection<string>? amongExternalIds, CancellationToken cancellationToken)
+    {
+        var result = await inner.ListAiExcludedExternalIdsAsync(accountId, amongExternalIds, cancellationToken);
+        if (amongExternalIds is null && BeforeTheRead is { } beforeTheRead)
+        {
+            BeforeTheRead = null;
+            await beforeTheRead();
+        }
+
+        return result;
+    }
 
     public Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken) =>
         inner.ListLinkSourcesAsync(messageRefIds, cancellationToken);

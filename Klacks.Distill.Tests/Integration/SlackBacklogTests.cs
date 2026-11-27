@@ -419,6 +419,35 @@ public class SlackBacklogTests
     }
 
     [Test]
+    public async Task Bot_messages_switched_on_after_the_account_list_was_loaded_are_read_in_the_same_pass()
+    {
+        const string Conversation = "D0APP001";
+        await using (var setup = TestDatabase.CreateContext())
+        {
+            (await new SourceAccountRepository(setup).SaveProcessingModeAsync(
+                SlackAccount, SourceProcessingMode.Distill, true, false, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        _directs.Add(Conversation);
+        _history[Conversation] = [SlackJson.Message(After(10), "U0APPBOT", "alert", botId: "B0APP001", botProfileName: "CI Bot")];
+        _clock.UtcNow = Start.AddHours(1);
+        var switching = new KnownSinceRecordingMessageRepository(new MessageRepository(_context))
+        {
+            BeforeTheRead = async () =>
+            {
+                await using var context = TestDatabase.CreateContext();
+                (await new SourceAccountRepository(context).SaveProcessingModeAsync(
+                    SlackAccount, SourceProcessingMode.Distill, true, true, CancellationToken.None)).ShouldBeTrue();
+            },
+        };
+
+        await RunAsync(switching);
+
+        switching.BeforeTheRead.ShouldBeNull();
+        (await StoredExternalIdsAsync()).ShouldBe([ChatMessageId.Build(Conversation, After(10))]);
+    }
+
+    [Test]
     public async Task A_first_pass_that_walks_the_whole_backlog_window_closes_the_backlog_so_a_conversation_found_later_brings_no_old_message()
     {
         const int OldMessages = 5;
