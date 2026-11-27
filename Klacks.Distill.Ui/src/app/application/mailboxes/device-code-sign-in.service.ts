@@ -4,8 +4,8 @@
  * Runs one Microsoft device-code sign-in: starts it (new mailbox or renewal), then asks the API whether the user finished,
  * strictly one question at a time (the next wait starts only after the previous answer) and never more often than the
  * interval Microsoft gave (at least one second; five when the API gives no usable number). Final answers end it with a
- * text key; transient failures are counted, and after three in a row it stops and says the connection is disturbed
- * instead of pretending to wait. It stops at the expiry time (read as UTC, with one interval of grace for a clock that runs
+ * text key; transient failures are counted, and after three in a row it stops instead of pretending to wait, saying that
+ * Distill is not reachable (last failure status 0) or that Distill reported an error (any other transient status). It stops at the expiry time (read as UTC, with one interval of grace for a clock that runs
  * ahead; the API's 410 is the authority), on 401 without a text of its own (the sign-in page takes over), on stop() and
  * when its injector is destroyed. Every request carries a generation number, so an answer of an earlier sign-in is
  * dropped even if it arrives.
@@ -41,6 +41,7 @@ import {
   DEVICE_CODE_DONE_KEY,
   DEVICE_CODE_DONE_UNVERIFIED_KEY,
   DEVICE_CODE_EXPIRED_KEY,
+  DEVICE_CODE_SERVER_ERROR_KEY,
   MICROSOFT_COMPLETE_ERROR_KEYS,
   MICROSOFT_RENEW_ERROR_KEYS,
   MICROSOFT_START_ERROR_KEYS,
@@ -165,7 +166,7 @@ export class DeviceCodeSignInService {
     this.failures.set(failures);
     if (failures >= DEVICE_CODE_MAX_CONSECUTIVE_FAILURES) {
       this.phase.set('connection-problem');
-      this.messageKey.set(DEVICE_CODE_CONNECTION_LOST_KEY);
+      this.messageKey.set(status === HttpStatus.UNREACHABLE ? DEVICE_CODE_CONNECTION_LOST_KEY : DEVICE_CODE_SERVER_ERROR_KEY);
       return;
     }
     this.waitAgain(generation, started);

@@ -158,6 +158,7 @@
   "device-code.status.done": "Done. The mailbox is signed in and the connection is checked.",
   "device-code.status.done-unverified": "The sign-in is saved, but Distill could not check the mailbox right now. Check the connection now or later in the list with \"Check connection\".",
   "device-code.status.retrying": "The connection to Distill is faltering; asking again in a moment.",
+  "device-code.status.server-error": "Distill reported an error three times in a row, so it is unknown whether the sign-in is finished. The cause is shown in the window of start-distill.ps1. Then click \"Check again\".",
   "device-code.status.starting": "Preparing the sign-in …",
   "device-code.status.waiting": "Waiting for your confirmation at Microsoft …",
   "device-code.step.allow": "Sign in there with exactly the Microsoft account of this mailbox and allow access. This window then continues by itself.",

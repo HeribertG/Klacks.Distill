@@ -158,6 +158,7 @@
   "device-code.status.done": "Fertig. Das Postfach ist angemeldet und die Verbindung geprüft.",
   "device-code.status.done-unverified": "Die Anmeldung ist gespeichert, aber Distill konnte das Postfach gerade nicht prüfen. Prüf die Verbindung jetzt oder später in der Liste mit «Verbindung prüfen».",
   "device-code.status.retrying": "Die Verbindung zu Distill stockt; Distill fragt gleich noch einmal nach.",
+  "device-code.status.server-error": "Distill hat dreimal hintereinander einen Fehler gemeldet, deshalb ist offen, ob die Anmeldung fertig ist. Die Ursache steht im Fenster von start-distill.ps1. Klick danach auf «Erneut prüfen».",
   "device-code.status.starting": "Die Anmeldung wird vorbereitet …",
   "device-code.status.waiting": "Warte auf deine Bestätigung bei Microsoft …",
   "device-code.step.allow": "Melde dich dort mit genau dem Microsoft-Konto dieses Postfachs an und erlaube den Zugriff. Danach geht es hier von allein weiter.",

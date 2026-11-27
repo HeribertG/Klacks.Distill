@@ -320,6 +320,22 @@ describe('MailboxesComponent: adding and signing in', () => {
       expect(textOf(rows()[0].querySelector('.state'))).toBe('OK');
     });
 
+    it('hands the result over also when Esc closes the dialog after Microsoft confirmed', async () => {
+      await open([MICROSOFT_ACCOUNT]);
+      await openRenew();
+      http.expectOne('/api/microsoft-sign-ins/accounts/m-1').flush(STARTED);
+      await render();
+      (await ask()).flush({ accountId: 'm-1', renewed: true, mailboxVerified: true }, { status: 200, statusText: 'OK' });
+      await render();
+
+      await pressEscape();
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual(['"Outlook" is signed in with Microsoft again.']);
+    });
+
     it('closes with Esc while it waits, abandons the sign-in and reads the list again', async () => {
       await open([MICROSOFT_ACCOUNT]);
       await openRenew();

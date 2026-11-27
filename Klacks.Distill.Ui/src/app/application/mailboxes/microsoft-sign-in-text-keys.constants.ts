@@ -46,3 +46,4 @@ export const DEVICE_CODE_DONE_KEY = 'device-code.status.done';
 export const DEVICE_CODE_DONE_UNVERIFIED_KEY = 'device-code.status.done-unverified';
 export const DEVICE_CODE_EXPIRED_KEY = 'device-code.error.expired';
 export const DEVICE_CODE_CONNECTION_LOST_KEY = 'device-code.status.connection-lost';
+export const DEVICE_CODE_SERVER_ERROR_KEY = 'device-code.status.server-error';

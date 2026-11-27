@@ -251,6 +251,26 @@ describe('DeviceCodeSignInService', () => {
       expect(wait.pendingCount).toBe(0);
     });
 
+    it('says that Distill reported an error, not that it is unreachable, after three server errors in a row', () => {
+      startNew();
+      fail(500);
+      fail(500);
+      fail(500);
+
+      expect(service.phase()).toBe('connection-problem');
+      expect(service.messageKey()).toBe('device-code.status.server-error');
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('names the last failure of the three: unreachable when the last one was', () => {
+      startNew();
+      fail(500);
+      fail(503);
+      fail(0);
+
+      expect(service.messageKey()).toBe('device-code.status.connection-lost');
+    });
+
     it('asks again when the user retries after a connection problem', () => {
       startNew();
       fail(0);
