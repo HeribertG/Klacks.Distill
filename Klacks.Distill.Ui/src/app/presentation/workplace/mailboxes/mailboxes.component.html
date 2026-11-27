@@ -48,7 +48,7 @@
           @for (row of rows(); track row.account.id) {
             @let name = nameOf(row.account) | shownAccountName;
             <tr class="mailbox-row">
-              <td class="name">{{ name }}</td>
+              <td class="name"><span class="name-with-icon"><app-account-icon [iconKey]="row.account.iconKey" [kind]="row.account.kind" />{{ name }}</span></td>
               <td class="address">{{ row.account.userName }}</td>
               <td class="sign-in">
                 {{ kindKey(row.account) | translate }}
@@ -160,6 +160,15 @@
                     {{ 'mailboxes.action.password' | translate }}
                   </button>
                 }
+                <button
+                  type="button"
+                  class="btn btn-sm normal-btn appearance-button"
+                  [disabled]="isBusy(row.account)"
+                  [attr.aria-label]="'mailboxes.action.appearance-label' | translate: { name: name }"
+                  (click)="changeAppearance(row.account)"
+                >
+                  {{ 'mailboxes.action.appearance' | translate }}
+                </button>
                 <button
                   type="button"
                   class="btn btn-sm normal-btn delete-button"

@@ -148,7 +148,7 @@ describe('MailboxesComponent: Slack accounts', () => {
       await open([slack(), slack({ id: 's-2', needsSignIn: true, lastError: 'SignInRequired' }), slack({ id: 's-3', host: 'outlook.office365.com' })]);
 
       for (const row of rows()) {
-        expect(actions(row)).toEqual(['test-button', 'renew-token-button', 'mode-button', 'delete-button']);
+        expect(actions(row)).toEqual(['test-button', 'renew-token-button', 'mode-button', 'appearance-button', 'delete-button']);
       }
       expect(textOf(cells(rows()[1])[2])).toContain('Slack');
       expect(textOf(cells(rows()[1])[2])).not.toContain('Mail with');
@@ -204,10 +204,10 @@ describe('MailboxesComponent: Slack accounts', () => {
 
       const [password, microsoft, onMicrosoftServer] = rows();
       expect(textOf(cells(password)[2])).toBe('Mail with password Server: imap.example.org');
-      expect(actions(password)).toEqual(['test-button', 'password-button', 'delete-button']);
+      expect(actions(password)).toEqual(['test-button', 'password-button', 'appearance-button', 'delete-button']);
       expect(textOf(cells(microsoft)[2])).toBe('Mail with Microsoft');
-      expect(actions(microsoft)).toEqual(['test-button', 'sign-in-button', 'delete-button']);
-      expect(actions(onMicrosoftServer)).toEqual(['test-button', 'switch-microsoft-button', 'delete-button']);
+      expect(actions(microsoft)).toEqual(['test-button', 'sign-in-button', 'appearance-button', 'delete-button']);
+      expect(actions(onMicrosoftServer)).toEqual(['test-button', 'switch-microsoft-button', 'appearance-button', 'delete-button']);
     });
 
     it('keeps the display name of a mail account as it is', async () => {
@@ -359,6 +359,40 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(mode.getAttribute('aria-label')).toBe('Change the mode of "Team Muster"');
     });
 
+    it('shows the icon of each account next to its name, the default of its kind when it has none', async () => {
+      await open([mail(), slack({ iconKey: 'network-forum' })]);
+
+      expect(cells(rows()[0])[0].querySelector('svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+      expect(cells(rows()[1])[0].querySelector('svg')?.getAttribute('data-icon')).toBe('network-forum');
+    });
+
+    it('renames an account and changes its icon in the "Edit" dialog, then shows the list as the server answers it', async () => {
+      await open([slack()]);
+      const edit = button(rows()[0], 'appearance-button') as HTMLButtonElement;
+      expect(textOf(edit)).toBe('Edit');
+      expect(edit.getAttribute('aria-label')).toBe('Edit the name and the icon of "Team Muster"');
+
+      edit.click();
+      await renderAll(fixture);
+      expect(modalAccessibleName()).toBe('Edit "Team Muster"');
+      const name = inModal<HTMLInputElement>('#account-appearance-name');
+      name.value = 'Firma';
+      name.dispatchEvent(new Event('input'));
+      inModal<HTMLInputElement>('#account-appearance-icon-chat-smile').click();
+      await renderAll(fixture);
+      inModal<HTMLButtonElement>('#account-appearance-submit').click();
+      await renderAll(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/source-accounts/s-1/display-name' }).flush(null, NO_CONTENT);
+      await renderAll(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/source-accounts/s-1/icon' }).flush(null, NO_CONTENT);
+      answerList([slack({ displayName: 'Firma', iconKey: 'chat-smile' })]);
+      await renderAll(fixture);
+
+      expect(modalIsOpen()).toBe(false);
+      expect(textOf(cells(rows()[0])[0])).toBe('Firma');
+      expect(cells(rows()[0])[0].querySelector('svg')?.getAttribute('data-icon')).toBe('chat-smile');
+    });
+
     it('opens the mode dialog preset to what the API reports, and shows the new mode in the row after saving', async () => {
       await open([slack({ processingMode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: false })]);
 
@@ -445,7 +479,7 @@ describe('MailboxesComponent: Slack accounts', () => {
       await open([unknown()]);
 
       const row = rows()[0];
-      expect(actions(row)).toEqual(['test-button', 'delete-button']);
+      expect(actions(row)).toEqual(['test-button', 'appearance-button', 'delete-button']);
       expect(textOf(cells(row)[2])).toBe('Unknown kind of account');
     });
 

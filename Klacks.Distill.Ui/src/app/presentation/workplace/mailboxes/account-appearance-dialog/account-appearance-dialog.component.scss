@@ -1,0 +1,73 @@
+@use "../../../../../assets/standard-styles/standard-modal.scss";
+
+.hint {
+  display: block;
+  margin: 4px 0 12px;
+  color: var(--colorLabel);
+}
+
+.icon-choice {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.icon-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  cursor: pointer;
+  text-align: center;
+
+  input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &.selected {
+    border: 2px solid var(--iconSelectedColor);
+    padding: 7px 3px;
+    font-weight: 600;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+}
+
+.icon-name {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+  overflow-wrap: anywhere;
+}
+
+.field-status {
+  min-height: 1.5em;
+  color: var(--colorLabel);
+
+  .status-text {
+    margin: 0 0 4px;
+  }
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

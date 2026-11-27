@@ -18,7 +18,7 @@
  * it is open. Filters and order live in the query parameters of the address (see noteFilterFromQuery), next to the search
  * term "q" of the header search: the page asks with what the address holds and asks again on page 1 when it changes; a
  * change in the menu only writes the address, replacing the history entry. "Reset filters" removes every filter and "q",
- * and keeps the order.
+ * and keeps the order. Each card shows the icon of its account (the default of the kind while the account list is not there).
  */
 import {
   ChangeDetectionStrategy,
@@ -40,6 +40,8 @@ import { NoteWritingReadinessService } from '../../../application/ai-settings/no
 import { NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
+import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
+import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
@@ -49,6 +51,7 @@ import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper'
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { NoteFilterChange } from '../../../domain/models/notes/note-filter-selection.type';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
+import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
@@ -74,6 +77,7 @@ import { HIGH_IMPORTANCE_FROM, IMPORTANCE_CLASS_HIGH, IMPORTANCE_CLASS_LOW, IMPO
     ChatOriginComponent,
     ShownAccountNamePipe,
     NotesFilterMenuComponent,
+    AccountIconComponent,
   ],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
@@ -145,6 +149,14 @@ export class NotesComponent implements OnInit {
 
   protected noteAccountName(note: NoteListItem): string | null {
     return listedAccountName(this.notes.accounts(), note.sourceAccountId, note.sourceAccountName, this.isChat(note));
+  }
+
+  protected noteIconKey(note: NoteListItem): string | null {
+    return this.notes.accounts().find((account) => account.id === note.sourceAccountId)?.iconKey ?? null;
+  }
+
+  protected noteKind(note: NoteListItem): SourceKind {
+    return this.notes.accounts().find((account) => account.id === note.sourceAccountId)?.kind ?? (this.isChat(note) ? SLACK_KIND : MAIL_KIND);
   }
 
   protected importanceClass(importance: number): string {

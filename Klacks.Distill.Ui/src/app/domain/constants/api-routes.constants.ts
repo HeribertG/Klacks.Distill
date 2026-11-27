@@ -35,6 +35,8 @@ export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCO
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
 export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceAccountUrl(id)}/processing-mode`;
+export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAccountUrl(id)}/display-name`;
+export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(id)}/icon`;
 export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
 export const microsoftCompleteUrl = (signInId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/${segment(signInId)}/complete`;

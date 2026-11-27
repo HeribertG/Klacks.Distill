@@ -162,6 +162,12 @@ $note-max-columns: 4;
   color: var(--colorInactive);
   overflow-wrap: anywhere;
 
+  .mailbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
   .address {
     margin-inline-start: -12px;
   }

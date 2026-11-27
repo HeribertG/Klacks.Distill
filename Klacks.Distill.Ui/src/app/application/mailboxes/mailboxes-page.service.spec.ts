@@ -7,6 +7,8 @@ import { TestBed } from '@angular/core/testing';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
 import { MailboxesPageService } from './mailboxes-page.service';
+import { AccountAppearanceChange } from './account-appearance-change.interface';
+import { AccountAppearanceSave } from './account-appearance-save.interface';
 import { ProcessingModeChange } from './processing-mode-change.interface';
 import { SlackTokenRenewal } from './slack-token-renewal.interface';
 
@@ -564,6 +566,80 @@ describe('MailboxesPageService', () => {
       one('PUT', RENEW).flush(null, { status: 424, statusText: 'Failed Dependency' });
 
       expect(snapshot()).not.toContain(TOKEN);
+    });
+  });
+
+  describe('changing the name and the icon', () => {
+    const NAME = '/api/source-accounts/a-1/display-name';
+    const ICON = '/api/source-accounts/a-1/icon';
+    const change = (request: AccountAppearanceChange): (() => AccountAppearanceSave | undefined) => {
+      let result: AccountAppearanceSave | undefined;
+      service.changeAppearance('a-1', request).subscribe((answer) => (result = answer));
+      return () => result;
+    };
+
+    it('sends the name first and then the icon, marks the account busy, reads the list again and says it is stored', () => {
+      const result = change({ displayName: 'Arbeit', iconKey: 'mail-at' });
+      expect(service.activity()['a-1']).toBe('saving-appearance');
+
+      http.expectNone({ method: 'PUT', url: ICON });
+      one('PUT', NAME).flush(null, NO_CONTENT);
+      const icon = one('PUT', ICON);
+      expect(icon.request.body).toEqual({ iconKey: 'mail-at' });
+      icon.flush(null, NO_CONTENT);
+      reload();
+
+      expect(result()).toEqual({ stored: true, errorKey: null });
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('sends only the icon when only the icon is given', () => {
+      const result = change({ iconKey: null });
+
+      http.expectNone({ method: 'PUT', url: NAME });
+      const icon = one('PUT', ICON);
+      expect(icon.request.body).toEqual({ iconKey: null });
+      icon.flush(null, NO_CONTENT);
+      reload();
+      expect(result()).toEqual({ stored: true, errorKey: null });
+    });
+
+    it('sends nothing while another action runs on the same account', () => {
+      service.test('a-1');
+
+      const result = change({ displayName: 'Arbeit' });
+
+      http.expectNone({ method: 'PUT', url: NAME });
+      expect(result()).toBeUndefined();
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+
+    it('reads the list again when the icon fails after the name was stored, and says why', () => {
+      const result = change({ displayName: 'Arbeit', iconKey: 'mail-at' });
+      one('PUT', NAME).flush(null, NO_CONTENT);
+      one('PUT', ICON).flush(null, { status: 400, statusText: 'Bad Request' });
+      reload();
+
+      expect(result()).toEqual({ stored: false, errorKey: 'account-appearance.error.invalid' });
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('says on the page that the account is gone (404)', () => {
+      const result = change({ displayName: 'Arbeit' });
+      one('PUT', NAME).flush(null, { status: 404, statusText: 'Not Found' });
+      reload();
+
+      expect(result()).toEqual({ stored: false, errorKey: 'mailboxes.error.gone' });
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('gives no text and reads nothing again when the session ended (401)', () => {
+      const result = change({ displayName: 'Arbeit' });
+      one('PUT', NAME).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      http.expectNone({ method: 'GET', url: LIST });
+      expect(result()).toEqual({ stored: false, errorKey: null });
     });
   });
 

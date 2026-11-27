@@ -86,7 +86,7 @@
                 }
                 <span class="subject">{{ 'notes.subject' | translate: { subject: note.subject } }}</span>
               }
-              <span class="mailbox">{{ 'notes.mailbox' | translate: { name: (noteAccountName(note) | shownAccountName) } }}</span>
+              <span class="mailbox"><app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="16" />{{ 'notes.mailbox' | translate: { name: (noteAccountName(note) | shownAccountName) } }}</span>
               <span class="received">{{ 'notes.received' | translate: { date: (note.receivedUtc | timestamp: language()) } }}</span>
             </p>
 

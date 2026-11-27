@@ -11,7 +11,9 @@
  * component, so everything ends with the page. microsoftSignInReady asks the proposal of an address whether the Microsoft
  * sign-in is set up; when it is not, or the question fails, it says so on the page and answers false. renewSlackToken sends
  * a new Slack key (only passed through into the request body) and changeProcessingMode the mode and the switches of a
- * chat account; both count as the one action of the account, read the list again after success, after a 404 (which also
+ * chat account, and changeAppearance the name and the icon of any account (the name first, then the icon, each only when
+ * it is given; it reads the list again after any refusal but a 401, because the name may already be stored); each counts
+ * as the one action of the account, read the list again after success, after a 404 (which also
  * puts the gone message on the page) and after a 409, and give no text for a 401. testAfterKeyRenewal is the test the page
  * runs after a stored Slack key; when it fails, the account is listed in keyStoredIds until its next action, so the row can
  * say that the key is stored although the check failed.
@@ -47,9 +49,12 @@ import { lastAttemptFailed } from './mailbox-state.helper';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
 import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
 import { MailboxTestOutcome } from './mailbox-test-outcome.interface';
+import { AccountAppearanceChange } from './account-appearance-change.interface';
+import { AccountAppearanceSave } from './account-appearance-save.interface';
 import { ProcessingModeChange } from './processing-mode-change.interface';
 import { SlackTokenRenewal } from './slack-token-renewal.interface';
 import {
+  ACCOUNT_APPEARANCE_ERROR_KEYS,
   DELETE_ERROR_KEYS,
   MAILBOX_GONE_KEY,
   MAILBOX_PASSWORD_ERROR_KEYS,
@@ -193,6 +198,21 @@ export class MailboxesPageService {
     });
   }
 
+  changeAppearance(id: string, change: AccountAppearanceChange): Observable<AccountAppearanceSave> {
+    return defer(() => {
+      if (!this.begin(id, 'saving-appearance')) return EMPTY;
+      const name$ = change.displayName === undefined ? of(undefined) : this.api.rename(id, { displayName: change.displayName });
+      const icon$ = change.iconKey === undefined ? of(undefined) : this.api.setIcon(id, { iconKey: change.iconKey });
+      return name$.pipe(
+        switchMap(() => icon$),
+        tap(() => this.list.load()),
+        map((): AccountAppearanceSave => ({ stored: true, errorKey: null })),
+        catchError((error: unknown) => of(this.appearanceRefused(error))),
+        finalize(() => this.end(id)),
+      );
+    });
+  }
+
   private begin(id: string, activity: MailboxActivity): boolean {
     if (this.activity()[id] !== undefined) return false;
     this.activity.update((current) => ({ ...current, [id]: activity }));
@@ -272,6 +292,14 @@ export class MailboxesPageService {
     if (status === HttpStatus.UNAUTHORIZED) return { stored: false, errorKey: null };
     this.afterRefusedWrite(status);
     return { stored: false, errorKey: errorKeyFor(status, PROCESSING_MODE_ERROR_KEYS) };
+  }
+
+  private appearanceRefused(error: unknown): AccountAppearanceSave {
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) return { stored: false, errorKey: null };
+    this.list.load();
+    if (status === HttpStatus.NOT_FOUND) this.actionErrorKeyState.set(MAILBOX_GONE_KEY);
+    return { stored: false, errorKey: errorKeyFor(status, ACCOUNT_APPEARANCE_ERROR_KEYS) };
   }
 
   private afterRefusedWrite(status: number): void {

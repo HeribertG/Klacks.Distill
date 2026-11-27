@@ -41,11 +41,14 @@ import { SessionState } from '../../../domain/models/session/session-state.type'
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { isAccountIconKey } from '../../../domain/helpers/account-icon.helper';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { shownAccountName } from '../../shared/account-name/shown-account-name.helper';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { ToastService } from '../../toast/toast.service';
+import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
+import { AccountAppearanceDialogComponent } from './account-appearance-dialog/account-appearance-dialog.component';
 import { AccountKindChoice } from './account-kind-dialog/account-kind-choice.type';
 import { AccountKindDialogComponent } from './account-kind-dialog/account-kind-dialog.component';
 import { DeviceCodeDialogRequest } from './device-code-dialog/device-code-dialog-request.type';
@@ -84,13 +87,14 @@ const KIND_DIALOG_TITLE_ID = 'account-kind-title';
 const SLACK_ADD_DIALOG_TITLE_ID = 'slack-add-title';
 const SLACK_TOKEN_DIALOG_TITLE_ID = 'slack-token-title';
 const PROCESSING_MODE_DIALOG_TITLE_ID = 'processing-mode-title';
+const APPEARANCE_DIALOG_TITLE_ID = 'account-appearance-title';
 const SLACK_ADDED_KEY = 'slack-add.added';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
 const LARGE_DIALOG = 'lg';
 
 @Component({
   selector: 'app-mailboxes',
-  imports: [TranslateModule, TimestampPipe, ShownAccountNamePipe],
+  imports: [TranslateModule, TimestampPipe, ShownAccountNamePipe, AccountIconComponent],
   providers: [MailboxesPageService],
   templateUrl: './mailboxes.component.html',
   styleUrl: './mailboxes.component.scss',
@@ -250,6 +254,22 @@ export class MailboxesComponent implements OnInit {
           notifyPreviewEnabled: account.notifyPreviewEnabled,
           includeBotMessages: account.includeBotMessages,
           aiAllowed: account.aiAllowed,
+        }),
+    });
+  }
+
+  protected changeAppearance(account: SourceAccountSummary): void {
+    this.page.clearActionError();
+    openGuardedDialog(this.modal, AccountAppearanceDialogComponent, {
+      injector: this.injector,
+      titleId: APPEARANCE_DIALOG_TITLE_ID,
+      configure: (dialog) =>
+        dialog.configure({
+          accountId: account.id,
+          shownName: this.shownName(account),
+          name: this.nameOf(account) ?? '',
+          kind: account.kind,
+          iconKey: isAccountIconKey(account.iconKey) ? account.iconKey : null,
         }),
     });
   }

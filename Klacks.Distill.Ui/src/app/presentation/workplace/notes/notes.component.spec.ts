@@ -408,6 +408,13 @@ describe('NotesComponent', () => {
       expect(articles()[0].querySelector('.gist-source')).toBeNull();
     });
 
+    it('shows the icon of the account next to its name, the default of its kind when the account has none', async () => {
+      await open(pageOf([chat({ messageRefId: 'r-1' }), note({ messageRefId: 'r-2' })]), [ACCOUNT, { ...SLACK_ACCOUNT, iconKey: 'network-community' }]);
+
+      expect(articles()[0].querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('network-community');
+      expect(articles()[1].querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+    });
+
     it('marks a note from an app or a bot with "App", with a warning about its name as the tooltip', async () => {
       await open(pageOf([chat({ senderIsBot: true, senderName: 'Jira' })]));
 

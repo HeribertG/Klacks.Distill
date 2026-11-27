@@ -55,3 +55,8 @@ export const CREATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
 
 export const SWITCH_NOT_READY_KEY = 'mailboxes.switch-microsoft.not-ready';
 export const SWITCH_CHECK_FAILED_KEY = 'mailboxes.switch-microsoft.check-failed';
+
+export const ACCOUNT_APPEARANCE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'account-appearance.error.invalid',
+  [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
+};

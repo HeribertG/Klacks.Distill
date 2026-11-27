@@ -131,15 +131,37 @@ describe('DataSourceAccountsService', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 
+  it('renames an account with PUT /api/source-accounts/{id}/display-name', () => {
+    service.rename('a-1', { displayName: 'Arbeit' }).subscribe();
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/display-name' });
+    expect(request.request.body).toEqual({ displayName: 'Arbeit' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('sets and clears the icon with PUT /api/source-accounts/{id}/icon, always naming the property', () => {
+    service.setIcon('a-1', { iconKey: 'network-forum' }).subscribe();
+    service.setIcon('a-2', { iconKey: null }).subscribe();
+
+    expect(http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/icon' }).request.body).toEqual({ iconKey: 'network-forum' });
+    const cleared = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-2/icon' });
+    expect(cleared.request.body).toEqual({ iconKey: null });
+    expect(Object.hasOwn(cleared.request.body as object, 'iconKey')).toBe(true);
+  });
+
   it('encodes an id with a slash in every route, so it stays one path segment', () => {
     service.test('a/b').subscribe();
     service.remove('a/b').subscribe();
     service.changePassword('a/b', { password: 'x' }).subscribe();
     service.setProcessingMode('a/b', { mode: 'Distill', notifyPreviewEnabled: true }).subscribe();
+    service.rename('a/b', { displayName: 'x' }).subscribe();
+    service.setIcon('a/b', { iconKey: null }).subscribe();
 
     http.expectOne({ method: 'POST', url: '/api/source-accounts/a%2Fb/test' }).flush(null);
     http.expectOne({ method: 'DELETE', url: '/api/source-accounts/a%2Fb' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/password' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/processing-mode' }).flush(null);
+    http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/display-name' }).flush(null);
+    http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/icon' }).flush(null);
   });
 });

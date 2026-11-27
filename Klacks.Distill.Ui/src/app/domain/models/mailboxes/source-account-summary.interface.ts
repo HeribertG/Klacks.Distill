@@ -20,4 +20,5 @@ export interface SourceAccountSummary {
   readonly aiAllowed: boolean;
   readonly notifyPreviewEnabled: boolean;
   readonly includeBotMessages: boolean;
+  readonly iconKey?: string | null;
 }
