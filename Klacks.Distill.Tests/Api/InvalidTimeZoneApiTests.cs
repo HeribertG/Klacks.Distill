@@ -1,0 +1,79 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Http.Json;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Tests.Integration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Api;
+
+[TestFixture]
+public class InvalidTimeZoneApiTests
+{
+    private const string UnknownTimeZone = "Nowhere/Invalid-Zone";
+    private const string SettingsPath = "/api/settings";
+    private const string SetupPath = "/api/session/setup";
+    private const string PasswordPath = "/api/session/password";
+    private const string SourceAccountsPath = "/api/source-accounts";
+    private const string RunPath = "/api/pipeline/run";
+    private const string NewPassword = "another-owner-password-3b9c";
+
+    private DistillApiFactory _factory = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        await TestDatabase.RemoveOwnerAsync();
+        _factory = new DistillApiFactory(services => services.Configure<DistillOptions>(options => options.TimeZoneId = UnknownTimeZone));
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _factory.Dispose();
+        await TestDatabase.RemoveOwnerAsync();
+    }
+
+    [Test]
+    public async Task Setup_is_a_server_error_and_creates_no_owner_when_the_configured_time_zone_does_not_exist()
+    {
+        using var client = _factory.CreateGuardedClient();
+
+        var response = await client.PostAsJsonAsync(SetupPath, new { password = DistillApiFactory.TestOwnerPassword });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        await using var context = TestDatabase.CreateContext();
+        (await context.OwnerAccounts.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Every_route_that_needs_the_clock_is_a_server_error_and_every_other_route_keeps_working()
+    {
+        await CreateOwnerWithAValidTimeZoneAsync();
+        using var client = await _factory.CreateSignedInClientAsync();
+        var account = new { displayName = "Mail", host = "imap.example.test", port = 993, useSsl = true, userName = "me@example.test", password = "secret" };
+        var settings = new { noteLanguage = "de", dailyTokenBudget = 1 };
+        var passwords = new { currentPassword = DistillApiFactory.TestOwnerPassword, newPassword = NewPassword };
+
+        (await client.GetAsync(SettingsPath)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PutAsJsonAsync(SettingsPath, settings)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsJsonAsync(SourceAccountsPath, account)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsJsonAsync(PasswordPath, passwords)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync(RunPath, null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+
+        foreach (var path in new[] { "/api/session", "/api/notes", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers" })
+        {
+            (await client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.OK, path);
+        }
+    }
+
+    private static async Task CreateOwnerWithAValidTimeZoneAsync()
+    {
+        using var valid = new DistillApiFactory();
+        using var client = await valid.CreateSignedInClientAsync();
+    }
+}

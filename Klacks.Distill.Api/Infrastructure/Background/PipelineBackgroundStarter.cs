@@ -6,16 +6,19 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 
 /// <summary>
 /// Runs one pass in its own scope on a pool thread, holding the run gate for the whole pass. No exception leaves the background
-/// task; a failure is logged with its type name only (the status store shows it as failed). At shutdown the application's stopping
+/// task; a failure is logged with its type name only (the status store shows it as failed, also a failure to create the pipeline,
+/// which the recorder writes because the pipeline's own status recording never began). At shutdown the application's stopping
 /// token cancels the pass and the host waits for it to end, so the status says cancelled and the scope is not disposed under it.
 /// </summary>
 /// <param name="scopeFactory">Creates the scope of the pass</param>
 /// <param name="gate">One pass at a time, shared with the timer and the run request</param>
+/// <param name="failureRecorder">Records a pass that failed before the pipeline could begin</param>
 /// <param name="lifetime">Its stopping token cancels the pass at shutdown</param>
 /// <param name="logger">Logs the end of the pass</param>
 public sealed class PipelineBackgroundStarter(
     IServiceScopeFactory scopeFactory,
     IPipelineRunGate gate,
+    IPipelineStartFailureRecorder failureRecorder,
     IHostApplicationLifetime lifetime,
     ILogger<PipelineBackgroundStarter> logger) : IPipelineBackgroundStarter, IHostedService
 {
@@ -56,6 +59,19 @@ public sealed class PipelineBackgroundStarter(
         }
     }
 
+    private IDistillPipeline ResolvePipeline(IServiceProvider services)
+    {
+        try
+        {
+            return services.GetRequiredService<IDistillPipeline>();
+        }
+        catch (Exception)
+        {
+            failureRecorder.RecordFailure();
+            throw;
+        }
+    }
+
     private async Task RunAsync(IDisposable lease)
     {
         using (lease)
@@ -64,7 +80,8 @@ public sealed class PipelineBackgroundStarter(
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var result = await scope.ServiceProvider.GetRequiredService<IDistillPipeline>().RunOnceAsync(stopping);
+                var pipeline = ResolvePipeline(scope.ServiceProvider);
+                var result = await pipeline.RunOnceAsync(stopping);
                 logger.LogInformation(
                     "Background pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}",
                     result.Fetched, result.Distilled, result.Bulk, result.Failed);

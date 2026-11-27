@@ -16,6 +16,7 @@ public class DistillPollingServiceTests
 {
     private IDistillPipeline _pipeline = null!;
     private IPipelineRunGate _gate = null!;
+    private IPipelineStartFailureRecorder _recorder = null!;
     private ServiceProvider _provider = null!;
     private LogCapture _logs = null!;
 
@@ -25,6 +26,7 @@ public class DistillPollingServiceTests
         _pipeline = Substitute.For<IDistillPipeline>();
         _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
         _gate = Substitute.For<IPipelineRunGate>();
+        _recorder = Substitute.For<IPipelineStartFailureRecorder>();
         _provider = new ServiceCollection().AddScoped(_ => _pipeline).BuildServiceProvider();
         _logs = new LogCapture();
     }
@@ -98,6 +100,40 @@ public class DistillPollingServiceTests
         _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException)));
     }
 
+    [Test]
+    public async Task A_pipeline_that_cannot_be_created_is_recorded_once_logged_by_type_and_frees_the_gate()
+    {
+        const string Secret = "POLL-CONFIG-REPLY-91cd";
+        var lease = Substitute.For<IDisposable>();
+        _gate.TryEnter().Returns(lease);
+        using var failing = new ServiceCollection()
+            .AddScoped<IDistillPipeline>(_ => throw new InvalidOperationException(Secret)).BuildServiceProvider();
+        var service = new DistillPollingService(
+            failing.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new DistillOptions()),
+            _gate,
+            _recorder,
+            new CapturingLogger<DistillPollingService>(_logs));
+
+        await service.RunPassAsync(CancellationToken.None);
+
+        _recorder.Received(1).RecordFailure();
+        lease.Received(1).Dispose();
+        string.Join(Environment.NewLine, _logs.AllText).ShouldNotContain(Secret);
+        _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException)));
+    }
+
+    [Test]
+    public async Task A_pass_that_fails_inside_the_pipeline_is_left_to_the_pipeline_to_record()
+    {
+        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
+        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns<Task<PipelineRunResult>>(_ => throw new InvalidOperationException());
+
+        await NewService().RunPassAsync(CancellationToken.None);
+
+        _recorder.DidNotReceive().RecordFailure();
+    }
+
     [TestCase(0)]
     [TestCase(-5)]
     public async Task A_poll_interval_below_one_minute_is_treated_as_one_minute_and_does_not_stop_the_host(int minutes)
@@ -113,6 +149,7 @@ public class DistillPollingServiceTests
             _provider.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new DistillOptions { PollIntervalMinutes = minutes }),
             _gate,
+            _recorder,
             new CapturingLogger<DistillPollingService>(_logs));
 
         await service.StartAsync(CancellationToken.None);
@@ -126,5 +163,6 @@ public class DistillPollingServiceTests
         _provider.GetRequiredService<IServiceScopeFactory>(),
         Options.Create(new DistillOptions()),
         _gate,
+        _recorder,
         new CapturingLogger<DistillPollingService>(_logs));
 }

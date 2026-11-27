@@ -66,7 +66,9 @@ builder.Services.AddScoped<IDistillPipeline>(provider => new StatusRecordingPipe
     provider.GetRequiredService<DistillPipeline>(),
     provider.GetRequiredService<IPipelineStatusStore>(),
     provider.GetRequiredService<IDistillClock>()));
+builder.Services.AddScoped<Func<IDistillPipeline>>(provider => provider.GetRequiredService<IDistillPipeline>);
 builder.Services.AddSingleton<IPipelineRunGate, PipelineRunGate>();
+builder.Services.AddSingleton<IPipelineStartFailureRecorder, PipelineStartFailureRecorder>();
 builder.Services.AddSingleton<PipelineBackgroundStarter>();
 builder.Services.AddSingleton<IPipelineBackgroundStarter>(provider => provider.GetRequiredService<PipelineBackgroundStarter>());
 builder.Services.AddHostedService(provider => provider.GetRequiredService<PipelineBackgroundStarter>());

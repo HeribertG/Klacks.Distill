@@ -13,11 +13,13 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 /// <param name="scopeFactory">Creates the scope of one pass</param>
 /// <param name="options">Poll interval and the on/off switch</param>
 /// <param name="gate">Allows one pass at a time; a tick is skipped while a pass runs</param>
+/// <param name="failureRecorder">Records a pass that failed before the pipeline could begin</param>
 /// <param name="logger">Logs pass results and failures</param>
 public sealed class DistillPollingService(
     IServiceScopeFactory scopeFactory,
     IOptions<DistillOptions> options,
     IPipelineRunGate gate,
+    IPipelineStartFailureRecorder failureRecorder,
     ILogger<DistillPollingService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -47,7 +49,8 @@ public sealed class DistillPollingService(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<IDistillPipeline>().RunOnceAsync(stoppingToken);
+            var pipeline = ResolvePipeline(scope.ServiceProvider);
+            var result = await pipeline.RunOnceAsync(stoppingToken);
             logger.LogInformation(
                 "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}, bulk promoted {BulkPromoted}, bulk unchecked {BulkUnchecked}, bulk rechecked {BulkRechecked}, bulk recheck promoted {BulkRecheckPromoted}, bulk recheck given up {BulkRecheckGivenUp}, bulk recheck gone {BulkRecheckGone}",
                 result.Fetched, result.Distilled, result.Bulk, result.Failed, result.Deferred, result.SkippedForBudget, result.SkippedNoLlm, result.LlmUnavailable,
@@ -59,6 +62,19 @@ public sealed class DistillPollingService(
         catch (Exception exception)
         {
             logger.LogError("Pipeline pass failed ({ExceptionType})", exception.GetType().Name);
+        }
+    }
+
+    private IDistillPipeline ResolvePipeline(IServiceProvider services)
+    {
+        try
+        {
+            return services.GetRequiredService<IDistillPipeline>();
+        }
+        catch (Exception)
+        {
+            failureRecorder.RecordFailure();
+            throw;
         }
     }
 
