@@ -33,6 +33,7 @@ public class SlackChatReaderTests
 
     private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Guid AccountId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly IReadOnlySet<string> NoIds = new HashSet<string>(StringComparer.Ordinal);
 
     private readonly Dictionary<string, Func<FakeSlackRequest, FakeSlackAnswer>> _histories = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<FakeSlackRequest, FakeSlackAnswer>> _replies = new(StringComparer.Ordinal);
@@ -85,7 +86,11 @@ public class SlackChatReaderTests
         first.ReceivedUtc.ShouldBe(Now.AddMinutes(-3));
         first.Platform.ShouldBe(MessagePlatform.Slack);
         first.ChatContext.ShouldBe(ChatContext.DirectMessage);
-        result.Messages[1].Context.ShouldBe([new ChatContextLine($"Name {Anna}", "first"), new ChatContextLine($"Name {Self}", "mine")]);
+        result.Messages[1].Context.ShouldBe(
+        [
+            new ChatContextLine($"{DirectChannel}:{Ts(3)}", $"Name {Anna}", "first"),
+            new ChatContextLine($"{DirectChannel}:{Ts(2)}", $"Name {Self}", "mine"),
+        ]);
         _slack.RequestsFor(SlackApiMethods.ConversationsHistory).Single().Form["oldest"].ShouldBe(Ts(10));
         var stored = result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Conversation);
         stored.Id.ShouldBe(conversation.Id);
@@ -252,7 +257,7 @@ public class SlackChatReaderTests
         reply.Subject.ShouldBe($"Name {Anna} (Thread)");
         reply.ThreadTs.ShouldBe(Ts(5));
         result.Messages[0].ThreadTs.ShouldBeNull();
-        reply.Context.ShouldBe([new ChatContextLine($"Name {Anna}", "parent")]);
+        reply.Context.ShouldBe([new ChatContextLine($"{DirectChannel}:{Ts(5)}", $"Name {Anna}", "parent")]);
         var thread = result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Thread);
         thread.ConversationId.ShouldBe(DirectChannel);
         thread.ThreadTs.ShouldBe(Ts(5));
@@ -279,7 +284,11 @@ public class SlackChatReaderTests
         mention.Subject.ShouldBe("#general (Thread)");
         mention.ThreadTs.ShouldBe(Ts(10));
         mention.SenderAddress.ShouldBe(Bob);
-        mention.Context.ShouldBe([new ChatContextLine("Name U0CARL01", "parent"), new ChatContextLine("Name U0DORA01", "earlier reply")]);
+        mention.Context.ShouldBe(
+        [
+            new ChatContextLine($"{Channel}:{Ts(10)}", "Name U0CARL01", "parent"),
+            new ChatContextLine($"{Channel}:{Ts(6)}", "Name U0DORA01", "earlier reply"),
+        ]);
         _slack.RequestsFor(SlackApiMethods.SearchMessages).First().Form["query"].ShouldBe("<@U0SELF01> after:2026-11-26");
         var thread = result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Thread);
         thread.ThreadTs.ShouldBe(Ts(10));
@@ -398,13 +407,13 @@ public class SlackChatReaderTests
         Replies(Channel, Message(10, "U0CARL01", "parent", threadMinutesAgo: 10, replyCount: 1), Message(3, Bob, "answer " + TextMarker, threadMinutesAgo: 10));
         var stored = StoredRef($"{Channel}:{Ts(3)}", ChatContext.ThreadReply, "#general (Thread)");
 
-        var fetch = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), stored, CancellationToken.None);
+        var fetch = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), stored, NoIds, CancellationToken.None);
 
         fetch.Status.ShouldBe(ChatStoredStatus.Found);
         fetch.Message!.BodyText.ShouldBe("answer " + TextMarker);
         fetch.Message.Subject.ShouldBe("#general (Thread)");
         fetch.Message.ChatContext.ShouldBe(ChatContext.ThreadReply);
-        fetch.Message.Context.ShouldBe([new ChatContextLine("Name U0CARL01", "parent")]);
+        fetch.Message.Context.ShouldBe([new ChatContextLine($"{Channel}:{Ts(10)}", "Name U0CARL01", "parent")]);
         var request = _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Single();
         request.Form["channel"].ShouldBe(Channel);
         request.Form["ts"].ShouldBe(Ts(3));
@@ -417,18 +426,18 @@ public class SlackChatReaderTests
         var credential = MailboxCredential.AccessToken(Token);
 
         _replies[Channel] = _ => FakeSlackAnswer.Error("thread_not_found");
-        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Gone);
+        (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Gone);
 
         _replies[Channel] = _ => FakeSlackAnswer.Json(SlackJson.Replies(Message(9, Anna, "another message")));
-        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Gone);
+        (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Gone);
 
         _replies[Channel] = _ => FakeSlackAnswer.Error("invalid_auth");
-        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.SignInRequired);
+        (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.SignInRequired);
 
         _replies[Channel] = _ => new FakeSlackAnswer(HttpStatusCode.ServiceUnavailable, string.Empty);
-        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Unavailable);
+        (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Unavailable);
 
-        (await _reader.FetchStoredAsync(Account(), credential, StoredRef("7:42", ChatContext.Mention, "#x"), CancellationToken.None))
+        (await _reader.FetchStoredAsync(Account(), credential, StoredRef("7:42", ChatContext.Mention, "#x"), NoIds, CancellationToken.None))
             .Status.ShouldBe(ChatStoredStatus.Gone);
     }
 
@@ -507,7 +516,7 @@ public class SlackChatReaderTests
 
         var result = await later.FetchNewAsync(
             Account(), MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, first.Cursors, new HashSet<string>(StringComparer.Ordinal),
-            CancellationToken.None);
+            NoIds, CancellationToken.None);
 
         ThreadReadCalls("C0CHAN02").ShouldBe(threadCallsBefore);
         result.Cursors.ShouldNotContain(cursor => cursor.CursorKind == ChatCursorKind.Thread);
@@ -559,13 +568,13 @@ public class SlackChatReaderTests
         var fromMode = await FetchAsync([MentionCursor(60)], SourceProcessingMode.NotifyOnly);
         var fromAccount = await _reader.FetchNewAsync(
             notifyOnly, MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, [MentionCursor(60)],
-            new HashSet<string>(StringComparer.Ordinal), CancellationToken.None);
+            new HashSet<string>(StringComparer.Ordinal), NoIds, CancellationToken.None);
         var storedOfNotifyOnly = await _reader.FetchStoredAsync(
             notifyOnly, MailboxCredential.AccessToken(Token), StoredRef($"{Channel}:{Ts(1)}", ChatContext.ThreadReply, "#general (Thread)"),
-            CancellationToken.None);
+            NoIds, CancellationToken.None);
         var excludedRef = StoredRef($"{Channel}:{Ts(1)}", ChatContext.ThreadReply, "#general (Thread)");
         excludedRef.ExcludedFromAi = true;
-        var storedExcluded = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), excludedRef, CancellationToken.None);
+        var storedExcluded = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), excludedRef, NoIds, CancellationToken.None);
 
         fromMode.Messages.Count.ShouldBe(3);
         fromAccount.Messages.Count.ShouldBe(3);
@@ -656,7 +665,7 @@ public class SlackChatReaderTests
 
         var result = await _reader.FetchNewAsync(
             account, MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, [MentionCursor(60)],
-            new HashSet<string>(StringComparer.Ordinal), CancellationToken.None);
+            new HashSet<string>(StringComparer.Ordinal), NoIds, CancellationToken.None);
 
         _slack.Requests.ShouldBeEmpty();
         result.LastError.ShouldBe(SourceAccountErrors.SlackUnavailable);
@@ -727,7 +736,7 @@ public class SlackChatReaderTests
         bool previewEnabled = true) =>
         _reader.FetchNewAsync(
             Account(previewEnabled), MailboxCredential.AccessToken(Token), mode, cursors, (known ?? []).ToHashSet(StringComparer.Ordinal),
-            CancellationToken.None);
+            NoIds, CancellationToken.None);
 
     private SlackChatReader CreateReader() => CreateReader(Now);
 

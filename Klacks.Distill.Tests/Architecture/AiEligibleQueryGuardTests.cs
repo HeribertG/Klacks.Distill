@@ -26,6 +26,8 @@ public partial class AiEligibleQueryGuardTests
         ["MessageRepository.ListBulkAsync"] = "bulk list for the UI",
         ["MessageRepository.ListPendingChatAsync"] = "chat re-read; excluded rows get a template note without any model",
         ["MessageRepository.ListExternalIdsSinceAsync"] = "dedup of chat messages already captured",
+        ["MessageRepository.ListAiExcludedExternalIdsAsync"] =
+            "selects the excluded rows on purpose and returns their external ids only, so they can be kept out of model requests",
         ["MessageRepository.ListLinkSourcesAsync"] =
             "open links of the note list for the UI: display only, never model-facing; excluded rows need their link as well",
     };

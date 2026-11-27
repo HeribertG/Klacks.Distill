@@ -20,7 +20,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// storing fails. Before anything is handed to the distiller or the bulk checker, the reference is checked with
 /// <see cref="AiExclusionGuard"/>; a reference that may not reach a model (here, or refused by a model-facing component with
 /// <see cref="AiExcludedMessageException"/>) is a programming error: it is logged as an error with its id only and marked failed at
-/// once. A group message is captured with the group label of the note language as its subject (<see cref="ChatNoteTextSelector"/>);
+/// once. Right before a chat message with context is distilled, the context ids are checked again against the references excluded
+/// from AI (one ids-only query, so a reference flagged earlier in the same pass counts); such lines are dropped and the distiller gets
+/// the excluded ids, so it refuses any that slipped through. A group message is captured with the group label of the note language as its subject (<see cref="ChatNoteTextSelector"/>);
 /// every other subject is stored as the reader gave it. The preview switch of the account is absolute: with it off, no template note
 /// carries message text, whatever mode the reference was captured or delivered in. It logs through the pipeline's logger so log lines
 /// keep their category and templates.
@@ -41,6 +43,8 @@ internal sealed class MessageProcessor(
     IDistillSettingsProvider settings,
     ILogger logger)
 {
+    private static readonly IReadOnlySet<string> NoExcludedIds = new HashSet<string>(StringComparer.Ordinal);
+
     internal async Task<MessageStep> ProcessMessageAsync(
         SourceAccount account, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
@@ -203,11 +207,12 @@ internal sealed class MessageProcessor(
         }
 
         var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
+        var (allowedMessage, aiExcluded) = await WithoutExcludedContextAsync(account, message, cancellationToken);
 
         DistillOutcome outcome;
         try
         {
-            outcome = await distiller.DistillAsync(llm, account, messageRef, message, noteLanguage, cancellationToken);
+            outcome = await distiller.DistillAsync(llm, account, messageRef, allowedMessage, noteLanguage, aiExcluded, cancellationToken);
         }
         catch (AiExcludedMessageException)
         {
@@ -350,6 +355,21 @@ internal sealed class MessageProcessor(
                 "Message {MessageRefId} could not be stored ({ExceptionType})", messageRef.Id, exception.InnerException?.GetType().Name);
             return false;
         }
+    }
+
+    private async Task<(SourceMessage Message, IReadOnlySet<string> AiExcluded)> WithoutExcludedContextAsync(
+        SourceAccount account, SourceMessage message, CancellationToken cancellationToken)
+    {
+        if (message.Context is not { Count: > 0 } context)
+        {
+            return (message, NoExcludedIds);
+        }
+
+        var excluded = await messages.ListAiExcludedExternalIdsAsync(
+            account.Id, context.Select(line => line.ExternalId).ToList(), cancellationToken);
+        return excluded.Count == 0
+            ? (message, excluded)
+            : (message with { Context = context.Where(line => !excluded.Contains(line.ExternalId)).ToList() }, excluded);
     }
 
     private async Task<string> SubjectOfAsync(SourceMessage message, CancellationToken cancellationToken) =>

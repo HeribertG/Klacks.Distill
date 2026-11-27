@@ -16,16 +16,18 @@ namespace Klacks.Distill.Api.Application.Services;
 /// provider is reported as unavailable. The probe result carries no token counts, so probe tokens are not counted. The caller passes the LLM it resolved
 /// once for the whole pass (provider and API model id of the default model) and the language of the note; only a short language code can reach the prompt.
 /// The caller also passes the message's reference and its account; a reference that may not reach a model is refused with
-/// <see cref="Domain.Exceptions.AiExcludedMessageException"/> before any provider call (<see cref="AiExclusionGuard"/>).
+/// <see cref="Domain.Exceptions.AiExcludedMessageException"/> before any provider call (<see cref="AiExclusionGuard"/>), and so is a
+/// chat message whose context holds a line of a message excluded from AI (the caller passes the excluded external ids of the account).
 /// A chat message (one with a chat context) gets the chat prompt (<see cref="ChatDistillerPrompt"/>).
 /// </summary>
 public sealed class MessageDistiller : IMessageDistiller
 {
     public async Task<DistillOutcome> DistillAsync(
         ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
-        CancellationToken cancellationToken)
+        IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         AiExclusionGuard.EnsureAllowed(account, messageRef);
+        AiExclusionGuard.EnsureContextAllowed(messageRef, message.Context, aiExcludedExternalIds);
         var inputTokens = 0;
         var outputTokens = 0;
 

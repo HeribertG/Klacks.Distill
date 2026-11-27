@@ -10,7 +10,7 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// One pass over one chat account (design section 6.1): resolve the token; read with the effective mode, the stored cursors (untracked
-/// copies) and the external ids stored in the search window; capture every returned message and notify or distill it with the shared
+/// copies), the external ids stored in the search window and the external ids excluded from AI (kept out of every context); capture every returned message and notify or distill it with the shared
 /// rules (a blocked LLM only counts the message as waiting: chat positions do not wait, decision D22); store the cursors only after
 /// the references, so a pass that ends early (an exception or a cancellation) keeps the stored cursors in front of everything it did
 /// not finish. Then at most 20 waiting chat messages are taken again, oldest first, not those handled in this pass, and split before
@@ -53,7 +53,8 @@ internal sealed class ChatAccountPass(
         var storedCursors = await cursors.ListAsync(account.Id, cancellationToken);
         var knownSince = clock.UtcNow.AddDays(-(SlackDefaults.InitialBackfillDays + SlackDefaults.SearchOverlapDays));
         var known = await messages.ListExternalIdsSinceAsync(account.Id, knownSince, cancellationToken);
-        var fetch = await reader.FetchNewAsync(account, credential, mode, storedCursors, known, cancellationToken);
+        var aiExcluded = await messages.ListAiExcludedExternalIdsAsync(account.Id, null, cancellationToken);
+        var fetch = await reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, cancellationToken);
         if (fetch.SignInRequired)
         {
             await MarkNeedsNewTokenAsync(account, cancellationToken);
@@ -72,13 +73,14 @@ internal sealed class ChatAccountPass(
         await cursors.ReplaceAsync(account.Id, fetch.Cursors, cancellationToken);
 
         var sourceUsable = fetch.LastError is not (SourceAccountErrors.SlackRateLimited or SourceAccountErrors.SlackUnavailable);
-        var lastError = await RereadAsync(account, credential, llm, handled, sourceUsable, counters, cancellationToken) ?? fetch.LastError;
+        var lastError = await RereadAsync(account, credential, llm, handled, aiExcluded, sourceUsable, counters, cancellationToken)
+            ?? fetch.LastError;
         await SaveStateAsync(account, lastError, cancellationToken);
     }
 
     private async Task<string?> RereadAsync(
-        SourceAccount account, MailboxCredential credential, ConfiguredLlm? llm, List<string> handled, bool sourceUsable,
-        PipelineCounters counters, CancellationToken cancellationToken)
+        SourceAccount account, MailboxCredential credential, ConfiguredLlm? llm, List<string> handled, IReadOnlySet<string> aiExcluded,
+        bool sourceUsable, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var waiting = await messages.ListPendingChatAsync(account.Id, handled, SlackDefaults.MaxRereadsPerPass, cancellationToken);
         var withoutAi = waiting.Where(messageRef => MessageProcessor.RequiresNotifyOnly(account, messageRef)).ToList();
@@ -99,7 +101,7 @@ internal sealed class ChatAccountPass(
                 return null;
             }
 
-            var stored = await reader.FetchStoredAsync(account, credential, messageRef, cancellationToken);
+            var stored = await reader.FetchStoredAsync(account, credential, messageRef, aiExcluded, cancellationToken);
             switch (stored.Status)
             {
                 case ChatStoredStatus.Found when stored.Message is { } message:

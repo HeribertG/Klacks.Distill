@@ -95,7 +95,7 @@ public class SlackMentionCapTests
         _repliesBefore = _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Count;
         return _reader.FetchNewAsync(
             Account(), MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, cursors, known.ToHashSet(StringComparer.Ordinal),
-            CancellationToken.None);
+            new HashSet<string>(StringComparer.Ordinal), CancellationToken.None);
     }
 
     private int RepliesCalls() => _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Count - _repliesBefore;

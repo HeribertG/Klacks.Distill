@@ -17,14 +17,18 @@ public interface IChatSourceReader
     /// <param name="mode">The account's effective mode</param>
     /// <param name="cursors">The stored cursors (untracked copies; the reader changes them and returns the new set)</param>
     /// <param name="knownExternalIds">External ids already stored for the account in the search window</param>
+    /// <param name="aiExcludedExternalIds">External ids of the account's references excluded from AI; such a message never becomes a
+    /// context line of another message</param>
     /// <param name="cancellationToken">Cancels the calls</param>
     Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, CancellationToken cancellationToken);
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Reads one stored chat message again by its conversation and timestamp, with its context.
+    /// Reads one stored chat message again by its conversation and timestamp, with its context (without the messages whose external
+    /// id is in <paramref name="aiExcludedExternalIds"/>).
     /// </summary>
     Task<ChatStoredFetch> FetchStoredAsync(
-        SourceAccount account, MailboxCredential credential, MessageRef messageRef, CancellationToken cancellationToken);
+        SourceAccount account, MailboxCredential credential, MessageRef messageRef, IReadOnlySet<string> aiExcludedExternalIds,
+        CancellationToken cancellationToken);
 }

@@ -74,6 +74,10 @@ internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOn
     public Task<HashSet<string>> ListExternalIdsSinceAsync(Guid accountId, DateTime receivedSinceUtc, CancellationToken cancellationToken) =>
         inner.ListExternalIdsSinceAsync(accountId, receivedSinceUtc, cancellationToken);
 
+    public Task<HashSet<string>> ListAiExcludedExternalIdsAsync(
+        Guid accountId, IReadOnlyCollection<string>? amongExternalIds, CancellationToken cancellationToken) =>
+        inner.ListAiExcludedExternalIdsAsync(accountId, amongExternalIds, cancellationToken);
+
     public Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken) =>
         inner.ListLinkSourcesAsync(messageRefIds, cancellationToken);
 }

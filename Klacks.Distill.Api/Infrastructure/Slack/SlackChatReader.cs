@@ -33,7 +33,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// search that is not allowed or restricted leaves A and D working and says so. Full text and context leave the reader only in
 /// <see cref="SourceProcessingMode.Distill"/> mode; in <see cref="SourceProcessingMode.NotifyOnly"/> only the preview of design
 /// Amendment A leaves it (or a label key for a message without text), and nothing at all when the account's preview is switched off.
-/// Log lines carry the account id and counts only.
+/// A message whose external id is among the account's references excluded from AI never becomes a context line (neither its text nor
+/// its sender name); a context message Distill never captured (older than a cursor, or not addressed to the owner) was never flagged
+/// and may be context, as the design allows. Every context line carries its own external id. Log lines carry the account id and counts only.
 /// </summary>
 /// <param name="client">The read-only Slack client</param>
 /// <param name="names">Cached display names</param>
@@ -53,7 +55,7 @@ public sealed class SlackChatReader(
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         if (!ChatMessageId.IsSlackId(account.ExternalUserId))
         {
@@ -61,7 +63,8 @@ public sealed class SlackChatReader(
             return new ChatFetchResult([], cursors, SourceAccountErrors.SlackUnavailable, false, 0);
         }
 
-        var pass = new SlackPass(account, credential.Secret, StricterMode(mode, account), cursors, knownExternalIds, clock.UtcNow);
+        var pass = new SlackPass(
+            account, credential.Secret, StricterMode(mode, account), cursors, knownExternalIds, aiExcludedExternalIds, clock.UtcNow);
         await ReadDirectConversationsAsync(pass, cancellationToken);
         if (!pass.Stopped && !pass.SearchDisabled)
         {
@@ -107,7 +110,8 @@ public sealed class SlackChatReader(
     }
 
     public async Task<ChatStoredFetch> FetchStoredAsync(
-        SourceAccount account, MailboxCredential credential, MessageRef messageRef, CancellationToken cancellationToken)
+        SourceAccount account, MailboxCredential credential, MessageRef messageRef, IReadOnlySet<string> aiExcludedExternalIds,
+        CancellationToken cancellationToken)
     {
         if (!ChatMessageId.TryParse(messageRef.ExternalId, out var conversationId, out var ts))
         {
@@ -115,7 +119,7 @@ public sealed class SlackChatReader(
         }
 
         var mode = messageRef.ExcludedFromAi ? SourceProcessingMode.NotifyOnly : StricterMode(SourceProcessingMode.Distill, account);
-        var pass = new SlackPass(account, credential.Secret, mode, [], NoKnownIds, clock.UtcNow);
+        var pass = new SlackPass(account, credential.Secret, mode, [], NoKnownIds, aiExcludedExternalIds, clock.UtcNow);
         string? next = null;
         for (var page = 0; page < SlackDefaults.MaxRereadPages; page++)
         {
@@ -138,7 +142,7 @@ public sealed class SlackChatReader(
                 var message = items[index];
                 var inThread = message.ThreadTs is not null && message.ThreadTs != message.Ts;
                 var context = messageRef.ChatContext ?? ChatContext.DirectMessage;
-                var earlier = inThread ? ThreadContext(items, index) : Earlier(items, index);
+                var earlier = inThread ? ThreadContext(pass, conversationId, items, index) : Earlier(pass, conversationId, items, index);
                 var candidate = new SlackCandidate(
                     messageRef.ExternalId, conversationId, ts, userId, message.Text, context, ChatSubject.LabelOf(messageRef.Subject),
                     inThread, earlier, message.FirstFileMimeType, inThread ? message.ThreadTs : null);
@@ -318,7 +322,9 @@ public sealed class SlackChatReader(
                 continue;
             }
 
-            pass.AddCandidate(cursor, Candidate(pass, conversation.Id, message, context, cursor.ConversationLabel, inThread: false, Earlier(messages, index)));
+            pass.AddCandidate(
+                cursor,
+                Candidate(pass, conversation.Id, message, context, cursor.ConversationLabel, inThread: false, Earlier(pass, conversation.Id, messages, index)));
         }
     }
 
@@ -394,7 +400,9 @@ public sealed class SlackChatReader(
                     threadCursor.FollowUntilUtc, SlackTimestamp.ToUtc(match.Ts).AddDays(SlackDefaults.ThreadFollowDays));
             }
 
-            IReadOnlyList<SlackMessage> earlier = index < 0 ? [] : inThread ? ThreadContext(thread, index) : Earlier(thread, index);
+            IReadOnlyList<SlackMessage> earlier = index < 0
+                ? []
+                : inThread ? ThreadContext(pass, match.ChannelId, thread, index) : Earlier(pass, match.ChannelId, thread, index);
             pass.AddCandidate(cursor, Candidate(pass, match.ChannelId, target, ChatContext.Mention, label, inThread, earlier));
         }
     }
@@ -537,7 +545,9 @@ public sealed class SlackChatReader(
 
                 pass.AddCandidate(
                     cursor,
-                    Candidate(pass, cursor.ConversationId, message, ChatContext.ThreadReply, cursor.ConversationLabel, inThread: true, ThreadContext(thread, index)));
+                    Candidate(
+                        pass, cursor.ConversationId, message, ChatContext.ThreadReply, cursor.ConversationLabel, inThread: true,
+                        ThreadContext(pass, cursor.ConversationId, thread, index)));
             }
         }
     }
@@ -588,7 +598,8 @@ public sealed class SlackChatReader(
         {
             foreach (var line in candidate.ContextMessages)
             {
-                context.Add(new ChatContextLine(await NameOfAsync(pass, line.UserId, cancellationToken), line.Text));
+                context.Add(new ChatContextLine(
+                    ChatMessageId.Build(candidate.ConversationId, line.Ts), await NameOfAsync(pass, line.UserId, cancellationToken), line.Text));
             }
         }
 
@@ -671,10 +682,10 @@ public sealed class SlackChatReader(
             message.FirstFileMimeType,
             inThread ? message.ThreadTs : null);
 
-    private static IReadOnlyList<SlackMessage> Earlier(IReadOnlyList<SlackMessage> messages, int index) =>
-        messages.Take(index).Where(IsContextMessage).TakeLast(SlackDefaults.MaxContextLines).ToList();
+    private static IReadOnlyList<SlackMessage> Earlier(SlackPass pass, string conversationId, IReadOnlyList<SlackMessage> messages, int index) =>
+        messages.Take(index).Where(message => IsContextMessage(pass, conversationId, message)).TakeLast(SlackDefaults.MaxContextLines).ToList();
 
-    private static IReadOnlyList<SlackMessage> ThreadContext(IReadOnlyList<SlackMessage> thread, int index)
+    private static IReadOnlyList<SlackMessage> ThreadContext(SlackPass pass, string conversationId, IReadOnlyList<SlackMessage> thread, int index)
     {
         if (index <= 0)
         {
@@ -682,8 +693,8 @@ public sealed class SlackChatReader(
         }
 
         var parent = thread[0];
-        var replies = thread.Skip(1).Take(index - 1).Where(IsContextMessage).TakeLast(ThreadContextReplies);
-        return (IsContextMessage(parent) ? new[] { parent } : []).Concat(replies).ToList();
+        var replies = thread.Skip(1).Take(index - 1).Where(message => IsContextMessage(pass, conversationId, message)).TakeLast(ThreadContextReplies);
+        return (IsContextMessage(pass, conversationId, parent) ? new[] { parent } : []).Concat(replies).ToList();
     }
 
     private static SourceProcessingMode StricterMode(SourceProcessingMode mode, SourceAccount account) =>
@@ -700,7 +711,10 @@ public sealed class SlackChatReader(
 
     private static string ChannelLabel(SlackSearchMatch match) => ChatSubject.Channel(CleanName(match.ChannelName));
 
-    private static bool IsContextMessage(SlackMessage message) => !string.IsNullOrEmpty(message.UserId) && message.BotId is null;
+    private static bool IsContextMessage(SlackPass pass, string conversationId, SlackMessage message) =>
+        !string.IsNullOrEmpty(message.UserId)
+        && message.BotId is null
+        && !pass.AiExcluded.Contains(ChatMessageId.Build(conversationId, message.Ts));
 
     private static bool IsSkipped(SlackMessage message, string selfUserId) =>
         (message.Subtype is not null

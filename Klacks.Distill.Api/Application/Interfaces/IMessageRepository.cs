@@ -73,6 +73,14 @@ public interface IMessageRepository
     Task<HashSet<string>> ListExternalIdsSinceAsync(Guid accountId, DateTime receivedSinceUtc, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Returns only the external ids of the account's references that are excluded from AI, narrowed to
+    /// <paramref name="amongExternalIds"/> when given. Ids only, no content: they are used to keep excluded messages out of the context
+    /// of another message.
+    /// </summary>
+    Task<HashSet<string>> ListAiExcludedExternalIdsAsync(
+        Guid accountId, IReadOnlyCollection<string>? amongExternalIds, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Returns, per message reference id, what an open link may be built from: the account's kind and stored workspace URL and the
     /// reference's external id and thread timestamp. Display only, never handed to a model. Unknown ids are left out.
     /// </summary>

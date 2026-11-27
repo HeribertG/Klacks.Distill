@@ -37,15 +37,18 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
 
     internal List<IReadOnlySet<string>> KnownIds { get; } = [];
 
+    internal List<IReadOnlySet<string>> AiExcludedIds { get; } = [];
+
     internal List<string> StoredFetches { get; } = [];
 
     internal string FailureMessage { get; set; } = "slack is down";
 
     public Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         ReadAccountIds.Add(account.Id);
+        AiExcludedIds.Add(aiExcludedExternalIds);
         Modes.Add(mode);
         KnownIds.Add(knownExternalIds);
         if (FailingAccounts.Contains(account.Id))
@@ -74,7 +77,8 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
     }
 
     public Task<ChatStoredFetch> FetchStoredAsync(
-        SourceAccount account, MailboxCredential credential, MessageRef messageRef, CancellationToken cancellationToken)
+        SourceAccount account, MailboxCredential credential, MessageRef messageRef, IReadOnlySet<string> aiExcludedExternalIds,
+        CancellationToken cancellationToken)
     {
         StoredFetches.Add(messageRef.ExternalId);
         if (StoredStatuses.TryGetValue(messageRef.ExternalId, out var status))

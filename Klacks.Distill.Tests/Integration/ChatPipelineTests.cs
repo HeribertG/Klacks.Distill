@@ -520,13 +520,30 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_context_line_of_a_message_excluded_from_ai_is_dropped_before_the_distiller_even_when_a_reader_delivers_it()
+    {
+        await SeedPendingChatRefAsync(8, excludedFromAi: true, state: ProcessingState.Distilled);
+        var message = Chat(1, ChatContext.DirectMessage) with
+        {
+            Context = [new ChatContextLine(ExternalId(8), "Flagged", "flagged text"), new ChatContextLine(ExternalId(7), "Anna", "allowed text")],
+        };
+        _chatReader.MessagesByAccount[SlackAccount] = [message];
+
+        var result = await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        _distiller.Messages.Single().Context!.Select(line => line.ExternalId).ShouldBe([ExternalId(7)]);
+        _chatReader.AiExcludedIds.Single().ShouldBe([ExternalId(8)]);
+    }
+
+    [Test]
     public async Task Neither_message_text_context_text_nor_a_preview_reaches_a_log_line_in_a_pass_with_failures()
     {
         const string MessageText = "message-text-marker-3c4d";
         const string ContextText = "context-text-marker-5e6f";
         const string PreviewText = "preview-text-marker-7a8b";
         var logs = new LogCapture();
-        var withContext = Chat(1, ChatContext.DirectMessage, MessageText) with { Context = [new ChatContextLine("Anna", ContextText)] };
+        var withContext = Chat(1, ChatContext.DirectMessage, MessageText) with { Context = [new ChatContextLine(ExternalId(9), "Anna", ContextText)] };
         _chatReader.MessagesByAccount[SlackAccount] = [withContext, Chat(2, ChatContext.Mention, MessageText)];
         _distiller.FailureMessage = MessageText + " " + ContextText;
         _distiller.UidsThatThrow.Add(0);

@@ -219,6 +219,19 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         return ids.ToHashSet(StringComparer.Ordinal);
     }
 
+    public async Task<HashSet<string>> ListAiExcludedExternalIdsAsync(
+        Guid accountId, IReadOnlyCollection<string>? amongExternalIds, CancellationToken cancellationToken)
+    {
+        var query = context.MessageRefs.AsNoTracking().Where(message => message.SourceAccountId == accountId && message.ExcludedFromAi);
+        if (amongExternalIds is not null)
+        {
+            query = query.Where(message => amongExternalIds.Contains(message.ExternalId));
+        }
+
+        var ids = await query.Select(message => message.ExternalId).ToListAsync(cancellationToken);
+        return ids.ToHashSet(StringComparer.Ordinal);
+    }
+
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
         KeepAiExclusion();

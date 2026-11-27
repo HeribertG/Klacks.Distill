@@ -32,12 +32,13 @@ internal sealed class SlackPass
 
     internal SlackPass(
         SourceAccount account, string token, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, DateTime nowUtc)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, DateTime nowUtc)
     {
         Account = account;
         Token = token;
         Mode = mode;
         Known = knownExternalIds;
+        AiExcluded = aiExcludedExternalIds;
         NowUtc = nowUtc;
         FirstRun = cursors.Count == 0;
         WindowStartTs = SlackTimestamp.FromUtc(nowUtc.AddDays(-SlackDefaults.InitialBackfillDays));
@@ -54,6 +55,8 @@ internal sealed class SlackPass
     internal SourceProcessingMode Mode { get; }
 
     internal IReadOnlySet<string> Known { get; }
+
+    internal IReadOnlySet<string> AiExcluded { get; }
 
     internal DateTime NowUtc { get; }
 

@@ -37,7 +37,7 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     public Task<DistillOutcome> DistillAsync(
         ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
-        CancellationToken cancellationToken)
+        IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         DistilledUids.Add(message.Uid);
         DistilledExternalIds.Add(message.ExternalId);
