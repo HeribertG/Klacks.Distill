@@ -1,0 +1,31 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { TestBed } from '@angular/core/testing';
+import { PreferenceStorageService } from '../../../../infrastructure/storage/preference-storage.service';
+import { textOf } from '../../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
+import { ProfileHomeComponent } from './profile-home.component';
+
+describe('ProfileHomeComponent', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('shows the headline and one row with the two small tiles, laid out like the profile page of the sister product', () => {
+    TestBed.configureTestingModule({
+      imports: [ProfileHomeComponent],
+      providers: [englishTranslation(), { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } }],
+    });
+    useEnglish();
+    const fixture = TestBed.createComponent(ProfileHomeComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(textOf(host.querySelector('h1#profile-home-headline.container-headline'))).toBe('My Profile');
+    const rows = Array.from(host.querySelectorAll('.container-dashboard > .container-profilline'));
+    expect(rows.length).toBe(1);
+    const tiles = Array.from(rows[0].children);
+    expect(tiles.map((tile) => tile.tagName.toLowerCase())).toEqual(['app-profile-custom-setting', 'app-profile-password']);
+    expect(tiles[0].className).toBe('container-profile-small container-profile-login-margin first border-right-card border-bottom-card');
+    expect(tiles[1].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
+    expect(host.querySelector('.container-dashboard > .bottom-border-space')).not.toBeNull();
+  });
+});

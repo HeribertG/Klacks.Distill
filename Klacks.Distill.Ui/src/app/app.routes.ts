@@ -48,6 +48,10 @@ export const routes: Routes = [
         path: AppPaths.RUN,
         loadComponent: () => import('./presentation/workplace/run/run.component').then((m) => m.RunComponent),
       },
+      {
+        path: AppPaths.PROFILE,
+        loadComponent: () => import('./presentation/workplace/profile/profile-home/profile-home.component').then((m) => m.ProfileHomeComponent),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

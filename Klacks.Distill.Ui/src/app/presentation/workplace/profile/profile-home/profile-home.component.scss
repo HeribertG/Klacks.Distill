@@ -1,0 +1,38 @@
+@use "../../../../../assets/standard-styles/standard-home-page.scss";
+
+ng-container {
+  width: 100%;
+}
+
+.container-headline {
+  justify-content: flex-start space-around;
+  flex-direction: column;
+  padding-inline-start: 80px;
+  padding-top: 70px;
+  font-size: 23px;
+  font-weight: 600;
+  color: var(--colorHeadline);
+  text-decoration: none solid var(-colorWorkplaceHeadlineDecoration);
+  width: 100%;
+  margin: 0;
+}
+
+.first {
+  margin-inline-start: 80px;
+}
+
+.container-profile {
+  width: 940px;
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+}
+
+.container-profile-small {
+  width: 400px;
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+}
+
+.container-profile-login-margin {
+  margin-inline-end: 140px;
+}

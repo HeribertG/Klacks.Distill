@@ -8,6 +8,7 @@ export const AppPaths = {
   MESSAGES: 'messages',
   AI_SETTINGS: 'ai-settings',
   RUN: 'run',
+  PROFILE: 'profile',
 } as const;
 
 export const DEFAULT_SIGNED_IN_URL = '/notes';

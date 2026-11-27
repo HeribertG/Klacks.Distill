@@ -8,6 +8,7 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { appConfig } from './app.config';
 import { routes } from './app.routes';
+import { ProfileHomeComponent } from './presentation/workplace/profile/profile-home/profile-home.component';
 import { HEADER_SEARCH_ROUTE_DATA, MESSAGES_HEADER_SEARCH, NOTES_HEADER_SEARCH } from './presentation/surface/header/header-search.constants';
 import { SessionService } from './application/session/session.service';
 import { setupRequiredGuard } from './application/session/setup-required.guard';
@@ -88,5 +89,13 @@ describe('appConfig', () => {
       expect(byPath.get(path)?.component).toBeUndefined();
       expect(byPath.get(path)?.data).toBeUndefined();
     }
+  });
+
+  it('opens the profile page inside the shell, without a header search', async () => {
+    const pages = new Map(routes.map((route) => [route.path, route])).get('')?.children ?? [];
+    const profile = pages.find((route) => route.path === 'profile');
+
+    expect(profile?.data).toBeUndefined();
+    expect(await profile?.loadComponent?.()).toBe(ProfileHomeComponent);
   });
 });

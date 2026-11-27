@@ -1,0 +1,39 @@
+<div id="profile-custom-setting-container" class="container-dashboard">
+  <h2 id="profile-custom-setting-header" class="container-header">
+    {{ 'profile.settings.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div id="profile-custom-setting-content" class="custom-container">
+    <div id="profile-custom-setting-theme-wrapper" class="language-select">
+      <label for="profile-custom-setting-theme-select">
+        {{ 'profile.settings.theme' | translate }}
+      </label>
+      <span class="filler"></span>
+      <select class="form-select lang-select" id="profile-custom-setting-theme-select" (change)="onThemeChanged($event)">
+        @for (option of themes; track option.value) {
+          <option [value]="option.value" [selected]="option.value === selectedTheme()">
+            {{ option.labelKey | translate }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <div id="profile-custom-setting-language-wrapper" class="language-select">
+      <label for="profile-custom-setting-language-select">
+        {{ 'profile.settings.language' | translate }}
+      </label>
+      <span class="filler"></span>
+      <select class="form-select lang-select" id="profile-custom-setting-language-select" (change)="onLanguageChanged($event)">
+        @for (language of languages; track language) {
+          <option [value]="language" [selected]="language === selectedLanguage()">
+            {{ displayNames[language] }}
+          </option>
+        }
+      </select>
+    </div>
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>

@@ -4,3 +4,7 @@ import { UiLanguage } from '../models/preferences/ui-language.type';
 
 export const CORE_LANGUAGES: readonly UiLanguage[] = ['de', 'en'];
 export const DEFAULT_LANGUAGE: UiLanguage = 'en';
+export const LANGUAGE_DISPLAY_NAMES: Readonly<Record<UiLanguage, string>> = {
+  de: 'Deutsch',
+  en: 'English',
+};
