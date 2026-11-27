@@ -3,20 +3,34 @@
 namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
-/// The fixed texts of a note made without AI, German and English (English for every other note language). Placeholders: <c>{0}</c> the
-/// sender's name, <c>{1}</c> the conversation label. When the sender's name is not known, the "someone" word stands at the start of the
-/// gist sentence and the topic has no sender. When the account shows a preview (design Amendment A), the preview replaces the gist
-/// sentence.
+/// The fixed texts of a note made without AI in the four core languages German, English, French (a person is addressed with
+/// "vous") and Italian (a person is addressed with "tu"); English serves every other note language. Placeholders: <c>{0}</c> the
+/// sender's name, <c>{1}</c> the conversation label. When the sender's name is not known, the "someone" word stands at the start of
+/// the gist sentence and the topic has no sender; when the conversation label is empty, the "a conversation" wording fills
+/// <c>{1}</c>. The sentences keep the sender as their subject, so no language needs elision before a name. When the account shows a
+/// preview (design Amendment A), the preview replaces the gist sentence.
 /// </summary>
 public static class NotifyOnlyNoteTexts
 {
     public const string TopicGerman = "Neue Nachricht von {0}";
     public const string TopicEnglish = "New message from {0}";
+    public const string TopicFrench = "{0} vous a envoyé un message";
+    public const string TopicItalian = "Nuovo messaggio da {0}";
+
     public const string TopicWithoutSenderGerman = "Neue Nachricht";
     public const string TopicWithoutSenderEnglish = "New message";
+    public const string TopicWithoutSenderFrench = "Nouveau message";
+    public const string TopicWithoutSenderItalian = "Nuovo messaggio";
 
     public const string SomeoneGerman = "Jemand";
     public const string SomeoneEnglish = "Someone";
+    public const string SomeoneFrench = "Quelqu'un";
+    public const string SomeoneItalian = "Qualcuno";
+
+    public const string AConversationGerman = "einer Unterhaltung";
+    public const string AConversationEnglish = "a conversation";
+    public const string AConversationFrench = "une conversation";
+    public const string AConversationItalian = "una conversazione";
 
     public const string DirectGerman = "{0} hat dir direkt geschrieben.";
     public const string GroupGerman = "{0} hat dir in der Gruppe geschrieben.";
@@ -30,6 +44,20 @@ public static class NotifyOnlyNoteTexts
     public const string MentionEnglish = "{0} mentioned you in {1}.";
     public const string OtherEnglish = "{0} wrote to you.";
 
+    public const string DirectFrench = "{0} vous a écrit directement.";
+    public const string GroupFrench = "{0} vous a écrit dans le groupe.";
+    public const string ThreadFrench = "{0} a répondu à un fil de discussion dans {1}.";
+    public const string MentionFrench = "{0} a mentionné votre nom dans {1}.";
+    public const string OtherFrench = "{0} vous a écrit.";
+
+    public const string DirectItalian = "{0} ti ha scritto direttamente.";
+    public const string GroupItalian = "{0} ti ha scritto nel gruppo.";
+    public const string ThreadItalian = "{0} ha risposto in un thread in {1}.";
+    public const string MentionItalian = "{0} ti ha menzionato in {1}.";
+    public const string OtherItalian = "{0} ti ha scritto.";
+
     public const string ReasonGerman = "Feste Regel: Quelle ohne KI, Wichtigkeit nach Art der Nachricht.";
     public const string ReasonEnglish = "Fixed rule: source without AI, importance by kind of message.";
+    public const string ReasonFrench = "Règle fixe : source sans IA, importance selon le type de message.";
+    public const string ReasonItalian = "Regola fissa: fonte senza IA, importanza secondo il tipo di messaggio.";
 }

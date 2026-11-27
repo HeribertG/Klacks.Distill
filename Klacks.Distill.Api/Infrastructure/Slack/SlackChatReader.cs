@@ -21,7 +21,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// channel post of his for one day after he posted it (at most 20 replies calls per pass). D: every followed thread (window 7 days from
 /// his last message or mention, one day for his own post, at most 40 per pass, round robin) gives its new replies. E: names from
 /// <c>users.info</c>, cached, without control or format characters and capped; a name that cannot be resolved (rate limit, refused
-/// lookup) stays empty, never the raw user id (the id travels only as the sender address), and a DM keeps its stored label. Skipped: edits and other subtypes except thread broadcasts
+/// lookup) stays empty, never the raw user id (the id travels only as the sender address), and a DM keeps its stored label. A
+/// conversation label that cannot be resolved (a DM partner without a name, a channel without a name) is empty, never a raw id; a
+/// group message leaves the reader without a label (the pass stores the group label of the note language). Skipped: edits and other subtypes except thread broadcasts
 /// and file shares, bot messages, his own messages, messages already stored, and messages whose user id or thread timestamp is not in
 /// Slack's alphabet (the client drops or neutralises them and counts them on each page; the reader checks again as a second line and
 /// logs the total as a count). Every page walk stops at its page limit or when Slack repeats its page cursor. An account
@@ -190,10 +192,7 @@ public sealed class SlackChatReader(
         {
             byId[conversation.Id] = conversation;
             pass.DirectConversationIds.Add(conversation.Id);
-            var partnerLabel = ChatMessageId.IsSlackId(conversation.PartnerUserId) ? conversation.PartnerUserId : string.Empty;
-            pass.EnsureCursor(
-                ChatCursorKind.Conversation, conversation.Id, string.Empty,
-                conversation.IsGroup ? ChatSubject.GroupMessageLabel : partnerLabel, pass.WindowStartTs);
+            pass.EnsureCursor(ChatCursorKind.Conversation, conversation.Id, string.Empty, string.Empty, pass.WindowStartTs);
         }
 
         if (complete)
@@ -581,7 +580,7 @@ public sealed class SlackChatReader(
         var subject = candidate.Context switch
         {
             ChatContext.DirectMessage => candidate.Label.Length > 0 ? candidate.Label : sender,
-            ChatContext.GroupMessage => ChatSubject.GroupMessageLabel,
+            ChatContext.GroupMessage => string.Empty,
             _ => ChatSubject.Build(candidate.Label, candidate.InThread),
         };
         var context = new List<ChatContextLine>();
@@ -699,11 +698,7 @@ public sealed class SlackChatReader(
 
     private static string CleanName(string? name) => TextSanitizer.CleanName(name, SlackDefaults.MaxNameChars);
 
-    private static string ChannelLabel(SlackSearchMatch match)
-    {
-        var name = CleanName(match.ChannelName);
-        return ChatSubject.Channel(name.Length > 0 ? name : match.ChannelId);
-    }
+    private static string ChannelLabel(SlackSearchMatch match) => ChatSubject.Channel(CleanName(match.ChannelName));
 
     private static bool IsContextMessage(SlackMessage message) => !string.IsNullOrEmpty(message.UserId) && message.BotId is null;
 

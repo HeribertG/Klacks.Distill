@@ -547,6 +547,84 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task With_the_preview_switched_off_a_flagged_reference_delivered_again_in_distill_mode_gets_no_message_text()
+    {
+        const string FullText = "full-text-marker-2d8e";
+        await SeedPendingChatRefAsync(1, excludedFromAi: true);
+        await SetModeAsync(SourceProcessingMode.Distill, previewEnabled: false);
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.Mention, FullText)];
+
+        var result = await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        result.Notified.ShouldBe(1);
+        result.Distilled.ShouldBe(0);
+        _distiller.DistilledExternalIds.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var note = await check.MessageNotes.SingleAsync();
+        note.Gist.ShouldBe("Anna mentioned you in #general.");
+        note.WithoutAi.ShouldBeTrue();
+        new[] { note.Topic, note.Gist, note.Reason }.ShouldAllBe(text => !text.Contains(FullText));
+    }
+
+    [Test]
+    public async Task With_the_preview_switched_off_no_template_note_of_the_account_holds_message_text_in_either_mode()
+    {
+        const string FullText = "full-text-marker-6b1f";
+        await SetModeAsync(SourceProcessingMode.NotifyOnly, previewEnabled: false);
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.DirectMessage, FullText)];
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        await SeedPendingChatRefAsync(2, excludedFromAi: true);
+        await SetModeAsync(SourceProcessingMode.Distill, previewEnabled: false);
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(2, ChatContext.Mention, FullText)];
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var notes = await check.MessageNotes.ToListAsync();
+        notes.Count.ShouldBe(2);
+        notes.ShouldAllBe(note => note.WithoutAi && !note.Gist.Contains(FullText) && !note.Topic.Contains(FullText));
+    }
+
+    [TestCase("fr", SourceProcessingMode.NotifyOnly, "Message de groupe", "Anna vous a écrit dans le groupe.")]
+    [TestCase("it", SourceProcessingMode.NotifyOnly, "Messaggio di gruppo", "Anna ti ha scritto nel gruppo.")]
+    [TestCase("de", SourceProcessingMode.Distill, "Gruppennachricht", null)]
+    [TestCase("es", SourceProcessingMode.Distill, "Group message", null)]
+    public async Task A_group_message_is_stored_with_the_group_label_of_the_note_language(
+        string language, SourceProcessingMode mode, string expectedSubject, string? expectedGist)
+    {
+        await SetModeAsync(mode, previewEnabled: false);
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.GroupMessage)];
+
+        await CreatePipeline(settings: new EffectiveDistillSettings(language, Budget)).RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).Subject.ShouldBe(expectedSubject);
+        if (expectedGist is not null)
+        {
+            (await check.MessageNotes.SingleAsync()).Gist.ShouldBe(expectedGist);
+        }
+    }
+
+    [Test]
+    public async Task A_direct_message_and_a_mention_without_a_label_are_stored_with_an_empty_subject()
+    {
+        await SetModeAsync(SourceProcessingMode.NotifyOnly, previewEnabled: false);
+        _chatReader.MessagesByAccount[SlackAccount] =
+        [
+            Chat(1, ChatContext.DirectMessage) with { SenderName = string.Empty, Subject = string.Empty },
+            Chat(2, ChatContext.Mention) with { Subject = string.Empty },
+        ];
+
+        await CreatePipeline(settings: new EffectiveDistillSettings("de", Budget)).RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.ToListAsync()).ShouldAllBe(message => message.Subject == string.Empty);
+        var gists = await check.MessageNotes.Select(note => note.Gist).OrderBy(gist => gist).ToListAsync();
+        gists.ShouldBe(["Anna hat dich in einer Unterhaltung erwähnt.", "Jemand hat dir direkt geschrieben."]);
+        gists.ShouldAllBe(gist => !gist.Contains(AnnaId));
+    }
+
+    [Test]
     public async Task A_distilled_direct_message_is_never_filed_as_noise()
     {
         _distiller.NoteFactory = _ => new DistilledNote("T", "G", null, null, 1, "R", "en", NoteKind.Notification);
@@ -622,7 +700,7 @@ public class ChatPipelineTests
         context switch
         {
             ChatContext.DirectMessage => "Anna",
-            ChatContext.GroupMessage => ChatSubject.GroupMessageLabel,
+            ChatContext.GroupMessage => string.Empty,
             ChatContext.ThreadReply => ChatSubject.Build("#general", inThread: true),
             _ => "#general",
         },

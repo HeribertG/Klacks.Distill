@@ -20,7 +20,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// storing fails. Before anything is handed to the distiller or the bulk checker, the reference is checked with
 /// <see cref="AiExclusionGuard"/>; a reference that may not reach a model (here, or refused by a model-facing component with
 /// <see cref="AiExcludedMessageException"/>) is a programming error: it is logged as an error with its id only and marked failed at
-/// once. It logs through the pipeline's logger so log lines keep their category and templates.
+/// once. A group message is captured with the group label of the note language as its subject (<see cref="ChatNoteTextSelector"/>);
+/// every other subject is stored as the reader gave it. The preview switch of the account is absolute: with it off, no template note
+/// carries message text, whatever mode the reference was captured or delivered in. It logs through the pipeline's logger so log lines
+/// keep their category and templates.
 /// </summary>
 /// <param name="messages">Message references and notes</param>
 /// <param name="usage">Daily token counter for the budget</param>
@@ -44,7 +47,7 @@ internal sealed class MessageProcessor(
         var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
         if (messageRef is null)
         {
-            messageRef = NewRef(account, message);
+            messageRef = NewRef(account, message, await SubjectOfAsync(message, cancellationToken));
             await messages.AddRefAsync(messageRef, cancellationToken);
         }
 
@@ -349,7 +352,12 @@ internal sealed class MessageProcessor(
         }
     }
 
-    private MessageRef NewRef(SourceAccount account, SourceMessage message) => new()
+    private async Task<string> SubjectOfAsync(SourceMessage message, CancellationToken cancellationToken) =>
+        message.ChatContext == ChatContext.GroupMessage
+            ? ChatNoteTextSelector.For((await settings.GetAsync(cancellationToken)).NoteLanguage).GroupMessageLabel
+            : message.Subject;
+
+    private MessageRef NewRef(SourceAccount account, SourceMessage message, string subject) => new()
     {
         Id = Guid.NewGuid(),
         SourceAccountId = account.Id,
@@ -357,7 +365,7 @@ internal sealed class MessageProcessor(
         Platform = message.Platform,
         SenderName = TextSanitizer.Clean(message.SenderName, FieldLimits.NameLength, allowLineBreaks: false),
         SenderAddress = TextSanitizer.Clean(message.SenderAddress, FieldLimits.HostLength, allowLineBreaks: false),
-        Subject = TextSanitizer.Clean(message.Subject, FieldLimits.SubjectLength, allowLineBreaks: false),
+        Subject = TextSanitizer.Clean(subject, FieldLimits.SubjectLength, allowLineBreaks: false),
         ReceivedUtc = message.ReceivedUtc,
         State = ProcessingState.Pending,
         CreatedUtc = clock.UtcNow,

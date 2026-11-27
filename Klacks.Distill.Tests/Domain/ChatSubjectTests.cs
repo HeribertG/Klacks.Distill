@@ -24,9 +24,13 @@ public class ChatSubjectTests
         ChatSubject.LabelOf("Anna Muster").ShouldBe("Anna Muster");
     }
 
-    [Test]
-    public void The_group_label_is_fixed()
+    [TestCase("")]
+    [TestCase("   ")]
+    public void An_empty_label_stays_empty_in_a_thread_and_as_a_channel(string label)
     {
-        ChatSubject.GroupMessageLabel.ShouldBe("Gruppennachricht");
+        ChatSubject.Build(label, inThread: true).ShouldBeEmpty();
+        ChatSubject.Build(label, inThread: false).ShouldBeEmpty();
+        ChatSubject.Channel(label).ShouldBeEmpty();
+        ChatSubject.LabelOf(string.Empty).ShouldBeEmpty();
     }
 }

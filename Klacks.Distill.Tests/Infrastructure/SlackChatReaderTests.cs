@@ -116,7 +116,7 @@ public class SlackChatReaderTests
     }
 
     [Test]
-    public async Task A_group_message_has_the_fixed_group_label()
+    public async Task A_group_message_leaves_the_reader_without_a_label_and_its_cursor_has_none()
     {
         Conversations(SlackJson.Mpim("G0GROUP1"));
         History("G0GROUP1", Message(2, Anna, "hello group"));
@@ -124,7 +124,40 @@ public class SlackChatReaderTests
         var result = await FetchAsync([MentionCursor(60)]);
 
         result.Messages.Single().ChatContext.ShouldBe(ChatContext.GroupMessage);
-        result.Messages.Single().Subject.ShouldBe("Gruppennachricht");
+        result.Messages.Single().Subject.ShouldBeEmpty();
+        result.Cursors.Single(cursor => cursor.ConversationId == "G0GROUP1").ConversationLabel.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_direct_message_partner_without_a_resolved_name_gets_an_empty_label_never_the_raw_id()
+    {
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.RateLimited(120));
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(2, Anna, "hello"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var message = result.Messages.Single();
+        message.Subject.ShouldBeEmpty();
+        message.SenderName.ShouldBeEmpty();
+        message.SenderAddress.ShouldBe(Anna);
+        result.Cursors.Single(cursor => cursor.ConversationId == DirectChannel).ConversationLabel.ShouldBeEmpty();
+        result.Cursors.ShouldAllBe(cursor => !cursor.ConversationLabel.Contains(Anna));
+    }
+
+    [Test]
+    public async Task A_channel_without_a_name_gets_an_empty_label_never_the_channel_id()
+    {
+        Conversations();
+        Search(mention: [SlackJson.Match(Channel, string.Empty, Ts(2), Bob, "hey")]);
+        Replies(Channel, Message(5, Bob, "parent", threadMinutesAgo: 5, replyCount: 1), Message(2, Bob, "hey", threadMinutesAgo: 5));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var mention = result.Messages.Single();
+        mention.Subject.ShouldBeEmpty();
+        mention.Subject.ShouldNotContain(Channel);
+        result.Cursors.Where(cursor => cursor.CursorKind == ChatCursorKind.Thread).ShouldAllBe(cursor => cursor.ConversationLabel.Length == 0);
     }
 
     [Test]

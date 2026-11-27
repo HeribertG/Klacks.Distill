@@ -16,12 +16,24 @@ public class NotifyOnlyNoteFactoryTests
     [TestCase(ChatContext.GroupMessage, "Gruppennachricht", "de", "Anna hat dir in der Gruppe geschrieben.", 3)]
     [TestCase(ChatContext.ThreadReply, "#general (Thread)", "de-CH", "Anna hat dir im Thread in #general geschrieben.", 3)]
     [TestCase(ChatContext.Mention, "#general (Thread)", "de", "Anna hat dich in #general erwähnt.", 4)]
+    [TestCase(null, "Anna", "de", "Anna hat dir geschrieben.", 3)]
     [TestCase(ChatContext.DirectMessage, "Anna", "en", "Anna wrote to you directly.", 4)]
+    [TestCase(ChatContext.GroupMessage, "Group message", "en", "Anna wrote to you in the group.", 3)]
     [TestCase(ChatContext.ThreadReply, "#general (Thread)", "en-GB", "Anna replied in a thread in #general.", 3)]
-    [TestCase(ChatContext.Mention, "#general", "fr", "Anna mentioned you in #general.", 4)]
-    [TestCase(ChatContext.GroupMessage, "Gruppennachricht", "it", "Anna wrote to you in the group.", 3)]
-    public void Without_a_preview_the_gist_is_the_fixed_sentence_of_the_context(
-        ChatContext context, string subject, string language, string expectedGist, int expectedImportance)
+    [TestCase(ChatContext.Mention, "#general", "en", "Anna mentioned you in #general.", 4)]
+    [TestCase(null, "Anna", "en", "Anna wrote to you.", 3)]
+    [TestCase(ChatContext.DirectMessage, "Anna", "fr", "Anna vous a écrit directement.", 4)]
+    [TestCase(ChatContext.GroupMessage, "Message de groupe", "fr-CH", "Anna vous a écrit dans le groupe.", 3)]
+    [TestCase(ChatContext.ThreadReply, "#general (Thread)", "fr", "Anna a répondu à un fil de discussion dans #general.", 3)]
+    [TestCase(ChatContext.Mention, "#general", "FR", "Anna a mentionné votre nom dans #general.", 4)]
+    [TestCase(null, "Anna", "fr", "Anna vous a écrit.", 3)]
+    [TestCase(ChatContext.DirectMessage, "Anna", "it", "Anna ti ha scritto direttamente.", 4)]
+    [TestCase(ChatContext.GroupMessage, "Messaggio di gruppo", "it-CH", "Anna ti ha scritto nel gruppo.", 3)]
+    [TestCase(ChatContext.ThreadReply, "#general (Thread)", "it", "Anna ha risposto in un thread in #general.", 3)]
+    [TestCase(ChatContext.Mention, "#general", "it", "Anna ti ha menzionato in #general.", 4)]
+    [TestCase(null, "Anna", "it", "Anna ti ha scritto.", 3)]
+    public void Without_a_preview_the_gist_is_the_fixed_sentence_of_the_context_in_the_note_language(
+        ChatContext? context, string subject, string language, string expectedGist, int expectedImportance)
     {
         var note = NotifyOnlyNoteFactory.Create(Ref(context, subject, "Anna"), language, preview: null);
 
@@ -31,6 +43,32 @@ public class NotifyOnlyNoteFactoryTests
         note.Language.ShouldBe("und");
         note.ExpectedAction.ShouldBeNull();
         note.Deadline.ShouldBeNull();
+    }
+
+    [TestCase("de", "Neue Nachricht von Anna", "Feste Regel: Quelle ohne KI, Wichtigkeit nach Art der Nachricht.")]
+    [TestCase("en", "New message from Anna", "Fixed rule: source without AI, importance by kind of message.")]
+    [TestCase("fr", "Anna vous a envoyé un message", "Règle fixe : source sans IA, importance selon le type de message.")]
+    [TestCase("it", "Nuovo messaggio da Anna", "Regola fissa: fonte senza IA, importanza secondo il tipo di messaggio.")]
+    public void Topic_and_reason_follow_the_note_language(string language, string expectedTopic, string expectedReason)
+    {
+        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.DirectMessage, "Anna", "Anna"), language, preview: null);
+
+        note.Topic.ShouldBe(expectedTopic);
+        note.Reason.ShouldBe(expectedReason);
+    }
+
+    [TestCase("es")]
+    [TestCase("pt-BR")]
+    [TestCase("")]
+    [TestCase("deu")]
+    [TestCase("frisian")]
+    public void Any_other_note_language_gets_the_english_texts(string language)
+    {
+        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.Mention, "#general", "Anna"), language, preview: null);
+
+        note.Topic.ShouldBe("New message from Anna");
+        note.Gist.ShouldBe("Anna mentioned you in #general.");
+        note.Reason.ShouldBe("Fixed rule: source without AI, importance by kind of message.");
     }
 
     [Test]
@@ -43,16 +81,17 @@ public class NotifyOnlyNoteFactoryTests
         note.Reason.ShouldBe("Feste Regel: Quelle ohne KI, Wichtigkeit nach Art der Nachricht.");
     }
 
-    [TestCase("en", "New message", "Someone wrote to you directly.", "Fixed rule: source without AI, importance by kind of message.")]
-    [TestCase("de", "Neue Nachricht", "Jemand hat dir direkt geschrieben.", "Feste Regel: Quelle ohne KI, Wichtigkeit nach Art der Nachricht.")]
+    [TestCase("en", "New message", "Someone wrote to you directly.")]
+    [TestCase("de", "Neue Nachricht", "Jemand hat dir direkt geschrieben.")]
+    [TestCase("fr", "Nouveau message", "Quelqu'un vous a écrit directement.")]
+    [TestCase("it", "Nuovo messaggio", "Qualcuno ti ha scritto direttamente.")]
     public void A_missing_sender_name_uses_the_someone_wording_and_never_the_raw_id(
-        string language, string expectedTopic, string expectedGist, string expectedReason)
+        string language, string expectedTopic, string expectedGist)
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.DirectMessage, "Gruppennachricht", string.Empty), language, preview: "   ");
+        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.DirectMessage, string.Empty, string.Empty), language, preview: "   ");
 
         note.Topic.ShouldBe(expectedTopic);
         note.Gist.ShouldBe(expectedGist);
-        note.Reason.ShouldBe(expectedReason);
         note.Topic.ShouldNotContain(AnnaId);
         note.Gist.ShouldNotContain(AnnaId);
     }
@@ -65,7 +104,33 @@ public class NotifyOnlyNoteFactoryTests
         note.Gist.ShouldBe("Jemand hat dich in #general erwähnt.");
     }
 
-    private static MessageRef Ref(ChatContext context, string subject, string senderName) => new()
+    [TestCase(ChatContext.Mention, "de", "Anna hat dich in einer Unterhaltung erwähnt.")]
+    [TestCase(ChatContext.ThreadReply, "de", "Anna hat dir im Thread in einer Unterhaltung geschrieben.")]
+    [TestCase(ChatContext.Mention, "en", "Anna mentioned you in a conversation.")]
+    [TestCase(ChatContext.ThreadReply, "en", "Anna replied in a thread in a conversation.")]
+    [TestCase(ChatContext.Mention, "fr", "Anna a mentionné votre nom dans une conversation.")]
+    [TestCase(ChatContext.ThreadReply, "fr", "Anna a répondu à un fil de discussion dans une conversation.")]
+    [TestCase(ChatContext.Mention, "it", "Anna ti ha menzionato in una conversazione.")]
+    [TestCase(ChatContext.ThreadReply, "it", "Anna ha risposto in un thread in una conversazione.")]
+    public void An_empty_conversation_label_uses_the_a_conversation_wording(ChatContext context, string language, string expectedGist)
+    {
+        var note = NotifyOnlyNoteFactory.Create(Ref(context, string.Empty, "Anna"), language, preview: null);
+
+        note.Gist.ShouldBe(expectedGist);
+    }
+
+    [TestCase("de", "Gruppennachricht")]
+    [TestCase("de-AT", "Gruppennachricht")]
+    [TestCase("en", "Group message")]
+    [TestCase("fr", "Message de groupe")]
+    [TestCase("it", "Messaggio di gruppo")]
+    [TestCase("es", "Group message")]
+    public void The_group_message_label_follows_the_note_language(string language, string expected)
+    {
+        ChatNoteTextSelector.For(language).GroupMessageLabel.ShouldBe(expected);
+    }
+
+    private static MessageRef Ref(ChatContext? context, string subject, string senderName) => new()
     {
         Id = Guid.NewGuid(), SenderName = senderName, SenderAddress = AnnaId, Subject = subject, ChatContext = context,
         Platform = MessagePlatform.Slack, ExcludedFromAi = true,
