@@ -484,6 +484,9 @@ public class SlackChatReaderTests
         _replies[Channel] = _ => FakeSlackAnswer.RateLimited(120);
         (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Unavailable);
 
+        _replies[Channel] = _ => FakeSlackAnswer.Error("missing_scope");
+        (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Unavailable);
+
         (await _reader.FetchStoredAsync(Account(), credential, StoredRef("7:42", ChatContext.Mention, "#x"), NoIds, CancellationToken.None))
             .Status.ShouldBe(ChatStoredStatus.Gone);
     }

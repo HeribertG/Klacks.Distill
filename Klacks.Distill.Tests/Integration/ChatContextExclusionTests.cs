@@ -153,6 +153,10 @@ public class ChatContextExclusionTests
             var sent = request.SystemPrompt + request.Message;
             sent.ShouldNotContain(TextMarker);
             sent.ShouldNotContain(NameMarker);
+            sent.ShouldNotContain(Anna);
+            sent.ShouldNotContain(Bob);
+            sent.ShouldNotContain(Self);
+            sent.ShouldNotContain(Channel);
         }
     }
 

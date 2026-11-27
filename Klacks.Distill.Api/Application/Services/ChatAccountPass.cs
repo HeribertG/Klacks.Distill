@@ -33,7 +33,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="processor">The shared per-message rules</param>
 /// <param name="clock">UTC now</param>
 /// <param name="timeProvider">Measures the time limit of the account's Slack reading (<see cref="SlackDefaults.AccountReadTimeLimit"/>):
-/// when it runs out, the reader stops like at a rate limit and keeps what it read; model calls run on the pass's own token</param>
+/// only the time spent inside reader calls counts (each call gets what is left of the limit); when it runs out, the reader stops like
+/// at a rate limit and keeps what it read; model calls run on the pass's own token and do not count</param>
 /// <param name="logger">The pipeline's logger</param>
 internal sealed class ChatAccountPass(
     ISourceAccountRepository accounts,
@@ -46,15 +47,11 @@ internal sealed class ChatAccountPass(
     TimeProvider timeProvider,
     ILogger logger)
 {
-    internal async Task ProcessAsync(SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
-    {
-        using var timeLimit = new CancellationTokenSource(SlackDefaults.AccountReadTimeLimit, timeProvider);
-        using var reading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
-        await ProcessAsync(account, llm, counters, reading.Token, cancellationToken);
-    }
+    internal Task ProcessAsync(SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken) =>
+        ProcessAsync(account, llm, counters, new ReadBudget(timeProvider), cancellationToken);
 
     private async Task ProcessAsync(
-        SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken readToken, CancellationToken cancellationToken)
+        SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, ReadBudget budget, CancellationToken cancellationToken)
     {
         var resolution = await credentials.ResolveAsync(account, cancellationToken);
         if (resolution.Credential is not { } credential)
@@ -69,7 +66,8 @@ internal sealed class ChatAccountPass(
         var knownSince = clock.UtcNow.AddDays(-(SlackDefaults.InitialBackfillDays + SlackDefaults.SearchOverlapDays));
         var known = await messages.ListExternalIdsSinceAsync(account.Id, knownSince, cancellationToken);
         var aiExcluded = await messages.ListAiExcludedExternalIdsAsync(account.Id, null, cancellationToken);
-        var fetch = await reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, readToken);
+        var (fetch, _) = await budget.ReadAsync(
+            token => reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, token), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (fetch.SignInRequired)
         {
@@ -95,7 +93,7 @@ internal sealed class ChatAccountPass(
 
         var sourceUsable = fetch.LastError is not (SourceAccountErrors.SlackRateLimited or SourceAccountErrors.SlackUnavailable);
         var (rereadError, stopped) = await RereadAsync(
-            account, credential, llm, handled, aiExcluded, sourceUsable, counters, readToken, cancellationToken);
+            account, credential, llm, handled, aiExcluded, sourceUsable, counters, budget, cancellationToken);
         if (stopped)
         {
             LogStopped(account);
@@ -107,7 +105,7 @@ internal sealed class ChatAccountPass(
 
     private async Task<(string? Error, bool Stopped)> RereadAsync(
         SourceAccount account, MailboxCredential credential, ConfiguredLlm? llm, List<string> handled, IReadOnlySet<string> aiExcluded,
-        bool sourceUsable, PipelineCounters counters, CancellationToken readToken, CancellationToken cancellationToken)
+        bool sourceUsable, PipelineCounters counters, ReadBudget budget, CancellationToken cancellationToken)
     {
         var waiting = await messages.ListPendingChatAsync(account.Id, handled, SlackDefaults.MaxRereadsPerPass, cancellationToken);
         var distilling = sourceUsable;
@@ -136,9 +134,11 @@ internal sealed class ChatAccountPass(
                 continue;
             }
 
-            var stored = await reader.FetchStoredAsync(account, credential, messageRef, aiExcluded, readToken);
+            var (stored, timeIsUp) = budget.Exhausted
+                ? (new ChatStoredFetch(ChatStoredStatus.Unavailable), true)
+                : await budget.ReadAsync(token => reader.FetchStoredAsync(account, credential, messageRef, aiExcluded, token), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (readToken.IsCancellationRequested)
+            if (timeIsUp)
             {
                 error ??= SourceAccountErrors.SlackRateLimited;
                 distilling = false;
@@ -182,6 +182,29 @@ internal sealed class ChatAccountPass(
         }
 
         return (error, false);
+    }
+
+    private sealed class ReadBudget(TimeProvider timeProvider)
+    {
+        private TimeSpan _used = TimeSpan.Zero;
+
+        internal bool Exhausted => _used >= SlackDefaults.AccountReadTimeLimit;
+
+        internal async Task<(T Result, bool TimeIsUp)> ReadAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+        {
+            using var limit = new CancellationTokenSource(SlackDefaults.AccountReadTimeLimit - _used, timeProvider);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+            var started = timeProvider.GetUtcNow();
+            try
+            {
+                var result = await read(linked.Token);
+                return (result, limit.IsCancellationRequested);
+            }
+            finally
+            {
+                _used += timeProvider.GetUtcNow() - started;
+            }
+        }
     }
 
     private void LogStopped(SourceAccount account) =>

@@ -163,7 +163,7 @@ public sealed class SlackChatReader(
                     return new ChatStoredFetch(ChatStoredStatus.Gone);
                 case SlackCallKind.SignInRequired:
                     return new ChatStoredFetch(ChatStoredStatus.SignInRequired);
-                case SlackCallKind.RateLimited:
+                case SlackCallKind.RateLimited or SlackCallKind.MissingScope:
                     return new ChatStoredFetch(ChatStoredStatus.Unavailable);
                 case not SlackCallKind.Ok:
                     return new ChatStoredFetch(ChatStoredStatus.Failed);

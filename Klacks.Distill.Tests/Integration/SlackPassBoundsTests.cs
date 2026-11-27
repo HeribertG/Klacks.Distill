@@ -120,6 +120,33 @@ public class SlackPassBoundsTests
     }
 
     [Test]
+    public async Task Time_spent_in_model_calls_does_not_count_against_the_slack_time_limit()
+    {
+        _slack.OnJson(SlackApiMethods.UsersConversations, SlackJson.Conversations(null, SlackJson.Im(FirstConversation, Anna)));
+        _slack.OnJson(SlackApiMethods.ConversationsHistory, SlackJson.History(null, SlackJson.Message(Ts(2), Anna, "hello")));
+        _slack.OnJson(SlackApiMethods.ConversationsReplies, SlackJson.Replies(SlackJson.Message(Ts(100), Bob, "waiting")));
+        _context.MessageRefs.Add(new MessageRef
+        {
+            Id = Guid.NewGuid(), SourceAccountId = SlackAccount, ExternalId = ChatMessageId.Build(Channel, Ts(100)),
+            Platform = MessagePlatform.Slack, SenderName = string.Empty, SenderAddress = Bob, Subject = "#general",
+            ReceivedUtc = Now.AddMinutes(-100), State = ProcessingState.Pending, CreatedUtc = Now, ChatContext = ChatContext.Mention,
+        });
+        await _context.SaveChangesAsync();
+        await SeedCursorsAsync(Conversation(FirstConversation, polledMinutesAgo: 60));
+        _distiller.NoteFactory = message =>
+        {
+            _time.Advance(SlackDefaults.AccountReadTimeLimit + TimeSpan.FromSeconds(1));
+            return new DistilledNote("Topic", "Gist", null, null, 3, "Reason", "en", NoteKind.Notification);
+        };
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledExternalIds.ShouldBe([ChatMessageId.Build(FirstConversation, Ts(2)), ChatMessageId.Build(Channel, Ts(100))]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync(account => account.Id == SlackAccount)).LastError.ShouldBeNull();
+    }
+
+    [Test]
     public async Task At_most_the_name_lookup_cap_is_asked_from_slack_in_one_pass_including_the_re_read()
     {
         var senders = Enumerable.Range(0, SlackDefaults.MaxNameLookupsPerPass + 5).Select(number => $"U0US{number:D4}").ToList();
