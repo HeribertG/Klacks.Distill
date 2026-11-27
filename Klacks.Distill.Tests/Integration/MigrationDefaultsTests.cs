@@ -23,6 +23,8 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeMessengerSources = "20261126231319_DistillSetting";
     private const string AccountId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private const string MessageId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private const string SlackAccountId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+    private const string SlackMessageId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
 
     private DistillDbContext _context = null!;
 
@@ -110,6 +112,31 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<bool>("SELECT excluded_from_ai AS \"Value\" FROM message_ref").SingleAsync()).ShouldBeFalse();
         (await context.Database.SqlQueryRaw<bool>("SELECT without_ai AS \"Value\" FROM message_note").SingleAsync()).ShouldBeFalse();
         (await context.Database.SqlQueryRaw<bool>("SELECT notify_preview_enabled AS \"Value\" FROM source_account").SingleAsync()).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Going_back_before_the_messenger_columns_removes_every_slack_row_and_keeps_mail()
+    {
+        var context = _context;
+        await InsertOldRowsAsync(context);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'x', '', true, now(), 'T0TEAM01', 'U0SELF01')");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO chat_cursor (id, source_account_id, cursor_kind, conversation_id, thread_ts, conversation_label) " +
+            $"VALUES (gen_random_uuid(), '{SlackAccountId}', 0, 'D0CONV01', '', 'Anna')");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_ref (id, source_account_id, external_id, platform, sender_name, sender_address, subject, received_utc, state, attempts, created_utc, chat_context) " +
+            $"VALUES ('{SlackMessageId}', '{SlackAccountId}', 'D0CONV01:1700000000.000100', {(int)MessagePlatform.Slack}, 'Anna', 'U0ANNA01', 'Anna', now(), 1, 0, now(), 0)");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_note (id, message_ref_id, topic, gist, importance, reason, language, created_utc, expires_utc) " +
+            $"VALUES (gen_random_uuid(), '{SlackMessageId}', 'T', 'G', 4, 'R', 'en', now(), now())");
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeMessengerSources);
+
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync()).ShouldBe([Guid.Parse(AccountId)]);
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM message_ref").ToListAsync()).ShouldBe([Guid.Parse(MessageId)]);
+        (await context.Database.SqlQueryRaw<Guid>("SELECT message_ref_id AS \"Value\" FROM message_note").ToListAsync()).ShouldBe([Guid.Parse(MessageId)]);
     }
 
     private static async Task InsertOldRowsAsync(DbContext context, bool withNote = true)

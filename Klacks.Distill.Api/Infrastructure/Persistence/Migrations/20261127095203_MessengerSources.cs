@@ -116,6 +116,11 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DELETE FROM message_note WHERE message_ref_id IN (SELECT r.id FROM message_ref r JOIN source_account a ON a.id = r.source_account_id WHERE a.kind <> 0 OR a.auth_kind NOT IN (0, 1));");
+            migrationBuilder.Sql("DELETE FROM message_ref WHERE source_account_id IN (SELECT id FROM source_account WHERE kind <> 0 OR auth_kind NOT IN (0, 1));");
+            migrationBuilder.Sql("DELETE FROM chat_cursor WHERE source_account_id IN (SELECT id FROM source_account WHERE kind <> 0 OR auth_kind NOT IN (0, 1));");
+            migrationBuilder.Sql("DELETE FROM source_account WHERE kind <> 0 OR auth_kind NOT IN (0, 1);");
+
             migrationBuilder.DropTable(
                 name: "chat_cursor");
 
