@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <NoWarn>CA2024</NoWarn>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
     <UserSecretsId>b6a40436-0327-4406-998c-f3532250588c</UserSecretsId>
   </PropertyGroup>
 
