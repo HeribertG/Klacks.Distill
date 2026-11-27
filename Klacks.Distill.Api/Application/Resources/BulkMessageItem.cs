@@ -14,4 +14,5 @@ public sealed record BulkMessageItem(
     string Subject,
     DateTime ReceivedUtc,
     bool PreChecked,
-    bool Promoted);
+    bool Promoted,
+    ChatContext? ChatContext = null);

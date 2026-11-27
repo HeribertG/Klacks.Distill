@@ -110,7 +110,8 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .Select(row => new NoteListItem(
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
                 row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.note.Topic, row.note.Gist,
-                row.note.ExpectedAction, row.note.Deadline, row.note.Importance, row.note.Kind, row.note.Reason))
+                row.note.ExpectedAction, row.note.Deadline, row.note.Importance, row.note.Kind, row.note.Reason,
+                row.message.ChatContext, row.note.WithoutAi))
             .ToListAsync(cancellationToken);
 
         return new PagedList<NoteListItem>(items, total, filter.Page, filter.PageSize);
@@ -140,7 +141,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .Take(filter.PageSize)
             .Select(row => new FailedMessageItem(
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
-                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.Attempts))
+                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.Attempts, row.message.ChatContext))
             .ToListAsync(cancellationToken);
 
         return new PagedList<FailedMessageItem>(items, total, filter.Page, filter.PageSize);
@@ -176,7 +177,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .Select(row => new BulkMessageItem(
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
                 row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.BulkPreChecked,
-                row.message.BulkPromoted))
+                row.message.BulkPromoted, row.message.ChatContext))
             .ToListAsync(cancellationToken);
 
         return new PagedList<BulkMessageItem>(items, total, filter.Page, filter.PageSize);
@@ -184,7 +185,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
 
     public Task<List<MessageRef>> ListUncheckedBulkAsync(
         Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken) =>
-        context.MessageRefs
+        context.MessageRefs.AiEligible()
             .Where(message => message.SourceAccountId == accountId
                 && !excludedIds.Contains(message.Id)
                 && message.State == ProcessingState.Bulk
@@ -194,6 +195,28 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .ThenBy(message => message.Id)
             .Take(take)
             .ToListAsync(cancellationToken);
+
+    public Task<List<MessageRef>> ListPendingChatAsync(
+        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, int take, CancellationToken cancellationToken) =>
+        context.MessageRefs
+            .Where(message => message.SourceAccountId == accountId
+                && message.ChatContext != null
+                && message.State == ProcessingState.Pending
+                && !excludedExternalIds.Contains(message.ExternalId))
+            .OrderBy(message => message.ReceivedUtc)
+            .ThenBy(message => message.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+    public async Task<HashSet<string>> ListExternalIdsSinceAsync(
+        Guid accountId, DateTime receivedSinceUtc, CancellationToken cancellationToken)
+    {
+        var ids = await context.MessageRefs.AsNoTracking()
+            .Where(message => message.SourceAccountId == accountId && message.ReceivedUtc >= receivedSinceUtc)
+            .Select(message => message.ExternalId)
+            .ToListAsync(cancellationToken);
+        return ids.ToHashSet(StringComparer.Ordinal);
+    }
 
     private async Task SaveAsync(CancellationToken cancellationToken)
     {

@@ -54,4 +54,21 @@ public interface IMessageRepository
     /// <param name="take">Maximum number of entries</param>
     Task<List<MessageRef>> ListUncheckedBulkAsync(
         Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns tracked chat references of one account that wait to become a note (state pending), oldest received first, flagged
+    /// ones included. References whose external id is in <paramref name="excludedExternalIds"/> (handled in the current pass) are left
+    /// out before the limit.
+    /// </summary>
+    /// <param name="accountId">The account whose references are wanted</param>
+    /// <param name="excludedExternalIds">External ids handled in this pass</param>
+    /// <param name="take">Maximum number of entries</param>
+    /// <param name="cancellationToken">Cancels the query</param>
+    Task<List<MessageRef>> ListPendingChatAsync(
+        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, int take, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns the external ids of the references of one account received at or after the given time, in any state.
+    /// </summary>
+    Task<HashSet<string>> ListExternalIdsSinceAsync(Guid accountId, DateTime receivedSinceUtc, CancellationToken cancellationToken);
 }

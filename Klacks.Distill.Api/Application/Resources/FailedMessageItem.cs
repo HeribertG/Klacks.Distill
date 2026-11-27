@@ -13,4 +13,5 @@ public sealed record FailedMessageItem(
     string SenderAddress,
     string Subject,
     DateTime ReceivedUtc,
-    int Attempts);
+    int Attempts,
+    ChatContext? ChatContext = null);

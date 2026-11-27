@@ -92,6 +92,52 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(matches);
     }
 
+    public Task<bool> AddSlackAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var exists = _accounts.Values.Any(stored => stored.Kind == SourceKind.Slack
+            && stored.ExternalTeamId == account.ExternalTeamId
+            && stored.ExternalUserId == account.ExternalUserId);
+        if (!exists)
+        {
+            _accounts[account.Id] = Copy(account);
+        }
+
+        Calls.Add($"AddSlack:{!exists}");
+        return Task.FromResult(!exists);
+    }
+
+    public Task<bool> SaveRenewedSlackTokenAsync(
+        Guid accountId, string teamId, string userId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account)
+            && account.Kind == SourceKind.Slack
+            && account.ExternalTeamId == teamId
+            && account.ExternalUserId == userId;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.NeedsSignIn = false;
+            account.LastError = null;
+        }
+
+        Calls.Add($"SaveRenewedSlackToken:{found}");
+        return Task.FromResult(found);
+    }
+
+    public Task<bool> SaveProcessingModeAsync(
+        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account);
+        if (found)
+        {
+            account!.ProcessingMode = mode;
+            account.NotifyPreviewEnabled = notifyPreviewEnabled;
+        }
+
+        Calls.Add($"SaveProcessingMode:{found}");
+        return Task.FromResult(found);
+    }
+
     private bool Matches(Guid accountId, string usedProtectedSecret, out SourceAccount? account) =>
         _accounts.TryGetValue(accountId, out account)
         && (!conditionalWrites || string.Equals(account.ProtectedSecret, usedProtectedSecret, StringComparison.Ordinal));
@@ -102,5 +148,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         Port = account.Port, UseSsl = account.UseSsl, UserName = account.UserName, ProtectedSecret = account.ProtectedSecret,
         Folder = account.Folder, UidValidity = account.UidValidity, LastSeenUid = account.LastSeenUid, IsEnabled = account.IsEnabled,
         NeedsSignIn = account.NeedsSignIn, LastError = account.LastError, LastSyncUtc = account.LastSyncUtc, CreatedUtc = account.CreatedUtc,
+        ProcessingMode = account.ProcessingMode, NotifyPreviewEnabled = account.NotifyPreviewEnabled,
+        ExternalTeamId = account.ExternalTeamId, ExternalUserId = account.ExternalUserId, SlackWorkspaceUrl = account.SlackWorkspaceUrl,
     };
 }

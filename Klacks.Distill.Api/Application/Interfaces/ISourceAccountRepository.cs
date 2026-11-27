@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
@@ -57,4 +58,27 @@ public interface ISourceAccountRepository
     /// <param name="usedProtectedSecret">The stored secret the rejected refresh token came from</param>
     /// <returns>False when the account is gone or a new sign-in replaced the secret meanwhile; nothing is written then</returns>
     Task<bool> MarkNeedsSignInAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Inserts a Slack account unless a Slack account for the same workspace (team id) and Slack user exists. The unique index on
+    /// kind, team id and user id decides a race: the loser gets false and nothing is written.
+    /// </summary>
+    /// <returns>False when such an account exists already</returns>
+    Task<bool> AddSlackAsync(SourceAccount account, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores a renewed Slack user token, and only for the Slack account with this id whose stored team id and user id are the given
+    /// ones; clears the "needs sign-in" flag and the last error. Cursors, references and notes stay.
+    /// </summary>
+    /// <returns>False when no such Slack account exists; nothing is written then</returns>
+    Task<bool> SaveRenewedSlackTokenAsync(
+        Guid accountId, string teamId, string userId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores the processing mode of an account and whether its notify-only notes show a text preview (design Amendment A).
+    /// Existing references keep their AI flag.
+    /// </summary>
+    /// <returns>False when no account has this id</returns>
+    Task<bool> SaveProcessingModeAsync(
+        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken);
 }

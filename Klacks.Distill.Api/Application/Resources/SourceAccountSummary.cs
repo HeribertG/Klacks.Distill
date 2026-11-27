@@ -4,6 +4,16 @@ using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
+/// <summary>
+/// One source account for the UI, never with its secret.
+/// </summary>
+/// <param name="Host">Mail server; for Slack the workspace domain (display only)</param>
+/// <param name="UserName">Login name; for Slack the Slack user name</param>
+/// <param name="Folder">Mail folder; empty for Slack</param>
+/// <param name="Kind">Mail or Slack</param>
+/// <param name="ProcessingMode">The effective mode (<see cref="Domain.Services.SourceProcessingRules.EffectiveMode"/>), not the stored one</param>
+/// <param name="AiAllowed">Whether this kind may ever use AI</param>
+/// <param name="NotifyPreviewEnabled">Whether notify-only notes of this account show a text preview (only meaningful in NotifyOnly)</param>
 public sealed record SourceAccountSummary(
     Guid Id,
     string DisplayName,
@@ -14,4 +24,8 @@ public sealed record SourceAccountSummary(
     DateTime? LastSyncUtc,
     string? LastError,
     SourceAuthKind AuthKind,
-    bool NeedsSignIn);
+    bool NeedsSignIn,
+    SourceKind Kind,
+    SourceProcessingMode ProcessingMode,
+    bool AiAllowed,
+    bool NotifyPreviewEnabled);

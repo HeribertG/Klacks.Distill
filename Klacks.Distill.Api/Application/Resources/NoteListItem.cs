@@ -19,4 +19,6 @@ public sealed record NoteListItem(
     DateOnly? Deadline,
     int Importance,
     NoteKind Kind,
-    string Reason);
+    string Reason,
+    ChatContext? ChatContext = null,
+    bool WithoutAi = false);

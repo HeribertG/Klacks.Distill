@@ -35,13 +35,13 @@ public class LocalApiTests
         ["providerId", "providerName", "baseUrl", "requiresApiKey", "hasApiKey", "isEnabled"];
 
     private static readonly string[] FailedMessageProperties =
-        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts"];
+        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts", "chatContext"];
 
     private static readonly string[] BulkMessageProperties =
-        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked", "promoted"];
+        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked", "promoted", "chatContext"];
 
     private static readonly string[] AccountProperties =
-        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn"];
+        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn", "kind", "processingMode", "aiAllowed", "notifyPreviewEnabled"];
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;

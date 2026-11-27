@@ -6,15 +6,19 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// Stores source accounts and their sync state. Every write commits immediately.
+/// Stores source accounts and their sync state. Every write commits immediately. A Slack account is added only once per workspace
+/// and Slack user; the unique index decides a race.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SourceAccountRepository(DistillDbContext context) : ISourceAccountRepository
 {
+    private const string NotSlackMessage = "Only a Slack account can be added as a Slack account.";
+
     public async Task AddAsync(SourceAccount account, CancellationToken cancellationToken)
     {
         context.SourceAccounts.Add(account);
@@ -93,6 +97,66 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         var updated = await context.SourceAccounts
             .Where(account => account.Id == accountId && account.ProtectedSecret == usedProtectedSecret)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.NeedsSignIn, true), cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task<bool> AddSlackAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (account.Kind != SourceKind.Slack)
+        {
+            throw new ArgumentException(NotSlackMessage, nameof(account));
+        }
+
+        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
+            stored => stored.Kind == SourceKind.Slack
+                && stored.ExternalTeamId == account.ExternalTeamId
+                && stored.ExternalUserId == account.ExternalUserId,
+            cancellationToken);
+        if (exists)
+        {
+            return false;
+        }
+
+        context.SourceAccounts.Add(account);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            context.Entry(account).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public async Task<bool> SaveRenewedSlackTokenAsync(
+        Guid accountId, string teamId, string userId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId
+                && account.Kind == SourceKind.Slack
+                && account.ExternalTeamId == teamId
+                && account.ExternalUserId == userId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.NeedsSignIn, false)
+                    .SetProperty(account => account.LastError, (string?)null),
+                cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task<bool> SaveProcessingModeAsync(
+        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProcessingMode, mode)
+                    .SetProperty(account => account.NotifyPreviewEnabled, notifyPreviewEnabled),
+                cancellationToken);
         return updated > 0;
     }
 }

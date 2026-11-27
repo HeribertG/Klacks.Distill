@@ -63,6 +63,7 @@ builder.Services.AddSingleton<IDistillClock, DistillClock>();
 builder.Services.AddScoped<ISourceAccountRepository, SourceAccountRepository>();
 builder.Services.AddScoped<IMailboxCredentialResolver, MailboxCredentialResolver>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
 builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository>();
 builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();

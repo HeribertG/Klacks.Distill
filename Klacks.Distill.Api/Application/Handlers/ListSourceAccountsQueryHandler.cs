@@ -3,12 +3,13 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Lists the source accounts without their secrets.
+/// Lists the source accounts of every kind without their secrets, with the effective processing mode.
 /// </summary>
 /// <param name="repository">Reads the accounts</param>
 public sealed class ListSourceAccountsQueryHandler(ISourceAccountRepository repository)
@@ -20,7 +21,11 @@ public sealed class ListSourceAccountsQueryHandler(ISourceAccountRepository repo
         return accounts
             .Select(account => new SourceAccountSummary(
                 account.Id, account.DisplayName, account.Host, account.UserName, account.Folder,
-                account.IsEnabled, account.LastSyncUtc, account.LastError, account.AuthKind, account.NeedsSignIn))
+                account.IsEnabled, account.LastSyncUtc, account.LastError, account.AuthKind, account.NeedsSignIn,
+                account.Kind,
+                SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode),
+                SourceProcessingRules.AllowsAi(account.Kind),
+                account.NotifyPreviewEnabled))
             .ToList();
     }
 }
