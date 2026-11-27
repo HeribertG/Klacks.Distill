@@ -266,6 +266,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("gist");
 
+                    b.Property<int>("GistKind")
+                        .HasColumnType("integer")
+                        .HasColumnName("gist_kind");
+
                     b.Property<int>("Importance")
                         .HasColumnType("integer")
                         .HasColumnName("importance");
@@ -307,7 +311,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_message_note_message_ref_id");
 
-                    b.ToTable("message_note", (string)null);
+                    b.ToTable("message_note", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_note_gist_kind_matches_ai", "(without_ai = false AND gist_kind = 0) OR (without_ai = true AND gist_kind <> 0)");
+                        });
                 });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.MessageRef", b =>

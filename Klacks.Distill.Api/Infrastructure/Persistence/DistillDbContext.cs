@@ -70,7 +70,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
         modelBuilder.Entity<MessageNote>(entity =>
         {
-            entity.ToTable("message_note");
+            entity.ToTable("message_note", table =>
+                table.HasCheckConstraint(MessageNoteCheckConstraints.GistKindMatchesAiName, MessageNoteCheckConstraints.GistKindMatchesAi));
             entity.HasIndex(note => note.MessageRefId).IsUnique();
             entity.HasOne<MessageRef>()
                 .WithMany()

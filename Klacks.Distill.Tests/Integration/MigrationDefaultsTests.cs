@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,8 @@ public class MigrationDefaultsTests
     private const string MicrosoftAccountId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
     private const string SlackAccountId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     private const string SlackMessageId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+    private const string SecondSlackMessageId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    private const string MigrationBeforeGistKind = "20261127142055_MessengerSourceModeConstraint";
 
     private DistillDbContext _context = null!;
 
@@ -188,6 +191,38 @@ public class MigrationDefaultsTests
                 "SELECT conname::text AS \"Value\" FROM pg_constraint WHERE conname = 'ck_source_account_mail_mode'")
             .ToListAsync()).ShouldBe(["ck_source_account_mail_mode"]);
     }
+
+    [Test]
+    public async Task Notes_stored_before_the_gist_kind_column_existed_are_summaries_and_notes_without_ai_never_pass_for_one()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeGistKind);
+        await InsertOldRowsAsync(context);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id, processing_mode) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'x', '', true, now(), 'T0TEAM01', 'U0SELF01', {(int)SourceProcessingMode.NotifyOnly})");
+        await InsertSlackNoteWithoutAiAsync(context, SlackMessageId, "1700000000.000100", NotifyPreviewLabels.Photo);
+        await InsertSlackNoteWithoutAiAsync(context, SecondSlackMessageId, "1700000000.000200", "Kommst du morgen?");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await GistKindOfAsync(context, MessageId)).ShouldBe((int)NoteGistKind.Summary);
+        (await GistKindOfAsync(context, SlackMessageId)).ShouldBe((int)NoteGistKind.ContentLabel);
+        (await GistKindOfAsync(context, SecondSlackMessageId)).ShouldBe((int)NoteGistKind.Template);
+    }
+
+    private static async Task InsertSlackNoteWithoutAiAsync(DbContext context, string messageId, string ts, string gist)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_ref (id, source_account_id, external_id, platform, sender_name, sender_address, subject, received_utc, state, attempts, created_utc, chat_context, excluded_from_ai) " +
+            $"VALUES ('{messageId}', '{SlackAccountId}', 'D0CONV01:{ts}', {(int)MessagePlatform.Slack}, 'Anna', 'U0ANNA01', 'Anna', now(), 1, 0, now(), 0, true)");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_note (id, message_ref_id, topic, gist, importance, reason, language, created_utc, expires_utc, without_ai) " +
+            $"VALUES (gen_random_uuid(), '{messageId}', 'T', '{gist}', 4, 'R', 'und', now(), now(), true)");
+    }
+
+    private static async Task<int> GistKindOfAsync(DbContext context, string messageId) =>
+        await context.Database.SqlQueryRaw<int>($"SELECT gist_kind AS \"Value\" FROM message_note WHERE message_ref_id = '{messageId}'").SingleAsync();
 
     private static async Task InsertOldRowsAsync(DbContext context, bool withNote = true)
     {

@@ -20,6 +20,7 @@ public sealed record NoteListItem(
     int Importance,
     NoteKind Kind,
     string Reason,
+    NoteGistKind GistKind,
     ChatContext? ChatContext = null,
     bool WithoutAi = false,
     string? OpenUrl = null);

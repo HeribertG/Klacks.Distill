@@ -84,6 +84,7 @@ public class MessageRepositoryChatTests
             {
                 Id = Guid.NewGuid(), MessageRefId = noted.Id, Topic = "T", Gist = "G", Importance = 4, Kind = NoteKind.Notification,
                 Reason = "R", Language = "und", CreatedUtc = Now, ExpiresUtc = Now.AddDays(1), WithoutAi = true,
+                GistKind = NoteGistKind.Preview,
             });
             await seed.SaveChangesAsync();
         }
@@ -96,6 +97,7 @@ public class MessageRepositoryChatTests
 
         note.ChatContext.ShouldBe(ChatContext.Mention);
         note.WithoutAi.ShouldBeTrue();
+        note.GistKind.ShouldBe(NoteGistKind.Preview);
         note.Platform.ShouldBe(MessagePlatform.Slack);
         failed.ChatContext.ShouldBe(ChatContext.GroupMessage);
         bulk.ChatContext.ShouldBe(ChatContext.ThreadReply);

@@ -112,7 +112,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
                 row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.note.Topic, row.note.Gist,
                 row.note.ExpectedAction, row.note.Deadline, row.note.Importance, row.note.Kind, row.note.Reason,
-                row.message.ChatContext, row.note.WithoutAi))
+                row.note.GistKind, row.message.ChatContext, row.note.WithoutAi))
             .ToListAsync(cancellationToken);
 
         return new PagedList<NoteListItem>(items, total, filter.Page, filter.PageSize);

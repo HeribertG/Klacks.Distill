@@ -471,6 +471,8 @@ public class LocalApiTests
         notes.Single().GetProperty("platform").GetString().ShouldBe("Mail");
         notes.Single().GetProperty("importance").GetInt32().ShouldBe(4);
         notes.Single().GetProperty("kind").GetString().ShouldBe("Reply");
+        notes.Single().TryGetProperty("gistKind", out var gistKind).ShouldBeTrue();
+        gistKind.GetString().ShouldBe("Summary");
     }
 
     [TestCase("/api/notes?pageSize=0")]

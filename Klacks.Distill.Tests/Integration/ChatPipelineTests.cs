@@ -131,7 +131,9 @@ public class ChatPipelineTests
         result.Notified.ShouldBe(1);
         _distiller.DistilledExternalIds.ShouldBeEmpty();
         await using var check = TestDatabase.CreateContext();
-        (await check.MessageNotes.SingleAsync()).Gist.ShouldBe(NotifyPreviewLabels.Photo);
+        var note = await check.MessageNotes.SingleAsync();
+        note.Gist.ShouldBe(NotifyPreviewLabels.Photo);
+        note.GistKind.ShouldBe(NoteGistKind.ContentLabel);
     }
 
     [Test]
@@ -260,7 +262,9 @@ public class ChatPipelineTests
         stored.ChatThreadTs.ShouldBe(ParentTs);
         stored.Platform.ShouldBe(MessagePlatform.Slack);
         stored.ExcludedFromAi.ShouldBeFalse();
-        (await check.MessageNotes.SingleAsync()).WithoutAi.ShouldBeFalse();
+        var note = await check.MessageNotes.SingleAsync();
+        note.WithoutAi.ShouldBeFalse();
+        note.GistKind.ShouldBe(NoteGistKind.Summary);
         (await check.ChatCursors.SingleAsync()).LastTs.ShouldBe(FakeChatSourceReader.FakeCursorTs);
         _chatReader.KnownIds[1].ShouldContain(ExternalId(1));
     }
@@ -293,6 +297,7 @@ public class ChatPipelineTests
         var notes = await check.MessageNotes.OrderByDescending(note => note.Importance).ThenBy(note => note.Gist).ToListAsync();
         notes.Count.ShouldBe(3);
         notes.ShouldAllBe(note => note.WithoutAi && note.Kind == NoteKind.Notification && note.Language == "und");
+        notes.ShouldAllBe(note => note.GistKind == NoteGistKind.Preview);
         notes[0].Gist.ShouldBe("Hallo Distill");
         notes[1].Gist.ShouldBe("Kommst du morgen?");
         notes[1].Importance.ShouldBe(4);
@@ -309,7 +314,9 @@ public class ChatPipelineTests
         await CreatePipeline(settings: new EffectiveDistillSettings("de", Budget)).RunOnceAsync(CancellationToken.None);
 
         await using var check = TestDatabase.CreateContext();
-        (await check.MessageNotes.SingleAsync()).Gist.ShouldBe("Anna hat dir direkt geschrieben.");
+        var note = await check.MessageNotes.SingleAsync();
+        note.Gist.ShouldBe("Anna hat dir direkt geschrieben.");
+        note.GistKind.ShouldBe(NoteGistKind.Template);
     }
 
     [Test]
@@ -328,6 +335,7 @@ public class ChatPipelineTests
         listed.SenderName.ShouldBeEmpty();
         listed.SenderAddress.ShouldBe(AnnaId);
         listed.WithoutAi.ShouldBeTrue();
+        listed.GistKind.ShouldBe(NoteGistKind.Template);
     }
 
     [Test]
@@ -378,6 +386,7 @@ public class ChatPipelineTests
         var note = await check.MessageNotes.SingleAsync();
         note.Gist.ShouldBe("Anna mentioned you in #general.");
         note.WithoutAi.ShouldBeTrue();
+        note.GistKind.ShouldBe(NoteGistKind.Template);
     }
 
     [Test]
@@ -671,6 +680,7 @@ public class ChatPipelineTests
         var notes = await check.MessageNotes.ToListAsync();
         notes.Count.ShouldBe(2);
         notes.ShouldAllBe(note => note.WithoutAi && !note.Gist.Contains(FullText) && !note.Topic.Contains(FullText));
+        notes.ShouldAllBe(note => note.GistKind == NoteGistKind.Template);
     }
 
     [TestCase("fr", SourceProcessingMode.NotifyOnly, "Message de groupe", "Anna vous a écrit dans le groupe.")]

@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// Builds the note of a message that must not reach any AI (design section 2.4 and Amendment A) from the stored reference alone: topic
-/// "new message from …", the gist is the preview when one is given, otherwise a fixed sentence per chat context; no expected action,
+/// "new message from …", the gist is the preview when one is given (it keeps its kind: Preview for the other person's words,
+/// ContentLabel for a label key), otherwise a fixed sentence per chat context (kind Template); no expected action,
 /// no deadline, kind Notification, importance by context, language "und". The texts follow the note language
 /// (<see cref="ChatNoteTextSelector"/>: German, English, French, Italian, English for every other one). A reference without a sender
 /// name (the name could not be resolved) gets the "someone" wording, one without a conversation label the "a conversation" wording;
@@ -18,7 +19,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// </summary>
 internal static class NotifyOnlyNoteFactory
 {
-    internal static DistilledNote Create(MessageRef messageRef, string noteLanguage, string? preview)
+    internal static NotifyOnlyNote Create(MessageRef messageRef, string noteLanguage, NoteGist? preview)
     {
         var texts = ChatNoteTextSelector.For(noteLanguage);
         var known = !string.IsNullOrWhiteSpace(messageRef.SenderName);
@@ -30,16 +31,19 @@ internal static class NotifyOnlyNoteFactory
         }
 
         var topic = known ? Format(texts.Topic, sender, label) : texts.TopicWithoutSender;
-        var gist = string.IsNullOrWhiteSpace(preview) ? Format(GistTemplate(messageRef.ChatContext, texts), sender, label) : preview;
-        return new DistilledNote(
+        var gist = preview is not null && !string.IsNullOrWhiteSpace(preview.Text)
+            ? preview
+            : new NoteGist(Format(GistTemplate(messageRef.ChatContext, texts), sender, label), NoteGistKind.Template);
+        var note = new DistilledNote(
             topic,
-            gist,
+            gist.Text,
             null,
             null,
             NotifyOnlyImportance.For(messageRef.ChatContext),
             texts.Reason,
             NotifyOnlyDefaults.UndeterminedLanguage,
             NoteKind.Notification);
+        return new NotifyOnlyNote(note, gist.Kind);
     }
 
     private static string GistTemplate(ChatContext? context, ChatNoteTexts texts) => context switch

@@ -7,7 +7,8 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
-/// The distilled note of one message reference. <see cref="WithoutAi"/> marks a fixed-template note of a source or message without AI.
+/// The distilled note of one message reference. <see cref="WithoutAi"/> marks a fixed-template note of a source or message without AI;
+/// <see cref="GistKind"/> says what the gist is (a model's summary exactly when <see cref="WithoutAi"/> is false).
 /// </summary>
 public class MessageNote
 {
@@ -41,4 +42,6 @@ public class MessageNote
     public DateTime ExpiresUtc { get; set; }
 
     public bool WithoutAi { get; set; }
+
+    public NoteGistKind GistKind { get; set; } = NoteGistKind.Summary;
 }

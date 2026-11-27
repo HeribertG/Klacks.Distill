@@ -187,7 +187,8 @@ internal sealed class MessageProcessor(
         var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
         var preview = account.NotifyPreviewEnabled && message is not null ? PreviewOf(message) : null;
         messageRef.State = ProcessingState.Distilled;
-        var note = NewNote(messageRef, NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview), withoutAi: true);
+        var notifyOnly = NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview);
+        var note = NewNote(messageRef, notifyOnly.Note, notifyOnly.GistKind);
         if (!await TrySaveStateAsync(messageRef, note, cancellationToken))
         {
             return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
@@ -197,10 +198,15 @@ internal sealed class MessageProcessor(
         return MessageStep.Passed;
     }
 
-    private static string? PreviewOf(SourceMessage message)
+    private static NoteGist? PreviewOf(SourceMessage message)
     {
         var preview = NotifyPreview.Build(message.BodyText);
-        return preview.Length > 0 ? preview : message.ContentLabel;
+        if (preview.Length > 0)
+        {
+            return new NoteGist(preview, NoteGistKind.Preview);
+        }
+
+        return message.ContentLabel is null ? null : new NoteGist(message.ContentLabel, NoteGistKind.ContentLabel);
     }
 
     internal async Task<bool> CanDistillAsync(ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken) =>
@@ -283,7 +289,7 @@ internal sealed class MessageProcessor(
         }
 
         messageRef.State = ProcessingState.Distilled;
-        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef, outcome.Note, withoutAi: false), cancellationToken))
+        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef, outcome.Note, NoteGistKind.Summary), cancellationToken))
         {
             return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
@@ -439,7 +445,7 @@ internal sealed class MessageProcessor(
         ChatThreadTs = message.ThreadTs is { } threadTs && ChatMessageId.IsTimestamp(threadTs) ? threadTs : null,
     };
 
-    private MessageNote NewNote(MessageRef messageRef, DistilledNote note, bool withoutAi) => new()
+    private MessageNote NewNote(MessageRef messageRef, DistilledNote note, NoteGistKind gistKind) => new()
     {
         Id = Guid.NewGuid(),
         MessageRefId = messageRef.Id,
@@ -453,6 +459,7 @@ internal sealed class MessageProcessor(
         Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),
         CreatedUtc = clock.UtcNow,
         ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),
-        WithoutAi = withoutAi,
+        WithoutAi = gistKind != NoteGistKind.Summary,
+        GistKind = gistKind,
     };
 }

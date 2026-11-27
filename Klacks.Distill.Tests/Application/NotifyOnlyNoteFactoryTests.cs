@@ -35,8 +35,10 @@ public class NotifyOnlyNoteFactoryTests
     public void Without_a_preview_the_gist_is_the_fixed_sentence_of_the_context_in_the_note_language(
         ChatContext? context, string subject, string language, string expectedGist, int expectedImportance)
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(context, subject, "Anna"), language, preview: null);
+        var created = NotifyOnlyNoteFactory.Create(Ref(context, subject, "Anna"), language, preview: null);
+        var note = created.Note;
 
+        created.GistKind.ShouldBe(NoteGistKind.Template);
         note.Gist.ShouldBe(expectedGist);
         note.Importance.ShouldBe(expectedImportance);
         note.Kind.ShouldBe(NoteKind.Notification);
@@ -51,7 +53,7 @@ public class NotifyOnlyNoteFactoryTests
     [TestCase("it", "Nuovo messaggio da Anna", "Regola fissa: fonte senza IA, importanza secondo il tipo di messaggio.")]
     public void Topic_and_reason_follow_the_note_language(string language, string expectedTopic, string expectedReason)
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.DirectMessage, "Anna", "Anna"), language, preview: null);
+        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.DirectMessage, "Anna", "Anna"), language, preview: null).Note;
 
         note.Topic.ShouldBe(expectedTopic);
         note.Reason.ShouldBe(expectedReason);
@@ -64,7 +66,7 @@ public class NotifyOnlyNoteFactoryTests
     [TestCase("frisian")]
     public void Any_other_note_language_gets_the_english_texts(string language)
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.Mention, "#general", "Anna"), language, preview: null);
+        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.Mention, "#general", "Anna"), language, preview: null).Note;
 
         note.Topic.ShouldBe("New message from Anna");
         note.Gist.ShouldBe("Anna mentioned you in #general.");
@@ -74,8 +76,11 @@ public class NotifyOnlyNoteFactoryTests
     [Test]
     public void A_preview_becomes_the_gist_and_the_template_keeps_topic_and_reason()
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.DirectMessage, "Anna", "Anna"), "de", preview: "Kommst du morgen?");
+        var created = NotifyOnlyNoteFactory.Create(
+            Ref(ChatContext.DirectMessage, "Anna", "Anna"), "de", new NoteGist("Kommst du morgen?", NoteGistKind.Preview));
+        var note = created.Note;
 
+        created.GistKind.ShouldBe(NoteGistKind.Preview);
         note.Gist.ShouldBe("Kommst du morgen?");
         note.Topic.ShouldBe("Neue Nachricht von Anna");
         note.Reason.ShouldBe("Feste Regel: Quelle ohne KI, Wichtigkeit nach Art der Nachricht.");
@@ -88,8 +93,11 @@ public class NotifyOnlyNoteFactoryTests
     public void A_missing_sender_name_uses_the_someone_wording_and_never_the_raw_id(
         string language, string expectedTopic, string expectedGist)
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.DirectMessage, string.Empty, string.Empty), language, preview: "   ");
+        var created = NotifyOnlyNoteFactory.Create(
+            Ref(ChatContext.DirectMessage, string.Empty, string.Empty), language, new NoteGist("   ", NoteGistKind.Preview));
+        var note = created.Note;
 
+        created.GistKind.ShouldBe(NoteGistKind.Template);
         note.Topic.ShouldBe(expectedTopic);
         note.Gist.ShouldBe(expectedGist);
         note.Topic.ShouldNotContain(AnnaId);
@@ -99,7 +107,7 @@ public class NotifyOnlyNoteFactoryTests
     [Test]
     public void A_missing_sender_name_keeps_the_conversation_label_of_a_mention()
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.Mention, "#general", "  "), "de", preview: null);
+        var note = NotifyOnlyNoteFactory.Create(Ref(ChatContext.Mention, "#general", "  "), "de", preview: null).Note;
 
         note.Gist.ShouldBe("Jemand hat dich in #general erwähnt.");
     }
@@ -114,7 +122,7 @@ public class NotifyOnlyNoteFactoryTests
     [TestCase(ChatContext.ThreadReply, "it", "Anna ha risposto in un thread in una conversazione.")]
     public void An_empty_conversation_label_uses_the_a_conversation_wording(ChatContext context, string language, string expectedGist)
     {
-        var note = NotifyOnlyNoteFactory.Create(Ref(context, string.Empty, "Anna"), language, preview: null);
+        var note = NotifyOnlyNoteFactory.Create(Ref(context, string.Empty, "Anna"), language, preview: null).Note;
 
         note.Gist.ShouldBe(expectedGist);
     }
