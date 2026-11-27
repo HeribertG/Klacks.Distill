@@ -9,7 +9,10 @@
  * over). A 404 on any action puts one message on the page, which a reload of the list does not clear (the next action
  * does, also adding a mailbox or a new sign-in through clearActionError), and reads the list again. Provided by the page
  * component, so everything ends with the page. microsoftSignInReady asks the proposal of an address whether the Microsoft
- * sign-in is set up; when it is not, or the question fails, it says so on the page and answers false.
+ * sign-in is set up; when it is not, or the question fails, it says so on the page and answers false. renewSlackToken sends
+ * a new Slack key (only passed through into the request body) and changeProcessingMode the mode and preview switch of a
+ * chat account; both count as the one action of the account, read the list again after success, after a 404 (which also
+ * puts the gone message on the page) and after a 409, and give no text for a 401.
  * @param accounts - Mailboxes as the API listed them last
  * @param loading - True while the list is read
  * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
@@ -28,13 +31,19 @@ import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
+import { UpdateProcessingModeRequest } from '../../domain/models/mailboxes/update-processing-mode-request.interface';
+import { DataSlackAccountsService } from '../../infrastructure/api/data-slack-accounts.service';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
+import { slackRefusal } from '../slack/slack-refusal.helper';
+import { PROCESSING_MODE_ERROR_KEYS, RENEW_SLACK_ERROR_KEYS } from '../slack/slack-text-keys.constants';
 import { LoadedResource } from '../shared/loaded-resource';
 import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
 import { MailboxActivity } from './mailbox-activity.type';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
 import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
 import { MailboxTestOutcome } from './mailbox-test-outcome.interface';
+import { ProcessingModeChange } from './processing-mode-change.interface';
+import { SlackTokenRenewal } from './slack-token-renewal.interface';
 import {
   DELETE_ERROR_KEYS,
   MAILBOX_GONE_KEY,
@@ -50,6 +59,7 @@ const withoutId = <TValue>(record: Readonly<Record<string, TValue>>, id: string)
 @Injectable()
 export class MailboxesPageService {
   private readonly api = inject(DataSourceAccountsService);
+  private readonly slackApi = inject(DataSlackAccountsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly awaitingListAfterTest = new Set<string>();
   private readonly pageEnded = signal(false);
@@ -141,6 +151,30 @@ export class MailboxesPageService {
     });
   }
 
+  renewSlackToken(id: string, userToken: string): Observable<SlackTokenRenewal> {
+    return defer(() => {
+      if (!this.begin(id, 'renewing-token')) return EMPTY;
+      return this.slackApi.renewToken(id, { userToken }).pipe(
+        tap(() => this.list.load()),
+        map((): SlackTokenRenewal => ({ stored: true, refusal: null })),
+        catchError((error: unknown) => of(this.renewalRefused(error))),
+        finalize(() => this.end(id)),
+      );
+    });
+  }
+
+  changeProcessingMode(id: string, request: UpdateProcessingModeRequest): Observable<ProcessingModeChange> {
+    return defer(() => {
+      if (!this.begin(id, 'saving-mode')) return EMPTY;
+      return this.api.setProcessingMode(id, request).pipe(
+        tap(() => this.list.load()),
+        map((): ProcessingModeChange => ({ stored: true, errorKey: null })),
+        catchError((error: unknown) => of(this.modeRefused(error))),
+        finalize(() => this.end(id)),
+      );
+    });
+  }
+
   private begin(id: string, activity: MailboxActivity): boolean {
     if (this.activity()[id] !== undefined) return false;
     this.activity.update((current) => ({ ...current, [id]: activity }));
@@ -205,6 +239,25 @@ export class MailboxesPageService {
     if (RELOAD_AFTER_STATUSES.includes(status)) this.list.load();
     if (status === HttpStatus.NOT_FOUND) this.actionErrorKeyState.set(MAILBOX_GONE_KEY);
     return { stored: false, errorKey: errorKeyFor(status, MAILBOX_PASSWORD_ERROR_KEYS), outcome: null };
+  }
+
+  private renewalRefused(error: unknown): SlackTokenRenewal {
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) return { stored: false, refusal: null };
+    this.afterRefusedWrite(status);
+    return { stored: false, refusal: slackRefusal(error, RENEW_SLACK_ERROR_KEYS) };
+  }
+
+  private modeRefused(error: unknown): ProcessingModeChange {
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) return { stored: false, errorKey: null };
+    this.afterRefusedWrite(status);
+    return { stored: false, errorKey: errorKeyFor(status, PROCESSING_MODE_ERROR_KEYS) };
+  }
+
+  private afterRefusedWrite(status: number): void {
+    if (RELOAD_AFTER_STATUSES.includes(status)) this.list.load();
+    if (status === HttpStatus.NOT_FOUND) this.actionErrorKeyState.set(MAILBOX_GONE_KEY);
   }
 
   private mailboxGone(): void {

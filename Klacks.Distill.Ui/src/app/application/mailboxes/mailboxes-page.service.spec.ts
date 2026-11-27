@@ -7,6 +7,8 @@ import { TestBed } from '@angular/core/testing';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
 import { MailboxesPageService } from './mailboxes-page.service';
+import { ProcessingModeChange } from './processing-mode-change.interface';
+import { SlackTokenRenewal } from './slack-token-renewal.interface';
 
 const LIST = '/api/source-accounts';
 const TEST = '/api/source-accounts/a-1/test';
@@ -460,6 +462,152 @@ describe('MailboxesPageService', () => {
       one('PUT', PASSWORD).flush(null, { status: 400, statusText: 'Bad Request' });
 
       expect(snapshot()).not.toContain(SECRET);
+    });
+  });
+
+  describe('renewing the key of a Slack account', () => {
+    const RENEW = '/api/slack-accounts/a-1/token';
+    const TOKEN = 'xoxp-1111-2222-3333-secret';
+    const renew = (): (() => SlackTokenRenewal | undefined) => {
+      let result: SlackTokenRenewal | undefined;
+      service.renewSlackToken('a-1', TOKEN).subscribe((answer) => (result = answer));
+      return () => result;
+    };
+
+    it('sends the token as the only field, marks the account busy, reads the list again and says the key is stored', () => {
+      const result = renew();
+      expect(service.activity()['a-1']).toBe('renewing-token');
+
+      const request = one('PUT', RENEW);
+      expect(request.request.body).toEqual({ userToken: TOKEN });
+      request.flush(null, NO_CONTENT);
+      reload();
+
+      expect(result()).toEqual({ stored: true, refusal: null });
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('sends nothing while another action runs on the same account', () => {
+      service.test('a-1');
+
+      const result = renew();
+
+      http.expectNone({ method: 'PUT', url: RENEW });
+      expect(result()).toBeUndefined();
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+
+    it('names the known missing permissions of a 412', () => {
+      const result = renew();
+      one('PUT', RENEW).flush({ missingScopes: ['im:history'] }, { status: 412, statusText: 'Precondition Failed' });
+
+      expect(result()).toEqual({ stored: false, refusal: { key: 'slack-token.error.missing-scopes', missingScopes: ['im:history'], retryAfterSeconds: null } });
+    });
+
+    it('says that the key belongs to another workspace or person (422) and leaves the page as it is', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 422, statusText: 'Unprocessable Entity' });
+
+      expect(result()?.refusal?.key).toBe('slack-token.error.other-identity');
+      expect(service.actionErrorKey()).toBeNull();
+      http.expectNone({ method: 'GET', url: LIST });
+    });
+
+    it('says on the page that the account is gone (404) and reads the list again', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 404, statusText: 'Not Found' });
+      reload([]);
+
+      expect(result()?.refusal?.key).toBe('mailboxes.error.gone');
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('reads the list again when the account is not a Slack account (409)', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 409, statusText: 'Conflict' });
+      reload();
+
+      expect(result()?.refusal?.key).toBe('slack-token.error.not-slack');
+    });
+
+    it('gives no text when the session ended (401)', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(result()).toEqual({ stored: false, refusal: null });
+    });
+
+    it('never keeps the token in the state of the page', () => {
+      renew();
+      one('PUT', RENEW).flush(null, NO_CONTENT);
+      reload();
+
+      expect(snapshot()).not.toContain(TOKEN);
+    });
+
+    it('never keeps the token in the state of the page after a refusal either', () => {
+      renew();
+      one('PUT', RENEW).flush(null, { status: 424, statusText: 'Failed Dependency' });
+
+      expect(snapshot()).not.toContain(TOKEN);
+    });
+  });
+
+  describe('changing the processing mode', () => {
+    const MODE = '/api/source-accounts/a-1/processing-mode';
+    const change = (): (() => ProcessingModeChange | undefined) => {
+      let result: ProcessingModeChange | undefined;
+      service.changeProcessingMode('a-1', { mode: 'NotifyOnly', notifyPreviewEnabled: false }).subscribe((answer) => (result = answer));
+      return () => result;
+    };
+
+    it('sends mode and preview switch, marks the account busy, reads the list again and says it is stored', () => {
+      const result = change();
+      expect(service.activity()['a-1']).toBe('saving-mode');
+
+      const request = one('PUT', MODE);
+      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: false });
+      request.flush(null, NO_CONTENT);
+      reload();
+
+      expect(result()).toEqual({ stored: true, errorKey: null });
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('sends nothing while another action runs on the same account', () => {
+      service.test('a-1');
+
+      const result = change();
+
+      http.expectNone({ method: 'PUT', url: MODE });
+      expect(result()).toBeUndefined();
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+
+    it('says that the setting is not allowed (409) and reads the list again', () => {
+      const result = change();
+      one('PUT', MODE).flush(null, { status: 409, statusText: 'Conflict' });
+      reload();
+
+      expect(result()).toEqual({ stored: false, errorKey: 'processing-mode.error.not-allowed' });
+    });
+
+    it('says on the page that the account is gone (404)', () => {
+      const result = change();
+      one('PUT', MODE).flush(null, { status: 404, statusText: 'Not Found' });
+      reload([]);
+
+      expect(result()).toEqual({ stored: false, errorKey: 'mailboxes.error.gone' });
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('gives no text when the session ended (401)', () => {
+      const result = change();
+      one('PUT', MODE).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(result()).toEqual({ stored: false, errorKey: null });
     });
   });
 });
