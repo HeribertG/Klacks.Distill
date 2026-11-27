@@ -80,6 +80,7 @@ Sign-in and password change share one brake: after 5 wrong passwords every attem
 
 | Method | Route | Request | Responses |
 |---|---|---|---|
+| POST | `/api/pipeline/start` | – | 202 a pass was started in the background (empty body); 409 a pass is running, started by the timer, by `run` or by an earlier `start` |
 | GET | `/api/pipeline/status` | – | 200 `{ running, runningSinceUtc, lastPass, pollingEnabled, pollIntervalMinutes }` |
 | POST | `/api/pipeline/run` | – | scripts only: 200 counters after the pass; 409 a pass is running (empty body) |
 | GET | `/api/source-accounts` | – | per account `lastSyncUtc`, `lastError` for the status view |
@@ -89,6 +90,7 @@ Status shape: `lastPass` is null or `{ startedUtc, finishedUtc, outcome ("Comple
 - **`running` means exactly "a start would be refused now".** It comes from the run gate that the timer, `POST /api/pipeline/run` and the background start share, not from the recorded pass. `runningSinceUtc` can therefore be null for a moment while `running` is true (the gate is taken, the pass has not begun yet, or the pass has just been recorded and the gate is not yet released).
 - **The status is kept in memory.** After a restart of the application `lastPass` is null until the next pass has ended (with the timer on, by default within 5 minutes).
 - Every pass is recorded the same way, whether the timer, `POST /api/pipeline/run` or the background start began it.
+- **Background start.** `POST /api/pipeline/start` answers at once and runs the pass in its own DI scope with the application's stopping token, not with the request's token, so leaving the page does not cancel it. At shutdown the stopping token cancels the pass, the host waits for it to end (bounded by the host shutdown timeout) and the pass is recorded as `Cancelled`. A failure never leaves the background task: the pass is recorded as `Failed`, the log line carries the exception type name only, and the run gate is released, so the next start is accepted. The synchronous `POST /api/pipeline/run` stays for the scripts and runs with the request's token.
 - `pollingEnabled` and `pollIntervalMinutes` are the effective configuration (`Distill:PollingEnabled`, `Distill:PollIntervalMinutes`, at least 1).
 
 Every route in these three tables needs the session: without it the answer is 401 with an empty body, never a redirect.

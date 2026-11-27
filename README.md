@@ -86,6 +86,11 @@ zuerst; Filter `minImportance`, `kind`, `accountId`, `hasDeadline`, Sortierung `
 `waitingOnly=true` nur die als wichtig beurteilten, noch wartenden) mit Absender, Betreff, `preChecked`
 (ist die Mail erledigt, also als unwichtig beurteilt, aufgegeben oder nicht mehr im Postfach?) und `promoted` (als wichtig beurteilt,
 wartet noch auf die Zusammenfassung; `preChecked` ist dann false); `GET /api/messages/failed` listet die aufgegebenen Mails, ebenfalls seitenweise (neueste zuerst, höchstens 100 je Seite).
+`POST /api/pipeline/start` startet einen Lauf im Hintergrund (Antwort 202 sofort; 409, wenn schon einer läuft, auch einer der automatischen Abfrage);
+der Lauf bricht nicht ab, wenn du die Seite verlässt, sondern erst beim Beenden von Distill (er gilt dann als abgebrochen). `GET /api/pipeline/status` zeigt,
+ob gerade ein Lauf läuft (`running`: genau dann, wenn ein neuer Start abgelehnt würde), und den letzten Lauf mit Ausgang (`Completed`, `Failed`,
+`Cancelled`) und Zählern; nach einem Neustart von Distill ist der letzte Lauf unbekannt (`lastPass` ist null), bis der nächste Lauf zu Ende ist. Ein
+misslungener Lauf nennt im Protokoll nur den Fehlertyp, nie einen Text. `POST /api/pipeline/run` bleibt für die Skripte und wartet, bis der Lauf zu Ende ist.
 
 ## Passwort vergessen
 
