@@ -9,17 +9,14 @@
  * @param language - UI language (de or en)
  */
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from '../constants/polling.constants';
+import { parseTimestamp } from './date-format.helper';
 
 const MINUTES_PER_HOUR = 60;
-const TIMESTAMP_WITHOUT_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
-const UTC_DESIGNATOR = 'Z';
-
-function parseUtc(value: string): number {
-  return Date.parse(TIMESTAMP_WITHOUT_OFFSET.test(value) ? `${value}${UTC_DESIGNATOR}` : value);
-}
 
 export function durationSeconds(startedUtc: string, finishedUtc: string): number | null {
-  const milliseconds = parseUtc(finishedUtc) - parseUtc(startedUtc);
+  const started = parseTimestamp(startedUtc);
+  const finished = parseTimestamp(finishedUtc);
+  const milliseconds = started && finished ? finished.getTime() - started.getTime() : Number.NaN;
   return Number.isNaN(milliseconds) || milliseconds < 0 ? null : Math.floor(milliseconds / MILLISECONDS_PER_SECOND);
 }
 

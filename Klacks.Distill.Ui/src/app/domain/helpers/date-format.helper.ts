@@ -14,7 +14,7 @@ const UTC_DESIGNATOR = 'Z';
 const UTC_MIDNIGHT_SUFFIX = 'T00:00:00Z';
 const UTC_ZONE = 'UTC';
 
-function parseTimestamp(value: string | null): Date | null {
+export function parseTimestamp(value: string | null): Date | null {
   if (!value) return null;
   const text = TIMESTAMP_WITHOUT_OFFSET.test(value) ? `${value}${UTC_DESIGNATOR}` : value;
   const date = new Date(text);

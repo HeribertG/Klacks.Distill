@@ -37,4 +37,18 @@ describe('passResultFor', () => {
   it('has no result when the time of the last pass cannot be read', () => {
     expect(passResultFor(MARKER_MS, lastPass('not a time'))).toBe('no-result');
   });
+
+  it('reads a time without an offset as UTC, also when the browser time zone is east of UTC', () => {
+    const previous = process.env['TZ'];
+    process.env['TZ'] = 'Asia/Tokyo';
+    try {
+      expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('Asia/Tokyo');
+
+      expect(passResultFor(MARKER_MS, lastPass('2026-11-26T10:00:00.5000000'))).toBe('result');
+      expect(passResultFor(MARKER_MS, lastPass('2026-11-26T09:59:59.5000000'))).toBe('no-result');
+    } finally {
+      if (previous === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = previous;
+    }
+  });
 });

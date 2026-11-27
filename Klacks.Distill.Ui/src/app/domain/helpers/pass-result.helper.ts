@@ -9,8 +9,9 @@
  */
 import { PassResult } from '../models/pipeline/pass-result.type';
 import { PipelineLastPass } from '../models/pipeline/pipeline-last-pass.interface';
+import { parseTimestamp } from './date-format.helper';
 
 export function passResultFor(markerMs: number | null, lastPass: PipelineLastPass | null): PassResult {
   if (markerMs === null) return 'none';
-  return lastPass !== null && Date.parse(lastPass.startedUtc) >= markerMs ? 'result' : 'no-result';
+  return lastPass !== null && (parseTimestamp(lastPass.startedUtc)?.getTime() ?? Number.NaN) >= markerMs ? 'result' : 'no-result';
 }
