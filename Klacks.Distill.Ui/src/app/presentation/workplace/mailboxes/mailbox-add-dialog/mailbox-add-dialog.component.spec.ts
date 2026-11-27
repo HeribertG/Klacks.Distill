@@ -477,7 +477,7 @@ describe('MailboxAddDialogComponent', () => {
       await click('#mailbox-add-server-next');
 
       expect(alertText()).toBe(
-        'Enter only the name of the mail server, for example imap.example.com: letters a-z, digits, hyphens and dots, without https://, without a port, without spaces. A name with special characters is written in its xn-- form.',
+        'Enter only the name of the mail server, for example imap.example.com: letters a-z, digits, hyphens and dots, without https://, without a port, without spaces. If the name contains accented or other special characters, use the spelling that starts with "xn--" (your provider gives it to you).',
       );
       expect(passwordField()).toBeNull();
       http.expectNone(CREATE_URL);

@@ -229,10 +229,10 @@ describe('MailboxesComponent', () => {
     });
 
     it('says plainly that something went wrong for an unknown last error and keeps the type name as small print', async () => {
-      await open([account({ lastError: 'AuthenticationException' })]);
+      await open([account({ lastError: 'ImapProtocolException' })]);
 
       expect(textOf(cells(rows()[0])[4])).toContain('An error occurred at the last pass.');
-      expect(textOf(cells(rows()[0])[4].querySelector('.error-detail'))).toBe('Error type (for support): AuthenticationException');
+      expect(textOf(cells(rows()[0])[4].querySelector('.error-detail'))).toBe('Error type (for support): ImapProtocolException');
     });
 
     it('shows foreign text as plain text: no markup, no mail link', async () => {

@@ -2,8 +2,9 @@
 
 /**
  * The state of a mailbox in plain words, as an i18n key, one rule for every page that lists mailboxes. A new sign-in comes
- * first, then the last error (the three values the UI knows get their own sentence; any other value is an exception type
- * name and only travels as small-print detail for support), then switched off, then never read, else fine.
+ * first, then the last error (the sign-in values and the exception type names a pass most often stores, such as an
+ * unreachable server or a refused password, get the same plain sentence as the connection test; any other value only
+ * travels as small-print detail for support), then switched off, then never read, else fine.
  * @param account - The mailbox as the API reports it
  */
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';

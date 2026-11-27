@@ -36,10 +36,21 @@ describe('mailboxState', () => {
     expect(mailboxState(account({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
   });
 
+  it.each([
+    ['SocketException', 'connection-test.kind.server-unreachable'],
+    ['TimeoutException', 'connection-test.kind.server-unreachable'],
+    ['IOException', 'connection-test.kind.server-unreachable'],
+    ['SslHandshakeException', 'connection-test.kind.tls-failed'],
+    ['AuthenticationException', 'connection-test.kind.authentication-failed'],
+    ['FolderNotFoundException', 'connection-test.kind.folder-not-found'],
+  ])('says in plain words what the exception type %s of a pass means, without the type name', (lastError, key) => {
+    expect(mailboxState(account({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
+  });
+
   it('says plainly that something went wrong for any other error and keeps the type name apart as detail', () => {
-    expect(mailboxState(account({ lastError: 'AuthenticationException' }))).toEqual({
+    expect(mailboxState(account({ lastError: 'ImapProtocolException' }))).toEqual({
       key: 'last-error.other',
-      detail: 'AuthenticationException',
+      detail: 'ImapProtocolException',
       needsAttention: true,
     });
   });

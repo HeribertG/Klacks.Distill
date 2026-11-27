@@ -362,7 +362,7 @@ describe('RunComponent', () => {
       await open({ ...IDLE, lastPass: lastPass() });
 
       expect(counterItems()).toHaveLength(0);
-      expect(text(host.querySelector('.last-pass'))).toContain('There was nothing to do');
+      expect(text(host.querySelector('.last-pass'))).toContain('Distill read or processed no mail in this pass');
     });
 
     it('explains why there are no counters for a pass that did not run to the end', async () => {
@@ -389,7 +389,7 @@ describe('RunComponent', () => {
         account(),
         account({ id: 'a-2', displayName: 'Arbeit', lastSyncUtc: null }),
         account({ id: 'a-3', displayName: 'Microsoft', authKind: 'MicrosoftOAuth', needsSignIn: true }),
-        account({ id: 'a-4', displayName: 'Alt', lastError: 'AuthenticationException' }),
+        account({ id: 'a-4', displayName: 'Alt', lastError: 'ImapProtocolException' }),
         account({ id: 'a-5', displayName: 'Cloud', lastError: 'MicrosoftSignInUnreachable' }),
       ]);
 
@@ -397,10 +397,10 @@ describe('RunComponent', () => {
       expect(rows[0]).toEqual(['Privat', formatTimestamp('2026-11-26T09:00:00Z', 'en'), 'OK']);
       expect(rows[1]).toEqual(['Arbeit', 'never', 'not read yet']);
       expect(rows[2][2]).toBe('New sign-in needed');
-      expect(rows[3][2]).toBe('An error occurred at the last pass. Error type (for support): AuthenticationException');
+      expect(rows[3][2]).toBe('An error occurred at the last pass. Error type (for support): ImapProtocolException');
       expect(rows[4][2]).toBe('Microsoft could not be reached at the last pass');
       const small = mailboxRows()[3].querySelector('small.error-detail') as HTMLElement;
-      expect(text(small)).toBe('Error type (for support): AuthenticationException');
+      expect(text(small)).toBe('Error type (for support): ImapProtocolException');
       expect(text(mailboxRows()[3].querySelector('.state'))).toBe('An error occurred at the last pass.');
     });
 
