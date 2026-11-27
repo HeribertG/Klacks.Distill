@@ -1,0 +1,226 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Api.Infrastructure.Slack;
+
+/// <summary>
+/// The state of one read of one Slack account: the cursors (changed in place, new ones added, dropped ones left out of the result),
+/// the candidates found by the steps (one per external id; the stronger context wins: direct message, group message, mention, thread
+/// reply), what each cursor met, the call budgets, and the account's state. <see cref="Select"/> applies the cap and moves every cursor
+/// over its unbroken run of handled items (decision D15).
+/// </summary>
+internal sealed class SlackPass
+{
+    private const int SearchErrorRank = 1;
+    private const int ScopeErrorRank = 2;
+    private const int StopErrorRank = 3;
+    private const char KeySeparator = '|';
+
+    private readonly Dictionary<string, ChatCursor> _cursors = new(StringComparer.Ordinal);
+    private readonly HashSet<ChatCursor> _dropped = [];
+    private readonly Dictionary<ChatCursor, List<SlackProgressItem>> _progress = [];
+    private readonly Dictionary<string, SlackCandidate> _candidates = new(StringComparer.Ordinal);
+    private int _errorRank;
+
+    internal SlackPass(
+        SourceAccount account, string token, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
+        IReadOnlySet<string> knownExternalIds, DateTime nowUtc)
+    {
+        Account = account;
+        Token = token;
+        Mode = mode;
+        Known = knownExternalIds;
+        NowUtc = nowUtc;
+        FirstRun = cursors.Count == 0;
+        WindowStartTs = SlackTimestamp.FromUtc(nowUtc.AddDays(-SlackDefaults.InitialBackfillDays));
+        foreach (var cursor in cursors)
+        {
+            _cursors[KeyOf(cursor.CursorKind, cursor.ConversationId, cursor.ThreadTs)] = cursor;
+        }
+    }
+
+    internal SourceAccount Account { get; }
+
+    internal string Token { get; }
+
+    internal SourceProcessingMode Mode { get; }
+
+    internal IReadOnlySet<string> Known { get; }
+
+    internal DateTime NowUtc { get; }
+
+    internal bool FirstRun { get; }
+
+    internal string WindowStartTs { get; }
+
+    internal string SelfUserId => Account.ExternalUserId ?? string.Empty;
+
+    internal bool WithText => Mode == SourceProcessingMode.Distill;
+
+    internal bool WithPreview => Mode == SourceProcessingMode.NotifyOnly && Account.NotifyPreviewEnabled;
+
+    internal HashSet<string> DirectConversationIds { get; } = new(StringComparer.Ordinal);
+
+    internal Dictionary<string, string> NamesOfThisPass { get; } = new(StringComparer.Ordinal);
+
+    internal int ConversationCalls { get; set; }
+
+    internal int DiscoveryCalls { get; set; }
+
+    internal bool Stopped { get; private set; }
+
+    internal bool SignInRequired { get; private set; }
+
+    internal bool SearchDisabled { get; private set; }
+
+    internal string? LastError { get; private set; }
+
+    internal List<ChatCursor> CursorsOf(ChatCursorKind kind) =>
+        _cursors.Values.Where(cursor => cursor.CursorKind == kind && !_dropped.Contains(cursor)).ToList();
+
+    internal List<ChatCursor> Cursors() => _cursors.Values.Where(cursor => !_dropped.Contains(cursor)).ToList();
+
+    internal ChatCursor EnsureCursor(ChatCursorKind kind, string conversationId, string threadTs, string label, string? startTs)
+    {
+        var key = KeyOf(kind, conversationId, threadTs);
+        if (_cursors.TryGetValue(key, out var existing))
+        {
+            _dropped.Remove(existing);
+            return existing;
+        }
+
+        var cursor = new ChatCursor
+        {
+            Id = Guid.NewGuid(),
+            SourceAccountId = Account.Id,
+            CursorKind = kind,
+            ConversationId = conversationId,
+            ThreadTs = threadTs,
+            ConversationLabel = Label(label),
+            LastTs = startTs,
+        };
+        _cursors[key] = cursor;
+        return cursor;
+    }
+
+    internal void Drop(ChatCursor cursor) => _dropped.Add(cursor);
+
+    internal void Skip(ChatCursor cursor, string ts) => ProgressOf(cursor).Add(new SlackProgressItem(ts, null));
+
+    internal void AddCandidate(ChatCursor cursor, SlackCandidate candidate)
+    {
+        ProgressOf(cursor).Add(new SlackProgressItem(candidate.Ts, candidate.ExternalId));
+        if (_candidates.TryGetValue(candidate.ExternalId, out var existing) && Strength(existing.Context) <= Strength(candidate.Context))
+        {
+            return;
+        }
+
+        _candidates[candidate.ExternalId] = candidate;
+    }
+
+    internal bool Accept<T>(SlackCallResult<T> result, bool search)
+    {
+        switch (result.Kind)
+        {
+            case SlackCallKind.Ok:
+                return result.IsOk;
+            case SlackCallKind.SignInRequired:
+                SignInRequired = true;
+                Stopped = true;
+                Raise(SourceAccountErrors.SignInRequired, StopErrorRank);
+                return false;
+            case SlackCallKind.RateLimited:
+                Stopped = true;
+                Raise(SourceAccountErrors.SlackRateLimited, StopErrorRank);
+                return false;
+            case SlackCallKind.MissingScope when search:
+            case SlackCallKind.SearchUnavailable:
+                SearchDisabled = true;
+                Raise(SourceAccountErrors.SlackSearchUnavailable, SearchErrorRank);
+                return false;
+            case SlackCallKind.MissingScope:
+                Raise(SourceAccountErrors.SlackMissingScope, ScopeErrorRank);
+                return false;
+            case SlackCallKind.ConversationGone:
+                return false;
+            default:
+                Stopped = true;
+                Raise(SourceAccountErrors.SlackUnavailable, StopErrorRank);
+                return false;
+        }
+    }
+
+    internal (IReadOnlyList<SlackCandidate> Selected, int SkippedFirstRun) Select()
+    {
+        var all = _candidates.Values.ToList();
+        var handled = new HashSet<string>(StringComparer.Ordinal);
+        List<SlackCandidate> selected;
+        if (FirstRun)
+        {
+            selected = all
+                .Where(candidate => SlackTimestamp.IsNewer(candidate.Ts, WindowStartTs))
+                .OrderByDescending(candidate => candidate.Ts, SlackTimestamp.Comparer)
+                .Take(SlackDefaults.MaxNewMessagesPerPass)
+                .ToList();
+            handled.UnionWith(all.Select(candidate => candidate.ExternalId));
+        }
+        else
+        {
+            selected = all.OrderBy(candidate => candidate.Ts, SlackTimestamp.Comparer).Take(SlackDefaults.MaxNewMessagesPerPass).ToList();
+            handled.UnionWith(selected.Select(candidate => candidate.ExternalId));
+        }
+
+        foreach (var (cursor, items) in _progress)
+        {
+            foreach (var item in items.OrderBy(item => item.Ts, SlackTimestamp.Comparer))
+            {
+                if (item.ExternalId is not null && !handled.Contains(item.ExternalId))
+                {
+                    break;
+                }
+
+                cursor.LastTs = SlackTimestamp.Newer(cursor.LastTs, item.Ts);
+            }
+        }
+
+        var skipped = FirstRun ? all.Count - selected.Count : 0;
+        return (selected.OrderBy(candidate => candidate.Ts, SlackTimestamp.Comparer).ToList(), skipped);
+    }
+
+    internal static string Label(string label) => label.Length <= FieldLimits.NameLength ? label : label[..FieldLimits.NameLength];
+
+    private List<SlackProgressItem> ProgressOf(ChatCursor cursor)
+    {
+        if (!_progress.TryGetValue(cursor, out var items))
+        {
+            items = [];
+            _progress[cursor] = items;
+        }
+
+        return items;
+    }
+
+    private void Raise(string error, int rank)
+    {
+        if (rank > _errorRank)
+        {
+            _errorRank = rank;
+            LastError = error;
+        }
+    }
+
+    private static int Strength(ChatContext context) => context switch
+    {
+        ChatContext.DirectMessage => 0,
+        ChatContext.GroupMessage => 1,
+        ChatContext.Mention => 2,
+        _ => 3,
+    };
+
+    private static string KeyOf(ChatCursorKind kind, string conversationId, string threadTs) =>
+        $"{(int)kind}{KeySeparator}{conversationId}{KeySeparator}{threadTs}";
+}

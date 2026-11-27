@@ -1,0 +1,607 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+
+namespace Klacks.Distill.Api.Infrastructure.Slack;
+
+/// <summary>
+/// Reads what is addressed to the owner in one Slack account (design section 3.3), read-only. A: his DMs and group DMs
+/// (<c>users.conversations</c>, then <c>conversations.history</c> per conversation from its cursor, at most 60 calls per pass, 15 of
+/// them for the longest unpolled ones; a DM thread parent registers a thread). B: mentions of him by one windowed
+/// <c>search.messages</c> (at most 3 pages), each new match read with <c>conversations.replies</c> for context and to register its
+/// thread. C: his own recent messages by search register the threads he writes in (at most 20 replies calls per pass). D: every
+/// followed thread (window 7 days from his last message or mention, at most 40 per pass, round robin) gives its new replies. E: names
+/// from <c>users.info</c>, cached. Skipped: edits and other subtypes except thread broadcasts and file shares, bot messages, his own
+/// messages, messages already stored. At most 50 messages per pass (decision D14); cursors advance only over handled items (D15). A
+/// refused token stops at once and asks for a new one; a rate limit or another failure stops the account and keeps what was read; a
+/// search that is not allowed or restricted leaves A and D working and says so. Full text and context leave the reader only in
+/// <see cref="SourceProcessingMode.Distill"/> mode; in <see cref="SourceProcessingMode.NotifyOnly"/> only the preview of design
+/// Amendment A leaves it (or a label key for a message without text), and nothing at all when the account's preview is switched off.
+/// Log lines carry the account id and counts only.
+/// </summary>
+/// <param name="client">The read-only Slack client</param>
+/// <param name="names">Cached display names</param>
+/// <param name="clock">UTC now</param>
+/// <param name="logger">Logs counts without content</param>
+public sealed class SlackChatReader(
+    SlackApiClient client, SlackUserNameCache names, IDistillClock clock, ILogger<SlackChatReader> logger) : IChatSourceReader
+{
+    private const long ChatUid = 0;
+    private const int FirstSearchPage = 1;
+    private const string ImageMimePrefix = "image/";
+    private const string AudioMimePrefix = "audio/";
+    private const string VideoMimePrefix = "video/";
+    private const int ThreadContextReplies = 2;
+
+    private static readonly IReadOnlySet<string> NoKnownIds = new HashSet<string>(StringComparer.Ordinal);
+
+    public async Task<ChatFetchResult> FetchNewAsync(
+        SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
+        IReadOnlySet<string> knownExternalIds, CancellationToken cancellationToken)
+    {
+        var pass = new SlackPass(account, credential.Secret, mode, cursors, knownExternalIds, clock.UtcNow);
+        await ReadDirectConversationsAsync(pass, cancellationToken);
+        if (!pass.Stopped && !pass.SearchDisabled)
+        {
+            await ReadMentionsAsync(pass, cancellationToken);
+        }
+
+        if (!pass.Stopped && !pass.SearchDisabled)
+        {
+            await DiscoverThreadsAsync(pass, cancellationToken);
+        }
+
+        if (!pass.Stopped)
+        {
+            await ReadThreadsAsync(pass, cancellationToken);
+        }
+
+        if (pass.SignInRequired)
+        {
+            return new ChatFetchResult([], cursors, SourceAccountErrors.SignInRequired, true, 0);
+        }
+
+        var (selected, skipped) = pass.Select();
+        if (skipped > 0)
+        {
+            logger.LogInformation(
+                "The first Slack pass of source account {AccountId} skipped {SkippedFirstRun} older messages", account.Id, skipped);
+        }
+
+        var messages = new List<SourceMessage>();
+        foreach (var candidate in selected)
+        {
+            messages.Add(await ToSourceMessageAsync(pass, candidate, cancellationToken));
+        }
+
+        return new ChatFetchResult(messages, pass.Cursors(), pass.LastError, false, skipped);
+    }
+
+    public async Task<ChatStoredFetch> FetchStoredAsync(
+        SourceAccount account, MailboxCredential credential, MessageRef messageRef, CancellationToken cancellationToken)
+    {
+        if (!ChatMessageId.TryParse(messageRef.ExternalId, out var conversationId, out var ts))
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Gone);
+        }
+
+        var pass = new SlackPass(account, credential.Secret, SourceProcessingMode.Distill, [], NoKnownIds, clock.UtcNow);
+        string? next = null;
+        for (var page = 0; page < SlackDefaults.MaxRereadPages; page++)
+        {
+            var result = await client.RepliesAsync(
+                account.Id, credential.Secret, conversationId, ts, null, SlackDefaults.RepliesContextLimit, next, cancellationToken);
+            switch (result.Kind)
+            {
+                case SlackCallKind.ConversationGone:
+                    return new ChatStoredFetch(ChatStoredStatus.Gone);
+                case SlackCallKind.SignInRequired:
+                    return new ChatStoredFetch(ChatStoredStatus.SignInRequired);
+                case not SlackCallKind.Ok:
+                    return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+            }
+
+            var items = result.Value!.Items;
+            var index = IndexOf(items, ts);
+            if (index >= 0 && items[index].UserId is { Length: > 0 } userId)
+            {
+                var message = items[index];
+                var inThread = message.ThreadTs is not null && message.ThreadTs != message.Ts;
+                var context = messageRef.ChatContext ?? ChatContext.DirectMessage;
+                var earlier = inThread ? ThreadContext(items, index) : Earlier(items, index);
+                var candidate = new SlackCandidate(
+                    messageRef.ExternalId, conversationId, ts, userId, message.Text, context, ChatSubject.LabelOf(messageRef.Subject),
+                    inThread, earlier, message.FirstFileMimeType, inThread ? message.ThreadTs : null);
+                var built = await ToSourceMessageAsync(pass, candidate, cancellationToken);
+                return new ChatStoredFetch(ChatStoredStatus.Found, built with { Subject = messageRef.Subject });
+            }
+
+            next = result.Value.NextCursor;
+            if (next is null)
+            {
+                break;
+            }
+        }
+
+        return new ChatStoredFetch(ChatStoredStatus.Gone);
+    }
+
+    private async Task ReadDirectConversationsAsync(SlackPass pass, CancellationToken cancellationToken)
+    {
+        var conversations = new List<SlackConversation>();
+        string? cursor = null;
+        var complete = false;
+        for (var page = 0; page < SlackDefaults.MaxConversationListPages; page++)
+        {
+            var result = await client.ListDirectConversationsAsync(
+                pass.Account.Id, pass.Token, cursor, SlackDefaults.ConversationListLimit, cancellationToken);
+            if (!pass.Accept(result, search: false))
+            {
+                return;
+            }
+
+            conversations.AddRange(result.Value!.Items);
+            cursor = result.Value.NextCursor;
+            if (cursor is null)
+            {
+                complete = true;
+                break;
+            }
+        }
+
+        var byId = new Dictionary<string, SlackConversation>(StringComparer.Ordinal);
+        foreach (var conversation in conversations)
+        {
+            byId[conversation.Id] = conversation;
+            pass.DirectConversationIds.Add(conversation.Id);
+            pass.EnsureCursor(
+                ChatCursorKind.Conversation, conversation.Id, string.Empty,
+                conversation.IsGroup ? ChatSubject.GroupMessageLabel : conversation.PartnerUserId ?? string.Empty, pass.WindowStartTs);
+        }
+
+        if (complete)
+        {
+            foreach (var stale in pass.CursorsOf(ChatCursorKind.Conversation).Where(stored => !byId.ContainsKey(stored.ConversationId)))
+            {
+                pass.Drop(stale);
+            }
+        }
+
+        foreach (var conversationCursor in SelectConversations(pass))
+        {
+            if (pass.Stopped || pass.ConversationCalls >= SlackDefaults.MaxConversationCallsPerPass)
+            {
+                return;
+            }
+
+            await ReadConversationAsync(pass, conversationCursor, byId[conversationCursor.ConversationId], cancellationToken);
+        }
+    }
+
+    private static List<ChatCursor> SelectConversations(SlackPass pass)
+    {
+        var all = pass.CursorsOf(ChatCursorKind.Conversation).Where(cursor => pass.DirectConversationIds.Contains(cursor.ConversationId)).ToList();
+        var reserved = all
+            .OrderBy(cursor => cursor.LastPolledUtc ?? DateTime.MinValue)
+            .ThenBy(cursor => cursor.ConversationId, StringComparer.Ordinal)
+            .Take(SlackDefaults.ReservedOldestPolledCalls)
+            .ToList();
+        var active = all.Except(reserved)
+            .OrderByDescending(cursor => cursor.LastActivityUtc ?? DateTime.MinValue)
+            .ThenBy(cursor => cursor.LastPolledUtc ?? DateTime.MinValue)
+            .ThenBy(cursor => cursor.ConversationId, StringComparer.Ordinal)
+            .Take(SlackDefaults.MaxConversationCallsPerPass - reserved.Count);
+        return reserved.Concat(active).ToList();
+    }
+
+    private async Task ReadConversationAsync(
+        SlackPass pass, ChatCursor cursor, SlackConversation conversation, CancellationToken cancellationToken)
+    {
+        var newestFirst = new List<SlackMessage>();
+        string? next = null;
+        var pages = 0;
+        do
+        {
+            if (pass.ConversationCalls >= SlackDefaults.MaxConversationCallsPerPass)
+            {
+                return;
+            }
+
+            pass.ConversationCalls++;
+            var result = await client.HistoryAsync(
+                pass.Account.Id, pass.Token, cursor.ConversationId, cursor.LastTs ?? pass.WindowStartTs, next,
+                SlackDefaults.HistoryPageLimit, cancellationToken);
+            if (result.Kind == SlackCallKind.ConversationGone)
+            {
+                pass.Drop(cursor);
+                return;
+            }
+
+            if (!pass.Accept(result, search: false))
+            {
+                return;
+            }
+
+            newestFirst.AddRange(result.Value!.Items);
+            next = result.Value.NextCursor;
+            pages++;
+        }
+        while (next is not null && pages < SlackDefaults.MaxHistoryPagesPerConversation);
+
+        if (next is not null)
+        {
+            logger.LogWarning(
+                "A Slack conversation of source account {AccountId} had more new messages than {Pages} pages; the oldest were skipped",
+                pass.Account.Id, pages);
+        }
+
+        cursor.LastPolledUtc = pass.NowUtc;
+        var messages = Enumerable.Reverse(newestFirst).Where(message => SlackTimestamp.IsNewer(message.Ts, cursor.LastTs)).ToList();
+        if (messages.Count == 0)
+        {
+            return;
+        }
+
+        if (!conversation.IsGroup)
+        {
+            cursor.ConversationLabel = SlackPass.Label(await NameOfAsync(pass, conversation.PartnerUserId, cancellationToken));
+        }
+
+        var context = conversation.IsGroup ? ChatContext.GroupMessage : ChatContext.DirectMessage;
+        for (var index = 0; index < messages.Count; index++)
+        {
+            var message = messages[index];
+            cursor.LastActivityUtc = Later(cursor.LastActivityUtc, SlackTimestamp.ToUtc(message.Ts));
+            if (message.ThreadTs == message.Ts && message.ReplyCount > 0)
+            {
+                var thread = pass.EnsureCursor(ChatCursorKind.Thread, conversation.Id, message.Ts, cursor.ConversationLabel, message.Ts);
+                thread.FollowUntilUtc = Later(thread.FollowUntilUtc, pass.NowUtc.AddDays(SlackDefaults.ThreadFollowDays));
+            }
+
+            if (IsSkipped(message, pass.SelfUserId))
+            {
+                pass.Skip(cursor, message.Ts);
+                continue;
+            }
+
+            pass.AddCandidate(cursor, Candidate(pass, conversation.Id, message, context, cursor.ConversationLabel, inThread: false, Earlier(messages, index)));
+        }
+    }
+
+    private async Task ReadMentionsAsync(SlackPass pass, CancellationToken cancellationToken)
+    {
+        var cursor = pass.EnsureCursor(ChatCursorKind.MentionSearch, string.Empty, string.Empty, string.Empty, null);
+        var query = string.Format(CultureInfo.InvariantCulture, SlackApiConstants.MentionQueryFormat, pass.SelfUserId);
+        var matches = await SearchAsync(pass, cursor, query, cancellationToken);
+        if (matches is null)
+        {
+            return;
+        }
+
+        foreach (var match in matches)
+        {
+            if (pass.Stopped)
+            {
+                return;
+            }
+
+            var externalId = ChatMessageId.Build(match.ChannelId, match.Ts);
+            if (pass.DirectConversationIds.Contains(match.ChannelId) || IsOwnOrAnonymous(match.UserId, pass) || pass.Known.Contains(externalId))
+            {
+                pass.Skip(cursor, match.Ts);
+                continue;
+            }
+
+            var label = ChatSubject.Channel(match.ChannelName);
+            var replies = await client.RepliesAsync(
+                pass.Account.Id, pass.Token, match.ChannelId, match.Ts, null, SlackDefaults.RepliesContextLimit, null, cancellationToken);
+            if (replies.Kind == SlackCallKind.ConversationGone)
+            {
+                pass.Skip(cursor, match.Ts);
+                continue;
+            }
+
+            IReadOnlyList<SlackMessage> thread = [];
+            if (pass.Accept(replies, search: false))
+            {
+                thread = replies.Value!.Items;
+            }
+            else if (pass.Stopped)
+            {
+                return;
+            }
+
+            var index = IndexOf(thread, match.Ts);
+            var target = index >= 0 && thread[index].UserId is { Length: > 0 }
+                ? thread[index]
+                : new SlackMessage(match.Ts, match.UserId, match.Text, null, null, null, 0, null);
+            var inThread = target.ThreadTs is { } threadTs && (threadTs != target.Ts || target.ReplyCount > 0);
+            if (inThread)
+            {
+                var threadCursor = pass.EnsureCursor(ChatCursorKind.Thread, match.ChannelId, target.ThreadTs!, label, match.Ts);
+                threadCursor.FollowUntilUtc = Later(
+                    threadCursor.FollowUntilUtc, SlackTimestamp.ToUtc(match.Ts).AddDays(SlackDefaults.ThreadFollowDays));
+            }
+
+            IReadOnlyList<SlackMessage> earlier = index < 0 ? [] : inThread ? ThreadContext(thread, index) : Earlier(thread, index);
+            pass.AddCandidate(cursor, Candidate(pass, match.ChannelId, target, ChatContext.Mention, label, inThread, earlier));
+        }
+    }
+
+    private async Task DiscoverThreadsAsync(SlackPass pass, CancellationToken cancellationToken)
+    {
+        var cursor = pass.EnsureCursor(ChatCursorKind.OwnMessageSearch, string.Empty, string.Empty, string.Empty, null);
+        var query = string.Format(CultureInfo.InvariantCulture, SlackApiConstants.OwnMessagesQueryFormat, pass.SelfUserId);
+        var matches = await SearchAsync(pass, cursor, query, cancellationToken);
+        if (matches is null)
+        {
+            return;
+        }
+
+        foreach (var match in matches)
+        {
+            if (pass.Stopped || pass.DiscoveryCalls >= SlackDefaults.MaxDiscoveryCallsPerPass)
+            {
+                return;
+            }
+
+            if (pass.DirectConversationIds.Contains(match.ChannelId))
+            {
+                pass.Skip(cursor, match.Ts);
+                continue;
+            }
+
+            pass.DiscoveryCalls++;
+            var replies = await client.RepliesAsync(
+                pass.Account.Id, pass.Token, match.ChannelId, match.Ts, null, SlackDefaults.DiscoveryRepliesLimit, null, cancellationToken);
+            if (replies.Kind != SlackCallKind.ConversationGone && !pass.Accept(replies, search: false) && pass.Stopped)
+            {
+                return;
+            }
+
+            if (replies.IsOk && replies.Value.Items.FirstOrDefault() is { } parent && (parent.Ts != match.Ts || parent.ReplyCount > 0))
+            {
+                var thread = pass.EnsureCursor(ChatCursorKind.Thread, match.ChannelId, parent.Ts, ChatSubject.Channel(match.ChannelName), match.Ts);
+                thread.FollowUntilUtc = Later(thread.FollowUntilUtc, SlackTimestamp.ToUtc(match.Ts).AddDays(SlackDefaults.ThreadFollowDays));
+            }
+
+            pass.Skip(cursor, match.Ts);
+        }
+    }
+
+    private async Task ReadThreadsAsync(SlackPass pass, CancellationToken cancellationToken)
+    {
+        foreach (var expired in pass.CursorsOf(ChatCursorKind.Thread).Where(cursor => cursor.FollowUntilUtc is null || cursor.FollowUntilUtc <= pass.NowUtc))
+        {
+            pass.Drop(expired);
+        }
+
+        var threads = pass.CursorsOf(ChatCursorKind.Thread)
+            .OrderBy(cursor => cursor.LastPolledUtc ?? DateTime.MinValue)
+            .ThenBy(cursor => cursor.ConversationId, StringComparer.Ordinal)
+            .ThenBy(cursor => cursor.ThreadTs, SlackTimestamp.Comparer)
+            .Take(SlackDefaults.MaxThreadCallsPerPass)
+            .ToList();
+        foreach (var cursor in threads)
+        {
+            if (pass.Stopped)
+            {
+                return;
+            }
+
+            var result = await client.RepliesAsync(
+                pass.Account.Id, pass.Token, cursor.ConversationId, cursor.ThreadTs, cursor.LastTs, SlackDefaults.HistoryPageLimit, null,
+                cancellationToken);
+            if (result.Kind == SlackCallKind.ConversationGone)
+            {
+                pass.Drop(cursor);
+                continue;
+            }
+
+            if (!pass.Accept(result, search: false))
+            {
+                continue;
+            }
+
+            cursor.LastPolledUtc = pass.NowUtc;
+            var thread = result.Value!.Items;
+            for (var index = 0; index < thread.Count; index++)
+            {
+                var message = thread[index];
+                if (message.Ts == cursor.ThreadTs || !SlackTimestamp.IsNewer(message.Ts, cursor.LastTs))
+                {
+                    continue;
+                }
+
+                if (string.Equals(message.UserId, pass.SelfUserId, StringComparison.Ordinal))
+                {
+                    cursor.FollowUntilUtc = Later(cursor.FollowUntilUtc, SlackTimestamp.ToUtc(message.Ts).AddDays(SlackDefaults.ThreadFollowDays));
+                    pass.Skip(cursor, message.Ts);
+                    continue;
+                }
+
+                if (IsSkipped(message, pass.SelfUserId))
+                {
+                    pass.Skip(cursor, message.Ts);
+                    continue;
+                }
+
+                pass.AddCandidate(
+                    cursor,
+                    Candidate(pass, cursor.ConversationId, message, ChatContext.ThreadReply, cursor.ConversationLabel, inThread: true, ThreadContext(thread, index)));
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<SlackSearchMatch>?> SearchAsync(
+        SlackPass pass, ChatCursor cursor, string baseQuery, CancellationToken cancellationToken)
+    {
+        var fromTs = cursor.LastTs is { } last && SlackTimestamp.IsNewer(last, pass.WindowStartTs) ? last : pass.WindowStartTs;
+        var afterDate = SlackTimestamp.ToUtc(fromTs).Date.AddDays(-SlackDefaults.SearchOverlapDays)
+            .ToString(SlackApiConstants.SearchDateFormat, CultureInfo.InvariantCulture);
+        var query = string.Format(CultureInfo.InvariantCulture, SlackApiConstants.WindowedQueryFormat, baseQuery, afterDate);
+        var matches = new List<SlackSearchMatch>();
+        for (var page = FirstSearchPage; page <= SlackDefaults.MaxSearchPages; page++)
+        {
+            var result = await client.SearchMessagesAsync(pass.Account.Id, pass.Token, query, page, SlackDefaults.SearchPageCount, cancellationToken);
+            if (!pass.Accept(result, search: true))
+            {
+                return null;
+            }
+
+            var found = result.Value!.Matches;
+            matches.AddRange(found);
+            if (page >= result.Value.Pages || found.Count == 0 || !SlackTimestamp.IsNewer(found[^1].Ts, fromTs))
+            {
+                break;
+            }
+        }
+
+        return matches
+            .Where(match => SlackTimestamp.IsNewer(match.Ts, pass.WindowStartTs))
+            .DistinctBy(match => ChatMessageId.Build(match.ChannelId, match.Ts))
+            .OrderBy(match => match.Ts, SlackTimestamp.Comparer)
+            .ToList();
+    }
+
+    private async Task<SourceMessage> ToSourceMessageAsync(SlackPass pass, SlackCandidate candidate, CancellationToken cancellationToken)
+    {
+        var sender = await NameOfAsync(pass, candidate.UserId, cancellationToken);
+        var subject = candidate.Context switch
+        {
+            ChatContext.DirectMessage => candidate.Label.Length > 0 ? candidate.Label : sender,
+            ChatContext.GroupMessage => ChatSubject.GroupMessageLabel,
+            _ => ChatSubject.Build(candidate.Label, candidate.InThread),
+        };
+        var context = new List<ChatContextLine>();
+        if (pass.WithText)
+        {
+            foreach (var line in candidate.ContextMessages)
+            {
+                context.Add(new ChatContextLine(await NameOfAsync(pass, line.UserId, cancellationToken), line.Text));
+            }
+        }
+
+        return new SourceMessage(
+            ChatUid, candidate.ExternalId, sender, candidate.UserId, subject, SlackTimestamp.ToUtc(candidate.Ts),
+            BodyFor(pass, candidate), false, MessagePlatform.Slack, candidate.Context, context, candidate.ThreadTs);
+    }
+
+    private static string BodyFor(SlackPass pass, SlackCandidate candidate)
+    {
+        if (pass.WithText)
+        {
+            return candidate.Text;
+        }
+
+        if (!pass.WithPreview)
+        {
+            return string.Empty;
+        }
+
+        var preview = NotifyPreview.Build(candidate.Text);
+        return preview.Length > 0 ? preview : LabelFor(candidate.FirstFileMimeType);
+    }
+
+    private static string LabelFor(string? mimeType) => mimeType switch
+    {
+        null => NotifyPreviewLabels.Other,
+        _ when mimeType.StartsWith(ImageMimePrefix, StringComparison.OrdinalIgnoreCase) => NotifyPreviewLabels.Photo,
+        _ when mimeType.StartsWith(AudioMimePrefix, StringComparison.OrdinalIgnoreCase) => NotifyPreviewLabels.Voice,
+        _ when mimeType.StartsWith(VideoMimePrefix, StringComparison.OrdinalIgnoreCase) => NotifyPreviewLabels.Video,
+        _ => NotifyPreviewLabels.File,
+    };
+
+    private async Task<string> NameOfAsync(SlackPass pass, string? userId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(userId))
+        {
+            return string.Empty;
+        }
+
+        if (pass.NamesOfThisPass.TryGetValue(userId, out var known))
+        {
+            return known;
+        }
+
+        var name = names.TryGet(pass.Account.Id, userId);
+        if (name is null)
+        {
+            var result = await client.UserDisplayNameAsync(pass.Account.Id, pass.Token, userId, cancellationToken);
+            if (result.IsOk && !string.IsNullOrWhiteSpace(result.Value))
+            {
+                name = result.Value;
+                names.Store(pass.Account.Id, userId, name);
+            }
+        }
+
+        name ??= userId;
+        pass.NamesOfThisPass[userId] = name;
+        return name;
+    }
+
+    private static SlackCandidate Candidate(
+        SlackPass pass, string conversationId, SlackMessage message, ChatContext context, string label, bool inThread,
+        IReadOnlyList<SlackMessage> earlier) =>
+        new(
+            ChatMessageId.Build(conversationId, message.Ts),
+            conversationId,
+            message.Ts,
+            message.UserId!,
+            message.Text,
+            context,
+            label,
+            inThread,
+            pass.WithText ? earlier : [],
+            message.FirstFileMimeType,
+            inThread ? message.ThreadTs : null);
+
+    private static IReadOnlyList<SlackMessage> Earlier(IReadOnlyList<SlackMessage> messages, int index) =>
+        messages.Take(index).Where(IsContextMessage).TakeLast(SlackDefaults.MaxContextLines).ToList();
+
+    private static IReadOnlyList<SlackMessage> ThreadContext(IReadOnlyList<SlackMessage> thread, int index)
+    {
+        if (index <= 0)
+        {
+            return [];
+        }
+
+        var parent = thread[0];
+        var replies = thread.Skip(1).Take(index - 1).Where(IsContextMessage).TakeLast(ThreadContextReplies);
+        return (IsContextMessage(parent) ? new[] { parent } : []).Concat(replies).ToList();
+    }
+
+    private static bool IsContextMessage(SlackMessage message) => !string.IsNullOrEmpty(message.UserId) && message.BotId is null;
+
+    private static bool IsSkipped(SlackMessage message, string selfUserId) =>
+        (message.Subtype is not null
+            && message.Subtype is not (SlackApiConstants.ThreadBroadcastSubtype or SlackApiConstants.FileShareSubtype))
+        || message.BotId is not null
+        || string.IsNullOrEmpty(message.UserId)
+        || string.Equals(message.UserId, selfUserId, StringComparison.Ordinal);
+
+    private static bool IsOwnOrAnonymous(string? userId, SlackPass pass) =>
+        string.IsNullOrEmpty(userId) || string.Equals(userId, pass.SelfUserId, StringComparison.Ordinal);
+
+    private static int IndexOf(IReadOnlyList<SlackMessage> messages, string ts)
+    {
+        for (var index = 0; index < messages.Count; index++)
+        {
+            if (messages[index].Ts == ts)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static DateTime Later(DateTime? current, DateTime candidate) =>
+        current is { } value && value >= candidate ? value : candidate;
+}

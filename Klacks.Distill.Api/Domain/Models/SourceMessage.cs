@@ -4,6 +4,11 @@ using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Domain.Models;
 
+/// <summary>
+/// One message as a reader returned it; the body exists only in memory. A mail has a UID and no chat context. A chat message has
+/// UID 0, its <see cref="ChatContext"/>, the parent timestamp <see cref="ThreadTs"/> when it sits in a thread (for the open link), and, only when its source may use AI, up to three earlier messages of the conversation in
+/// <see cref="Context"/>; for a source without AI the reader gives at most the preview as <see cref="BodyText"/> and no context.
+/// </summary>
 public sealed record SourceMessage(
     long Uid,
     string ExternalId,
@@ -13,4 +18,7 @@ public sealed record SourceMessage(
     DateTime ReceivedUtc,
     string BodyText,
     bool IsBulk,
-    MessagePlatform Platform);
+    MessagePlatform Platform,
+    ChatContext? ChatContext = null,
+    IReadOnlyList<ChatContextLine>? Context = null,
+    string? ThreadTs = null);

@@ -1,0 +1,30 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Api.Application.Interfaces;
+
+/// <summary>
+/// Reads what is addressed to the owner in a chat account, read-only, and never touches the database. A failure is a result, never an
+/// exception; only a cancellation by the caller propagates. With <see cref="SourceProcessingMode.NotifyOnly"/> no message text beyond
+/// the preview and no context leaves the reader.
+/// </summary>
+public interface IChatSourceReader
+{
+    /// <param name="account">The chat account</param>
+    /// <param name="credential">Its token</param>
+    /// <param name="mode">The account's effective mode</param>
+    /// <param name="cursors">The stored cursors (untracked copies; the reader changes them and returns the new set)</param>
+    /// <param name="knownExternalIds">External ids already stored for the account in the search window</param>
+    /// <param name="cancellationToken">Cancels the calls</param>
+    Task<ChatFetchResult> FetchNewAsync(
+        SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
+        IReadOnlySet<string> knownExternalIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads one stored chat message again by its conversation and timestamp, with its context.
+    /// </summary>
+    Task<ChatStoredFetch> FetchStoredAsync(
+        SourceAccount account, MailboxCredential credential, MessageRef messageRef, CancellationToken cancellationToken);
+}

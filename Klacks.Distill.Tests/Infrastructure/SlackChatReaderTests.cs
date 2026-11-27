@@ -1,0 +1,482 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Slack;
+using Klacks.Distill.Tests.Integration;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Infrastructure;
+
+/// <summary>
+/// Steps A to E of design section 3.3 against the fake Slack. Times are minutes before a fixed now; a test that wants "a later pass"
+/// starts with at least one stored cursor, because an account without cursors is on its first pass.
+/// </summary>
+[TestFixture]
+public class SlackChatReaderTests
+{
+    private const string Token = "xoxp-1111-2222-token-marker-5f6a";
+    private const string TextMarker = "message-text-marker-7b8c";
+    private const string Self = "U0SELF01";
+    private const string Anna = "U0ANNA01";
+    private const string Bob = "U0BOBB01";
+    private const string DirectChannel = "D0CONV01";
+    private const string Channel = "C0CHAN01";
+    private const string MentionQueryStart = "<@U0SELF01>";
+    private const string OwnQueryStart = "from:";
+
+    private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly Guid AccountId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    private readonly Dictionary<string, Func<FakeSlackRequest, FakeSlackAnswer>> _histories = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<FakeSlackRequest, FakeSlackAnswer>> _replies = new(StringComparer.Ordinal);
+
+    private FakeSlackHttpHandler _slack = null!;
+    private LogCapture _logs = null!;
+    private SlackChatReader _reader = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _histories.Clear();
+        _replies.Clear();
+        _slack = new FakeSlackHttpHandler();
+        _logs = new LogCapture();
+        _slack.OnJson(SlackApiMethods.UsersConversations, SlackJson.Conversations(null));
+        _slack.OnJson(SlackApiMethods.SearchMessages, SlackJson.Search(1, 1));
+        _slack.On(SlackApiMethods.UsersInfo, request => FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
+        _slack.On(SlackApiMethods.ConversationsHistory, request =>
+            _histories.TryGetValue(request.Form["channel"], out var answer) ? answer(request) : FakeSlackAnswer.Json(SlackJson.History(null)));
+        _slack.On(SlackApiMethods.ConversationsReplies, request =>
+            _replies.TryGetValue(request.Form["channel"], out var answer) ? answer(request) : FakeSlackAnswer.Json(SlackJson.Replies()));
+        _reader = CreateReader();
+    }
+
+    [TearDown]
+    public void TearDown() => _slack.Dispose();
+
+    [Test]
+    public async Task Direct_messages_arrive_oldest_first_with_names_context_and_an_advanced_cursor()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel,
+            Message(1, Anna, "third " + TextMarker),
+            Message(2, Self, "mine"),
+            Message(3, Anna, "first"),
+            Message(4, null, "bot says", botId: "B0BOT001"),
+            Message(5, null, "edited", subtype: "message_changed"));
+        var conversation = ConversationCursor(DirectChannel, lastMinutesAgo: 10);
+
+        var result = await FetchAsync([conversation, MentionCursor(60)]);
+
+        result.Messages.Select(message => message.BodyText).ShouldBe(["first", "third " + TextMarker]);
+        var first = result.Messages[0];
+        first.ExternalId.ShouldBe($"{DirectChannel}:{Ts(3)}");
+        first.Uid.ShouldBe(0);
+        first.SenderName.ShouldBe($"Name {Anna}");
+        first.SenderAddress.ShouldBe(Anna);
+        first.Subject.ShouldBe($"Name {Anna}");
+        first.ReceivedUtc.ShouldBe(Now.AddMinutes(-3));
+        first.Platform.ShouldBe(MessagePlatform.Slack);
+        first.ChatContext.ShouldBe(ChatContext.DirectMessage);
+        result.Messages[1].Context.ShouldBe([new ChatContextLine($"Name {Anna}", "first"), new ChatContextLine($"Name {Self}", "mine")]);
+        _slack.RequestsFor(SlackApiMethods.ConversationsHistory).Single().Form["oldest"].ShouldBe(Ts(10));
+        var stored = result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Conversation);
+        stored.Id.ShouldBe(conversation.Id);
+        stored.LastTs.ShouldBe(Ts(1));
+        stored.LastPolledUtc.ShouldBe(Now);
+        stored.LastActivityUtc.ShouldBe(Now.AddMinutes(-1));
+        stored.ConversationLabel.ShouldBe($"Name {Anna}");
+        result.LastError.ShouldBeNull();
+        result.SignInRequired.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_group_message_has_the_fixed_group_label()
+    {
+        Conversations(SlackJson.Mpim("G0GROUP1"));
+        History("G0GROUP1", Message(2, Anna, "hello group"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        result.Messages.Single().ChatContext.ShouldBe(ChatContext.GroupMessage);
+        result.Messages.Single().Subject.ShouldBe("Gruppennachricht");
+    }
+
+    [Test]
+    public async Task In_notify_only_mode_only_the_preview_and_no_context_leave_the_reader()
+    {
+        var longText = "Anfang " + string.Join(' ', Enumerable.Repeat("wort", 100)) + " " + TextMarker;
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel,
+            Message(1, Anna, longText),
+            Message(2, Anna, "  kurz\n\nund  knapp "),
+            Message(3, Anna, string.Empty, subtype: "file_share", fileMimeType: "image/jpeg"));
+
+        var result = await FetchAsync([MentionCursor(60)], SourceProcessingMode.NotifyOnly);
+
+        result.Messages.Select(message => message.BodyText).ShouldBe(["preview.photo", "kurz und knapp", NotifyPreview.Build(longText)]);
+        result.Messages[2].BodyText.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NotifyPreviewMaxLength);
+        result.Messages[2].BodyText.ShouldNotContain(TextMarker);
+        result.Messages.ShouldAllBe(message => message.Context!.Count == 0);
+    }
+
+    [Test]
+    public async Task In_notify_only_mode_with_the_preview_switched_off_no_text_leaves_the_reader()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(1, Anna, "secret " + TextMarker));
+
+        var result = await FetchAsync([MentionCursor(60)], SourceProcessingMode.NotifyOnly, previewEnabled: false);
+
+        result.Messages.Single().BodyText.ShouldBeEmpty();
+        result.Messages.Single().Context!.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_first_pass_keeps_the_newest_fifty_and_moves_the_cursor_past_the_rest()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        HistoryOf(DirectChannel, Enumerable.Range(1, 60).ToList());
+
+        var result = await FetchAsync([]);
+
+        result.Messages.Count.ShouldBe(SlackDefaults.MaxNewMessagesPerPass);
+        result.Messages[0].ExternalId.ShouldBe($"{DirectChannel}:{Ts(50)}");
+        result.Messages[^1].ExternalId.ShouldBe($"{DirectChannel}:{Ts(1)}");
+        result.SkippedFirstRun.ShouldBe(10);
+        result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Conversation).LastTs.ShouldBe(Ts(1));
+    }
+
+    [Test]
+    public async Task Later_passes_keep_the_oldest_fifty_and_the_rest_comes_next_time()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        HistoryOf(DirectChannel, Enumerable.Range(1, 60).ToList());
+
+        var first = await FetchAsync([ConversationCursor(DirectChannel, 100), MentionCursor(100)]);
+        var firstLastTs = first.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Conversation).LastTs;
+        var second = await FetchAsync(first.Cursors);
+
+        first.Messages.Count.ShouldBe(SlackDefaults.MaxNewMessagesPerPass);
+        first.Messages[0].ExternalId.ShouldBe($"{DirectChannel}:{Ts(60)}");
+        first.SkippedFirstRun.ShouldBe(0);
+        firstLastTs.ShouldBe(Ts(11));
+        second.Messages.Select(message => message.ExternalId).ShouldBe(Enumerable.Range(1, 10).Reverse().Select(minutes => $"{DirectChannel}:{Ts(minutes)}"));
+    }
+
+    [Test]
+    public async Task Conversations_beyond_the_call_cap_are_polled_first_in_the_next_pass()
+    {
+        var ids = Enumerable.Range(1, 70).Select(number => $"D0C{number:D5}").ToList();
+        Conversations(ids.Select(id => SlackJson.Im(id, Anna)).ToArray());
+
+        var first = await FetchAsync([]);
+        var polledFirst = _slack.RequestsFor(SlackApiMethods.ConversationsHistory).Select(request => request.Form["channel"]).ToHashSet();
+        var requestsBefore = _slack.RequestsFor(SlackApiMethods.ConversationsHistory).Count;
+        await FetchAsync(first.Cursors);
+        var polledSecond = _slack.RequestsFor(SlackApiMethods.ConversationsHistory).Skip(requestsBefore).Select(request => request.Form["channel"]).ToHashSet();
+
+        polledFirst.Count.ShouldBe(SlackDefaults.MaxConversationCallsPerPass);
+        ids.Where(id => !polledFirst.Contains(id)).ShouldAllBe(id => polledSecond.Contains(id));
+    }
+
+    [Test]
+    public async Task A_thread_in_a_direct_message_is_followed_and_its_replies_are_thread_replies()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(5, Anna, "parent", threadMinutesAgo: 5, replyCount: 1));
+        Replies(DirectChannel, Message(5, Anna, "parent", threadMinutesAgo: 5, replyCount: 1), Message(2, Anna, "reply", threadMinutesAgo: 5));
+
+        var result = await FetchAsync([ConversationCursor(DirectChannel, 10), MentionCursor(60)]);
+
+        result.Messages.Select(message => message.ChatContext).ShouldBe([ChatContext.DirectMessage, ChatContext.ThreadReply]);
+        var reply = result.Messages[1];
+        reply.Subject.ShouldBe($"Name {Anna} (Thread)");
+        reply.ThreadTs.ShouldBe(Ts(5));
+        result.Messages[0].ThreadTs.ShouldBeNull();
+        reply.Context.ShouldBe([new ChatContextLine($"Name {Anna}", "parent")]);
+        var thread = result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Thread);
+        thread.ConversationId.ShouldBe(DirectChannel);
+        thread.ThreadTs.ShouldBe(Ts(5));
+        thread.FollowUntilUtc.ShouldBe(Now.AddDays(SlackDefaults.ThreadFollowDays));
+        thread.LastTs.ShouldBe(Ts(2));
+        var request = _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Single();
+        request.Form["ts"].ShouldBe(Ts(5));
+        request.Form["oldest"].ShouldBe(Ts(5));
+    }
+
+    [Test]
+    public async Task A_mention_in_a_channel_thread_is_found_by_search_with_its_context_and_the_thread_is_followed()
+    {
+        Search(mention: [SlackJson.Match(Channel, "general", Ts(3), Bob, "hey <@U0SELF01> " + TextMarker)]);
+        Replies(Channel,
+            Message(10, "U0CARL01", "parent", threadMinutesAgo: 10, replyCount: 2),
+            Message(6, "U0DORA01", "earlier reply", threadMinutesAgo: 10),
+            Message(3, Bob, "hey <@U0SELF01> " + TextMarker, threadMinutesAgo: 10));
+
+        var result = await FetchAsync([MentionCursor(30)]);
+
+        var mention = result.Messages.Single();
+        mention.ChatContext.ShouldBe(ChatContext.Mention);
+        mention.Subject.ShouldBe("#general (Thread)");
+        mention.ThreadTs.ShouldBe(Ts(10));
+        mention.SenderAddress.ShouldBe(Bob);
+        mention.Context.ShouldBe([new ChatContextLine("Name U0CARL01", "parent"), new ChatContextLine("Name U0DORA01", "earlier reply")]);
+        _slack.RequestsFor(SlackApiMethods.SearchMessages).First().Form["query"].ShouldBe("<@U0SELF01> after:2026-11-26");
+        var thread = result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Thread);
+        thread.ThreadTs.ShouldBe(Ts(10));
+        thread.ConversationLabel.ShouldBe("#general");
+        thread.FollowUntilUtc.ShouldBe(Now.AddMinutes(-3).AddDays(SlackDefaults.ThreadFollowDays));
+        result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.MentionSearch).LastTs.ShouldBe(Ts(3));
+    }
+
+    [Test]
+    public async Task A_mention_already_stored_is_skipped_without_a_replies_call()
+    {
+        Search(mention: [SlackJson.Match(Channel, "general", Ts(3), Bob, "hey")]);
+
+        var result = await FetchAsync([MentionCursor(30)], known: [$"{Channel}:{Ts(3)}"]);
+
+        result.Messages.ShouldBeEmpty();
+        _slack.RequestsFor(SlackApiMethods.ConversationsReplies).ShouldBeEmpty();
+        result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.MentionSearch).LastTs.ShouldBe(Ts(3));
+    }
+
+    [Test]
+    public async Task Own_messages_register_threads_only_where_a_thread_exists()
+    {
+        Search(own: [SlackJson.Match(Channel, "general", Ts(8), Self, "my reply"), SlackJson.Match("C0CHAN02", "random", Ts(4), Self, "my post")]);
+        Replies(Channel, Message(20, Anna, "their question", threadMinutesAgo: 20, replyCount: 3));
+        Replies("C0CHAN02", Message(4, Self, "my post"));
+
+        var result = await FetchAsync([MentionCursor(30)]);
+
+        result.Messages.ShouldBeEmpty();
+        var thread = result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Thread);
+        thread.ConversationId.ShouldBe(Channel);
+        thread.ThreadTs.ShouldBe(Ts(20));
+        thread.ConversationLabel.ShouldBe("#general");
+        _slack.RequestsFor(SlackApiMethods.ConversationsReplies)
+            .Where(request => request.Form["limit"] == "1")
+            .Select(request => request.Form["channel"])
+            .ShouldBe([Channel, "C0CHAN02"]);
+    }
+
+    [Test]
+    public async Task An_expired_thread_is_dropped_without_a_call()
+    {
+        var expired = ThreadCursor(Channel, threadMinutesAgo: 9000, lastMinutesAgo: 8000, followUntil: Now.AddMinutes(-1));
+
+        var result = await FetchAsync([expired, MentionCursor(30)]);
+
+        _slack.RequestsFor(SlackApiMethods.ConversationsReplies).ShouldBeEmpty();
+        result.Cursors.ShouldNotContain(cursor => cursor.Id == expired.Id);
+    }
+
+    [Test]
+    public async Task A_thread_that_is_gone_is_dropped()
+    {
+        var gone = ThreadCursor(Channel, threadMinutesAgo: 90, lastMinutesAgo: 30, followUntil: Now.AddDays(1));
+        _replies[Channel] = _ => FakeSlackAnswer.Error("thread_not_found");
+
+        var result = await FetchAsync([gone, MentionCursor(30)]);
+
+        result.Cursors.ShouldNotContain(cursor => cursor.Id == gone.Id);
+        result.LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task When_search_is_not_allowed_direct_messages_still_arrive_and_the_account_says_so()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(1, Anna, "still here"));
+        _slack.On(SlackApiMethods.SearchMessages, _ => FakeSlackAnswer.Error("missing_scope"));
+
+        var result = await FetchAsync([MentionCursor(30)]);
+
+        result.Messages.Single().BodyText.ShouldBe("still here");
+        result.LastError.ShouldBe(SourceAccountErrors.SlackSearchUnavailable);
+        _slack.RequestsFor(SlackApiMethods.SearchMessages).Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_refused_token_stops_the_pass_and_asks_for_a_new_one()
+    {
+        _slack.On(SlackApiMethods.UsersConversations, _ => FakeSlackAnswer.Error("token_revoked"));
+
+        var result = await FetchAsync([MentionCursor(30)]);
+
+        result.SignInRequired.ShouldBeTrue();
+        result.LastError.ShouldBe(SourceAccountErrors.SignInRequired);
+        result.Messages.ShouldBeEmpty();
+        _slack.Requests.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_rate_limit_stops_the_pass_and_keeps_what_was_read()
+    {
+        Conversations(SlackJson.Im("D0CONVA1", Anna), SlackJson.Im("D0CONVB1", Bob));
+        History("D0CONVA1", Message(1, Anna, "from a"));
+        _histories["D0CONVB1"] = _ => FakeSlackAnswer.RateLimited(120);
+        var a = ConversationCursor("D0CONVA1", 10, polledUtc: Now.AddHours(-2));
+        var b = ConversationCursor("D0CONVB1", 10, polledUtc: Now.AddHours(-1));
+
+        var result = await FetchAsync([a, b, MentionCursor(30)]);
+
+        result.Messages.Single().BodyText.ShouldBe("from a");
+        result.LastError.ShouldBe(SourceAccountErrors.SlackRateLimited);
+        result.Cursors.Single(cursor => cursor.Id == a.Id).LastTs.ShouldBe(Ts(1));
+        result.Cursors.Single(cursor => cursor.Id == b.Id).LastTs.ShouldBe(Ts(10));
+        _slack.RequestsFor(SlackApiMethods.SearchMessages).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_stored_message_is_read_again_with_its_context_and_keeps_its_subject()
+    {
+        Replies(Channel, Message(10, "U0CARL01", "parent", threadMinutesAgo: 10, replyCount: 1), Message(3, Bob, "answer " + TextMarker, threadMinutesAgo: 10));
+        var stored = StoredRef($"{Channel}:{Ts(3)}", ChatContext.ThreadReply, "#general (Thread)");
+
+        var fetch = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), stored, CancellationToken.None);
+
+        fetch.Status.ShouldBe(ChatStoredStatus.Found);
+        fetch.Message!.BodyText.ShouldBe("answer " + TextMarker);
+        fetch.Message.Subject.ShouldBe("#general (Thread)");
+        fetch.Message.ChatContext.ShouldBe(ChatContext.ThreadReply);
+        fetch.Message.Context.ShouldBe([new ChatContextLine("Name U0CARL01", "parent")]);
+        var request = _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Single();
+        request.Form["channel"].ShouldBe(Channel);
+        request.Form["ts"].ShouldBe(Ts(3));
+    }
+
+    [Test]
+    public async Task A_stored_message_that_is_gone_refused_or_unreachable_is_reported_by_kind()
+    {
+        var stored = StoredRef($"{Channel}:{Ts(3)}", ChatContext.Mention, "#general");
+        var credential = MailboxCredential.AccessToken(Token);
+
+        _replies[Channel] = _ => FakeSlackAnswer.Error("thread_not_found");
+        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Gone);
+
+        _replies[Channel] = _ => FakeSlackAnswer.Json(SlackJson.Replies(Message(9, Anna, "another message")));
+        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Gone);
+
+        _replies[Channel] = _ => FakeSlackAnswer.Error("invalid_auth");
+        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.SignInRequired);
+
+        _replies[Channel] = _ => new FakeSlackAnswer(HttpStatusCode.ServiceUnavailable, string.Empty);
+        (await _reader.FetchStoredAsync(Account(), credential, stored, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Unavailable);
+
+        (await _reader.FetchStoredAsync(Account(), credential, StoredRef("7:42", ChatContext.Mention, "#x"), CancellationToken.None))
+            .Status.ShouldBe(ChatStoredStatus.Gone);
+    }
+
+    [Test]
+    public async Task Only_read_methods_on_the_fixed_host_are_called_and_the_log_shows_neither_token_nor_text()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(1, Anna, TextMarker));
+        _replies[Channel] = _ => FakeSlackAnswer.Error("weird_error");
+        Search(mention: [SlackJson.Match(Channel, "general", Ts(2), Bob, TextMarker)]);
+
+        await FetchAsync([MentionCursor(30)]);
+
+        _slack.Requests.ShouldAllBe(request => SlackApiMethods.ReadMethods.Contains(request.Method));
+        _slack.Requests.ShouldAllBe(request => request.Uri.Host == "slack.com" && request.AuthorizationParameter == Token);
+        _slack.Requests.ShouldAllBe(request => !request.Body.Contains(Token) && !request.Uri.AbsoluteUri.Contains(Token));
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldNotContain(Token);
+        logged.ShouldNotContain(TextMarker);
+    }
+
+    [Test]
+    public async Task A_name_is_asked_once_and_then_taken_from_the_cache()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(2, Anna, "one"));
+
+        var first = await FetchAsync([ConversationCursor(DirectChannel, 10), MentionCursor(30)]);
+        History(DirectChannel, Message(1, Anna, "two"), Message(2, Anna, "one"));
+        await FetchAsync(first.Cursors);
+
+        _slack.RequestsFor(SlackApiMethods.UsersInfo).Count(request => request.Form["user"] == Anna).ShouldBe(1);
+    }
+
+    private Task<ChatFetchResult> FetchAsync(
+        IReadOnlyList<ChatCursor> cursors, SourceProcessingMode mode = SourceProcessingMode.Distill, IReadOnlyCollection<string>? known = null,
+        bool previewEnabled = true) =>
+        _reader.FetchNewAsync(
+            Account(previewEnabled), MailboxCredential.AccessToken(Token), mode, cursors, (known ?? []).ToHashSet(StringComparer.Ordinal),
+            CancellationToken.None);
+
+    private SlackChatReader CreateReader()
+    {
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_slack, disposeHandler: false));
+        var client = new SlackApiClient(factory, new ImmediateSlackRequestPacer(), new CapturingLogger<SlackApiClient>(_logs));
+        return new SlackChatReader(client, new SlackUserNameCache(TimeProvider.System), new FixedClock(Now), new CapturingLogger<SlackChatReader>(_logs));
+    }
+
+    private void Conversations(params object[] channels) => _slack.OnJson(SlackApiMethods.UsersConversations, SlackJson.Conversations(null, channels));
+
+    private void History(string channel, params object[] newestFirst) =>
+        _histories[channel] = _ => FakeSlackAnswer.Json(SlackJson.History(null, newestFirst));
+
+    private void HistoryOf(string channel, IReadOnlyList<int> minutesAgo) =>
+        _histories[channel] = request => FakeSlackAnswer.Json(SlackJson.History(
+            null,
+            minutesAgo.Where(minutes => SlackTimestamp.IsNewer(Ts(minutes), request.Form["oldest"]))
+                .OrderBy(minutes => minutes)
+                .Select(minutes => Message(minutes, Anna, $"text {minutes}"))
+                .ToArray()));
+
+    private void Replies(string channel, params object[] oldestFirst) =>
+        _replies[channel] = _ => FakeSlackAnswer.Json(SlackJson.Replies(oldestFirst));
+
+    private void Search(object[]? mention = null, object[]? own = null) =>
+        _slack.On(SlackApiMethods.SearchMessages, request => FakeSlackAnswer.Json(
+            request.Form["query"].StartsWith(MentionQueryStart, StringComparison.Ordinal) ? SlackJson.Search(1, 1, mention ?? [])
+            : request.Form["query"].StartsWith(OwnQueryStart, StringComparison.Ordinal) ? SlackJson.Search(1, 1, own ?? [])
+            : SlackJson.Search(1, 1)));
+
+    private static object Message(
+        int minutesAgo, string? user, string text, int? threadMinutesAgo = null, int? replyCount = null, string? subtype = null, string? botId = null,
+        string? fileMimeType = null) =>
+        SlackJson.Message(Ts(minutesAgo), user, text, threadMinutesAgo is { } thread ? Ts(thread) : null, replyCount, subtype, botId, fileMimeType);
+
+    private static string Ts(int minutesAgo) => SlackTimestamp.FromUtc(Now.AddMinutes(-minutesAgo));
+
+    private static SourceAccount Account(bool previewEnabled = true) => new()
+    {
+        Id = AccountId, Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack", Host = "example.slack.com",
+        UserName = "me", IsEnabled = true, ExternalTeamId = "T0TEAM01", ExternalUserId = Self, NotifyPreviewEnabled = previewEnabled,
+    };
+
+    private static ChatCursor ConversationCursor(string conversationId, int lastMinutesAgo, DateTime? polledUtc = null) => new()
+    {
+        Id = Guid.NewGuid(), SourceAccountId = AccountId, CursorKind = ChatCursorKind.Conversation, ConversationId = conversationId,
+        ConversationLabel = conversationId, LastTs = Ts(lastMinutesAgo), LastPolledUtc = polledUtc,
+    };
+
+    private static ChatCursor MentionCursor(int lastMinutesAgo) => new()
+    {
+        Id = Guid.NewGuid(), SourceAccountId = AccountId, CursorKind = ChatCursorKind.MentionSearch, LastTs = Ts(lastMinutesAgo),
+    };
+
+    private static ChatCursor ThreadCursor(string conversationId, int threadMinutesAgo, int lastMinutesAgo, DateTime followUntil) => new()
+    {
+        Id = Guid.NewGuid(), SourceAccountId = AccountId, CursorKind = ChatCursorKind.Thread, ConversationId = conversationId,
+        ThreadTs = Ts(threadMinutesAgo), ConversationLabel = "#general", LastTs = Ts(lastMinutesAgo), FollowUntilUtc = followUntil,
+    };
+
+    private static MessageRef StoredRef(string externalId, ChatContext context, string subject) => new()
+    {
+        Id = Guid.NewGuid(), SourceAccountId = AccountId, ExternalId = externalId, Platform = MessagePlatform.Slack, Subject = subject,
+        ChatContext = context, State = ProcessingState.Pending, ReceivedUtc = Now,
+    };
+}
