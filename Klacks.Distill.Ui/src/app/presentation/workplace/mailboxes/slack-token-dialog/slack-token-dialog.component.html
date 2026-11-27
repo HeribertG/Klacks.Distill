@@ -1,0 +1,48 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="slack-token-title">{{ 'slack-token.title' | translate: { name: target()?.displayName } }}</h2>
+  </div>
+  <div class="modal-body">
+    <p class="hint" id="slack-token-intro">{{ 'slack-token.renew-intro' | translate }}</p>
+    <p class="hint">{{ 'slack-token.reinstall-hint' | translate }}</p>
+
+    <div class="field">
+      <app-username-hint [username]="identity()" />
+      <label class="form-label" for="slack-token-input">{{ 'slack-token.label' | translate }}</label>
+      <app-password-input
+        inputId="slack-token-input"
+        name="slack-user-token"
+        autocomplete="off"
+        showLabelKey="slack-token.show"
+        hideLabelKey="slack-token.hide"
+        describedBy="slack-token-intro slack-token-hint slack-token-status slack-token-error"
+        [passwordManagerOptOut]="true"
+        [maxLength]="tokenMaxLength"
+        [required]="true"
+        [focusOnOpen]="true"
+        [invalid]="invalid()"
+        [(value)]="token"
+      />
+      <small id="slack-token-hint" class="hint">{{ 'slack-token.hint' | translate }}</small>
+    </div>
+
+    <div class="field-status" id="slack-token-status" role="status" aria-live="polite">
+      @if (busy()) {
+        <p class="status-text">{{ 'slack-add.token.checking' | translate }}</p>
+      }
+    </div>
+
+    <div class="field-error" id="slack-token-error" role="alert" aria-live="assertive">
+      @if (localErrorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+      @if (refusal(); as shown) {
+        <app-slack-refusal [refusal]="shown" />
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="slack-token-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" class="btn save-btn" id="slack-token-submit" [disabled]="busy()">{{ 'slack-token.submit' | translate }}</button>
+  </div>
+</form>

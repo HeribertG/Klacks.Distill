@@ -10,7 +10,9 @@
  * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
- * A Slack account shows its workspace address and its processing mode, offers only the connection test and delete (its own
+ * A Slack account shows its workspace address and its processing mode, offers the connection test, "Schlüssel erneuern"
+ * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
+ * after a password change) and delete (its own
  * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
  * and never a password or Microsoft action; its name falls back to the workspace address, then to a placeholder (see
  * accountName). The add button first asks for the kind: a mailbox goes on to the mailbox dialog, Slack to the Slack
@@ -50,6 +52,7 @@ import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-passwor
 import { PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
 import { SlackAddDialogComponent } from './slack-add-dialog/slack-add-dialog.component';
 import { SlackAddResult } from './slack-add-dialog/slack-add-result.interface';
+import { SlackTokenDialogComponent } from './slack-token-dialog/slack-token-dialog.component';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
@@ -69,6 +72,7 @@ const ADD_DIALOG_TITLE_ID = 'mailbox-add-title';
 const SIGN_IN_DIALOG_TITLE_ID = 'device-code-title';
 const KIND_DIALOG_TITLE_ID = 'account-kind-title';
 const SLACK_ADD_DIALOG_TITLE_ID = 'slack-add-title';
+const SLACK_TOKEN_DIALOG_TITLE_ID = 'slack-token-title';
 const SLACK_ADDED_KEY = 'slack-add.added';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
 const LARGE_DIALOG = 'lg';
@@ -188,6 +192,23 @@ export class MailboxesComponent implements OnInit {
 
   protected changePassword(account: SourceAccountSummary): void {
     this.openPassword({ accountId: account.id, displayName: account.displayName, userName: account.userName });
+  }
+
+  protected renewToken(account: SourceAccountSummary): void {
+    this.page.clearActionError();
+    const dialog = openGuardedDialog(this.modal, SlackTokenDialogComponent, {
+      injector: this.injector,
+      titleId: SLACK_TOKEN_DIALOG_TITLE_ID,
+      configure: (renewal) => renewal.configure({ accountId: account.id, displayName: this.shownName(account) }),
+    });
+    dialog.result.then(
+      () => this.afterTokenRenewed(account.id),
+      () => undefined,
+    );
+  }
+
+  private afterTokenRenewed(accountId: string): void {
+    if (!this.page.gone()) this.page.test(accountId);
   }
 
   protected onMicrosoftServer(account: SourceAccountSummary): boolean {

@@ -104,6 +104,17 @@
                   {{ 'mailboxes.action.test' | translate }}
                 </button>
                 @if (isSlack(row.account)) {
+                  <button
+                    type="button"
+                    class="btn btn-sm renew-token-button"
+                    [class.normal-btn]="!row.account.needsSignIn"
+                    [class.btn-warning]="row.account.needsSignIn"
+                    [disabled]="isBusy(row.account)"
+                    [attr.aria-label]="'mailboxes.action.renew-token-label' | translate: { name: name }"
+                    (click)="renewToken(row.account)"
+                  >
+                    {{ 'mailboxes.action.renew-token' | translate }}
+                  </button>
                 } @else if (isMicrosoft(row.account)) {
                   <button
                     type="button"

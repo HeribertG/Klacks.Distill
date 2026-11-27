@@ -4,15 +4,25 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
-import { settle, textOf } from '../../../testing/dom.testing';
-import { inModal, modalAccessibleName, noAnimationProvider, renderAll } from '../../../testing/real-modal.testing';
+import { settle, textOf, typeInto } from '../../../testing/dom.testing';
+import {
+  inModal,
+  modalAccessibleName,
+  modalIsOpen,
+  nextFrame,
+  noAnimationProvider,
+  pressEscapeInModal,
+  renderAll,
+} from '../../../testing/real-modal.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { MailboxesComponent } from './mailboxes.component';
+import { SlackTokenDialogComponent } from './slack-token-dialog/slack-token-dialog.component';
 
 const LIST = '/api/source-accounts';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
+const SLACK_TOKEN = 'xoxp-1111-2222-3333-secret';
 
 const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
   id: 's-1',
@@ -118,11 +128,11 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(host.textContent).not.toContain('T0123ABCD');
     });
 
-    it('offers only the connection test and delete, never a password or Microsoft action', async () => {
+    it('offers the connection test, the key renewal and delete, never a password or Microsoft action', async () => {
       await open([slack(), slack({ id: 's-2', needsSignIn: true, lastError: 'SignInRequired' }), slack({ id: 's-3', host: 'outlook.office365.com' })]);
 
       for (const row of rows()) {
-        expect(actions(row)).toEqual(['test-button', 'delete-button']);
+        expect(actions(row)).toEqual(['test-button', 'renew-token-button', 'delete-button']);
       }
       expect(textOf(cells(rows()[1])[2])).toContain('Slack');
       expect(textOf(cells(rows()[1])[2])).not.toContain('Mail with');
@@ -171,6 +181,107 @@ describe('MailboxesComponent: Slack accounts', () => {
       await open([mail({ displayName: 'T0123ABCD' })]);
 
       expect(textOf(cells(rows()[0])[0])).toBe('T0123ABCD');
+    });
+  });
+
+  describe('renewing the key', () => {
+    const openRenewal = async (row: HTMLElement): Promise<void> => {
+      button(row, 'renew-token-button')?.click();
+      await renderAll(fixture);
+    };
+
+    it('offers "Renew key" on a Slack row only, highlighted when Slack refused the key', async () => {
+      await open([mail(), slack(), slack({ id: 's-2', displayName: 'Alt', needsSignIn: true, lastError: 'SignInRequired' })]);
+
+      expect(button(rows()[0], 'renew-token-button')).toBeNull();
+      const renew = button(rows()[1], 'renew-token-button') as HTMLButtonElement;
+      expect(textOf(renew)).toBe('Renew key');
+      expect(renew.getAttribute('aria-label')).toBe('Renew the key of "Team Muster"');
+      expect(renew.classList.contains('btn-warning')).toBe(false);
+      expect(button(rows()[2], 'renew-token-button')?.classList.contains('btn-warning')).toBe(true);
+    });
+
+    it('names an account without a usable name by its workspace address or "Slack workspace", never by its raw team id', async () => {
+      await open([slack({ displayName: 'T0123ABCD' }), slack({ id: 's-2', displayName: '', host: '' })]);
+
+      expect(button(rows()[0], 'renew-token-button')?.getAttribute('aria-label')).toBe('Renew the key of "team-muster.slack.com"');
+      expect(button(rows()[1], 'renew-token-button')?.getAttribute('aria-label')).toBe('Renew the key of "Slack workspace"');
+      await openRenewal(rows()[0]);
+      expect(modalAccessibleName()).toBe('Renew the key of "team-muster.slack.com"');
+      expect(document.body.textContent).not.toContain('T0123ABCD');
+    });
+
+    it('opens the key dialog for the account, labelled by its title, with an empty field', async () => {
+      await open([slack()]);
+
+      await openRenewal(rows()[0]);
+
+      expect(modalAccessibleName()).toBe('Renew the key of "Team Muster"');
+      expect(inModal<HTMLInputElement>('#slack-token-input').value).toBe('');
+    });
+
+    it('stores a new key, then checks the connection like after a password change, and shows the account without the old state', async () => {
+      await open([slack({ needsSignIn: true, lastError: 'SignInRequired' })]);
+      await openRenewal(rows()[0]);
+
+      typeInto(inModal<HTMLInputElement>('#slack-token-input'), SLACK_TOKEN);
+      await renderAll(fixture);
+      inModal<HTMLButtonElement>('#slack-token-submit').click();
+      await renderAll(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/slack-accounts/s-1/token' }).flush(null, NO_CONTENT);
+      answerList([slack()]);
+      await renderAll(fixture);
+      await nextFrame();
+      await renderAll(fixture);
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/s-1/test' }).flush({ ok: true, kind: 'Connected', messageCount: null });
+      answerList([slack()]);
+      await renderAll(fixture);
+
+      expect(modalIsOpen()).toBe(false);
+      expect(textOf(cells(rows()[0])[4])).toContain('OK');
+      expect(textOf(rows()[0].querySelector('[role="status"]'))).toBe('Connected. Distill can read what is addressed to you in Slack.');
+      expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
+    });
+
+    it('does not close with Esc while the key is checked', async () => {
+      await open([slack()]);
+      await openRenewal(rows()[0]);
+      typeInto(inModal<HTMLInputElement>('#slack-token-input'), SLACK_TOKEN);
+      await renderAll(fixture);
+      inModal<HTMLButtonElement>('#slack-token-submit').click();
+      await renderAll(fixture);
+
+      await pressEscapeInModal(fixture);
+      expect(modalIsOpen()).toBe(true);
+
+      http.expectOne({ method: 'PUT', url: '/api/slack-accounts/s-1/token' }).flush(null, { status: 424, statusText: 'Failed Dependency' });
+      await renderAll(fixture);
+      await pressEscapeInModal(fixture);
+      expect(modalIsOpen()).toBe(false);
+      answerList([slack()]);
+    });
+
+    it('closes the key dialog, stops the request and empties the field when the page ends while the key is checked', async () => {
+      await open([slack()]);
+      let refs: NgbModalRef[] = [];
+      const subscription = TestBed.inject(NgbModal).activeInstances.subscribe((instances) => (refs = instances));
+      await openRenewal(rows()[0]);
+      subscription.unsubscribe();
+      const dialog = refs[refs.length - 1].componentInstance as SlackTokenDialogComponent;
+      typeInto(inModal<HTMLInputElement>('#slack-token-input'), SLACK_TOKEN);
+      await renderAll(fixture);
+      inModal<HTMLButtonElement>('#slack-token-submit').click();
+      await renderAll(fixture);
+      const request = http.expectOne({ method: 'PUT', url: '/api/slack-accounts/s-1/token' });
+
+      fixture.destroy();
+      await nextFrame();
+      await renderAll(fixture);
+
+      expect(modalIsOpen()).toBe(false);
+      expect(request.cancelled).toBe(true);
+      expect(dialog.token()).toBe('');
+      expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
     });
   });
 
