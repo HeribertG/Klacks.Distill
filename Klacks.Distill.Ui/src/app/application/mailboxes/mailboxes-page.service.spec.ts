@@ -258,6 +258,18 @@ describe('MailboxesPageService', () => {
       expect([...service.staleErrorIds()]).toEqual([]);
     });
 
+    it('is not reported when the list only shows a warning of a Slack account', () => {
+      const slack = account({ kind: 'Slack', authKind: 'SlackUserToken', lastError: 'SlackRateLimited' });
+      service.load();
+      reload([slack]);
+
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: null });
+      reload([slack]);
+
+      expect([...service.staleErrorIds()]).toEqual([]);
+    });
+
     it('is not reported after a test that failed', () => {
       service.test('a-1');
       one('POST', TEST).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });

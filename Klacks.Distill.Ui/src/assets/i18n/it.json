@@ -333,6 +333,7 @@
   "mailboxes.sign-in.password": "Email con password",
   "mailboxes.slack-unnamed": "Workspace Slack",
   "mailboxes.stale-error": "Il controllo ha funzionato, ma l'elenco mostra ancora un vecchio errore. Probabilmente l'ha registrato un recupero in corso in quel momento (per esempio con la vecchia password). Sparisce al prossimo controllo o al prossimo recupero.",
+  "mailboxes.stale-error-slack": "Il controllo ha funzionato, ma l'elenco mostra ancora l'errore dell'ultimo recupero. Il controllo non lo cambia; sparisce non appena un recupero ha letto di nuovo questo account senza errori.",
   "mailboxes.state.disabled": "disabilitata, non viene letta",
   "mailboxes.state.needs-sign-in": "Serve un nuovo accesso",
   "mailboxes.state.not-read-yet": "non ancora letta",

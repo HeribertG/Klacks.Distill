@@ -91,7 +91,7 @@
                       {{ result.key | translate: { count: result.messageCount } }}
                     </p>
                     @if (page.staleErrorIds().has(row.account.id)) {
-                      <p class="result result-note">{{ 'mailboxes.stale-error' | translate }}</p>
+                      <p class="result result-note">{{ staleErrorKey(row.account) | translate }}</p>
                     }
                   }
                 </div>

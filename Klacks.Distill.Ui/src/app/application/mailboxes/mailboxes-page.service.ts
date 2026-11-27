@@ -20,7 +20,8 @@
  * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
  * @param activity - Per mailbox id the action that runs on it at the moment (absent when none)
  * @param results - Per mailbox id the result of its last connection test
- * @param staleErrorIds - Ids of mailboxes whose test worked but whose list entry still shows the old error
+ * @param staleErrorIds - Ids of accounts whose test worked but whose list entry still shows an error of a failed attempt (a
+ *   Slack warning does not count, see lastAttemptFailed)
  * @param keyStoredIds - Ids of Slack accounts whose new key is stored but whose check right after it failed
  * @param actionErrorKey - i18n key of the page message about a failed action; null when there is none
  * @param gone - True once the page has ended; dialogs that share this service use it to close themselves
@@ -42,6 +43,7 @@ import { PROCESSING_MODE_ERROR_KEYS, RENEW_SLACK_ERROR_KEYS } from '../slack/sla
 import { LoadedResource } from '../shared/loaded-resource';
 import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
 import { MailboxActivity } from './mailbox-activity.type';
+import { lastAttemptFailed } from './mailbox-state.helper';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
 import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
 import { MailboxTestOutcome } from './mailbox-test-outcome.interface';
@@ -283,7 +285,7 @@ export class MailboxesPageService {
   }
 
   private settleStaleErrors(accounts: readonly SourceAccountSummary[]): void {
-    const stale = [...this.awaitingListAfterTest].filter((id) => accounts.some((account) => account.id === id && account.lastError !== null));
+    const stale = [...this.awaitingListAfterTest].filter((id) => accounts.some((account) => account.id === id && lastAttemptFailed(account)));
     this.awaitingListAfterTest.clear();
     if (stale.length > 0) this.staleErrorIdsState.update((ids) => new Set([...ids, ...stale]));
   }

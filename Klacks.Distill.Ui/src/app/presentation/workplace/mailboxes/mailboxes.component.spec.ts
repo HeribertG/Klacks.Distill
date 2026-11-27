@@ -370,6 +370,35 @@ describe('MailboxesComponent', () => {
       expect(rowStatus(rows()[0])).not.toContain('old error');
     });
 
+    const slackAccount = (lastError: string): SourceAccountSummary =>
+      account({ kind: 'Slack', authKind: 'SlackUserToken', host: 'team.slack.com', userName: 'anna', folder: '', lastError });
+
+    it('says nothing about an old error when a Slack account only carries a warning and the check worked', async () => {
+      await open([slackAccount('SlackSearchUnavailable')]);
+
+      await clickTest();
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush({ ok: true, kind: 'Connected', messageCount: null });
+      answerList([slackAccount('SlackSearchUnavailable')]);
+      await settle(fixture);
+
+      expect(host.querySelector('.result-note')).toBeNull();
+    });
+
+    it('says in Slack words that the error of the last pass stays until a pass reads the account again', async () => {
+      await open([slackAccount('SlackUnavailable')]);
+
+      await clickTest();
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush({ ok: true, kind: 'Connected', messageCount: null });
+      answerList([slackAccount('SlackUnavailable')]);
+      await settle(fixture);
+
+      const note = textOf(host.querySelector('.result-note'));
+      expect(note).toBe(
+        'The check worked, but the list still shows the error of the last pass. The check does not change it; it goes away once a pass has read this account again without an error.',
+      );
+      expect(note).not.toContain('password');
+    });
+
     it('puts one page message about a mailbox that is gone, which stays after the list is read again', async () => {
       await open([account(), account({ id: 'a-2', displayName: 'Arbeit' })]);
 

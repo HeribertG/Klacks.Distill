@@ -61,6 +61,8 @@ const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
 const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
 const UNKNOWN_MODE_KEY = 'mailboxes.mode.unknown';
+const STALE_ERROR_KEY = 'mailboxes.stale-error';
+const SLACK_STALE_ERROR_KEY = 'mailboxes.stale-error-slack';
 const DELETE_CONFIRM_KEY = 'mailboxes.delete.confirm';
 const DELETE_DONE_KEY = 'mailboxes.delete.done';
 const SWITCH_TITLE_KEY = 'mailboxes.switch-microsoft.title';
@@ -116,6 +118,10 @@ export class MailboxesComponent implements OnInit {
   protected modeKey(account: SourceAccountSummary): string {
     const mode = account.processingMode;
     return Object.hasOwn(PROCESSING_MODE_ROW_KEYS, mode) ? PROCESSING_MODE_ROW_KEYS[mode] : UNKNOWN_MODE_KEY;
+  }
+
+  protected staleErrorKey(account: SourceAccountSummary): string {
+    return this.isSlack(account) ? SLACK_STALE_ERROR_KEY : STALE_ERROR_KEY;
   }
 
   protected nameOf(account: SourceAccountSummary): string | null {

@@ -333,6 +333,7 @@
   "mailboxes.sign-in.password": "E-mail avec mot de passe",
   "mailboxes.slack-unnamed": "Espace de travail Slack",
   "mailboxes.stale-error": "La vérification a fonctionné, mais la liste affiche encore une ancienne erreur. Une relève qui tournait à ce moment l'a probablement encore inscrite (par exemple avec l'ancien mot de passe). Elle disparaît à la prochaine vérification ou à la prochaine relève.",
+  "mailboxes.stale-error-slack": "La vérification a fonctionné, mais la liste affiche encore l'erreur de la dernière relève. La vérification ne la modifie pas. Elle disparaît dès qu'une relève a de nouveau lu ce compte sans erreur.",
   "mailboxes.state.disabled": "désactivée, n'est pas lue",
   "mailboxes.state.needs-sign-in": "Nouvelle connexion nécessaire",
   "mailboxes.state.not-read-yet": "pas encore lue",

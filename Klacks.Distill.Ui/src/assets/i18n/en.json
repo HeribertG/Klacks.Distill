@@ -333,6 +333,7 @@
   "mailboxes.sign-in.password": "Mail with password",
   "mailboxes.slack-unnamed": "Slack workspace",
   "mailboxes.stale-error": "The check worked, but the list still shows an old error. Most likely a pass that was running at that moment recorded it (for example with the old password). It goes away at the next check or the next pass.",
+  "mailboxes.stale-error-slack": "The check worked, but the list still shows the error of the last pass. The check does not change it; it goes away once a pass has read this account again without an error.",
   "mailboxes.state.disabled": "switched off, not read",
   "mailboxes.state.needs-sign-in": "New sign-in needed",
   "mailboxes.state.not-read-yet": "not read yet",

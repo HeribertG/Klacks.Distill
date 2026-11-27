@@ -333,6 +333,7 @@
   "mailboxes.sign-in.password": "E-Mail mit Passwort",
   "mailboxes.slack-unnamed": "Slack-Arbeitsbereich",
   "mailboxes.stale-error": "Die Prüfung hat geklappt, aber in der Liste steht noch ein alter Fehler. Vermutlich hat ein Abruf, der gerade lief, ihn noch eingetragen (zum Beispiel mit dem alten Passwort). Er verschwindet bei der nächsten Prüfung oder beim nächsten Abruf.",
+  "mailboxes.stale-error-slack": "Die Prüfung hat geklappt, aber in der Liste steht noch der Fehler des letzten Abrufs. Die Prüfung ändert ihn nicht; er verschwindet, sobald ein Abruf dieses Konto wieder ohne Fehler gelesen hat.",
   "mailboxes.state.disabled": "ausgeschaltet, wird nicht gelesen",
   "mailboxes.state.needs-sign-in": "Neue Anmeldung nötig",
   "mailboxes.state.not-read-yet": "noch nicht gelesen",
