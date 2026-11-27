@@ -3,7 +3,7 @@
 import { importProvidersFrom } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { SimplePaginationComponent } from './simple-pagination.component';
 
 describe('SimplePaginationComponent', () => {
@@ -11,7 +11,7 @@ describe('SimplePaginationComponent', () => {
     TestBed.configureTestingModule({
       imports: [SimplePaginationComponent],
       providers: [
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');

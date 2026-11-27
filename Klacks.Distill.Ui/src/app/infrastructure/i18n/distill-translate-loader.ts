@@ -1,18 +1,37 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Translation loader of ngx-translate that returns the two language files bundled with the app (no HTTP request, so an
- * updated build never meets a cached older language file). Every language other than German gets English.
+ * Translation loader of ngx-translate, built like the sister product's: it fetches only the file of the chosen language
+ * from the static assets (assets/i18n/<lang>.json); a language outside the core set gets English. The address carries the
+ * build key (?v=<buildKey>), so once the build key changes a browser never reuses the file of an older build. A file
+ * that cannot be loaded gives an empty catalogue (the texts then show their keys) instead of an error, so the app still
+ * starts.
+ * @param http - HTTP client for the static language files
+ * @param buildKey - Identity of the running build (src/build-info.ts)
  */
+import { HttpClient } from '@angular/common/http';
 import { TranslateLoader } from '@ngx-translate/core';
-import { Observable, of } from 'rxjs';
-import de from '../../../i18n/de.json';
-import en from '../../../i18n/en.json';
+import { catchError, Observable, of } from 'rxjs';
+import { CORE_LANGUAGES, DEFAULT_LANGUAGE } from '../../domain/constants/ui-languages.constants';
 
-const GERMAN = 'de';
+const LANGUAGE_FILE_FOLDER = './assets/i18n/';
+const LANGUAGE_FILE_EXTENSION = '.json';
+const BUILD_QUERY_PARAMETER = '?v=';
 
 export class DistillTranslateLoader implements TranslateLoader {
+  private readonly buildQuery: string;
+
+  constructor(
+    private readonly http: HttpClient,
+    buildKey: string,
+  ) {
+    this.buildQuery = `${BUILD_QUERY_PARAMETER}${encodeURIComponent(buildKey)}`;
+  }
+
   getTranslation(lang: string): Observable<Record<string, string>> {
-    return of(lang === GERMAN ? de : en);
+    const language = CORE_LANGUAGES.find((core) => core === lang) ?? DEFAULT_LANGUAGE;
+    return this.http
+      .get<Record<string, string>>(`${LANGUAGE_FILE_FOLDER}${language}${LANGUAGE_FILE_EXTENSION}${this.buildQuery}`)
+      .pipe(catchError(() => of({})));
   }
 }

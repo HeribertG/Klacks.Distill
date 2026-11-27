@@ -4,8 +4,8 @@ import { importProvidersFrom } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
-import { DistillTranslateLoader } from '../../infrastructure/i18n/distill-translate-loader';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
+import { BundledTranslateLoader } from '../../testing/bundled-translate-loader.testing';
 import { LanguageService } from './language.service';
 
 describe('LanguageService', () => {
@@ -15,7 +15,7 @@ describe('LanguageService', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: PreferenceStorageService, useValue: storage },
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     return { storage, service: TestBed.inject(LanguageService), translate: TestBed.inject(TranslateService) };
@@ -34,6 +34,15 @@ describe('LanguageService', () => {
 
     expect(service.language()).toBe('de');
     expect(document.documentElement.lang).toBe('de');
+  });
+
+  it('returns the load of the language file from start, so the app start can wait for it', () => {
+    const { service } = setup('de', 'en-US');
+    let texts: Record<string, string> | undefined;
+
+    service.start().subscribe((value) => (texts = value as Record<string, string>));
+
+    expect(texts?.['common.save']).toBe('Speichern');
   });
 
   it('uses German for a German browser when nothing is stored', () => {
@@ -74,7 +83,7 @@ describe('LanguageService', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-AT');
     TestBed.configureTestingModule({
       providers: [
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
 

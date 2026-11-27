@@ -15,7 +15,7 @@ import { settle, typeInto } from '../../../testing/dom.testing';
 import { inModal, modalAccessibleName, modalIsOpen, noAnimationProvider, pressEscapeInModal, renderAll } from '../../../testing/real-modal.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
-import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../toast/toast.service';
@@ -40,7 +40,7 @@ describe('HeaderComponent', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: PreferenceStorageService, useValue: storage },
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     http = TestBed.inject(HttpTestingController);

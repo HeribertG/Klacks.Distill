@@ -7,7 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
-import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
 import { LoginComponent } from './login.component';
 
@@ -25,7 +25,7 @@ describe('LoginComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     translate = TestBed.inject(TranslateService);

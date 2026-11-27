@@ -2,12 +2,15 @@
 
 /**
  * Composition root of the Distill web UI: router, HTTP client with its two interceptors (the request-guard header is
- * added before the 401 check sees the request), translations and the start of the language and theme preferences.
+ * added before the 401 check sees the request), translations from the static language files (only the chosen language,
+ * with the build key of src/build-info.ts) and the start of the theme and language preferences. The first page waits
+ * until the language file is loaded.
  */
 import { ApplicationConfig, importProvidersFrom, inject, provideAppInitializer } from '@angular/core';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
+import { BUILD_INFO_VALUE } from '../build-info';
 import { routes } from './app.routes';
 import { LanguageService } from './application/preferences/language.service';
 import { ThemeService } from './application/preferences/theme.service';
@@ -15,7 +18,7 @@ import { sessionExpiredInterceptor } from './application/session/session-expired
 import { DistillTranslateLoader } from './infrastructure/i18n/distill-translate-loader';
 import { distillRequestInterceptor } from './infrastructure/http/distill-request.interceptor';
 
-const FALLBACK_LANGUAGE = 'en';
+const createTranslateLoader = (http: HttpClient): TranslateLoader => new DistillTranslateLoader(http, BUILD_INFO_VALUE.buildKey);
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -23,13 +26,12 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([distillRequestInterceptor, sessionExpiredInterceptor])),
     importProvidersFrom(
       TranslateModule.forRoot({
-        defaultLanguage: FALLBACK_LANGUAGE,
-        loader: { provide: TranslateLoader, useClass: DistillTranslateLoader },
+        loader: { provide: TranslateLoader, useFactory: createTranslateLoader, deps: [HttpClient] },
       }),
     ),
     provideAppInitializer(() => {
-      inject(LanguageService).start();
       inject(ThemeService).start();
+      return inject(LanguageService).start();
     }),
   ],
 };

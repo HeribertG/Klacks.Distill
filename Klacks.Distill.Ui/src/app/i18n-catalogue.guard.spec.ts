@@ -26,7 +26,7 @@ type Catalogue = Record<string, unknown>;
 
 const toPosix = (value: string): string => value.split('\\').join('/');
 const load = (language: string): Catalogue =>
-  JSON.parse(readFileSync(join(UI_ROOT, 'src', 'i18n', `${language}.json`), 'utf8')) as Catalogue;
+  JSON.parse(readFileSync(join(UI_ROOT, 'src', 'assets', 'i18n', `${language}.json`), 'utf8')) as Catalogue;
 const placeholders = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((match) => match[1]).sort();
 
 export function keysInSource(source: string): string[] {

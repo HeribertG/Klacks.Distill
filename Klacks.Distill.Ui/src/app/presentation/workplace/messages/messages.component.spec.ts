@@ -11,7 +11,7 @@ import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
 import { BulkMessageItem } from '../../../domain/models/messages/bulk-message-item.interface';
 import { FailedMessageItem } from '../../../domain/models/messages/failed-message-item.interface';
 import { PagedList } from '../../../domain/models/shared/paged-list.interface';
-import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { MessagesComponent } from './messages.component';
 
@@ -67,7 +67,7 @@ describe('MessagesComponent', () => {
           provide: PreferenceStorageService,
           useValue: { read: (key: string) => (key === StorageKeys.LANGUAGE ? storedLanguage : null), write: vi.fn() },
         },
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     translate = TestBed.inject(TranslateService);
@@ -510,7 +510,7 @@ describe('MessagesComponent with the search term of the address', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } },
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');

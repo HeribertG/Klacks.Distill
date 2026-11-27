@@ -1,18 +1,21 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Chooses and applies the UI language: the stored choice, else German for a German browser and English otherwise. The
- * choice is kept as a preference and mirrored into the lang attribute of the page.
+ * Chooses and applies the UI language like the sister product: the stored choice, else the browser language when it is
+ * one of the core languages, else English. The choice is kept as a preference and mirrored into the lang attribute of
+ * the page; the translation loader fetches its language file.
  * @param language - The language in use
+ * @param start - Applies the initial language and returns the load of its language file, which the app start waits for
  */
 import { DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
+import { Observable } from 'rxjs';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
+import { CORE_LANGUAGES, DEFAULT_LANGUAGE } from '../../domain/constants/ui-languages.constants';
 import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
 
-const GERMAN_PREFIX = 'de';
-const SUPPORTED: readonly UiLanguage[] = ['de', 'en'];
+const LANGUAGE_TAG_SEPARATOR = '-';
 
 @Injectable({ providedIn: 'root' })
 export class LanguageService {
@@ -22,8 +25,8 @@ export class LanguageService {
 
   readonly language = signal<UiLanguage>(this.resolveInitial());
 
-  start(): void {
-    this.apply(this.language());
+  start(): Observable<unknown> {
+    return this.apply(this.language());
   }
 
   setLanguage(language: UiLanguage): void {
@@ -33,15 +36,18 @@ export class LanguageService {
 
   private resolveInitial(): UiLanguage {
     const stored = this.storage.read(StorageKeys.LANGUAGE);
-    const known = SUPPORTED.find((language) => language === stored);
-    if (known) return known;
-    const browser = this.document.defaultView?.navigator.language ?? '';
-    return browser.toLowerCase().startsWith(GERMAN_PREFIX) ? 'de' : 'en';
+    const browser = (this.document.defaultView?.navigator.language ?? '').toLowerCase().split(LANGUAGE_TAG_SEPARATOR)[0];
+    return this.supported(stored) ?? this.supported(browser) ?? DEFAULT_LANGUAGE;
   }
 
-  private apply(language: UiLanguage): void {
-    this.translate.use(language);
+  private supported(code: string | null): UiLanguage | undefined {
+    return CORE_LANGUAGES.find((language) => language === code);
+  }
+
+  private apply(language: UiLanguage): Observable<unknown> {
+    const load = this.translate.use(language);
     this.document.documentElement.lang = language;
     this.language.set(language);
+    return load;
   }
 }

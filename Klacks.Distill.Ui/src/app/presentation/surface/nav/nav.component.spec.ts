@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { faInbox, faNoteSticky } from '@fortawesome/free-solid-svg-icons';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { NavItem } from './nav-item.interface';
 import { NavComponent } from './nav.component';
 
@@ -23,7 +23,7 @@ describe('NavComponent', () => {
           { path: 'notes', children: [] },
           { path: 'mailboxes', children: [] },
         ]),
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');

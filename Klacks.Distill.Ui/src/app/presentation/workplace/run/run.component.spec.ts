@@ -15,7 +15,7 @@ import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-ac
 import { PipelineCounters } from '../../../domain/models/pipeline/pipeline-counters.interface';
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
 import { PipelineStatus } from '../../../domain/models/pipeline/pipeline-status.interface';
-import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { modelOf, providerOf } from '../../../testing/ai-settings.testing';
 import { ManualWait } from '../../../testing/manual-wait.testing';
@@ -91,7 +91,7 @@ describe('RunComponent', () => {
           provide: PreferenceStorageService,
           useValue: { read: (key: string) => (key === StorageKeys.LANGUAGE ? 'en' : null), write: vi.fn() },
         },
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     translate = TestBed.inject(TranslateService);

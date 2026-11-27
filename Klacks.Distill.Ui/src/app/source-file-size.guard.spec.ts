@@ -29,7 +29,7 @@ describe('source file size', () => {
       expect(isSizeScannedSource('src/app/testing/x.testing.ts')).toBe(false);
       expect(isSizeScannedSource('src/typings.d.ts')).toBe(false);
       expect(isSizeScannedSource('src/app/x/styles.scss')).toBe(false);
-      expect(isSizeScannedSource('src/i18n/en.json')).toBe(false);
+      expect(isSizeScannedSource('src/assets/i18n/en.json')).toBe(false);
     });
 
     it('scans the app', () => {

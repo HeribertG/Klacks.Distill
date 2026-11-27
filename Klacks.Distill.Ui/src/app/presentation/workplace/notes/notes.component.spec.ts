@@ -12,7 +12,7 @@ import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { PagedList } from '../../../domain/models/shared/paged-list.interface';
-import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { modelOf, providerOf } from '../../../testing/ai-settings.testing';
 import { NotesComponent } from './notes.component';
@@ -77,7 +77,7 @@ describe('NotesComponent', () => {
           provide: PreferenceStorageService,
           useValue: { read: (key: string) => (key === StorageKeys.LANGUAGE ? storedLanguage : null), write: vi.fn() },
         },
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     translate = TestBed.inject(TranslateService);
@@ -590,7 +590,7 @@ describe('NotesComponent with the search term of the address', () => {
         provideRouter([]),
         { provide: CLOCK, useValue: () => TODAY_LOCAL_MS },
         { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } },
-        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');

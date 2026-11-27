@@ -14,29 +14,44 @@ import { setupRequiredGuard } from './application/session/setup-required.guard';
 import { signedInGuard } from './application/session/signed-in.guard';
 import { signedOutGuard } from './application/session/signed-out.guard';
 
+const LANGUAGE_FILE_PREFIX = './assets/i18n/';
+
 describe('appConfig', () => {
+  const start = () => {
+    TestBed.configureTestingModule({ providers: [...appConfig.providers, provideHttpClientTesting()] });
+    return { http: TestBed.inject(HttpTestingController), init: TestBed.inject(ApplicationInitStatus) };
+  };
+
+  beforeEach(() => localStorage.clear());
+
   afterEach(() => {
+    vi.restoreAllMocks();
     document.documentElement.removeAttribute('lang');
     document.documentElement.removeAttribute('data-theme');
     TestBed.resetTestingModule();
   });
 
-  it('translates in the browser language and applies the theme before the first page', async () => {
-    TestBed.configureTestingModule({ providers: appConfig.providers });
+  it('loads only the file of the browser language, with the build key, before the first page, and applies the theme', async () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-CH');
+    const { http, init } = start();
 
-    await TestBed.inject(ApplicationInitStatus).donePromise;
+    expect(init.done).toBe(false);
+    http.expectOne(`${LANGUAGE_FILE_PREFIX}de.json?v=dev`).flush({ 'common.save': 'Speichern' });
+    await init.donePromise;
 
-    const expected = navigator.language.toLowerCase().startsWith('de') ? 'Speichern' : 'Save';
-    expect(TestBed.inject(TranslateService).instant('common.save')).toBe(expected);
+    http.verify();
+    expect(TestBed.inject(TranslateService).instant('common.save')).toBe('Speichern');
+    expect(document.documentElement.lang).toBe('de');
     expect(['light', 'dark']).toContain(document.documentElement.getAttribute('data-theme'));
-    expect(document.documentElement.lang).toBe(navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en');
   });
 
   it('marks API requests with the request-guard header and ends the UI session on a 401', async () => {
-    TestBed.configureTestingModule({ providers: [...appConfig.providers, provideHttpClientTesting()] });
-    await TestBed.inject(ApplicationInitStatus).donePromise;
+    const { http, init } = start();
+    const languageFile = http.expectOne((request) => request.url.startsWith(LANGUAGE_FILE_PREFIX));
+    expect(languageFile.request.headers.has('X-Distill-Request')).toBe(false);
+    languageFile.flush({});
+    await init.donePromise;
     const client = TestBed.inject(HttpClient);
-    const http = TestBed.inject(HttpTestingController);
     const session = TestBed.inject(SessionService);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     session.state.set('SignedIn');
@@ -50,7 +65,6 @@ describe('appConfig', () => {
     http.expectOne('/api/notes').flush(null, { status: 401, statusText: 'Unauthorized' });
     expect(session.state()).toBe('SignedOut');
     http.verify();
-    vi.restoreAllMocks();
   });
 
   it('guards the pages: setup, sign-in and the shell ask the session', () => {
@@ -74,4 +88,5 @@ describe('appConfig', () => {
       expect(byPath.get(path)?.component).toBeUndefined();
       expect(byPath.get(path)?.data).toBeUndefined();
     }
-  });});
+  });
+});
