@@ -3,7 +3,6 @@
 using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
@@ -68,30 +67,10 @@ public sealed class DistillPipeline(
     IDistillSettingsProvider settings,
     ILogger<DistillPipeline> logger) : IDistillPipeline
 {
-    private enum BulkDecision
-    {
-        NotPossible,
-        NoAnswer,
-        KeepChecked,
-        Promote,
-        Refused,
-    }
+    private MessageProcessor? _processor;
 
-    private enum MessageStep
-    {
-        Passed,
-        Blocked,
-        LlmUnavailable,
-    }
-
-    private enum DistillStep
-    {
-        Distilled,
-        AttemptUsed,
-        AttemptsExhausted,
-        BudgetUsedUp,
-        ProviderUnavailable,
-    }
+    private MessageProcessor Processor =>
+        _processor ??= new MessageProcessor(messages, usage, distiller, bulkChecker, clock, settings, logger);
 
     public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
     {
@@ -156,7 +135,7 @@ public sealed class DistillPipeline(
         foreach (var message in fetch.Messages.OrderBy(message => message.Uid))
         {
             counters.Fetched++;
-            var step = await ProcessMessageAsync(account, message, llm, counters, cancellationToken);
+            var step = await Processor.ProcessMessageAsync(account, message, llm, counters, cancellationToken);
             if (step == MessageStep.Blocked)
             {
                 allPassed = false;
@@ -268,7 +247,7 @@ public sealed class DistillPipeline(
                     return;
                 }
 
-                if (await IsBudgetUsedUpAsync(cancellationToken))
+                if (await Processor.IsBudgetUsedUpAsync(cancellationToken))
                 {
                     counters.SkippedForBudget++;
                     return;
@@ -282,7 +261,7 @@ public sealed class DistillPipeline(
                 continue;
             }
 
-            var decision = await PreCheckBulkAsync(account, messageRef, StoredAsMessage(messageRef, uid), llm, counters, cancellationToken);
+            var decision = await Processor.PreCheckBulkAsync(account, messageRef, StoredAsMessage(messageRef, uid), llm, counters, cancellationToken);
             if (decision == BulkDecision.NotPossible)
             {
                 return;
@@ -292,7 +271,7 @@ public sealed class DistillPipeline(
             {
                 messageRef.BulkPreChecked = true;
                 messageRef.BulkPromoted = false;
-                await MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
+                await Processor.MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
                 continue;
             }
 
@@ -311,7 +290,7 @@ public sealed class DistillPipeline(
 
             if (decision == BulkDecision.NoAnswer)
             {
-                RegisterNoAnswer(messageRef, counters);
+                MessageProcessor.RegisterNoAnswer(messageRef, counters);
             }
             else
             {
@@ -350,11 +329,11 @@ public sealed class DistillPipeline(
         if (fetch.Message is not { } message)
         {
             logger.LogWarning("Stored message {MessageRefId} could not be read again", messageRef.Id);
-            await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
+            await Processor.RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
             return true;
         }
 
-        switch (await DistillAndStoreAsync(account, messageRef, message, llm, counters, cancellationToken))
+        switch (await Processor.DistillAndStoreAsync(account, messageRef, message, llm, counters, cancellationToken))
         {
             case DistillStep.Distilled:
                 counters.BulkRecheckPromoted++;
@@ -378,16 +357,6 @@ public sealed class DistillPipeline(
         counters.BulkRecheckGone++;
     }
 
-    private static void RegisterNoAnswer(MessageRef messageRef, PipelineCounters counters)
-    {
-        messageRef.BulkCheckTries++;
-        if (messageRef.BulkCheckTries >= BulkCheckDefaults.MaxCheckTries)
-        {
-            messageRef.BulkPreChecked = true;
-            counters.BulkRecheckGivenUp++;
-        }
-    }
-
     private async Task<bool> ProcessUnreadableAsync(
         SourceAccount account, long uidValidity, long uid, PipelineCounters counters, CancellationToken cancellationToken)
     {
@@ -405,235 +374,7 @@ public sealed class DistillPipeline(
         }
 
         logger.LogWarning("Message {Uid} of source account {AccountId} could not be read", uid, account.Id);
-        return await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
-    }
-
-    private async Task<MessageStep> ProcessMessageAsync(
-        SourceAccount account, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
-    {
-        var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
-        if (messageRef is null)
-        {
-            messageRef = NewRef(account.Id, message);
-            await messages.AddRefAsync(messageRef, cancellationToken);
-        }
-
-        if (messageRef.State != ProcessingState.Pending)
-        {
-            return MessageStep.Passed;
-        }
-
-        if (message.IsBulk && !messageRef.BulkPreChecked)
-        {
-            var decision = await PreCheckBulkAsync(account, messageRef, message, llm, counters, cancellationToken);
-            if (decision == BulkDecision.Refused)
-            {
-                messageRef.BulkPreChecked = true;
-                await MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
-                return MessageStep.Passed;
-            }
-
-            if (decision != BulkDecision.Promote)
-            {
-                messageRef.State = ProcessingState.Bulk;
-                messageRef.BulkPreChecked = decision == BulkDecision.KeepChecked;
-                if (decision == BulkDecision.NoAnswer)
-                {
-                    RegisterNoAnswer(messageRef, counters);
-                }
-
-                if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
-                {
-                    return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
-                }
-
-                counters.Bulk++;
-                if (!messageRef.BulkPreChecked)
-                {
-                    counters.BulkUnchecked++;
-                    counters.StoredUncheckedThisPass.Add(messageRef.Id);
-                }
-
-                return MessageStep.Passed;
-            }
-
-            messageRef.BulkPreChecked = true;
-            await TrySaveStateAsync(messageRef, null, cancellationToken);
-            counters.BulkPromoted++;
-        }
-
-        if (llm is null)
-        {
-            counters.SkippedNoLlm++;
-            return MessageStep.Blocked;
-        }
-
-        if (counters.ProviderDown)
-        {
-            counters.LlmUnavailable++;
-            return MessageStep.LlmUnavailable;
-        }
-
-        switch (await DistillAndStoreAsync(account, messageRef, message, llm, counters, cancellationToken))
-        {
-            case DistillStep.Distilled:
-                counters.Distilled++;
-                return MessageStep.Passed;
-            case DistillStep.AttemptsExhausted:
-                return MessageStep.Passed;
-            case DistillStep.BudgetUsedUp:
-                counters.SkippedForBudget++;
-                return MessageStep.Blocked;
-            case DistillStep.ProviderUnavailable:
-                counters.LlmUnavailable++;
-                return MessageStep.LlmUnavailable;
-            default:
-                return MessageStep.Blocked;
-        }
-    }
-
-    private async Task<DistillStep> DistillAndStoreAsync(
-        SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm llm, PipelineCounters counters,
-        CancellationToken cancellationToken)
-    {
-        if (await IsBudgetUsedUpAsync(cancellationToken))
-        {
-            return DistillStep.BudgetUsedUp;
-        }
-
-        var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
-
-        DistillOutcome outcome;
-        try
-        {
-            outcome = await distiller.DistillAsync(llm, account, messageRef, message, noteLanguage, cancellationToken);
-        }
-        catch (AiExcludedMessageException)
-        {
-            await MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
-            return DistillStep.AttemptsExhausted;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(
-                "Message {MessageRefId} could not be distilled ({ExceptionType})", messageRef.Id, exception.GetType().Name);
-            return await AttemptStepAsync(messageRef, counters, cancellationToken);
-        }
-
-        await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
-        if (outcome.ProviderUnavailable)
-        {
-            counters.ProviderDown = true;
-            return DistillStep.ProviderUnavailable;
-        }
-
-        if (outcome.Note is null)
-        {
-            return await AttemptStepAsync(messageRef, counters, cancellationToken);
-        }
-
-        messageRef.State = ProcessingState.Distilled;
-        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note), cancellationToken))
-        {
-            return await AttemptStepAsync(messageRef, counters, cancellationToken);
-        }
-
-        return DistillStep.Distilled;
-    }
-
-    private async Task<BulkDecision> PreCheckBulkAsync(
-        SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters,
-        CancellationToken cancellationToken)
-    {
-        if (llm is null || counters.ProviderDown || await IsBudgetUsedUpAsync(cancellationToken))
-        {
-            return BulkDecision.NotPossible;
-        }
-
-        BulkCheckOutcome outcome;
-        try
-        {
-            outcome = await bulkChecker.CheckAsync(llm, account, messageRef, message, cancellationToken);
-        }
-        catch (AiExcludedMessageException)
-        {
-            return BulkDecision.Refused;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(
-                "Bulk message {MessageRefId} could not be checked ({ExceptionType})", messageRef.Id, exception.GetType().Name);
-            return BulkDecision.NoAnswer;
-        }
-
-        await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
-        if (outcome.ProviderUnavailable)
-        {
-            counters.ProviderDown = true;
-            return BulkDecision.NotPossible;
-        }
-
-        return outcome.DeservesFullLook switch
-        {
-            true => BulkDecision.Promote,
-            false => BulkDecision.KeepChecked,
-            null => BulkDecision.NoAnswer,
-        };
-    }
-
-    private async Task<bool> IsBudgetUsedUpAsync(CancellationToken cancellationToken) =>
-        await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= (await settings.GetAsync(cancellationToken)).DailyTokenBudget;
-
-    private async Task<MessageStep> FailedAttemptStepAsync(
-        MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken) =>
-        await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken) ? MessageStep.Passed : MessageStep.Blocked;
-
-    private async Task<DistillStep> AttemptStepAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken) =>
-        await RegisterFailedAttemptAsync(messageRef, counters, cancellationToken) ? DistillStep.AttemptsExhausted : DistillStep.AttemptUsed;
-
-    private async Task<bool> TrySaveStateAsync(MessageRef messageRef, MessageNote? note, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await messages.SaveStateAsync(messageRef, note, cancellationToken);
-            return true;
-        }
-        catch (MessageStorageException exception)
-        {
-            messages.DiscardUnsavedChanges();
-            logger.LogWarning(
-                "Message {MessageRefId} could not be stored ({ExceptionType})", messageRef.Id, exception.InnerException?.GetType().Name);
-            return false;
-        }
-    }
-
-    private async Task MarkRefusedByAiExclusionAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
-    {
-        logger.LogError(
-            "Message {MessageRefId} was handed to a model-facing component although it may not reach a model; it is marked failed",
-            messageRef.Id);
-        messageRef.State = ProcessingState.Failed;
-        counters.Failed++;
-        await messages.SaveStateAsync(messageRef, null, cancellationToken);
-    }
-
-    private async Task<bool> RegisterFailedAttemptAsync(
-        MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
-    {
-        messageRef.Attempts++;
-        var exhausted = messageRef.Attempts >= PipelineDefaults.MaxMessageAttempts;
-        if (exhausted)
-        {
-            messageRef.State = ProcessingState.Failed;
-            counters.Failed++;
-        }
-        else
-        {
-            counters.Deferred++;
-        }
-
-        await messages.SaveStateAsync(messageRef, null, cancellationToken);
-        return exhausted;
+        return await Processor.RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
     }
 
     private static string CredentialError(MailboxCredentialStatus status) => status switch
@@ -648,20 +389,6 @@ public sealed class DistillPipeline(
         uid, messageRef.ExternalId, messageRef.SenderName, messageRef.SenderAddress, messageRef.Subject, messageRef.ReceivedUtc,
         string.Empty, IsBulk: true, messageRef.Platform);
 
-    private MessageRef NewRef(Guid accountId, SourceMessage message) => new()
-    {
-        Id = Guid.NewGuid(),
-        SourceAccountId = accountId,
-        ExternalId = message.ExternalId,
-        Platform = message.Platform,
-        SenderName = TextSanitizer.Clean(message.SenderName, FieldLimits.NameLength, allowLineBreaks: false),
-        SenderAddress = TextSanitizer.Clean(message.SenderAddress, FieldLimits.HostLength, allowLineBreaks: false),
-        Subject = TextSanitizer.Clean(message.Subject, FieldLimits.SubjectLength, allowLineBreaks: false),
-        ReceivedUtc = message.ReceivedUtc,
-        State = ProcessingState.Pending,
-        CreatedUtc = clock.UtcNow,
-    };
-
     private MessageRef NewUnreadableRef(Guid accountId, string externalId) => new()
     {
         Id = Guid.NewGuid(),
@@ -671,21 +398,5 @@ public sealed class DistillPipeline(
         ReceivedUtc = clock.UtcNow,
         State = ProcessingState.Pending,
         CreatedUtc = clock.UtcNow,
-    };
-
-    private MessageNote NewNote(Guid messageRefId, DistilledNote note) => new()
-    {
-        Id = Guid.NewGuid(),
-        MessageRefId = messageRefId,
-        Topic = TextSanitizer.Clean(note.Topic, FieldLimits.TopicLength, allowLineBreaks: false),
-        Gist = TextSanitizer.Clean(note.Gist, FieldLimits.GistLength, allowLineBreaks: true),
-        ExpectedAction = note.ExpectedAction is null ? null : TextSanitizer.Clean(note.ExpectedAction, FieldLimits.GistLength, allowLineBreaks: true),
-        Deadline = note.Deadline,
-        Importance = NoteImportanceFloor.Apply(note.Kind, note.Importance),
-        Kind = note.Kind,
-        Reason = TextSanitizer.Clean(note.Reason, FieldLimits.ReasonLength, allowLineBreaks: false),
-        Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),
-        CreatedUtc = clock.UtcNow,
-        ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),
     };
 }
