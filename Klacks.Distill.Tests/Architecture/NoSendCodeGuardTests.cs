@@ -130,6 +130,30 @@ public partial class NoSendCodeGuardTests
         FindSlackMethodsOutsideAllowList(source).ShouldBe([expected]);
     }
 
+    [TestCase("Send(\"im.mark\", channel);", "im.mark")]
+    [TestCase("Send(\"mpim.open\", users);", "mpim.open")]
+    [TestCase("Send(\"channels.join\", name);", "channels.join")]
+    [TestCase("Send(\"groups.leave\", channel);", "groups.leave")]
+    public void The_guard_detects_a_legacy_slack_method(string source, string expected)
+    {
+        FindSlackMethodsOutsideAllowList(source).ShouldBe([expected]);
+    }
+
+    [TestCase("var method = \"chat.\" + \"postMessage\";", "chat.")]
+    [TestCase("var method = $\"chat.{verb}\";", "chat.")]
+    [TestCase("var method = \"x.\" + \"im.\" + suffix;", "im.")]
+    [TestCase("const string Prefix = \"conversations.\";", "conversations.")]
+    public void The_guard_detects_a_method_family_prefix_meant_to_be_completed_at_run_time(string source, string expected)
+    {
+        FindSlackMethodsOutsideAllowList(source).ShouldBe([expected]);
+    }
+
+    [Test]
+    public void A_sentence_that_ends_with_a_family_word_is_not_a_method_prefix()
+    {
+        FindSlackMethodsOutsideAllowList("Log(\"Synced the team.\"); Log(\"Read the files.\"); Log(\"No new users.\");").ShouldBeEmpty();
+    }
+
     [Test]
     public void The_guard_accepts_the_read_methods_and_ignores_member_access()
     {
@@ -148,10 +172,18 @@ public partial class NoSendCodeGuardTests
             .Select(match => match.Groups["method"].Value)
             .Where(method => !AllowedSlackMethods.Contains(method, StringComparer.Ordinal)
                 && !NonSlackLiteralsOfMethodShape.Contains(method, StringComparer.Ordinal))
+            .Concat(SlackMethodPrefixLiteral().Matches(source).Select(match => match.Groups["method"].Value))
             .ToList();
 
-    [GeneratedRegex("\"(?<method>(?:admin|api|apps|assistant|auth|bookmarks|bots|calls|canvases|chat|conversations|dialog|dnd|emoji|files|functions|migration|oauth|openid|pins|reactions|reminders|rtm|search|stars|team|tooling|usergroups|users|views|workflows)\\.[A-Za-z][A-Za-z.]*)\"")]
+    private const string SlackMethodFamilies =
+        "(?:admin|api|apps|assistant|auth|bookmarks|bots|calls|canvases|channels|chat|conversations|dialog|dnd|emoji|files|functions"
+        + "|groups|im|migration|mpim|oauth|openid|pins|reactions|reminders|rtm|search|stars|team|tooling|usergroups|users|views|workflows)";
+
+    [GeneratedRegex("\"(?<method>" + SlackMethodFamilies + "\\.[A-Za-z][A-Za-z.]*)\"")]
     private static partial Regex SlackMethodLiteral();
+
+    [GeneratedRegex("(?<=[\".])(?<method>" + SlackMethodFamilies + "\\.)(?=[\"{])")]
+    private static partial Regex SlackMethodPrefixLiteral();
 
     private static IReadOnlyList<string> FindForbiddenTokens(string source)
     {

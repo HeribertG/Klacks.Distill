@@ -58,6 +58,40 @@ public partial class SlackMethodAllowListGuardTests
         SlackApiMethods.ScopesByMethod.Values.SelectMany(scopes => scopes).ShouldAllBe(scope => manifestScopes.Contains(scope));
     }
 
+    [Test]
+    public void Only_the_slack_client_and_its_http_setup_use_the_slack_http_client_or_its_address()
+    {
+        var offenders = RepositoryPaths.ApiSourceFiles()
+            .Where(path => !SlackHttpFiles.Contains(Path.GetFileName(path)) && UsesSlackHttpClient(File.ReadAllText(path)))
+            .Select(RepositoryPaths.Relative)
+            .ToList();
+
+        offenders.ShouldBeEmpty(
+            "Only SlackApiClient (the read-only client) and SlackHttpClientSetup may name the Slack HTTP client or its base address; "
+            + "go through SlackApiClient instead.");
+    }
+
+    [TestCase("using var client = factory.CreateClient(SlackApiConstants.HttpClientName);")]
+    [TestCase("var uri = new Uri(SlackApiConstants . BaseAddress);")]
+    [TestCase("using static Klacks.Distill.Api.Infrastructure.Slack.SlackApiConstants;")]
+    public void The_guard_detects_a_use_of_the_slack_http_client_or_its_address(string source)
+    {
+        UsesSlackHttpClient(source).ShouldBeTrue();
+    }
+
+    [Test]
+    public void The_guard_ignores_other_slack_constants()
+    {
+        UsesSlackHttpClient("var limit = SlackApiConstants.MaxResponseBytes; var name = MicrosoftIdentityConstants.HttpClientName;").ShouldBeFalse();
+    }
+
+    private static readonly string[] SlackHttpFiles = [ConstantsFile, "SlackApiClient.cs", "SlackHttpClientSetup.cs"];
+
+    private static bool UsesSlackHttpClient(string source) => SlackHttpClientUse().IsMatch(source);
+
+    [GeneratedRegex(@"\bSlackApiConstants\s*\.\s*(?:HttpClientName|BaseAddress)\b|\busing\s+static\s+[\w.]*\bSlackApiConstants\s*;")]
+    private static partial Regex SlackHttpClientUse();
+
     [GeneratedRegex("\"[^\"\\r\\n]*slack\\.com[^\"\\r\\n]*\"", RegexOptions.IgnoreCase)]
     private static partial Regex SlackHostLiteral();
 }
