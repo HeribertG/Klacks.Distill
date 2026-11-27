@@ -22,6 +22,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
+builder.Services.AddDistillRequestErrorHandling();
 builder.Services.AddMediator(typeof(Program).Assembly);
 
 builder.Services.AddDbContext<DistillDbContext>(options => options

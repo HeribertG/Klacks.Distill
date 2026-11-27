@@ -8,6 +8,8 @@ using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +29,7 @@ internal sealed class DistillApiFactory(
 {
     internal const string TestOwnerPassword = "integration-owner-password-7e3d";
 
+    private const string LoopbackAnyPortUrl = "http://127.0.0.1:0";
     private const string SessionPath = "/api/session";
     private const string SetupPath = "/api/session/setup";
     private const string LoginPath = "/api/session/login";
@@ -37,6 +40,17 @@ internal sealed class DistillApiFactory(
     private readonly bool _ownsKeyRing = keyRingPath is null;
 
     internal LogCapture Logs { get; } = new();
+
+    internal static DistillApiFactory StartOnKestrel(Action<IServiceCollection>? overrides = null, string? uiRootPath = null)
+    {
+        var factory = new DistillApiFactory(overrides, uiRootPath: uiRootPath);
+        factory.UseKestrel(0);
+        factory.StartServer();
+        return factory;
+    }
+
+    internal IReadOnlyCollection<string> KestrelAddresses =>
+        Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses.ToList() ?? [];
 
     internal HttpClient CreateGuardedClient()
     {
@@ -86,6 +100,7 @@ internal sealed class DistillApiFactory(
     {
         builder.UseSetting("ConnectionStrings:Default", TestDatabase.ConnectionString);
         builder.UseSetting("Distill:PollingEnabled", "false");
+        builder.UseSetting(WebHostDefaults.ServerUrlsKey, LoopbackAnyPortUrl);
         builder.UseSetting("Security:KeyRingPath", _keyRingPath);
         builder.UseSetting(UiHosting.RootPathKey, uiRootPath ?? Path.Combine(Path.GetTempPath(), $"distill-no-ui-{Guid.NewGuid():N}"));
         builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(Logs)));

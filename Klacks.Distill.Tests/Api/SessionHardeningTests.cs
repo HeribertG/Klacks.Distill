@@ -2,18 +2,8 @@
 
 using System.Net;
 using System.Net.Http.Json;
-using Klacks.Distill.Api.Presentation.Constants;
-using Klacks.Distill.Api.Presentation.Controllers;
 using Klacks.Distill.Tests.Integration;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Abstractions;
-using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -28,7 +18,6 @@ public class SessionHardeningTests
     private const string LoopbackName = "localhost";
     private const string LoopbackAddress = "127.0.0.1";
     private const string ListeningPort = "5080";
-    private const int MaxExpectedBodyBytes = 16 * 1024;
 
     private DistillApiFactory _factory = null!;
 
@@ -45,25 +34,6 @@ public class SessionHardeningTests
     {
         _factory.Dispose();
         await TestDatabase.RemoveOwnerAsync();
-    }
-
-    [Test]
-    public void The_session_routes_apply_the_body_limit_through_the_framework_filter_because_the_test_server_does_not_enforce_it()
-    {
-        var attribute = typeof(SessionController).GetCustomAttributes(typeof(RequestSizeLimitAttribute), inherit: false)
-            .Cast<RequestSizeLimitAttribute>().SingleOrDefault();
-        attribute.ShouldNotBeNull();
-        var feature = Substitute.For<IHttpMaxRequestBodySizeFeature>();
-        feature.IsReadOnly.Returns(false);
-        var http = new DefaultHttpContext();
-        http.Features.Set(feature);
-        var context = new AuthorizationFilterContext(new ActionContext(http, new RouteData(), new ActionDescriptor()), []);
-        var filter = (IAuthorizationFilter)attribute.CreateInstance(new ServiceCollection().AddLogging().AddMvcCore().Services.BuildServiceProvider());
-
-        filter.OnAuthorization(context);
-
-        feature.MaxRequestBodySize.ShouldBe(SessionRequestLimits.MaxBodyBytes);
-        SessionRequestLimits.MaxBodyBytes.ShouldBe(MaxExpectedBodyBytes);
     }
 
     [TestCase(StatePath, false)]
