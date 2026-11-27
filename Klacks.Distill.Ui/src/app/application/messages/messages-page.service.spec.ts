@@ -226,6 +226,71 @@ describe('MessagesPageService', () => {
   });
 });
 
+describe('MessagesPageService search', () => {
+  let service: MessagesPageService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [MessagesPageService, provideHttpClient(), provideHttpClientTesting()] });
+    service = TestBed.inject(MessagesPageService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const only = (url: string): TestRequest => {
+    const requests = http.match((candidate) => candidate.url === url);
+    expect(requests.length).toBe(1);
+    return requests[0];
+  };
+
+  it('loads the bulk list with the search text it starts with', () => {
+    service.load('shop');
+
+    const request = only('/api/messages/bulk');
+    expect(request.request.params.get('search')).toBe('shop');
+    request.flush(bulkPage('a'));
+  });
+
+  it('goes to page 1 of both lists when the search text changes, reloads only the shown tab and keeps the filter', () => {
+    service.setWaitingOnly(true);
+    only('/api/messages/bulk').flush(bulkPage('a', 200));
+    service.changeBulkPage(3);
+    only('/api/messages/bulk').flush(bulkPage('b', 200, 3));
+
+    service.changeSearch(' shop ');
+
+    expect(service.bulkQuery()).toEqual({ waitingOnly: true, search: 'shop', page: 1, pageSize: 50 });
+    const request = only('/api/messages/bulk');
+    expect(request.request.params.get('search')).toBe('shop');
+    expect(request.request.params.get('waitingOnly')).toBe('true');
+    request.flush(bulkPage('c'));
+    http.expectNone('/api/messages/failed');
+  });
+
+  it('keeps the search text when the tab changes and sends it with the given-up list', () => {
+    service.load('shop');
+    only('/api/messages/bulk').flush(bulkPage('a'));
+
+    service.selectTab('failed');
+
+    const request = only('/api/messages/failed');
+    expect(request.request.params.get('search')).toBe('shop');
+    expect(request.request.params.get('page')).toBe('1');
+    request.flush(failedPage('x'));
+    expect(service.search()).toBe('shop');
+  });
+
+  it('does not ask again when the search text only differs by spaces at the ends', () => {
+    service.load('shop');
+    only('/api/messages/bulk').flush(bulkPage('a'));
+
+    service.changeSearch('shop  ');
+
+    http.expectNone('/api/messages/bulk');
+  });
+});
+
 describe('MessagesPageService with answers in the wrong order', () => {
   const bulkAnswers: Subject<PagedList<BulkMessageItem>>[] = [];
   const failedAnswers: Subject<PagedList<FailedMessageItem>>[] = [];
@@ -292,6 +357,20 @@ describe('MessagesPageService with answers in the wrong order', () => {
 
     expect(service.failed.result()?.items[0].subject).toBe('neu');
     expect(service.failed.loading()).toBe(false);
+  });
+
+  it('ignores a slow answer of an older search text in either list', () => {
+    service.changeSearch('sho');
+    service.changeSearch('shop');
+    bulkAnswers[1].next(bulkPage('neu'));
+    bulkAnswers[0].next(bulkPage('alt'));
+    service.selectTab('failed');
+    service.changeSearch('50');
+    failedAnswers[1].next(failedPage('neu'));
+    failedAnswers[0].next(failedPage('alt'));
+
+    expect(service.bulk.result()?.items[0].subject).toBe('neu');
+    expect(service.failed.result()?.items[0].subject).toBe('neu');
   });
 
   it('does not let a slow bulk answer touch the given-up list', () => {

@@ -1,11 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * State of the page "Abgelegt und aufgegeben": the shown tab, the stored bulk mail (with its filter "important, waiting"
- * and page) and the messages Distill gave up on (with their page). Each list loads on its own: a newer request replaces
- * an older one, and a failure of one list does not touch the other. Showing a tab goes to its page 1 and loads it.
+ * State of the page "Abgelegt und aufgegeben": the shown tab, the search text of both lists, the stored bulk mail (with
+ * its filter "important, waiting" and page) and the messages Distill gave up on (with their page). Each list loads on its
+ * own: a newer request replaces an older one, and a failure of one list does not touch the other. Showing a tab goes to
+ * its page 1 and loads it. A new search text goes to page 1 of both lists and loads the shown one; the text is stored
+ * trimmed, and one that only differs by spaces asks nothing.
  * @param activeTab - The tab that is shown
- * @param bulkQuery - Filter and page of the bulk list
+ * @param search - The trimmed search text of both lists; empty when there is none
+ * @param bulkQuery - Filter, search text and page of the bulk list
  * @param failedPage - Page of the given-up list
  * @param bulk - The loaded bulk list with its loading and error state
  * @param failed - The loaded given-up list with its loading and error state
@@ -28,14 +31,31 @@ export class MessagesPageService {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly activeTabState = signal<MessagesTab>(BULK_TAB);
+  private readonly searchState = signal('');
   private readonly bulkQueryState = signal<BulkListQuery>(DEFAULT_BULK_QUERY);
   private readonly failedPageState = signal(FIRST_PAGE);
   readonly activeTab = this.activeTabState.asReadonly();
+  readonly search = this.searchState.asReadonly();
   readonly bulkQuery = this.bulkQueryState.asReadonly();
   readonly failedPage = this.failedPageState.asReadonly();
 
   readonly bulk = new PagedListLoader<BulkListQuery, BulkMessageItem>((query) => this.api.bulk(query), this.destroyRef);
-  readonly failed = new PagedListLoader<number, FailedMessageItem>((page) => this.api.failed(page, DEFAULT_PAGE_SIZE), this.destroyRef);
+  readonly failed = new PagedListLoader<number, FailedMessageItem>(
+    (page) => this.api.failed(page, DEFAULT_PAGE_SIZE, this.searchState()),
+    this.destroyRef,
+  );
+
+  load(search = ''): void {
+    this.applySearch(search.trim());
+    this.loadBulk();
+  }
+
+  changeSearch(search: string): void {
+    const trimmed = search.trim();
+    if (trimmed === this.searchState()) return;
+    this.applySearch(trimmed);
+    this.reload();
+  }
 
   loadBulk(): void {
     this.bulk.load(this.bulkQuery());
@@ -77,5 +97,11 @@ export class MessagesPageService {
       return;
     }
     this.loadFailed();
+  }
+
+  private applySearch(search: string): void {
+    this.searchState.set(search);
+    this.bulkQueryState.update((query) => ({ ...query, search, page: FIRST_PAGE }));
+    this.failedPageState.set(FIRST_PAGE);
   }
 }

@@ -8,6 +8,7 @@ export interface NoteListFilter {
   readonly kind: NoteKind | null;
   readonly accountId: string | null;
   readonly hasDeadline: boolean | null;
+  readonly search?: string;
   readonly sort: NoteSort;
   readonly page: number;
   readonly pageSize: number;

@@ -165,6 +165,58 @@ describe('NotesPageService', () => {
     expect(service.loading()).toBe(false);
   });
 
+  it('loads with the search text it starts with', () => {
+    service.load('anna');
+
+    http.expectOne('/api/source-accounts').flush([]);
+    const request = onlyNotesRequest();
+    expect(request.request.params.get('search')).toBe('anna');
+    request.flush(pageOf('a'));
+    expect(service.filter().search).toBe('anna');
+  });
+
+  it('goes back to page 1 when the search text changes, keeps the other filters, and sends the trimmed text', () => {
+    service.changeFilter({ kind: 'Reply' });
+    onlyNotesRequest().flush(pageOf('a', 120));
+    service.changePage(3);
+    onlyNotesRequest().flush(pageOf('b', 120, 3));
+
+    service.changeSearch('  offer  ');
+
+    expect(service.filter().page).toBe(1);
+    expect(service.filter().search).toBe('offer');
+    const request = onlyNotesRequest();
+    expect(request.request.params.get('search')).toBe('offer');
+    expect(request.request.params.get('kind')).toBe('Reply');
+    expect(request.request.params.get('page')).toBe('1');
+    request.flush(pageOf('c'));
+  });
+
+  it('does not ask again when the search text only differs by spaces at the ends', () => {
+    service.changeSearch('offer');
+    onlyNotesRequest().flush(pageOf('a'));
+
+    service.changeSearch(' offer ');
+
+    expect(notesRequests()).toEqual([]);
+  });
+
+  it('resets every filter and the search text, keeps the order, and asks once', () => {
+    service.changeFilter({ kind: 'Reply', minImportance: 4, sort: 'Received' });
+    onlyNotesRequest().flush(pageOf('a'));
+    service.changeSearch('offer');
+    onlyNotesRequest().flush(pageOf('b'));
+
+    service.resetFilters();
+    service.changeSearch('');
+
+    expect(service.filter()).toEqual({ ...DEFAULT_NOTE_FILTER, sort: 'Received', search: '' });
+    const request = onlyNotesRequest();
+    expect(request.request.params.has('search')).toBe(false);
+    expect(request.request.params.has('kind')).toBe(false);
+    request.flush(pageOf('c'));
+  });
+
   it('sets the generic error on a 500, keeps the previous result and ends loading; a later success clears it', () => {
     service.changeFilter({ kind: 'Request' });
     onlyNotesRequest().flush(pageOf('alt'));
@@ -241,6 +293,19 @@ describe('NotesPageService with answers in the wrong order', () => {
     expect(service.filter().kind).toBe('Reply');
     expect(service.loading()).toBe(false);
     expect(service.errorKey()).toBeNull();
+  });
+
+  it('ignores a slow answer of an older search text that arrives after the newer answer', () => {
+    service.changeSearch('ann');
+    service.changeSearch('anna');
+    expect(answers.length).toBe(2);
+
+    answers[1].next(pageOf('neu'));
+    answers[0].next(pageOf('alt'));
+
+    expect(service.result()?.items[0].topic).toBe('neu');
+    expect(service.filter().search).toBe('anna');
+    expect(service.loading()).toBe(false);
   });
 
   it('ignores a slow failure of an older filter that arrives after the newer answer', () => {

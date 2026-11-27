@@ -57,6 +57,24 @@ describe('DataNotesService', () => {
     request.flush({ items: [], totalCount: 0, page: 3, pageSize: 50 });
   });
 
+  it('sends the trimmed search text as search', () => {
+    service.list({ ...DEFAULT_FILTER, search: '  anna offer ' }).subscribe();
+
+    const request = http.expectOne((candidate) => candidate.url === '/api/notes');
+    expect(request.request.params.get('search')).toBe('anna offer');
+    request.flush({ items: [], totalCount: 0, page: 1, pageSize: 50 });
+  });
+
+  it('sends no search parameter for an empty or blank search text', () => {
+    service.list({ ...DEFAULT_FILTER, search: '' }).subscribe();
+    service.list({ ...DEFAULT_FILTER, search: '   ' }).subscribe();
+
+    for (const request of http.match((candidate) => candidate.url === '/api/notes')) {
+      expect(request.request.params.has('search')).toBe(false);
+      request.flush({ items: [], totalCount: 0, page: 1, pageSize: 50 });
+    }
+  });
+
   it('returns the page the API answered', () => {
     let result: PagedList<NoteListItem> | undefined;
     service.list(DEFAULT_FILTER).subscribe((page) => (result = page));

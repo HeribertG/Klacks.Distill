@@ -2,6 +2,7 @@
 
 export interface BulkListQuery {
   readonly waitingOnly: boolean;
+  readonly search?: string;
   readonly page: number;
   readonly pageSize: number;
 }

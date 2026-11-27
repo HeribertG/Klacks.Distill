@@ -4,7 +4,8 @@
  * State of the notes page: the filter, the current page of notes, the mailboxes for the mailbox filter, loading and the
  * error text key. The notes load through the shared PagedListLoader: a newer request replaces an older one, so a slow
  * answer never overwrites a newer filter, and a 401 gives no text (the sign-in page takes over). Read-only signals only.
- * @param filter - Filter, sort and page of the list
+ * The search text is stored trimmed; a change of it goes back to page 1, one that only differs by spaces asks nothing.
+ * @param filter - Filter, search text, sort and page of the list
  * @param result - The page the API returned last; null before the first answer
  * @param accounts - The mailboxes offered by the mailbox filter
  * @param loading - True while a request is open
@@ -29,7 +30,7 @@ export const DEFAULT_NOTE_FILTER: NoteListFilter = {
   pageSize: DEFAULT_PAGE_SIZE,
 };
 
-type FilterChange = Partial<Omit<NoteListFilter, 'page' | 'pageSize'>>;
+type FilterChange = Partial<Omit<NoteListFilter, 'page' | 'pageSize' | 'search'>>;
 
 @Injectable()
 export class NotesPageService {
@@ -45,7 +46,8 @@ export class NotesPageService {
   readonly loading = this.notes.loading;
   readonly errorKey = this.notes.errorKey;
 
-  load(): void {
+  load(search = ''): void {
+    this.currentFilter.update((filter) => ({ ...filter, search: search.trim() }));
     this.accountsApi.list().subscribe({
       next: (accounts) => this.accountList.set(accounts),
       error: () => this.accountList.set([]),
@@ -55,6 +57,18 @@ export class NotesPageService {
 
   changeFilter(change: FilterChange): void {
     this.currentFilter.update((filter) => ({ ...filter, ...change, page: FIRST_PAGE }));
+    this.reload();
+  }
+
+  changeSearch(search: string): void {
+    const trimmed = search.trim();
+    if (trimmed === (this.currentFilter().search ?? '')) return;
+    this.currentFilter.update((filter) => ({ ...filter, search: trimmed, page: FIRST_PAGE }));
+    this.reload();
+  }
+
+  resetFilters(): void {
+    this.currentFilter.update((filter) => ({ ...DEFAULT_NOTE_FILTER, sort: filter.sort, search: '' }));
     this.reload();
   }
 
