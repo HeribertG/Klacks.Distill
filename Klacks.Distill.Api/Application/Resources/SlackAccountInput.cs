@@ -3,18 +3,24 @@
 using System.ComponentModel.DataAnnotations;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
 /// What the user pastes to add a Slack account: an optional name in Distill (empty = the workspace name), the user token of his
-/// own Slack app (1 to 800 characters, starts with <c>xoxp-</c>, trimmed) and whether notify-only notes show a text preview (default
-/// true; only meaningful once the account is switched to NotifyOnly, design Amendment A). The token is a secret: never logged or returned.
+/// own Slack app (1 to 800 characters, starts with <c>xoxp-</c>, trimmed), the processing mode from the first pass on
+/// (<see cref="SourceProcessingMode.Distill"/> by default, or <see cref="SourceProcessingMode.NotifyOnly"/>; any other value is
+/// refused) and whether notify-only notes show a text preview (default true, design Amendment A). The token is a secret: never
+/// logged or returned.
 /// </summary>
 public sealed class SlackAccountInput
 {
     [MaxLength(FieldLimits.NameLength)]
     public string? DisplayName { get; set; }
+
+    [EnumDataType(typeof(SourceProcessingMode))]
+    public SourceProcessingMode ProcessingMode { get; set; } = SourceProcessingMode.Distill;
 
     public bool NotifyPreviewEnabled { get; set; } = true;
 

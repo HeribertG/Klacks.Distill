@@ -127,6 +127,49 @@ public class SlackAccountsApiTests
     }
 
     [Test]
+    public async Task An_account_created_as_notify_only_is_stored_and_listed_in_that_mode_from_the_start()
+    {
+        var response = await CreateAsync(new { userToken = Token, processingMode = "NotifyOnly", notifyPreviewEnabled = false });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var listed = JsonDocument.Parse(await _client.GetStringAsync(SourceAccountsPath)).RootElement.EnumerateArray().Single();
+        listed.GetProperty("processingMode").GetString().ShouldBe("NotifyOnly");
+        listed.GetProperty("notifyPreviewEnabled").GetBoolean().ShouldBeFalse();
+        await using var context = TestDatabase.CreateContext();
+        var stored = await context.SourceAccounts.SingleAsync();
+        stored.ProcessingMode.ShouldBe(Klacks.Distill.Api.Domain.Enums.SourceProcessingMode.NotifyOnly);
+        stored.NotifyPreviewEnabled.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_account_created_with_distill_or_without_a_mode_is_distilled()
+    {
+        (await CreateAsync(new { userToken = Token, processingMode = "Distill" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        await using var context = TestDatabase.CreateContext();
+        (await context.SourceAccounts.SingleAsync()).ProcessingMode.ShouldBe(Klacks.Distill.Api.Domain.Enums.SourceProcessingMode.Distill);
+    }
+
+    [TestCase("\"Bogus-mode-marker\"")]
+    [TestCase("7")]
+    [TestCase("\"7\"")]
+    [TestCase("-1")]
+    public async Task An_unknown_processing_mode_is_refused_without_echo_and_without_asking_slack(string mode)
+    {
+        var body = $"{{\"userToken\":\"{Token}\",\"processingMode\":{mode}}}";
+        var checksBefore = _verifier.VerifiedTokens.Count;
+
+        var response = await _client.PostAsync(SlackAccountsPath, new StringContent(body, Encoding.UTF8, JsonMediaType));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var text = await response.Content.ReadAsStringAsync();
+        text.ShouldNotContain("Bogus");
+        text.ShouldNotContain(Token);
+        _verifier.VerifiedTokens.Count.ShouldBe(checksBefore);
+        (await CountAccountsAsync()).ShouldBe(0);
+    }
+
+    [Test]
     public async Task A_refused_token_a_rate_limit_and_an_unusable_slack_have_their_status_codes()
     {
         _verifier.Result = SlackTokenCheck.Refused();

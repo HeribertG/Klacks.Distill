@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// and neither does an identity without both a team id and a user id (the duplicate check and the unique index need both). Then,
 /// under the application-wide creation lock shared with mailboxes (no network call under it), the account is inserted unless a Slack
 /// account for the same workspace and Slack user exists; the unique index decides a race with another process. The token is
-/// encrypted before it reaches the repository. The name defaults to the workspace name. The workspace address for open links is stored
+/// encrypted before it reaches the repository. The name defaults to the workspace name. The account is stored with the chosen
+/// processing mode (an undefined value, which validation already refuses, would be stored as NotifyOnly: fail closed). The workspace address for open links is stored
 /// only when it passes <see cref="SlackWorkspaceUrlRule"/>. Log lines carry the account id and the result kind only.
 /// </summary>
 /// <param name="repository">Stores the account</param>
@@ -63,7 +64,7 @@ public sealed class CreateSlackAccountCommandHandler(
             ProtectedSecret = protector.Protect(token),
             Folder = string.Empty,
             IsEnabled = true,
-            ProcessingMode = SourceProcessingMode.Distill,
+            ProcessingMode = Enum.IsDefined(request.Input.ProcessingMode) ? request.Input.ProcessingMode : SourceProcessingMode.NotifyOnly,
             NotifyPreviewEnabled = request.Input.NotifyPreviewEnabled,
             ExternalTeamId = identity.TeamId,
             ExternalUserId = identity.UserId,
