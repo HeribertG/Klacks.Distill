@@ -36,6 +36,7 @@ public static class SlackDefaults
     public const int MaxSearchPages = 3;
     public const int MaxSearchPagesWalked = 10;
     public const int NameCacheHours = 24;
+    public const int MaxCachedNames = 5000;
     public const int MaxChatBodyChars = 3000;
     public const int MaxContextLines = 3;
     public const int MaxContextLineChars = 400;

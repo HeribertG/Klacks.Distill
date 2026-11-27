@@ -19,12 +19,14 @@ public class DeleteSourceAccountCommandHandlerTests
         var repository = Substitute.For<ISourceAccountRepository>();
         repository.RemoveAsync(id, Arg.Any<CancellationToken>()).Returns(removed);
         var tokenCache = Substitute.For<IMicrosoftAccessTokenCache>();
-        var handler = new DeleteSourceAccountCommandHandler(repository, tokenCache);
+        var names = Substitute.For<IChatNameCache>();
+        var handler = new DeleteSourceAccountCommandHandler(repository, tokenCache, names);
 
         var result = await handler.Handle(new DeleteSourceAccountCommand(id), CancellationToken.None);
 
         result.ShouldBe(removed);
         await repository.Received(1).RemoveAsync(id, Arg.Any<CancellationToken>());
         tokenCache.Received(1).Forget(id);
+        names.Received(1).Forget(id);
     }
 }

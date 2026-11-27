@@ -50,6 +50,7 @@ builder.Services.AddSingleton<ISlackRequestPacer, SlackRequestPacer>();
 builder.Services.AddSingleton<SlackApiClient>();
 builder.Services.AddSingleton<ISlackTokenVerifier, SlackTokenVerifier>();
 builder.Services.AddSingleton<SlackUserNameCache>();
+builder.Services.AddSingleton<IChatNameCache>(provider => provider.GetRequiredService<SlackUserNameCache>());
 builder.Services.AddSingleton<IChatSourceReader, SlackChatReader>();
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<NoteLinkResolver>();
