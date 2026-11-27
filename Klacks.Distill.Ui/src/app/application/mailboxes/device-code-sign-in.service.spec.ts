@@ -408,4 +408,102 @@ describe('DeviceCodeSignInService', () => {
       expect(wait.pendingCount).toBe(0);
     });
   });
+
+  describe('limits against a wrong or hostile answer of the start', () => {
+    const MAX_INTERVAL_MS = 60000;
+    const THIRTY_MINUTES_MS = 30 * 60 * 1000;
+    const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+    const iso = (milliseconds: number): string => new Date(milliseconds).toISOString();
+
+    it('waits at most 60 seconds, however large the interval is', () => {
+      startNew({ ...STARTED, intervalSeconds: 3000000 });
+
+      expect(wait.requested).toEqual([MAX_INTERVAL_MS]);
+    });
+
+    it('waits exactly 60 seconds when the API asks for 60', () => {
+      startNew({ ...STARTED, intervalSeconds: 60 });
+
+      expect(wait.requested).toEqual([MAX_INTERVAL_MS]);
+    });
+
+    it.each([
+      ['Infinity', Infinity, INTERVAL_MS],
+      ['-Infinity', -Infinity, INTERVAL_MS],
+      ['NaN', Number.NaN, INTERVAL_MS],
+      ['a text', 'soon' as unknown as number, INTERVAL_MS],
+      ['a negative number', -7, 1000],
+      ['a huge number (1e300)', 1e300, MAX_INTERVAL_MS],
+    ])('turns the interval %s into a usable wait, never into a timer that fires at once', (_label, interval, expectedMs) => {
+      startNew({ ...STARTED, intervalSeconds: interval });
+
+      expect(wait.requested).toEqual([expectedMs]);
+    });
+
+    it.each([
+      ['missing', undefined as unknown as string],
+      ['null', null as unknown as string],
+      ['empty', ''],
+      ['garbage', 'tomorrow, around noon'],
+      ['already past', iso(START_TIME_MS - 1000)],
+      ['exactly now', iso(START_TIME_MS)],
+      ['more than 30 minutes ahead', iso(START_TIME_MS + THIRTY_MINUTES_MS + 1000)],
+      ['a year ahead', iso(START_TIME_MS + ONE_YEAR_MS)],
+    ])('says that the sign-in could not be started correctly when the expiry time is %s, shows no code and asks nothing', (_label, expiresUtc) => {
+      startNew({ ...STARTED, expiresUtc });
+
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).toBe('device-code.error.start-invalid');
+      expect(service.started()).toBeNull();
+      expect(service.requestOpen()).toBe(false);
+      expect(wait.requested).toEqual([]);
+      http.expectNone(COMPLETE_URL);
+    });
+
+    it('accepts an expiry time exactly 30 minutes ahead and one second ahead', () => {
+      startNew({ ...STARTED, expiresUtc: iso(START_TIME_MS + THIRTY_MINUTES_MS) });
+      expect(service.phase()).toBe('waiting');
+      service.stop();
+      startNew({ ...STARTED, expiresUtc: iso(START_TIME_MS + 1000) });
+      expect(service.phase()).toBe('waiting');
+    });
+
+    it('checks the expiry time of a renewal in the same way', () => {
+      service.startRenew('account-9');
+      http.expectOne(RENEW_URL).flush({ ...STARTED, expiresUtc: 'garbage' });
+
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).toBe('device-code.error.start-invalid');
+      expect(service.started()).toBeNull();
+    });
+
+    it('stops after 30 minutes of waiting although the clock never moves and the expiry time never comes', () => {
+      startNew({ ...STARTED, expiresUtc: iso(START_TIME_MS + THIRTY_MINUTES_MS), intervalSeconds: 60 });
+
+      for (let questions = 0; questions < 30 && service.phase() === 'waiting'; questions += 1) {
+        answer(202);
+      }
+
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).toBe('device-code.error.expired');
+      expect(wait.requested.length).toBe(30);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('does not start counting again when the owner retries after a connection problem', () => {
+      startNew({ ...STARTED, expiresUtc: iso(START_TIME_MS + THIRTY_MINUTES_MS), intervalSeconds: 60 });
+      for (let round = 0; round < 27; round += 1) {
+        answer(202);
+      }
+      fail(0);
+      fail(0);
+      fail(0);
+      expect(service.phase()).toBe('connection-problem');
+
+      service.retryAfterConnectionProblem();
+
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).toBe('device-code.error.expired');
+    });
+  });
 });

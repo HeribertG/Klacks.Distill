@@ -148,6 +148,7 @@
   "device-code.error.microsoft-unavailable": "Microsoft ist gerade nicht erreichbar oder hat die Anfrage abgelehnt. Versuch es später noch einmal.",
   "device-code.error.not-configured": "Die Anmeldung bei Microsoft ist in Distill noch nicht eingerichtet. Dafür muss einmal eine Anwendungs-ID von Microsoft eingetragen werden. Das geht nicht hier im Browser, sondern mit start-distill.ps1 -MicrosoftEinrichten; die Anleitung steht in der README im Abschnitt «Microsoft-Postfach».",
   "device-code.error.not-microsoft": "Dieses Postfach meldet sich nicht über Microsoft an. Bei einem Passwort-Postfach nimm «Passwort ändern».",
+  "device-code.error.start-invalid": "Die Anmeldung konnte nicht richtig gestartet werden: Die Gültigkeitszeit des Codes passt nicht. Prüfe Datum und Uhrzeit dieses Computers und starte die Anmeldung neu.",
   "device-code.error.too-many": "Es warten schon drei Anmeldungen bei Microsoft. Warte, bis eine davon abgelaufen ist (höchstens 15 Minuten), und starte dann neu.",
   "device-code.link-untrusted": "Distill zeigt diese Adresse nicht als Link, weil sie nicht zu einer Anmeldeseite von Microsoft gehört. Öffne sie nicht, sondern brich ab.",
   "device-code.renewed": "«{{name}}» ist neu bei Microsoft angemeldet.",

@@ -148,6 +148,7 @@
   "device-code.error.microsoft-unavailable": "Microsoft cannot be reached right now or refused the request. Please try again later.",
   "device-code.error.not-configured": "The Microsoft sign-in is not set up in Distill yet. For that, an application id from Microsoft has to be entered once. This cannot be done here in the browser, only with start-distill.ps1 -MicrosoftEinrichten; the guide is in the README, section \"Microsoft-Postfach\".",
   "device-code.error.not-microsoft": "This mailbox does not sign in through Microsoft. For a password mailbox use \"Change password\".",
+  "device-code.error.start-invalid": "The sign-in could not be started correctly: the validity time of the code does not fit. Check the date and time of this computer and start the sign-in again.",
   "device-code.error.too-many": "Three sign-ins at Microsoft are already waiting. Wait until one of them has run out (at most 15 minutes), then start again.",
   "device-code.link-untrusted": "Distill does not show this address as a link because it does not belong to a sign-in page of Microsoft. Do not open it; cancel instead.",
   "device-code.renewed": "\"{{name}}\" is signed in with Microsoft again.",

@@ -3,12 +3,16 @@
 /**
  * Runs one Microsoft device-code sign-in: starts it (new mailbox or renewal), then asks the API whether the user finished,
  * strictly one question at a time (the next wait starts only after the previous answer) and never more often than the
- * interval Microsoft gave (at least one second; five when the API gives no usable number). Final answers end it with a
- * text key; transient failures are counted, and after three in a row it stops instead of pretending to wait, saying that
- * Distill is not reachable (last failure status 0) or that Distill reported an error (any other transient status). It stops at the expiry time (read as UTC, with one interval of grace for a clock that runs
- * ahead; the API's 410 is the authority), on 401 without a text of its own (the sign-in page takes over), on stop() and
- * when its injector is destroyed. Every request carries a generation number, so an answer of an earlier sign-in is
- * dropped even if it arrives.
+ * interval Microsoft gave (at least one second and at most one minute; five seconds when the API gives no usable number).
+ * Final answers end it with a text key; transient failures are counted, and after three in a row it stops instead of
+ * pretending to wait, saying that Distill is not reachable (last failure status 0) or that Distill reported an error (any
+ * other transient status). A start answer whose expiry time is missing, unreadable, not in the future or more than 30
+ * minutes ahead is refused as 'could not be started correctly' (no code is shown, nothing is asked): a wrong answer is
+ * never worked around. It stops at the expiry time (read as UTC, with one interval of grace for a clock that runs ahead;
+ * the API's 410 is the authority), after 30 minutes of waiting in total whatever the server or the clock says (the waits
+ * are added up, so a clock that stands still or jumps cannot keep it running), on 401 without a text of its own (the
+ * sign-in page takes over), on stop() and when its injector is destroyed. Every request carries a generation number, so
+ * an answer of an earlier sign-in is dropped even if it arrives.
  * @param phase - Where the sign-in stands
  * @param started - Code, link and timing from the API; null before the start answered
  * @param completion - Result once the sign-in succeeded
@@ -23,8 +27,12 @@ import { HttpStatus } from '../../domain/constants/http-status.constants';
 import {
   DEVICE_CODE_DEFAULT_INTERVAL_SECONDS,
   DEVICE_CODE_MAX_CONSECUTIVE_FAILURES,
+  DEVICE_CODE_MAX_INTERVAL_SECONDS,
+  DEVICE_CODE_MAX_TOTAL_WAIT_MINUTES,
+  DEVICE_CODE_MAX_VALIDITY_MINUTES,
   DEVICE_CODE_MIN_INTERVAL_SECONDS,
   MILLISECONDS_PER_SECOND,
+  SECONDS_PER_MINUTE,
 } from '../../domain/constants/polling.constants';
 import { parseTimestamp } from '../../domain/helpers/date-format.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
@@ -42,12 +50,16 @@ import {
   DEVICE_CODE_DONE_UNVERIFIED_KEY,
   DEVICE_CODE_EXPIRED_KEY,
   DEVICE_CODE_SERVER_ERROR_KEY,
+  DEVICE_CODE_START_INVALID_KEY,
   MICROSOFT_COMPLETE_ERROR_KEYS,
   MICROSOFT_RENEW_ERROR_KEYS,
   MICROSOFT_START_ERROR_KEYS,
 } from './microsoft-sign-in-text-keys.constants';
 
 type ErrorKeys = Readonly<Partial<Record<number, string>>>;
+
+const MAX_VALIDITY_MS = DEVICE_CODE_MAX_VALIDITY_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
+const MAX_TOTAL_WAIT_MS = DEVICE_CODE_MAX_TOTAL_WAIT_MINUTES * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
 
 @Injectable()
 export class DeviceCodeSignInService {
@@ -56,6 +68,7 @@ export class DeviceCodeSignInService {
   private readonly now = inject(CLOCK);
   private generation = 0;
   private running = new Subscription();
+  private waitedMs = 0;
 
   readonly phase = signal<DeviceCodePhase>('starting');
   readonly started = signal<MicrosoftSignInStart | null>(null);
@@ -104,11 +117,16 @@ export class DeviceCodeSignInService {
     this.completion.set(null);
     this.messageKey.set(null);
     this.failures.set(0);
+    this.waitedMs = 0;
     this.requestOpen.set(true);
     this.running.add(
       request.subscribe({
         next: (started) => {
           if (generation !== this.generation) return;
+          if (!this.hasUsableExpiry(started)) {
+            this.finish('failed', DEVICE_CODE_START_INVALID_KEY);
+            return;
+          }
           this.requestOpen.set(false);
           this.started.set(started);
           this.phase.set('waiting');
@@ -124,8 +142,14 @@ export class DeviceCodeSignInService {
   }
 
   private schedule(generation: number, started: MicrosoftSignInStart): void {
+    const intervalMs = this.intervalMs(started);
+    if (this.waitedMs + intervalMs > MAX_TOTAL_WAIT_MS) {
+      this.finish('failed', DEVICE_CODE_EXPIRED_KEY);
+      return;
+    }
+    this.waitedMs += intervalMs;
     this.running.add(
-      this.wait(this.intervalMs(started))
+      this.wait(intervalMs)
         .pipe(
           tap(() => this.requestOpen.set(true)),
           switchMap(() => this.api.complete(started.signInId)),
@@ -189,11 +213,19 @@ export class DeviceCodeSignInService {
 
   private intervalMs(started: MicrosoftSignInStart): number {
     const seconds = Number.isFinite(started.intervalSeconds) ? started.intervalSeconds : DEVICE_CODE_DEFAULT_INTERVAL_SECONDS;
-    return Math.max(seconds, DEVICE_CODE_MIN_INTERVAL_SECONDS) * MILLISECONDS_PER_SECOND;
+    const clamped = Math.min(Math.max(seconds, DEVICE_CODE_MIN_INTERVAL_SECONDS), DEVICE_CODE_MAX_INTERVAL_SECONDS);
+    return clamped * MILLISECONDS_PER_SECOND;
+  }
+
+  private hasUsableExpiry(started: MicrosoftSignInStart): boolean {
+    const expires = parseTimestamp(started.expiresUtc);
+    if (expires === null) return false;
+    const remaining = expires.getTime() - this.now();
+    return remaining > 0 && remaining <= MAX_VALIDITY_MS;
   }
 
   private isExpired(started: MicrosoftSignInStart): boolean {
     const expires = parseTimestamp(started.expiresUtc);
-    return expires !== null && this.now() >= expires.getTime() + this.intervalMs(started);
+    return expires === null || this.now() >= expires.getTime() + this.intervalMs(started);
   }
 }
