@@ -16,6 +16,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// a password change answers 204, 404 (unknown account), 409 (a Microsoft account, whose secret is a sign-in) or 400.
 /// Deleting removes only the own rows of Distill (account, message references, notes); nothing happens on the mail server.
 /// A create or password body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
+/// The processing mode of a chat account is set with PUT …/processing-mode: 204, 404, 409 (a mail account, or Distill for a kind
+/// without AI), 400.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -45,6 +47,19 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
             ChangeSourceAccountPasswordResult.UnknownAccount => NotFound(),
             ChangeSourceAccountPasswordResult.NotPasswordAccount => Conflict(),
             _ => throw new ArgumentOutOfRangeException(nameof(result), result, null),
+        };
+    }
+
+    [HttpPut("{id:guid}/processing-mode")]
+    public async Task<IActionResult> SetProcessingMode(Guid id, [FromBody] ProcessingModeInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SetProcessingModeCommand(id, input.Mode!.Value, input.NotifyPreviewEnabled), cancellationToken);
+        return result switch
+        {
+            SetProcessingModeResult.Changed => NoContent(),
+            SetProcessingModeResult.UnknownAccount => NotFound(),
+            SetProcessingModeResult.NotAllowed => Conflict(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
         };
     }
 

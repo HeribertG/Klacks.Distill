@@ -21,4 +21,5 @@ public sealed record NoteListItem(
     NoteKind Kind,
     string Reason,
     ChatContext? ChatContext = null,
-    bool WithoutAi = false);
+    bool WithoutAi = false,
+    string? OpenUrl = null);

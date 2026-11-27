@@ -51,6 +51,8 @@ builder.Services.AddSingleton<SlackApiClient>();
 builder.Services.AddSingleton<ISlackTokenVerifier, SlackTokenVerifier>();
 builder.Services.AddSingleton<SlackUserNameCache>();
 builder.Services.AddSingleton<IChatSourceReader, SlackChatReader>();
+builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
+builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();
 builder.Services.AddSingleton<IPendingSignInStore, InMemoryPendingSignInStore>();

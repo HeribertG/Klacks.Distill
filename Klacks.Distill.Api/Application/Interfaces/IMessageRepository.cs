@@ -71,4 +71,10 @@ public interface IMessageRepository
     /// Returns the external ids of the references of one account received at or after the given time, in any state.
     /// </summary>
     Task<HashSet<string>> ListExternalIdsSinceAsync(Guid accountId, DateTime receivedSinceUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns, per message reference id, what an open link may be built from: the account's kind and stored workspace URL and the
+    /// reference's external id and thread timestamp. Display only, never handed to a model. Unknown ids are left out.
+    /// </summary>
+    Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken);
 }

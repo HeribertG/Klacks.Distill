@@ -232,6 +232,17 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         }
     }
 
+    public async Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(
+        IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken)
+    {
+        var rows = await (from message in context.MessageRefs.AsNoTracking()
+                          join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
+                          where messageRefIds.Contains(message.Id)
+                          select new { message.Id, account.Kind, account.SlackWorkspaceUrl, message.ExternalId, message.ChatThreadTs })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(row => row.Id, row => new NoteLinkSource(row.Kind, row.SlackWorkspaceUrl, row.ExternalId, row.ChatThreadTs));
+    }
+
     private void KeepAiExclusion()
     {
         foreach (var entry in context.ChangeTracker.Entries<MessageRef>().Where(entry => entry.State == EntityState.Modified))

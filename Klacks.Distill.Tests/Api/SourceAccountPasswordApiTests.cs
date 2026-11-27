@@ -202,6 +202,26 @@ public class SourceAccountPasswordApiTests
         Unprotect((await ReadAsync(id)).ProtectedSecret).ShouldBe(OldPassword);
     }
 
+    [Test]
+    public async Task A_slack_account_has_no_password_and_answers_409()
+    {
+        var slack = new SourceAccount
+        {
+            Id = Guid.NewGuid(), Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack", Host = "example.slack.com",
+            UserName = "anna", ProtectedSecret = "protected", IsEnabled = true, CreatedUtc = DateTime.UtcNow, ExternalTeamId = "T0TEAM01",
+            ExternalUserId = "U0SELF01",
+        };
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(slack);
+            await context.SaveChangesAsync();
+        }
+
+        (await PutPasswordAsync(slack.Id, NewPassword)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync(account => account.Id == slack.Id)).ProtectedSecret.ShouldBe("protected");
+    }
+
     private async Task<Guid> CreatePasswordAccountAsync()
     {
         var response = await _client.PostAsJsonAsync(AccountsPath, new
