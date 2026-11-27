@@ -115,6 +115,15 @@
                   >
                     {{ 'mailboxes.action.renew-token' | translate }}
                   </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm normal-btn mode-button"
+                    [disabled]="isBusy(row.account)"
+                    [attr.aria-label]="'mailboxes.action.mode-label' | translate: { name: name }"
+                    (click)="changeMode(row.account)"
+                  >
+                    {{ 'mailboxes.action.mode' | translate }}
+                  </button>
                 } @else if (isMicrosoft(row.account)) {
                   <button
                     type="button"

@@ -1,0 +1,96 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Dialog to change what Distill does with the messages of a chat account: the processing mode and the preview switch, each
+ * with one honest sentence (ProcessingModeChoiceComponent), preset to what the API reports, and the note that the change
+ * applies at once, also during a running pass, and that a message Distill noted without AI never goes to an AI later. When
+ * this kind of account may not use AI, the mode is locked, the reason is said and only the preview switch can change.
+ * Saving sends both values; when it worked, a toast says so and the dialog closes; a refusal is said in the dialog; when the
+ * account is gone or the session ended, the dialog closes by itself. While the request runs it cannot be closed or sent
+ * again; the answer is handled only after busy is false again, because closing asks the opener, which refuses while busy()
+ * is true. Open it with openGuardedDialog and the injector of the page, so it shares the page service.
+ * @param target - The account with its current mode, preview switch and AI permission, set by configure()
+ * @param mode - The chosen mode
+ * @param previewEnabled - The chosen preview switch
+ * @param busy - True while the change is saved
+ * @param errorKey - i18n key of the reason it was not saved; null when there is none
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { finalize } from 'rxjs';
+import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
+import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
+import { ProcessingModeChange } from '../../../../application/mailboxes/processing-mode-change.interface';
+import { DISTILL_MODE } from '../../../../domain/constants/source-kinds.constants';
+import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
+import { ToastService } from '../../../toast/toast.service';
+import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
+import { ProcessingModeTarget } from './processing-mode-target.interface';
+
+const DONE_KEY = 'processing-mode.done';
+
+@Component({
+  selector: 'app-processing-mode-dialog',
+  imports: [TranslateModule, ProcessingModeChoiceComponent],
+  templateUrl: './processing-mode-dialog.component.html',
+  styleUrl: './processing-mode-dialog.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ProcessingModeDialogComponent {
+  private readonly page = inject(MailboxesPageService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly activeModal = inject(NgbActiveModal);
+
+  readonly target = signal<ProcessingModeTarget | null>(null);
+  readonly mode = signal<SourceProcessingMode>(DISTILL_MODE);
+  readonly previewEnabled = signal(true);
+  readonly busy = signal(false);
+  readonly errorKey = signal<string | null>(null);
+  readonly aiAllowed = computed(() => this.target()?.aiAllowed ?? true);
+
+  configure(target: ProcessingModeTarget): void {
+    this.target.set(target);
+    this.mode.set(target.mode);
+    this.previewEnabled.set(target.notifyPreviewEnabled);
+  }
+
+  cancel(): void {
+    this.activeModal.dismiss();
+  }
+
+  submit(event: Event): void {
+    event.preventDefault();
+    const target = this.target();
+    if (this.busy() || target === null) return;
+    this.errorKey.set(null);
+    this.busy.set(true);
+    this.page
+      .changeProcessingMode(target.accountId, { mode: this.mode(), notifyPreviewEnabled: this.previewEnabled() })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe((change) => {
+        this.busy.set(false);
+        this.finish(change, target);
+      });
+  }
+
+  private finish(change: ProcessingModeChange, target: ProcessingModeTarget): void {
+    if (change.stored) {
+      this.toast.showSuccess(this.translate.instant(DONE_KEY, { name: target.displayName }));
+      this.activeModal.close(true);
+      return;
+    }
+    if (change.errorKey === null || change.errorKey === MAILBOX_GONE_KEY) {
+      this.activeModal.dismiss();
+      return;
+    }
+    this.errorKey.set(change.errorKey);
+  }
+}

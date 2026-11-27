@@ -24,6 +24,7 @@
       [id]="idPrefix() + '-notify-only'"
       [name]="idPrefix() + '-mode'"
       [checked]="mode() === notifyOnlyMode"
+      [disabled]="!aiAllowed()"
       [attr.aria-describedby]="idPrefix() + '-notify-only-hint'"
       (change)="choose(notifyOnlyMode)"
     />

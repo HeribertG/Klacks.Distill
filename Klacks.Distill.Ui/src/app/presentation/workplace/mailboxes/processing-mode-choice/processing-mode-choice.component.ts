@@ -4,7 +4,8 @@
  * The choice of what Distill does with the messages of a chat account: two radio buttons ("summarise with AI", "only
  * notify"), each with one honest sentence about what goes to the AI provider, and the preview switch with what it does
  * (with it on, a note written without AI shows the first 280 characters of the message, which are then stored in Distill;
- * shown in both modes). When this kind of account may never use AI, "summarise with AI" is disabled and the reason is said.
+ * shown in both modes). When this kind of account may never use AI, both modes are disabled (it stays on "only notify"),
+ * the reason is said, and only the preview switch can change.
  * @param mode - Two-way bound processing mode
  * @param previewEnabled - Two-way bound preview switch
  * @param aiAllowed - False when this kind of account may never use AI

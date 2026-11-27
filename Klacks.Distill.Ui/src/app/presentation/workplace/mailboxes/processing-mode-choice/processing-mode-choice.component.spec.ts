@@ -67,10 +67,11 @@ describe('ProcessingModeChoiceComponent', () => {
     expect(input('test-preview').disabled).toBe(false);
   });
 
-  it('disables "summarise with AI" with the reason when this kind of account may not use AI', async () => {
+  it('locks the mode with the reason when this kind of account may not use AI, and leaves the preview switch free', async () => {
     await show({ aiAllowed: false, mode: 'NotifyOnly' });
 
     expect(input('test-distill').disabled).toBe(true);
+    expect(input('test-notify-only').disabled).toBe(true);
     expect(textOf(host)).toContain('Distill allows no AI for this kind of account.');
     expect(input('test-notify-only').checked).toBe(true);
     expect(input('test-preview').disabled).toBe(false);

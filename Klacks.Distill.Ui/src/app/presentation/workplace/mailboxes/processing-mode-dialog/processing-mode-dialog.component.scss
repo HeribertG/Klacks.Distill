@@ -1,0 +1,24 @@
+@use "../../../../../assets/standard-styles/standard-modal.scss";
+
+.hint {
+  margin: 0 0 12px;
+  color: var(--colorLabel);
+}
+
+.field-status {
+  min-height: 1.5em;
+  color: var(--colorLabel);
+
+  .status-text {
+    margin: 0 0 4px;
+  }
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

@@ -12,7 +12,7 @@
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
  * A Slack account shows its workspace address and its processing mode, offers the connection test, "Schlüssel erneuern"
  * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
- * after a password change) and delete (its own
+ * after a password change), "Modus ändern" (a dialog for the processing mode and the preview switch) and delete (its own
  * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
  * and never a password or Microsoft action; its name falls back to the workspace address, then to a placeholder (see
  * accountName). The add button first asks for the kind: a mailbox goes on to the mailbox dialog, Slack to the Slack
@@ -49,6 +49,7 @@ import { MailboxAddDialogComponent } from './mailbox-add-dialog/mailbox-add-dial
 import { MailboxAddResult } from './mailbox-add-dialog/mailbox-add-result.type';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
 import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-password-target.interface';
+import { ProcessingModeDialogComponent } from './processing-mode-dialog/processing-mode-dialog.component';
 import { PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
 import { SlackAddDialogComponent } from './slack-add-dialog/slack-add-dialog.component';
 import { SlackAddResult } from './slack-add-dialog/slack-add-result.interface';
@@ -73,6 +74,7 @@ const SIGN_IN_DIALOG_TITLE_ID = 'device-code-title';
 const KIND_DIALOG_TITLE_ID = 'account-kind-title';
 const SLACK_ADD_DIALOG_TITLE_ID = 'slack-add-title';
 const SLACK_TOKEN_DIALOG_TITLE_ID = 'slack-token-title';
+const PROCESSING_MODE_DIALOG_TITLE_ID = 'processing-mode-title';
 const SLACK_ADDED_KEY = 'slack-add.added';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
 const LARGE_DIALOG = 'lg';
@@ -209,6 +211,22 @@ export class MailboxesComponent implements OnInit {
 
   private afterTokenRenewed(accountId: string): void {
     if (!this.page.gone()) this.page.test(accountId);
+  }
+
+  protected changeMode(account: SourceAccountSummary): void {
+    this.page.clearActionError();
+    openGuardedDialog(this.modal, ProcessingModeDialogComponent, {
+      injector: this.injector,
+      titleId: PROCESSING_MODE_DIALOG_TITLE_ID,
+      configure: (dialog) =>
+        dialog.configure({
+          accountId: account.id,
+          displayName: this.shownName(account),
+          mode: account.processingMode,
+          notifyPreviewEnabled: account.notifyPreviewEnabled,
+          aiAllowed: account.aiAllowed,
+        }),
+    });
   }
 
   protected onMicrosoftServer(account: SourceAccountSummary): boolean {

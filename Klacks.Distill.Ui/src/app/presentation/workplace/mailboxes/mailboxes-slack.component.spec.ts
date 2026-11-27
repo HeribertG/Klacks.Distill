@@ -128,11 +128,11 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(host.textContent).not.toContain('T0123ABCD');
     });
 
-    it('offers the connection test, the key renewal and delete, never a password or Microsoft action', async () => {
+    it('offers the connection test, the key renewal, the mode change and delete, never a password or Microsoft action', async () => {
       await open([slack(), slack({ id: 's-2', needsSignIn: true, lastError: 'SignInRequired' }), slack({ id: 's-3', host: 'outlook.office365.com' })]);
 
       for (const row of rows()) {
-        expect(actions(row)).toEqual(['test-button', 'renew-token-button', 'delete-button']);
+        expect(actions(row)).toEqual(['test-button', 'renew-token-button', 'mode-button', 'delete-button']);
       }
       expect(textOf(cells(rows()[1])[2])).toContain('Slack');
       expect(textOf(cells(rows()[1])[2])).not.toContain('Mail with');
@@ -282,6 +282,49 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(request.cancelled).toBe(true);
       expect(dialog.token()).toBe('');
       expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
+    });
+  });
+
+  describe('changing the mode', () => {
+    it('offers "Change mode" on a Slack row only', async () => {
+      await open([mail(), slack()]);
+
+      expect(button(rows()[0], 'mode-button')).toBeNull();
+      const mode = button(rows()[1], 'mode-button') as HTMLButtonElement;
+      expect(textOf(mode)).toBe('Change mode');
+      expect(mode.getAttribute('aria-label')).toBe('Change the mode of "Team Muster"');
+    });
+
+    it('opens the mode dialog preset to what the API reports, and shows the new mode in the row after saving', async () => {
+      await open([slack({ processingMode: 'Distill', notifyPreviewEnabled: true })]);
+
+      button(rows()[0], 'mode-button')?.click();
+      await renderAll(fixture);
+      expect(modalAccessibleName()).toBe('Mode of "Team Muster"');
+      expect(inModal<HTMLInputElement>('#processing-mode-distill').checked).toBe(true);
+      expect(inModal<HTMLInputElement>('#processing-mode-preview').checked).toBe(true);
+
+      inModal<HTMLInputElement>('#processing-mode-notify-only').click();
+      await renderAll(fixture);
+      inModal<HTMLButtonElement>('#processing-mode-submit').click();
+      await renderAll(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/source-accounts/s-1/processing-mode' }).flush(null, NO_CONTENT);
+      answerList([slack({ processingMode: 'NotifyOnly' })]);
+      await renderAll(fixture);
+
+      expect(modalIsOpen()).toBe(false);
+      expect(textOf(cells(rows()[0])[2])).toContain('Mode: only notify');
+    });
+
+    it('names an account without a usable name by its workspace address, never by its raw team id', async () => {
+      await open([slack({ displayName: 'T0123ABCD' })]);
+
+      expect(button(rows()[0], 'mode-button')?.getAttribute('aria-label')).toBe('Change the mode of "team-muster.slack.com"');
+      button(rows()[0], 'mode-button')?.click();
+      await renderAll(fixture);
+
+      expect(modalAccessibleName()).toBe('Mode of "team-muster.slack.com"');
+      expect(document.body.textContent).not.toContain('T0123ABCD');
     });
   });
 

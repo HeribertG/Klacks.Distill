@@ -1,0 +1,206 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
+import { settle, textOf } from '../../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
+import { ToastService } from '../../../toast/toast.service';
+import { ProcessingModeDialogComponent } from './processing-mode-dialog.component';
+import { ProcessingModeTarget } from './processing-mode-target.interface';
+
+const PUT = '/api/source-accounts/s-1/processing-mode';
+const LIST = '/api/source-accounts';
+const NO_CONTENT = { status: 204, statusText: 'No Content' };
+const TARGET: ProcessingModeTarget = { accountId: 's-1', displayName: 'Team Muster', mode: 'NotifyOnly', notifyPreviewEnabled: false, aiAllowed: true };
+
+describe('ProcessingModeDialogComponent', () => {
+  let fixture: ComponentFixture<ProcessingModeDialogComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let page: MailboxesPageService;
+  let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+  let busyWhenLeaving: boolean | null;
+
+  const open = async (target: ProcessingModeTarget = TARGET): Promise<void> => {
+    busyWhenLeaving = null;
+    const leave = (): void => {
+      busyWhenLeaving = fixture.componentInstance.busy();
+    };
+    activeModal = { close: vi.fn(leave), dismiss: vi.fn(leave) };
+    TestBed.configureTestingModule({
+      imports: [ProcessingModeDialogComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), MailboxesPageService, { provide: NgbActiveModal, useValue: activeModal }, englishTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    page = TestBed.inject(MailboxesPageService);
+    fixture = TestBed.createComponent(ProcessingModeDialogComponent);
+    fixture.componentInstance.configure(target);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+
+  const el = <T extends HTMLElement>(selector: string): T => host.querySelector(selector) as T;
+  const input = (id: string): HTMLInputElement => el<HTMLInputElement>(`#${id}`);
+  const submit = async (): Promise<void> => {
+    el<HTMLButtonElement>('#processing-mode-submit').click();
+    await settle(fixture);
+  };
+  const put = (): TestRequest => http.expectOne({ method: 'PUT', url: PUT });
+  const alertText = (): string => textOf(el('#processing-mode-error'));
+  const answerList = (): void => {
+    http.match({ method: 'GET', url: LIST }).filter((request) => !request.cancelled).forEach((request) => request.flush([]));
+  };
+  const toastTexts = (): string[] => TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl);
+
+  afterEach(() => http.verify({ ignoreCancelled: true }));
+
+  it('names the account as plain text, says that the change applies at once, and starts from the current settings', async () => {
+    await open({ ...TARGET, displayName: '<b>Team</b>' });
+
+    expect(textOf(el('.modal-title'))).toBe('Mode of "<b>Team</b>"');
+    expect(el('.modal-title b')).toBeNull();
+    expect(textOf(host)).toContain('The change applies at once, also during a pass that is running.');
+    expect(textOf(host)).toContain('Messages that Distill noted without AI stay excluded from the AI for good, also after a switch back to "Summarise with AI".');
+    expect(textOf(host)).not.toContain('next pass');
+    expect(input('processing-mode-notify-only').checked).toBe(true);
+    expect(input('processing-mode-distill').checked).toBe(false);
+    expect(input('processing-mode-preview').checked).toBe(false);
+  });
+
+  it('has a status region and an alert region from the start', async () => {
+    await open();
+
+    expect(host.querySelector('#processing-mode-status[role="status"][aria-live="polite"]')).not.toBeNull();
+    expect(host.querySelector('#processing-mode-error[role="alert"][aria-live="assertive"]')).not.toBeNull();
+  });
+
+  it('sends both values, says in a toast that they are saved and closes', async () => {
+    await open();
+    input('processing-mode-distill').click();
+    input('processing-mode-preview').click();
+    await settle(fixture);
+
+    await submit();
+
+    expect(textOf(el('#processing-mode-status'))).toBe('Saving …');
+    expect(el<HTMLButtonElement>('#processing-mode-submit').disabled).toBe(true);
+    expect(el<HTMLButtonElement>('#processing-mode-cancel').disabled).toBe(true);
+    const request = put();
+    expect(request.request.body).toEqual({ mode: 'Distill', notifyPreviewEnabled: true });
+    request.flush(null, NO_CONTENT);
+    http.expectOne({ method: 'GET', url: LIST }).flush([]);
+    await settle(fixture);
+
+    expect(toastTexts()).toEqual(['The mode of "Team Muster" is saved.']);
+    expect(activeModal.close).toHaveBeenCalledWith(true);
+    expect(busyWhenLeaving).toBe(false);
+  });
+
+  it('sends only one request when the button is pressed twice', async () => {
+    await open();
+
+    await submit();
+    await submit();
+
+    const requests = http.match({ method: 'PUT', url: PUT });
+    expect(requests.length).toBe(1);
+    requests[0].flush(null, NO_CONTENT);
+    answerList();
+  });
+
+  it('locks the mode with the reason when this kind of account may not use AI, and only the preview switch can change', async () => {
+    await open({ ...TARGET, aiAllowed: false });
+
+    expect(input('processing-mode-distill').disabled).toBe(true);
+    expect(input('processing-mode-notify-only').disabled).toBe(true);
+    expect(input('processing-mode-preview').disabled).toBe(false);
+    expect(textOf(host)).toContain('Distill allows no AI for this kind of account.');
+
+    input('processing-mode-preview').click();
+    await settle(fixture);
+    await submit();
+
+    const request = put();
+    expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true });
+    request.flush(null, NO_CONTENT);
+    answerList();
+  });
+
+  it.each([
+    [409, 'Distill does not allow this setting for this account.'],
+    [400, 'Distill could not accept this setting.'],
+    [500, 'That did not work. Please try again.'],
+  ])('says in plain words what the status %i means, without server text, and stays open', async (status, text) => {
+    await open();
+
+    await submit();
+    put().flush({ title: 'server text', detail: 'leaked detail' }, { status, statusText: 'Refused' });
+    answerList();
+    await settle(fixture);
+
+    expect(alertText()).toContain(text);
+    expect(alertText()).not.toContain('server text');
+    expect(alertText()).not.toContain('leaked detail');
+    expect(activeModal.close).not.toHaveBeenCalled();
+    expect(activeModal.dismiss).not.toHaveBeenCalled();
+  });
+
+  it('says that Distill does not answer when the request gets no answer', async () => {
+    await open();
+
+    await submit();
+    put().error(new ProgressEvent('error'));
+    await settle(fixture);
+
+    expect(alertText()).toContain('Distill does not answer');
+  });
+
+  it('closes by itself when the account is gone, because the page says so', async () => {
+    await open();
+
+    await submit();
+    put().flush(null, { status: 404, statusText: 'Not Found' });
+    answerList();
+    await settle(fixture);
+
+    expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+    expect(busyWhenLeaving).toBe(false);
+    expect(page.actionErrorKey()).toBe('mailboxes.error.gone');
+  });
+
+  it('closes without a text when the session ended (401)', async () => {
+    await open();
+
+    await submit();
+    put().flush(null, { status: 401, statusText: 'Unauthorized' });
+    await settle(fixture);
+
+    expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+    expect(busyWhenLeaving).toBe(false);
+    expect(alertText()).toBe('');
+  });
+
+  it('sends nothing on cancel', async () => {
+    await open();
+
+    el<HTMLButtonElement>('#processing-mode-cancel').click();
+    await settle(fixture);
+
+    expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+    http.expectNone({ method: 'PUT', url: PUT });
+  });
+
+  it('stops the request when the dialog is destroyed while it saves', async () => {
+    await open();
+    await submit();
+    const request = put();
+
+    fixture.destroy();
+
+    expect(request.cancelled).toBe(true);
+  });
+});
