@@ -6,6 +6,7 @@ import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NgbConfig, NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { WAIT } from '../../../application/polling/wait.token';
 import { sessionExpiredInterceptor } from '../../../application/session/session-expired.interceptor';
@@ -381,6 +382,103 @@ describe('MailboxesComponent: adding and signing in', () => {
       expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
       expect(modalOpen()).toBe(false);
       expect(wait.pendingCount).toBe(0);
+    });
+  });
+
+  describe('leaving the page while a dialog is open (browser "back")', () => {
+    const leavePage = async (): Promise<void> => {
+      fixture.destroy();
+      const application = TestBed.inject(ApplicationRef);
+      application.tick();
+      await nextFrame();
+      application.tick();
+      await nextFrame();
+    };
+
+    it('closes the add dialog that waits for the check of the new mailbox, so that it is no dead end', async () => {
+      await open([]);
+      const create = await startCreate();
+      create.flush(NEW_ID);
+      await render();
+      expect(textOf(inModal('#mailbox-add-status'))).toBe('Checking … this can take up to 20 seconds.');
+      expect(inModal('#mailbox-add-done')).toBeNull();
+
+      await leavePage();
+
+      expect(modalOpen()).toBe(false);
+    });
+
+    it('closes the add dialog although it is still saving, because the page that would show the result is gone', async () => {
+      await open([]);
+      const create = await startCreate();
+
+      await leavePage();
+      expect(modalOpen()).toBe(false);
+      create.flush(NEW_ID);
+
+      http.expectNone({ method: 'POST', url: `/api/source-accounts/${NEW_ID}/test` });
+    });
+
+    it('closes the add dialog on its first step as well, and never reads the list of the gone page again', async () => {
+      await open([]);
+      const page = fixture.debugElement.injector.get(MailboxesPageService);
+      await openAdd();
+      const load = vi.spyOn(page, 'load');
+
+      await leavePage();
+
+      expect(modalOpen()).toBe(false);
+      expect(load).not.toHaveBeenCalled();
+    });
+
+    it('closes the sign-in by code that waits for the owner and stops asking', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      http.expectOne(START).flush(STARTED);
+      await render();
+      expect(textOf(inModal('#device-code-value'))).toBe('ABCD-EFGH');
+
+      await leavePage();
+
+      expect(modalOpen()).toBe(false);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('lets an open question of the sign-in by code be answered first, then closes', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      http.expectOne(START).flush(STARTED);
+      await render();
+      const question = await ask();
+
+      await leavePage();
+      expect(modalOpen()).toBe(true);
+      expect(textOf(inModal('#device-code-status'))).toBe('Ending the sign-in …');
+
+      question.flush(null, { status: 202, statusText: 'Accepted' });
+      await leavePage();
+
+      expect(modalOpen()).toBe(false);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('still says that the mailbox was added when Microsoft confirmed while the page was gone', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      http.expectOne(START).flush(STARTED);
+      await render();
+      const question = await ask();
+      await leavePage();
+
+      question.flush({ accountId: 'm-1', renewed: false, mailboxVerified: true }, { status: 201, statusText: 'Created' });
+      await leavePage();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual(['"me@outlook.com" is signed in with Microsoft and added.']);
+      http.expectNone({ method: 'POST', url: '/api/source-accounts/m-1/test' });
     });
   });
 });

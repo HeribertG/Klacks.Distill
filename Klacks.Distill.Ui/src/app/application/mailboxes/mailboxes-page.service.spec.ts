@@ -2,6 +2,7 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
@@ -84,6 +85,45 @@ describe('MailboxesPageService', () => {
       one('GET', LIST).flush([account({ displayName: 'Neu' })]);
 
       expect(service.accounts().map((item) => item.displayName)).toEqual(['Neu']);
+    });
+  });
+
+  describe('after the page has ended', () => {
+    const endedPage = (): { page: MailboxesPageService; end: () => void } => {
+      const injector = createEnvironmentInjector([MailboxesPageService], TestBed.inject(EnvironmentInjector));
+      return { page: injector.get(MailboxesPageService), end: () => injector.destroy() };
+    };
+
+    it('says that it is gone only once the page ended', () => {
+      const { page, end } = endedPage();
+      expect(page.gone()).toBe(false);
+
+      end();
+
+      expect(page.gone()).toBe(true);
+    });
+
+    it('does not leave a mailbox busy when a test is asked for after the page ended', () => {
+      const { page, end } = endedPage();
+      end();
+
+      page.test('a-1');
+
+      expect(page.activity()['a-1']).toBeUndefined();
+      expect(page.activity()).toEqual({});
+      http.expectNone({ method: 'POST', url: TEST });
+    });
+
+    it('ends the busy state when the page ends while the test runs, and cancels the request', () => {
+      const { page, end } = endedPage();
+      page.test('a-1');
+      const open = one('POST', TEST);
+      expect(page.activity()['a-1']).toBe('testing');
+
+      end();
+
+      expect(open.cancelled).toBe(true);
+      expect(page.activity()['a-1']).toBeUndefined();
     });
   });
 

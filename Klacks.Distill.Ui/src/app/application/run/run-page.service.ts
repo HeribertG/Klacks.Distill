@@ -107,8 +107,8 @@ export class RunPageService {
     this.pipelineApi
       .start()
       .pipe(
-        finalize(() => this.starting.set(false)),
         takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.starting.set(false)),
       )
       .subscribe({
         next: () => {

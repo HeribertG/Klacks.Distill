@@ -2,6 +2,7 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { PipelineLastPass } from '../../domain/models/pipeline/pipeline-last-pass.interface';
 import { PipelineStatus } from '../../domain/models/pipeline/pipeline-status.interface';
@@ -249,6 +250,22 @@ describe('RunPageService', () => {
 
       expect(open.cancelled).toBe(true);
       expect(wait.pendingCount).toBe(0);
+    });
+  });
+
+  describe('a start after the page has ended', () => {
+    it('does not stay in "starting" forever when the page was already gone when the start was asked for', () => {
+      const injector = createEnvironmentInjector([RunPageService], TestBed.inject(EnvironmentInjector));
+      const ended = injector.get(RunPageService);
+      ended.load();
+      http.expectOne(ACCOUNTS_URL).flush([]);
+      http.expectOne(STATUS_URL).flush(IDLE);
+      injector.destroy();
+
+      ended.start();
+
+      expect(ended.starting()).toBe(false);
+      http.expectNone({ method: 'POST', url: START_URL });
     });
   });
 

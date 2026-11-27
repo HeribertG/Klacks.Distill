@@ -94,7 +94,7 @@ export class MailboxesComponent implements OnInit {
       backdrop: STATIC_BACKDROP,
       injector: this.injector,
       ariaLabelledBy: ADD_DIALOG_TITLE_ID,
-      beforeDismiss: () => !(dialog.componentInstance as MailboxAddDialogComponent).busy() || this.sessionEnded(),
+      beforeDismiss: () => !(dialog.componentInstance as MailboxAddDialogComponent).busy() || this.sessionEnded() || this.page.gone(),
     });
     dialog.result.then(
       (result: MailboxAddResult) => this.afterAdd(result),
@@ -124,6 +124,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   private afterAdd(result: MailboxAddResult): void {
+    if (this.page.gone()) return;
     this.page.load();
     if (result.outcome === 'microsoft') {
       this.openSignIn({ mode: 'new', displayName: result.displayName, mailboxAddress: result.mailboxAddress });
@@ -138,7 +139,7 @@ export class MailboxesComponent implements OnInit {
       backdrop: STATIC_BACKDROP,
       injector: this.injector,
       ariaLabelledBy: SIGN_IN_DIALOG_TITLE_ID,
-      beforeDismiss: () => this.sessionEnded() || (dialog.componentInstance as DeviceCodeDialogComponent).allowDismiss(),
+      beforeDismiss: () => this.sessionEnded() || this.page.gone() || (dialog.componentInstance as DeviceCodeDialogComponent).allowDismiss(),
     });
     (dialog.componentInstance as DeviceCodeDialogComponent).configure(request);
     dialog.result.then(
@@ -150,6 +151,7 @@ export class MailboxesComponent implements OnInit {
   private afterSignIn(request: DeviceCodeDialogRequest, result: DeviceCodeDialogResult): void {
     const key = result.completion.renewed ? SIGN_IN_RENEWED_KEY : SIGN_IN_ADDED_KEY;
     this.toast.showSuccess(this.translate.instant(key, { name: request.displayName }));
+    if (this.page.gone()) return;
     if (result.testConnection) {
       this.page.test(result.completion.accountId);
     } else {
@@ -167,7 +169,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   private reloadUnlessSignedOut(): void {
-    if (!this.sessionEnded()) this.page.load();
+    if (!this.sessionEnded() && !this.page.gone()) this.page.load();
   }
 
   private sessionEnded(): boolean {

@@ -216,6 +216,11 @@
       <button type="button" class="btn normal-btn" id="mailbox-add-back" [disabled]="busy()" (click)="backToServer()">{{ 'mailbox-add.back' | translate }}</button>
       <button type="submit" form="mailbox-add-password-form" class="btn save-btn" id="mailbox-add-save" [disabled]="busy()">{{ 'mailbox-add.save-and-test' | translate }}</button>
     }
+    @case ('checking') {
+      @if (pageGone()) {
+        <button type="button" class="btn cancel-btn" id="mailbox-add-checking-close" (click)="closeAfterPageEnded()">{{ 'common.close' | translate }}</button>
+      }
+    }
     @case ('result') {
       @if (passwordRejected()) {
         <button type="button" class="btn normal-btn" id="mailbox-add-change-password" (click)="changePassword()">{{ 'mailboxes.action.password' | translate }}</button>

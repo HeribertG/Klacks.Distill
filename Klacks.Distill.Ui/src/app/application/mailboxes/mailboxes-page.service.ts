@@ -15,6 +15,7 @@
  * @param results - Per mailbox id the result of its last connection test
  * @param staleErrorIds - Ids of mailboxes whose test worked but whose list entry still shows the old error
  * @param actionErrorKey - i18n key of the page message about a failed action; null when there is none
+ * @param gone - True once the page has ended; dialogs that share this service use it to close themselves
  */
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -45,6 +46,7 @@ export class MailboxesPageService {
   private readonly api = inject(DataSourceAccountsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly awaitingListAfterTest = new Set<string>();
+  private readonly pageEnded = signal(false);
 
   private readonly list = new LoadedResource<readonly SourceAccountSummary[]>(
     () =>
@@ -65,6 +67,11 @@ export class MailboxesPageService {
   readonly results = signal<Readonly<Record<string, MailboxTestOutcome>>>({});
   readonly staleErrorIds = signal<ReadonlySet<string>>(new Set());
   readonly actionErrorKey = signal<string | null>(null);
+  readonly gone = this.pageEnded.asReadonly();
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.pageEnded.set(true));
+  }
 
   load(): void {
     this.list.load();
@@ -74,8 +81,8 @@ export class MailboxesPageService {
     if (!this.begin(id, 'testing')) return;
     this.runTest(id)
       .pipe(
-        finalize(() => this.end(id)),
         takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.end(id)),
       )
       .subscribe();
   }

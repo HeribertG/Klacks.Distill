@@ -8,8 +8,10 @@
  * cancel and when the dialog is destroyed. The connection is tested right after the mailbox is created, with the result
  * in plain words. A Microsoft mailbox (recognised from the address or chosen by hand for Microsoft 365) is handed back to
  * the page, which opens the device-code sign-in; when the Microsoft sign-in is not set up, that is said before anything
- * else is typed. When the session ends or the new mailbox is gone, the dialog closes by itself. Open it with NgbModal and
- * the page's injector, with a beforeDismiss that refuses while busy() is true unless the session has ended.
+ * else is typed. When the session ends, the new mailbox is gone or the page behind the dialog has ended (browser back), the
+ * dialog closes by itself; while the check of the new mailbox runs after the page ended, a close button is shown, so the
+ * check step is never a dead end. Open it with NgbModal and the page's injector, with a beforeDismiss that refuses while
+ * busy() is true unless the session or the page has ended.
  * @param address - The typed mail address
  * @param displayName - The typed name of the mailbox; empty = the address
  * @param draft - The server details as typed on the server step
@@ -20,6 +22,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { MailboxAddFlowService } from '../../../../application/mailboxes/mailbox-add-flow.service';
+import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { CONNECTION_TEST_KEYS } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
 import { addressErrorKey, mailboxDisplayName, serverDraftErrorKey, toMailboxServer } from '../../../../domain/helpers/mailbox-form.helper';
@@ -43,6 +46,7 @@ const EMPTY_DRAFT: MailboxServerDraft = { host: '', port: MailboxLimits.DEFAULT_
 })
 export class MailboxAddDialogComponent {
   readonly flow = inject(MailboxAddFlowService);
+  private readonly page = inject(MailboxesPageService);
   private readonly activeModal = inject(NgbActiveModal);
   private left = false;
 
@@ -59,6 +63,7 @@ export class MailboxAddDialogComponent {
   readonly password = signal('');
   readonly localErrorKey = signal<string | null>(null);
 
+  readonly pageGone = this.page.gone;
   readonly errorKey = computed(() => this.localErrorKey() ?? this.flow.errorKey());
   readonly busy = computed(() => this.flow.busy() || this.flow.testing());
   readonly providerLabel = computed(() => {
@@ -77,7 +82,7 @@ export class MailboxAddDialogComponent {
 
   constructor() {
     effect(() => {
-      if (this.flow.sessionEnded() || this.flow.endedWithoutResult()) untracked(() => this.leave());
+      if (this.flow.sessionEnded() || this.flow.endedWithoutResult() || this.page.gone()) untracked(() => this.leave());
     });
     inject(DestroyRef).onDestroy(() => this.password.set(''));
   }
@@ -182,6 +187,11 @@ export class MailboxAddDialogComponent {
 
   cancel(): void {
     this.leave();
+  }
+
+  closeAfterPageEnded(): void {
+    this.password.set('');
+    this.activeModal.dismiss();
   }
 
   private continueWithMicrosoft(proposal: MailboxProposal): void {

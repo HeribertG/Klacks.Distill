@@ -10,6 +10,7 @@ import { formatTime } from '../../../../domain/helpers/date-format.helper';
 import { MicrosoftSignInCompletion } from '../../../../domain/models/microsoft/microsoft-sign-in-completion.interface';
 import { MicrosoftSignInStart } from '../../../../domain/models/microsoft/microsoft-sign-in-start.interface';
 import { englishTranslation, settle, textOf, useEnglish } from '../../../../testing/ai-settings.testing';
+import { EndablePage } from '../../../../testing/endable-page.testing';
 import { ManualWait } from '../../../../testing/manual-wait.testing';
 import { DeviceCodeDialogComponent } from './device-code-dialog.component';
 
@@ -29,11 +30,13 @@ describe('DeviceCodeDialogComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let wait: ManualWait;
+  let page: EndablePage;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
   let openWhenLeaving: boolean | null;
 
   beforeEach(async () => {
     wait = new ManualWait();
+    page = new EndablePage();
     openWhenLeaving = null;
     const leave = (): void => {
       openWhenLeaving = fixture.componentInstance.signIn.requestOpen();
@@ -45,6 +48,7 @@ describe('DeviceCodeDialogComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: NgbActiveModal, useValue: activeModal },
+        page.provider,
         { provide: WAIT, useValue: wait.wait },
         { provide: CLOCK, useValue: () => Date.parse('2026-11-26T10:00:00Z') },
         englishTranslation(),
@@ -344,6 +348,44 @@ describe('DeviceCodeDialogComponent', () => {
       expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
       expect(openWhenLeaving).toBe(false);
       expect(wait.pendingCount).toBe(0);
+    });
+
+    it('closes by itself and stops asking when the page behind it ended while it waits', async () => {
+      await startNew();
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+
+      page.end();
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('waits for the open question when the page ended, then closes', async () => {
+      await startNew();
+      const open = await ask();
+
+      page.end();
+      await settle(fixture);
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+      expect(statusText()).toBe('Ending the sign-in …');
+
+      open.flush(null, { status: 202, statusText: 'Accepted' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('hands the result over when Microsoft confirmed before the page ended', async () => {
+      await startNew();
+      await answer(201, CREATED);
+
+      page.end();
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false });
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
     });
   });
 });

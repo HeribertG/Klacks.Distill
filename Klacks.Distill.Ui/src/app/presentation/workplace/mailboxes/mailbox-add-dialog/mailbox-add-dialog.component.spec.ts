@@ -7,6 +7,7 @@ import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
 import { englishTranslation, settle, textOf, typeInto, useEnglish } from '../../../../testing/ai-settings.testing';
+import { EndablePage } from '../../../../testing/endable-page.testing';
 import { MailboxAddDialogComponent } from './mailbox-add-dialog.component';
 
 const PROPOSAL_URL = '/api/mailbox-settings/proposal';
@@ -53,18 +54,20 @@ describe('MailboxAddDialogComponent', () => {
   let fixture: ComponentFixture<MailboxAddDialogComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
+  let page: EndablePage;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
   let busyWhenLeaving: boolean | null;
 
   beforeEach(async () => {
     busyWhenLeaving = null;
+    page = new EndablePage();
     const leave = (): void => {
       busyWhenLeaving = fixture.componentInstance.busy();
     };
     activeModal = { close: vi.fn(leave), dismiss: vi.fn(leave) };
     TestBed.configureTestingModule({
       imports: [MailboxAddDialogComponent],
-      providers: [provideHttpClient(withInterceptors([recordPasswordOnCreate])), provideHttpClientTesting(), MailboxesPageService, { provide: NgbActiveModal, useValue: activeModal }, englishTranslation()],
+      providers: [provideHttpClient(withInterceptors([recordPasswordOnCreate])), provideHttpClientTesting(), page.provider, { provide: NgbActiveModal, useValue: activeModal }, englishTranslation()],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -506,6 +509,63 @@ describe('MailboxAddDialogComponent', () => {
 
       expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
       expect(busyWhenLeaving).toBe(false);
+    });
+
+    it('closes when the page behind it ended during the check of the new mailbox', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      await settle(fixture);
+      expect(fixture.componentInstance.flow.step()).toBe('checking');
+
+      page.end();
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+    });
+
+    it('closes when the page behind it ended during the save, whatever answer comes later', async () => {
+      const request = await createMailbox();
+
+      page.end();
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      request.flush(NEW_ID);
+      await settle(fixture);
+      http.expectNone(TEST_URL);
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows a close button in the check step once the page ended, even if the check never ended, and that button closes', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      await settle(fixture);
+      expect(el('#mailbox-add-checking-close')).toBeNull();
+      page.end();
+      await settle(fixture);
+      TestBed.inject(MailboxesPageService).activity.set({ [NEW_ID]: 'testing' });
+      await settle(fixture);
+      expect(fixture.componentInstance.flow.step()).toBe('checking');
+      const dismissals = activeModal.dismiss.mock.calls.length;
+
+      expect(textOf(el('#mailbox-add-checking-close'))).toBe('Close');
+      await click('#mailbox-add-checking-close');
+
+      expect(activeModal.dismiss.mock.calls.length).toBe(dismissals + 1);
+      expect(fixture.componentInstance.password()).toBe('');
+    });
+
+    it('shows no close button in the check step while the page lives, so that the check is not cut off', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      await settle(fixture);
+
+      expect(fixture.componentInstance.flow.step()).toBe('checking');
+      expect(el('#mailbox-add-checking-close')).toBeNull();
+      expect(host.querySelector('.modal-footer button')).toBeNull();
+      http.expectOne(TEST_URL).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      answerList();
     });
 
     it('closes when the new mailbox is gone during the test (404); the page says so', async () => {
