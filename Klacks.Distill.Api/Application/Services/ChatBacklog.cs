@@ -6,10 +6,10 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// The backlog rule of a chat account: its boundary is the start of its first pass attempt (whole seconds, set once); messages from
-/// the <see cref="SlackDefaults.InitialBackfillDays"/> before it are its backlog, of which at most
-/// <see cref="SlackDefaults.FirstRunBacklogMessages"/> are ever captured; the backlog is open while that budget is not used and it was
-/// not closed by a full walk. Everything after the boundary is read completely.
+/// The backlog rule of a chat account: its boundary is the moment the account was connected (<see cref="SourceAccount.CreatedUtc"/>,
+/// whole seconds), written once at its first pass attempt; messages from the <see cref="SlackDefaults.InitialBackfillDays"/> before
+/// it are its backlog, of which at most <see cref="SlackDefaults.FirstRunBacklogMessages"/> are ever captured; the backlog is open
+/// while that budget is not used and it was not closed by a full walk. Messages after the boundary are not backlog.
 /// </summary>
 internal static class ChatBacklog
 {
@@ -19,9 +19,14 @@ internal static class ChatBacklog
         account.ChatBacklogClosedUtc is null ? Math.Max(0, SlackDefaults.FirstRunBacklogMessages - account.ChatBacklogTaken) : 0;
 
     /// <summary>
-    /// The account's boundary, or the given time (whole seconds) for an account whose first attempt is the current one.
+    /// The account's boundary, or the given time (whole seconds) for an account read without a stored one (a reader called on its own).
     /// </summary>
     internal static DateTime BoundaryOf(SourceAccount account, DateTime nowUtc) => account.ChatBacklogBoundaryUtc ?? WholeSeconds(nowUtc);
+
+    /// <summary>
+    /// The boundary an account gets at its first pass attempt: the moment it was connected, whole seconds.
+    /// </summary>
+    internal static DateTime BoundaryFor(DateTime connectedUtc) => WholeSeconds(connectedUtc);
 
     internal static DateTime WindowStart(DateTime boundaryUtc) => boundaryUtc.AddDays(-SlackDefaults.InitialBackfillDays);
 

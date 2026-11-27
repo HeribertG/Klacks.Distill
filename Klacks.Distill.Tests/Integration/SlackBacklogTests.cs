@@ -24,10 +24,11 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
-/// The backlog rule of a Slack account, over whole passes on the test database with a fake Slack: the first pass attempt fixes the
-/// boundary; at most <see cref="SlackDefaults.FirstRunBacklogMessages"/> messages from the seven days before it are ever captured,
-/// newest first; everything after it is read completely, whatever stopped or broke an earlier pass. Times are minutes before or
-/// after the start of the first pass.
+/// The backlog rule of a Slack account, over whole passes on the test database with a fake Slack: the boundary comes from the moment
+/// the account was connected and is fixed at the first pass attempt, which runs a few minutes later; at most
+/// <see cref="SlackDefaults.FirstRunBacklogMessages"/> messages from the seven days before it are ever captured, newest first among
+/// those reached; the later messages these tests send arrive, whatever stopped or broke an earlier pass. Times are minutes before or
+/// after the boundary (<c>Start</c>).
 /// </summary>
 [TestFixture]
 public class SlackBacklogTests
@@ -42,7 +43,11 @@ public class SlackBacklogTests
     private const int SearchPageSize = 100;
     private const int LaterPasses = 6;
 
+    private const int FirstPassMinutesAfterConnecting = 5;
+
     private static readonly DateTime Start = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Connected = Start;
+    private static readonly DateTime FirstPass = Connected.AddMinutes(FirstPassMinutesAfterConnecting);
     private static readonly Guid SlackAccount = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     private readonly List<string> _directs = [];
@@ -72,7 +77,7 @@ public class SlackBacklogTests
         await TestDatabase.ResetAsync();
         _context = TestDatabase.CreateContext();
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
-        _clock = new MovableClock(Start);
+        _clock = new MovableClock(FirstPass);
         _time = new ManualTimeProvider(new DateTimeOffset(Start));
         _slack = new FakeSlackHttpHandler();
         _slack.On(SlackApiMethods.UsersConversations, _ => _tokenRefused
@@ -94,7 +99,7 @@ public class SlackBacklogTests
         {
             Id = SlackAccount, Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack",
             Host = "example.slack.com", UseSsl = true, UserName = "me", ProtectedSecret = _protector.Protect(Token), IsEnabled = true,
-            CreatedUtc = Start, ExternalTeamId = TeamId, ExternalUserId = Self,
+            CreatedUtc = Connected, ExternalTeamId = TeamId, ExternalUserId = Self,
         });
         await _context.SaveChangesAsync();
     }
@@ -294,7 +299,7 @@ public class SlackBacklogTests
 
         await RunAsync();
         var walked = await AccountAsync();
-        walked.ChatBacklogClosedUtc.ShouldBe(Start);
+        walked.ChatBacklogClosedUtc.ShouldBe(FirstPass);
         walked.ChatBacklogTaken.ShouldBe(OldMessages);
         _clock.UtcNow = Start.AddHours(1);
         _directs.Add("D0BBBB01");
@@ -305,6 +310,52 @@ public class SlackBacklogTests
         stored.ShouldContain(ChatMessageId.Build("D0BBBB01", After(10)));
         stored.ShouldNotContain(ChatMessageId.Build("D0BBBB01", Before(30)));
         (await AccountAsync()).ChatBacklogTaken.ShouldBe(OldMessages);
+    }
+
+    [Test]
+    public async Task A_direct_message_sent_between_connecting_and_the_first_pass_arrives_although_other_conversations_used_the_budget()
+    {
+        const int Conversations = 300;
+        const int MinutesBetweenOldMessages = 30;
+        const int UnreachedNumber = SlackDefaults.MaxConversationCallsPerPass + 1;
+        foreach (var number in Enumerable.Range(1, Conversations))
+        {
+            var id = ConversationId(number);
+            _directs.Add(id);
+            _history[id] = [SlackJson.Message(Before(number * MinutesBetweenOldMessages), Anna, $"old {number}")];
+        }
+
+        var target = ConversationId(UnreachedNumber);
+        var sentAfterConnecting = SlackJson.Message(After(3), Anna, "sent before the first pass");
+        _history[target].Insert(0, sentAfterConnecting);
+
+        await RunAsync();
+        _slack.RequestsFor(SlackApiMethods.ConversationsHistory).ShouldNotContain(request => request.Form["channel"] == target);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _clock.UtcNow = FirstPass.AddHours(1);
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.ShouldContain(ChatMessageId.Build(target, After(3)));
+        stored.Count(IsBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        (await AccountAsync()).ChatBacklogBoundaryUtc.ShouldBe(Start);
+    }
+
+    [Test]
+    public async Task A_mention_sent_between_connecting_and_the_first_pass_arrives_although_more_than_300_older_mentions_used_the_budget()
+    {
+        const int OldMentions = 350;
+        _mentionTs.AddRange(Enumerable.Range(1, OldMentions).Select(Before));
+        _mentionTs.Add(After(3));
+
+        await RunAsync();
+        _clock.UtcNow = FirstPass.AddHours(1);
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.ShouldContain(Mention(After(3)));
+        stored.Count(IsBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
     }
 
     [Test]
@@ -400,6 +451,8 @@ public class SlackBacklogTests
 
     private static bool IsBacklog(string externalId) =>
         ChatMessageId.TryParse(externalId, out _, out var ts) && !SlackTimestamp.IsNewer(ts, SlackTimestamp.FromUtc(Start));
+
+    private static string ConversationId(int number) => $"D0C{number:D5}";
 
     private static string ChannelOf(string externalId) => ChatMessageId.TryParse(externalId, out var channel, out _) ? channel : string.Empty;
 

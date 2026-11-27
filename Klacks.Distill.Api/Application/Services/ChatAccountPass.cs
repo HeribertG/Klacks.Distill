@@ -13,8 +13,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// copies), the external ids stored in the search window and the external ids excluded from AI (kept out of every context); capture every returned message and notify or distill it with the shared
 /// rules (a blocked LLM only counts the message as waiting: chat positions do not wait, decision D22); store the cursors only after
 /// the references, so a pass that ends early (an exception or a cancellation) keeps the stored cursors in front of everything it did
-/// not finish. Before the first read of an account, its backlog boundary (<see cref="ChatBacklog"/>) is written in a write of its own,
-/// once, so no crash, time limit or refused token can move it; while the backlog is open, the stored external ids handed to the reader
+/// not finish. Before the first read of an account, its backlog boundary (<see cref="ChatBacklog"/>, taken from the moment the account
+/// was connected) is written in a write of its own, once, so no crash, time limit or refused token can move it; while the backlog is open, the stored external ids handed to the reader
 /// reach back to the window before that boundary; after the cursors are stored, a read that walked the whole backlog window closes the
 /// backlog for good. A new reference of a backlog message is counted in the same transaction that stores it. Before each message the account's mode, preview switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
 /// an account removed or disabled meanwhile stops here without an error and without writing cursors or state. Then at most 20 waiting
@@ -221,7 +221,7 @@ internal sealed class ChatAccountPass(
             return;
         }
 
-        var boundary = ChatBacklog.WholeSeconds(clock.UtcNow);
+        var boundary = ChatBacklog.BoundaryFor(account.CreatedUtc);
         await accounts.SaveChatBacklogBoundaryAsync(account.Id, boundary, cancellationToken);
         account.ChatBacklogBoundaryUtc = boundary;
     }
