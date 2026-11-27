@@ -22,16 +22,14 @@ Checked on 2026-11-27 against the installed packages in `node_modules` and the f
 
 | File here (below `src/`) | Source (below `Klacks.Ui/src/`) | What was changed |
 |---|---|---|
-| `assets/standard-styles/modal-buttons.scss`, `nav-collapse.scss`, `pagination.scss`, `required-field.scss`, `settings-list-card-modal.scss`, `settings-list-row.scss`, `standard-bootstrap-accents.scss`, `standard-button.scss`, `standard-card-interior.scss`, `standard-controls.scss`, `standard-grid.scss`, `standard-modal.scss`, `standard-search-input.scss`, `standard-tabs.scss`, `toggle-switch.scss`, `tooltip.scss`, `typography.scss`, `validation.scss` | same paths | none (byte-identical, checked by hash) |
+| `assets/standard-styles/modal-buttons.scss`, `pagination.scss`, `required-field.scss`, `standard-bootstrap-accents.scss`, `standard-button.scss`, `standard-controls.scss`, `standard-modal.scss`, `standard-tabs.scss`, `typography.scss` | same paths | none (byte-identical, checked by hash) |
 | `assets/standard-styles/colors.scss` | same path | the six `$voiceState…` variables removed |
 | `assets/standard-styles/color-themes.scss` | same path | only the first 293 of 1169 lines kept: the light theme (`:root`) and the dark theme (`:root[data-theme="dark"]`); the other themes removed |
-| `assets/standard-styles/standard-home-page.scss` | same path | the `.container-invoiceslist` rule removed |
 | `app/presentation/auth/_auth-card.scss` | same path | the background image replaced by `var(--backgroundColorWindow)` (95% unchanged lines) |
-| `app/presentation/shared/password-input/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | translated aria-labels, `signal` for the shown state, `name` and `maxLength` inputs (44% and 68% unchanged lines) |
-| `app/presentation/shared/settings-list-card/` (`.ts`, `.html`, `.scss`) | same folder | search input removed, add action is a button (63%, 79% and 96% unchanged lines) |
-| `app/presentation/shared/simple-pagination/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | `page` is a `model()` signal, default label key (54% and 78% unchanged lines) |
+| `app/presentation/shared/password-input/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | translated aria-labels, `signal` for the shown state, `name` and `maxLength` inputs, later the toggle labels as inputs (44% and 68% unchanged lines at the copy) |
+| `app/presentation/shared/simple-pagination/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | `page` is a `model()` signal, default label key, later the translated labels of the direction links (54% and 78% unchanged lines at the copy) |
 | `app/presentation/shared/refresh-button/refresh-button.component.ts` (`.html` byte-identical) | same folder | one comment shortened, `standalone: true` removed (96% unchanged lines) |
-| `app/presentation/toast/toast.service.ts`, `toast.interface.ts` | same files | interface trimmed to text, class name and delay; service logic kept (68% and 86% unchanged lines) |
+| `app/presentation/toast/toast.service.ts`, `toast.interface.ts` | same files | interface trimmed to text, class name and delay and renamed from `IToast` to `Toast`; service logic kept (68% and 86% unchanged lines at the copy) |
 | `app/color-themes-global-only.guard.spec.ts`, `copyright-header.guard.spec.ts`, `one-class-interface-per-file.guard.spec.ts`, `source-file-size.guard.spec.ts`, `toast-translated-text.guard.spec.ts` | `app/` with the same names | adapted to the folders and rules of this app (65% to 91% unchanged lines) |
 | `app/testing/source-files.testing.ts`, `one-class-interface-per-file.testing.ts`, `source-file-size.testing.ts` | `app/source-files.testing.ts`, `app/one-class-interface-per-file.testing.ts`, `app/source-file-size.testing.ts` | the first with all lines unchanged, the other two with small adaptations (95% and 90% unchanged lines) |
 
