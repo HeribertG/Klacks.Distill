@@ -33,7 +33,7 @@ import {
   RELOAD_AFTER_STATUSES,
   SETTINGS_UPDATE_ERROR_KEYS,
 } from './ai-settings-error-keys.constants';
-import { LoadedResource } from './loaded-resource';
+import { LoadedResource } from '../shared/loaded-resource';
 
 @Injectable()
 export class AiSettingsPageService {

@@ -33,7 +33,7 @@ import { PassResult } from '../../domain/models/pipeline/pass-result.type';
 import { PipelineStatus } from '../../domain/models/pipeline/pipeline-status.interface';
 import { DataPipelineService } from '../../infrastructure/api/data-pipeline.service';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
-import { LoadedResource } from '../ai-settings/loaded-resource';
+import { LoadedResource } from '../shared/loaded-resource';
 import { CLOCK } from '../polling/clock.token';
 import { WAIT } from '../polling/wait.token';
 import { ALREADY_RUNNING_NOTICE_KEY } from './run-text-keys.constants';
