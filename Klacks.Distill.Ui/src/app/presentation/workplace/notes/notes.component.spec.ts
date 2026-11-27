@@ -369,6 +369,25 @@ describe('NotesComponent', () => {
       request.flush(pageOf([]));
     });
 
+    it('offers "reset filters" in the filter bar as soon as a filter is chosen, and resets them there', async () => {
+      await open(pageOf([note()]));
+      expect(host.querySelector('.filters .reset-filters')).toBeNull();
+
+      await choose('notes-filter-importance', '3');
+      notesRequest().flush(pageOf([note()]));
+      await settle();
+      const reset = host.querySelector('.filters .reset-filters') as HTMLButtonElement;
+      expect(text(reset)).toBe('Reset filters');
+      reset.click();
+      await settle();
+
+      const request = notesRequest();
+      expect(request.request.params.has('minImportance')).toBe(false);
+      request.flush(pageOf([note()]));
+      await settle();
+      expect(host.querySelector('.filters .reset-filters')).toBeNull();
+    });
+
     it('drops a filter again when "all" is chosen', async () => {
       await open(pageOf([note()]));
       await choose('notes-filter-kind', 'Reply');

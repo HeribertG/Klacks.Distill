@@ -51,6 +51,12 @@
         }
       </select>
     </div>
+
+    @if (filtersActive()) {
+      <div class="filter filter-reset">
+        <button type="button" class="btn btn-sm normal-btn reset-filters" (click)="resetFilters()">{{ 'notes.filter.reset' | translate }}</button>
+      </div>
+    }
   </form>
 
   <div class="status" role="status" aria-live="polite">

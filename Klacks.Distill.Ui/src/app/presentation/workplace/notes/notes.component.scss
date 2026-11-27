@@ -30,6 +30,10 @@
     font-size: var(--fontSizeLabel);
     color: var(--colorLabel);
   }
+
+  .filter-reset {
+    justify-content: flex-end;
+  }
 }
 
 .status {
