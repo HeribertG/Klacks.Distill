@@ -120,6 +120,18 @@ describe('MailboxAddDialogComponent', () => {
     return http.expectOne({ method: 'POST', url: CREATE_URL });
   };
 
+  describe('focus between steps', () => {
+    it('puts the focus into the field of the new step, so Esc and Tab keep working after Enter or Back', async () => {
+      await toServerStep();
+
+      expect(document.activeElement).toBe(el('#mailbox-add-host'));
+
+      await click('#mailbox-add-back');
+
+      expect(document.activeElement).toBe(el('#mailbox-add-address'));
+    });
+  });
+
   describe('the address step', () => {
     it('asks for the address and a name, says the proposal stays inside Distill, and has live regions from the start', () => {
       expect(textOf(el('.modal-title'))).toBe('Add mailbox');

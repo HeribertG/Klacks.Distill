@@ -48,7 +48,7 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 - Distill ist nur auf diesem Computer erreichbar: Die API lauscht nur auf `127.0.0.1`. Vom Handy, vom Tablet oder von einem anderen Rechner aus geht es nicht.
 - Nimmst du einen KI-Anbieter in der Cloud, gehen die Inhalte deiner Mails an diesen Anbieter. Von Massenmails gehen nur Absender und Betreff zur Vorprüfung.
 - Die Oberfläche speichert im Browser nur zwei Vorlieben (Sprache, helle oder dunkle Ansicht), nie ein Passwort und nie einen Schlüssel.
-- Die Oberfläche ist gebaut und mit automatischen Tests geprüft, aber noch nicht von einem Menschen im Browser durchgeklickt. Was dir auffällt, ist willkommen.
+- Die Oberfläche ist gebaut, mit automatischen Tests geprüft und von einem KI-Agenten einmal im Browser durchgeklickt (mit Testdaten, ohne echtes Postfach und ohne echten KI-Anbieter), aber noch nicht von einem Menschen. Was dir auffällt, ist willkommen.
 
 Für Entwickler: `npm start` im Ordner `Klacks.Distill.Ui` startet eine Entwicklungsversion unter `http://localhost:4200`, die Aufrufe an die laufende API weiterreicht; Einzelheiten und die Liste fremden Codes in `Klacks.Distill.Ui/README.md`.
 

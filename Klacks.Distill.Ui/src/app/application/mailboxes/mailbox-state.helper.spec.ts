@@ -37,13 +37,13 @@ describe('mailboxState', () => {
   });
 
   it.each([
-    ['SocketException', 'connection-test.kind.server-unreachable'],
-    ['TimeoutException', 'connection-test.kind.server-unreachable'],
-    ['IOException', 'connection-test.kind.server-unreachable'],
-    ['SslHandshakeException', 'connection-test.kind.tls-failed'],
-    ['AuthenticationException', 'connection-test.kind.authentication-failed'],
-    ['FolderNotFoundException', 'connection-test.kind.folder-not-found'],
-  ])('says in plain words what the exception type %s of a pass means, without the type name', (lastError, key) => {
+    ['SocketException', 'last-error.server-unreachable'],
+    ['TimeoutException', 'last-error.server-unreachable'],
+    ['IOException', 'last-error.server-unreachable'],
+    ['SslHandshakeException', 'last-error.tls-failed'],
+    ['AuthenticationException', 'last-error.login-failed'],
+    ['FolderNotFoundException', 'last-error.folder-not-found'],
+  ])('says in plain words, as a past pass, what the exception type %s means, without the type name', (lastError, key) => {
     expect(mailboxState(account({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
   });
 

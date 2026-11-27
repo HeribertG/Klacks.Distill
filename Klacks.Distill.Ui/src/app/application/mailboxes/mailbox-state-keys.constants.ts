@@ -4,12 +4,12 @@ export const KNOWN_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   SignInRequired: 'last-error.sign-in-required',
   MicrosoftSignInNotConfigured: 'last-error.sign-in-not-configured',
   MicrosoftSignInUnreachable: 'last-error.sign-in-unreachable',
-  SocketException: 'connection-test.kind.server-unreachable',
-  TimeoutException: 'connection-test.kind.server-unreachable',
-  IOException: 'connection-test.kind.server-unreachable',
-  SslHandshakeException: 'connection-test.kind.tls-failed',
-  AuthenticationException: 'connection-test.kind.authentication-failed',
-  FolderNotFoundException: 'connection-test.kind.folder-not-found',
+  SocketException: 'last-error.server-unreachable',
+  TimeoutException: 'last-error.server-unreachable',
+  IOException: 'last-error.server-unreachable',
+  SslHandshakeException: 'last-error.tls-failed',
+  AuthenticationException: 'last-error.login-failed',
+  FolderNotFoundException: 'last-error.folder-not-found',
 };
 
 export const OTHER_LAST_ERROR_KEY = 'last-error.other';

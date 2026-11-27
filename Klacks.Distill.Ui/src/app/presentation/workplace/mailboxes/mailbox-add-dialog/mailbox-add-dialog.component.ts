@@ -11,7 +11,8 @@
  * else is typed. When the session ends, the new mailbox is gone or the page behind the dialog has ended (browser back), the
  * dialog closes by itself; while the check of the new mailbox runs after the page ended, a close button is shown, so the
  * check step is never a dead end. Open it with NgbModal and the page's injector, with a beforeDismiss that refuses while
- * busy() is true unless the session or the page has ended.
+ * busy() is true unless the session or the page has ended. On every step change the focus moves into the new step (its
+ * first field, or the close button of the result), so Esc and Tab keep working after Enter or Back removed the old field.
  * @param address - The typed mail address
  * @param displayName - The typed name of the mailbox; empty = the address
  * @param draft - The server details as typed on the server step; the encryption is chosen between "from the start" (port 993
@@ -20,10 +21,23 @@
  * @param passwordIdentity - The hidden user name next to the password field: the mailbox user name that is sent, never the owner
  * @param busy - True while a request of the dialog runs (proposal, create, connection test)
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  untracked,
+} from '@angular/core';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { MailboxAddFlowService } from '../../../../application/mailboxes/mailbox-add-flow.service';
+import { MailboxAddStep } from '../../../../application/mailboxes/mailbox-add-step.type';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { CONNECTION_TEST_KEYS } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
@@ -45,6 +59,11 @@ const MICROSOFT_NOT_CONFIGURED_KEY = 'device-code.error.not-configured';
 const PASSWORD_MISSING_KEY = 'mailbox-password.error.empty';
 const PUNYCODE_PREFIX = 'xn--';
 const EMPTY_DRAFT: MailboxServerDraft = { host: '', port: MailboxLimits.DEFAULT_IMAP_PORT, useSsl: true, userName: '' };
+const STEP_FOCUS_IDS: Partial<Record<MailboxAddStep, string>> = {
+  address: 'mailbox-add-address',
+  server: 'mailbox-add-host',
+  result: 'mailbox-add-done',
+};
 
 @Component({
   selector: 'app-mailbox-add-dialog',
@@ -97,6 +116,23 @@ export class MailboxAddDialogComponent {
       if (this.flow.sessionEnded() || this.flow.endedWithoutResult() || this.page.gone()) untracked(() => this.leave());
     });
     inject(DestroyRef).onDestroy(() => this.password.set(''));
+    this.focusEachNewStep();
+  }
+
+  private focusEachNewStep(): void {
+    const hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const injector = inject(Injector);
+    let firstStep = true;
+    effect(() => {
+      const step = this.flow.step();
+      if (firstStep) {
+        firstStep = false;
+        return;
+      }
+      const id = STEP_FOCUS_IDS[step];
+      if (id === undefined) return;
+      afterNextRender(() => hostElement.querySelector<HTMLElement>(`#${id}`)?.focus(), { injector });
+    });
   }
 
   setAddress(value: string): void {
