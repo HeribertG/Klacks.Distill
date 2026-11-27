@@ -546,6 +546,31 @@ describe('MailboxesComponent: adding and signing in', () => {
     });
   });
 
+  describe('the session ends through another request while a Slack key is checked', () => {
+    it('closes the Slack dialog, claims no success and keeps no key on the page', async () => {
+      await open([account()], true);
+      await openSlack();
+      await toSlackKeyStep();
+      await typeInModal('#slack-add-token', SLACK_TOKEN);
+      await clickInModal('#slack-add-save');
+      const create = http.expectOne({ method: 'POST', url: SLACK_CREATE });
+
+      fixture.debugElement.injector.get(MailboxesPageService).load();
+      http.expectOne({ method: 'GET', url: LIST }).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+      await nextFrame();
+      await render();
+      expect(create.cancelled).toBe(true);
+      answerList([]);
+      await render();
+
+      expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual([]);
+      expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
+    });
+  });
+
   describe('leaving the page while a dialog is open (browser "back")', () => {
     const leavePage = async (): Promise<void> => {
       fixture.destroy();
