@@ -3,13 +3,16 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// Source accounts: create, list, test the connection and delete. Secrets are accepted on create and never returned.
+/// Source accounts: create, list, change the password of a password mailbox, test the connection and delete. Secrets are accepted on
+/// create and on a password change and never returned. A create for a mailbox that already has an account answers 422 without a detail;
+/// a password change answers 204, 404 (unknown account), 409 (a Microsoft account, whose secret is a sign-in) or 400.
 /// Deleting removes only the own rows of Distill (account, message references, notes); nothing happens on the mail server.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
@@ -22,8 +25,24 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
         mediator.Send(new ListSourceAccountsQuery(), cancellationToken);
 
     [HttpPost]
-    public Task<Guid> Create([FromBody] SourceAccountInput input, CancellationToken cancellationToken) =>
-        mediator.Send(new CreateSourceAccountCommand(input), cancellationToken);
+    public async Task<ActionResult<Guid>> Create([FromBody] SourceAccountInput input, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new CreateSourceAccountCommand(input), cancellationToken);
+        return outcome.AccountId is { } accountId ? Ok(accountId) : UnprocessableEntity();
+    }
+
+    [HttpPut("{id:guid}/password")]
+    public async Task<IActionResult> ChangePassword(Guid id, [FromBody] SourceAccountPasswordInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new ChangeSourceAccountPasswordCommand(id, input.Password), cancellationToken);
+        return result switch
+        {
+            ChangeSourceAccountPasswordResult.Changed => NoContent(),
+            ChangeSourceAccountPasswordResult.UnknownAccount => NotFound(),
+            ChangeSourceAccountPasswordResult.NotPasswordAccount => Conflict(),
+            _ => throw new ArgumentOutOfRangeException(nameof(result), result, null),
+        };
+    }
 
     [HttpPost("{id:guid}/test")]
     public async Task<ActionResult<SourceConnectionTestResult>> TestConnection(Guid id, CancellationToken cancellationToken)

@@ -2,6 +2,8 @@
 
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -9,7 +11,9 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Stores a new IMAP source account. The password is encrypted before it reaches the repository.
+/// Stores a new IMAP source account. The password is encrypted before it reaches the repository. An account for a mailbox that
+/// already has one (any kind, same host and same user name, compared without case and surrounding spaces) is refused, because two
+/// accounts would read the same mail twice. The check and the write are not one step: two creates at the same moment can both pass it.
 /// </summary>
 /// <param name="repository">Stores the account</param>
 /// <param name="protector">Encrypts the mailbox password</param>
@@ -17,12 +21,18 @@ namespace Klacks.Distill.Api.Application.Handlers;
 public sealed class CreateSourceAccountCommandHandler(
     ISourceAccountRepository repository,
     ISecretProtector protector,
-    IDistillClock clock) : IRequestHandler<CreateSourceAccountCommand, Guid>
+    IDistillClock clock) : IRequestHandler<CreateSourceAccountCommand, CreateSourceAccountOutcome>
 {
     private const string InboxFolder = "INBOX";
 
-    public async Task<Guid> Handle(CreateSourceAccountCommand request, CancellationToken cancellationToken)
+    public async Task<CreateSourceAccountOutcome> Handle(CreateSourceAccountCommand request, CancellationToken cancellationToken)
     {
+        var existing = await repository.ListAsync(cancellationToken);
+        if (existing.Any(stored => SourceAccountMailbox.IsMailbox(stored, request.Input.Host, request.Input.UserName)))
+        {
+            return new CreateSourceAccountOutcome(CreateSourceAccountResult.AlreadyExists, null);
+        }
+
         var account = new SourceAccount
         {
             Id = Guid.NewGuid(),
@@ -40,6 +50,6 @@ public sealed class CreateSourceAccountCommandHandler(
         };
 
         await repository.AddAsync(account, cancellationToken);
-        return account.Id;
+        return new CreateSourceAccountOutcome(CreateSourceAccountResult.Created, account.Id);
     }
 }

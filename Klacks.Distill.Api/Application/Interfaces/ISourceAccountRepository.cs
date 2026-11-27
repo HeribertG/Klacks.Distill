@@ -35,6 +35,13 @@ public interface ISourceAccountRepository
     Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Replaces only the stored secret of a password account (its encrypted password). Flag, last error and mailbox position stay as
+    /// they are, and a Microsoft account is never touched.
+    /// </summary>
+    /// <returns>False when no password account has this id; nothing is written then</returns>
+    Task<bool> SavePasswordSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Replaces only the stored secret, for a refresh token that Microsoft rotated, and only while the stored secret is still the one
     /// the refresh was made with. Flag and last error stay as they are.
     /// </summary>

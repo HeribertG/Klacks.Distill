@@ -55,6 +55,18 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(found);
     }
 
+    public Task<bool> SavePasswordSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account) && account.AuthKind == SourceAuthKind.Password;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+        }
+
+        Calls.Add($"SavePasswordSecret:{found}");
+        return Task.FromResult(found);
+    }
+
     public Task<bool> SaveRotatedSecretAsync(
         Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
     {

@@ -66,6 +66,7 @@ $modelDefaultMessages = @{
 }
 $accountCreateMessages = @{
     400 = 'Die API hat die Postfach-Angaben abgelehnt: Ein Feld ist leer oder zu lang, oder der Port liegt nicht zwischen 1 und 65535. Das Postfach wurde nicht angelegt.'
+    422 = 'Für diesen Server und diesen Benutzernamen gibt es in Distill schon ein Postfach (Gross- und Kleinschreibung und Leerzeichen am Rand zählen nicht). Schau in der Liste der Postfächer nach. Das Postfach wurde nicht angelegt.'
     500 = 'Beim Anlegen des Postfachs ist in der API ein interner Fehler aufgetreten. Mögliche Ursachen: die eingestellte Zeitzone (Distill:TimeZoneId) oder der Schlüsselspeicher für Passwörter. Der Fehlertyp steht im Fenster der API. Das Postfach wurde vermutlich nicht angelegt.'
 }
 

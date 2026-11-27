@@ -5,4 +5,4 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Commands;
 
-public sealed record CreateSourceAccountCommand(SourceAccountInput Input) : IRequest<Guid>;
+public sealed record CreateSourceAccountCommand(SourceAccountInput Input) : IRequest<CreateSourceAccountOutcome>;

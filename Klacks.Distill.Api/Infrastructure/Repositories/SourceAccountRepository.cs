@@ -71,6 +71,14 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         return updated > 0;
     }
 
+    public async Task<bool> SavePasswordSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId && account.AuthKind == SourceAuthKind.Password)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ProtectedSecret, protectedSecret), cancellationToken);
+        return updated > 0;
+    }
+
     public async Task<bool> SaveRotatedSecretAsync(
         Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
     {
