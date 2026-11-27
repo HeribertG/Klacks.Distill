@@ -10,7 +10,7 @@ import { SessionService } from '../../../../application/session/session.service'
 import { settle, textOf, typeInto } from '../../../../testing/dom.testing';
 import { inModal, modalAccessibleName, modalIsOpen, noAnimationProvider, pressEscapeInModal, renderAll } from '../../../../testing/real-modal.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
-import { ChangePasswordDialogComponent } from '../../../surface/change-password-dialog/change-password-dialog.component';
+import { ChangePasswordDialogComponent } from '../change-password-dialog/change-password-dialog.component';
 import { ProfilePasswordComponent } from './profile-password.component';
 
 describe('ProfilePasswordComponent', () => {

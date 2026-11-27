@@ -1,34 +1,26 @@
+<ng-template #link let-item>
+  <a
+    class="nav-link-icon"
+    [id]="'nav-' + item.id"
+    [routerLink]="'/' + item.path"
+    routerLinkActive="active"
+    ariaCurrentWhenActive="page"
+    [attr.aria-label]="item.labelKey | translate"
+    [ngbTooltip]="item.labelKey | translate"
+    placement="end"
+  >
+    <fa-icon [icon]="item.icon" aria-hidden="true"></fa-icon>
+  </a>
+</ng-template>
 <nav class="nav-rail" [attr.aria-label]="'nav.label' | translate">
   <div class="nav-main">
     @for (item of items(); track item.id) {
-      <a
-        class="nav-link-icon"
-        [id]="'nav-' + item.id"
-        [routerLink]="'/' + item.path"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [attr.aria-label]="item.labelKey | translate"
-        [ngbTooltip]="item.labelKey | translate"
-        placement="end"
-      >
-        <fa-icon [icon]="item.icon" aria-hidden="true"></fa-icon>
-      </a>
+      <ng-container *ngTemplateOutlet="link; context: { $implicit: item }"></ng-container>
     }
   </div>
   <div class="nav-bottom">
     @for (item of bottomItems(); track item.id) {
-      <a
-        class="nav-link-icon"
-        [id]="'nav-' + item.id"
-        [routerLink]="'/' + item.path"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [attr.aria-label]="item.labelKey | translate"
-        [ngbTooltip]="item.labelKey | translate"
-        placement="end"
-      >
-        <fa-icon [icon]="item.icon" aria-hidden="true"></fa-icon>
-      </a>
+      <ng-container *ngTemplateOutlet="link; context: { $implicit: item }"></ng-container>
     }
   </div>
 </nav>

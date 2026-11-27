@@ -28,7 +28,7 @@ ng-container {
 }
 
 .container-profile-small {
-  width: 400px;
+  width: min(400px, 100%);
   border-radius: 5px;
   background-color: var(--backgroundColorCard);
 }

@@ -55,4 +55,16 @@ describe('DistillTranslateLoader', () => {
 
     expect(texts()).toEqual({});
   });
+
+  it('warns with the name of the language file when it cannot be loaded', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { loader, http } = setup('dev');
+
+    load(loader, 'de');
+    http.expectOne('./assets/i18n/de.json?v=dev').flush('', { status: 404, statusText: 'Not Found' });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('de.json');
+    warn.mockRestore();
+  });
 });

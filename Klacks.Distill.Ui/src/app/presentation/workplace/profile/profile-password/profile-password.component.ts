@@ -9,8 +9,9 @@ import { ChangeDetectionStrategy, Component, inject, Injector } from '@angular/c
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
-import { CHANGE_PASSWORD_TITLE_ID } from '../../../surface/change-password-dialog/change-password-dialog-title.constants';
-import { ChangePasswordDialogComponent } from '../../../surface/change-password-dialog/change-password-dialog.component';
+import { ChangePasswordDialogComponent } from '../change-password-dialog/change-password-dialog.component';
+
+const CHANGE_PASSWORD_TITLE_ID = 'change-password-title';
 
 @Component({
   selector: 'app-profile-password',

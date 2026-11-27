@@ -6,10 +6,10 @@ import { importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
-import { SessionService } from '../../../application/session/session.service';
-import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
-import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
-import { ToastService } from '../../toast/toast.service';
+import { SessionService } from '../../../../application/session/session.service';
+import { BundledTranslateLoader } from '../../../../testing/bundled-translate-loader.testing';
+import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../../testing/username-hint.testing';
+import { ToastService } from '../../../toast/toast.service';
 import { ChangePasswordDialogComponent } from './change-password-dialog.component';
 
 describe('ChangePasswordDialogComponent', () => {

@@ -21,16 +21,16 @@ import {
   PASSWORD_BLANK_KEY,
   PASSWORD_MISMATCH_KEY,
   PASSWORD_RULES_KEY,
-} from '../../../application/session/session-error-keys.constants';
-import { SessionService } from '../../../application/session/session.service';
-import { HttpStatus } from '../../../domain/constants/http-status.constants';
-import { SECONDS_PER_MINUTE } from '../../../domain/constants/time.constants';
-import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
-import { statusOf } from '../../../application/shared/http-status.helper';
-import { retryAfterSeconds } from '../../../application/shared/retry-after.helper';
-import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
-import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
-import { ToastService } from '../../toast/toast.service';
+} from '../../../../application/session/session-error-keys.constants';
+import { SessionService } from '../../../../application/session/session.service';
+import { HttpStatus } from '../../../../domain/constants/http-status.constants';
+import { SECONDS_PER_MINUTE } from '../../../../domain/constants/time.constants';
+import { errorKeyFor } from '../../../../domain/helpers/error-key.helper';
+import { statusOf } from '../../../../application/shared/http-status.helper';
+import { retryAfterSeconds } from '../../../../application/shared/retry-after.helper';
+import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
+import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
+import { ToastService } from '../../../toast/toast.service';
 
 const SAVED_KEY = 'change-password.saved';
 const MIN_WAIT_MINUTES = 1;

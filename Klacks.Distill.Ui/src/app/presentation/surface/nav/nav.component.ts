@@ -6,6 +6,7 @@
  * @param items - The pages to link to, in display order
  * @param bottomItems - The links of the bottom group, in display order
  */
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -15,7 +16,7 @@ import { NavItem } from './nav-item.interface';
 
 @Component({
   selector: 'app-nav',
-  imports: [RouterLink, RouterLinkActive, NgbTooltip, FontAwesomeModule, TranslateModule],
+  imports: [NgTemplateOutlet, RouterLink, RouterLinkActive, NgbTooltip, FontAwesomeModule, TranslateModule],
   templateUrl: './nav.component.html',
   styleUrl: './nav.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

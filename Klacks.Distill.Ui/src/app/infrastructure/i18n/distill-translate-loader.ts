@@ -4,8 +4,8 @@
  * Translation loader of ngx-translate, built like the sister product's: it fetches only the file of the chosen language
  * from the static assets (assets/i18n/<lang>.json); a language outside the core set gets English. The address carries the
  * build key (?v=<buildKey>), so once the build key changes a browser never reuses the file of an older build. A file
- * that cannot be loaded gives an empty catalogue (the texts then show their keys) instead of an error, so the app still
- * starts.
+ * that cannot be loaded is reported with a console warning and gives an empty catalogue (the texts then show their keys)
+ * instead of an error, so the app still starts.
  * @param http - HTTP client for the static language files
  * @param buildKey - Identity of the running build (src/build-info.ts)
  */
@@ -30,8 +30,12 @@ export class DistillTranslateLoader implements TranslateLoader {
 
   getTranslation(lang: string): Observable<Record<string, string>> {
     const language = CORE_LANGUAGES.find((core) => core === lang) ?? DEFAULT_LANGUAGE;
-    return this.http
-      .get<Record<string, string>>(`${LANGUAGE_FILE_FOLDER}${language}${LANGUAGE_FILE_EXTENSION}${this.buildQuery}`)
-      .pipe(catchError(() => of({})));
+    const fileName = `${language}${LANGUAGE_FILE_EXTENSION}`;
+    return this.http.get<Record<string, string>>(`${LANGUAGE_FILE_FOLDER}${fileName}${this.buildQuery}`).pipe(
+      catchError((error: unknown) => {
+        console.warn(`Language file ${fileName} could not be loaded; the texts show their keys.`, error);
+        return of({});
+      }),
+    );
   }
 }
