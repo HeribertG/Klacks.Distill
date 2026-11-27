@@ -142,7 +142,7 @@ internal sealed class MessageProcessor(
         var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
         var preview = account.NotifyPreviewEnabled && message is not null ? NotifyPreview.Build(message.BodyText) : null;
         messageRef.State = ProcessingState.Distilled;
-        var note = NewNote(messageRef.Id, NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview), withoutAi: true);
+        var note = NewNote(messageRef, NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview), withoutAi: true);
         if (!await TrySaveStateAsync(messageRef, note, cancellationToken))
         {
             return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
@@ -231,7 +231,7 @@ internal sealed class MessageProcessor(
         }
 
         messageRef.State = ProcessingState.Distilled;
-        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note, withoutAi: false), cancellationToken))
+        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef, outcome.Note, withoutAi: false), cancellationToken))
         {
             return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
@@ -366,15 +366,15 @@ internal sealed class MessageProcessor(
         ChatThreadTs = message.ThreadTs is { } threadTs && ChatMessageId.IsTimestamp(threadTs) ? threadTs : null,
     };
 
-    private MessageNote NewNote(Guid messageRefId, DistilledNote note, bool withoutAi) => new()
+    private MessageNote NewNote(MessageRef messageRef, DistilledNote note, bool withoutAi) => new()
     {
         Id = Guid.NewGuid(),
-        MessageRefId = messageRefId,
+        MessageRefId = messageRef.Id,
         Topic = TextSanitizer.Clean(note.Topic, FieldLimits.TopicLength, allowLineBreaks: false),
         Gist = TextSanitizer.Clean(note.Gist, FieldLimits.GistLength, allowLineBreaks: true),
         ExpectedAction = note.ExpectedAction is null ? null : TextSanitizer.Clean(note.ExpectedAction, FieldLimits.GistLength, allowLineBreaks: true),
         Deadline = note.Deadline,
-        Importance = NoteImportanceFloor.Apply(note.Kind, note.Importance),
+        Importance = NoteImportanceFloor.Apply(note.Kind, note.Importance, messageRef.ChatContext),
         Kind = note.Kind,
         Reason = TextSanitizer.Clean(note.Reason, FieldLimits.ReasonLength, allowLineBreaks: false),
         Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),

@@ -17,6 +17,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// once for the whole pass (provider and API model id of the default model) and the language of the note; only a short language code can reach the prompt.
 /// The caller also passes the message's reference and its account; a reference that may not reach a model is refused with
 /// <see cref="Domain.Exceptions.AiExcludedMessageException"/> before any provider call (<see cref="AiExclusionGuard"/>).
+/// A chat message (one with a chat context) gets the chat prompt (<see cref="ChatDistillerPrompt"/>).
 /// </summary>
 public sealed class MessageDistiller : IMessageDistiller
 {
@@ -66,8 +67,8 @@ public sealed class MessageDistiller : IMessageDistiller
 
     private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId, string noteLanguage) => new()
     {
-        SystemPrompt = DistillerPrompt.SystemText(noteLanguage),
-        Message = DistillerPrompt.UserText(message),
+        SystemPrompt = message.ChatContext is null ? DistillerPrompt.SystemText(noteLanguage) : ChatDistillerPrompt.SystemText(noteLanguage),
+        Message = message.ChatContext is null ? DistillerPrompt.UserText(message) : ChatDistillerPrompt.UserText(message),
         ModelId = apiModelId,
         Temperature = DistillerDefaults.Temperature,
         MaxTokens = DistillerDefaults.MaxOutputTokens,

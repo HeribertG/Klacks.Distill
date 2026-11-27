@@ -28,4 +28,16 @@ public class NoteImportanceFloorTests
     {
         NoteImportanceFloor.Apply(kind, importance).ShouldBe(expected);
     }
+
+    [TestCase(NoteKind.Notification, 1, ChatContext.DirectMessage, 2)]
+    [TestCase(NoteKind.Notification, 1, ChatContext.Mention, 2)]
+    [TestCase(NoteKind.Notification, 3, ChatContext.Mention, 3)]
+    [TestCase(NoteKind.Notification, 1, ChatContext.ThreadReply, 1)]
+    [TestCase(NoteKind.Notification, 1, ChatContext.GroupMessage, 1)]
+    [TestCase(NoteKind.Request, 1, ChatContext.DirectMessage, 3)]
+    [TestCase(NoteKind.Reply, 1, ChatContext.ThreadReply, 3)]
+    public void A_direct_message_or_a_mention_is_never_noise(NoteKind kind, int importance, ChatContext context, int expected)
+    {
+        NoteImportanceFloor.Apply(kind, importance, context).ShouldBe(expected);
+    }
 }

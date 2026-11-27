@@ -14,6 +14,7 @@ using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Tests.Api;
 using Klacks.Distill.Tests.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -516,6 +517,49 @@ public class ChatPipelineTests
         var stored = await check.MessageRefs.SingleAsync(message => message.Id == slackBulk.Id);
         stored.BulkPreChecked.ShouldBeFalse();
         stored.BulkCheckTries.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Neither_message_text_context_text_nor_a_preview_reaches_a_log_line_in_a_pass_with_failures()
+    {
+        const string MessageText = "message-text-marker-3c4d";
+        const string ContextText = "context-text-marker-5e6f";
+        const string PreviewText = "preview-text-marker-7a8b";
+        var logs = new LogCapture();
+        var withContext = Chat(1, ChatContext.DirectMessage, MessageText) with { Context = [new ChatContextLine("Anna", ContextText)] };
+        _chatReader.MessagesByAccount[SlackAccount] = [withContext, Chat(2, ChatContext.Mention, MessageText)];
+        _distiller.FailureMessage = MessageText + " " + ContextText;
+        _distiller.UidsThatThrow.Add(0);
+        await CreatePipeline(new CapturingLogger<DistillPipeline>(logs)).RunOnceAsync(CancellationToken.None);
+
+        await SetModeAsync(SourceProcessingMode.NotifyOnly, previewEnabled: true);
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(3, ChatContext.DirectMessage, PreviewText)];
+        _mailReader.FailingAccounts.Add(MailAccount);
+        _mailReader.FailureMessage = PreviewText;
+        await CreatePipeline(new CapturingLogger<DistillPipeline>(logs)).RunOnceAsync(CancellationToken.None);
+
+        var logOnly = new[] { ("message text", MessageText), ("context text", ContextText), ("preview", PreviewText) };
+        SecretLeakScan.FindLeak([], logOnly, [], logs.Entries).ShouldBeNull();
+        logs.Entries.ShouldNotBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var previewRef = await check.MessageRefs.SingleAsync(message => message.ExternalId == ExternalId(3));
+        (await check.MessageNotes.SingleAsync(note => note.MessageRefId == previewRef.Id)).Gist.ShouldBe(PreviewText);
+    }
+
+    [Test]
+    public async Task A_distilled_direct_message_is_never_filed_as_noise()
+    {
+        _distiller.NoteFactory = _ => new DistilledNote("T", "G", null, null, 1, "R", "en", NoteKind.Notification);
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.DirectMessage), Chat(2, ChatContext.ThreadReply)];
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var notes = await (from note in check.MessageNotes
+                           join message in check.MessageRefs on note.MessageRefId equals message.Id
+                           select new { message.ChatContext, note.Importance }).ToListAsync();
+        notes.Single(note => note.ChatContext == ChatContext.DirectMessage).Importance.ShouldBe(2);
+        notes.Single(note => note.ChatContext == ChatContext.ThreadReply).Importance.ShouldBe(1);
     }
 
     private DistillPipeline CreatePipeline(
