@@ -10,12 +10,17 @@
 # so a new id needs this restart. `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
 # environment that loads user secrets.
 # -MicrosoftEinrichten: ask for (or replace) the Microsoft application id.
+# Before the start it builds the web UI (Klacks.Distill.Ui) into the API's wwwroot when the build is missing or older than its sources
+# (needs Node.js, and Internet for the first build) and opens the browser at the UI once the API answers; a missing Node.js or a
+# failed build only prints a hint, the API starts anyway and an existing older build stays in place (see DistillUi.ps1).
+# -OhneBrowser: do not open the browser. -NeuBauen: rebuild the web UI even if it looks up to date.
 
-param([switch]$MicrosoftEinrichten)
+param([switch]$MicrosoftEinrichten, [switch]$OhneBrowser, [switch]$NeuBauen)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DistillApi.ps1')
+. (Join-Path $PSScriptRoot 'DistillUi.ps1')
 
 $pollingKey = 'Distill:PollingEnabled'
 $timeZoneKey = 'Distill:TimeZoneId'
@@ -134,12 +139,32 @@ else {
 }
 
 Write-Host ''
+Update-DistillUi -Force:$NeuBauen
+$uiAvailable = Test-Path -LiteralPath (Join-Path $projectPath 'wwwroot\index.html')
+$uiAddress = "$($script:DistillBaseUrl.TrimEnd('/'))/"
+
+Write-Host ''
 Write-Host "Die API startet jetzt und lauscht danach unter $($script:DistillBaseUrl)." -ForegroundColor Green
 Write-Host 'Beim ersten Start kann das eine Minute dauern (Build). Sobald unten "Now listening on" steht, ist sie bereit.'
 Write-Host 'Dieses Fenster bleibt offen und zeigt das Protokoll der API.'
 Write-Host 'Beenden: Strg+C in diesem Fenster.' -ForegroundColor Green
-Write-Host 'Als Nächstes: zweites PowerShell-Fenster öffnen und smoke-setup.ps1 ausführen.'
+if ($uiAvailable -and -not $OhneBrowser) {
+    Write-Host "Sobald die API bereit ist, öffnet sich der Browser mit Distill ($uiAddress). Dort richtest du alles ein; das Fenster hier bleibt offen."
+    Write-Host "Merke dir genau diese Adresse als Lesezeichen: $uiAddress (mit 127.0.0.1, nicht mit localhost; die Anmeldung gilt nur für diesen Namen)."
+    Write-Host 'Die Skripte smoke-setup.ps1 und smoke-run.ps1 gehen weiterhin.'
+}
+elseif ($uiAvailable) {
+    Write-Host "Öffne danach im Browser: $uiAddress (mit 127.0.0.1, nicht mit localhost; die Anmeldung gilt nur für diesen Namen)."
+}
+else {
+    Write-Host 'Ohne Weboberfläche: zweites PowerShell-Fenster öffnen und smoke-setup.ps1 ausführen.'
+}
 Write-Host ''
+
+$browserJob = $null
+if ($uiAvailable -and -not $OhneBrowser) {
+    $browserJob = Start-DistillBrowserWhenReady
+}
 
 $previousEnvironment = $env:ASPNETCORE_ENVIRONMENT
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
@@ -148,4 +173,5 @@ try {
 }
 finally {
     $env:ASPNETCORE_ENVIRONMENT = $previousEnvironment
+    Stop-DistillBrowserJob -Job $browserJob
 }

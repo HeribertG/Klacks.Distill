@@ -48,6 +48,9 @@
             },
             "verify": {
               "outputPath": { "base": "dist/verify", "browser": "" }
+            },
+            "staging": {
+              "outputPath": { "base": "dist/staging", "browser": "" }
             }
           },
           "defaultConfiguration": "production"

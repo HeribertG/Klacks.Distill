@@ -5,4 +5,60 @@ Angular web UI of Klacks Distill, served by the API on its own origin (`http://1
 - Install: `npm ci`
 - Development: start the API, then `npm start` and open `http://localhost:4200` (the dev server forwards `/api` to the API, so the session cookie stays on one origin).
 - Production build: `npm run build` writes into `../Klacks.Distill.Api/wwwroot` (git-ignored) and checks the index file against the API's Content-Security-Policy.
+- Staging build: `npm run build:staging` writes into `dist/staging` (git-ignored) and checks that index file; `scripts/start-distill.ps1` uses it and moves the result into `wwwroot` only after it succeeded, because the Angular builder empties its output folder before it builds.
 - Checks: `npx ngc -p tsconfig.app.json --noEmit`, `npx tsc --noEmit -p tsconfig.spec.json`, `npm test`, `npm run lint`.
+
+## Third-party code and origin of copied files
+
+Checked on 2026-11-27 against the installed packages in `node_modules` and the files of `Klacks.Ui` (same author, AGPL-3.0-only). Paths below `src/` here and below `C:\SourceCode\Klacks.Ui\src\` there are the same unless a different source path is named. "Unchanged lines" is the share of non-blank lines of our file that also occur in the source file.
+
+### Copied from Klacks.Ui and trimmed
+
+| File here (below `src/`) | Source (below `Klacks.Ui/src/`) | What was changed |
+|---|---|---|
+| `assets/standard-styles/modal-buttons.scss`, `nav-collapse.scss`, `pagination.scss`, `required-field.scss`, `settings-list-card-modal.scss`, `settings-list-row.scss`, `standard-bootstrap-accents.scss`, `standard-button.scss`, `standard-card-interior.scss`, `standard-controls.scss`, `standard-grid.scss`, `standard-modal.scss`, `standard-search-input.scss`, `standard-tabs.scss`, `toggle-switch.scss`, `tooltip.scss`, `typography.scss`, `validation.scss` | same paths | none (byte-identical, checked by hash) |
+| `assets/standard-styles/colors.scss` | same path | the six `$voiceState…` variables removed |
+| `assets/standard-styles/color-themes.scss` | same path | only the first 293 of 1169 lines kept: the light theme (`:root`) and the dark theme (`:root[data-theme="dark"]`); the other themes removed |
+| `assets/standard-styles/standard-home-page.scss` | same path | the `.container-invoiceslist` rule removed |
+| `app/presentation/auth/_auth-card.scss` | same path | the background image replaced by `var(--backgroundColorWindow)` (95% unchanged lines) |
+| `app/presentation/shared/password-input/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | translated aria-labels, `signal` for the shown state, `name` and `maxLength` inputs (44% and 68% unchanged lines) |
+| `app/presentation/shared/settings-list-card/` (`.ts`, `.html`, `.scss`) | same folder | search input removed, add action is a button (63%, 79% and 96% unchanged lines) |
+| `app/presentation/shared/simple-pagination/` (`.ts`, `.html`; `.scss` byte-identical) | same folder | `page` is a `model()` signal, default label key (54% and 78% unchanged lines) |
+| `app/presentation/shared/refresh-button/refresh-button.component.ts` (`.html` byte-identical) | same folder | one comment shortened, `standalone: true` removed (96% unchanged lines) |
+| `app/presentation/toast/toast.service.ts`, `toast.interface.ts` | same files | interface trimmed to text, class name and delay; service logic kept (68% and 86% unchanged lines) |
+| `app/color-themes-global-only.guard.spec.ts`, `copyright-header.guard.spec.ts`, `one-class-interface-per-file.guard.spec.ts`, `source-file-size.guard.spec.ts`, `toast-translated-text.guard.spec.ts` | `app/` with the same names | adapted to the folders and rules of this app (65% to 91% unchanged lines) |
+| `app/testing/source-files.testing.ts`, `one-class-interface-per-file.testing.ts`, `source-file-size.testing.ts` | `app/source-files.testing.ts`, `app/one-class-interface-per-file.testing.ts`, `app/source-file-size.testing.ts` | the first with all lines unchanged, the other two with small adaptations (95% and 90% unchanged lines) |
+
+### Modelled on Klacks.Ui, largely rewritten
+
+These files started from a Klacks.Ui file but share less than 60% of their lines with it; they are listed because their structure comes from there.
+
+| File here (below `src/`) | Model (below `Klacks.Ui/src/`) | Unchanged lines |
+|---|---|---|
+| `app/presentation/auth/login/` and `app/presentation/auth/setup/` (`.ts`, `.html`, `.scss`, `.spec.ts`) | the files of the same names | 19% to 50% |
+| `app/layer-dependencies.guard.spec.ts`, `app/testing/layer-dependencies.testing.ts` | `app/layer-dependencies.guard.spec.ts`, `app/layer-dependencies.testing.ts` | 33% and 29% |
+| `app/cookie-only-session.guard.spec.ts`, `app/write-retry.guard.spec.ts` | the files of the same names | 47% and 54% |
+| `app/presentation/shared/confirm-dialog/` | `app/presentation/modal/deletewindow/` | new component, only the idea of the dialog follows the model |
+
+Nothing else was copied: no images, photos, logos, flags or icon components (icons come from `@fortawesome/free-solid-svg-icons`), no fonts of Klacks (the font is `@fontsource/roboto`), no Klacks text. `src/assets/` holds only the SCSS files named above.
+
+### Packages that end up in the delivered files
+
+Licences as declared in each package's own `package.json` (`license`) and checked against the `LICENSE` file shipped in the package. The build writes the licence texts of every bundled package to `3rdpartylicenses.txt` (linked in the footer of the app). Build and test tools (`@angular/build`, `@angular/cli`, `vitest`, `jsdom`, `eslint` and others) are not part of the delivered files and are not listed.
+
+| Package (installed version) | Licence | Licence file in the package |
+|---|---|---|
+| `@angular/common`, `compiler`, `core`, `forms`, `localize`, `platform-browser`, `router` (22.3.0) | MIT | yes |
+| `@ng-bootstrap/ng-bootstrap` (21.0.0) | MIT | yes |
+| `bootstrap` (5.3.9; only its SCSS is compiled into our stylesheet, no JavaScript) | MIT | yes |
+| `@popperjs/core` (2.11.8) | MIT | yes (`LICENSE.md`) |
+| `@ngx-translate/core` (15.0.0) | `package.json` says "SEE LICENSE IN LICENSE", but the installed package ships **no** licence file and `3rdpartylicenses.txt` therefore carries no text for it. The upstream repository https://github.com/ngx-translate/core has an MIT licence file (copyright 2018 Olivier Combe, 2024 Andreas Löw / CodeAndWeb GmbH), read on 2026-11-27. | no |
+| `@fortawesome/angular-fontawesome` (5.1.0) | MIT | yes |
+| `@fortawesome/fontawesome-svg-core` (7.3.1) | MIT | yes (`LICENSE.txt`) |
+| `@fortawesome/free-solid-svg-icons` (6.7.2) | CC-BY-4.0 for the icons and MIT for the code. Attribution: "Font Awesome Free by Fonticons, Inc. - https://fontawesome.com" | yes (`LICENSE.txt`) |
+| `@fontsource/roboto` (5.3.0) | SIL Open Font License 1.1 (the font files); the package declares only OFL-1.1 | yes |
+| `rxjs` (7.8.2) | Apache-2.0 | yes (`LICENSE.txt`) |
+| `zone.js` (0.15.1) | MIT | yes |
+| `tslib` (2.9.1) | 0BSD | yes (`LICENSE.txt`) |
+
+`package-lock.json` pins the versions; a later `npm ci` installs exactly these.

@@ -18,6 +18,40 @@ Rechner erreichbar, mit Anmeldung: ein Konto, ein Passwort, beim ersten Start fe
 `start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Ebenso das Tageslimit an Tokens (`dailyTokenBudget`, Standard 2 000 000; 0 hält jeden KI-Aufruf an, einen Wert für unbegrenzt gibt es nicht). Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
 Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
 
+## Weboberfläche
+
+Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.ps1` und `smoke-run.ps1` können: Passwort festlegen, Postfächer hinzufügen, Notizen lesen, KI einstellen, einen Abruf starten. Du brauchst dafür nur ein Skript: `start-distill.ps1` baut die Oberfläche (Ordner `Klacks.Distill.Ui`) selbst, wenn sie fehlt oder älter ist als ihr Quellcode, startet die API und öffnet danach den Browser.
+
+**Was du dafür brauchst**
+
+- **Node.js** (ein kostenloses Programm) in Version 22 (ab 22.22.3), 24 (ab 24.15.0) oder 26 und neuer. Lade es von https://nodejs.org (Schaltfläche «LTS») und installiere es mit den vorgeschlagenen Einstellungen; öffne danach ein neues PowerShell-Fenster. Getestet ist die Oberfläche mit Version 24; mit 22 und 26 ist sie nicht ausprobiert. Das Skript prüft die Version und sagt dir, wenn sie nicht passt.
+- **Internet beim ersten Bauen.** Beim ersten Mal lädt das Skript die Bausteine der Oberfläche herunter (etwa 300 MB auf der Platte, ein paar Minuten). Danach geht es ohne Download, solange sich `package-lock.json` nicht ändert; ein späteres Neubauen dauert etwa eine Minute.
+
+**Der erste Start, Schritt für Schritt**
+
+1. Öffne PowerShell 7 (`pwsh`) und gib ein: `pwsh -File C:\SourceCode\Klacks.Distill\scripts\start-distill.ps1`. Die Datenbank `distill` auf `localhost:5434` muss laufen.
+2. Warte. Beim ersten Mal steht im Fenster «Weboberfläche: Sie wird zum ersten Mal gebaut», das dauert ein paar Minuten. Schliesse das Fenster nicht; danach startet die API (noch einmal bis zu einer Minute). Die Meldungen im Fenster sind auf Deutsch; was schiefgeht, steht dort mit dem nächsten Schritt.
+3. Der Browser öffnet sich von selbst, sobald Distill bereit ist (im Fenster steht «Now listening on»). Öffnet er sich nicht, tippe `http://127.0.0.1:5080/` in die Adresszeile.
+4. Beim allerersten Öffnen legst du dein Passwort fest: mindestens 12 und höchstens 128 Zeichen, zweimal eingeben, dann «Passwort speichern und anmelden». Das ist das einzige Passwort von Distill; es gibt keine E-Mail zum Zurücksetzen. Vergessen? Siehe «Passwort vergessen» weiter unten.
+5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails, nach Wichtigkeit oder Datum, mit Filtern), **Postfächer** (deine Postfächer, Verbindung testen, Passwort ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails, die es nach drei Versuchen aufgegeben hat), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist).
+6. **Zuerst die KI einstellen:** Auf der Seite «KI-Einstellungen» einen Anbieter mit Schlüssel und ein Modell eintragen, sonst entstehen keine Notizen.
+7. **Ein Postfach hinzufügen:** Seite «Postfächer», «Postfach hinzufügen». Du tippst nur die Mail-Adresse; Distill schlägt den Mailserver vor, du bestätigst oder korrigierst ihn und gibst dann das Passwort des Postfachs ein. Distill testet die Verbindung sofort. Bei Outlook.com, Hotmail, Live und Microsoft 365 zeigt Distill stattdessen einen Code und eine Adresse von Microsoft; dort meldest du dich an. Das geht erst, wenn einmal die Microsoft-Anwendungs-ID eingetragen ist (`start-distill.ps1 -MicrosoftEinrichten`, Anleitung weiter unten). Danach auf der Seite «Abruf» «Abruf jetzt starten».
+
+**Die Adresse.** Öffne Distill immer unter `http://127.0.0.1:5080/` (nicht unter `localhost`). Der Browser merkt sich deine Anmeldung zu genau diesem Namen; unter `localhost` müsstest du dich noch einmal anmelden. Ein Lesezeichen sollte also diese Adresse tragen. Die Anmeldung gilt 14 Tage ohne Nutzung; «Abmelden» beendet sie überall.
+
+**Die Skripte von früher gehen weiter.** `smoke-setup.ps1` und `smoke-run.ps1` funktionieren wie bisher und fragen nach demselben Passwort wie der Browser. Sie sind der Ausweg, wenn sich die Oberfläche einmal nicht bauen lässt: Dann sagt `start-distill.ps1` das deutlich (kein Node.js, keine Internetverbindung, Fehler beim Bauen), startet die API trotzdem und lässt eine schon vorhandene ältere Version der Oberfläche stehen.
+
+**Schalter von `start-distill.ps1`:** `-OhneBrowser` startet ohne den Browser zu öffnen; `-NeuBauen` baut die Oberfläche neu, auch wenn sie aktuell aussieht; `-MicrosoftEinrichten` trägt die Microsoft-Anwendungs-ID ein oder ersetzt sie.
+
+**Grenzen, ehrlich gesagt:**
+
+- Distill ist nur auf diesem Computer erreichbar: Die API lauscht nur auf `127.0.0.1`. Vom Handy, vom Tablet oder von einem anderen Rechner aus geht es nicht.
+- Nimmst du einen KI-Anbieter in der Cloud, gehen die Inhalte deiner Mails an diesen Anbieter. Von Massenmails gehen nur Absender und Betreff zur Vorprüfung.
+- Die Oberfläche speichert im Browser nur zwei Vorlieben (Sprache, helle oder dunkle Ansicht), nie ein Passwort und nie einen Schlüssel.
+- Die Oberfläche ist gebaut und mit automatischen Tests geprüft, aber noch nicht von einem Menschen im Browser durchgeklickt. Was dir auffällt, ist willkommen.
+
+Für Entwickler: `npm start` im Ordner `Klacks.Distill.Ui` startet eine Entwicklungsversion unter `http://localhost:4200`, die Aufrufe an die laufende API weiterreicht; Einzelheiten und die Liste fremden Codes in `Klacks.Distill.Ui/README.md`.
+
 ## Erster Probelauf
 
 Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `localhost:5434` muss laufen.
@@ -25,11 +59,13 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
 1. **Fenster 1, die API starten und offen lassen:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\start-distill.ps1`
    Es schaltet die automatische Abfrage aus (es läuft nur der eine Lauf, den du selbst startest). Warte auf "Now listening on". Beenden mit Strg+C.
+   Das Skript baut vorher bei Bedarf die Weboberfläche und öffnet den Browser; mit `-OhneBrowser` öffnet es ihn nicht, mit `-NeuBauen` baut es die Oberfläche neu (Abschnitt «Weboberfläche»).
    Es fragt nie nach der Microsoft-Anwendungs-ID (Einstellung `MicrosoftSignIn:ClientId`); fehlt sie, steht nur ein Hinweis da
    (Passwort-Postfächer gehen auch ohne). Zum Eintragen oder Ersetzen: `start-distill.ps1 -MicrosoftEinrichten`; ist schon eine ID
    gespeichert, fragt es zuerst, ob es sie ersetzen soll (Enter = behalten).
    Die Einstellung bleibt in den User Secrets des Api-Projekts; wieder einschalten: `dotnet user-secrets remove Distill:PollingEnabled --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`.
 2. **Fenster 2, einrichten:**
+   Statt der Skripte kannst du alles in der Weboberfläche einrichten (Abschnitt «Weboberfläche»); die Skripte bleiben als Weg ohne Browser.
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-setup.ps1`
    Beim allerersten Mal legst du hier das Distill-Passwort fest (12 bis 128 Zeichen, zweimal eingeben, die Eingabe bleibt unsichtbar).
    Danach fragt jedes Skript beim Start einmal danach; die Anmeldung gilt nur, solange das Skript läuft, und wird nirgends gespeichert.

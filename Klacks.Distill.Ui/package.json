@@ -10,6 +10,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build && node scripts/check-index-csp.mjs",
+    "build:staging": "ng build --configuration production,staging && node scripts/check-index-csp.mjs dist/staging/index.html",
     "test": "ng test --watch=false",
     "lint": "ng lint"
   },
