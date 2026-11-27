@@ -37,7 +37,11 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
     {
         modelBuilder.Entity<SourceAccount>(entity =>
         {
-            entity.ToTable("source_account");
+            entity.ToTable("source_account", table =>
+            {
+                table.HasCheckConstraint(SourceAccountCheckConstraints.KindPairName, SourceAccountCheckConstraints.KindPair);
+                table.HasCheckConstraint(SourceAccountCheckConstraints.SlackIdsName, SourceAccountCheckConstraints.SlackIds);
+            });
             entity.HasIndex(account => new { account.Kind, account.ExternalTeamId, account.ExternalUserId })
                 .IsUnique()
                 .HasFilter($"\"kind\" = {(int)SourceKind.Slack}");

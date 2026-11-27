@@ -548,7 +548,12 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_source_account_kind_external_team_id_external_user_id")
                         .HasFilter("\"kind\" = 1");
 
-                    b.ToTable("source_account", (string)null);
+                    b.ToTable("source_account", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2)");
+
+                            t.HasCheckConstraint("ck_source_account_slack_ids", "kind <> 1 OR (length(btrim(coalesce(external_team_id, ''))) > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)");
+                        });
                 });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChatCursor", b =>

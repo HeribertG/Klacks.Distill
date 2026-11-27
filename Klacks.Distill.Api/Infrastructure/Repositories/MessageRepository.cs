@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// Stores message references and their notes. Every write commits immediately; a database error becomes a
-/// <see cref="MessageStorageException"/>.
+/// <see cref="MessageStorageException"/>. No write turns <see cref="MessageRef.ExcludedFromAi"/> from true to false: the save path
+/// puts a cleared flag back to true before it writes (the database refuses such an update as well).
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class MessageRepository(DistillDbContext context) : IMessageRepository
@@ -220,6 +221,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
 
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
+        KeepAiExclusion();
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -227,6 +229,18 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         catch (DbUpdateException exception)
         {
             throw new MessageStorageException(exception);
+        }
+    }
+
+    private void KeepAiExclusion()
+    {
+        foreach (var entry in context.ChangeTracker.Entries<MessageRef>().Where(entry => entry.State == EntityState.Modified))
+        {
+            var excluded = entry.Property(message => message.ExcludedFromAi);
+            if (excluded.OriginalValue && !excluded.CurrentValue)
+            {
+                excluded.CurrentValue = true;
+            }
         }
     }
 }
