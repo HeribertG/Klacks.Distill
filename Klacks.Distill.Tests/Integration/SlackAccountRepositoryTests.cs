@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
@@ -49,6 +50,27 @@ public class SlackAccountRepositoryTests
         results.Count(added => added).ShouldBe(1);
         await using var check = TestDatabase.CreateContext();
         (await check.SourceAccounts.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_row_committed_after_the_duplicate_check_is_caught_by_the_unique_index_alone()
+    {
+        var competitor = Slack(UserId);
+        var interceptor = new CompetingRowInterceptor(competitor);
+        var options = new DbContextOptionsBuilder<DistillDbContext>()
+            .UseNpgsql(TestDatabase.ConnectionString)
+            .UseSnakeCaseNamingConvention()
+            .AddInterceptors(interceptor)
+            .Options;
+        await using var context = new DistillDbContext(options);
+
+        var added = await new SourceAccountRepository(context).AddSlackAsync(Slack(UserId), CancellationToken.None);
+
+        interceptor.Fired.ShouldBeTrue();
+        added.ShouldBeFalse();
+        context.ChangeTracker.Entries().ShouldNotContain(entry => entry.State == EntityState.Added);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.Select(account => account.Id).ToListAsync()).ShouldBe([competitor.Id]);
     }
 
     [Test]

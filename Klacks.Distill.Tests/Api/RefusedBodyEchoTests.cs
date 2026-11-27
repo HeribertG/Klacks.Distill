@@ -68,6 +68,8 @@ public class RefusedBodyEchoTests
         yield return new TestCaseData("POST", "/api/source-accounts", "password");
         yield return new TestCaseData("PUT", "/api/source-accounts/{id}/password", "password");
         yield return new TestCaseData("PUT", "/api/llm/providers/deepseek", "apiKey");
+        yield return new TestCaseData("POST", "/api/slack-accounts", "userToken");
+        yield return new TestCaseData("PUT", "/api/slack-accounts/{id}/token", "userToken");
     }
 
     [TestCaseSource(nameof(Routes))]

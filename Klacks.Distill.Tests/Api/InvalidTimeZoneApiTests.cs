@@ -69,6 +69,8 @@ public class InvalidTimeZoneApiTests
         (await client.PostAsJsonAsync(MicrosoftSignInsPath, microsoft)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync($"{MicrosoftSignInsPath}/accounts/{Guid.NewGuid()}", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync($"{MicrosoftSignInsPath}/{Guid.NewGuid()}/complete", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsJsonAsync("/api/slack-accounts", new { userToken = "xoxp-1111-2222-time-zone-test" })).StatusCode
+            .ShouldBe(HttpStatusCode.InternalServerError);
 
         foreach (var path in new[] { "/api/session", "/api/notes", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
         {

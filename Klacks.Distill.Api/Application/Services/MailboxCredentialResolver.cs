@@ -21,6 +21,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// not refreshed again until then. A refresh token that can no longer be decrypted (lost key ring) also asks for a new sign-in, but
 /// without setting the flag, because Microsoft did not reject anything. An account deleted meanwhile is reported as unreadable. Log
 /// lines carry the account id only.
+/// A Slack account gets its decrypted user token (no cache, no refresh, no Microsoft configuration needed); while it needs a new token,
+/// or when the token can no longer be decrypted, it is not read (the flag is not set for an undecryptable token). The Slack branch is
+/// decided first: an account whose kind or sign-in kind says Slack while the other does not is never read, so a Slack token never
+/// reaches a mail login and no stored secret of such a row reaches Microsoft.
 /// </summary>
 /// <param name="accounts">Re-reads the account, stores a rotated refresh token and the "needs new sign-in" flag</param>
 /// <param name="protector">Decrypts the stored secret and encrypts a rotated refresh token</param>
@@ -38,6 +42,11 @@ public sealed class MailboxCredentialResolver(
 {
     public async Task<MailboxCredentialResolution> ResolveAsync(SourceAccount account, CancellationToken cancellationToken)
     {
+        if (account.Kind == SourceKind.Slack || account.AuthKind == SourceAuthKind.SlackUserToken)
+        {
+            return ResolveSlack(account);
+        }
+
         if (account.AuthKind == SourceAuthKind.Password)
         {
             return TryUnprotect(account, out var password)
@@ -92,6 +101,24 @@ public sealed class MailboxCredentialResolver(
     }
 
     public void DiscardRejectedAccessToken(Guid accountId) => tokenCache.Forget(accountId);
+
+    private MailboxCredentialResolution ResolveSlack(SourceAccount account)
+    {
+        if (account.Kind != SourceKind.Slack || account.AuthKind != SourceAuthKind.SlackUserToken)
+        {
+            logger.LogWarning("Source account {AccountId} has a kind that does not fit its sign-in; it is not read", account.Id);
+            return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.Unreadable);
+        }
+
+        if (account.NeedsSignIn)
+        {
+            return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInRequired);
+        }
+
+        return TryUnprotect(account, out var userToken)
+            ? MailboxCredentialResolution.Resolved(MailboxCredential.AccessToken(userToken))
+            : MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInRequired);
+    }
 
     private async Task<MailboxCredentialResolution> RefreshAsync(
         Guid accountId, string usedProtectedSecret, string refreshToken, CancellationToken cancellationToken)

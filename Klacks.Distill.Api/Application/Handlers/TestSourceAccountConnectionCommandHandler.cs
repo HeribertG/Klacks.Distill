@@ -15,14 +15,19 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// new sign-in, a Microsoft sign-in that is not configured and an unreachable Microsoft sign-in service each get their own kind; then
 /// no mailbox is contacted. When the mail server refuses an access token, the token is dropped and the test runs exactly once more
 /// with a new one.
+/// A Slack account is never handed to the mail tester: its stored token is checked at Slack (identity and scope probes); a refused
+/// token marks the account as needing a new token, exactly as a pass would; a token of another workspace or Slack user is Failed;
+/// Connected carries no message count. A kind without a test answers Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
 /// <param name="credentials">Produces the login credential (password or access token)</param>
 /// <param name="tester">Connects to the mailbox</param>
+/// <param name="verifier">Checks the token of a Slack account at Slack</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
-    ISourceConnectionTester tester) : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
+    ISourceConnectionTester tester,
+    ISlackTokenVerifier verifier) : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
         TestSourceAccountConnectionCommand request, CancellationToken cancellationToken)
@@ -31,6 +36,16 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         if (account is null)
         {
             return null;
+        }
+
+        if (account.Kind == SourceKind.Slack)
+        {
+            return await TestSlackAsync(account, cancellationToken);
+        }
+
+        if (account.Kind != SourceKind.Imap)
+        {
+            return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }
 
         var resolution = await credentials.ResolveAsync(account, cancellationToken);
@@ -59,6 +74,36 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         }
 
         return result;
+    }
+
+    private async Task<SourceConnectionTestResult> TestSlackAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var resolution = await credentials.ResolveAsync(account, cancellationToken);
+        if (resolution.Credential is not { } credential)
+        {
+            return Unresolved(resolution);
+        }
+
+        var check = await verifier.VerifyAsync(account.Id, credential.Secret, cancellationToken);
+        switch (check.Kind)
+        {
+            case SlackTokenCheckKind.Valid
+                when check.Identity is { } identity
+                    && !string.IsNullOrWhiteSpace(account.ExternalTeamId)
+                    && !string.IsNullOrWhiteSpace(account.ExternalUserId)
+                    && string.Equals(identity.TeamId, account.ExternalTeamId, StringComparison.Ordinal)
+                    && string.Equals(identity.UserId, account.ExternalUserId, StringComparison.Ordinal):
+                return SourceConnectionTestResult.ConnectedWithoutCount();
+            case SlackTokenCheckKind.Refused:
+                await repository.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, cancellationToken);
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInRequired);
+            case SlackTokenCheckKind.MissingScopes:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SlackMissingScope);
+            case SlackTokenCheckKind.RateLimited:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SlackRateLimited);
+            default:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
+        }
     }
 
     private static bool IsRejectedAccessToken(SourceConnectionTestResult result, MailboxCredential credential) =>

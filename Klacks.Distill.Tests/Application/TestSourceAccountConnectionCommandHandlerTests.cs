@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Tests.Api;
 using NSubstitute;
 using Shouldly;
 
@@ -36,7 +37,7 @@ public class TestSourceAccountConnectionCommandHandlerTests
         _credentials = Substitute.For<IMailboxCredentialResolver>();
         _credentials.ResolveAsync(_account, Arg.Any<CancellationToken>()).Returns(MailboxCredentialResolution.Resolved(_credential));
         _tester = Substitute.For<ISourceConnectionTester>();
-        _handler = new TestSourceAccountConnectionCommandHandler(_repository, _credentials, _tester);
+        _handler = new TestSourceAccountConnectionCommandHandler(_repository, _credentials, _tester, new FakeSlackTokenVerifier());
     }
 
     [Test]
