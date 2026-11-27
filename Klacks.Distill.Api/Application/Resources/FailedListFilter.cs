@@ -2,14 +2,18 @@
 
 using System.ComponentModel.DataAnnotations;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Validation;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
-/// Query of a list that only pages: the page number (from 1) and the number of entries per page.
+/// Query of the failed list: the optional search text, the page number (from 1) and the number of entries per page.
 /// </summary>
-public sealed class PageRequest
+public sealed class FailedListFilter
 {
+    [SearchText]
+    public string? Search { get; set; }
+
     [Range(ListPaging.FirstPage, ListPaging.MaxPage)]
     public int Page { get; set; } = ListPaging.FirstPage;
 

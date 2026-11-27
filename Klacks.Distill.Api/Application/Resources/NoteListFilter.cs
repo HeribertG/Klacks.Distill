@@ -2,12 +2,13 @@
 
 using System.ComponentModel.DataAnnotations;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Validation;
 using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
-/// Query of the notes list. Every filter is optional; <see cref="Sort"/> Importance orders by importance, then newest received.
+/// Query of the notes list. Every filter is optional; <see cref="Sort"/> Importance orders by importance, then newest received. <see cref="Search"/> keeps only notes whose title, summary, expected action, sender, subject or mailbox name contains every word.
 /// </summary>
 public sealed class NoteListFilter
 {
@@ -20,6 +21,9 @@ public sealed class NoteListFilter
     public Guid? AccountId { get; set; }
 
     public bool? HasDeadline { get; set; }
+
+    [SearchText]
+    public string? Search { get; set; }
 
     [EnumDataType(typeof(NoteSort))]
     public NoteSort Sort { get; set; } = NoteSort.Importance;

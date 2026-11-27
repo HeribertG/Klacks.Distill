@@ -8,5 +8,5 @@ namespace Klacks.Distill.Api.Application.Queries;
 /// <summary>
 /// Asks for one page of the bulk messages.
 /// </summary>
-/// <param name="Filter">The waiting-only switch and the page</param>
+/// <param name="Filter">The waiting-only switch, the search text and the page</param>
 public sealed record ListBulkMessagesQuery(BulkListFilter Filter) : IRequest<PagedList<BulkMessageItem>>;

@@ -121,7 +121,7 @@ public class MessageRepositoryListTests
         await SeedFailedAsync(_privateId, "9:3", Start.AddHours(3), "New");
 
         await using var context = TestDatabase.CreateContext();
-        var page = await new MessageRepository(context).ListFailedAsync(new PageRequest { PageSize = PageSizeOfTwo }, CancellationToken.None);
+        var page = await new MessageRepository(context).ListFailedAsync(new FailedListFilter { PageSize = PageSizeOfTwo }, CancellationToken.None);
 
         page.Items.Select(item => item.Subject).ShouldBe(["New", "Middle"]);
         page.TotalCount.ShouldBe(3);

@@ -480,6 +480,12 @@ public class LocalApiTests
     [TestCase("/api/notes?sort=Sender")]
     [TestCase("/api/messages/bulk?pageSize=0")]
     [TestCase("/api/messages/failed?page=0")]
+    [TestCase("/api/notes?search=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [TestCase("/api/notes?search=a+b+c+d+e+f")]
+    [TestCase("/api/messages/bulk?search=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [TestCase("/api/messages/bulk?search=a+b+c+d+e+f")]
+    [TestCase("/api/messages/failed?search=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [TestCase("/api/messages/failed?search=a+b+c+d+e+f")]
     public async Task A_list_query_outside_the_rules_is_refused(string path)
     {
         (await _client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

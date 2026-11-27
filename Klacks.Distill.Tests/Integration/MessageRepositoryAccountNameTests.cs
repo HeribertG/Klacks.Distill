@@ -68,7 +68,7 @@ public class MessageRepositoryAccountNameTests
 
         await using var readContext = TestDatabase.CreateContext();
         var failed = (await new MessageRepository(readContext).ListFailedAsync(
-            new PageRequest { PageSize = ListPaging.MaxPageSize }, CancellationToken.None)).Items;
+            new FailedListFilter { PageSize = ListPaging.MaxPageSize }, CancellationToken.None)).Items;
 
         failed.Select(item => item.Subject).ShouldBe(["Work new", "Private old"]);
         failed.Select(item => item.SourceAccountName).ShouldBe([WorkName, PrivateName]);

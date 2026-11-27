@@ -70,8 +70,8 @@ public class MessageRepositoryTiePagingTests
     {
         await SeedAsync(ProcessingState.Failed);
 
-        var all = await ListFailedAsync(new PageRequest { PageSize = TiedCount });
-        var paged = await PageThroughAsync(page => ListFailedAsync(new PageRequest { Page = page, PageSize = PageSizeOfThree }), item => item.MessageRefId);
+        var all = await ListFailedAsync(new FailedListFilter { PageSize = TiedCount });
+        var paged = await PageThroughAsync(page => ListFailedAsync(new FailedListFilter { Page = page, PageSize = PageSizeOfThree }), item => item.MessageRefId);
 
         paged.ShouldBe(all.Items.Select(item => item.MessageRefId));
         paged.Distinct().Count().ShouldBe(TiedCount);
@@ -104,7 +104,7 @@ public class MessageRepositoryTiePagingTests
         return await new MessageRepository(context).ListBulkAsync(filter, CancellationToken.None);
     }
 
-    private static async Task<PagedList<FailedMessageItem>> ListFailedAsync(PageRequest request)
+    private static async Task<PagedList<FailedMessageItem>> ListFailedAsync(FailedListFilter request)
     {
         await using var context = TestDatabase.CreateContext();
         return await new MessageRepository(context).ListFailedAsync(request, CancellationToken.None);

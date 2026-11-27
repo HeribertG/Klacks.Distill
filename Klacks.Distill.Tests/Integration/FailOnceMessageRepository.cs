@@ -54,7 +54,7 @@ internal sealed class FailOnceMessageRepository(IMessageRepository inner, FailOn
 
     public void DiscardUnsavedChanges() => inner.DiscardUnsavedChanges();
 
-    public Task<PagedList<FailedMessageItem>> ListFailedAsync(PageRequest paging, CancellationToken cancellationToken) =>
+    public Task<PagedList<FailedMessageItem>> ListFailedAsync(FailedListFilter paging, CancellationToken cancellationToken) =>
         inner.ListFailedAsync(paging, cancellationToken);
 
     public Task<PagedList<BulkMessageItem>> ListBulkAsync(BulkListFilter filter, CancellationToken cancellationToken) =>

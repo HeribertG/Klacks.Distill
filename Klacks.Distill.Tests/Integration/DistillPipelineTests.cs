@@ -46,7 +46,7 @@ public class DistillPipelineTests
 
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
     private static readonly NoteListFilter AllNotes = new() { Sort = NoteSort.Received, PageSize = ListPaging.MaxPageSize };
-    private static readonly PageRequest AllFailed = new() { PageSize = ListPaging.MaxPageSize };
+    private static readonly FailedListFilter AllFailed = new() { PageSize = ListPaging.MaxPageSize };
     private static readonly BulkListFilter AllBulk = new() { PageSize = ListPaging.MaxPageSize };
     private static readonly Guid AccountA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid AccountB = Guid.Parse("22222222-2222-2222-2222-222222222222");

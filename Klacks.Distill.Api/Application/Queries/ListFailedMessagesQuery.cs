@@ -8,5 +8,5 @@ namespace Klacks.Distill.Api.Application.Queries;
 /// <summary>
 /// Asks for one page of the failed messages.
 /// </summary>
-/// <param name="Paging">The page</param>
-public sealed record ListFailedMessagesQuery(PageRequest Paging) : IRequest<PagedList<FailedMessageItem>>;
+/// <param name="Filter">Search text and page</param>
+public sealed record ListFailedMessagesQuery(FailedListFilter Filter) : IRequest<PagedList<FailedMessageItem>>;

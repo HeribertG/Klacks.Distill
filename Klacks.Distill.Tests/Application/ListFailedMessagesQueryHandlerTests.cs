@@ -19,7 +19,7 @@ public class ListFailedMessagesQueryHandlerTests
         var repository = Substitute.For<IMessageRepository>();
         var item = new FailedMessageItem(
             Guid.NewGuid(), Guid.NewGuid(), "Private", MessagePlatform.Mail, "Anna", "anna@example.org", "Offer", new DateTime(2026, 11, 26, 7, 0, 0, DateTimeKind.Utc), 3);
-        var paging = new PageRequest { Page = 2, PageSize = 10 };
+        var paging = new FailedListFilter { Page = 2, PageSize = 10 };
         var page = new PagedList<FailedMessageItem>([item], 11, 2, 10);
         repository.ListFailedAsync(paging, Arg.Any<CancellationToken>()).Returns(page);
         var handler = new ListFailedMessagesQueryHandler(repository);

@@ -15,5 +15,5 @@ public sealed class ListFailedMessagesQueryHandler(IMessageRepository repository
     : IRequestHandler<ListFailedMessagesQuery, PagedList<FailedMessageItem>>
 {
     public Task<PagedList<FailedMessageItem>> Handle(ListFailedMessagesQuery request, CancellationToken cancellationToken) =>
-        repository.ListFailedAsync(request.Paging, cancellationToken);
+        repository.ListFailedAsync(request.Filter, cancellationToken);
 }

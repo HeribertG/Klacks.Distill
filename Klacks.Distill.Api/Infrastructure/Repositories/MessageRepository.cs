@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
@@ -85,6 +86,19 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             rows = hasDeadline ? rows.Where(row => row.note.Deadline != null) : rows.Where(row => row.note.Deadline == null);
         }
 
+        foreach (var term in SearchTerms.Split(filter.Search))
+        {
+            var pattern = LikePattern.Contains(term);
+            rows = rows.Where(row =>
+                EF.Functions.ILike(row.note.Topic, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.note.Gist, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.note.ExpectedAction!, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.message.SenderName, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.message.SenderAddress, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.message.Subject, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.account.DisplayName, pattern, LikePattern.EscapeCharacter));
+        }
+
         var total = await rows.CountAsync(cancellationToken);
         var ordered = filter.Sort == NoteSort.Received
             ? rows.OrderByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id)
@@ -102,24 +116,34 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         return new PagedList<NoteListItem>(items, total, filter.Page, filter.PageSize);
     }
 
-    public async Task<PagedList<FailedMessageItem>> ListFailedAsync(PageRequest paging, CancellationToken cancellationToken)
+    public async Task<PagedList<FailedMessageItem>> ListFailedAsync(FailedListFilter filter, CancellationToken cancellationToken)
     {
         var rows = from message in context.MessageRefs.AsNoTracking()
                    join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
                    where message.State == ProcessingState.Failed
                    select new { message, account };
 
+        foreach (var term in SearchTerms.Split(filter.Search))
+        {
+            var pattern = LikePattern.Contains(term);
+            rows = rows.Where(row =>
+                EF.Functions.ILike(row.message.SenderName, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.message.SenderAddress, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.message.Subject, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.account.DisplayName, pattern, LikePattern.EscapeCharacter));
+        }
+
         var total = await rows.CountAsync(cancellationToken);
         var items = await rows
             .OrderByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id)
-            .Skip((paging.Page - ListPaging.FirstPage) * paging.PageSize)
-            .Take(paging.PageSize)
+            .Skip((filter.Page - ListPaging.FirstPage) * filter.PageSize)
+            .Take(filter.PageSize)
             .Select(row => new FailedMessageItem(
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
                 row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.Attempts))
             .ToListAsync(cancellationToken);
 
-        return new PagedList<FailedMessageItem>(items, total, paging.Page, paging.PageSize);
+        return new PagedList<FailedMessageItem>(items, total, filter.Page, filter.PageSize);
     }
 
     public async Task<PagedList<BulkMessageItem>> ListBulkAsync(BulkListFilter filter, CancellationToken cancellationToken)
@@ -132,6 +156,16 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         if (filter.WaitingOnly)
         {
             rows = rows.Where(row => row.message.BulkPromoted && !row.message.BulkPreChecked);
+        }
+
+        foreach (var term in SearchTerms.Split(filter.Search))
+        {
+            var pattern = LikePattern.Contains(term);
+            rows = rows.Where(row =>
+                EF.Functions.ILike(row.message.SenderName, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.message.SenderAddress, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.message.Subject, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.account.DisplayName, pattern, LikePattern.EscapeCharacter));
         }
 
         var total = await rows.CountAsync(cancellationToken);

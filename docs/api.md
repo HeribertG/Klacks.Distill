@@ -38,10 +38,12 @@ Sign-in and password change share one brake: after 5 wrong passwords every attem
 
 | Method | Route | Request | Responses |
 |---|---|---|---|
-| GET | `/api/notes` | query: `minImportance` (1-5), `kind` (`Request`\|`Reply`\|`Notification`), `accountId` (guid), `hasDeadline` (bool), `sort` (`Importance` default \| `Received`), `page`, `pageSize` | 200 `PagedList<NoteListItem>`; 400 |
+| GET | `/api/notes` | query: `minImportance` (1-5), `kind` (`Request`\|`Reply`\|`Notification`), `accountId` (guid), `hasDeadline` (bool), `sort` (`Importance` default \| `Received`), `search` (text, see below), `page`, `pageSize` | 200 `PagedList<NoteListItem>`; 400 |
 | GET | `/api/source-accounts` | – | 200 `SourceAccountSummary[]` (for the account filter) |
 
 `sort=Importance` orders by importance (high first), then newest received, then message id; `sort=Received` orders newest received first, then by message id. Rows that tie on every sort key therefore keep one fixed order, and paging never repeats or skips a row (`MessageRepositoryTiePagingTests`; the bulk and failed lists end on the message id the same way). Filters combine with AND.
+
+**Text search (`search`, notes, bulk and failed lists):** the text is trimmed; empty or only white space means no search. After trimming it may have at most 100 characters and at most 5 words (split on white space); otherwise **400** with the key `Search` and the fixed text `The field Search must have at most 100 characters and at most 5 words.` (the submitted text is never repeated). Every word must occur (AND), each in at least one searched field, as a substring, ignoring letter case (PostgreSQL `ILIKE`; `%`, `_` and `\` are literal characters, never wildcards). Umlauts are not transliterated: `müller` finds `Müller`, `mueller` does not. Searched fields: notes `topic`, `gist`, `expectedAction`, `senderName`, `senderAddress`, `subject`, `sourceAccountName`; bulk and failed lists `senderName`, `senderAddress`, `subject`, `sourceAccountName`. The search combines with every other filter, the sort order and paging; `totalCount` counts the matches. No index backs it (a sequential scan; the tables are small).
 
 `NoteListItem`: `messageRefId` (guid), `sourceAccountId` (guid), `sourceAccountName`, `platform` (`Mail` \| `LinkedIn` \| `Reddit`), `senderName`, `senderAddress`, `subject`, `receivedUtc`, `topic`, `gist`, `expectedAction` (nullable), `deadline` (date, nullable), `importance` (1-5), `kind`, `reason`.
 
@@ -75,8 +77,8 @@ Notes on duplicates and password changes:
 
 | Method | Route | Request | Responses |
 |---|---|---|---|
-| GET | `/api/messages/bulk` | query: `waitingOnly` (bool, default false), `page`, `pageSize` | 200 `PagedList<BulkMessageItem>`, newest first; 400 |
-| GET | `/api/messages/failed` | query: `page`, `pageSize` | 200 `PagedList<FailedMessageItem>`, newest first; 400 |
+| GET | `/api/messages/bulk` | query: `waitingOnly` (bool, default false), `search` (text search, see the notes section), `page`, `pageSize` | 200 `PagedList<BulkMessageItem>`, newest first; 400 |
+| GET | `/api/messages/failed` | query: `search` (text search, see the notes section), `page`, `pageSize` | 200 `PagedList<FailedMessageItem>`, newest first; 400 |
 
 `BulkMessageItem`: `messageRefId`, `sourceAccountId`, `sourceAccountName`, `platform`, `senderName`, `senderAddress`, `subject`, `receivedUtc`, `preChecked`, `promoted`. State for the UI: `promoted && !preChecked` = waiting (judged worth a look, not yet a note); `preChecked` = done; neither = still being re-checked. `waitingOnly=true` lists only the waiting ones. `FailedMessageItem`: the same header fields plus `attempts`.
 

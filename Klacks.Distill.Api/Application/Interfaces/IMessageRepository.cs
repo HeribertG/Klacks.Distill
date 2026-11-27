@@ -31,17 +31,17 @@ public interface IMessageRepository
     Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lists one page of the references marked failed, newest received first. <c>TotalCount</c> counts all of them.
+    /// Lists one page of the references marked failed, newest received first, narrowed by the search text. <c>TotalCount</c> counts all matches.
     /// </summary>
-    /// <param name="paging">Page and page size</param>
-    Task<PagedList<FailedMessageItem>> ListFailedAsync(PageRequest paging, CancellationToken cancellationToken);
+    /// <param name="filter">Search text, page and page size</param>
+    Task<PagedList<FailedMessageItem>> ListFailedAsync(FailedListFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
     /// Lists one page of the references stored as bulk mail, newest received first. A bulk message that was promoted to a note is not
     /// listed; one that was judged worth a look and still waits to become a note is listed as promoted and not pre-checked.
     /// <c>TotalCount</c> counts all matches.
     /// </summary>
-    /// <param name="filter">Waiting-only switch, page and page size</param>
+    /// <param name="filter">Waiting-only switch, search text, page and page size</param>
     Task<PagedList<BulkMessageItem>> ListBulkAsync(BulkListFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
