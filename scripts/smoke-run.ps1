@@ -83,8 +83,9 @@ function ConvertTo-KindName {
 }
 
 function Get-ListCountText {
-    param([int]$Count)
-    return $(if ($Count -ge $listLimit) { "mindestens $Count (die API liefert höchstens $listLimit)" } else { "$Count" })
+    param($Page)
+    $shown = @($Page.Items).Count
+    return $(if ($Page.TotalCount -gt $shown) { '{0} (angezeigt: die neuesten {1})' -f $Page.TotalCount, $shown } else { [string]$Page.TotalCount })
 }
 
 Write-Host ''
@@ -95,8 +96,8 @@ Connect-DistillSession
 $providers = Get-DistillList '/api/llm/providers'
 $models = Get-DistillList '/api/llm/models'
 $accounts = Get-DistillList '/api/source-accounts'
-$notesBefore = Get-DistillPageItems '/api/notes?sort=Received&pageSize=100'
-$failedBefore = Get-DistillPageItems '/api/messages/failed?pageSize=100'
+$notesBefore = Get-DistillPage '/api/notes?sort=Received&pageSize=100'
+$failedBefore = Get-DistillPage '/api/messages/failed?pageSize=100'
 
 $defaultModel = @($models | Where-Object { $_.isDefault }) | Select-Object -First 1
 $defaultProvider = $null
@@ -124,8 +125,8 @@ $readableAccounts = @($enabledAccounts | Where-Object { -not (Test-DistillSignIn
 
 Write-Host ''
 Write-Host 'Stand vorher:' -ForegroundColor Cyan
-Write-Host ("  Notizen:               {0}" -f (Get-ListCountText $notesBefore.Count))
-Write-Host ("  Aufgegebene Mails:     {0}" -f (Get-ListCountText $failedBefore.Count))
+Write-Host ("  Notizen:               {0}" -f (Get-ListCountText $notesBefore))
+Write-Host ("  Aufgegebene Mails:     {0}" -f (Get-ListCountText $failedBefore))
 
 $neverRead = @($readableAccounts | Where-Object { $null -eq $_.lastSyncUtc })
 $mailboxCountText = if ($readableAccounts.Count -eq 1) { '1 aktiviertes Postfach' } else { "$($readableAccounts.Count) aktivierte Postfächer" }
@@ -167,9 +168,12 @@ if ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
 }
 
 $accountsAfter = Get-DistillList '/api/source-accounts'
-$notes = Get-DistillPageItems '/api/notes?sort=Received&pageSize=100'
-$failed = Get-DistillPageItems '/api/messages/failed?pageSize=100'
-$bulk = Get-DistillPageItems '/api/messages/bulk?pageSize=100'
+$notesPage = Get-DistillPage '/api/notes?sort=Received&pageSize=100'
+$failedPage = Get-DistillPage '/api/messages/failed?pageSize=100'
+$bulkPage = Get-DistillPage '/api/messages/bulk?pageSize=100'
+$notes = $notesPage.Items
+$failed = $failedPage.Items
+$bulk = $bulkPage.Items
 
 Write-Host ''
 Write-Host '=== Postfächer ===' -ForegroundColor Cyan
@@ -184,7 +188,7 @@ foreach ($account in $accountsAfter) {
 }
 
 Write-Host ''
-Write-Host ("=== Notizen ({0}) ===" -f (Get-ListCountText $notes.Count)) -ForegroundColor Cyan
+Write-Host ("=== Notizen ({0}) ===" -f (Get-ListCountText $notesPage)) -ForegroundColor Cyan
 if ($notes.Count -eq 0) {
     Write-Host '  Keine Notizen.'
 }
@@ -224,7 +228,7 @@ foreach ($note in $important) {
 }
 
 Write-Host ''
-Write-Host ("=== Aufgegebene Mails ({0}) ===" -f (Get-ListCountText $failed.Count)) -ForegroundColor Cyan
+Write-Host ("=== Aufgegebene Mails ({0}) ===" -f (Get-ListCountText $failedPage)) -ForegroundColor Cyan
 if ($failed.Count -eq 0) {
     Write-Host '  Keine.'
 }
@@ -243,7 +247,7 @@ else {
 }
 
 Write-Host ''
-Write-Host ("=== Als Massenmail abgelegt ({0}) ===" -f (Get-ListCountText $bulk.Count)) -ForegroundColor Cyan
+Write-Host ("=== Als Massenmail abgelegt ({0}) ===" -f (Get-ListCountText $bulkPage)) -ForegroundColor Cyan
 if ($bulk.Count -eq 0) {
     Write-Host '  Keine.'
 }
@@ -288,8 +292,11 @@ Write-Host ('Zähler des Laufs: gelesen={0} zusammengefasst={1} massenmails={2} 
     $result.bulkRechecked, $result.bulkRecheckPromoted, $result.bulkRecheckGivenUp, $result.bulkRecheckGone)
 Write-Host ("Notizen je Wichtigkeit (Stufe=Anzahl, höchstens die neuesten {0}): {1}" -f $listLimit, ($perLevel -join ' '))
 Write-Host ("Notizen je Art (höchstens die neuesten {0}): {1}" -f $listLimit, ($perKind -join ' '))
-Write-Host ("Als Massenmail abgelegt: {0}, davon erledigt (Geprüft = ja): {1}, davon wichtig und wartend: {2}" -f (Get-ListCountText $bulk.Count), $bulkCheckedCount, $bulkWaitingCount)
-Write-Host ("Aufgegebene Mails: {0}" -f (Get-ListCountText $failed.Count))
+Write-Host ("Als Massenmail abgelegt: {0}, davon erledigt (Geprüft = ja): {1}, davon wichtig und wartend: {2}" -f (Get-ListCountText $bulkPage), $bulkCheckedCount, $bulkWaitingCount)
+if ($bulkPage.TotalCount -gt $bulk.Count) {
+    Write-Host ("  (erledigt und wartend zählen nur unter den neuesten {0} der {1})" -f $bulk.Count, $bulkPage.TotalCount)
+}
+Write-Host ("Aufgegebene Mails: {0}" -f (Get-ListCountText $failedPage))
 Write-Host ("Je Postfach (Anzeigename, nur Zahlen; Notizen und Aufgegebene aus den neuesten {0}):" -f $listLimit)
 $accountLines | ForEach-Object { Write-Host $_ }
 Write-Host '=== ENDE DES BLOCKS ===' -ForegroundColor Green

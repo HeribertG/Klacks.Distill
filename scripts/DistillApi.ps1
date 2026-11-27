@@ -180,10 +180,12 @@ function Get-DistillList {
     return , @($response.Data)
 }
 
-function Get-DistillPageItems {
+function Get-DistillPage {
     param([Parameter(Mandatory)][string]$Path, [hashtable]$Messages = @{})
     $response = Invoke-DistillStep -Method GET -Path $Path -Messages $Messages
-    return , @($response.Data.items)
+    $items = @($response.Data.items)
+    $total = if ($null -ne $response.Data.totalCount) { [int]$response.Data.totalCount } else { $items.Count }
+    return [pscustomobject]@{ Items = $items; TotalCount = $total }
 }
 
 function Assert-DistillApiRunning {
