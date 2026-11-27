@@ -41,7 +41,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// its sender name); a context message Distill never captured (older than a cursor, or not addressed to the owner) was never flagged
 /// and may be context, as the design allows. Every context line carries its own external id. Before a text is used (body, context line
 /// or preview) Slack's markup is replaced (<see cref="SlackMarkup"/>, names from the cache only, no extra call), so no raw user or
-/// channel id is handed on in a text. Log lines carry the account id and counts only.
+/// channel id is handed on in a text. The context of a thread message is its parent, found by the thread timestamp, and up to two
+/// earlier replies by timestamp; nothing relies on the order of a <c>conversations.replies</c> answer (Slack documents <c>ts</c> as
+/// "a thread's parent message or a message in the thread"; that the parent comes first is shown only in its example). Log lines carry the account id and counts only.
 /// </summary>
 /// <param name="client">The read-only Slack client</param>
 /// <param name="names">Cached display names</param>
@@ -772,14 +774,16 @@ public sealed class SlackChatReader(
 
     private static IReadOnlyList<SlackMessage> ThreadContext(SlackPass pass, string conversationId, IReadOnlyList<SlackMessage> thread, int index)
     {
-        if (index <= 0)
-        {
-            return [];
-        }
-
-        var parent = thread[0];
-        var replies = thread.Skip(1).Take(index - 1).Where(message => IsContextMessage(pass, conversationId, message)).TakeLast(ThreadContextReplies);
-        return (IsContextMessage(pass, conversationId, parent) ? new[] { parent } : []).Concat(replies).ToList();
+        var target = thread[index];
+        var parent = thread.FirstOrDefault(message => message.Ts == target.ThreadTs && message.Ts != target.Ts);
+        var replies = thread
+            .Where(message => message.Ts != target.Ts && message.Ts != target.ThreadTs
+                && SlackTimestamp.Compare(message.Ts, target.Ts) < 0 && IsContextMessage(pass, conversationId, message))
+            .OrderBy(message => message.Ts, SlackTimestamp.Comparer)
+            .TakeLast(ThreadContextReplies);
+        return (parent is not null && IsContextMessage(pass, conversationId, parent) ? new[] { parent } : [])
+            .Concat(replies)
+            .ToList();
     }
 
     private static SourceProcessingMode StricterMode(SourceProcessingMode mode, SourceAccount account) =>

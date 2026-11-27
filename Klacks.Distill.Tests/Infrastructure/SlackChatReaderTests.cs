@@ -450,6 +450,20 @@ public class SlackChatReaderTests
     }
 
     [Test]
+    public async Task A_thread_parent_is_found_by_its_timestamp_and_not_by_its_place_in_the_answer()
+    {
+        Replies(Channel,
+            Message(3, Bob, "answer", threadMinutesAgo: 10),
+            Message(6, "U0DORA01", "earlier reply", threadMinutesAgo: 10),
+            Message(10, "U0CARL01", "parent", threadMinutesAgo: 10, replyCount: 2));
+        var stored = StoredRef($"{Channel}:{Ts(3)}", ChatContext.ThreadReply, "#general (Thread)");
+
+        var fetch = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), stored, NoIds, CancellationToken.None);
+
+        fetch.Message!.Context!.Select(line => line.Text).ShouldBe(["parent", "earlier reply"]);
+    }
+
+    [Test]
     public async Task A_stored_message_that_is_gone_refused_or_unreachable_is_reported_by_kind()
     {
         var stored = StoredRef($"{Channel}:{Ts(3)}", ChatContext.Mention, "#general");
