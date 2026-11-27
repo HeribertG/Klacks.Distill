@@ -28,7 +28,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// before each template note and each model call) the account's kind, mode, preview switch, bot switch and enabled flag are read again
 /// by key and the fresh values decide; a chat account that is gone or disabled stops being handled in this pass, without an error. A new
 /// message from a bot or an app (<see cref="SourceMessage.IsFromBot"/>) of an account whose bot switch is off by now is passed over
-/// without a reference, like one the reader skipped; references stored earlier stay. A message the
+/// without a reference, like one the reader skipped; references stored earlier stay. Likewise, right before a model call the context
+/// lines from a bot or an app (<see cref="ChatContextLine.IsFromBot"/>) are dropped while the account's bot switch is off by then,
+/// before the context is checked against the references excluded from AI. A message the
 /// reader delivered in NotifyOnly mode is handled and flagged as notify-only even when the account is Distill again by now. It logs through the pipeline's logger so log lines
 /// keep their category and templates.
 /// </summary>
@@ -272,7 +274,7 @@ internal sealed class MessageProcessor(
         }
 
         var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
-        var (allowedMessage, aiExcluded) = await WithoutExcludedContextAsync(account, message, cancellationToken);
+        var (allowedMessage, aiExcluded) = await WithoutExcludedContextAsync(account, WithoutBotContext(account, message), cancellationToken);
 
         DistillOutcome outcome;
         try
@@ -421,6 +423,11 @@ internal sealed class MessageProcessor(
             return false;
         }
     }
+
+    private static SourceMessage WithoutBotContext(SourceAccount account, SourceMessage message) =>
+        account.IncludeBotMessages || message.Context is not { Count: > 0 } context || !context.Any(line => line.IsFromBot)
+            ? message
+            : message with { Context = context.Where(line => !line.IsFromBot).ToList() };
 
     private async Task<(SourceMessage Message, IReadOnlySet<string> AiExcluded)> WithoutExcludedContextAsync(
         SourceAccount account, SourceMessage message, CancellationToken cancellationToken)

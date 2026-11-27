@@ -105,6 +105,34 @@ public class ChatModeSwitchTests
     }
 
     [Test]
+    public async Task Bot_messages_switched_off_after_the_read_keep_a_bot_context_line_out_of_the_prompt_of_a_person_message()
+    {
+        const string BotContext = "bot-context-marker-5e6f";
+        const string BotName = "Deploy Robot";
+        const string PersonContext = "person-context-marker-7a8b";
+        await SeedAsync(SourceProcessingMode.Distill, previewEnabled: true);
+        _chatReader.MessagesByAccount[SlackAccount] =
+        [
+            Chat(1, FirstText),
+            Chat(3, SecondText) with
+            {
+                Context =
+                [
+                    new ChatContextLine(ExternalId(2), BotName, BotContext, IsFromBot: true),
+                    new ChatContextLine(ExternalId(1), "Anna", PersonContext),
+                ],
+            },
+        ];
+
+        await RunAsync(() => SetModeAsync(SourceProcessingMode.Distill, previewEnabled: true, includeBotMessages: false));
+
+        var prompt = ChatDistillerPrompt.UserText(_distiller.Messages.Single(message => message.ExternalId == ExternalId(3)));
+        prompt.ShouldContain(PersonContext);
+        prompt.ShouldNotContain(BotContext);
+        prompt.ShouldNotContain(BotName);
+    }
+
+    [Test]
     public async Task An_account_deleted_during_its_pass_stops_without_an_error_and_the_other_accounts_are_read()
     {
         await SeedAsync(SourceProcessingMode.Distill, previewEnabled: true);

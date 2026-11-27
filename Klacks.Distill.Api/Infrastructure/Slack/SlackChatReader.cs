@@ -682,7 +682,8 @@ public sealed class SlackChatReader(
             foreach (var line in candidate.ContextMessages)
             {
                 var lineSender = await SenderNameAsync(pass, IsBot(line), line.BotName, line.UserId, cancellationToken);
-                context.Add(new ChatContextLine(ChatMessageId.Build(candidate.ConversationId, line.Ts), lineSender, Render(pass, line.Text)));
+                context.Add(new ChatContextLine(
+                    ChatMessageId.Build(candidate.ConversationId, line.Ts), lineSender, Render(pass, line.Text), IsBot(line)));
             }
         }
 

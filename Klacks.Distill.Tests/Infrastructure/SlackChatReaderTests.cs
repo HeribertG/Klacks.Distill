@@ -846,7 +846,7 @@ public class SlackChatReaderTests
         reply.ExternalId.ShouldBe($"{Channel}:{Ts(10)}");
         reply.ChatContext.ShouldBe(ChatContext.ThreadReply);
         reply.SenderName.ShouldBe("CI Bot");
-        reply.Context.ShouldBe([new ChatContextLine($"{Channel}:{Ts(30)}", "Pager", "incident opened")]);
+        reply.Context.ShouldBe([new ChatContextLine($"{Channel}:{Ts(30)}", "Pager", "incident opened", IsFromBot: true)]);
     }
 
     [Test]
