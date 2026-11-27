@@ -76,6 +76,10 @@ public class InvalidTimeZoneApiTests
             .StatusCode.ShouldNotBe(HttpStatusCode.InternalServerError);
         (await client.PutAsJsonAsync($"{SourceAccountsPath}/{Guid.NewGuid()}/processing-mode", new { mode = "NotifyOnly" }))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync($"{SourceAccountsPath}/{Guid.NewGuid()}/display-name", new { displayName = "Renamed" }))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync($"{SourceAccountsPath}/{Guid.NewGuid()}/icon", new { iconKey = "mail-at" }))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         foreach (var path in new[] { "/api/session", "/api/notes", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
         {
