@@ -70,8 +70,7 @@ public class LocalApiTests
         await TestDatabase.ResetAsync();
         await using var scope = _factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
-        _factory.Logs.Messages.Clear();
-        _factory.Logs.Exceptions.Clear();
+        _factory.Logs.Clear();
     }
 
     [Test]

@@ -362,16 +362,23 @@ public class SessionApiTests
         var (secondHash, secondStamp) = await StoredOwnerAsync();
         await PostAsync(client, SetupPath, new { password = "x" });
 
-        var responses = string.Join("\n", _responses);
-        var logs = string.Join("\n", _factory.Logs.AllText);
-        foreach (var secret in new[] { Password, WrongPassword, NewPassword, firstHash, firstStamp, secondHash, secondStamp })
+        var secrets = new List<(string Kind, string Value)>
         {
-            responses.ShouldNotContain(secret);
-            logs.ShouldNotContain(secret);
-        }
+            ("password", Password),
+            ("wrong password", WrongPassword),
+            ("new password", NewPassword),
+            ("first stored hash", firstHash),
+            ("first security stamp", firstStamp),
+            ("second stored hash", secondHash),
+            ("second security stamp", secondStamp),
+        };
+        var cookies = new List<(string Kind, string Value)>
+        {
+            ("first cookie value", CookieValueOnly(firstCookie)),
+            ("second cookie value", CookieValueOnly(secondCookie)),
+        };
 
-        logs.ShouldNotContain(CookieValueOnly(firstCookie));
-        logs.ShouldNotContain(CookieValueOnly(secondCookie));
+        SecretLeakScan.FindLeak(secrets, cookies, _responses, _factory.Logs.Entries).ShouldBeNull();
     }
 
     [Test]
@@ -387,7 +394,7 @@ public class SessionApiTests
                 options.Rules.Add(new LoggerFilterRule(null, FrameworkDataCategory, LogLevel.Information, null));
             });
         });
-        var secrets = new List<string> { Password, WrongPassword, NewPassword };
+        var secrets = new List<(string Kind, string Value)> { ("password", Password), ("wrong password", WrongPassword), ("new password", NewPassword) };
         var cookies = new List<string>();
 
         using var first = _factory.CreateGuardedClient();
@@ -416,27 +423,18 @@ public class SessionApiTests
         (await PostAsync(second, LoginPath, new { password = NewPassword })).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         await PostAsync(second, SetupPath, new { password = "x" });
 
-        var logs = string.Join("\n", _factory.Logs.AllText);
-        var responses = string.Join("\n", _responses);
-        logs.ShouldContain(FrameworkWebMarker);
-        logs.ShouldContain(FrameworkDataMarker);
-        foreach (var secret in secrets)
-        {
-            responses.ShouldNotContain(secret);
-            logs.ShouldNotContain(secret);
-        }
-
-        foreach (var cookie in cookies)
-        {
-            logs.ShouldNotContain(CookieValueOnly(cookie));
-        }
+        var entries = _factory.Logs.Entries;
+        entries.ShouldContain(entry => entry.Message.Contains(FrameworkWebMarker, StringComparison.Ordinal));
+        entries.ShouldContain(entry => entry.Message.Contains(FrameworkDataMarker, StringComparison.Ordinal));
+        var cookieSecrets = cookies.Select((cookie, index) => ($"cookie value #{index}", CookieValueOnly(cookie))).ToList();
+        SecretLeakScan.FindLeak(secrets, cookieSecrets, _responses, entries).ShouldBeNull();
     }
 
-    private async Task RememberStoredOwnerAsync(List<string> secrets)
+    private async Task RememberStoredOwnerAsync(List<(string Kind, string Value)> secrets)
     {
         var (hash, stamp) = await StoredOwnerAsync();
-        secrets.Add(hash);
-        secrets.Add(stamp);
+        secrets.Add(("stored hash", hash));
+        secrets.Add(("security stamp", stamp));
     }
 
     private async Task<HttpClient> SetupOwnerAsync()

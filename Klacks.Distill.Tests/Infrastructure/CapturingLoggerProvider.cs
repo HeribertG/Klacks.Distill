@@ -10,7 +10,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 /// <param name="capture">Receives the recorded entries of all categories</param>
 internal sealed class CapturingLoggerProvider(LogCapture capture) : ILoggerProvider
 {
-    public ILogger CreateLogger(string categoryName) => new CapturingLogger<object>(capture);
+    public ILogger CreateLogger(string categoryName) => new CapturingLogger<object>(capture, categoryName);
 
     public void Dispose()
     {
