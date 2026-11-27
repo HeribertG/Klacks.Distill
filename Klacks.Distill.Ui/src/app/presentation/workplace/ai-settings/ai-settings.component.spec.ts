@@ -2,7 +2,9 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { englishTranslation, modelOf, providerOf, settingsOf, settle, textOf, useEnglish } from '../../../testing/ai-settings.testing';
 import { AiSettingsComponent } from './ai-settings.component';
 
@@ -38,7 +40,10 @@ describe('AiSettingsComponent', () => {
     await settle(fixture);
   };
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    TestBed.inject(NgbModal).dismissAll();
+    http.verify();
+  });
 
   it('has the title and tells that the chosen provider receives the text of the mails', async () => {
     await create();
@@ -83,5 +88,57 @@ describe('AiSettingsComponent', () => {
     await settle(fixture);
 
     expect(textOf(host.querySelector('.load-error'))).toContain('Distill does not answer');
+  });
+
+  describe('with the real dialogs', () => {
+    const NO_CONTENT = { status: 204, statusText: 'No Content' };
+    const inModal = <T extends HTMLElement>(selector: string): T => document.body.querySelector(selector) as T;
+    const render = async (): Promise<void> => {
+      TestBed.inject(ApplicationRef).tick();
+      await settle(fixture);
+      TestBed.inject(ApplicationRef).tick();
+    };
+
+    it('opens the edit dialog on the service of the page: empty key field, and a save reloads the page lists', async () => {
+      await create();
+      await answer();
+
+      (host.querySelector('app-providers-card tbody button') as HTMLButtonElement).click();
+      await render();
+
+      expect(inModal<HTMLInputElement>('#provider-edit-key').value).toBe('');
+      inModal<HTMLButtonElement>('#provider-edit-submit').click();
+      await render();
+      http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' }).flush(null, NO_CONTENT);
+      http.expectOne('/api/llm/providers').flush([providerOf({ hasApiKey: false })]);
+      http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('app-providers-card .key-state'))).toBe('no key');
+    });
+
+    it('opens the add dialog on the service of the page: the providers are listed, and a save reloads the models', async () => {
+      await create();
+      await answer();
+
+      (host.querySelector('app-models-card .add-model') as HTMLButtonElement).click();
+      await render();
+
+      expect(Array.from(inModal<HTMLSelectElement>('#model-add-provider').options).map((option) => textOf(option))).toEqual(['DeepSeek']);
+      const apiId = inModal<HTMLInputElement>('#model-add-api-id');
+      apiId.value = 'second';
+      apiId.dispatchEvent(new Event('input', { bubbles: true }));
+      const name = inModal<HTMLInputElement>('#model-add-name');
+      name.value = 'Second';
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+      await render();
+      inModal<HTMLButtonElement>('#model-add-submit').click();
+      await render();
+      http.expectOne({ method: 'POST', url: '/api/llm/models' }).flush(null, NO_CONTENT);
+      http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true }), modelOf({ modelId: 'second', modelName: 'Second' })]);
+      await settle(fixture);
+
+      expect(host.querySelectorAll('app-models-card tbody tr').length).toBe(2);
+    });
   });
 });
