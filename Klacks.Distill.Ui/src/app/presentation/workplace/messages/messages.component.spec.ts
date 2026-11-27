@@ -139,7 +139,8 @@ describe('MessagesComponent', () => {
       const legend = host.querySelector('.legend') as HTMLElement;
       const entries = Array.from(legend.querySelectorAll('dt')).map((term) => text(term));
       expect(entries).toEqual(['important, waiting', 'done', 'to be checked']);
-      expect(text(legend)).toContain('will write a note about it at the next pass');
+      expect(text(legend)).toContain('will write a note about it at one of the next passes');
+      expect(text(legend)).not.toContain('at the next pass');
       expect(text(legend)).toContain('without a note');
       expect(text(legend)).toContain('looks at the mail again');
     });
@@ -229,7 +230,8 @@ describe('MessagesComponent', () => {
       expect(checkbox.type).toBe('checkbox');
       expect(text(host.querySelector('label[for="messages-waiting-only"]'))).toBe('Show only "important, waiting"');
       const hint = host.querySelector(`#${checkbox.getAttribute('aria-describedby')}`);
-      expect(text(hint)).toContain('considers important');
+      expect(text(hint)).toContain('rated as important after all');
+      expect(text(hint)).not.toContain('at the next pass');
       checkbox.click();
       await settle();
 
