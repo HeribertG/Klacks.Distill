@@ -208,7 +208,7 @@
   "last-error.sign-in-required": "Serve un nuovo accesso con Microsoft",
   "last-error.sign-in-unreachable": "Microsoft non era raggiungibile all'ultimo recupero",
   "last-error.slack-missing-scope": "Permessi mancanti: all'app Slack manca un permesso. Reinstalla l'app e rinnova la chiave.",
-  "last-error.slack-rate-limited": "All'ultimo recupero Slack ha rallentato Distill. Distill ha tenuto quello che aveva letto; il prossimo recupero riprova.",
+  "last-error.slack-rate-limited": "All'ultimo recupero Slack ha rallentato Distill, oppure la lettura di questo account è durata troppo. Distill ha tenuto quello che aveva letto e continua al prossimo recupero.",
   "last-error.slack-search-unavailable": "Le menzioni sono disattivate per ora: la ricerca non è consentita o è limitata in questo Slack. Distill continua a leggere i messaggi diretti e i thread già noti.",
   "last-error.slack-sign-in-required": "Slack non accetta più la chiave. Rinnovala con «Rinnova chiave».",
   "last-error.slack-unavailable": "All'ultimo recupero Slack non era raggiungibile o ha risposto con un errore. Il prossimo recupero riprova.",

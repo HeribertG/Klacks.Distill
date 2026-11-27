@@ -208,7 +208,7 @@
   "last-error.sign-in-required": "Neue Anmeldung bei Microsoft nötig",
   "last-error.sign-in-unreachable": "Microsoft war beim letzten Abruf nicht erreichbar",
   "last-error.slack-missing-scope": "Rechte fehlen: Der Slack-App fehlt eine Berechtigung. Installiere die App neu und erneuere den Schlüssel.",
-  "last-error.slack-rate-limited": "Slack hat Distill beim letzten Abruf gebremst. Distill hat behalten, was es gelesen hatte; der nächste Abruf versucht es wieder.",
+  "last-error.slack-rate-limited": "Beim letzten Abruf hat Slack Distill gebremst, oder das Lesen dieses Kontos dauerte zu lange. Distill hat behalten, was es gelesen hatte, und macht beim nächsten Abruf weiter.",
   "last-error.slack-search-unavailable": "Erwähnungen sind gerade aus: Die Suche ist in diesem Slack nicht erlaubt oder eingeschränkt. Direktnachrichten und bekannte Threads liest Distill weiter.",
   "last-error.slack-sign-in-required": "Slack nimmt den Schlüssel nicht mehr an. Erneuere ihn mit «Schlüssel erneuern».",
   "last-error.slack-unavailable": "Beim letzten Abruf war Slack nicht erreichbar oder hat mit einem Fehler geantwortet. Der nächste Abruf versucht es wieder.",

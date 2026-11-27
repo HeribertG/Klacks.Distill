@@ -465,7 +465,7 @@ describe('RunComponent', () => {
       const rows = mailboxRows().map((row) => cells(row));
       expect(rows[0][0]).toBe('Team');
       expect(rows[0][1]).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
-      expect(rows[0][2]).toContain('Slack slowed Distill down at the last pass');
+      expect(rows[0][2]).toContain('At the last pass Slack slowed Distill down, or reading this account took too long.');
       expect(rows[1][2]).toBe('Needs reconnecting: renew the key');
     });
 

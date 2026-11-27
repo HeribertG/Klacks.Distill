@@ -208,7 +208,7 @@
   "last-error.sign-in-required": "New Microsoft sign-in needed",
   "last-error.sign-in-unreachable": "Microsoft could not be reached at the last pass",
   "last-error.slack-missing-scope": "Permissions missing: the Slack app lacks a permission. Install the app again and renew the key.",
-  "last-error.slack-rate-limited": "Slack slowed Distill down at the last pass. Distill kept what it had read; the next pass tries again.",
+  "last-error.slack-rate-limited": "At the last pass Slack slowed Distill down, or reading this account took too long. Distill kept what it had read and carries on at the next pass.",
   "last-error.slack-search-unavailable": "Mentions are off for now: search is not allowed or restricted in this Slack. Distill keeps reading direct messages and known threads.",
   "last-error.slack-sign-in-required": "Slack no longer accepts the key. Renew it with \"Renew key\".",
   "last-error.slack-unavailable": "At the last pass Slack could not be reached or answered with an error. The next pass tries again.",

@@ -208,7 +208,7 @@
   "last-error.sign-in-required": "Nouvelle connexion à Microsoft nécessaire",
   "last-error.sign-in-unreachable": "Microsoft était injoignable lors de la dernière relève",
   "last-error.slack-missing-scope": "Autorisations manquantes : il manque une autorisation à l'app Slack. Réinstallez l'app et renouvelez la clé.",
-  "last-error.slack-rate-limited": "Slack a freiné Distill lors de la dernière relève. Distill a gardé ce qu'il avait lu ; la prochaine relève réessaie.",
+  "last-error.slack-rate-limited": "Lors de la dernière relève, Slack a freiné Distill, ou la lecture de ce compte a pris trop de temps. Distill a gardé ce qu'il avait lu et reprend à la prochaine relève.",
   "last-error.slack-search-unavailable": "Les mentions sont désactivées pour le moment : la recherche n'est pas autorisée ou est restreinte dans ce Slack. Distill continue de lire les messages directs et les fils connus.",
   "last-error.slack-sign-in-required": "Slack n'accepte plus la clé. Renouvelez-la avec « Renouveler la clé ».",
   "last-error.slack-unavailable": "Lors de la dernière relève, Slack était injoignable ou a répondu par une erreur. La prochaine relève réessaie.",
