@@ -6,7 +6,7 @@ import { englishTranslation, useEnglish } from '../../../../testing/translation.
 import { BotMessagesSwitchComponent } from './bot-messages-switch.component';
 
 const HINT =
-  'Applies to direct messages from apps, to mentions of you and to replies in conversations you take part in. What a bot only writes in a channel without mentioning you, Distill does not read.';
+  'Applies to direct messages and group messages from apps, to mentions of you and to replies in threads you write in or are mentioned in. What a bot only writes in a channel without mentioning you, Distill does not read.';
 const TIMING =
   'Switching off takes effect at once. Switching on takes effect from the next pass; what bots wrote in the meantime, Distill does not fetch later.';
 

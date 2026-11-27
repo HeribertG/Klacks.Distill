@@ -67,14 +67,14 @@ describe('ProcessingModeDialogComponent', () => {
 
   afterEach(() => http.verify({ ignoreCancelled: true }));
 
-  it('names the account as plain text, says that the change applies at once, and starts from the current settings', async () => {
+  it('names the account as plain text, says that the mode and the preview apply at once, and starts from the current settings', async () => {
     await open({ ...TARGET, displayName: '<b>Team</b>' });
 
     expect(textOf(el('.modal-title'))).toBe('Mode of "<b>Team</b>"');
     expect(el('.modal-title b')).toBeNull();
-    expect(textOf(host)).toContain('The change applies at once, also during a pass that is running.');
+    expect(textOf(host)).toContain('The mode and the preview apply at once, also during a pass that is running.');
     expect(textOf(host)).toContain('Messages that Distill noted without AI stay excluded from the AI for good, also after a switch back to "Summarise with AI".');
-    expect(textOf(el('.modal-body > p.hint'))).toContain('The change applies at once');
+    expect(textOf(el('.modal-body > p.hint'))).toContain('The mode and the preview apply at once');
     expect(textOf(el('.modal-body > p.hint'))).not.toContain('next pass');
     expect(input('processing-mode-notify-only').checked).toBe(true);
     expect(input('processing-mode-distill').checked).toBe(false);
