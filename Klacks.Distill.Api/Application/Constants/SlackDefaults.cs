@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// an earlier pass) do not count, up to <see cref="MaxSearchPagesWalked"/> pages in all. <see cref="AccountReadTimeLimit"/> bounds the Slack reading of one account in one pass (new messages and the re-read together;
 /// model calls are not counted); <see cref="MaxNameLookupsPerPass"/> bounds the <c>users.info</c> calls of one account in one pass.
 /// <see cref="FirstRunBacklogMessages"/> is the budget of messages from the <see cref="InitialBackfillDays"/> before an account's
-/// backlog boundary (the moment it was connected) that may ever be captured for it; it is at most <see cref="MaxNewMessagesPerPass"/>.
+/// backlog boundary (the moment it was connected, less <see cref="BacklogBoundaryClockMarginSeconds"/> for a clock difference to the
+/// source) that may ever be captured for it; it is at most <see cref="MaxNewMessagesPerPass"/>.
 /// </summary>
 public static class SlackDefaults
 {
@@ -18,6 +19,7 @@ public static class SlackDefaults
     public const int SearchOverlapDays = 1;
     public const int MaxNewMessagesPerPass = 50;
     public const int FirstRunBacklogMessages = 50;
+    public const int BacklogBoundaryClockMarginSeconds = 120;
     public const int MaxConversationCallsPerPass = 60;
     public const int ReservedOldestPolledCalls = 15;
     public const int MaxThreadCallsPerPass = 40;

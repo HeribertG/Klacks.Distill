@@ -46,7 +46,7 @@ public class SlackBacklogTests
     private const int FirstPassMinutesAfterConnecting = 5;
 
     private static readonly DateTime Start = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
-    private static readonly DateTime Connected = Start;
+    private static readonly DateTime Connected = Start.AddSeconds(SlackDefaults.BacklogBoundaryClockMarginSeconds);
     private static readonly DateTime FirstPass = Connected.AddMinutes(FirstPassMinutesAfterConnecting);
     private static readonly Guid SlackAccount = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
@@ -355,6 +355,27 @@ public class SlackBacklogTests
         var stored = await StoredExternalIdsAsync();
         stored.ShouldContain(Mention(After(3)));
         stored.Count(IsBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task A_message_whose_slack_time_is_a_minute_before_connecting_arrives_as_a_later_message_when_the_budget_is_used()
+    {
+        const int OldMessages = 60;
+        const int SecondsBeforeConnecting = 60;
+        _directs.AddRange(["D0AAAA01", "D0BBBB01"]);
+        _history["D0AAAA01"] = Enumerable.Range(1, OldMessages).Select(minutes => SlackJson.Message(Before(minutes), Anna, "old")).ToList();
+        var justBeforeConnecting = SlackTimestamp.FromUtc(Connected.AddSeconds(-SecondsBeforeConnecting));
+        _history["D0BBBB01"] = [SlackJson.Message(justBeforeConnecting, Anna, "sent as the account was connected")];
+        _rateLimitedHistory.Add("D0BBBB01");
+
+        await RunAsync();
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _rateLimitedHistory.Clear();
+        _clock.UtcNow = FirstPass.AddHours(1);
+        await RunLaterPassesAsync();
+
+        (await StoredExternalIdsAsync()).ShouldContain(ChatMessageId.Build("D0BBBB01", justBeforeConnecting));
         (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
     }
 

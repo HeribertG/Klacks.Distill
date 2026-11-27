@@ -213,10 +213,12 @@ public class MigrationDefaultsTests
     }
 
     [Test]
-    public async Task A_slack_account_read_before_the_backlog_columns_existed_gets_its_creation_as_boundary_and_a_closed_backlog()
+    public async Task A_slack_account_read_before_the_backlog_columns_existed_gets_its_creation_less_the_clock_margin_as_boundary_and_a_closed_backlog()
     {
-        const string CreatedUtc = "2026-11-20 08:00:00+00";
+        const string CreatedUtc = "2026-11-20 08:00:00.4+00";
+        const string ExpectedBoundaryUtc = "2026-11-20 07:58:00+00";
         const string NeverReadSlackAccountId = "abababab-abab-abab-abab-abababababab";
+        const string MarginSlackMessageId = "acacacac-acac-acac-acac-acacacacacac";
         var context = _context;
         await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeChatBacklog);
         await InsertOldRowsAsync(context, withNote: false);
@@ -231,6 +233,7 @@ public class MigrationDefaultsTests
             $"VALUES (gen_random_uuid(), '{SlackAccountId}', 0, 'D0CONV01', '', 'Anna', '1763020800.000000')");
         await InsertSlackRefAsync(context, SlackMessageId, "1763200000.000100", "'2026-11-15 10:00:00+00'");
         await InsertSlackRefAsync(context, SecondSlackMessageId, "1763700000.000200", "'2026-11-21 04:40:00+00'");
+        await InsertSlackRefAsync(context, MarginSlackMessageId, "1763625540.000300", "'2026-11-20 07:59:00+00'");
 
         await context.GetService<IMigrator>().MigrateAsync();
 
@@ -238,7 +241,7 @@ public class MigrationDefaultsTests
                 $"SELECT chat_backlog_boundary_utc IS NULL AND chat_backlog_closed_utc IS NULL AND chat_backlog_taken = 0 AS \"Value\" FROM source_account WHERE id IN ('{AccountId}', '{NeverReadSlackAccountId}')")
             .ToListAsync()).ShouldBe([true, true]);
         (await context.Database.SqlQueryRaw<bool>(
-                $"SELECT chat_backlog_boundary_utc = '{CreatedUtc}' AND chat_backlog_closed_utc IS NOT NULL AS \"Value\" FROM source_account WHERE id = '{SlackAccountId}'")
+                $"SELECT chat_backlog_boundary_utc = '{ExpectedBoundaryUtc}' AND chat_backlog_closed_utc IS NOT NULL AS \"Value\" FROM source_account WHERE id = '{SlackAccountId}'")
             .SingleAsync()).ShouldBeTrue();
         (await context.Database.SqlQueryRaw<int>($"SELECT chat_backlog_taken AS \"Value\" FROM source_account WHERE id = '{SlackAccountId}'")
             .SingleAsync()).ShouldBe(1);

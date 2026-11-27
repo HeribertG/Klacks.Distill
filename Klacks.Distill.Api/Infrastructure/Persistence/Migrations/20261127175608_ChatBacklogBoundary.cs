@@ -31,9 +31,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                 defaultValue: 0);
 
             migrationBuilder.Sql(
-                "UPDATE source_account AS account SET chat_backlog_boundary_utc = account.created_utc, chat_backlog_closed_utc = now(), " +
+                "UPDATE source_account AS account SET chat_backlog_boundary_utc = date_trunc('second', account.created_utc) - interval '120 seconds', " +
+                "chat_backlog_closed_utc = now(), " +
                 "chat_backlog_taken = (SELECT count(*) FROM message_ref AS message " +
-                "WHERE message.source_account_id = account.id AND message.received_utc <= account.created_utc) " +
+                "WHERE message.source_account_id = account.id AND message.received_utc <= date_trunc('second', account.created_utc) - interval '120 seconds') " +
                 "WHERE account.kind = 1 AND (EXISTS (SELECT 1 FROM chat_cursor AS stored_cursor WHERE stored_cursor.source_account_id = account.id) " +
                 "OR EXISTS (SELECT 1 FROM message_ref AS message WHERE message.source_account_id = account.id))");
         }
