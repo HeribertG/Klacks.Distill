@@ -1,0 +1,94 @@
+<div class="filter-menu" ngbDropdown autoClose="outside" placement="bottom-end bottom-start">
+  <button
+    type="button"
+    class="form-select filter-menu-toggle"
+    id="notes-filter-menu"
+    ngbDropdownToggle
+    [ngbTooltip]="parts().length > 0 ? fullSummary : null"
+    placement="bottom"
+  >
+    <span class="visually-hidden">{{ 'notes.filter.label' | translate }}: </span>
+    <span class="filter-menu-summary">
+      @for (part of shownParts(); track $index) {
+        @if (!$first) {
+          ·
+        }
+        <ng-container [ngTemplateOutlet]="partText" [ngTemplateOutletContext]="{ $implicit: part }" />
+      } @empty {
+        {{ 'notes.filter.summary-none' | translate }}
+      }
+      @if (hiddenCount() > 0) {
+        {{ 'notes.filter.summary-more' | translate: { count: hiddenCount() } }}
+      }
+    </span>
+  </button>
+
+  <div ngbDropdownMenu class="filter-menu-panel">
+    <form class="filters" [attr.aria-label]="'notes.filter.label' | translate" (submit)="$event.preventDefault()">
+      <label class="form-label" for="notes-filter-importance">{{ 'notes.filter.importance' | translate }}</label>
+      <select id="notes-filter-importance" class="form-select form-select-sm" #importance (change)="chooseImportance(importance.value)">
+        <option [value]="anyValue" [selected]="filter().minImportance === null">{{ 'notes.filter.any' | translate }}</option>
+        @for (option of importanceOptions; track option) {
+          <option [value]="option" [selected]="filter().minImportance === option">
+            {{ 'notes.filter.importance-from' | translate: { value: option } }}
+          </option>
+        }
+      </select>
+
+      <label class="form-label" for="notes-filter-kind">{{ 'notes.filter.kind' | translate }}</label>
+      <select id="notes-filter-kind" class="form-select form-select-sm" #kind (change)="chooseKind(kind.value)">
+        <option [value]="anyValue" [selected]="filter().kind === null">{{ 'notes.filter.any' | translate }}</option>
+        @for (option of kindOptions; track option) {
+          <option [value]="option" [selected]="filter().kind === option">{{ kindKeys[option] | translate }}</option>
+        }
+      </select>
+
+      <label class="form-label" for="notes-filter-mailbox">{{ 'notes.filter.mailbox' | translate }}</label>
+      <select id="notes-filter-mailbox" class="form-select form-select-sm" #mailbox (change)="chooseMailbox(mailbox.value)">
+        <option [value]="anyValue" [selected]="filter().accountId === null">{{ 'notes.filter.any' | translate }}</option>
+        @for (account of accounts(); track account.id) {
+          <option [value]="account.id" [selected]="filter().accountId === account.id">{{ accountOptionName(account) | shownAccountName }}</option>
+        }
+      </select>
+
+      <label class="form-label" for="notes-filter-deadline">{{ 'notes.filter.deadline' | translate }}</label>
+      <select id="notes-filter-deadline" class="form-select form-select-sm" #deadline (change)="chooseDeadline(deadline.value)">
+        <option [value]="anyValue" [selected]="filter().hasDeadline === null">{{ 'notes.filter.any' | translate }}</option>
+        <option [value]="deadlineYesValue" [selected]="filter().hasDeadline === true">{{ 'notes.filter.deadline-yes' | translate }}</option>
+        <option [value]="deadlineNoValue" [selected]="filter().hasDeadline === false">{{ 'notes.filter.deadline-no' | translate }}</option>
+      </select>
+
+      <hr class="filter-separator" />
+
+      <label class="form-label" for="notes-filter-sort">{{ 'notes.sort.label' | translate }}</label>
+      <select id="notes-filter-sort" class="form-select form-select-sm" #sort (change)="chooseSort(sort.value)">
+        @for (option of sortOptions; track option) {
+          <option [value]="option" [selected]="filter().sort === option">{{ sortKeys[option] | translate }}</option>
+        }
+      </select>
+
+      <div class="filter-reset">
+        <button type="button" class="btn btn-sm normal-btn reset-filters" [disabled]="!filtersActive()" (click)="resetRequested.emit()">
+          {{ 'notes.filter.reset' | translate }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<ng-template #partText let-part>
+  @if (part.kind === 'account') {
+    {{ part.name | shownAccountName }}
+  } @else {
+    {{ part.key | translate: part.params }}
+  }
+</ng-template>
+
+<ng-template #fullSummary>
+  @for (part of parts(); track $index) {
+    @if (!$first) {
+      ·
+    }
+    <ng-container [ngTemplateOutlet]="partText" [ngTemplateOutletContext]="{ $implicit: part }" />
+  }
+</ng-template>

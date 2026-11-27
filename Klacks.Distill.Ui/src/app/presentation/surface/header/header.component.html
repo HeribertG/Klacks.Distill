@@ -1,4 +1,4 @@
-<header class="app-header" [class.app-header-with-search]="search()">
+<header class="app-header" [class.app-header-with-search]="search() !== null || slot.template() !== null" [class.app-header-with-slot]="slot.template() !== null">
   <span class="product-logo" role="img" [attr.aria-label]="'app.name' | translate"><app-icon-logo /></span>
   <div class="header-search">
     @for (config of searchOfPage(); track config.placeholderKey) {
@@ -13,6 +13,9 @@
           (searchSubmit)="applySearch($event)"
         />
       </div>
+    }
+    @if (slot.template(); as template) {
+      <div class="header-slot"><ng-container *ngTemplateOutlet="template" /></div>
     }
   </div>
   <div class="header-actions">

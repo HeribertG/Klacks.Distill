@@ -20,11 +20,24 @@
 
 .header-search {
   grid-area: search;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
+.app-header-with-slot {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 680px) minmax(max-content, 1fr);
+}
+
 .search-box {
+  flex: 1 1 auto;
   width: 100%;
+  min-width: 0;
+}
+
+.header-slot {
+  flex: 0 1 260px;
   min-width: 0;
 }
 
@@ -84,6 +97,14 @@
 
   .app-header:not(.app-header-with-search) .header-search {
     display: none;
+  }
+
+  .header-search {
+    flex-wrap: wrap;
+  }
+
+  .header-slot {
+    flex: 1 1 100%;
   }
 }
 

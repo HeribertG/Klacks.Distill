@@ -2,7 +2,7 @@
 
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, importProvidersFrom } from '@angular/core';
+import { Component, importProvidersFrom, TemplateRef, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -19,6 +19,7 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dial
 import { ToastService } from '../../toast/toast.service';
 import { HEADER_SEARCH_ROUTE_DATA, MESSAGES_HEADER_SEARCH, NOTES_HEADER_SEARCH } from './header-search.constants';
 import { HeaderComponent } from './header.component';
+import { HeaderSlotService } from './header-slot.service';
 
 describe('HeaderComponent', () => {
   let http: HttpTestingController;
@@ -216,6 +217,14 @@ describe('HeaderComponent with the real dialogs', () => {
 @Component({ selector: 'app-page-stub', template: '' })
 class PageStubComponent {}
 
+@Component({
+  selector: 'app-slot-source',
+  template: `<ng-template #menu><span class="slot-content">Menu</span></ng-template>`,
+})
+class SlotSourceComponent {
+  readonly menu = viewChild.required<TemplateRef<unknown>>('menu');
+}
+
 describe('HeaderComponent search', () => {
   let fixture: ComponentFixture<HeaderComponent>;
   let host: HTMLElement;
@@ -264,6 +273,31 @@ describe('HeaderComponent search', () => {
 
   afterEach(() => {
     document.documentElement.removeAttribute('lang');
+  });
+
+  it('shows the template of the page next to the search while the page gives one, and removes it again', async () => {
+    await create("/notes");
+    const source = TestBed.createComponent(SlotSourceComponent);
+    source.detectChanges();
+    const slot = TestBed.inject(HeaderSlotService);
+    const header = (): HTMLElement => host.querySelector("header") as HTMLElement;
+    expect(host.querySelector(".header-slot")).toBeNull();
+    expect(header().classList.contains("app-header-with-slot")).toBe(false);
+
+    slot.show(source.componentInstance.menu());
+    await settle(fixture);
+
+    expect(host.querySelector(".header-slot .slot-content")?.textContent).toBe("Menu");
+    expect(header().classList.contains("app-header-with-slot")).toBe(true);
+    expect(header().classList.contains("app-header-with-search")).toBe(true);
+    expect(input()).not.toBeNull();
+
+    slot.clear(source.componentInstance.menu());
+    await settle(fixture);
+
+    expect(host.querySelector(".header-slot")).toBeNull();
+    expect(header().classList.contains("app-header-with-slot")).toBe(false);
+    expect(input()).not.toBeNull();
   });
 
   it('is hidden on a page without search data, so it is neither shown nor in the tab order', async () => {

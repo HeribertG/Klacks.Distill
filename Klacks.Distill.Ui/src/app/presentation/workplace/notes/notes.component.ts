@@ -14,52 +14,54 @@
  * with the browser's local calendar day (CLOCK). State and requests live in the page service, which ends with the page.
  * A page change brings the top of the page into view, so the new page starts at its first note. When the list is empty
  * and nothing is filtered, the page reads the AI settings once and says in one line, with a link, when the default model
- * cannot write notes. The search term comes from the query parameter "q" of the address (written by the header search):
- * the page opens with it and asks again on page 1 when it changes; "reset filters" also removes it from the address.
+ * cannot write notes. The filters live in the filter menu, which the page shows in the top bar (HeaderSlotService) while
+ * it is open. Filters and order live in the query parameters of the address (see noteFilterFromQuery), next to the search
+ * term "q" of the header search: the page asks with what the address holds and asks again on page 1 when it changes; a
+ * change in the menu only writes the address, replacing the history entry. "Reset filters" removes every filter and "q",
+ * and keeps the order.
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, OnInit, untracked, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  OnInit,
+  TemplateRef,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { map, skip } from 'rxjs';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
-import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
+import { NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
-import { SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
-import { accountName, listedAccountName } from '../../../domain/helpers/account-name.helper';
+import { LanguageService } from '../../../application/preferences/language.service';
+import { listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
+import { hasActiveNoteFilter, NOTE_FILTER_RESET_QUERY, noteFilterFromQuery, noteFilterQuery, QueryValues } from '../../../domain/helpers/note-filter-query.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
 import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
-import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
+import { NoteFilterChange } from '../../../domain/models/notes/note-filter-selection.type';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
-import { LanguageService } from '../../../application/preferences/language.service';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
+import { HeaderSlotService } from '../../surface/header/header-slot.service';
 import { DEADLINE_KEYS } from './deadline-keys.constants';
 import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from './gist-display.constants';
 import { GistDisplay } from './gist-display.type';
+import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.component';
 import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constants';
-import {
-  ANY_OPTION_VALUE,
-  DEADLINE_NO_VALUE,
-  DEADLINE_YES_VALUE,
-  HIGH_IMPORTANCE_FROM,
-  IMPORTANCE_CLASS_HIGH,
-  IMPORTANCE_CLASS_LOW,
-  IMPORTANCE_CLASS_MID,
-  IMPORTANCE_OPTIONS,
-  MID_IMPORTANCE_FROM,
-  NOTE_KINDS,
-  NOTE_SORT_KEYS,
-  NOTE_SORTS,
-} from './notes-filter-options.constants';
-
+import { HIGH_IMPORTANCE_FROM, IMPORTANCE_CLASS_HIGH, IMPORTANCE_CLASS_LOW, IMPORTANCE_CLASS_MID, MID_IMPORTANCE_FROM } from './notes-filter-options.constants';
 
 @Component({
   selector: 'app-notes',
@@ -71,6 +73,7 @@ import {
     NoteWritingHintComponent,
     ChatOriginComponent,
     ShownAccountNamePipe,
+    NotesFilterMenuComponent,
   ],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
@@ -83,43 +86,37 @@ export class NotesComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly headerSlot = inject(HeaderSlotService);
   private readonly notesPage = viewChild.required<ElementRef<HTMLElement>>('notesPage');
+  private readonly filterMenu = viewChild.required<TemplateRef<unknown>>('filterMenu');
   protected readonly language = inject(LanguageService).language;
 
-  protected readonly importanceOptions = IMPORTANCE_OPTIONS;
-  protected readonly kindOptions = NOTE_KINDS;
-  protected readonly sortOptions = NOTE_SORTS;
   private readonly clock = inject(CLOCK);
-  protected readonly kindKeys = NOTE_KIND_KEYS;
   protected readonly deadlineKeys = DEADLINE_KEYS;
-  protected readonly sortKeys = NOTE_SORT_KEYS;
-  protected readonly anyValue = ANY_OPTION_VALUE;
-  protected readonly deadlineYesValue = DEADLINE_YES_VALUE;
-  protected readonly deadlineNoValue = DEADLINE_NO_VALUE;
 
-  protected readonly filtersActive = computed(() => {
-    const filter = this.notes.filter();
-    return (
-      filter.minImportance !== null || filter.kind !== null || filter.accountId !== null || filter.hasDeadline !== null || !!filter.search
-    );
-  });
+  protected readonly filtersActive = computed(() => hasActiveNoteFilter(this.notes.filter()));
 
   constructor() {
     effect(() => {
       const emptyWithoutFilter = this.notes.result()?.totalCount === 0 && !this.filtersActive() && !this.notes.loading();
       if (emptyWithoutFilter) untracked(() => this.readiness.check());
     });
+    let shownMenu: TemplateRef<unknown> | null = null;
+    effect(() => {
+      const template = this.filterMenu();
+      shownMenu = template;
+      untracked(() => this.headerSlot.show(template));
+    });
+    this.destroyRef.onDestroy(() => {
+      if (shownMenu) this.headerSlot.clear(shownMenu);
+    });
   }
 
   ngOnInit(): void {
-    this.notes.load(this.route.snapshot.queryParamMap.get(SEARCH_QUERY_PARAMETER) ?? '');
+    this.notes.loadAccounts();
     this.route.queryParamMap
-      .pipe(
-        map((params) => params.get(SEARCH_QUERY_PARAMETER) ?? ''),
-        skip(1),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((term) => this.notes.changeSearch(term));
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => this.notes.select(noteFilterFromQuery((name) => params.get(name))));
   }
 
   protected deadlineState(deadline: string): DeadlineState {
@@ -146,10 +143,6 @@ export class NotesComponent implements OnInit {
     return safeSlackOpenUrl(note.openUrl);
   }
 
-  protected accountOptionName(account: SourceAccountSummary): string | null {
-    return accountName(account);
-  }
-
   protected noteAccountName(note: NoteListItem): string | null {
     return listedAccountName(this.notes.accounts(), note.sourceAccountId, note.sourceAccountName, this.isChat(note));
   }
@@ -159,24 +152,8 @@ export class NotesComponent implements OnInit {
     return importance >= MID_IMPORTANCE_FROM ? IMPORTANCE_CLASS_MID : IMPORTANCE_CLASS_LOW;
   }
 
-  protected chooseImportance(value: string): void {
-    this.notes.changeFilter({ minImportance: IMPORTANCE_OPTIONS.find((option) => String(option) === value) ?? null });
-  }
-
-  protected chooseKind(value: string): void {
-    this.notes.changeFilter({ kind: NOTE_KINDS.find((kind) => kind === value) ?? null });
-  }
-
-  protected chooseMailbox(value: string): void {
-    this.notes.changeFilter({ accountId: this.notes.accounts().find((account) => account.id === value)?.id ?? null });
-  }
-
-  protected chooseDeadline(value: string): void {
-    this.notes.changeFilter({ hasDeadline: value === DEADLINE_YES_VALUE ? true : value === DEADLINE_NO_VALUE ? false : null });
-  }
-
-  protected chooseSort(value: string): void {
-    this.notes.changeFilter({ sort: NOTE_SORTS.find((sort) => sort === value) ?? DEFAULT_NOTE_FILTER.sort });
+  protected choose(change: NoteFilterChange): void {
+    this.writeQuery(noteFilterQuery(change));
   }
 
   protected changePage(page: number): void {
@@ -186,11 +163,15 @@ export class NotesComponent implements OnInit {
   }
 
   protected resetFilters(): void {
-    this.notes.resetFilters();
+    this.writeQuery(NOTE_FILTER_RESET_QUERY);
+  }
+
+  private writeQuery(queryParams: QueryValues): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { [SEARCH_QUERY_PARAMETER]: null },
+      queryParams,
       queryParamsHandling: 'merge',
+      replaceUrl: true,
     });
   }
 }

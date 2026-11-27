@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
+import { NoteFilterSelection } from '../../domain/models/notes/note-filter-selection.type';
 import { NoteListItem } from '../../domain/models/notes/note-list-item.interface';
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
 import { DataNotesService } from '../../infrastructure/api/data-notes.service';
@@ -39,6 +40,16 @@ const pageOf = (topic: string, totalCount = 1, page = 1): PagedList<NoteListItem
   pageSize: 50,
 });
 
+const selection = (change: Partial<NoteFilterSelection> = {}): NoteFilterSelection => ({
+  minImportance: null,
+  kind: null,
+  accountId: null,
+  hasDeadline: null,
+  sort: 'Importance',
+  search: '',
+  ...change,
+});
+
 describe('NotesPageService', () => {
   let service: NotesPageService;
   let http: HttpTestingController;
@@ -67,60 +78,65 @@ describe('NotesPageService', () => {
     expect(service.errorKey()).toBeNull();
   });
 
-  it('asks for the mailboxes and the notes on load, and shows loading until the notes answer', () => {
-    service.load();
+  it('asks for the mailboxes, and keeps the list empty when that fails', () => {
+    service.loadAccounts();
+    http.expectOne({ method: 'GET', url: '/api/source-accounts' }).flush(null, { status: 500, statusText: 'x' });
+
+    expect(service.accounts()).toEqual([]);
+  });
+
+  it('asks on the first selection even when it is the default, and shows loading until the notes answer', () => {
+    service.select(selection());
 
     expect(service.loading()).toBe(true);
-    http.expectOne({ method: 'GET', url: '/api/source-accounts' }).flush([]);
     onlyNotesRequest().flush(pageOf('Rechnung'));
-
     expect(service.loading()).toBe(false);
     expect(service.result()?.items[0].topic).toBe('Rechnung');
   });
 
-  it('keeps the notes when the mailbox list fails, and the mailbox filter stays empty', () => {
-    service.load();
+  it('asks nothing when the same selection comes again', () => {
+    service.select(selection({ kind: 'Reply' }));
+    onlyNotesRequest().flush(pageOf('a'));
 
-    http.expectOne('/api/source-accounts').flush(null, { status: 500, statusText: 'x' });
-    onlyNotesRequest().flush(pageOf('Rechnung'));
+    service.select(selection({ kind: 'Reply' }));
 
-    expect(service.accounts()).toEqual([]);
-    expect(service.result()?.totalCount).toBe(1);
-    expect(service.errorKey()).toBeNull();
+    expect(notesRequests()).toEqual([]);
   });
 
-  it('goes back to page 1 when a filter changes, and sends the filter', () => {
-    service.load();
-    http.expectOne('/api/source-accounts').flush([]);
+  it('goes back to page 1 when the selection changes, and sends every field of it', () => {
+    service.select(selection());
     onlyNotesRequest().flush(pageOf('a', 120));
     service.changePage(3);
     onlyNotesRequest().flush(pageOf('b', 120, 3));
-    expect(service.filter().page).toBe(3);
 
-    service.changeFilter({ kind: 'Request' });
+    service.select(selection({ kind: 'Request', minImportance: 4, hasDeadline: false, accountId: 'a-1', sort: 'Received', search: 'offer' }));
 
     expect(service.filter().page).toBe(1);
-    const request = onlyNotesRequest();
-    expect(request.request.params.get('kind')).toBe('Request');
-    expect(request.request.params.get('page')).toBe('1');
-    request.flush(pageOf('c'));
+    const params = onlyNotesRequest();
+    expect(params.request.params.get('kind')).toBe('Request');
+    expect(params.request.params.get('minImportance')).toBe('4');
+    expect(params.request.params.get('hasDeadline')).toBe('false');
+    expect(params.request.params.get('accountId')).toBe('a-1');
+    expect(params.request.params.get('sort')).toBe('Received');
+    expect(params.request.params.get('search')).toBe('offer');
+    expect(params.request.params.get('page')).toBe('1');
+    params.flush(pageOf('c'));
   });
 
-  it('keeps the other filters when one changes, and an unset filter is not sent', () => {
-    service.changeFilter({ minImportance: 4 });
+  it('does not send a filter that is not set', () => {
+    service.select(selection({ minImportance: 4 }));
     onlyNotesRequest().flush(pageOf('a'));
-    service.changeFilter({ hasDeadline: true });
-    onlyNotesRequest().flush(pageOf('b'));
-    service.changeFilter({ minImportance: null });
+
+    service.select(selection());
 
     const request = onlyNotesRequest();
     expect(request.request.params.has('minImportance')).toBe(false);
-    expect(request.request.params.get('hasDeadline')).toBe('true');
-    request.flush(pageOf('c'));
+    expect(request.request.params.has('search')).toBe(false);
+    request.flush(pageOf('b'));
   });
 
   it('changes the page without touching the filters', () => {
-    service.changeFilter({ kind: 'Reply' });
+    service.select(selection({ kind: 'Reply' }));
     onlyNotesRequest().flush(pageOf('a', 120));
 
     service.changePage(2);
@@ -131,106 +147,28 @@ describe('NotesPageService', () => {
     request.flush(pageOf('b', 120, 2));
   });
 
-  it('cancels the older request when the filter changes again, so a slow answer never overwrites a newer one', () => {
-    service.changeFilter({ kind: 'Request' });
+  it('cancels the older request when the selection changes again, so a slow answer never overwrites a newer one', () => {
+    service.select(selection({ kind: 'Request' }));
     const first = onlyNotesRequest();
 
-    service.changeFilter({ kind: 'Reply' });
+    service.select(selection({ kind: 'Reply' }));
     const second = onlyNotesRequest();
 
     expect(first.cancelled).toBe(true);
     expect(second.cancelled).toBe(false);
+    expect(service.loading()).toBe(true);
     second.flush(pageOf('Antwort'));
     expect(service.result()?.items[0].topic).toBe('Antwort');
-    expect(service.loading()).toBe(false);
-  });
-
-  it('shows the newest answer when the answers would arrive in the wrong order', () => {
-    service.changeFilter({ kind: 'Request' });
-    const older = onlyNotesRequest();
-    service.changeFilter({ kind: 'Reply' });
-    const newer = onlyNotesRequest();
-
-    newer.flush(pageOf('neu'));
-
-    expect(older.cancelled).toBe(true);
-    expect(service.result()?.items[0].topic).toBe('neu');
     expect(service.filter().kind).toBe('Reply');
-  });
-
-  it('keeps loading while the newer request is still open after an older one was cancelled', () => {
-    service.changeFilter({ kind: 'Request' });
-    onlyNotesRequest();
-
-    service.changeFilter({ kind: 'Reply' });
-
-    expect(service.loading()).toBe(true);
-    onlyNotesRequest().flush(pageOf('x'));
     expect(service.loading()).toBe(false);
   });
 
-  it('loads with the search text it starts with', () => {
-    service.load('anna');
-
-    http.expectOne('/api/source-accounts').flush([]);
-    const request = onlyNotesRequest();
-    expect(request.request.params.get('search')).toBe('anna');
-    request.flush(pageOf('a'));
-    expect(service.filter().search).toBe('anna');
-  });
-
-  it('goes back to page 1 when the search text changes, keeps the other filters, and sends the trimmed text', () => {
-    service.changeFilter({ kind: 'Reply' });
-    onlyNotesRequest().flush(pageOf('a', 120));
-    service.changePage(3);
-    onlyNotesRequest().flush(pageOf('b', 120, 3));
-
-    service.changeSearch('  offer  ');
-
-    expect(service.filter().page).toBe(1);
-    expect(service.filter().search).toBe('offer');
-    const request = onlyNotesRequest();
-    expect(request.request.params.get('search')).toBe('offer');
-    expect(request.request.params.get('kind')).toBe('Reply');
-    expect(request.request.params.get('page')).toBe('1');
-    request.flush(pageOf('c'));
-  });
-
-  it('does not ask again when the search text only differs by spaces at the ends', () => {
-    service.changeSearch('offer');
-    onlyNotesRequest().flush(pageOf('a'));
-
-    service.changeSearch(' offer ');
-
-    expect(notesRequests()).toEqual([]);
-  });
-
-  it('resets every filter and the search text, keeps the order, and asks once', () => {
-    service.changeFilter({ kind: 'Reply', minImportance: 4, sort: 'Received' });
-    onlyNotesRequest().flush(pageOf('a'));
-    service.changeSearch('offer');
-    onlyNotesRequest().flush(pageOf('b'));
-
-    service.resetFilters();
-    service.changeSearch('');
-
-    expect(service.filter()).toEqual({ ...DEFAULT_NOTE_FILTER, sort: 'Received', search: '' });
-    const request = onlyNotesRequest();
-    expect(request.request.params.has('search')).toBe(false);
-    expect(request.request.params.has('kind')).toBe(false);
-    request.flush(pageOf('c'));
-  });
-
-  it('sets the generic error on a 500, keeps the previous result and ends loading; a later success clears it', () => {
-    service.changeFilter({ kind: 'Request' });
+  it('keeps the old notes while a reload after an error is open, and shows the new ones after it', () => {
+    service.select(selection());
     onlyNotesRequest().flush(pageOf('alt'));
-
     service.reload();
     onlyNotesRequest().flush(null, { status: 500, statusText: 'x' });
-
     expect(service.errorKey()).toBe('errors.generic');
-    expect(service.result()?.items[0].topic).toBe('alt');
-    expect(service.loading()).toBe(false);
 
     service.reload();
     onlyNotesRequest().flush(pageOf('neu'));
@@ -252,7 +190,7 @@ describe('NotesPageService', () => {
     service.reload();
     onlyNotesRequest().flush(null, { status: 500, statusText: 'x' });
 
-    service.changeFilter({ kind: 'Notification' });
+    service.select(selection({ kind: 'Notification' }));
     onlyNotesRequest().flush(pageOf('ok'));
 
     expect(service.result()?.items[0].topic).toBe('ok');
@@ -285,23 +223,9 @@ describe('NotesPageService with answers in the wrong order', () => {
     service = TestBed.inject(NotesPageService);
   });
 
-  it('ignores a slow answer of an older filter that arrives after the newer answer', () => {
-    service.changeFilter({ kind: 'Request' });
-    service.changeFilter({ kind: 'Reply' });
-    expect(answers.length).toBe(2);
-
-    answers[1].next(pageOf('neu'));
-    answers[0].next(pageOf('alt'));
-
-    expect(service.result()?.items[0].topic).toBe('neu');
-    expect(service.filter().kind).toBe('Reply');
-    expect(service.loading()).toBe(false);
-    expect(service.errorKey()).toBeNull();
-  });
-
-  it('ignores a slow answer of an older search text that arrives after the newer answer', () => {
-    service.changeSearch('ann');
-    service.changeSearch('anna');
+  it('ignores a slow answer of an older selection that arrives after the newer answer', () => {
+    service.select(selection({ search: 'ann' }));
+    service.select(selection({ search: 'anna' }));
     expect(answers.length).toBe(2);
 
     answers[1].next(pageOf('neu'));
@@ -310,11 +234,12 @@ describe('NotesPageService with answers in the wrong order', () => {
     expect(service.result()?.items[0].topic).toBe('neu');
     expect(service.filter().search).toBe('anna');
     expect(service.loading()).toBe(false);
+    expect(service.errorKey()).toBeNull();
   });
 
-  it('ignores a slow failure of an older filter that arrives after the newer answer', () => {
-    service.changeFilter({ kind: 'Request' });
-    service.changeFilter({ kind: 'Reply' });
+  it('ignores a slow failure of an older selection that arrives after the newer answer', () => {
+    service.select(selection({ kind: 'Request' }));
+    service.select(selection({ kind: 'Reply' }));
 
     answers[1].next(pageOf('neu'));
     answers[0].error(new Error('late'));

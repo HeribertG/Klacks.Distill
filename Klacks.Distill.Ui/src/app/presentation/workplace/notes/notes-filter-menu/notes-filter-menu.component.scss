@@ -1,0 +1,62 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.filter-menu {
+  min-width: 0;
+}
+
+.filter-menu-toggle {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-align: start;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &::after {
+    display: none;
+  }
+}
+
+.filter-menu-panel {
+  min-width: 300px;
+  padding: 12px 16px;
+  border: 1px solid var(--cardBorderColor);
+  background-color: var(--backgroundColorCard);
+  color: var(--standartTextColor);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+
+  .form-label {
+    margin: 0;
+    font-size: var(--fontSizeLabel);
+    color: var(--colorLabel);
+  }
+}
+
+.filter-separator {
+  grid-column: 1 / -1;
+  margin: 4px 0;
+  border-color: var(--cardBorderColor);
+}
+
+.filter-reset {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+@media (max-width: 639px) {
+  .filter-menu-panel {
+    width: calc(100vw - 32px);
+    min-width: 0;
+  }
+}

@@ -1,63 +1,9 @@
 <section class="notes-page" aria-labelledby="notes-title" #notesPage>
   <h1 class="notes-title" id="notes-title">{{ 'notes.title' | translate }}</h1>
 
-  <form class="filters" role="search" [attr.aria-label]="'notes.filter.label' | translate" (submit)="$event.preventDefault()">
-    <div class="filter">
-      <label class="form-label" for="notes-filter-importance">{{ 'notes.filter.importance' | translate }}</label>
-      <select id="notes-filter-importance" class="form-select" #importance (change)="chooseImportance(importance.value)">
-        <option [value]="anyValue" [selected]="notes.filter().minImportance === null">{{ 'notes.filter.any' | translate }}</option>
-        @for (option of importanceOptions; track option) {
-          <option [value]="option" [selected]="notes.filter().minImportance === option">
-            {{ 'notes.filter.importance-from' | translate: { value: option } }}
-          </option>
-        }
-      </select>
-    </div>
-
-    <div class="filter">
-      <label class="form-label" for="notes-filter-kind">{{ 'notes.filter.kind' | translate }}</label>
-      <select id="notes-filter-kind" class="form-select" #kind (change)="chooseKind(kind.value)">
-        <option [value]="anyValue" [selected]="notes.filter().kind === null">{{ 'notes.filter.any' | translate }}</option>
-        @for (option of kindOptions; track option) {
-          <option [value]="option" [selected]="notes.filter().kind === option">{{ kindKeys[option] | translate }}</option>
-        }
-      </select>
-    </div>
-
-    <div class="filter">
-      <label class="form-label" for="notes-filter-mailbox">{{ 'notes.filter.mailbox' | translate }}</label>
-      <select id="notes-filter-mailbox" class="form-select" #mailbox (change)="chooseMailbox(mailbox.value)">
-        <option [value]="anyValue" [selected]="notes.filter().accountId === null">{{ 'notes.filter.any' | translate }}</option>
-        @for (account of notes.accounts(); track account.id) {
-          <option [value]="account.id" [selected]="notes.filter().accountId === account.id">{{ accountOptionName(account) | shownAccountName }}</option>
-        }
-      </select>
-    </div>
-
-    <div class="filter">
-      <label class="form-label" for="notes-filter-deadline">{{ 'notes.filter.deadline' | translate }}</label>
-      <select id="notes-filter-deadline" class="form-select" #deadline (change)="chooseDeadline(deadline.value)">
-        <option [value]="anyValue" [selected]="notes.filter().hasDeadline === null">{{ 'notes.filter.any' | translate }}</option>
-        <option [value]="deadlineYesValue" [selected]="notes.filter().hasDeadline === true">{{ 'notes.filter.deadline-yes' | translate }}</option>
-        <option [value]="deadlineNoValue" [selected]="notes.filter().hasDeadline === false">{{ 'notes.filter.deadline-no' | translate }}</option>
-      </select>
-    </div>
-
-    <div class="filter">
-      <label class="form-label" for="notes-filter-sort">{{ 'notes.sort.label' | translate }}</label>
-      <select id="notes-filter-sort" class="form-select" #sort (change)="chooseSort(sort.value)">
-        @for (option of sortOptions; track option) {
-          <option [value]="option" [selected]="notes.filter().sort === option">{{ sortKeys[option] | translate }}</option>
-        }
-      </select>
-    </div>
-
-    @if (filtersActive()) {
-      <div class="filter filter-reset">
-        <button type="button" class="btn btn-sm normal-btn reset-filters" (click)="resetFilters()">{{ 'notes.filter.reset' | translate }}</button>
-      </div>
-    }
-  </form>
+  <ng-template #filterMenu>
+    <app-notes-filter-menu [filter]="notes.filter()" [accounts]="notes.accounts()" (changed)="choose($event)" (resetRequested)="resetFilters()" />
+  </ng-template>
 
   <div class="status" role="status" aria-live="polite">
     @if (notes.loading()) {

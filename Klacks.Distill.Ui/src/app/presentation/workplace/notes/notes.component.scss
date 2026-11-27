@@ -1,39 +1,8 @@
 @use "../page";
 
-.notes-page {
-  max-width: 960px;
-}
-
 .notes-title {
   margin: 0 0 16px;
   @include page.page-title;
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  padding: 12px 16px;
-  margin-bottom: 8px;
-  border: 1px solid var(--cardBorderColor);
-  border-radius: 5px;
-  background-color: var(--backgroundColorCard);
-
-  .filter {
-    display: flex;
-    flex-direction: column;
-    min-width: 150px;
-  }
-
-  .form-label {
-    margin-bottom: 4px;
-    font-size: var(--fontSizeLabel);
-    color: var(--colorLabel);
-  }
-
-  .filter-reset {
-    justify-content: flex-end;
-  }
 }
 
 .status {
@@ -56,10 +25,19 @@
   }
 }
 
+$note-gap: 12px;
+$note-min-width: 300px;
+$note-max-columns: 4;
+
+// As many columns as fit, at least $note-min-width wide and never more than $note-max-columns; the cards of one row
+// share the height of the tallest (grid stretch).
 .note-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max($note-min-width, calc((100% - #{($note-max-columns - 1) * $note-gap}) / #{$note-max-columns}))), 1fr)
+  );
+  gap: $note-gap;
 }
 
 .note-card {

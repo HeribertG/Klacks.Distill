@@ -2,7 +2,8 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
-import { importProvidersFrom } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, importProvidersFrom, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -16,7 +17,18 @@ import { PagedList } from '../../../domain/models/shared/paged-list.interface';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { modelOf, providerOf } from '../../../testing/ai-settings.testing';
+import { HeaderSlotService } from '../../surface/header/header-slot.service';
 import { NotesComponent } from './notes.component';
+
+@Component({
+  selector: 'app-page-with-header',
+  imports: [NgTemplateOutlet, NotesComponent],
+  template: `<div class="test-header"><ng-container *ngTemplateOutlet="slot.template()" /></div>@if (open()) {<app-notes />}`,
+})
+class PageWithHeaderComponent {
+  readonly slot = inject(HeaderSlotService);
+  readonly open = signal(true);
+}
 
 const TODAY_LOCAL_MS = new Date(2026, 10, 27, 10, 0).getTime();
 
@@ -68,7 +80,7 @@ const pageOf = (items: readonly NoteListItem[], totalCount = items.length, page 
 });
 
 describe('NotesComponent', () => {
-  let fixture: ComponentFixture<NotesComponent>;
+  let fixture: ComponentFixture<PageWithHeaderComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
   let translate: TranslateService;
@@ -76,7 +88,7 @@ describe('NotesComponent', () => {
 
   const create = async (): Promise<void> => {
     TestBed.configureTestingModule({
-      imports: [NotesComponent],
+      imports: [PageWithHeaderComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -92,7 +104,7 @@ describe('NotesComponent', () => {
     translate = TestBed.inject(TranslateService);
     TestBed.inject(LanguageService).start();
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(NotesComponent);
+    fixture = TestBed.createComponent(PageWithHeaderComponent);
     fixture.detectChanges();
     await fixture.whenStable();
     host = fixture.nativeElement as HTMLElement;
@@ -546,12 +558,28 @@ describe('NotesComponent', () => {
   });
 
   describe('filters and order', () => {
-    it('labels every control and the search form', async () => {
+    const summary = (): string => text(host.querySelector('.test-header .filter-menu-summary'));
+    const resetInMenu = (): HTMLButtonElement => host.querySelector('.test-header .reset-filters') as HTMLButtonElement;
+
+    it('shows its filter menu in the top bar while it is open, and removes it when it ends', async () => {
       await open(pageOf([note()]));
 
-      const form = host.querySelector('form') as HTMLFormElement;
-      expect(form.getAttribute('role')).toBe('search');
+      expect(host.querySelector('.test-header app-notes-filter-menu')).not.toBeNull();
+      expect(host.querySelector('.notes-page form')).toBeNull();
+
+      fixture.componentInstance.open.set(false);
+      await settle();
+
+      expect(TestBed.inject(HeaderSlotService).template()).toBeNull();
+      expect(host.querySelector('app-notes-filter-menu')).toBeNull();
+    });
+
+    it('labels every control and the filter form, and names the menu button for screen readers', async () => {
+      await open(pageOf([note()]));
+
+      const form = host.querySelector('.test-header form') as HTMLFormElement;
       expect(form.getAttribute('aria-label')).toBe('Filter notes');
+      expect(text(host.querySelector('#notes-filter-menu .visually-hidden'))).toBe('Filter notes:');
       expect(['importance', 'kind', 'mailbox', 'deadline', 'sort'].map((name) => text(host.querySelector(`label[for="notes-filter-${name}"]`)))).toEqual([
         'Importance',
         'Kind',
@@ -572,18 +600,28 @@ describe('NotesComponent', () => {
       expect(options('notes-filter-sort')).toEqual(['most important first', 'newest first']);
     });
 
-    it('asks for the kind "Request" on page 1 when the kind is chosen', async () => {
+    it('says "All notes" in the menu while nothing is chosen', async () => {
+      await open(pageOf([note()]));
+
+      expect(summary()).toBe('All notes');
+      expect(resetInMenu().disabled).toBe(true);
+    });
+
+    it('asks for the kind "Request" on page 1 when the kind is chosen, and writes it into the address', async () => {
       await open(pageOf([note()]));
 
       await choose('notes-filter-kind', 'Request');
 
+      expect(TestBed.inject(Router).url).toBe('/?kind=Request');
       const request = notesRequest();
       expect(request.request.params.get('kind')).toBe('Request');
       expect(request.request.params.get('page')).toBe('1');
       request.flush(pageOf([note()]));
+      await settle();
+      expect(summary()).toBe('Request');
     });
 
-    it('asks for the chosen mailbox', async () => {
+    it('asks for the chosen mailbox and names it in the menu', async () => {
       await open(pageOf([note()]));
 
       await choose('notes-filter-mailbox', 'a-1');
@@ -591,9 +629,11 @@ describe('NotesComponent', () => {
       const request = notesRequest();
       expect(request.request.params.get('accountId')).toBe('a-1');
       request.flush(pageOf([note()]));
+      await settle();
+      expect(summary()).toBe('Privat');
     });
 
-    it('asks for the importance, the deadline and the order that were chosen', async () => {
+    it('asks for the importance, the deadline and the order that were chosen, and names the first two and the count of the rest', async () => {
       await open(pageOf([note()]));
 
       await choose('notes-filter-importance', '3');
@@ -609,6 +649,8 @@ describe('NotesComponent', () => {
       expect(request.request.params.get('hasDeadline')).toBe('true');
       expect(request.request.params.get('sort')).toBe('Received');
       request.flush(pageOf([note()]));
+      await settle();
+      expect(summary()).toBe('Importance 3 or more · with deadline +1');
     });
 
     it('asks for notes without a deadline with hasDeadline=false', async () => {
@@ -621,26 +663,31 @@ describe('NotesComponent', () => {
       request.flush(pageOf([]));
     });
 
-    it('offers "reset filters" in the filter bar as soon as a filter is chosen, and resets them there', async () => {
+    it('offers "reset filters" in the menu as soon as a filter is chosen, and resets them there but keeps the order', async () => {
       await open(pageOf([note()]));
-      expect(host.querySelector('.filters .reset-filters')).toBeNull();
+      await choose('notes-filter-sort', 'Received');
+      notesRequest().flush(pageOf([note()]));
+      await settle();
+      expect(resetInMenu().disabled).toBe(true);
 
       await choose('notes-filter-importance', '3');
       notesRequest().flush(pageOf([note()]));
       await settle();
-      const reset = host.querySelector('.filters .reset-filters') as HTMLButtonElement;
-      expect(text(reset)).toBe('Reset filters');
-      reset.click();
+      expect(text(resetInMenu())).toBe('Reset filters');
+      expect(resetInMenu().disabled).toBe(false);
+      resetInMenu().click();
       await settle();
 
+      expect(TestBed.inject(Router).url).toBe('/?sort=Received');
       const request = notesRequest();
       expect(request.request.params.has('minImportance')).toBe(false);
+      expect(request.request.params.get('sort')).toBe('Received');
       request.flush(pageOf([note()]));
       await settle();
-      expect(host.querySelector('.filters .reset-filters')).toBeNull();
+      expect(resetInMenu().disabled).toBe(true);
     });
 
-    it('drops a filter again when "all" is chosen', async () => {
+    it('drops a filter again when "all" is chosen, and leaves the default order out of the address', async () => {
       await open(pageOf([note()]));
       await choose('notes-filter-kind', 'Reply');
       notesRequest().flush(pageOf([note()]));
@@ -648,6 +695,7 @@ describe('NotesComponent', () => {
 
       await choose('notes-filter-kind', '');
 
+      expect(TestBed.inject(Router).url).toBe('/');
       const request = notesRequest();
       expect(request.request.params.has('kind')).toBe(false);
       request.flush(pageOf([note()]));
@@ -814,7 +862,7 @@ describe('NotesComponent', () => {
 });
 
 describe('NotesComponent with the search term of the address', () => {
-  let fixture: ComponentFixture<NotesComponent>;
+  let fixture: ComponentFixture<PageWithHeaderComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
   let router: Router;
@@ -835,7 +883,7 @@ describe('NotesComponent with the search term of the address', () => {
 
   const open = async (url: string): Promise<TestRequest> => {
     TestBed.configureTestingModule({
-      imports: [NotesComponent],
+      imports: [PageWithHeaderComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -849,7 +897,7 @@ describe('NotesComponent with the search term of the address', () => {
     http = TestBed.inject(HttpTestingController);
     router = TestBed.inject(Router);
     await router.navigateByUrl(url);
-    fixture = TestBed.createComponent(NotesComponent);
+    fixture = TestBed.createComponent(PageWithHeaderComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle();
     http.expectOne('/api/source-accounts').flush([ACCOUNT]);
@@ -891,16 +939,19 @@ describe('NotesComponent with the search term of the address', () => {
     request.flush(pageOf([note()]));
   });
 
-  it('asks again on page 1 with the new term when the address changes, and keeps the chosen filters', async () => {
+  it('asks again on page 1 with the new term when the header search changes it, and keeps the chosen filters', async () => {
     (await open('/')).flush(pageOf([note()], 120));
     await settle();
     (host.querySelector('#notes-filter-kind') as HTMLSelectElement).value = 'Reply';
     host.querySelector('#notes-filter-kind')?.dispatchEvent(new Event('change'));
+    await settle();
     notesRequest().flush(pageOf([note()], 120));
     await settle();
 
-    await navigate('/?q=offer');
+    await router.navigate([], { queryParams: { q: 'offer' }, queryParamsHandling: 'merge' });
+    await settle();
 
+    expect(router.url).toBe('/?kind=Reply&q=offer');
     const request = notesRequest();
     expect(request.request.params.get('search')).toBe('offer');
     expect(request.request.params.get('kind')).toBe('Reply');
@@ -908,14 +959,56 @@ describe('NotesComponent with the search term of the address', () => {
     request.flush(pageOf([]));
   });
 
+  it('opens with the filters and the order of the address, and shows them in the menu', async () => {
+    const request = await open('/?importance=4&kind=Reply&account=a-1&deadline=no&sort=Received&q=anna');
+
+    expect(request.request.params.get('minImportance')).toBe('4');
+    expect(request.request.params.get('kind')).toBe('Reply');
+    expect(request.request.params.get('accountId')).toBe('a-1');
+    expect(request.request.params.get('hasDeadline')).toBe('false');
+    expect(request.request.params.get('sort')).toBe('Received');
+    expect(request.request.params.get('search')).toBe('anna');
+    request.flush(pageOf([note()]));
+    await settle();
+
+    expect((host.querySelector('#notes-filter-kind') as HTMLSelectElement).value).toBe('Reply');
+    expect((host.querySelector('#notes-filter-mailbox') as HTMLSelectElement).value).toBe('a-1');
+    expect(text(host.querySelector('.filter-menu-summary'))).toBe('Importance 4 or more · Reply +3');
+  });
+
+  it('ignores a value in the address it does not know', async () => {
+    const request = await open('/?importance=9&kind=Invitation&sort=Oldest');
+
+    expect(request.request.params.has('minImportance')).toBe(false);
+    expect(request.request.params.has('kind')).toBe(false);
+    expect(request.request.params.get('sort')).toBe('Importance');
+    request.flush(pageOf([note()]));
+  });
+
+  it('keeps the search term when a filter changes', async () => {
+    (await open('/?q=anna')).flush(pageOf([note()]));
+    await settle();
+
+    (host.querySelector('#notes-filter-deadline') as HTMLSelectElement).value = 'yes';
+    host.querySelector('#notes-filter-deadline')?.dispatchEvent(new Event('change'));
+    await settle();
+
+    expect(router.url).toBe('/?q=anna&deadline=yes');
+    const request = notesRequest();
+    expect(request.request.params.get('search')).toBe('anna');
+    expect(request.request.params.get('hasDeadline')).toBe('true');
+    request.flush(pageOf([note()]));
+  });
+
   it('says that no note matches, offers the reset as soon as a term is set, and the reset removes the term from the address', async () => {
     (await open('/?q=nothing')).flush(pageOf([]));
     await settle();
 
     expect(text(host.querySelector('.empty'))).toContain('No note matches this selection.');
-    expect(host.querySelector('.filters .reset-filters')).not.toBeNull();
+    const reset = (): HTMLButtonElement => host.querySelector('.test-header .reset-filters') as HTMLButtonElement;
+    expect(reset().disabled).toBe(false);
 
-    (host.querySelector('.filters .reset-filters') as HTMLButtonElement).click();
+    reset().click();
     await settle();
 
     expect(router.url).toBe('/');
@@ -923,7 +1016,7 @@ describe('NotesComponent with the search term of the address', () => {
     expect(request.request.params.has('search')).toBe(false);
     request.flush(pageOf([note()]));
     await settle();
-    expect(host.querySelector('.filters .reset-filters')).toBeNull();
+    expect(reset().disabled).toBe(true);
   });
 
   it('shows the newest answer when an older search answers late', async () => {

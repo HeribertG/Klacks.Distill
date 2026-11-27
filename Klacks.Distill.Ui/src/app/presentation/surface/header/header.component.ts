@@ -8,8 +8,10 @@
  * in the query parameter "q" of the page, so the page reads it from its route and reload and back keep it. Typing
  * writes the trimmed term into the address after the debounce, Enter or the button at once, replacing the history
  * entry. The field follows the address and is emptied when another page opens; each searched page gets its own input,
- * so a term still waiting for its debounce ends with the page it was typed on.
+ * so a term still waiting for its debounce ends with the page it was typed on. Next to the search sits the header slot
+ * (HeaderSlotService): a template of the shown page, such as the filter menu of the notes page.
  */
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Route, Router } from '@angular/router';
@@ -30,13 +32,14 @@ import { SearchInputComponent } from '../../shared/search-input/search-input.com
 import { ToastService } from '../../toast/toast.service';
 import { HEADER_SEARCH_ROUTE_DATA } from './header-search.constants';
 import { HeaderSearch } from './header-search.interface';
+import { HeaderSlotService } from './header-slot.service';
 
 const SIGN_OUT_KEY = 'header.sign-out';
 const SIGN_OUT_QUESTION_KEY = 'header.sign-out-question';
 
 @Component({
   selector: 'app-header',
-  imports: [TranslateModule, NgbTooltip, SearchInputComponent, IconLogoComponent, IconSignOutComponent],
+  imports: [TranslateModule, NgbTooltip, NgTemplateOutlet, SearchInputComponent, IconLogoComponent, IconSignOutComponent],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +52,8 @@ export class HeaderComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
+  protected readonly slot = inject(HeaderSlotService);
+
   readonly signingOut = signal(false);
   readonly search = signal<HeaderSearch | null>(null);
   readonly searchOfPage = computed(() => {
@@ -58,7 +63,6 @@ export class HeaderComponent {
   readonly searchTerm = signal('');
   readonly searchMaxLength = SEARCH_MAX_LENGTH;
   private searchedPage: Route | null = null;
-
 
   constructor() {
     this.router.events
