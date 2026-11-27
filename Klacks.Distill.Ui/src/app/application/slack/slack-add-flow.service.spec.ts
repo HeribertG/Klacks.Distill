@@ -13,7 +13,7 @@ const CREATE_URL = '/api/slack-accounts';
 const LIST_URL = '/api/source-accounts';
 const TOKEN = 'xoxp-1111-2222-3333-secret';
 const MANIFEST = 'display_information:\n  name: Distill (nur lesen)\n';
-const REQUEST: CreateSlackAccountRequest = { displayName: 'Team', userToken: TOKEN, processingMode: 'Distill', notifyPreviewEnabled: true };
+const REQUEST: CreateSlackAccountRequest = { displayName: 'Team', userToken: TOKEN, processingMode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: true };
 const CREATED: SlackAccountCreated = { accountId: 's-1', workspaceName: 'Team Muster', workspaceDomain: 'team.slack.com', slackUserName: 'anna' };
 
 describe('SlackAddFlowService', () => {

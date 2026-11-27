@@ -41,6 +41,7 @@ describe('DataSourceAccountsService', () => {
         processingMode: 'Distill',
         aiAllowed: true,
         notifyPreviewEnabled: true,
+        includeBotMessages: true,
       },
     ]);
 
@@ -120,6 +121,14 @@ describe('DataSourceAccountsService', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
 
     expect(done).toBe(true);
+  });
+
+  it('sends the switch for messages from bots and apps along with the mode when it is given', () => {
+    service.setProcessingMode('a-1', { mode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: false }).subscribe();
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/processing-mode' });
+    expect(request.request.body).toEqual({ mode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: false });
+    request.flush(null, { status: 204, statusText: 'No Content' });
   });
 
   it('encodes an id with a slash in every route, so it stays one path segment', () => {

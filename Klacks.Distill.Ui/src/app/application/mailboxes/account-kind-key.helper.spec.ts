@@ -18,6 +18,7 @@ const account = (overrides: Partial<SourceAccountSummary>): SourceAccountSummary
   processingMode: 'Distill',
   aiAllowed: true,
   notifyPreviewEnabled: true,
+  includeBotMessages: true,
   ...overrides,
 });
 

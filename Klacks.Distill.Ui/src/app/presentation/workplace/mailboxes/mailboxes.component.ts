@@ -10,9 +10,11 @@
  * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
- * A Slack account shows its workspace address and its processing mode ("unknown" for a mode this UI does not know), offers the connection test, "Schlüssel erneuern"
+ * A Slack account shows its workspace address, its processing mode ("unknown" for a mode this UI does not know) and, only
+ * when that switch is off, that it reads no messages from bots and apps; it offers the connection test, "Schlüssel erneuern"
  * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
- * after a password change), "Modus ändern" (a dialog for the processing mode and the preview switch) and delete (its own
+ * after a password change), "Modus ändern" (a dialog for the processing mode, the preview switch and the switch for
+ * messages from bots and apps) and delete (its own
  * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
  * and never a password or Microsoft action; its name falls back to the workspace address, then to a placeholder (see
  * accountName). An account of a kind this UI does not know (a newer API) is never taken for a mailbox: it shows a neutral
@@ -243,8 +245,10 @@ export class MailboxesComponent implements OnInit {
         dialog.configure({
           accountId: account.id,
           displayName: this.shownName(account),
+          kind: account.kind,
           mode: account.processingMode,
           notifyPreviewEnabled: account.notifyPreviewEnabled,
+          includeBotMessages: account.includeBotMessages,
           aiAllowed: account.aiAllowed,
         }),
     });

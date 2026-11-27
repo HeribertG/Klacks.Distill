@@ -6,13 +6,16 @@
  * starts on "Nur melden", the safe choice), and the note that the change
  * applies at once, also during a running pass, and that a message Distill noted without AI never goes to an AI later. When
  * this kind of account may not use AI, the mode is locked, the reason is said and only the preview switch can change.
- * Saving sends both values; when it worked, a toast says so and the dialog closes; a refusal is said in the dialog; when the
+ * A Slack account also shows the switch for messages from bots and apps (in both modes, never locked by the AI permission)
+ * with when a change takes effect. Saving sends the mode and the preview switch, and the bot switch only when it differs
+ * from what the API reported (left out means unchanged); when it worked, a toast says so and the dialog closes; a refusal is said in the dialog; when the
  * account is gone or the session ended, the dialog closes by itself. While the request runs it cannot be closed or sent
  * again; the answer is handled only after busy is false again, because closing asks the opener, which refuses while busy()
  * is true. Open it with openGuardedDialog and the injector of the page, so it shares the page service.
- * @param target - The account with its current mode, preview switch and AI permission, set by configure()
+ * @param target - The account with its kind, current mode, both switches and AI permission, set by configure()
  * @param mode - The chosen mode
  * @param previewEnabled - The chosen preview switch
+ * @param includeBotMessages - The chosen switch for messages from bots and apps
  * @param busy - True while the change is saved
  * @param errorKey - i18n key of the reason it was not saved; null when there is none
  */
@@ -24,9 +27,11 @@ import { finalize } from 'rxjs';
 import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { ProcessingModeChange } from '../../../../application/mailboxes/processing-mode-change.interface';
-import { DISTILL_MODE, NOTIFY_ONLY_MODE } from '../../../../domain/constants/source-kinds.constants';
+import { DISTILL_MODE, NOTIFY_ONLY_MODE, SLACK_KIND } from '../../../../domain/constants/source-kinds.constants';
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
+import { UpdateProcessingModeRequest } from '../../../../domain/models/mailboxes/update-processing-mode-request.interface';
 import { ToastService } from '../../../toast/toast.service';
+import { BotMessagesSwitchComponent } from '../bot-messages-switch/bot-messages-switch.component';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { ProcessingModeTarget } from './processing-mode-target.interface';
 
@@ -35,7 +40,7 @@ const KNOWN_MODES: readonly SourceProcessingMode[] = [DISTILL_MODE, NOTIFY_ONLY_
 
 @Component({
   selector: 'app-processing-mode-dialog',
-  imports: [TranslateModule, ProcessingModeChoiceComponent],
+  imports: [TranslateModule, ProcessingModeChoiceComponent, BotMessagesSwitchComponent],
   templateUrl: './processing-mode-dialog.component.html',
   styleUrl: './processing-mode-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,14 +56,17 @@ export class ProcessingModeDialogComponent {
   readonly target = signal<ProcessingModeTarget | null>(null);
   readonly mode = signal<SourceProcessingMode>(DISTILL_MODE);
   readonly previewEnabled = signal(true);
+  readonly includeBotMessages = signal(true);
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly aiAllowed = computed(() => this.target()?.aiAllowed ?? true);
+  readonly botSwitchShown = computed(() => this.target()?.kind === SLACK_KIND);
 
   configure(target: ProcessingModeTarget): void {
     this.target.set(target);
     this.mode.set(KNOWN_MODES.includes(target.mode) ? target.mode : NOTIFY_ONLY_MODE);
     this.previewEnabled.set(target.notifyPreviewEnabled);
+    this.includeBotMessages.set(target.includeBotMessages);
   }
 
   cancel(): void {
@@ -72,7 +80,7 @@ export class ProcessingModeDialogComponent {
     this.errorKey.set(null);
     this.busy.set(true);
     this.page
-      .changeProcessingMode(target.accountId, { mode: this.mode(), notifyPreviewEnabled: this.previewEnabled() })
+      .changeProcessingMode(target.accountId, this.requestFor(target))
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.busy.set(false)),
@@ -81,6 +89,13 @@ export class ProcessingModeDialogComponent {
         this.busy.set(false);
         this.finish(change, target);
       });
+  }
+
+  private requestFor(target: ProcessingModeTarget): UpdateProcessingModeRequest {
+    const request: UpdateProcessingModeRequest = { mode: this.mode(), notifyPreviewEnabled: this.previewEnabled() };
+    const includeBotMessages = this.includeBotMessages();
+    if (!this.botSwitchShown() || includeBotMessages === target.includeBotMessages) return request;
+    return { ...request, includeBotMessages };
   }
 
   private finish(change: ProcessingModeChange, target: ProcessingModeTarget): void {

@@ -19,4 +19,5 @@ export interface SourceAccountSummary {
   readonly processingMode: SourceProcessingMode;
   readonly aiAllowed: boolean;
   readonly notifyPreviewEnabled: boolean;
+  readonly includeBotMessages: boolean;
 }

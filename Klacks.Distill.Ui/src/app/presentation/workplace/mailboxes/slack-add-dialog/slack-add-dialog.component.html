@@ -117,6 +117,7 @@
           <small id="slack-add-name-hint" class="hint">{{ 'slack-add.name.hint' | translate }}</small>
         </div>
         <app-processing-mode-choice idPrefix="slack-add" [disabled]="busy()" [(mode)]="mode" [(previewEnabled)]="previewEnabled" />
+        <app-bot-messages-switch idPrefix="slack-add" [disabled]="busy()" [(includeBotMessages)]="includeBotMessages" />
       </form>
     }
     @case ('done') {

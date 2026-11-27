@@ -39,14 +39,20 @@ describe('DataSlackAccountsService', () => {
     expect(text).toBe(MANIFEST);
   });
 
-  it('creates a Slack account with POST /api/slack-accounts, exactly the four fields, and reads the 201 answer', () => {
-    const body: CreateSlackAccountRequest = { displayName: '', userToken: TOKEN, processingMode: 'NotifyOnly', notifyPreviewEnabled: false };
+  it('creates a Slack account with POST /api/slack-accounts, exactly the five fields, and reads the 201 answer', () => {
+    const body: CreateSlackAccountRequest = {
+      displayName: '',
+      userToken: TOKEN,
+      processingMode: 'NotifyOnly',
+      notifyPreviewEnabled: false,
+      includeBotMessages: false,
+    };
     let created: SlackAccountCreated | undefined;
     service.create(body).subscribe((value) => (created = value));
 
     const request = http.expectOne({ method: 'POST', url: '/api/slack-accounts' });
     expect(request.request.body).toEqual(body);
-    expect(Object.keys(request.request.body as object).sort()).toEqual(['displayName', 'notifyPreviewEnabled', 'processingMode', 'userToken']);
+    expect(Object.keys(request.request.body as object).sort()).toEqual(['displayName', 'includeBotMessages', 'notifyPreviewEnabled', 'processingMode', 'userToken']);
     request.flush(CREATED, { status: 201, statusText: 'Created' });
 
     expect(created).toEqual(CREATED);
@@ -64,7 +70,7 @@ describe('DataSlackAccountsService', () => {
   });
 
   it('never puts the token into the address of a request', () => {
-    service.create({ displayName: 'x', userToken: TOKEN, processingMode: 'Distill', notifyPreviewEnabled: true }).subscribe();
+    service.create({ displayName: 'x', userToken: TOKEN, processingMode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: true }).subscribe();
     service.renewToken('a-1', { userToken: TOKEN }).subscribe();
 
     const create = http.expectOne({ method: 'POST', url: '/api/slack-accounts' });

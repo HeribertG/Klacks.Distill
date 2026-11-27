@@ -5,4 +5,5 @@ import { SourceProcessingMode } from './source-processing-mode.type';
 export interface UpdateProcessingModeRequest {
   readonly mode: SourceProcessingMode;
   readonly notifyPreviewEnabled: boolean;
+  readonly includeBotMessages?: boolean;
 }

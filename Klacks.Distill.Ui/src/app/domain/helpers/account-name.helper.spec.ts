@@ -18,6 +18,7 @@ const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSumm
   processingMode: 'Distill',
   aiAllowed: true,
   notifyPreviewEnabled: true,
+  includeBotMessages: true,
   ...overrides,
 });
 

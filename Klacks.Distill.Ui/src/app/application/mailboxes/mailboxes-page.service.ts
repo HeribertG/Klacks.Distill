@@ -10,7 +10,7 @@
  * does, also adding a mailbox or a new sign-in through clearActionError), and reads the list again. Provided by the page
  * component, so everything ends with the page. microsoftSignInReady asks the proposal of an address whether the Microsoft
  * sign-in is set up; when it is not, or the question fails, it says so on the page and answers false. renewSlackToken sends
- * a new Slack key (only passed through into the request body) and changeProcessingMode the mode and preview switch of a
+ * a new Slack key (only passed through into the request body) and changeProcessingMode the mode and the switches of a
  * chat account; both count as the one action of the account, read the list again after success, after a 404 (which also
  * puts the gone message on the page) and after a 409, and give no text for a 401. testAfterKeyRenewal is the test the page
  * runs after a stored Slack key; when it fails, the account is listed in keyStoredIds until its next action, so the row can

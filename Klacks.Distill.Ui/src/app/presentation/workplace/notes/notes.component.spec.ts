@@ -47,6 +47,7 @@ const ACCOUNT: SourceAccountSummary = {
   processingMode: 'Distill',
   aiAllowed: true,
   notifyPreviewEnabled: true,
+  includeBotMessages: true,
 };
 
 const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({

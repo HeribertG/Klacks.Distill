@@ -4,9 +4,10 @@
  * Dialog that connects a Slack account in four numbered steps for someone without technical knowledge: what Distill reads
  * (with the earlier messages it reads as context, that it never sends anything in Slack or marks anything there as read,
  * and everything the key of the app would technically allow),
- * creating the app at Slack from the text Distill gives (copied with one button; when the clipboard is missing or refuses,
- * the text in the read-only field is selected and the dialog says to press Ctrl+C), installing it, and pasting the key
- * together with the processing mode and the preview switch. Then one request creates the account, and the last screen
+ * creating and installing the app at Slack from the text Distill gives (copied with one button; when the clipboard is
+ * missing or refuses, the text in the read-only field is selected and the dialog says to press Ctrl+C), opening its
+ * settings, and pasting the key together with the processing mode, the preview switch and the switch for messages from bots
+ * and apps (on by default, in both modes). Then one request creates the account, and the last screen
  * names the workspace and the Slack user (only the workspace when Slack gave no user name). The link to Slack's app page is a fixed address and opens in a new tab without
  * opener and referrer. The key lives in the field only while it is typed: the field and its signal are emptied before the
  * request leaves (so also after every answer), on the way back, on cancel and when the dialog is destroyed; a key that is
@@ -22,6 +23,7 @@
  * @param token - The text of the key field; never kept after a send
  * @param mode - The chosen processing mode
  * @param previewEnabled - The preview switch
+ * @param includeBotMessages - The switch for messages from bots and apps
  * @param copyState - Whether the last copy of the text for Slack worked
  * @param localErrorKey - i18n key of a problem found before sending; null when there is none
  * @param workspaceLabel - The name of the new workspace as the list will show it; null when there is none
@@ -55,6 +57,7 @@ import { SlackAccountCreated } from '../../../../domain/models/slack/slack-accou
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
 import { ShownAccountNamePipe } from '../../../shared/pipes/shown-account-name.pipe';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
+import { BotMessagesSwitchComponent } from '../bot-messages-switch/bot-messages-switch.component';
 import { CopyState } from '../device-code-dialog/copy-state.type';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { SlackRefusalComponent } from '../slack-refusal/slack-refusal.component';
@@ -79,6 +82,7 @@ const STEP_FOCUS_IDS: Partial<Record<SlackAddStep, string>> = {
     PasswordInputComponent,
     UsernameHintComponent,
     ProcessingModeChoiceComponent,
+    BotMessagesSwitchComponent,
     SlackRefusalComponent,
     ShownAccountNamePipe,
   ],
@@ -106,6 +110,7 @@ export class SlackAddDialogComponent {
   readonly token = signal('');
   readonly mode = signal<SourceProcessingMode>(DISTILL_MODE);
   readonly previewEnabled = signal(true);
+  readonly includeBotMessages = signal(true);
   readonly copyState = signal<CopyState>('idle');
   readonly localErrorKey = signal<string | null>(null);
 
@@ -210,6 +215,7 @@ export class SlackAddDialogComponent {
       userToken: typed.trim(),
       processingMode: this.mode(),
       notifyPreviewEnabled: this.previewEnabled(),
+      includeBotMessages: this.includeBotMessages(),
     });
   }
 

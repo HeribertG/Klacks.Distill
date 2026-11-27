@@ -25,6 +25,7 @@ const ACCOUNT: SourceAccountSummary = {
   processingMode: 'Distill',
   aiAllowed: true,
   notifyPreviewEnabled: true,
+  includeBotMessages: true,
 };
 
 describe('NotesFilterMenuComponent', () => {

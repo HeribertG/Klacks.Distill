@@ -1,0 +1,18 @@
+<div class="form-check form-switch bot-messages-switch">
+  <input
+    #bots
+    class="form-check-input"
+    type="checkbox"
+    role="switch"
+    [id]="switchId()"
+    [checked]="includeBotMessages()"
+    [disabled]="disabled()"
+    [attr.aria-describedby]="describedBy()"
+    (change)="set(bots.checked)"
+  />
+  <label class="form-check-label" [for]="switchId()">{{ 'processing-mode.bot-messages' | translate }}</label>
+  <small class="hint" [id]="hintId()">{{ 'processing-mode.bot-messages-hint' | translate }}</small>
+  @if (timingNote()) {
+    <small class="hint" [id]="timingId()">{{ 'processing-mode.bot-messages-timing' | translate }}</small>
+  }
+</div>

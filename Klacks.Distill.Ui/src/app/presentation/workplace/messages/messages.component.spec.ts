@@ -502,6 +502,7 @@ describe('MessagesComponent', () => {
       processingMode: 'Distill',
       aiAllowed: true,
       notifyPreviewEnabled: true,
+      includeBotMessages: true,
     };
     const chatFailed = (overrides: Partial<FailedMessageItem> = {}): FailedMessageItem =>
       failed({ platform: 'Slack', senderName: 'Anna Muster', senderAddress: 'U0123ABCD', subject: '#general', chatContext: 'Mention', ...overrides });

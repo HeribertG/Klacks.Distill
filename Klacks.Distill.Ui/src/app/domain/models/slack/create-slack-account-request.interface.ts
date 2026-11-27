@@ -7,4 +7,5 @@ export interface CreateSlackAccountRequest {
   readonly userToken: string;
   readonly processingMode: SourceProcessingMode;
   readonly notifyPreviewEnabled: boolean;
+  readonly includeBotMessages: boolean;
 }

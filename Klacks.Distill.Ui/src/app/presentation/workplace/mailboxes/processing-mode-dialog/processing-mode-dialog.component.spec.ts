@@ -14,7 +14,16 @@ import { ProcessingModeTarget } from './processing-mode-target.interface';
 const PUT = '/api/source-accounts/s-1/processing-mode';
 const LIST = '/api/source-accounts';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
-const TARGET: ProcessingModeTarget = { accountId: 's-1', displayName: 'Team Muster', mode: 'NotifyOnly', notifyPreviewEnabled: false, aiAllowed: true };
+const TARGET: ProcessingModeTarget = {
+  accountId: 's-1',
+  displayName: 'Team Muster',
+  kind: 'Slack',
+  mode: 'NotifyOnly',
+  notifyPreviewEnabled: false,
+  includeBotMessages: true,
+  aiAllowed: true,
+};
+const BOTS_ID = 'processing-mode-bot-messages';
 
 describe('ProcessingModeDialogComponent', () => {
   let fixture: ComponentFixture<ProcessingModeDialogComponent>;
@@ -65,7 +74,8 @@ describe('ProcessingModeDialogComponent', () => {
     expect(el('.modal-title b')).toBeNull();
     expect(textOf(host)).toContain('The change applies at once, also during a pass that is running.');
     expect(textOf(host)).toContain('Messages that Distill noted without AI stay excluded from the AI for good, also after a switch back to "Summarise with AI".');
-    expect(textOf(host)).not.toContain('next pass');
+    expect(textOf(el('.modal-body > p.hint'))).toContain('The change applies at once');
+    expect(textOf(el('.modal-body > p.hint'))).not.toContain('next pass');
     expect(input('processing-mode-notify-only').checked).toBe(true);
     expect(input('processing-mode-distill').checked).toBe(false);
     expect(input('processing-mode-preview').checked).toBe(false);
@@ -111,6 +121,63 @@ describe('ProcessingModeDialogComponent', () => {
     expect(toastTexts()).toEqual(['The mode of "Team Muster" is saved.']);
     expect(activeModal.close).toHaveBeenCalledWith(true);
     expect(busyWhenLeaving).toBe(false);
+  });
+
+  it('shows the stored switch for messages from bots and apps with both notes, in both modes', async () => {
+    await open({ ...TARGET, includeBotMessages: false });
+
+    expect(input(BOTS_ID).checked).toBe(false);
+    expect(input(BOTS_ID).getAttribute('aria-describedby')).toBe(`${BOTS_ID}-hint ${BOTS_ID}-timing`);
+    expect(textOf(el(`#${BOTS_ID}-timing`))).toBe(
+      'Switching off takes effect at once. Switching on takes effect from the next pass; what bots wrote in the meantime, Distill does not fetch later.',
+    );
+
+    input('processing-mode-distill').click();
+    await settle(fixture);
+
+    expect(input(BOTS_ID)).not.toBeNull();
+    expect(input(BOTS_ID).disabled).toBe(false);
+  });
+
+  it('sends the current mode with the changed switch for messages from bots and apps', async () => {
+    await open();
+    input(BOTS_ID).click();
+    await settle(fixture);
+
+    await submit();
+
+    const request = put();
+    expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: false, includeBotMessages: false });
+    request.flush(null, NO_CONTENT);
+    answerList();
+  });
+
+  it('leaves the switch for messages from bots and apps out when it was not changed', async () => {
+    await open({ ...TARGET, includeBotMessages: false });
+    input(BOTS_ID).click();
+    input(BOTS_ID).click();
+    await settle(fixture);
+
+    await submit();
+
+    const request = put();
+    expect('includeBotMessages' in (request.request.body as object)).toBe(false);
+    request.flush(null, NO_CONTENT);
+    answerList();
+  });
+
+  it('has no switch for messages from bots and apps for a mail account, and never sends it', async () => {
+    await open({ ...TARGET, kind: 'Imap', mode: 'Distill' });
+
+    expect(input(BOTS_ID)).toBeNull();
+    expect(textOf(host)).not.toContain('bots and apps');
+
+    await submit();
+
+    const request = put();
+    expect('includeBotMessages' in (request.request.body as object)).toBe(false);
+    request.flush(null, NO_CONTENT);
+    answerList();
   });
 
   it('sends only one request when the button is pressed twice', async () => {

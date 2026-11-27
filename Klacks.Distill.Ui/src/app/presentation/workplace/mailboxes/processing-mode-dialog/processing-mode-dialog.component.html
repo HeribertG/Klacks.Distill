@@ -11,6 +11,9 @@
       [(mode)]="mode"
       [(previewEnabled)]="previewEnabled"
     />
+    @if (botSwitchShown()) {
+      <app-bot-messages-switch idPrefix="processing-mode" [timingNote]="true" [disabled]="busy()" [(includeBotMessages)]="includeBotMessages" />
+    }
     <div class="field-status" id="processing-mode-status" role="status" aria-live="polite">
       @if (busy()) {
         <p class="status-text">{{ 'processing-mode.saving' | translate }}</p>

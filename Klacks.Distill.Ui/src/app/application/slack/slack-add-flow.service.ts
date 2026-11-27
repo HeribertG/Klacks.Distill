@@ -2,8 +2,8 @@
 
 /**
  * Steps of connecting a Slack account that talk to the API: read the Slack app manifest once (plain text; the dialog shows
- * it and copies it), and create the account from the user token, the chosen processing mode and the preview switch in one
- * request. The token only passes through create() into the request body; it is never kept in a signal or a field. One
+ * it and copies it), and create the account from the user token, the chosen processing mode, the preview switch and the
+ * switch for messages from bots and apps in one request. The token only passes through create() into the request body; it is never kept in a signal or a field. One
  * create at a time; a second one while the first runs is ignored, and an account that was created is never created again.
  * Every refusal becomes a SlackRefusal (see slackRefusal); a 401 sets sessionEnded and no text (the sign-in page takes
  * over). After a create the page list is read again. Provided by the Slack dialog, which is opened with the page's injector.

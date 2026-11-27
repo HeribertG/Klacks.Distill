@@ -39,6 +39,7 @@ const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSumm
   processingMode: 'Distill',
   aiAllowed: true,
   notifyPreviewEnabled: true,
+  includeBotMessages: true,
   ...overrides,
 });
 
@@ -95,6 +96,16 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(textOf(row[2].querySelector('small.workspace'))).toBe('Workspace: team-muster.slack.com');
       expect(textOf(row[2].querySelector('small.mode'))).toBe('Mode: summarise with AI');
       expect(textOf(row[4])).toBe('OK');
+    });
+
+    it('says "without bots and apps" only when that switch is off, and never on a mail row', async () => {
+      await open([slack(), slack({ id: 's-2', includeBotMessages: false }), mail({ includeBotMessages: false })]);
+
+      const [on, off, mailRow] = rows().map((row) => cells(row)[2]);
+      expect(on.querySelector('small.bots-off')).toBeNull();
+      expect(textOf(on)).not.toContain('bots');
+      expect(textOf(off.querySelector('small.bots-off'))).toBe('Without bots and apps');
+      expect(mailRow.querySelector('small.bots-off')).toBeNull();
     });
 
     it('says "only notify" for an account in that mode', async () => {
@@ -349,13 +360,14 @@ describe('MailboxesComponent: Slack accounts', () => {
     });
 
     it('opens the mode dialog preset to what the API reports, and shows the new mode in the row after saving', async () => {
-      await open([slack({ processingMode: 'Distill', notifyPreviewEnabled: true })]);
+      await open([slack({ processingMode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: false })]);
 
       button(rows()[0], 'mode-button')?.click();
       await renderAll(fixture);
       expect(modalAccessibleName()).toBe('Mode of "Team Muster"');
       expect(inModal<HTMLInputElement>('#processing-mode-distill').checked).toBe(true);
       expect(inModal<HTMLInputElement>('#processing-mode-preview').checked).toBe(true);
+      expect(inModal<HTMLInputElement>('#processing-mode-bot-messages').checked).toBe(false);
 
       inModal<HTMLInputElement>('#processing-mode-notify-only').click();
       await renderAll(fixture);

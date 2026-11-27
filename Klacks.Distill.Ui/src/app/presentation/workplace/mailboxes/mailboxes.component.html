@@ -57,6 +57,9 @@
                     <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
                   }
                   <small class="server mode">{{ modeKey(row.account) | translate }}</small>
+                  @if (!row.account.includeBotMessages) {
+                    <small class="server bots-off">{{ 'mailboxes.bots-off' | translate }}</small>
+                  }
                 } @else if (isMail(row.account) && !isMicrosoft(row.account)) {
                   <small class="server">{{ 'mailboxes.server' | translate: { host: row.account.host } }}</small>
                 }

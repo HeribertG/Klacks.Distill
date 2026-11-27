@@ -425,7 +425,48 @@ describe('SlackAddDialogComponent', () => {
       expect(el<HTMLButtonElement>('#slack-add-cancel').disabled).toBe(true);
       expect(fixture.componentInstance.allowDismiss()).toBe(false);
       const request = createRequest();
-      expect(request.request.body).toEqual({ displayName: 'Team', userToken: TOKEN, processingMode: 'Distill', notifyPreviewEnabled: true });
+      expect(request.request.body).toEqual({
+        displayName: 'Team',
+        userToken: TOKEN,
+        processingMode: 'Distill',
+        notifyPreviewEnabled: true,
+        includeBotMessages: true,
+      });
+      request.flush(CREATED, { status: 201, statusText: 'Created' });
+      answerList();
+    });
+
+    it('offers the switch for messages from bots and apps, on by default, without the timing note', async () => {
+      await open();
+      await toTokenStep();
+
+      const bots = el<HTMLInputElement>('#slack-add-bot-messages');
+      expect(bots.checked).toBe(true);
+      expect(bots.getAttribute('role')).toBe('switch');
+      expect(bots.getAttribute('aria-describedby')).toBe('slack-add-bot-messages-hint');
+      expect(textOf(el('label[for="slack-add-bot-messages"]'))).toBe('Also read messages from bots and apps');
+      expect(el('#slack-add-bot-messages-timing')).toBeNull();
+    });
+
+    it('keeps the switch for messages from bots and apps in "only notify" and sends it switched off', async () => {
+      await open();
+      await toTokenStep();
+      el<HTMLInputElement>('#slack-add-notify-only').click();
+      await settle(fixture);
+      expect(el<HTMLInputElement>('#slack-add-bot-messages').disabled).toBe(false);
+      el<HTMLInputElement>('#slack-add-bot-messages').click();
+      await typeToken();
+
+      await save();
+
+      const request = createRequest();
+      expect(request.request.body).toEqual({
+        displayName: '',
+        userToken: TOKEN,
+        processingMode: 'NotifyOnly',
+        notifyPreviewEnabled: true,
+        includeBotMessages: false,
+      });
       request.flush(CREATED, { status: 201, statusText: 'Created' });
       answerList();
     });
@@ -440,7 +481,13 @@ describe('SlackAddDialogComponent', () => {
       await save();
 
       const request = createRequest();
-      expect(request.request.body).toEqual({ displayName: '', userToken: TOKEN, processingMode: 'NotifyOnly', notifyPreviewEnabled: false });
+      expect(request.request.body).toEqual({
+        displayName: '',
+        userToken: TOKEN,
+        processingMode: 'NotifyOnly',
+        notifyPreviewEnabled: false,
+        includeBotMessages: true,
+      });
       request.flush(CREATED, { status: 201, statusText: 'Created' });
       answerList();
     });
