@@ -11,6 +11,8 @@ export const ApiRoutes = {
   SOURCE_ACCOUNTS: '/api/source-accounts',
   MAILBOX_PROPOSAL: '/api/mailbox-settings/proposal',
   MICROSOFT_SIGN_INS: '/api/microsoft-sign-ins',
+  SLACK_ACCOUNTS: '/api/slack-accounts',
+  SLACK_APP_MANIFEST: '/api/slack/app-manifest',
   MESSAGES_BULK: '/api/messages/bulk',
   MESSAGES_FAILED: '/api/messages/failed',
   LLM_PROVIDERS: '/api/llm/providers',
@@ -32,6 +34,8 @@ const segment = (value: string): string => encodeURIComponent(value);
 export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCOUNTS}/${segment(id)}`;
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
+export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceAccountUrl(id)}/processing-mode`;
+export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
 export const microsoftCompleteUrl = (signInId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/${segment(signInId)}/complete`;
 export const llmProviderUrl = (providerId: string): string => `${ApiRoutes.LLM_PROVIDERS}/${segment(providerId)}`;

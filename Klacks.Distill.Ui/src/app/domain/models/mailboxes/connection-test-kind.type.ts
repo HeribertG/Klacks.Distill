@@ -9,4 +9,6 @@ export type ConnectionTestKind =
   | 'Failed'
   | 'SignInRequired'
   | 'SignInNotConfigured'
-  | 'SignInServiceUnreachable';
+  | 'SignInServiceUnreachable'
+  | 'SlackMissingScope'
+  | 'SlackRateLimited';

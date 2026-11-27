@@ -13,6 +13,8 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   SignInRequired: 'connection-test.kind.sign-in-required',
   SignInNotConfigured: 'connection-test.kind.sign-in-not-configured',
   SignInServiceUnreachable: 'connection-test.kind.sign-in-service-unreachable',
+  SlackMissingScope: 'connection-test.kind.slack-missing-scope',
+  SlackRateLimited: 'connection-test.kind.slack-rate-limited',
 };
 
 export const CONNECTED_WITHOUT_COUNT_KEY = 'connection-test.kind.connected-no-count';

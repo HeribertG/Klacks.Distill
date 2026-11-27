@@ -5,6 +5,7 @@ import { PipelineCounters } from '../models/pipeline/pipeline-counters.interface
 export const PIPELINE_COUNTER_ORDER: readonly (keyof PipelineCounters)[] = [
   'fetched',
   'distilled',
+  'notified',
   'bulk',
   'bulkPromoted',
   'bulkUnchecked',

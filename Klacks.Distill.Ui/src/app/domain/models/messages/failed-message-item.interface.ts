@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { ChatContext } from '../shared/chat-context.type';
 import { MessagePlatform } from '../shared/message-platform.type';
 
 export interface FailedMessageItem {
@@ -12,4 +13,5 @@ export interface FailedMessageItem {
   readonly subject: string;
   readonly receivedUtc: string;
   readonly attempts: number;
+  readonly chatContext: ChatContext | null;
 }

@@ -37,6 +37,10 @@ describe('DataSourceAccountsService', () => {
         lastError: null,
         authKind: 'Password',
         needsSignIn: false,
+        kind: 'Imap',
+        processingMode: 'Distill',
+        aiAllowed: true,
+        notifyPreviewEnabled: true,
       },
     ]);
 
@@ -107,13 +111,26 @@ describe('DataSourceAccountsService', () => {
     expect(answer).toEqual(proposal);
   });
 
+  it('changes the processing mode with PUT /api/source-accounts/{id}/processing-mode, mode and preview switch only', () => {
+    let done = false;
+    service.setProcessingMode('a-1', { mode: 'NotifyOnly', notifyPreviewEnabled: false }).subscribe({ complete: () => (done = true) });
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/processing-mode' });
+    expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: false });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(done).toBe(true);
+  });
+
   it('encodes an id with a slash in every route, so it stays one path segment', () => {
     service.test('a/b').subscribe();
     service.remove('a/b').subscribe();
     service.changePassword('a/b', { password: 'x' }).subscribe();
+    service.setProcessingMode('a/b', { mode: 'Distill', notifyPreviewEnabled: true }).subscribe();
 
     http.expectOne({ method: 'POST', url: '/api/source-accounts/a%2Fb/test' }).flush(null);
     http.expectOne({ method: 'DELETE', url: '/api/source-accounts/a%2Fb' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/password' }).flush(null);
+    http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/processing-mode' }).flush(null);
   });
 });

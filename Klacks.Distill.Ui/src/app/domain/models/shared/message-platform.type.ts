@@ -1,3 +1,3 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export type MessagePlatform = 'Mail' | 'LinkedIn' | 'Reddit';
+export type MessagePlatform = 'Mail' | 'LinkedIn' | 'Reddit' | 'Slack';

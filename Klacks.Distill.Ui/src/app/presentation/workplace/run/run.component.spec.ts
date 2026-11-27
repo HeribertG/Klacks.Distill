@@ -43,6 +43,7 @@ const ZEROS: PipelineCounters = {
   bulkRecheckPromoted: 0,
   bulkRecheckGivenUp: 0,
   bulkRecheckGone: 0,
+  notified: 0,
 };
 
 const lastPass = (overrides: Partial<PipelineLastPass> = {}): PipelineLastPass => ({
@@ -64,6 +65,10 @@ const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSu
   lastError: null,
   authKind: 'Password',
   needsSignIn: false,
+  kind: 'Imap',
+  processingMode: 'Distill',
+  aiAllowed: true,
+  notifyPreviewEnabled: true,
   ...overrides,
 });
 
@@ -400,7 +405,7 @@ describe('RunComponent', () => {
       expect(items[3]).toContain('Waiting (daily limit)');
       expect(items[3]).toContain('The daily limit of the AI is reached or set to 0.');
       const zero = host.querySelector('details.zero-counters') as HTMLElement;
-      expect(text(zero.querySelector('summary'))).toBe('No hits (10)');
+      expect(text(zero.querySelector('summary'))).toBe('No hits (11)');
       expect(Array.from(zero.querySelectorAll('li')).map((item) => text(item))).toContain('Given up');
     });
 

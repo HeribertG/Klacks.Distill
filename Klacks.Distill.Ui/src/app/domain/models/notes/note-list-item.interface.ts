@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { ChatContext } from '../shared/chat-context.type';
 import { MessagePlatform } from '../shared/message-platform.type';
 import { NoteKind } from './note-kind.type';
 
@@ -19,4 +20,7 @@ export interface NoteListItem {
   readonly importance: number;
   readonly kind: NoteKind;
   readonly reason: string;
+  readonly chatContext: ChatContext | null;
+  readonly withoutAi: boolean;
+  readonly openUrl: string | null;
 }

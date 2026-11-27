@@ -26,6 +26,10 @@ const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSu
   lastError: null,
   authKind: 'Password',
   needsSignIn: false,
+  kind: 'Imap',
+  processingMode: 'Distill',
+  aiAllowed: true,
+  notifyPreviewEnabled: true,
   ...overrides,
 });
 

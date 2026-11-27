@@ -26,6 +26,7 @@ const bulk = (overrides: Partial<BulkMessageItem> = {}): BulkMessageItem => ({
   receivedUtc: '2026-11-26T08:30:00Z',
   preChecked: false,
   promoted: false,
+  chatContext: null,
   ...overrides,
 });
 
@@ -39,6 +40,7 @@ const failed = (overrides: Partial<FailedMessageItem> = {}): FailedMessageItem =
   subject: 'Offerte Dachsanierung',
   receivedUtc: '2026-11-25T10:15:00Z',
   attempts: 3,
+  chatContext: null,
   ...overrides,
 });
 

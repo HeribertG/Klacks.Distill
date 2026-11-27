@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { SourceAuthKind } from './source-auth-kind.type';
+import { SourceKind } from './source-kind.type';
+import { SourceProcessingMode } from './source-processing-mode.type';
 
 export interface SourceAccountSummary {
   readonly id: string;
@@ -13,4 +15,8 @@ export interface SourceAccountSummary {
   readonly lastError: string | null;
   readonly authKind: SourceAuthKind;
   readonly needsSignIn: boolean;
+  readonly kind: SourceKind;
+  readonly processingMode: SourceProcessingMode;
+  readonly aiAllowed: boolean;
+  readonly notifyPreviewEnabled: boolean;
 }

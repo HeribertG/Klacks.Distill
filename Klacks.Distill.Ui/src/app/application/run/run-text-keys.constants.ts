@@ -33,6 +33,7 @@ export const COUNTER_KEYS: Readonly<Record<keyof PipelineCounters, string>> = {
   bulkRecheckPromoted: 'counters.bulk-recheck-promoted',
   bulkRecheckGivenUp: 'counters.bulk-recheck-given-up',
   bulkRecheckGone: 'counters.bulk-recheck-gone',
+  notified: 'counters.notified',
 };
 
 export const COUNTER_EXPLAIN_KEYS: Readonly<Record<keyof PipelineCounters, string>> = {
@@ -50,4 +51,5 @@ export const COUNTER_EXPLAIN_KEYS: Readonly<Record<keyof PipelineCounters, strin
   bulkRecheckPromoted: 'counters.explain.bulk-recheck-promoted',
   bulkRecheckGivenUp: 'counters.explain.bulk-recheck-given-up',
   bulkRecheckGone: 'counters.explain.bulk-recheck-gone',
+  notified: 'counters.explain.notified',
 };

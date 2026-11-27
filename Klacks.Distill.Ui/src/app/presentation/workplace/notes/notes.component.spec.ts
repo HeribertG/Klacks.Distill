@@ -30,6 +30,10 @@ const ACCOUNT: SourceAccountSummary = {
   lastError: null,
   authKind: 'Password',
   needsSignIn: false,
+  kind: 'Imap',
+  processingMode: 'Distill',
+  aiAllowed: true,
+  notifyPreviewEnabled: true,
 };
 
 const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
@@ -48,6 +52,9 @@ const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
   importance: 4,
   kind: 'Request',
   reason: 'Eine Frist und eine direkte Frage.',
+  chatContext: null,
+  withoutAi: false,
+  openUrl: null,
   ...overrides,
 });
 

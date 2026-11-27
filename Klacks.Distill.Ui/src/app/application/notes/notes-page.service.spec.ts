@@ -26,6 +26,9 @@ const note = (topic: string): NoteListItem => ({
   importance: 3,
   kind: 'Request',
   reason: 'Weil',
+  chatContext: null,
+  withoutAi: false,
+  openUrl: null,
 });
 
 const pageOf = (topic: string, totalCount = 1, page = 1): PagedList<NoteListItem> => ({

@@ -1,0 +1,9 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { SourceKind } from '../models/mailboxes/source-kind.type';
+import { SourceProcessingMode } from '../models/mailboxes/source-processing-mode.type';
+
+export const MAIL_KIND: SourceKind = 'Imap';
+export const SLACK_KIND: SourceKind = 'Slack';
+export const DISTILL_MODE: SourceProcessingMode = 'Distill';
+export const NOTIFY_ONLY_MODE: SourceProcessingMode = 'NotifyOnly';
