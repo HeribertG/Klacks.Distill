@@ -22,7 +22,7 @@ import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { defaultModelProblem } from '../../domain/helpers/default-model-readiness.helper';
 import { providerUpdateRequest } from '../../domain/helpers/provider-update-request.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
-import { statusOf } from '../../domain/helpers/http-status.helper';
+import { statusOf } from '../shared/http-status.helper';
 import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
@@ -36,10 +36,10 @@ import {
   MODEL_DEFAULT_ERROR_KEYS,
   MODEL_DELETE_ERROR_KEYS,
   PROVIDER_UPDATE_ERROR_KEYS,
-  RELOAD_AFTER_STATUSES,
   SETTINGS_UPDATE_ERROR_KEYS,
 } from './ai-settings-error-keys.constants';
 import { LoadedResource } from '../shared/loaded-resource';
+import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
 import { ProviderSaveOutcome } from './provider-save-outcome.interface';
 import { WriteResult } from './write-result.interface';
 
@@ -53,9 +53,9 @@ export class AiSettingsPageService {
   private readonly modelList = new LoadedResource<readonly LlmModel[]>(() => this.llm.models(), [], this.destroyRef);
   private readonly settingsValue = new LoadedResource<DistillSettings | null>(() => this.settingsApi.get(), null, this.destroyRef);
 
-  readonly providers = this.providerList.value.asReadonly();
-  readonly models = this.modelList.value.asReadonly();
-  readonly settings = this.settingsValue.value.asReadonly();
+  readonly providers = this.providerList.value;
+  readonly models = this.modelList.value;
+  readonly settings = this.settingsValue.value;
   readonly loading = computed(() => this.providerList.loading() || this.modelList.loading() || this.settingsValue.loading());
   readonly loadErrorKey = computed(
     () => this.providerList.errorKey() ?? this.modelList.errorKey() ?? this.settingsValue.errorKey(),

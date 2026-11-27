@@ -6,7 +6,7 @@
  * @param error - The error an HttpClient observable emitted
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { HttpStatus } from '../constants/http-status.constants';
+import { HttpStatus } from '../../domain/constants/http-status.constants';
 
 /**
  * True for a failure that says nothing about the request itself (API not reachable, timeout, overload, server error); 502

@@ -20,7 +20,7 @@ import { SessionService } from '../../../application/session/session.service';
 import { DEFAULT_SIGNED_IN_URL, LOGIN_URL } from '../../../domain/constants/app-paths.constants';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
 import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
-import { statusOf } from '../../../domain/helpers/http-status.helper';
+import { statusOf } from '../../../application/shared/http-status.helper';
 import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
 

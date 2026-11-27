@@ -26,7 +26,7 @@ import { catchError, finalize, map, Observable, of, Subject, Subscription, switc
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { RUN_STATUS_MAX_CONSECUTIVE_FAILURES, RUN_STATUS_POLL_INTERVAL_MS } from '../../domain/constants/polling.constants';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
-import { statusOf } from '../../domain/helpers/http-status.helper';
+import { statusOf } from '../shared/http-status.helper';
 import { passResultFor } from '../../domain/helpers/pass-result.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { PassResult } from '../../domain/models/pipeline/pass-result.type';
@@ -53,14 +53,21 @@ export class RunPageService {
   private readonly startMarkerMs = signal<number | null>(null);
   private readonly awaitingStart = signal(false);
 
-  readonly status = signal<PipelineStatus | null>(null);
+  private readonly statusState = signal<PipelineStatus | null>(null);
   readonly accounts = new LoadedResource<readonly SourceAccountSummary[]>(() => this.accountsApi.list(), [], this.destroyRef);
-  readonly statusUnknown = signal(false);
-  readonly failures = signal(0);
-  readonly reading = signal(false);
-  readonly starting = signal(false);
-  readonly errorKey = signal<string | null>(null);
-  readonly noticeKey = signal<string | null>(null);
+  private readonly statusUnknownState = signal(false);
+  private readonly failuresState = signal(0);
+  private readonly readingState = signal(false);
+  private readonly startingState = signal(false);
+  private readonly errorKeyState = signal<string | null>(null);
+  private readonly noticeKeyState = signal<string | null>(null);
+  readonly status = this.statusState.asReadonly();
+  readonly statusUnknown = this.statusUnknownState.asReadonly();
+  readonly failures = this.failuresState.asReadonly();
+  readonly reading = this.readingState.asReadonly();
+  readonly starting = this.startingState.asReadonly();
+  readonly errorKey = this.errorKeyState.asReadonly();
+  readonly noticeKey = this.noticeKeyState.asReadonly();
   readonly running = computed(() => !this.statusUnknown() && this.status()?.running === true);
   readonly phase = computed<RunPhase>(() => {
     if (this.statusUnknown()) return 'unknown';
@@ -94,21 +101,21 @@ export class RunPageService {
 
   refresh(): void {
     this.pendingWait.unsubscribe();
-    this.reading.set(true);
+    this.readingState.set(true);
     this.reads.next();
   }
 
   start(): void {
     if (this.startDisabled()) return;
-    this.starting.set(true);
-    this.errorKey.set(null);
-    this.noticeKey.set(null);
+    this.startingState.set(true);
+    this.errorKeyState.set(null);
+    this.noticeKeyState.set(null);
     const sentAtMs = this.clock();
     this.pipelineApi
       .start()
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.starting.set(false)),
+        finalize(() => this.startingState.set(false)),
       )
       .subscribe({
         next: () => {
@@ -123,12 +130,12 @@ export class RunPageService {
   private onStartFailed(status: number): void {
     if (status === HttpStatus.CONFLICT) {
       this.startMarkerMs.set(null);
-      this.noticeKey.set(ALREADY_RUNNING_NOTICE_KEY);
+      this.noticeKeyState.set(ALREADY_RUNNING_NOTICE_KEY);
       this.refresh();
       return;
     }
     if (status === HttpStatus.UNAUTHORIZED) return;
-    this.errorKey.set(errorKeyFor(status, {}));
+    this.errorKeyState.set(errorKeyFor(status, {}));
   }
 
   private readStatus(): Observable<StatusAnswer> {
@@ -139,7 +146,7 @@ export class RunPageService {
   }
 
   private accept(answer: StatusAnswer): void {
-    this.reading.set(false);
+    this.readingState.set(false);
     if (answer.ok) {
       this.acceptStatus(answer.status);
       return;
@@ -149,10 +156,10 @@ export class RunPageService {
       return;
     }
     const failures = this.failures() + 1;
-    this.failures.set(failures);
+    this.failuresState.set(failures);
     const watching = this.status() === null || this.status()?.running === true || this.awaitingStart();
     if (failures >= RUN_STATUS_MAX_CONSECUTIVE_FAILURES || !watching) {
-      this.statusUnknown.set(true);
+      this.statusUnknownState.set(true);
       this.awaitingStart.set(false);
       return;
     }
@@ -161,15 +168,15 @@ export class RunPageService {
 
   private acceptStatus(status: PipelineStatus): void {
     const wasWatching = this.status()?.running === true || this.awaitingStart();
-    this.failures.set(0);
-    this.statusUnknown.set(false);
+    this.failuresState.set(0);
+    this.statusUnknownState.set(false);
     this.awaitingStart.set(false);
-    this.status.set(status);
+    this.statusState.set(status);
     if (status.running) {
       this.scheduleRead();
       return;
     }
-    this.noticeKey.set(null);
+    this.noticeKeyState.set(null);
     if (wasWatching) this.reloadAccounts();
   }
 

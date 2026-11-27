@@ -24,7 +24,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, defer, EMPTY, map, Observable, of } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
-import { statusOf } from '../../domain/helpers/http-status.helper';
+import { statusOf } from '../shared/http-status.helper';
 import { isMicrosoftMailHost } from '../../domain/helpers/mail-host.helper';
 import { MailboxProposal } from '../../domain/models/mailboxes/mailbox-proposal.interface';
 import { MailboxServer } from '../../domain/models/mailboxes/mailbox-server.interface';

@@ -18,7 +18,7 @@ import { FailedMessageItem } from '../../domain/models/messages/failed-message-i
 import { DataMessagesService } from '../../infrastructure/api/data-messages.service';
 import { BULK_TAB } from './messages-tab.constants';
 import { MessagesTab } from './messages-tab.type';
-import { PagedListLoader } from './paged-list-loader';
+import { PagedListLoader } from '../shared/paged-list-loader';
 
 export const DEFAULT_BULK_QUERY: BulkListQuery = { waitingOnly: false, page: FIRST_PAGE, pageSize: DEFAULT_PAGE_SIZE };
 
@@ -27,9 +27,12 @@ export class MessagesPageService {
   private readonly api = inject(DataMessagesService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly activeTab = signal<MessagesTab>(BULK_TAB);
-  readonly bulkQuery = signal<BulkListQuery>(DEFAULT_BULK_QUERY);
-  readonly failedPage = signal(FIRST_PAGE);
+  private readonly activeTabState = signal<MessagesTab>(BULK_TAB);
+  private readonly bulkQueryState = signal<BulkListQuery>(DEFAULT_BULK_QUERY);
+  private readonly failedPageState = signal(FIRST_PAGE);
+  readonly activeTab = this.activeTabState.asReadonly();
+  readonly bulkQuery = this.bulkQueryState.asReadonly();
+  readonly failedPage = this.failedPageState.asReadonly();
 
   readonly bulk = new PagedListLoader<BulkListQuery, BulkMessageItem>((query) => this.api.bulk(query), this.destroyRef);
   readonly failed = new PagedListLoader<number, FailedMessageItem>((page) => this.api.failed(page, DEFAULT_PAGE_SIZE), this.destroyRef);
@@ -39,12 +42,12 @@ export class MessagesPageService {
   }
 
   setWaitingOnly(waitingOnly: boolean): void {
-    this.bulkQuery.update((query) => ({ ...query, waitingOnly, page: FIRST_PAGE }));
+    this.bulkQueryState.update((query) => ({ ...query, waitingOnly, page: FIRST_PAGE }));
     this.loadBulk();
   }
 
   changeBulkPage(page: number): void {
-    this.bulkQuery.update((query) => ({ ...query, page }));
+    this.bulkQueryState.update((query) => ({ ...query, page }));
     this.loadBulk();
   }
 
@@ -53,18 +56,18 @@ export class MessagesPageService {
   }
 
   changeFailedPage(page: number): void {
-    this.failedPage.set(page);
+    this.failedPageState.set(page);
     this.loadFailed();
   }
 
   selectTab(tab: MessagesTab): void {
-    this.activeTab.set(tab);
+    this.activeTabState.set(tab);
     if (tab === BULK_TAB) {
-      this.bulkQuery.update((query) => ({ ...query, page: FIRST_PAGE }));
+      this.bulkQueryState.update((query) => ({ ...query, page: FIRST_PAGE }));
       this.loadBulk();
       return;
     }
-    this.failedPage.set(FIRST_PAGE);
+    this.failedPageState.set(FIRST_PAGE);
     this.loadFailed();
   }
 

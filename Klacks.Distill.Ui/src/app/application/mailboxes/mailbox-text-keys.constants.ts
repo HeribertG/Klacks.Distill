@@ -44,4 +44,3 @@ export const CREATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.UNPROCESSABLE_ENTITY]: MAILBOX_DUPLICATE_KEY,
 };
 
-export const RELOAD_AFTER_STATUSES: readonly number[] = [HttpStatus.NOT_FOUND, HttpStatus.CONFLICT];

@@ -30,4 +30,3 @@ export const SETTINGS_UPDATE_ERROR_KEYS: Readonly<Partial<Record<number, string>
   [HttpStatus.BAD_REQUEST]: 'ai-settings.general.error.invalid',
 };
 
-export const RELOAD_AFTER_STATUSES: readonly number[] = [HttpStatus.NOT_FOUND, HttpStatus.CONFLICT];

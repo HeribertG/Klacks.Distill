@@ -6,7 +6,7 @@
  * @param error - The error an HttpClient observable emitted
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { RETRY_AFTER_HEADER_NAME } from '../constants/request-header.constants';
+import { RETRY_AFTER_HEADER_NAME } from '../../domain/constants/request-header.constants';
 
 const WHOLE_SECONDS = /^\d+$/;
 

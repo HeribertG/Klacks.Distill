@@ -36,7 +36,7 @@ import {
 } from '../../domain/constants/polling.constants';
 import { parseTimestamp } from '../../domain/helpers/date-format.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
-import { isTransientStatus, statusOf } from '../../domain/helpers/http-status.helper';
+import { isTransientStatus, statusOf } from '../shared/http-status.helper';
 import { MicrosoftSignInCompletion } from '../../domain/models/microsoft/microsoft-sign-in-completion.interface';
 import { MicrosoftSignInStart } from '../../domain/models/microsoft/microsoft-sign-in-start.interface';
 import { StartMicrosoftSignInRequest } from '../../domain/models/microsoft/start-microsoft-sign-in-request.interface';

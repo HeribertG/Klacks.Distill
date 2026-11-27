@@ -23,10 +23,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, defer, EMPTY, finalize, map, Observable, of, switchMap, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
-import { statusOf } from '../../domain/helpers/http-status.helper';
+import { statusOf } from '../shared/http-status.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
 import { LoadedResource } from '../shared/loaded-resource';
+import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
 import { MailboxActivity } from './mailbox-activity.type';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
 import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
@@ -35,7 +36,6 @@ import {
   DELETE_ERROR_KEYS,
   MAILBOX_GONE_KEY,
   MAILBOX_PASSWORD_ERROR_KEYS,
-  RELOAD_AFTER_STATUSES,
   TEST_ERROR_KEYS,
 } from './mailbox-text-keys.constants';
 
@@ -61,13 +61,16 @@ export class MailboxesPageService {
     this.destroyRef,
   );
 
-  readonly accounts = this.list.value.asReadonly();
-  readonly loading = this.list.loading.asReadonly();
-  readonly loadErrorKey = this.list.errorKey.asReadonly();
+  readonly accounts = this.list.value;
+  readonly loading = this.list.loading;
+  readonly loadErrorKey = this.list.errorKey;
   readonly activity = signal<Readonly<Record<string, MailboxActivity>>>({});
-  readonly results = signal<Readonly<Record<string, MailboxTestOutcome>>>({});
-  readonly staleErrorIds = signal<ReadonlySet<string>>(new Set());
-  readonly actionErrorKey = signal<string | null>(null);
+  private readonly resultsState = signal<Readonly<Record<string, MailboxTestOutcome>>>({});
+  private readonly staleErrorIdsState = signal<ReadonlySet<string>>(new Set());
+  private readonly actionErrorKeyState = signal<string | null>(null);
+  readonly results = this.resultsState.asReadonly();
+  readonly staleErrorIds = this.staleErrorIdsState.asReadonly();
+  readonly actionErrorKey = this.actionErrorKeyState.asReadonly();
   readonly gone = this.pageEnded.asReadonly();
 
   constructor() {
@@ -79,7 +82,7 @@ export class MailboxesPageService {
   }
 
   clearActionError(): void {
-    this.actionErrorKey.set(null);
+    this.actionErrorKeyState.set(null);
   }
 
   test(id: string): void {
@@ -122,7 +125,7 @@ export class MailboxesPageService {
   private begin(id: string, activity: MailboxActivity): boolean {
     if (this.activity()[id] !== undefined) return false;
     this.activity.update((current) => ({ ...current, [id]: activity }));
-    this.actionErrorKey.set(null);
+    this.actionErrorKeyState.set(null);
     this.forget(id);
     return true;
   }
@@ -132,8 +135,8 @@ export class MailboxesPageService {
   }
 
   private forget(id: string): void {
-    this.results.update((current) => withoutId(current, id));
-    this.staleErrorIds.update((ids) => new Set([...ids].filter((value) => value !== id)));
+    this.resultsState.update((current) => withoutId(current, id));
+    this.staleErrorIdsState.update((ids) => new Set([...ids].filter((value) => value !== id)));
   }
 
   private runTest(id: string): Observable<MailboxTestOutcome | null> {
@@ -144,7 +147,7 @@ export class MailboxesPageService {
   }
 
   private accept(id: string, outcome: MailboxTestOutcome): MailboxTestOutcome {
-    this.results.update((current) => ({ ...current, [id]: outcome }));
+    this.resultsState.update((current) => ({ ...current, [id]: outcome }));
     if (outcome.ok) this.awaitingListAfterTest.add(id);
     this.list.load();
     return outcome;
@@ -157,7 +160,7 @@ export class MailboxesPageService {
       this.mailboxGone();
       return outcome;
     }
-    this.results.update((current) => ({ ...current, [id]: outcome }));
+    this.resultsState.update((current) => ({ ...current, [id]: outcome }));
     return outcome;
   }
 
@@ -168,7 +171,7 @@ export class MailboxesPageService {
       this.mailboxGone();
       return false;
     }
-    this.actionErrorKey.set(errorKeyFor(status, DELETE_ERROR_KEYS));
+    this.actionErrorKeyState.set(errorKeyFor(status, DELETE_ERROR_KEYS));
     return false;
   }
 
@@ -176,18 +179,18 @@ export class MailboxesPageService {
     const status = statusOf(error);
     if (status === HttpStatus.UNAUTHORIZED) return { stored: false, errorKey: null, outcome: null };
     if (RELOAD_AFTER_STATUSES.includes(status)) this.list.load();
-    if (status === HttpStatus.NOT_FOUND) this.actionErrorKey.set(MAILBOX_GONE_KEY);
+    if (status === HttpStatus.NOT_FOUND) this.actionErrorKeyState.set(MAILBOX_GONE_KEY);
     return { stored: false, errorKey: errorKeyFor(status, MAILBOX_PASSWORD_ERROR_KEYS), outcome: null };
   }
 
   private mailboxGone(): void {
-    this.actionErrorKey.set(MAILBOX_GONE_KEY);
+    this.actionErrorKeyState.set(MAILBOX_GONE_KEY);
     this.list.load();
   }
 
   private settleStaleErrors(accounts: readonly SourceAccountSummary[]): void {
     const stale = [...this.awaitingListAfterTest].filter((id) => accounts.some((account) => account.id === id && account.lastError !== null));
     this.awaitingListAfterTest.clear();
-    if (stale.length > 0) this.staleErrorIds.update((ids) => new Set([...ids, ...stale]));
+    if (stale.length > 0) this.staleErrorIdsState.update((ids) => new Set([...ids, ...stale]));
   }
 }
