@@ -6,6 +6,7 @@ import { importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
@@ -15,6 +16,8 @@ import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-tra
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { modelOf, providerOf } from '../../../testing/ai-settings.testing';
 import { NotesComponent } from './notes.component';
+
+const TODAY_LOCAL_MS = new Date(2026, 10, 27, 10, 0).getTime();
 
 const ACCOUNT: SourceAccountSummary = {
   id: 'a-1',
@@ -69,6 +72,7 @@ describe('NotesComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: CLOCK, useValue: () => TODAY_LOCAL_MS },
         {
           provide: PreferenceStorageService,
           useValue: { read: (key: string) => (key === StorageKeys.LANGUAGE ? storedLanguage : null), write: vi.fn() },
@@ -146,6 +150,20 @@ describe('NotesComponent', () => {
       expect(text(article.querySelector('.received'))).toMatch(/^Received: Nov 26, 2026/);
       expect(text(article.querySelector('details summary'))).toBe('Why this importance?');
       expect(text(article.querySelector('details'))).toContain('Eine Frist und eine direkte Frage.');
+    });
+
+    it('says in words that a past deadline is overdue', async () => {
+      await open(pageOf([note({ deadline: '2026-11-26' })]));
+
+      const deadline = articles()[0].querySelector('.deadline') as HTMLElement;
+      expect(text(deadline)).toBe('Deadline: Nov 26, 2026 – overdue');
+      expect(deadline.classList.contains('deadline-overdue')).toBe(true);
+    });
+
+    it('says in words that the deadline is today', async () => {
+      await open(pageOf([note({ deadline: '2026-11-27' })]));
+
+      expect(text(articles()[0].querySelector('.deadline'))).toBe('Deadline: today, Nov 27, 2026');
     });
 
     it('hides the expected action and the deadline when there are none', async () => {

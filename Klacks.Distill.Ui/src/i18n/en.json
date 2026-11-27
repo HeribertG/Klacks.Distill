@@ -345,6 +345,8 @@
   "note-kind.reply": "Reply",
   "note-kind.request": "Request",
   "notes.deadline": "Deadline: {{date}}",
+  "notes.deadline-overdue": "Deadline: {{date}} – overdue",
+  "notes.deadline-today": "Deadline: today, {{date}}",
   "notes.empty": "No notes yet. As soon as a pass has read new mail, they appear here.",
   "notes.empty-filtered": "No note matches this selection.",
   "notes.expected-action": "What to do",

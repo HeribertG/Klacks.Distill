@@ -125,6 +125,16 @@
   color: var(--alertWarningText);
 }
 
+.deadline-overdue {
+  background-color: var(--alertDangerBackground);
+  border-color: var(--alertDangerBorder);
+  color: var(--alertDangerText);
+}
+
+.deadline-today {
+  border-width: 2px;
+}
+
 .note-topic {
   margin: 0 0 4px;
   font-size: 1.1rem;

@@ -345,6 +345,8 @@
   "note-kind.reply": "Antwort",
   "note-kind.request": "Anfrage",
   "notes.deadline": "Frist: {{date}}",
+  "notes.deadline-overdue": "Frist: {{date}} – überfällig",
+  "notes.deadline-today": "Frist: heute, {{date}}",
   "notes.empty": "Noch keine Notizen. Sobald ein Abruf neue Mails gelesen hat, stehen sie hier.",
   "notes.empty-filtered": "Keine Notiz passt zu dieser Auswahl.",
   "notes.expected-action": "Was zu tun ist",

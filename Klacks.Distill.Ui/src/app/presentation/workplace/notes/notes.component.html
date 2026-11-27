@@ -85,7 +85,10 @@
               </span>
               <span class="kind">{{ kindKeys[note.kind] | translate }}</span>
               @if (note.deadline) {
-                <span class="deadline">{{ 'notes.deadline' | translate: { date: (note.deadline | calendarDate: language()) } }}</span>
+                @let state = deadlineState(note.deadline);
+                <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
+                  {{ deadlineKeys[state] | translate: { date: (note.deadline | calendarDate: language()) } }}
+                </span>
               }
             </header>
 

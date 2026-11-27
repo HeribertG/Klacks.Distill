@@ -3,7 +3,8 @@
 /**
  * The notes page: the distilled notes as cards (importance with a text, kind, sender, gist, what is expected, deadline,
  * the reason for the rating) with filters for importance, kind, mailbox and deadline, an order and paging. Every text of a
- * note is shown as plain text, never as HTML. State and requests live in the page service, which ends with the page.
+ * note is shown as plain text, never as HTML. A past deadline says "overdue" and today's says "today" in words, compared
+ * with the browser's local calendar day (CLOCK). State and requests live in the page service, which ends with the page.
  * A page change brings the top of the page into view, so the new page starts at its first note. When the list is empty
  * and nothing is filtered, the page reads the AI settings once and says in one line, with a link, when the default model
  * cannot write notes.
@@ -12,11 +13,15 @@ import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, injec
 import { TranslateModule } from '@ngx-translate/core';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
+import { CLOCK } from '../../../application/polling/clock.token';
+import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
+import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
+import { DEADLINE_KEYS } from './deadline-keys.constants';
 import { NOTE_KIND_KEYS } from './note-kind-keys.constants';
 import {
   ANY_OPTION_VALUE,
@@ -50,7 +55,9 @@ export class NotesComponent implements OnInit {
   protected readonly importanceOptions = IMPORTANCE_OPTIONS;
   protected readonly kindOptions = NOTE_KINDS;
   protected readonly sortOptions = NOTE_SORTS;
+  private readonly clock = inject(CLOCK);
   protected readonly kindKeys = NOTE_KIND_KEYS;
+  protected readonly deadlineKeys = DEADLINE_KEYS;
   protected readonly sortKeys = NOTE_SORT_KEYS;
   protected readonly anyValue = ANY_OPTION_VALUE;
   protected readonly deadlineYesValue = DEADLINE_YES_VALUE;
@@ -70,6 +77,10 @@ export class NotesComponent implements OnInit {
 
   ngOnInit(): void {
     this.notes.load();
+  }
+
+  protected deadlineState(deadline: string): DeadlineState {
+    return deadlineState(deadline, this.clock());
   }
 
   protected importanceClass(importance: number): string {
