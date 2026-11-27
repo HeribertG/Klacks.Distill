@@ -55,6 +55,33 @@ public static class TextSanitizer
         return Truncate(builder.ToString(), maxLength);
     }
 
+    /// <summary>
+    /// Cleans a name taken from an untrusted source (a Slack user, channel or workspace name) for display and for a prompt: in addition
+    /// to <see cref="Clean"/> in single-line mode, every format character (Unicode category Cf: the bidirectional overrides,
+    /// embeddings and isolates, zero-width characters, the byte order mark, tag characters) is removed, then the result is trimmed.
+    /// Letters of every script are kept.
+    /// </summary>
+    /// <param name="text">The name as received</param>
+    /// <param name="maxLength">Maximum length of the result in UTF-16 units</param>
+    public static string CleanName(string? text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format)
+            {
+                builder.Append(rune.ToString());
+            }
+        }
+
+        return Clean(builder.ToString(), maxLength, allowLineBreaks: false).Trim();
+    }
+
     private static bool IsLineBreakLike(char character) =>
         character is LineSeparator or ParagraphSeparator || (char.IsControl(character) && char.IsWhiteSpace(character));
 

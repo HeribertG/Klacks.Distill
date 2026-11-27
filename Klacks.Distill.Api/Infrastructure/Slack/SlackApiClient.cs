@@ -21,6 +21,10 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// other error, another HTTP status, a network failure, a timeout or an unreadable answer). A failure is a result, never an exception;
 /// only a cancellation by the caller propagates. Log lines carry the method, the account id, the kind and either a known Slack error
 /// code or "other"; never the token, a body or a message text.
+/// The client is the trust boundary for Slack's data: a conversation id, channel id or timestamp outside Slack's alphabet drops its
+/// item, a thread timestamp that is not a timestamp drops its message, a malformed user id becomes null, a malformed bot id makes the
+/// message anonymous (never a person), a malformed partner id becomes null, and every name goes through
+/// <see cref="TextSanitizer.CleanName"/> with its cap. Every dropped or neutralised item is counted on its page.
 /// </summary>
 /// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
 /// <param name="pacer">Spaces the calls and performs the one retry wait</param>
@@ -49,16 +53,16 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
         var root = reply.Body.RootElement;
         var teamId = ReadString(root, SlackApiConstants.TeamIdProperty);
         var userId = ReadString(root, SlackApiConstants.UserIdProperty);
-        if (!IsSlackId(teamId) || !IsSlackId(userId))
+        if (!ChatMessageId.IsSlackId(teamId) || !ChatMessageId.IsSlackId(userId))
         {
             return SlackCallResult<SlackIdentity>.Fail(SlackCallKind.Failed);
         }
 
         return SlackCallResult<SlackIdentity>.Ok(new SlackIdentity(
             teamId,
-            ReadString(root, SlackApiConstants.TeamProperty) ?? string.Empty,
+            TextSanitizer.CleanName(ReadString(root, SlackApiConstants.TeamProperty), FieldLimits.NameLength),
             userId,
-            ReadString(root, SlackApiConstants.UserProperty) ?? string.Empty,
+            TextSanitizer.CleanName(ReadString(root, SlackApiConstants.UserProperty), FieldLimits.NameLength),
             DomainOf(ReadString(root, SlackApiConstants.UrlProperty)),
             SlackWorkspaceUrlRule.Normalize(ReadString(root, SlackApiConstants.UrlProperty))));
     }
@@ -82,18 +86,34 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
 
         var root = reply.Body.RootElement;
         var conversations = new List<SlackConversation>();
+        var malformed = 0;
         foreach (var channel in ArrayOf(root, SlackApiConstants.ChannelsProperty))
         {
             var id = ReadString(channel, SlackApiConstants.IdProperty);
             var isIm = ReadBool(channel, SlackApiConstants.IsImProperty);
             var isMpim = ReadBool(channel, SlackApiConstants.IsMpimProperty);
-            if (IsSlackId(id) && (isIm || isMpim))
+            if (!isIm && !isMpim)
             {
-                conversations.Add(new SlackConversation(id, isMpim, isIm ? ReadString(channel, SlackApiConstants.UserProperty) : null));
+                continue;
             }
+
+            if (!ChatMessageId.IsSlackId(id))
+            {
+                malformed++;
+                continue;
+            }
+
+            var partner = isIm ? ReadString(channel, SlackApiConstants.UserProperty) : null;
+            if (partner is not null && !ChatMessageId.IsSlackId(partner))
+            {
+                malformed++;
+                partner = null;
+            }
+
+            conversations.Add(new SlackConversation(id, isMpim, partner));
         }
 
-        return SlackCallResult<SlackPage<SlackConversation>>.Ok(new SlackPage<SlackConversation>(conversations, NextCursorOf(root)));
+        return SlackCallResult<SlackPage<SlackConversation>>.Ok(new SlackPage<SlackConversation>(conversations, NextCursorOf(root), malformed));
     }
 
     public async Task<SlackCallResult<SlackPage<SlackMessage>>> HistoryAsync(
@@ -144,26 +164,37 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
 
         var messages = Child(reply.Body.RootElement, SlackApiConstants.MessagesProperty);
         var matches = new List<SlackSearchMatch>();
+        var malformed = 0;
         foreach (var match in ArrayOf(messages, SlackApiConstants.MatchesProperty))
         {
             var channel = Child(match, SlackApiConstants.ChannelProperty);
             var channelId = ReadString(channel, SlackApiConstants.IdProperty);
             var ts = ReadString(match, SlackApiConstants.TsProperty);
-            if (IsSlackId(channelId) && ts is not null && ChatMessageId.IsTimestamp(ts))
+            if (!ChatMessageId.IsSlackId(channelId) || ts is null || !ChatMessageId.IsTimestamp(ts))
             {
-                matches.Add(new SlackSearchMatch(
-                    channelId,
-                    ReadString(channel, SlackApiConstants.NameProperty) ?? string.Empty,
-                    ts,
-                    ReadString(match, SlackApiConstants.UserProperty),
-                    ReadString(match, SlackApiConstants.TextProperty) ?? string.Empty));
+                malformed++;
+                continue;
             }
+
+            var userId = ReadString(match, SlackApiConstants.UserProperty);
+            if (userId is not null && !ChatMessageId.IsSlackId(userId))
+            {
+                malformed++;
+                userId = null;
+            }
+
+            matches.Add(new SlackSearchMatch(
+                channelId,
+                TextSanitizer.CleanName(ReadString(channel, SlackApiConstants.NameProperty), SlackDefaults.MaxNameChars),
+                ts,
+                userId,
+                ReadString(match, SlackApiConstants.TextProperty) ?? string.Empty));
         }
 
         var paging = Child(messages, SlackApiConstants.PagingProperty);
         var currentPage = ReadInt(paging, SlackApiConstants.PageProperty) ?? page;
         var pages = ReadInt(paging, SlackApiConstants.PagesProperty) ?? currentPage;
-        return SlackCallResult<SlackSearchPage>.Ok(new SlackSearchPage(matches, currentPage, pages));
+        return SlackCallResult<SlackSearchPage>.Ok(new SlackSearchPage(matches, currentPage, pages, malformed));
     }
 
     public async Task<SlackCallResult<string>> UserDisplayNameAsync(
@@ -185,7 +216,8 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
                 ReadString(user, SlackApiConstants.RealNameProperty),
                 ReadString(user, SlackApiConstants.NameProperty),
             }
-            .FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+            .Select(candidate => TextSanitizer.CleanName(candidate, SlackDefaults.MaxNameChars))
+            .FirstOrDefault(candidate => candidate.Length > 0);
         return SlackCallResult<string>.Ok(name ?? string.Empty);
     }
 
@@ -283,27 +315,39 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
 
         var root = reply.Body.RootElement;
         var messages = new List<SlackMessage>();
+        var malformed = 0;
         foreach (var message in ArrayOf(root, SlackApiConstants.MessagesProperty))
         {
             var ts = ReadString(message, SlackApiConstants.TsProperty);
-            if (ts is null || !ChatMessageId.IsTimestamp(ts))
+            var threadTs = ReadString(message, SlackApiConstants.ThreadTsProperty);
+            if (ts is null || !ChatMessageId.IsTimestamp(ts) || (threadTs is not null && !ChatMessageId.IsTimestamp(threadTs)))
             {
+                malformed++;
                 continue;
+            }
+
+            var userId = ReadString(message, SlackApiConstants.UserProperty);
+            var botId = ReadString(message, SlackApiConstants.BotIdProperty);
+            if ((userId is not null && !ChatMessageId.IsSlackId(userId)) || (botId is not null && !ChatMessageId.IsSlackId(botId)))
+            {
+                malformed++;
+                userId = null;
+                botId = null;
             }
 
             messages.Add(new SlackMessage(
                 ts,
-                ReadString(message, SlackApiConstants.UserProperty),
+                userId,
                 ReadString(message, SlackApiConstants.TextProperty) ?? string.Empty,
                 ReadString(message, SlackApiConstants.SubtypeProperty),
-                ReadString(message, SlackApiConstants.BotIdProperty),
-                ReadString(message, SlackApiConstants.ThreadTsProperty),
+                botId,
+                threadTs,
                 ReadInt(message, SlackApiConstants.ReplyCountProperty) ?? 0,
                 ReadString(ArrayOf(message, SlackApiConstants.FilesProperty).FirstOrDefault(), SlackApiConstants.MimeTypeProperty)));
         }
 
         var next = ReadBool(root, SlackApiConstants.HasMoreProperty) ? NextCursorOf(root) : null;
-        return SlackCallResult<SlackPage<SlackMessage>>.Ok(new SlackPage<SlackMessage>(messages, next));
+        return SlackCallResult<SlackPage<SlackMessage>>.Ok(new SlackPage<SlackMessage>(messages, next, malformed));
     }
 
     private static SlackCallKind KindOf(string? error) => error switch
@@ -333,9 +377,6 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IdnHost.Length <= FieldLimits.HostLength
             ? uri.IdnHost
             : string.Empty;
-
-    private static bool IsSlackId([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) =>
-        !string.IsNullOrEmpty(value) && value.Length <= FieldLimits.ChatIdLength && value.All(char.IsAsciiLetterOrDigit);
 
     private static void AddIfPresent(Dictionary<string, string> arguments, string field, string? value)
     {

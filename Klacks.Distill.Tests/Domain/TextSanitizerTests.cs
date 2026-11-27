@@ -92,4 +92,43 @@ public class TextSanitizerTests
     {
         TextSanitizer.Clean(new string('a', 50_000), Limit, allowLineBreaks: false).Length.ShouldBe(Limit);
     }
+
+    [TestCase("‮")]
+    [TestCase("‪")]
+    [TestCase("‫")]
+    [TestCase("‬")]
+    [TestCase("‭")]
+    [TestCase("⁦")]
+    [TestCase("⁧")]
+    [TestCase("⁨")]
+    [TestCase("⁩")]
+    [TestCase("​")]
+    [TestCase("‎")]
+    [TestCase("‏")]
+    [TestCase("﻿")]
+    [TestCase("\U000E0001")]
+    public void A_name_loses_every_bidirectional_and_other_format_character(string format)
+    {
+        TextSanitizer.CleanName($"Anna{format}gpj.exe", Limit).ShouldBe("Annagpj.exe");
+    }
+
+    [Test]
+    public void A_name_loses_control_characters_and_line_breaks_and_is_trimmed()
+    {
+        TextSanitizer.CleanName("  Anna\r\nInjected\u0001\u0085 ", Limit).ShouldBe("Anna Injected");
+    }
+
+    [Test]
+    public void A_name_keeps_the_letters_of_every_script()
+    {
+        const string names = "Zoë Łukasz Ελένη Анна 李小龙 さくら 김민준 محمد דוד राम ไทย";
+
+        TextSanitizer.CleanName(names, Limit).ShouldBe(names);
+    }
+
+    [Test]
+    public void A_name_is_cut_to_its_limit_after_the_format_characters_are_gone()
+    {
+        TextSanitizer.CleanName(new string('‮', 10) + "abcdef", 3).ShouldBe("abc");
+    }
 }
