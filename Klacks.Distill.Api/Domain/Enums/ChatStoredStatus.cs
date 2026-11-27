@@ -8,4 +8,5 @@ public enum ChatStoredStatus
     Gone = 1,
     Unavailable = 2,
     SignInRequired = 3,
+    Failed = 4,
 }

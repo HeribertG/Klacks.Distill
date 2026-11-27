@@ -18,7 +18,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// chat messages are taken again, oldest first, not those handled in this pass, each decided with the account's fresh values before
 /// any model is involved: a flagged one, or any while the account is NotifyOnly, gets the template note without a call to the source
 /// and without a preview (decision D12); only the others are fetched again, only while the source is usable and an LLM call is
-/// possible, distilled, or marked failed without an attempt when gone. Finally the last sync time and the last error are written. A
+/// possible, distilled, or marked failed without an attempt when gone. A waiting message that cannot be read again for a reason of its
+/// own (not a rate limit, not a refused token) uses one attempt (after the last it is failed and listed as such) and the re-read goes on
+/// with the next one; a rate limit or the time limit ends the model part of the re-read. Finally the last sync time and the last error are written. A
 /// refused token marks the account as needing a new sign-in (conditional on the secret the pass started with, like a revoked Microsoft
 /// sign-in) and stores nothing else. The pass makes no call to the source of its own: everything goes through the reader. Log lines
 /// carry the account id and kinds only.
@@ -163,6 +165,10 @@ internal sealed class ChatAccountPass(
                     break;
                 case ChatStoredStatus.Gone:
                     await processor.MarkChatGoneAsync(messageRef, counters, cancellationToken);
+                    break;
+                case ChatStoredStatus.Failed:
+                    logger.LogWarning("Waiting chat message {MessageRefId} could not be read again", messageRef.Id);
+                    await processor.RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
                     break;
                 case ChatStoredStatus.SignInRequired:
                     await MarkNeedsNewTokenAsync(account, cancellationToken);

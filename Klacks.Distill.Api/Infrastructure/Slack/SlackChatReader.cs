@@ -159,8 +159,10 @@ public sealed class SlackChatReader(
                     return new ChatStoredFetch(ChatStoredStatus.Gone);
                 case SlackCallKind.SignInRequired:
                     return new ChatStoredFetch(ChatStoredStatus.SignInRequired);
-                case not SlackCallKind.Ok:
+                case SlackCallKind.RateLimited:
                     return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+                case not SlackCallKind.Ok:
+                    return new ChatStoredFetch(ChatStoredStatus.Failed);
             }
 
             var items = result.Value!.Items.Where(IsWellFormed).ToList();

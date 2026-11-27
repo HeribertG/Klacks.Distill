@@ -118,6 +118,34 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_waiting_message_that_keeps_failing_uses_its_attempts_and_does_not_block_the_newer_ones()
+    {
+        var oldest = await SeedWaitingAsync(1, minutesAgo: 30);
+        var newer = await SeedWaitingAsync(2, minutesAgo: 20);
+        var newest = await SeedWaitingAsync(3, minutesAgo: 10);
+        _chatReader.StoredStatuses[oldest.ExternalId] = ChatStoredStatus.Failed;
+        _chatReader.StoredMessages[newer.ExternalId] = Chat(2, ChatContext.Mention);
+        _chatReader.StoredMessages[newest.ExternalId] = Chat(3, ChatContext.Mention);
+
+        var first = await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        first.Distilled.ShouldBe(2);
+        _distiller.DistilledExternalIds.ShouldBe([newer.ExternalId, newest.ExternalId]);
+        (await ReadRefAsync(oldest.Id)).Attempts.ShouldBe(1);
+        (await ReadRefAsync(oldest.Id)).State.ShouldBe(ProcessingState.Pending);
+
+        for (var pass = 1; pass < PipelineDefaults.MaxMessageAttempts; pass++)
+        {
+            await CreatePipeline().RunOnceAsync(CancellationToken.None);
+        }
+
+        (await ReadRefAsync(oldest.Id)).State.ShouldBe(ProcessingState.Failed);
+        await using var check = TestDatabase.CreateContext();
+        var failed = await new MessageRepository(check).ListFailedAsync(new FailedListFilter(), CancellationToken.None);
+        failed.Items.ShouldContain(item => item.MessageRefId == oldest.Id);
+    }
+
+    [Test]
     public async Task Mail_accounts_are_read_before_chat_accounts_and_each_group_keeps_its_order()
     {
         await AddSecondSlackAccountAsync();
@@ -760,6 +788,26 @@ public class ChatPipelineTests
     {
         await using var context = TestDatabase.CreateContext();
         return await context.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == id);
+    }
+
+    private static async Task<MessageRef> ReadRefAsync(Guid id)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.MessageRefs.AsNoTracking().SingleAsync(message => message.Id == id);
+    }
+
+    private static async Task<MessageRef> SeedWaitingAsync(int sequence, int minutesAgo)
+    {
+        var messageRef = new MessageRef
+        {
+            Id = Guid.NewGuid(), SourceAccountId = SlackAccount, ExternalId = ExternalId(sequence), Platform = MessagePlatform.Slack,
+            SenderName = "Anna", SenderAddress = AnnaId, Subject = "#general", ReceivedUtc = Now.AddMinutes(-minutesAgo),
+            State = ProcessingState.Pending, CreatedUtc = Now, ChatContext = ChatContext.Mention,
+        };
+        await using var context = TestDatabase.CreateContext();
+        context.MessageRefs.Add(messageRef);
+        await context.SaveChangesAsync();
+        return messageRef;
     }
 
     private static async Task<MessageRef> SeedPendingChatRefAsync(

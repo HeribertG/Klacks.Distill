@@ -435,6 +435,9 @@ public class SlackChatReaderTests
         (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.SignInRequired);
 
         _replies[Channel] = _ => new FakeSlackAnswer(HttpStatusCode.ServiceUnavailable, string.Empty);
+        (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Failed);
+
+        _replies[Channel] = _ => FakeSlackAnswer.RateLimited(120);
         (await _reader.FetchStoredAsync(Account(), credential, stored, NoIds, CancellationToken.None)).Status.ShouldBe(ChatStoredStatus.Unavailable);
 
         (await _reader.FetchStoredAsync(Account(), credential, StoredRef("7:42", ChatContext.Mention, "#x"), NoIds, CancellationToken.None))
