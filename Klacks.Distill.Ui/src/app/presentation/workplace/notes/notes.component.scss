@@ -59,6 +59,7 @@ $note-max-columns: 4;
 .importance,
 .kind,
 .without-ai,
+.app-badge,
 .deadline {
   padding: 2px 10px;
   border: 1px solid var(--cardBorderColor);
@@ -90,7 +91,8 @@ $note-max-columns: 4;
   color: var(--colorLabel);
 }
 
-.without-ai {
+.without-ai,
+.app-badge {
   background-color: var(--alertNeutralBackground);
   color: var(--alertNeutralText);
 }

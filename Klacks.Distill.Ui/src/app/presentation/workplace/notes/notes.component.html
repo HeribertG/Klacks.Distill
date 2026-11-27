@@ -39,6 +39,9 @@
               @if (note.withoutAi) {
                 <span class="without-ai" [title]="'notes.without-ai-hint' | translate">{{ 'notes.without-ai' | translate }}</span>
               }
+              @if (note.senderIsBot) {
+                <span class="app-badge" [title]="'notes.app-hint' | translate">{{ 'notes.app' | translate }}</span>
+              }
               @if (note.deadline) {
                 @let state = deadlineState(note.deadline);
                 <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
@@ -74,7 +77,7 @@
 
             <p class="meta">
               @if (isChat(note)) {
-                <span class="from">{{ note.senderName ? ('notes.from' | translate: { name: note.senderName }) : ('notes.from-someone' | translate) }}</span>
+                <span class="from">{{ note.senderName ? ('notes.from' | translate: { name: note.senderName }) : ((note.senderIsBot ? 'notes.from-app' : 'notes.from-someone') | translate) }}</span>
                 <span class="conversation"><app-chat-origin [chatContext]="note.chatContext" [label]="note.subject" /></span>
               } @else {
                 <span class="from" [title]="note.senderAddress">{{ 'notes.from' | translate: { name: note.senderName || note.senderAddress } }}</span>

@@ -25,4 +25,5 @@ export interface NoteListItem {
   readonly chatContext: ChatContext | null;
   readonly withoutAi: boolean;
   readonly openUrl: string | null;
+  readonly senderIsBot?: boolean;
 }

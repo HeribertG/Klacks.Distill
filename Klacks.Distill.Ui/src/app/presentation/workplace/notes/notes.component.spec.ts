@@ -408,6 +408,38 @@ describe('NotesComponent', () => {
       expect(articles()[0].querySelector('.gist-source')).toBeNull();
     });
 
+    it('marks a note from an app or a bot with "App", with a warning about its name as the tooltip', async () => {
+      await open(pageOf([chat({ senderIsBot: true, senderName: 'Jira' })]));
+
+      const badge = articles()[0].querySelector('.app-badge') as HTMLElement;
+      expect(text(badge)).toBe('App');
+      expect(badge.getAttribute('title')).toBe('Sent by an app or a bot. The app chooses its name itself; the name does not prove who is behind it.');
+      expect(text(articles()[0])).toContain('From Jira');
+    });
+
+    it('says "From an app" when an app gave no name', async () => {
+      await open(pageOf([chat({ senderIsBot: true, senderName: '' })]));
+
+      expect(text(articles()[0])).toContain('From an app');
+      expect(text(articles()[0])).not.toContain('From someone');
+    });
+
+    it('shows no "App" badge when the API does not send the field, as an older API does', async () => {
+      const { senderIsBot: _ignored, ...withoutField } = chat({ senderName: '' });
+      await open(pageOf([withoutField as NoteListItem]));
+
+      expect(articles()[0].querySelector('.app-badge')).toBeNull();
+      expect(text(articles()[0])).toContain('From someone');
+    });
+
+    it('says it in German', async () => {
+      storedLanguage = 'de';
+      await open(pageOf([chat({ senderIsBot: true, senderName: '' })]));
+
+      expect(text(articles()[0].querySelector('.app-badge'))).toBe('App');
+      expect(text(articles()[0])).toContain('Von einer App');
+    });
+
     it('translates the label value of a message without text, but only for a note without AI', async () => {
       await open(
         pageOf([
