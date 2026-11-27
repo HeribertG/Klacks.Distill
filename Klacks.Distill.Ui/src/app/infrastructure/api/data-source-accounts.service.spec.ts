@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
+import { MailboxProposal } from '../../domain/models/mailboxes/mailbox-proposal.interface';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { DataSourceAccountsService } from './data-source-accounts.service';
 
@@ -68,6 +69,42 @@ describe('DataSourceAccountsService', () => {
     const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/password' });
     expect(request.request.body).toEqual({ password: 'p w' });
     request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('creates a mailbox with POST /api/source-accounts and answers the new id from a JSON string body', () => {
+    const body = { displayName: 'Privat', host: 'imap.example.org', port: 993, useSsl: true, userName: 'me@example.org', password: 'p w' };
+    let id: string | undefined;
+    service.create(body).subscribe((answer) => (id = answer));
+
+    const request = http.expectOne({ method: 'POST', url: '/api/source-accounts' });
+    expect(request.request.body).toEqual(body);
+    request.flush('7f0c2d3e-0000-4000-8000-000000000001');
+
+    expect(id).toBe('7f0c2d3e-0000-4000-8000-000000000001');
+  });
+
+  it('asks for the server of a mail address with POST /api/mailbox-settings/proposal and the address as the only field', () => {
+    const proposal: MailboxProposal = {
+      address: 'me@hostpoint.ch',
+      domain: 'hostpoint.ch',
+      kind: 'Imap',
+      source: 'KnownProvider',
+      providerName: 'Hostpoint',
+      host: 'imap.mail.hostpoint.ch',
+      port: 993,
+      useSsl: true,
+      userName: 'me@hostpoint.ch',
+      appPasswordLikely: false,
+      microsoftSignInConfigured: true,
+    };
+    let answer: MailboxProposal | undefined;
+    service.propose({ address: 'me@hostpoint.ch' }).subscribe((value) => (answer = value));
+
+    const request = http.expectOne({ method: 'POST', url: '/api/mailbox-settings/proposal' });
+    expect(request.request.body).toEqual({ address: 'me@hostpoint.ch' });
+    request.flush(proposal);
+
+    expect(answer).toEqual(proposal);
   });
 
   it('encodes an id with a slash in every route, so it stays one path segment', () => {

@@ -1,7 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpErrorResponse } from '@angular/common/http';
-import { statusOf } from './http-status.helper';
+import { isTransientStatus, statusOf } from './http-status.helper';
+
+describe('isTransientStatus', () => {
+  it.each([0, 408, 429, 500, 503, 504])('counts %i as a passing disturbance', (status) => {
+    expect(isTransientStatus(status)).toBe(true);
+  });
+
+  it.each([502, 400, 401, 404, 409, 410, 412, 422, 424, 202, 200])('counts %i as a real answer', (status) => {
+    expect(isTransientStatus(status)).toBe(false);
+  });
+});
 
 describe('statusOf', () => {
   it('reads the status of an HTTP error', () => {

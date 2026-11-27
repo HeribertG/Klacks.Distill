@@ -1,0 +1,198 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Runs one Microsoft device-code sign-in: starts it (new mailbox or renewal), then asks the API whether the user finished,
+ * strictly one question at a time (the next wait starts only after the previous answer) and never more often than the
+ * interval Microsoft gave (at least one second; five when the API gives no usable number). Final answers end it with a
+ * text key; transient failures are counted, and after three in a row it stops and says the connection is disturbed
+ * instead of pretending to wait. It stops at the expiry time (read as UTC, with one interval of grace for a clock that runs
+ * ahead; the API's 410 is the authority), on 401 without a text of its own (the sign-in page takes over), on stop() and
+ * when its injector is destroyed. Every request carries a generation number, so an answer of an earlier sign-in is
+ * dropped even if it arrives.
+ * @param phase - Where the sign-in stands
+ * @param started - Code, link and timing from the API; null before the start answered
+ * @param completion - Result once the sign-in succeeded
+ * @param messageKey - i18n key of the final or problem text; null while waiting and after a 401
+ * @param failures - Transient failures in a row
+ * @param requestOpen - True while a start or complete request has not been answered
+ */
+import { HttpResponse } from '@angular/common/http';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { Observable, Subscription, switchMap, tap } from 'rxjs';
+import { HttpStatus } from '../../domain/constants/http-status.constants';
+import {
+  DEVICE_CODE_DEFAULT_INTERVAL_SECONDS,
+  DEVICE_CODE_MAX_CONSECUTIVE_FAILURES,
+  DEVICE_CODE_MIN_INTERVAL_SECONDS,
+  MILLISECONDS_PER_SECOND,
+} from '../../domain/constants/polling.constants';
+import { parseTimestamp } from '../../domain/helpers/date-format.helper';
+import { errorKeyFor } from '../../domain/helpers/error-key.helper';
+import { isTransientStatus, statusOf } from '../../domain/helpers/http-status.helper';
+import { MicrosoftSignInCompletion } from '../../domain/models/microsoft/microsoft-sign-in-completion.interface';
+import { MicrosoftSignInStart } from '../../domain/models/microsoft/microsoft-sign-in-start.interface';
+import { StartMicrosoftSignInRequest } from '../../domain/models/microsoft/start-microsoft-sign-in-request.interface';
+import { DataMicrosoftSignInService } from '../../infrastructure/api/data-microsoft-sign-in.service';
+import { CLOCK } from '../polling/clock.token';
+import { WAIT } from '../polling/wait.token';
+import { DeviceCodePhase } from './device-code-phase.type';
+import {
+  DEVICE_CODE_CONNECTION_LOST_KEY,
+  DEVICE_CODE_DONE_KEY,
+  DEVICE_CODE_DONE_UNVERIFIED_KEY,
+  DEVICE_CODE_EXPIRED_KEY,
+  MICROSOFT_COMPLETE_ERROR_KEYS,
+  MICROSOFT_RENEW_ERROR_KEYS,
+  MICROSOFT_START_ERROR_KEYS,
+} from './microsoft-sign-in-text-keys.constants';
+
+type ErrorKeys = Readonly<Partial<Record<number, string>>>;
+
+@Injectable()
+export class DeviceCodeSignInService {
+  private readonly api = inject(DataMicrosoftSignInService);
+  private readonly wait = inject(WAIT);
+  private readonly now = inject(CLOCK);
+  private generation = 0;
+  private running = new Subscription();
+
+  readonly phase = signal<DeviceCodePhase>('starting');
+  readonly started = signal<MicrosoftSignInStart | null>(null);
+  readonly completion = signal<MicrosoftSignInCompletion | null>(null);
+  readonly messageKey = signal<string | null>(null);
+  readonly failures = signal(0);
+  readonly requestOpen = signal(false);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stop());
+  }
+
+  startNew(request: StartMicrosoftSignInRequest): void {
+    this.begin(this.api.start(request), MICROSOFT_START_ERROR_KEYS);
+  }
+
+  startRenew(accountId: string): void {
+    this.begin(this.api.renew(accountId), MICROSOFT_RENEW_ERROR_KEYS);
+  }
+
+  retryAfterConnectionProblem(): void {
+    const started = this.started();
+    if (this.phase() !== 'connection-problem' || started === null) return;
+    if (this.isExpired(started)) {
+      this.finish('failed', DEVICE_CODE_EXPIRED_KEY);
+      return;
+    }
+    this.failures.set(0);
+    this.messageKey.set(null);
+    this.phase.set('waiting');
+    this.schedule(this.generation, started);
+  }
+
+  stop(): void {
+    this.generation += 1;
+    this.running.unsubscribe();
+    this.running = new Subscription();
+    this.requestOpen.set(false);
+  }
+
+  private begin(request: Observable<MicrosoftSignInStart>, errorKeys: ErrorKeys): void {
+    this.stop();
+    const generation = this.generation;
+    this.phase.set('starting');
+    this.started.set(null);
+    this.completion.set(null);
+    this.messageKey.set(null);
+    this.failures.set(0);
+    this.requestOpen.set(true);
+    this.running.add(
+      request.subscribe({
+        next: (started) => {
+          if (generation !== this.generation) return;
+          this.requestOpen.set(false);
+          this.started.set(started);
+          this.phase.set('waiting');
+          this.schedule(generation, started);
+        },
+        error: (error: unknown) => {
+          if (generation !== this.generation) return;
+          const status = statusOf(error);
+          this.finish('failed', status === HttpStatus.UNAUTHORIZED ? null : errorKeyFor(status, errorKeys));
+        },
+      }),
+    );
+  }
+
+  private schedule(generation: number, started: MicrosoftSignInStart): void {
+    this.running.add(
+      this.wait(this.intervalMs(started))
+        .pipe(
+          tap(() => this.requestOpen.set(true)),
+          switchMap(() => this.api.complete(started.signInId)),
+        )
+        .subscribe({
+          next: (response) => this.onAnswer(generation, started, response),
+          error: (error: unknown) => this.onFailure(generation, started, error),
+        }),
+    );
+  }
+
+  private onAnswer(generation: number, started: MicrosoftSignInStart, response: HttpResponse<MicrosoftSignInCompletion | null>): void {
+    if (generation !== this.generation) return;
+    this.requestOpen.set(false);
+    this.failures.set(0);
+    const completion = response.body;
+    if (response.status === HttpStatus.ACCEPTED || completion === null) {
+      this.waitAgain(generation, started);
+      return;
+    }
+    this.completion.set(completion);
+    this.finish('done', completion.mailboxVerified ? DEVICE_CODE_DONE_KEY : DEVICE_CODE_DONE_UNVERIFIED_KEY);
+  }
+
+  private onFailure(generation: number, started: MicrosoftSignInStart, error: unknown): void {
+    if (generation !== this.generation) return;
+    this.requestOpen.set(false);
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) {
+      this.finish('failed', null);
+      return;
+    }
+    if (!isTransientStatus(status)) {
+      this.finish('failed', errorKeyFor(status, MICROSOFT_COMPLETE_ERROR_KEYS));
+      return;
+    }
+    const failures = this.failures() + 1;
+    this.failures.set(failures);
+    if (failures >= DEVICE_CODE_MAX_CONSECUTIVE_FAILURES) {
+      this.phase.set('connection-problem');
+      this.messageKey.set(DEVICE_CODE_CONNECTION_LOST_KEY);
+      return;
+    }
+    this.waitAgain(generation, started);
+  }
+
+  private waitAgain(generation: number, started: MicrosoftSignInStart): void {
+    if (this.isExpired(started)) {
+      this.finish('failed', DEVICE_CODE_EXPIRED_KEY);
+      return;
+    }
+    this.phase.set('waiting');
+    this.schedule(generation, started);
+  }
+
+  private finish(phase: DeviceCodePhase, key: string | null): void {
+    this.stop();
+    this.phase.set(phase);
+    this.messageKey.set(key);
+  }
+
+  private intervalMs(started: MicrosoftSignInStart): number {
+    const seconds = Number.isFinite(started.intervalSeconds) ? started.intervalSeconds : DEVICE_CODE_DEFAULT_INTERVAL_SECONDS;
+    return Math.max(seconds, DEVICE_CODE_MIN_INTERVAL_SECONDS) * MILLISECONDS_PER_SECOND;
+  }
+
+  private isExpired(started: MicrosoftSignInStart): boolean {
+    const expires = parseTimestamp(started.expiresUtc);
+    return expires !== null && this.now() >= expires.getTime() + this.intervalMs(started);
+  }
+}

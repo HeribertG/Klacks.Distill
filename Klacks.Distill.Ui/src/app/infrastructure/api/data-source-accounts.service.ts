@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the mailboxes (source accounts): list, connection test, delete and password change; a later task adds
- * create and the server proposal. Secrets are only sent, never received.
+ * HTTP client of the mailboxes (source accounts): list, create, connection test, delete, password change and the server
+ * proposal for a mail address. Secrets are only sent, never received.
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
@@ -10,6 +10,9 @@ import { Observable } from 'rxjs';
 import { ApiRoutes, sourceAccountPasswordUrl, sourceAccountTestUrl, sourceAccountUrl } from '../../domain/constants/api-routes.constants';
 import { ChangeMailboxPasswordRequest } from '../../domain/models/mailboxes/change-mailbox-password-request.interface';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
+import { CreateSourceAccountRequest } from '../../domain/models/mailboxes/create-source-account-request.interface';
+import { MailboxProposalRequest } from '../../domain/models/mailboxes/mailbox-proposal-request.interface';
+import { MailboxProposal } from '../../domain/models/mailboxes/mailbox-proposal.interface';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 
 @Injectable({ providedIn: 'root' })
@@ -18,6 +21,14 @@ export class DataSourceAccountsService {
 
   list(): Observable<readonly SourceAccountSummary[]> {
     return this.http.get<readonly SourceAccountSummary[]>(ApiRoutes.SOURCE_ACCOUNTS);
+  }
+
+  create(body: CreateSourceAccountRequest): Observable<string> {
+    return this.http.post<string>(ApiRoutes.SOURCE_ACCOUNTS, body);
+  }
+
+  propose(body: MailboxProposalRequest): Observable<MailboxProposal> {
+    return this.http.post<MailboxProposal>(ApiRoutes.MAILBOX_PROPOSAL, body);
   }
 
   test(id: string): Observable<ConnectionTestResult> {
