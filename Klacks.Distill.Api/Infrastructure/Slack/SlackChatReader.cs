@@ -17,7 +17,7 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// them for the longest unpolled ones; a DM thread parent registers a thread). B: mentions of him by one windowed
 /// <c>search.messages</c> (at most 3 pages), each new match read with <c>conversations.replies</c> for context and to register its
 /// thread, at most <see cref="SlackDefaults.MaxMentionRepliesCallsPerPass"/> per pass: newest first on the first pass (D14), oldest
-/// first later; a match beyond the cap (or after a stop) is deferred, so the mention cursor stays in front of it and a later pass
+/// first later; a match beyond the cap (or after a stop, also the one whose read the time limit cancelled) is deferred, so the mention cursor stays in front of it and a later pass
 /// reads it (already captured ones are skipped there without a call). C: his own recent messages by search (only those past the search cursor) register the threads he writes in, and a top-level
 /// channel post of his for one day after he posted it (at most 20 replies calls per pass). D: every followed thread (window 7 days from
 /// his last message or mention, one day for his own post, at most 40 per pass, round robin) gives its new replies. E: names from
@@ -403,8 +403,19 @@ public sealed class SlackChatReader(
 
             pass.MentionCalls++;
             var label = ChannelLabel(match);
-            var replies = await client.RepliesAsync(
-                pass.Account.Id, pass.Token, match.ChannelId, match.Ts, null, SlackDefaults.RepliesContextLimit, null, cancellationToken);
+            SlackCallResult<SlackPage<SlackMessage>> replies;
+            try
+            {
+                replies = await client.RepliesAsync(
+                    pass.Account.Id, pass.Token, match.ChannelId, match.Ts, null, SlackDefaults.RepliesContextLimit, null, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                StopForTimeLimit(pass);
+                pass.Defer(cursor, match.Ts, externalId);
+                continue;
+            }
+
             if (replies.Kind == SlackCallKind.ConversationGone)
             {
                 pass.Skip(cursor, match.Ts);

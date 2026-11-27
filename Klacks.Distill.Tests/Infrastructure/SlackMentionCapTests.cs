@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -90,12 +91,37 @@ public class SlackMentionCapTests
         captured.Count.ShouldBe(MentionCount);
     }
 
-    private Task<ChatFetchResult> FetchAsync(IReadOnlyList<ChatCursor> cursors, IReadOnlyCollection<string> known)
+    [Test]
+    public async Task A_time_limit_inside_the_mention_walk_defers_every_match_not_yet_read_so_the_cursor_stays_in_front_of_them()
+    {
+        const int CancelAtCall = 11;
+        using var limit = new CancellationTokenSource();
+        var calls = 0;
+        _slack.On(SlackApiMethods.ConversationsReplies, _ =>
+        {
+            if (++calls == CancelAtCall)
+            {
+                limit.Cancel();
+            }
+
+            return FakeSlackAnswer.Json(SlackJson.Replies());
+        });
+
+        var result = await FetchAsync([], known: [], limit.Token);
+
+        result.LastError.ShouldBe(SourceAccountErrors.SlackRateLimited);
+        result.Messages.Count.ShouldBe(CancelAtCall - 1);
+        var cursor = MentionCursorOf(result);
+        (cursor.LastTs is null || !SlackTimestamp.IsNewer(cursor.LastTs, Ts(MentionCount))).ShouldBeTrue();
+    }
+
+    private Task<ChatFetchResult> FetchAsync(
+        IReadOnlyList<ChatCursor> cursors, IReadOnlyCollection<string> known, CancellationToken cancellationToken = default)
     {
         _repliesBefore = _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Count;
         return _reader.FetchNewAsync(
             Account(), MailboxCredential.AccessToken(Token), SourceProcessingMode.Distill, cursors, known.ToHashSet(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal), CancellationToken.None);
+            new HashSet<string>(StringComparer.Ordinal), cancellationToken);
     }
 
     private int RepliesCalls() => _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Count - _repliesBefore;
