@@ -19,6 +19,7 @@ public partial class AiEligibleQueryGuardTests
 
     private static readonly Dictionary<string, string> AllowedMethods = new(StringComparer.Ordinal)
     {
+        ["MessageRepository.FindRefAsync"] = "dedup lookup of one reference by account and external id",
         ["MessageRepository.AddRefAsync"] = "insert, not a selection",
         ["MessageRepository.ListNotesAsync"] = "note list for the UI",
         ["MessageRepository.ListFailedAsync"] = "failed list for the UI",
