@@ -14,7 +14,8 @@ namespace Klacks.Distill.Tests.Infrastructure;
 /// <summary>
 /// The search walk over mentions against a fake Slack search that sorts as asked (<c>sort_dir</c>) and pages by 100: a walk capped by
 /// its page limit continues where it stopped in the next pass (an account whose closed backlog boundary lies before the matches), so
-/// every match is delivered exactly once, and mentions the first pass skipped (backlog beyond the budget) do not come back later.
+/// every match is delivered exactly once, and mentions the first pass skipped (backlog beyond the budget) do not come back in a later
+/// pass of the same account once its backlog count has been written back.
 /// </summary>
 [TestFixture]
 public class SlackSearchWindowTests
@@ -60,7 +61,7 @@ public class SlackSearchWindowTests
     public void TearDown() => _slack.Dispose();
 
     [Test]
-    public async Task More_matches_than_the_page_limit_are_all_delivered_across_passes_exactly_once()
+    public async Task Later_mentions_after_the_boundary_beyond_the_page_limit_are_all_delivered_across_later_passes_exactly_once()
     {
         const int Matches = 350;
         _mentionMinutes.AddRange(Enumerable.Range(1, Matches));
@@ -92,12 +93,17 @@ public class SlackSearchWindowTests
             SlackJson.History(null, Enumerable.Range(1, 60).Select(minutes => SlackJson.Message(Ts(minutes), Anna, $"dm {minutes}")).ToArray()));
         _mentionMinutes.AddRange(Enumerable.Range(100, SlackDefaults.MaxMentionRepliesCallsPerPass + 5));
 
-        var first = await FetchAsync([], []);
+        var account = Account();
+        account.ChatBacklogBoundaryUtc = Now;
+
+        var first = await FetchAsync([], [], account);
         first.Messages.ShouldAllBe(message => message.ChatContext == ChatContext.DirectMessage);
         first.SkippedFirstRun.ShouldBeGreaterThan(0);
+        account.ChatBacklogTaken += first.Messages.Count(message => message.IsChatBacklog);
+        account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
 
         _slack.OnJson(SlackApiMethods.ConversationsHistory, SlackJson.History(null));
-        var second = await FetchAsync(first.Cursors, first.Messages.Select(message => message.ExternalId).ToList());
+        var second = await FetchAsync(first.Cursors, first.Messages.Select(message => message.ExternalId).ToList(), account);
 
         second.Messages.ShouldBeEmpty();
     }
