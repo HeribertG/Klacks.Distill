@@ -15,7 +15,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// (<c>users.conversations</c>, then <c>conversations.history</c> per conversation from its cursor, at most 60 calls per pass, 15 of
 /// them for the longest unpolled ones; a DM thread parent registers a thread). B: mentions of him by one windowed
 /// <c>search.messages</c> (at most 3 pages), each new match read with <c>conversations.replies</c> for context and to register its
-/// thread. C: his own recent messages by search (only those past the search cursor) register the threads he writes in, and a top-level
+/// thread, at most <see cref="SlackDefaults.MaxMentionRepliesCallsPerPass"/> per pass: newest first on the first pass (D14), oldest
+/// first later; a match beyond the cap (or after a stop) is deferred, so the mention cursor stays in front of it and a later pass
+/// reads it (already captured ones are skipped there without a call). C: his own recent messages by search (only those past the search cursor) register the threads he writes in, and a top-level
 /// channel post of his for one day after he posted it (at most 20 replies calls per pass). D: every followed thread (window 7 days from
 /// his last message or mention, one day for his own post, at most 40 per pass, round robin) gives its new replies. E: names from
 /// <c>users.info</c>, cached, without control or format characters and capped. Skipped: edits and other subtypes except thread broadcasts
@@ -330,11 +332,13 @@ public sealed class SlackChatReader(
             return;
         }
 
-        foreach (var match in matches)
+        foreach (var match in pass.FirstRun ? matches.AsEnumerable().Reverse() : matches)
         {
+            var externalId = ChatMessageId.Build(match.ChannelId, match.Ts);
             if (pass.Stopped)
             {
-                return;
+                pass.Defer(cursor, match.Ts, externalId);
+                continue;
             }
 
             if (match.UserId is not null && !ChatMessageId.IsSlackId(match.UserId))
@@ -344,13 +348,19 @@ public sealed class SlackChatReader(
                 continue;
             }
 
-            var externalId = ChatMessageId.Build(match.ChannelId, match.Ts);
             if (pass.DirectConversationIds.Contains(match.ChannelId) || IsOwnOrAnonymous(match.UserId, pass) || pass.Known.Contains(externalId))
             {
                 pass.Skip(cursor, match.Ts);
                 continue;
             }
 
+            if (pass.MentionCalls >= SlackDefaults.MaxMentionRepliesCallsPerPass)
+            {
+                pass.Defer(cursor, match.Ts, externalId);
+                continue;
+            }
+
+            pass.MentionCalls++;
             var label = ChannelLabel(match);
             var replies = await client.RepliesAsync(
                 pass.Account.Id, pass.Token, match.ChannelId, match.Ts, null, SlackDefaults.RepliesContextLimit, null, cancellationToken);
@@ -368,7 +378,8 @@ public sealed class SlackChatReader(
             }
             else if (pass.Stopped)
             {
-                return;
+                pass.Defer(cursor, match.Ts, externalId);
+                continue;
             }
 
             var index = IndexOf(thread, match.Ts);

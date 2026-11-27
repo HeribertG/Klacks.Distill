@@ -16,6 +16,7 @@ public static class SlackDefaults
     public const int ReservedOldestPolledCalls = 15;
     public const int MaxThreadCallsPerPass = 40;
     public const int MaxDiscoveryCallsPerPass = 20;
+    public const int MaxMentionRepliesCallsPerPass = 40;
     public const int MaxRereadsPerPass = 20;
     public const int MaxRereadPages = 2;
     public const int ThreadFollowDays = 7;

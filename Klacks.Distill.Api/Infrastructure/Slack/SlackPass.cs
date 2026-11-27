@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// reply), what each cursor met, the call budgets, the count of messages skipped for a malformed id, whether names can still be asked
 /// for, and the account's state. A cursor created in this pass may be moved back to an earlier start (<see cref="StartNoLaterThan"/>);
 /// a stored cursor never is. <see cref="Select"/> applies the cap and moves every cursor
-/// over its unbroken run of handled items (decision D15).
+/// over its unbroken run of handled items (decision D15). An item put back with <see cref="Defer"/> (a mention beyond the per-pass
+/// call cap) is never handled in this pass, so its cursor stays in front of it and the next pass finds it again.
 /// </summary>
 internal sealed class SlackPass
 {
@@ -74,6 +75,8 @@ internal sealed class SlackPass
 
     internal int DiscoveryCalls { get; set; }
 
+    internal int MentionCalls { get; set; }
+
     internal int MalformedSkipped { get; set; }
 
     internal bool NamesUnavailable { get; set; }
@@ -126,6 +129,8 @@ internal sealed class SlackPass
     internal void Drop(ChatCursor cursor) => _dropped.Add(cursor);
 
     internal void Skip(ChatCursor cursor, string ts) => ProgressOf(cursor).Add(new SlackProgressItem(ts, null));
+
+    internal void Defer(ChatCursor cursor, string ts, string externalId) => ProgressOf(cursor).Add(new SlackProgressItem(ts, externalId));
 
     internal void AddCandidate(ChatCursor cursor, SlackCandidate candidate)
     {
