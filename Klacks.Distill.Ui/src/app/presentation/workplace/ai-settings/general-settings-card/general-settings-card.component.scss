@@ -1,12 +1,12 @@
+@use "../../page";
+
 .card-section {
-  margin-bottom: 32px;
+  @include page.card-section;
 }
 
 .card-title {
   margin: 0 0 8px;
-  font-size: var(--fontSizeLabel);
-  font-weight: 600;
-  color: var(--colorLabel);
+  @include page.card-title;
 }
 
 .general-form {

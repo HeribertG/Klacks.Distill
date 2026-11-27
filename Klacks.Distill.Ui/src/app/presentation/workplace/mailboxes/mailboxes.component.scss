@@ -1,3 +1,5 @@
+@use "../page";
+
 .mailboxes-page {
   max-width: 1100px;
 }
@@ -13,14 +15,11 @@
 
 .mailboxes-title {
   margin: 0;
-  font-size: var(--fontSizeHeadline);
-  font-weight: 600;
-  color: var(--colorWorkplaceHeadline);
+  @include page.page-title;
 }
 
 .intro {
-  margin: 0 0 12px;
-  color: var(--colorLabel);
+  @include page.intro;
 }
 
 .page-alert:empty {
@@ -28,50 +27,23 @@
 }
 
 .list-status {
-  min-height: 1.5em;
-  margin-bottom: 8px;
-  color: var(--colorInactive);
+  @include page.status-line;
 }
 
 .load-error {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-
-  .error-text {
-    margin: 0;
-  }
+  @include page.inline-error;
 }
 
 .empty {
-  padding: 24px;
-  border: 1px dashed var(--cardBorderColor);
-  border-radius: 5px;
-  background-color: var(--backgroundColorCard);
-  color: var(--colorLabel);
-
-  p {
-    margin: 0;
-  }
+  @include page.empty-state-single;
 }
 
 .table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--cardBorderColor);
-  border-radius: 5px;
-  background-color: var(--backgroundColorCard);
+  @include page.table-wrap;
 }
 
 .mailboxes-table {
-  margin: 0;
-  color: var(--standartTextColor);
-
-  th {
-    font-size: var(--fontSizeLabel);
-    font-weight: 600;
-    white-space: nowrap;
-    color: var(--colorLabel);
-  }
+  @include page.data-table;
 
   td {
     vertical-align: top;

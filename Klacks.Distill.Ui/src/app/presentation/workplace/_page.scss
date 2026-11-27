@@ -1,0 +1,75 @@
+// The rules every page of the workplace shares: page title, intro, card section and card title, status line, inline
+// error with its retry button, empty state, table wrapper and data table. Mixins only, so each page keeps its own
+// selectors and margins and nothing is emitted twice; no :root, html or [data-theme] rule (see the colour-themes guard).
+
+@mixin page-title {
+  font-size: var(--fontSizeHeadline);
+  font-weight: 600;
+  color: var(--colorWorkplaceHeadline);
+}
+
+@mixin intro {
+  margin: 0 0 12px;
+  color: var(--colorLabel);
+}
+
+@mixin card-section {
+  margin-bottom: 32px;
+}
+
+@mixin card-title {
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+@mixin status-line {
+  min-height: 1.5em;
+  margin-bottom: 8px;
+  color: var(--colorInactive);
+}
+
+@mixin inline-error {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  .error-text {
+    margin: 0;
+  }
+}
+
+@mixin empty-state {
+  padding: 24px;
+  border: 1px dashed var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+  color: var(--colorLabel);
+}
+
+@mixin empty-state-single {
+  @include empty-state;
+
+  p {
+    margin: 0;
+  }
+}
+
+@mixin table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+}
+
+@mixin data-table {
+  margin: 0;
+  color: var(--standartTextColor);
+
+  th {
+    font-size: var(--fontSizeLabel);
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--colorLabel);
+  }
+}
