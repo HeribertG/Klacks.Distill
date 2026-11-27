@@ -133,7 +133,8 @@ describe('MessagesComponent', () => {
       await open(pageOf([bulk()]));
 
       expect(text(host.querySelector('h1'))).toBe('Stored and given up');
-      expect(text(host.querySelector('.intro'))).toContain('never changes it');
+      expect(text(host.querySelector('.intro'))).toContain('only reads your mailboxes and chat accounts and never changes anything there');
+      expect(text(host.querySelector('.intro'))).toContain('and the mails and Slack messages it gave up on');
       expect(text(host.querySelector('.intro'))).toContain('nothing is deleted, moved or marked as read');
       expect(text(host.querySelector('.tab-intro'))).toContain('advertising, newsletters and other automatic mail');
       expect(text(host.querySelector('.tab-intro'))).toContain('without writing a note');
@@ -298,7 +299,7 @@ describe('MessagesComponent', () => {
       await open(pageOf([]));
 
       expect(text(host.querySelector('.empty'))).toBe('Distill hat noch keine Mail abgelegt.');
-      expect(text(host.querySelector('.intro'))).toContain('verändert es nie');
+      expect(text(host.querySelector('.intro'))).toContain('verändert dort nie etwas');
       expect(Array.from(host.querySelectorAll('.legend dt')).map((term) => text(term))).toEqual(['wichtig, wartet', 'erledigt', 'wird nachgeprüft']);
       expect(tabs().map((tab) => text(tab))).toEqual(['Abgelegt', 'Aufgegeben']);
     });

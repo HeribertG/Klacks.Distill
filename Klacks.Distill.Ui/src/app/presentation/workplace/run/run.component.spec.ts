@@ -409,6 +409,23 @@ describe('RunComponent', () => {
       expect(Array.from(zero.querySelectorAll('li')).map((item) => text(item))).toContain('Given up');
     });
 
+    it('speaks of messages, not mails, for the counters that count mails and chat messages alike', async () => {
+      await open({
+        ...IDLE,
+        lastPass: lastPass({
+          counters: { ...ZEROS, distilled: 1, deferred: 1, failed: 1, llmUnavailable: 1, skippedForBudget: 1, skippedNoLlm: 1 },
+        }),
+      });
+
+      const items = counterItems().map((item) => text(item));
+      expect(items).toHaveLength(6);
+      for (const item of items) {
+        expect(item).toContain('messages');
+        expect(item).not.toMatch(/\bmails?\b/);
+      }
+      expect(items.join(' ')).toContain('or, for a Slack message, at once when it no longer exists in Slack');
+    });
+
     it('explains the notes made without AI in one sentence, right after the summarised ones', async () => {
       await open({ ...IDLE, lastPass: lastPass({ counters: { ...ZEROS, fetched: 5, distilled: 2, notified: 3 } }) });
 

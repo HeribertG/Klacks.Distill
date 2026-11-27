@@ -391,7 +391,9 @@ describe('MailboxesComponent: Slack accounts', () => {
 
       const body = textOf(inModal('.modal-body'));
       expect(modalAccessibleName()).toBe('Remove the Slack account from Distill?');
-      expect(body).toContain('"Team Muster" is removed from Distill, with all notes of this account.');
+      expect(body).toContain(
+        '"Team Muster" is removed from Distill, with all notes, all given-up and still waiting messages and the reading position of this account.',
+      );
       expect(body).toContain('Nothing is deleted in Slack');
       expect(body).toContain('api.slack.com/apps');
       expect(inModal('.modal-body a')).toBeNull();

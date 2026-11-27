@@ -659,7 +659,7 @@ describe('NotesComponent', () => {
       await open(pageOf([]));
       await answerReadiness(true);
 
-      expect(text(host.querySelector('.empty'))).toBe('No notes yet. As soon as a pass has read new mail, they appear here.');
+      expect(text(host.querySelector('.empty'))).toBe('No notes yet. As soon as a pass has read new mails or chat messages, they appear here.');
       expect(host.querySelector('.empty button')).toBeNull();
     });
 
@@ -714,7 +714,7 @@ describe('NotesComponent', () => {
       await open(pageOf([]));
       await answerReadiness(true);
 
-      expect(text(host.querySelector('.empty'))).toBe('Noch keine Notizen. Sobald ein Abruf neue Mails gelesen hat, stehen sie hier.');
+      expect(text(host.querySelector('.empty'))).toBe('Noch keine Notizen. Sobald ein Abruf neue Mails oder Chat-Nachrichten gelesen hat, stehen sie hier.');
     });
   });
 

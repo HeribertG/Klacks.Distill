@@ -302,7 +302,8 @@ lesen)», links «OAuth & Permissions», und kopiere den «User OAuth Token». H
 installiere sie (Schritte 2 und 3 oben). Der neue Schlüssel muss zum selben Arbeitsbereich und zu dir gehören; einen anderen lehnt Distill
 ab und ändert nichts. Notizen und Lesestand bleiben erhalten.
 
-**Entfernen.** «Löschen» entfernt das Konto und seine Notizen nur in Distill. In Slack wird nichts gelöscht: Die App «Distill (nur lesen)»
+**Entfernen.** «Löschen» entfernt das Konto mit seinen Notizen, seinen aufgegebenen und noch wartenden Nachrichten und seinem
+Lesestand, aber nur in Distill. In Slack wird nichts gelöscht: Die App «Distill (nur lesen)»
 bleibt in deinem Arbeitsbereich und ihr Schlüssel gültig, bis du die App dort selbst entfernst: auf https://api.slack.com/apps die App
 öffnen, Seite «Basic Information», ganz unten «Delete App».
 
