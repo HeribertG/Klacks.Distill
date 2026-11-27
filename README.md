@@ -237,8 +237,9 @@ etwas als gelesen. Es ruft nur lesende Slack-Methoden auf (`auth.test`, `users.c
   Antworten in Threads zu lesen, in denen du mitschreibst oder erwähnt wirst.
 - `search:read`: alles durchsuchen, was du in Slack sehen kannst, auch öffentliche Kanäle, denen du nicht beigetreten bist. Distill sucht
   damit nur nach Erwähnungen von dir und nach deinen eigenen Beiträgen.
-- `users:read`: die Liste der Mitglieder des Arbeitsbereichs mit ihren Namen lesen. Distill fragt damit nur die Namen der Leute ab, die dir
-  geschrieben haben.
+- `users:read`: die Liste der Mitglieder des Arbeitsbereichs mit ihren Namen lesen. Distill fragt damit nur einzelne Namen ab: deinen
+  eigenen, die der Leute, die dir schreiben oder mit denen du direkt schreibst, und die der Absender der früheren Nachrichten, die es als
+  Zusammenhang liest.
 
 Wer diesen Schlüssel bekommt, könnte so viel lesen. Darum liegt er verschlüsselt in der Datenbank, und Distill zeigt ihn nie wieder an. Wer
 die App in einem Firmen-Slack freigibt, sieht diese Liste.
@@ -260,10 +261,11 @@ die App in einem Firmen-Slack freigibt, sieht diese Liste.
 5. Danach auf der Seite «Abruf» «Abruf jetzt starten», oder auf den automatischen Abruf warten.
 
 **Wie viel ein Abruf liest.** Ein Abruf liest zuerst alle Postfächer und danach die Slack-Konten; ein langsames Slack hält deine Mails also
-nicht auf. Beim ersten Abruf eines Slack-Kontos liest Distill die Nachrichten der letzten 7 Tage. Bei jedem Abruf nimmt Distill höchstens
-50 neue Nachrichten eines Kontos und liest ein Slack-Konto höchstens zwei Minuten lang (die Arbeit der KI zählt nicht dazu). Was übrig
-bleibt, kommt beim nächsten Abruf dran. Beim Konto steht dann, dass Slack Distill gebremst hat oder das Lesen zu lange dauerte; das ist
-eine Warnung, kein Fehler.
+nicht auf. Beim ersten Abruf eines Slack-Kontos schaut Distill auf die letzten 7 Tage und nimmt davon die neuesten 50 Nachrichten; ältere
+Nachrichten aus diesen 7 Tagen holt es auch später nicht nach. Ab dem zweiten Abruf nimmt Distill je Abruf höchstens 50 neue Nachrichten
+eines Kontos, die ältesten zuerst; was übrig bleibt, kommt beim nächsten Abruf dran. Ein Slack-Konto liest Distill je Abruf höchstens zwei
+Minuten lang (die Arbeit der KI zählt nicht dazu) und macht danach beim nächsten Abruf weiter. Beim Konto steht dann, dass Slack Distill
+gebremst hat oder das Lesen zu lange dauerte; das ist eine Warnung, kein Fehler.
 
 **Modus pro Konto.** Du wählst ihn beim Verbinden und kannst ihn später beim Konto mit «Modus ändern» wechseln. Die Änderung gilt sofort,
 auch während eines Abrufs, der gerade läuft.
