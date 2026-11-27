@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// the candidates found by the steps (one per external id; the stronger context wins: direct message, group message, mention, thread
 /// reply), what each cursor met, the call budgets, the count of messages skipped for a malformed id, whether names can still be asked
 /// for, and the account's state. The account's backlog (<see cref="ChatBacklog"/>) decides the window: while backlog budget remains,
-/// it starts seven days before the boundary; once the budget is used or the backlog closed, it starts at the boundary. No cursor
+/// it starts seven days before the boundary; once the budget is used or the backlog closed (by a full walk, or by time seven days
+/// after the boundary), it starts at the boundary. No cursor
 /// starts or stays before the window (a stored one is moved up to it, because everything before it counts as handled). A cursor
 /// created in this pass may be moved back to an earlier start within the window (<see cref="StartNoLaterThan"/>); a stored cursor never
 /// is. <see cref="Select"/> takes the backlog candidates (at or before the boundary, not yet stored) newest first up to the remaining
@@ -48,7 +49,7 @@ internal sealed class SlackPass
         NowUtc = nowUtc;
         var boundary = ChatBacklog.BoundaryOf(account, nowUtc);
         BoundaryTs = SlackTimestamp.FromUtc(boundary);
-        BacklogBudget = ChatBacklog.Remaining(account);
+        BacklogBudget = ChatBacklog.Remaining(account, nowUtc);
         WindowStartTs = BacklogBudget > 0 ? SlackTimestamp.FromUtc(ChatBacklog.WindowStart(boundary)) : BoundaryTs;
         foreach (var cursor in cursors)
         {

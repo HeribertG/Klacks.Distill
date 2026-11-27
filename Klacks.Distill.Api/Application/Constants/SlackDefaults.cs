@@ -20,6 +20,7 @@ public static class SlackDefaults
     public const int MaxNewMessagesPerPass = 50;
     public const int FirstRunBacklogMessages = 50;
     public const int BacklogBoundaryClockMarginSeconds = 120;
+    public const int BacklogOpenDays = 7;
     public const int MaxConversationCallsPerPass = 60;
     public const int ReservedOldestPolledCalls = 15;
     public const int MaxThreadCallsPerPass = 40;

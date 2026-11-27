@@ -9,14 +9,24 @@ namespace Klacks.Distill.Api.Application.Services;
 /// The backlog rule of a chat account: its boundary is the moment the account was connected (<see cref="SourceAccount.CreatedUtc"/>,
 /// whole seconds, less a clock margin), written once at its first pass attempt; messages from the <see cref="SlackDefaults.InitialBackfillDays"/> before
 /// it are its backlog, of which at most <see cref="SlackDefaults.FirstRunBacklogMessages"/> are ever captured; the backlog is open
-/// while that budget is not used and it was not closed by a full walk. Messages after the boundary are not backlog.
+/// while that budget is not used, it was not closed by a full walk and <see cref="SlackDefaults.BacklogOpenDays"/> have not passed
+/// since the boundary. Messages after the boundary are not backlog.
 /// </summary>
 internal static class ChatBacklog
 {
-    internal static bool IsOpen(SourceAccount account) => Remaining(account) > 0;
+    internal static bool IsOpen(SourceAccount account, DateTime nowUtc) => Remaining(account, nowUtc) > 0;
 
-    internal static int Remaining(SourceAccount account) =>
-        account.ChatBacklogClosedUtc is null ? Math.Max(0, SlackDefaults.FirstRunBacklogMessages - account.ChatBacklogTaken) : 0;
+    internal static int Remaining(SourceAccount account, DateTime nowUtc) =>
+        account.ChatBacklogClosedUtc is null && !HasExpired(account, nowUtc)
+            ? Math.Max(0, SlackDefaults.FirstRunBacklogMessages - account.ChatBacklogTaken)
+            : 0;
+
+    /// <summary>
+    /// True once <see cref="SlackDefaults.BacklogOpenDays"/> have passed since the account's boundary: its backlog is closed by time,
+    /// whatever is left of the budget.
+    /// </summary>
+    internal static bool HasExpired(SourceAccount account, DateTime nowUtc) =>
+        nowUtc >= BoundaryOf(account, nowUtc).AddDays(SlackDefaults.BacklogOpenDays);
 
     /// <summary>
     /// The account's boundary, or the given time (whole seconds) for an account read without a stored one (a reader called on its own).

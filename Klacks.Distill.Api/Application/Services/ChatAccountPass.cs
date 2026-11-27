@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// rules (a blocked LLM only counts the message as waiting: chat positions do not wait, decision D22); store the cursors only after
 /// the references, so a pass that ends early (an exception or a cancellation) keeps the stored cursors in front of everything it did
 /// not finish. Before the first read of an account, its backlog boundary (<see cref="ChatBacklog"/>, taken from the moment the account
-/// was connected) is written in a write of its own, once, so no crash, time limit or refused token can move it; while the backlog is open, the stored external ids handed to the reader
+/// was connected) is written in a write of its own, once, so no crash, time limit or refused token can move it; a backlog still open
+/// <see cref="SlackDefaults.BacklogOpenDays"/> after its boundary is closed by time in a write of its own before the read; while the backlog is open, the stored external ids handed to the reader
 /// reach back to the window before that boundary; after the cursors are stored, a read that walked the whole backlog window closes the
 /// backlog for good. A new reference of a backlog message is counted in the same transaction that stores it. Before each message the account's mode, preview switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
 /// an account removed or disabled meanwhile stops here without an error and without writing cursors or state. Then at most 20 waiting
@@ -66,6 +67,7 @@ internal sealed class ChatAccountPass(
 
         var mode = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode);
         await FixBacklogBoundaryAsync(account, cancellationToken);
+        await CloseExpiredBacklogAsync(account, cancellationToken);
         var storedCursors = await cursors.ListAsync(account.Id, cancellationToken);
         var known = await messages.ListExternalIdsSinceAsync(account.Id, KnownSince(account), cancellationToken);
         var aiExcluded = await messages.ListAiExcludedExternalIdsAsync(account.Id, null, cancellationToken);
@@ -93,7 +95,7 @@ internal sealed class ChatAccountPass(
         }
 
         await cursors.ReplaceAsync(account.Id, fetch.Cursors, cancellationToken);
-        if (fetch.BacklogWalked && ChatBacklog.IsOpen(account))
+        if (fetch.BacklogWalked && ChatBacklog.IsOpen(account, clock.UtcNow))
         {
             await accounts.CloseChatBacklogAsync(account.Id, clock.UtcNow, cancellationToken);
         }
@@ -231,7 +233,19 @@ internal sealed class ChatAccountPass(
         var lookBack = TimeSpan.FromDays(SlackDefaults.InitialBackfillDays + SlackDefaults.SearchOverlapDays);
         var since = clock.UtcNow - lookBack;
         var backlogSince = ChatBacklog.BoundaryOf(account, clock.UtcNow) - lookBack;
-        return ChatBacklog.IsOpen(account) && backlogSince < since ? backlogSince : since;
+        return ChatBacklog.IsOpen(account, clock.UtcNow) && backlogSince < since ? backlogSince : since;
+    }
+
+    private async Task CloseExpiredBacklogAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (account.ChatBacklogClosedUtc is not null || !ChatBacklog.HasExpired(account, clock.UtcNow))
+        {
+            return;
+        }
+
+        var closedUtc = clock.UtcNow;
+        await accounts.CloseChatBacklogAsync(account.Id, closedUtc, cancellationToken);
+        account.ChatBacklogClosedUtc = closedUtc;
     }
 
     private void LogStopped(SourceAccount account) =>

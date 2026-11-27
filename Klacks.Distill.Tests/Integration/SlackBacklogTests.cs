@@ -63,6 +63,7 @@ public class SlackBacklogTests
     private DataProtectionSecretProtector _protector = null!;
     private Action? _onReplies;
     private bool _tokenRefused;
+    private bool _searchRefused;
 
     [SetUp]
     public async Task SetUp()
@@ -74,6 +75,7 @@ public class SlackBacklogTests
         _rateLimitedHistory.Clear();
         _onReplies = null;
         _tokenRefused = false;
+        _searchRefused = false;
         await TestDatabase.ResetAsync();
         _context = TestDatabase.CreateContext();
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
@@ -90,10 +92,12 @@ public class SlackBacklogTests
             return FakeSlackAnswer.Json(SlackJson.Replies(
                 _replies.TryGetValue(request.Form["channel"], out var thread) ? thread.ToArray() : []));
         });
-        _slack.On(SlackApiMethods.SearchMessages, request => FakeSlackAnswer.Json(
-            request.Form["query"].StartsWith(MentionQueryStart, StringComparison.Ordinal)
-                ? MentionPage(int.Parse(request.Form["page"]))
-                : SlackJson.Search(1, 1)));
+        _slack.On(SlackApiMethods.SearchMessages, request => _searchRefused
+            ? FakeSlackAnswer.Error("missing_scope")
+            : FakeSlackAnswer.Json(
+                request.Form["query"].StartsWith(MentionQueryStart, StringComparison.Ordinal)
+                    ? MentionPage(int.Parse(request.Form["page"]))
+                    : SlackJson.Search(1, 1)));
         _slack.On(SlackApiMethods.UsersInfo, request => FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
         _context.SourceAccounts.Add(new SourceAccount
         {
@@ -377,6 +381,56 @@ public class SlackBacklogTests
 
         (await StoredExternalIdsAsync()).ShouldContain(ChatMessageId.Build("D0BBBB01", justBeforeConnecting));
         (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task A_quiet_backlog_whose_walk_never_completes_closes_seven_days_after_the_boundary_and_a_conversation_found_later_brings_only_its_new_messages()
+    {
+        const int DayTheConversationIsFound = 9;
+        const int DayOfItsNewMessage = 8;
+        _searchRefused = true;
+        _directs.Add("D0AAAA01");
+        _history["D0AAAA01"] = [SlackJson.Message(Before(10), Anna, "old"), SlackJson.Message(Before(20), Anna, "older")];
+
+        await RunAsync();
+        var first = await AccountAsync();
+        first.ChatBacklogClosedUtc.ShouldBeNull();
+        first.ChatBacklogTaken.ShouldBe(2);
+        _clock.UtcNow = Start.AddDays(SlackDefaults.BacklogOpenDays).AddSeconds(-1);
+        await RunAsync();
+        (await AccountAsync()).ChatBacklogClosedUtc.ShouldBeNull();
+        var closing = Start.AddDays(SlackDefaults.BacklogOpenDays);
+        _clock.UtcNow = closing;
+        await RunAsync();
+        (await AccountAsync()).ChatBacklogClosedUtc.ShouldBe(closing);
+
+        _clock.UtcNow = Start.AddDays(DayTheConversationIsFound);
+        var afterBoundary = SlackTimestamp.FromUtc(Start.AddDays(DayOfItsNewMessage));
+        _directs.Add("D0BBBB01");
+        _history["D0BBBB01"] = [SlackJson.Message(afterBoundary, Anna, "new"), SlackJson.Message(Before(30), Anna, "old week")];
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.ShouldContain(ChatMessageId.Build("D0BBBB01", afterBoundary));
+        stored.ShouldNotContain(ChatMessageId.Build("D0BBBB01", Before(30)));
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task After_the_backlog_closed_by_time_the_known_ids_no_longer_reach_back_to_the_week_before_the_boundary()
+    {
+        _searchRefused = true;
+        _directs.Add("D0AAAA01");
+        _history["D0AAAA01"] = [SlackJson.Message(Before(10), Anna, "old")];
+        var lookBack = TimeSpan.FromDays(SlackDefaults.InitialBackfillDays + SlackDefaults.SearchOverlapDays);
+        var recording = new KnownSinceRecordingMessageRepository(new MessageRepository(_context));
+
+        await RunAsync(recording);
+        recording.KnownSince.Last().ShouldBe(Start - lookBack);
+        _clock.UtcNow = Start.AddDays(SlackDefaults.BacklogOpenDays);
+        await RunAsync(recording);
+
+        recording.KnownSince.Last().ShouldBe(_clock.UtcNow - lookBack);
     }
 
     [Test]
