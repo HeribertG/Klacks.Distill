@@ -9,7 +9,7 @@ export const RATE_LIMITED_KEY = 'slack-token.error.rate-limited';
 export const RATE_LIMITED_WAIT_KEY = 'slack-token.error.rate-limited-wait';
 
 const SLACK_TOKEN_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
-  [HttpStatus.BAD_REQUEST]: 'slack-token.error.not-user-token',
+  [HttpStatus.BAD_REQUEST]: 'slack-token.error.invalid',
   [HttpStatus.PAYLOAD_TOO_LARGE]: 'slack-token.error.too-long',
   [HttpStatus.FAILED_DEPENDENCY]: 'slack-token.error.refused',
   [HttpStatus.BAD_GATEWAY]: 'slack-token.error.unreachable',

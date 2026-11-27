@@ -210,7 +210,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   private afterTokenRenewed(accountId: string): void {
-    if (!this.page.gone()) this.page.test(accountId);
+    if (!this.page.gone()) this.page.testAfterKeyRenewal(accountId);
   }
 
   protected changeMode(account: SourceAccountSummary): void {

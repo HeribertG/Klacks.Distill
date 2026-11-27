@@ -165,7 +165,7 @@ describe('SlackTokenDialogComponent', () => {
       http.expectOne({ method: 'GET', url: LIST }).flush([]);
       await settle(fixture);
 
-      expect(toastTexts()).toEqual(['The new key for "Team Muster" is stored and Slack accepts it.']);
+      expect(toastTexts()).toEqual(['The new key for "Team Muster" is stored. Distill is now checking the connection.']);
       expect(activeModal.close).toHaveBeenCalledWith(true);
       expect(busyWhenLeaving).toBe(false);
       expect(fixture.componentInstance.token()).toBe('');
@@ -188,7 +188,7 @@ describe('SlackTokenDialogComponent', () => {
     });
 
     it.each([
-      [400, 'This is not a user key.'],
+      [400, 'This is not a valid key. Copy it again in full, without spaces or line breaks; it starts with xoxp-.'],
       [409, 'This account is not a Slack account.'],
       [413, 'That is too long for a key.'],
       [424, 'Slack does not accept this key.'],

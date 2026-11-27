@@ -31,7 +31,9 @@ describe('ProcessingModeChoiceComponent', () => {
     expect(distillHint).toContain('the display name of the sender');
     expect(distillHint).toContain('the name of the conversation (channel or group)');
     expect(distillHint).toContain("Slack's technical ids are not sent.");
-    expect(distillHint).toContain('Distill does not store the text of the message.');
+    expect(distillHint).toContain(
+      'Distill does not store the text of the message; it stores the summary the AI writes, which can quote from the message, and, for a note written without AI, the preview described below.',
+    );
     expect(textOf(host.querySelector('label[for="test-notify-only"]'))).toBe('Only notify');
     expect(textOf(host.querySelector('#test-notify-only-hint'))).toContain('Nothing goes to an AI provider.');
     expect(textOf(host.querySelector('#test-notify-only-hint'))).toContain('the first 280 characters');

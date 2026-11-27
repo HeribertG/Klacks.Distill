@@ -99,16 +99,19 @@ describe('SlackAddDialogComponent', () => {
       const body = textOf(el('.modal-body'));
       expect(textOf(el('.step-count'))).toBe('Step 1 of 4');
       expect(body).toContain('only reads what is addressed to you');
-      expect(body).toContain('never sends anything and never marks anything as read');
+      expect(body).toContain('also reads up to three earlier messages of the same conversation, which can be messages of other people');
+      expect(body).toContain('these go to the AI provider as context');
+      expect(body).toContain('never sends anything in Slack and never marks anything there as read');
       expect(body).toContain('"Distill (nur lesen)"');
       expect(body).toContain('about five minutes');
-      expect(body).toContain('public and private channels you are a member of');
-      expect(body).toContain('to find replies in threads');
       expect(body).toContain('someone there may have to approve the app first');
       const scopes = textOf(el('.modal-body p.hint'));
-      expect(scopes).toContain('go further than what Distill reads in one point');
-      expect(scopes).toContain('public and private channels you are a member of');
-      expect(scopes).not.toContain('direct messages');
+      expect(scopes).toContain('read the public and private channels you are a member of (needed to find replies in threads)');
+      expect(scopes).toContain('search all messages you can see in Slack, also in public channels you have not joined');
+      expect(scopes).toContain("read the list of the workspace's members with their names");
+      expect(scopes).toContain('Distill only searches for mentions of you and for your own posts');
+      expect(scopes).toContain('Anyone who gets this key could read that much');
+      expect(scopes).toContain('stores it encrypted and never shows it again');
     });
 
     it('puts the dialog focus on the heading of the first step', async () => {
@@ -387,7 +390,7 @@ describe('SlackAddDialogComponent', () => {
     });
 
     it.each([
-      [400, 'This is not a user key.'],
+      [400, 'This is not a valid key. Copy it again in full, without spaces or line breaks; it starts with xoxp-.'],
       [413, 'That is too long for a key.'],
       [422, 'This Slack workspace with your Slack user already exists in Distill.'],
       [424, 'Slack does not accept this key.'],
@@ -591,6 +594,13 @@ describe('SlackAddDialogComponent', () => {
       expect(el('.done-domain')).toBeNull();
       await click('#slack-add-finish');
       expect(activeModal.close).toHaveBeenCalledWith({ accountId: 's-1', displayName: null });
+    });
+
+    it('leaves out the user part when Slack gave no user name', async () => {
+      await connect('', { ...CREATED, slackUserName: '' });
+      answerList();
+
+      expect(textOf(el('.modal-body .result-ok'))).toBe('Connected with "Team Muster".');
     });
 
     it('closes with the result instead of losing it when Esc is pressed on the last screen', async () => {

@@ -12,13 +12,16 @@
  * sign-in is set up; when it is not, or the question fails, it says so on the page and answers false. renewSlackToken sends
  * a new Slack key (only passed through into the request body) and changeProcessingMode the mode and preview switch of a
  * chat account; both count as the one action of the account, read the list again after success, after a 404 (which also
- * puts the gone message on the page) and after a 409, and give no text for a 401.
+ * puts the gone message on the page) and after a 409, and give no text for a 401. testAfterKeyRenewal is the test the page
+ * runs after a stored Slack key; when it fails, the account is listed in keyStoredIds until its next action, so the row can
+ * say that the key is stored although the check failed.
  * @param accounts - Mailboxes as the API listed them last
  * @param loading - True while the list is read
  * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
  * @param activity - Per mailbox id the action that runs on it at the moment (absent when none)
  * @param results - Per mailbox id the result of its last connection test
  * @param staleErrorIds - Ids of mailboxes whose test worked but whose list entry still shows the old error
+ * @param keyStoredIds - Ids of Slack accounts whose new key is stored but whose check right after it failed
  * @param actionErrorKey - i18n key of the page message about a failed action; null when there is none
  * @param gone - True once the page has ended; dialogs that share this service use it to close themselves
  */
@@ -82,9 +85,11 @@ export class MailboxesPageService {
   readonly activity = signal<Readonly<Record<string, MailboxActivity>>>({});
   private readonly resultsState = signal<Readonly<Record<string, MailboxTestOutcome>>>({});
   private readonly staleErrorIdsState = signal<ReadonlySet<string>>(new Set());
+  private readonly keyStoredIdsState = signal<ReadonlySet<string>>(new Set());
   private readonly actionErrorKeyState = signal<string | null>(null);
   readonly results = this.resultsState.asReadonly();
   readonly staleErrorIds = this.staleErrorIdsState.asReadonly();
+  readonly keyStoredIds = this.keyStoredIdsState.asReadonly();
   readonly actionErrorKey = this.actionErrorKeyState.asReadonly();
   readonly gone = this.pageEnded.asReadonly();
 
@@ -115,9 +120,20 @@ export class MailboxesPageService {
   }
 
   test(id: string): void {
+    this.startTest(id, false);
+  }
+
+  testAfterKeyRenewal(id: string): void {
+    this.startTest(id, true);
+  }
+
+  private startTest(id: string, afterKeyRenewal: boolean): void {
     if (!this.begin(id, 'testing')) return;
     this.runTest(id)
       .pipe(
+        tap((outcome) => {
+          if (afterKeyRenewal && outcome !== null && !outcome.ok) this.keyStoredIdsState.update((ids) => new Set([...ids, id]));
+        }),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.end(id)),
       )
@@ -190,6 +206,7 @@ export class MailboxesPageService {
   private forget(id: string): void {
     this.resultsState.update((current) => withoutId(current, id));
     this.staleErrorIdsState.update((ids) => new Set([...ids].filter((value) => value !== id)));
+    this.keyStoredIdsState.update((ids) => new Set([...ids].filter((value) => value !== id)));
   }
 
   private runTest(id: string): Observable<MailboxTestOutcome | null> {

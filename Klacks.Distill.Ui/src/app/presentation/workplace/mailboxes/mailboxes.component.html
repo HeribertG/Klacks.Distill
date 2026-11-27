@@ -84,6 +84,9 @@
                   @if (isChecking(row.account)) {
                     <p class="result result-working">{{ 'mailboxes.testing' | translate }}</p>
                   } @else if (page.results()[row.account.id]; as result) {
+                    @if (!result.ok && page.keyStoredIds().has(row.account.id)) {
+                      <p class="result result-failed">{{ 'mailboxes.key-stored-check-failed' | translate }}</p>
+                    }
                     <p class="result" [class.result-ok]="result.ok" [class.result-failed]="!result.ok">
                       {{ result.key | translate: { count: result.messageCount } }}
                     </p>

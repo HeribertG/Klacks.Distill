@@ -5,7 +5,8 @@
  * there. The key field is the same as when adding: write-only, emptied before the request leaves (so also after every
  * answer), on cancel and when the dialog is destroyed; a key that is empty or not a user token is never sent. The new key
  * must belong to the same workspace and the same Slack user; otherwise the API refuses it and the dialog says so without
- * any id. When the key is stored, a toast says so and the dialog closes with true (the page then checks the connection).
+ * any id. When the key is stored, a toast says so and that the connection is checked now, and the dialog closes with true
+ * (the page then checks the connection and, when that fails, says in the row that the key is stored anyway).
  * When the account is gone or the session ended (the page or the sign-in page says so), it closes by itself. While the
  * request runs it cannot be closed or sent again; the answer is handled only after busy is false again, because closing
  * asks the opener, which refuses while busy() is true. Open it with openGuardedDialog and the injector of the page, so it shares

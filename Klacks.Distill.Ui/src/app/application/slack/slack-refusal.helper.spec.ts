@@ -81,7 +81,7 @@ describe('missingScopesOf', () => {
 
 describe('the status tables of the Slack writes', () => {
   it.each([
-    [400, 'slack-token.error.not-user-token'],
+    [400, 'slack-token.error.invalid'],
     [413, 'slack-token.error.too-long'],
     [422, 'slack-add.error.duplicate'],
     [424, 'slack-token.error.refused'],
@@ -92,7 +92,7 @@ describe('the status tables of the Slack writes', () => {
   });
 
   it.each([
-    [400, 'slack-token.error.not-user-token'],
+    [400, 'slack-token.error.invalid'],
     [404, 'mailboxes.error.gone'],
     [409, 'slack-token.error.not-slack'],
     [413, 'slack-token.error.too-long'],

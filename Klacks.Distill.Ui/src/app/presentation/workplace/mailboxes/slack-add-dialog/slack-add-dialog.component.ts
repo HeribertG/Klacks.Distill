@@ -2,11 +2,12 @@
 
 /**
  * Dialog that connects a Slack account in four numbered steps for someone without technical knowledge: what Distill reads
- * (and that it never sends anything or marks anything as read, with what the app's rights would technically allow),
+ * (with the earlier messages it reads as context, that it never sends anything in Slack or marks anything there as read,
+ * and everything the key of the app would technically allow),
  * creating the app at Slack from the text Distill gives (copied with one button; when the clipboard is missing or refuses,
  * the text in the read-only field is selected and the dialog says to press Ctrl+C), installing it, and pasting the key
  * together with the processing mode and the preview switch. Then one request creates the account, and the last screen
- * names the workspace and the Slack user. The link to Slack's app page is a fixed address and opens in a new tab without
+ * names the workspace and the Slack user (only the workspace when Slack gave no user name). The link to Slack's app page is a fixed address and opens in a new tab without
  * opener and referrer. The key lives in the field only while it is typed: the field and its signal are emptied before the
  * request leaves (so also after every answer), on the way back, on cancel and when the dialog is destroyed; a key that is
  * empty or not a user token ("xoxp-") is never sent. Every refusal has its own sentence (SlackRefusalComponent). While the

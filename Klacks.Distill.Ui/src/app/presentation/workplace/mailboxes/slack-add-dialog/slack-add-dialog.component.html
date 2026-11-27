@@ -116,7 +116,11 @@
       @if (flow.created(); as created) {
         <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1">{{ 'slack-add.done.title' | translate }}</h3>
         <p class="result-ok">
-          {{ 'slack-add.done.connected' | translate: { workspace: workspaceLabel() ?? (unnamedKey | translate), user: created.slackUserName } }}
+          @if (created.slackUserName) {
+            {{ 'slack-add.done.connected' | translate: { workspace: workspaceLabel() ?? (unnamedKey | translate), user: created.slackUserName } }}
+          } @else {
+            {{ 'slack-add.done.connected-workspace' | translate: { workspace: workspaceLabel() ?? (unnamedKey | translate) } }}
+          }
         </p>
         @if (created.workspaceDomain) {
           <p class="hint done-domain">{{ 'slack-add.done.domain' | translate: { domain: created.workspaceDomain } }}</p>

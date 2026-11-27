@@ -243,6 +243,35 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
     });
 
+    it('says in the row that the new key is stored when the check that follows fails', async () => {
+      await open([slack()]);
+      await openRenewal(rows()[0]);
+
+      typeInto(inModal<HTMLInputElement>('#slack-token-input'), SLACK_TOKEN);
+      await renderAll(fixture);
+      inModal<HTMLButtonElement>('#slack-token-submit').click();
+      await renderAll(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/slack-accounts/s-1/token' }).flush(null, NO_CONTENT);
+      answerList([slack()]);
+      await renderAll(fixture);
+      await nextFrame();
+      await renderAll(fixture);
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/s-1/test' }).flush({ ok: false, kind: 'Failed', messageCount: null });
+      answerList([slack()]);
+      await renderAll(fixture);
+
+      const status = textOf(rows()[0].querySelector('[role="status"]'));
+      expect(status.startsWith('The new key is stored, but the connection check did not work:')).toBe(true);
+
+      button(rows()[0], 'test-button')?.click();
+      await renderAll(fixture);
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/s-1/test' }).flush({ ok: false, kind: 'Failed', messageCount: null });
+      answerList([slack()]);
+      await renderAll(fixture);
+
+      expect(textOf(rows()[0].querySelector('[role="status"]'))).not.toContain('The new key is stored');
+    });
+
     it('does not close with Esc while the key is checked', async () => {
       await open([slack()]);
       await openRenewal(rows()[0]);
