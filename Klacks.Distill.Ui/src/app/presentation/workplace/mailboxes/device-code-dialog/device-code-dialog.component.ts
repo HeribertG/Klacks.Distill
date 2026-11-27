@@ -19,7 +19,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { DeviceCodeSignInService } from '../../../../application/mailboxes/device-code-sign-in.service';
 import { DEVICE_CODE_RESTARTABLE_KEYS } from '../../../../application/mailboxes/microsoft-sign-in-text-keys.constants';
 import { LanguageService } from '../../../../application/preferences/language.service';
-import { MICROSOFT_SIGN_IN_DOMAINS } from '../../../../domain/constants/microsoft-sign-in-hosts.constants';
+import { MICROSOFT_SIGN_IN_HOSTS } from '../../../../domain/constants/microsoft-sign-in-hosts.constants';
 import { safeHttpsUrl } from '../../../../domain/helpers/safe-https-url.helper';
 import { TimeOfDayPipe } from '../../../shared/pipes/time.pipe';
 import { CopyState } from './copy-state.type';
@@ -51,7 +51,7 @@ export class DeviceCodeDialogComponent {
 
   readonly verificationLink = computed(() => {
     const started = this.signIn.started();
-    return started ? safeHttpsUrl(started.verificationUri, MICROSOFT_SIGN_IN_DOMAINS) : null;
+    return started ? safeHttpsUrl(started.verificationUri, MICROSOFT_SIGN_IN_HOSTS) : null;
   });
   readonly showCode = computed(() => this.signIn.phase() === 'waiting' || this.signIn.phase() === 'connection-problem');
   readonly statusKey = computed(() => {
