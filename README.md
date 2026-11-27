@@ -33,7 +33,7 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 2. Warte. Beim ersten Mal steht im Fenster «Weboberfläche: Sie wird zum ersten Mal gebaut», das dauert ein paar Minuten. Schliesse das Fenster nicht; danach startet die API (noch einmal bis zu einer Minute). Die Meldungen im Fenster sind auf Deutsch; was schiefgeht, steht dort mit dem nächsten Schritt.
 3. Der Browser öffnet sich von selbst, sobald Distill bereit ist (im Fenster steht «Now listening on»). Öffnet er sich nicht, tippe `http://127.0.0.1:5080/` in die Adresszeile.
 4. Beim allerersten Öffnen legst du dein Passwort fest: mindestens 12 und höchstens 128 Zeichen, zweimal eingeben, dann «Passwort speichern und anmelden». Das ist das einzige Passwort von Distill; es gibt keine E-Mail zum Zurücksetzen. Vergessen? Siehe «Passwort vergessen» weiter unten.
-5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails und Chat-Nachrichten, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Konten** (deine Postfächer und Slack-Konten: Verbindung prüfen, Passwort ändern oder Schlüssel erneuern, Modus ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails und Slack-Nachrichten, die es nach drei Versuchen aufgegeben hat; die Suchleiste sucht hier nach Absender oder Betreff), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
+5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails und Chat-Nachrichten, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Konten** (deine Postfächer und Slack-Konten: Verbindung prüfen, Passwort ändern oder Schlüssel erneuern, Modus ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails und Slack-Nachrichten, die es aufgegeben hat: nach drei Versuchen oder, bei einer Slack-Nachricht, die es in Slack nicht mehr gibt, sofort; die Suchleiste sucht hier nach Absender oder Betreff), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
 6. **Zuerst die KI einstellen:** Auf der Seite «KI-Einstellungen» beim gewünschten Anbieter «Bearbeiten», den Schlüssel eintragen und «Anbieter eingeschaltet» ankreuzen, speichern; dann «Modell hinzufügen» und beim neuen Modell «Als Standard verwenden». Ohne eingeschalteten Anbieter mit Schlüssel und ohne Standardmodell entstehen keine Notizen.
 7. **Ein Postfach hinzufügen:** Seite «Konten», «Konto hinzufügen», «Postfach (E-Mail)». Du tippst nur die Mail-Adresse; Distill schlägt den Mailserver vor, du bestätigst oder korrigierst ihn und gibst dann das Passwort des Postfachs ein. Distill testet die Verbindung sofort. Bei Outlook.com, Hotmail, Live und Microsoft 365 zeigt Distill stattdessen einen Code und eine Adresse von Microsoft; dort meldest du dich an. Das geht erst, wenn einmal die Microsoft-Anwendungs-ID eingetragen ist (`start-distill.ps1 -MicrosoftEinrichten`, Anleitung weiter unten). Danach auf der Seite «Abruf» «Abruf jetzt starten».
 8. **Slack verbinden (freiwillig):** Seite «Konten», «Konto hinzufügen», «Slack». Der Dialog führt dich in vier Schritten durch; was Distill dabei liest und was an die KI geht, steht im Abschnitt «Slack-Konto» weiter unten.
@@ -48,7 +48,7 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 
 - Distill ist nur auf diesem Computer erreichbar: Die API lauscht nur auf `127.0.0.1`. Vom Handy, vom Tablet oder von einem anderen Rechner aus geht es nicht.
 - Nimmst du einen KI-Anbieter in der Cloud, gehen die Inhalte deiner Mails an diesen Anbieter. Von Massenmails gehen nur Absender und Betreff zur Vorprüfung.
-- Bei einem Slack-Konto im Modus «Mit KI verdichten» gehen die Texte dieser Nachrichten an den KI-Anbieter, dazu bis zu drei frühere Nachrichten des Gesprächs; im Modus «Nur melden» geht nichts an eine KI. Einzelheiten im Abschnitt «Slack-Konto».
+- Bei einem Slack-Konto im Modus «Mit KI verdichten» gehen an den KI-Anbieter: der Text der Nachricht, bis zu drei frühere Nachrichten des Gesprächs mit den Namen ihrer Absender, der Name des Absenders, der Zeitpunkt und die Art des Gesprächs, bei Antworten in Threads und Erwähnungen auch der Name des Gesprächs (etwa des Kanals). Im Modus «Nur melden» geht nichts an eine KI. Einzelheiten im Abschnitt «Slack-Konto».
 - Die Oberfläche speichert im Browser nur zwei Vorlieben (Sprache und Farbschema), nie ein Passwort und nie einen Schlüssel.
 - Die Oberfläche ist gebaut, mit automatischen Tests geprüft und von einem KI-Agenten einmal im Browser durchgeklickt (mit Testdaten, ohne echtes Postfach und ohne echten KI-Anbieter), aber noch nicht von einem Menschen. Was dir auffällt, ist willkommen.
 
@@ -261,11 +261,33 @@ die App in einem Firmen-Slack freigibt, sieht diese Liste.
 5. Danach auf der Seite «Abruf» «Abruf jetzt starten», oder auf den automatischen Abruf warten.
 
 **Wie viel ein Abruf liest.** Ein Abruf liest zuerst alle Postfächer und danach die Slack-Konten; ein langsames Slack hält deine Mails also
-nicht auf. Nach dem Verbinden holt Distill höchstens 50 Nachrichten aus den 7 Tagen davor, die neuesten zuerst; ältere Nachrichten aus
-dieser Zeit holt es nicht nach. Alles, was ab dem Verbinden neu kommt, liest Distill vollständig: je Abruf höchstens 50 neue Nachrichten
-eines Kontos, die ältesten zuerst; was übrig bleibt, kommt beim nächsten Abruf dran. Ein Slack-Konto liest Distill je Abruf höchstens zwei
+nicht auf. Distill holt höchstens 50 Nachrichten aus den 7 Tagen vor dem Verbinden nach: die neuesten aus den Gesprächen und
+Erwähnungen, die es zuerst erreicht. Den Rest dieser Woche holt es nicht nach. Was ab dem Verbinden neu kommt, liest Distill laufend,
+höchstens 50 Nachrichten pro Abruf: Direktnachrichten, Gruppennachrichten, Erwähnungen und Antworten in Threads, denen es folgt. Dabei
+kommen die ältesten zuerst; was übrig bleibt, kommt beim nächsten Abruf dran. Ein Slack-Konto liest Distill je Abruf höchstens zwei
 Minuten lang (die Arbeit der KI zählt nicht dazu) und macht danach beim nächsten Abruf weiter. Beim Konto steht dann, dass Slack Distill
 gebremst hat oder das Lesen zu lange dauerte; das ist eine Warnung, kein Fehler.
+
+**Was der Slack-Abruf nicht kann:**
+
+- Je Abruf liest Distill höchstens 50 Nachrichten und höchstens 40 Gespräche mit Erwähnungen von dir (dazu höchstens 40 Threads, denen
+  es folgt). Der Rest folgt in den nächsten Abrufen.
+- Einem Thread folgt Distill 7 Tage, nachdem du zuletzt darin geschrieben hast oder darin erwähnt wurdest. Einem Thread unter einer
+  Direkt- oder Gruppennachricht folgt es 7 Tage, nachdem es die Nachricht darüber gelesen hat (oder nach deiner letzten Antwort darin,
+  wenn die später ist). Einem eigenen neuen Beitrag in einem Kanal, auf den noch niemand geantwortet hat, folgt es 1 Tag. Danach liest es
+  die Antworten dort nicht mehr. Schreibst du später wieder darin oder wirst du dort erwähnt, folgt es dem Thread wieder, aber erst ab
+  dieser Nachricht; die Antworten dazwischen fehlen.
+- Ein Thread, der erst später unter einer Direkt- oder Gruppennachricht beginnt, die Distill schon gelesen hat, wird nicht gelesen.
+- Kommen in einem Gespräch mehr als 1000 Nachrichten zusammen, bevor Distill sie abarbeiten kann, überspringt es die ältesten davon (das
+  Protokoll von Distill vermerkt das).
+- Eine Erwähnung, die Slacks Suche erst verspätet findet, kann fehlen. Erwähnungen in Direkt- und Gruppennachrichten und in Threads,
+  denen Distill folgt, betrifft das nicht, weil es sie dort direkt liest.
+- Wird ein Konto erst 7 Tage oder später nach dem Verbinden zum ersten Mal gelesen (etwa weil es so lange ausgeschaltet war), holt Distill
+  nichts aus der Woche davor nach. Es liest dann alles seit dem Verbinden, die ältesten zuerst und 50 je Abruf, soweit Slack so weit
+  zurück liefert.
+- Wo die Suche in einem Arbeitsbereich nicht erlaubt oder eingeschränkt ist, findet Distill keine Erwähnungen in Kanälen (ausser in
+  Threads, denen es schon folgt) und keine neuen Threads zu deinen eigenen Beiträgen; beim Konto steht dann «Erwähnungen sind gerade aus».
+  Direktnachrichten, Gruppennachrichten und Threads, denen es schon folgt, liest es weiter.
 
 **Modus pro Konto.** Du wählst ihn beim Verbinden und kannst ihn später beim Konto mit «Modus ändern» wechseln. Die Änderung gilt sofort,
 auch während eines Abrufs, der gerade läuft.
@@ -311,11 +333,10 @@ bleibt in deinem Arbeitsbereich und ihr Schlüssel gültig, bis du die App dort 
 
 - Eine Notiz ist auch im Modus «Nur melden» eine Information über die Menschen, die dir geschrieben haben: Name, Zeitpunkt, Gespräch, und
   mit Vorschau der Anfang ihres Textes.
-- Erwähnungen findet Distill über die Suche von Slack. Diese Suche kann verzögert sein, ist in manchen Arbeitsbereichen eingeschränkt (dann steht
-  beim Konto «Erwähnungen sind gerade aus», Direktnachrichten liest Distill weiter) und ist bei Slack als veraltet markiert.
-- Eine neue Antwort in einem alten Thread einer Direktnachricht, der beim Lesen noch keine Antworten hatte und in dem du nie geschrieben
-  hast, sieht Distill nicht.
+- Erwähnungen findet Distill über die Suche von Slack (was das heisst, steht oben unter «Was der Slack-Abruf nicht kann»). Diese Suche
+  ist bei Slack als veraltet markiert.
 - Kennt Distill den Namen einer Person noch nicht (es fragt je Abruf höchstens 30 neue Namen ab), steht in der Notiz «Von jemandem».
+  Diese Notiz behält das; spätere Nachrichten der Person tragen ihren Namen, sobald Distill ihn kennt.
 - Enterprise Grid (Slack-Organisationen mit mehreren Arbeitsbereichen) ist nicht ausprobiert.
 - Distill gilt bei Slack als eigene, interne App, solange jede Person ihre App selbst aus der Vorlage anlegt, niemand einen
   Installations-Link oder eine Client-ID weitergibt und Distill nichts kostet. Das Repository liefert nur die Vorlage, keine fertige App.
