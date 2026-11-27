@@ -1,0 +1,48 @@
+<fieldset class="mode-choice" [disabled]="disabled()">
+  <legend class="form-label">{{ 'processing-mode.legend' | translate }}</legend>
+  <div class="form-check">
+    <input
+      class="form-check-input"
+      type="radio"
+      [id]="idPrefix() + '-distill'"
+      [name]="idPrefix() + '-mode'"
+      [checked]="mode() === distillMode"
+      [disabled]="!aiAllowed()"
+      [attr.aria-describedby]="idPrefix() + '-distill-hint'"
+      (change)="choose(distillMode)"
+    />
+    <label class="form-check-label" [for]="idPrefix() + '-distill'">{{ 'processing-mode.distill' | translate }}</label>
+    <small class="hint" [id]="idPrefix() + '-distill-hint'">{{ 'processing-mode.distill-hint' | translate }}</small>
+  </div>
+  @if (!aiAllowed()) {
+    <p class="hint ai-not-allowed">{{ 'processing-mode.ai-not-allowed' | translate }}</p>
+  }
+  <div class="form-check">
+    <input
+      class="form-check-input"
+      type="radio"
+      [id]="idPrefix() + '-notify-only'"
+      [name]="idPrefix() + '-mode'"
+      [checked]="mode() === notifyOnlyMode"
+      [attr.aria-describedby]="idPrefix() + '-notify-only-hint'"
+      (change)="choose(notifyOnlyMode)"
+    />
+    <label class="form-check-label" [for]="idPrefix() + '-notify-only'">{{ 'processing-mode.notify-only' | translate }}</label>
+    <small class="hint" [id]="idPrefix() + '-notify-only-hint'">{{ 'processing-mode.notify-only-hint' | translate }}</small>
+  </div>
+</fieldset>
+<div class="form-check form-switch preview-switch">
+  <input
+    #preview
+    class="form-check-input"
+    type="checkbox"
+    role="switch"
+    [id]="idPrefix() + '-preview'"
+    [checked]="previewEnabled()"
+    [disabled]="disabled()"
+    [attr.aria-describedby]="idPrefix() + '-preview-hint'"
+    (change)="setPreview(preview.checked)"
+  />
+  <label class="form-check-label" [for]="idPrefix() + '-preview'">{{ 'processing-mode.preview' | translate }}</label>
+  <small class="hint" [id]="idPrefix() + '-preview-hint'">{{ 'processing-mode.preview-hint' | translate }}</small>
+</div>

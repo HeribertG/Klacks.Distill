@@ -58,6 +58,17 @@ describe('PasswordInputComponent', () => {
     expect(toggle.getAttribute('aria-label')).toBe('Hide key');
   });
 
+  it('keeps spell checking and automatic capitals off, also while the text is shown', () => {
+    const { fixture, input, toggle } = create();
+
+    expect(input.getAttribute('spellcheck')).toBe('false');
+    expect(input.getAttribute('autocapitalize')).toBe('off');
+    toggle.click();
+    fixture.detectChanges();
+    expect(input.getAttribute('spellcheck')).toBe('false');
+    expect(input.getAttribute('autocapitalize')).toBe('off');
+  });
+
   it('carries no opt-out attribute of password managers by default, so the sign-in forms stay saveable', () => {
     const { input } = create();
 

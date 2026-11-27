@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { SourceAccountSummary } from '../models/mailboxes/source-account-summary.interface';
-import { accountName, isSlackTeamId } from './account-name.helper';
+import { accountName, isSlackTeamId, slackAccountName } from './account-name.helper';
 
 const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
   id: 's-1',
@@ -48,5 +48,19 @@ describe('accountName', () => {
   it('keeps the display name of a mail account exactly as it is', () => {
     expect(accountName(slack({ kind: 'Imap', authKind: 'Password', displayName: 'T0123ABCD' }))).toBe('T0123ABCD');
     expect(accountName(slack({ kind: 'Imap', authKind: 'Password', displayName: '' }))).toBe('');
+  });
+});
+
+describe('slackAccountName', () => {
+  it('keeps a usable name, trimmed', () => {
+    expect(slackAccountName('  Team Muster ', 'team-muster.slack.com')).toBe('Team Muster');
+  });
+
+  it.each(['', '  ', 'T0123ABCD'])('takes the workspace address when the name is %j', (name) => {
+    expect(slackAccountName(name, ' team-muster.slack.com ')).toBe('team-muster.slack.com');
+  });
+
+  it('has no name when neither is usable', () => {
+    expect(slackAccountName('T0123ABCD', '')).toBeNull();
   });
 });

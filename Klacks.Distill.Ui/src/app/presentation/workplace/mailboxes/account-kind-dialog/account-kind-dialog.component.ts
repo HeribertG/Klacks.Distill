@@ -1,0 +1,33 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Small dialog that asks what is to be added: a mailbox (the mailbox dialog follows) or a Slack account (the Slack dialog
+ * follows), each with one plain sentence. It closes with the choice and is dismissed on cancel, Esc or a click on the
+ * backdrop. Open it with openGuardedDialog and the page's injector.
+ */
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule } from '@ngx-translate/core';
+import { AccountKindChoice } from './account-kind-choice.type';
+
+const MAIL_CHOICE: AccountKindChoice = 'mail';
+const SLACK_CHOICE: AccountKindChoice = 'slack';
+
+@Component({
+  selector: 'app-account-kind-dialog',
+  imports: [TranslateModule],
+  templateUrl: './account-kind-dialog.component.html',
+  styleUrl: './account-kind-dialog.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class AccountKindDialogComponent {
+  readonly activeModal = inject(NgbActiveModal);
+
+  chooseMail(): void {
+    this.activeModal.close(MAIL_CHOICE);
+  }
+
+  chooseSlack(): void {
+    this.activeModal.close(SLACK_CHOICE);
+  }
+}

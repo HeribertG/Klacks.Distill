@@ -1,0 +1,15 @@
+@use "../../../../../assets/standard-styles/standard-modal.scss";
+
+.choice {
+  margin-bottom: 16px;
+}
+
+.choice-button {
+  min-width: 12rem;
+  text-align: start;
+}
+
+.choice-hint {
+  margin: 4px 0 0;
+  color: var(--colorLabel);
+}

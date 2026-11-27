@@ -1,0 +1,27 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="account-kind-title">{{ 'account-kind.title' | translate }}</h2>
+</div>
+<div class="modal-body">
+  <div class="choice">
+    <button
+      type="button"
+      class="btn normal-btn choice-button"
+      id="account-kind-mail"
+      ngbAutofocus
+      aria-describedby="account-kind-mail-hint"
+      (click)="chooseMail()"
+    >
+      {{ 'account-kind.mail' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-mail-hint">{{ 'account-kind.mail-hint' | translate }}</p>
+  </div>
+  <div class="choice">
+    <button type="button" class="btn normal-btn choice-button" id="account-kind-slack" aria-describedby="account-kind-slack-hint" (click)="chooseSlack()">
+      {{ 'account-kind.slack' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-slack-hint">{{ 'account-kind.slack-hint' | translate }}</p>
+  </div>
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn cancel-btn" id="account-kind-cancel" (click)="activeModal.dismiss()">{{ 'common.cancel' | translate }}</button>
+</div>

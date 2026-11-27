@@ -55,7 +55,7 @@ describe('slackRefusal', () => {
   });
 
   it.each<Record<string, string>>([{}, { 'Retry-After': '0' }, { 'Retry-After': 'soon' }, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }])(
-    'says "in a minute" for a 429 without a usable wait (%j)',
+    'says "later" for a 429 without a usable wait (%j)',
     (headers) => {
       expect(slackRefusal(refused(429, null, headers), KEYS)).toEqual({ key: 'slack-token.error.rate-limited', missingScopes: [], retryAfterSeconds: null });
     },

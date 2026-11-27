@@ -4,7 +4,7 @@
  * Turns a refused Slack write (adding an account or renewing its key) into what the dialog shows. A 412 names the missing
  * permissions, but only those known from the Slack app manifest; no other text of the answer is used, and without a known
  * name (or with a body of another shape) the sentence names none. A 429 keeps the wait when Slack named one in Retry-After
- * (more than zero seconds), else the sentence says "in a minute". Every other status takes the key of the call's own table,
+ * (more than zero seconds), else the sentence says "later". Every other status takes the key of the call's own table,
  * then "not reachable" for status 0, else the generic text (also for 500 and 403). missingScopesOf reads the names from the
  * answer body without a cast.
  * @param error - The error the HttpClient observable emitted

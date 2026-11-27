@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Reusable password input with a show/hide toggle button.
+ * Reusable password input with a show/hide toggle button. Spell checking and automatic capitals are always off, so a
+ * shown secret is never handed to a spell checker.
  * @param value - Two-way bound input value
  * @param inputId - HTML id attribute for the input element
  * @param name - HTML name attribute for the input element

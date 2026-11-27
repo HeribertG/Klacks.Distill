@@ -1,0 +1,173 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="slack-add-title">{{ 'slack-add.title' | translate }}</h2>
+</div>
+
+<div class="modal-body">
+  @if (step() !== 'done') {
+    <p class="step-count">{{ 'slack-add.step' | translate: { current: stepNumber(), total: totalSteps } }}</p>
+  }
+
+  @switch (step()) {
+    @case ('about') {
+      <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1" ngbAutofocus>{{ 'slack-add.about.title' | translate }}</h3>
+      <p>{{ 'slack-add.about.reads' | translate }}</p>
+      <p>{{ 'slack-add.about.never' | translate }}</p>
+      <p class="hint">{{ 'slack-add.about.scopes' | translate }}</p>
+      <p>{{ 'slack-add.about.app' | translate }}</p>
+      <p class="note" role="note">{{ 'slack-add.about.company' | translate }}</p>
+    }
+    @case ('create') {
+      <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1">{{ 'slack-add.create.title' | translate }}</h3>
+      <ol class="instructions">
+        <li>
+          {{ 'slack-add.create.open' | translate }}
+          <a class="apps-link" id="slack-add-apps-link" [href]="appsPageUrl" target="_blank" rel="noopener noreferrer"
+            >{{ 'slack-add.create.link' | translate }}<span class="visually-hidden"> {{ 'slack-add.create.new-tab' | translate }}</span></a
+          >
+        </li>
+        <li>
+          {{ 'slack-add.create.paste' | translate }}
+          @switch (flow.manifestState()) {
+            @case ('ready') {
+              <label class="form-label manifest-label" for="slack-add-manifest">{{ 'slack-add.create.manifest-label' | translate }}</label>
+              <textarea
+                #manifestField
+                id="slack-add-manifest"
+                class="form-control manifest"
+                rows="10"
+                readonly
+                spellcheck="false"
+                [value]="flow.manifest() ?? ''"
+              ></textarea>
+              <div class="copy-row">
+                <button type="button" class="btn btn-sm normal-btn" id="slack-add-copy" (click)="copyManifest()">
+                  {{ (copyState() === 'copied' ? 'slack-add.create.copied' : 'slack-add.create.copy') | translate }}
+                </button>
+              </div>
+              <p class="hint copy-status" id="slack-add-copy-status" role="status" aria-live="polite">
+                @if (copyState() === 'copied') {
+                  {{ 'slack-add.create.copied' | translate }}
+                } @else if (copyState() === 'failed') {
+                  <span class="copy-failed">{{ 'slack-add.create.copy-failed' | translate }}</span>
+                }
+              </p>
+            }
+            @case ('failed') {
+              <button type="button" class="btn btn-sm normal-btn" id="slack-add-manifest-reload" (click)="flow.loadManifest()">
+                {{ 'slack-add.create.reload' | translate }}
+              </button>
+            }
+          }
+        </li>
+        <li>{{ 'slack-add.create.next-create' | translate }}</li>
+      </ol>
+    }
+    @case ('install') {
+      <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1">{{ 'slack-add.install.title' | translate }}</h3>
+      <ol class="instructions">
+        <li>{{ 'slack-add.install.click' | translate }}</li>
+        <li>{{ 'slack-add.install.approval' | translate }}</li>
+      </ol>
+      <p class="warning" role="note">{{ 'slack-add.install.rotation' | translate }}</p>
+    }
+    @case ('token') {
+      <form id="slack-add-token-form" (submit)="submit($event)" novalidate>
+        <h3 class="step-title h6">{{ 'slack-add.token.title' | translate }}</h3>
+        <p id="slack-add-token-where">{{ 'slack-add.token.where' | translate }}</p>
+        <div class="field">
+          <app-username-hint [username]="tokenIdentity()" />
+          <label class="form-label" for="slack-add-token">{{ 'slack-token.label' | translate }}</label>
+          <app-password-input
+            inputId="slack-add-token"
+            name="slack-user-token"
+            autocomplete="off"
+            showLabelKey="slack-token.show"
+            hideLabelKey="slack-token.hide"
+            describedBy="slack-add-token-where slack-add-token-hint slack-add-error"
+            [passwordManagerOptOut]="true"
+            [maxLength]="tokenMaxLength"
+            [required]="true"
+            [focusOnOpen]="true"
+            [invalid]="tokenInvalid()"
+            [(value)]="token"
+          />
+          <small id="slack-add-token-hint" class="hint">{{ 'slack-token.hint' | translate }}</small>
+        </div>
+        <div class="field">
+          <label class="form-label" for="slack-add-name">{{ 'slack-add.name.label' | translate }}</label>
+          <input
+            #nameInput
+            id="slack-add-name"
+            class="form-control"
+            type="text"
+            name="slack-account-name"
+            autocomplete="off"
+            [value]="displayName()"
+            [attr.maxlength]="nameMaxLength"
+            aria-describedby="slack-add-name-hint"
+            (input)="setDisplayName(nameInput.value)"
+          />
+          <small id="slack-add-name-hint" class="hint">{{ 'slack-add.name.hint' | translate }}</small>
+        </div>
+        <app-processing-mode-choice idPrefix="slack-add" [disabled]="busy()" [(mode)]="mode" [(previewEnabled)]="previewEnabled" />
+      </form>
+    }
+    @case ('done') {
+      @if (flow.created(); as created) {
+        <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1">{{ 'slack-add.done.title' | translate }}</h3>
+        <p class="result-ok">
+          {{ 'slack-add.done.connected' | translate: { workspace: workspaceLabel() ?? (unnamedKey | translate), user: created.slackUserName } }}
+        </p>
+        @if (created.workspaceDomain) {
+          <p class="hint done-domain">{{ 'slack-add.done.domain' | translate: { domain: created.workspaceDomain } }}</p>
+        }
+        <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'slack-add.done.mode-notify' : 'slack-add.done.mode-distill') | translate }}</p>
+        <p class="hint">{{ 'slack-add.done.first-pass' | translate }}</p>
+      }
+    }
+  }
+
+  <div class="field-status" id="slack-add-status" role="status" aria-live="polite">
+    @if (busy()) {
+      {{ 'slack-add.token.checking' | translate }}
+    } @else if (step() === 'create' && flow.manifestState() === 'loading') {
+      {{ 'slack-add.create.loading' | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="slack-add-error" role="alert" aria-live="assertive">
+    @if (step() === 'create' && flow.manifestState() === 'failed') {
+      <p class="error-text manifest-failed">{{ 'slack-add.create.load-failed' | translate }}</p>
+    }
+    @if (localErrorKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+    @if (flow.refusal(); as refusal) {
+      <app-slack-refusal [refusal]="refusal" />
+    }
+  </div>
+</div>
+
+<div class="modal-footer">
+  @switch (step()) {
+    @case ('about') {
+      <button type="button" class="btn cancel-btn" id="slack-add-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn save-btn" id="slack-add-next" (click)="next()">{{ 'slack-add.next' | translate }}</button>
+    }
+    @case ('token') {
+      <button type="button" class="btn cancel-btn" id="slack-add-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="slack-add-back" [disabled]="busy()" (click)="back()">{{ 'slack-add.back' | translate }}</button>
+      <button type="submit" form="slack-add-token-form" class="btn save-btn" id="slack-add-save" [disabled]="busy()">
+        {{ 'slack-add.token.submit' | translate }}
+      </button>
+    }
+    @case ('done') {
+      <button type="button" class="btn save-btn" id="slack-add-finish" (click)="finish()">{{ 'slack-add.done.finish' | translate }}</button>
+    }
+    @default {
+      <button type="button" class="btn cancel-btn" id="slack-add-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="slack-add-back" (click)="back()">{{ 'slack-add.back' | translate }}</button>
+      <button type="button" class="btn save-btn" id="slack-add-next" (click)="next()">{{ 'slack-add.next' | translate }}</button>
+    }
+  }
+</div>

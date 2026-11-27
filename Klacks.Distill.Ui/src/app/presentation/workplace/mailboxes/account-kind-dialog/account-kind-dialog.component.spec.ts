@@ -1,0 +1,60 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { settle, textOf } from '../../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
+import { AccountKindDialogComponent } from './account-kind-dialog.component';
+
+describe('AccountKindDialogComponent', () => {
+  let fixture: ComponentFixture<AccountKindDialogComponent>;
+  let host: HTMLElement;
+  let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+
+  beforeEach(async () => {
+    activeModal = { close: vi.fn(), dismiss: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [AccountKindDialogComponent],
+      providers: [{ provide: NgbActiveModal, useValue: activeModal }, englishTranslation()],
+    });
+    useEnglish();
+    fixture = TestBed.createComponent(AccountKindDialogComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  });
+
+  const click = (id: string): void => (host.querySelector(`#${id}`) as HTMLButtonElement).click();
+
+  it('asks what to add, with a mailbox and Slack, each with one plain sentence', () => {
+    expect(textOf(host.querySelector('#account-kind-title'))).toBe('What would you like to add?');
+    expect(textOf(host.querySelector('#account-kind-mail'))).toBe('Mailbox (e-mail)');
+    expect(textOf(host.querySelector('#account-kind-mail-hint'))).toContain('with a password or with the sign-in at Microsoft');
+    expect(textOf(host.querySelector('#account-kind-slack'))).toBe('Slack');
+    expect(textOf(host.querySelector('#account-kind-slack-hint'))).toContain('direct messages, group messages, replies in your threads and mentions');
+    expect(host.querySelector('#account-kind-mail')?.getAttribute('aria-describedby')).toBe('account-kind-mail-hint');
+    expect(host.querySelector('#account-kind-slack')?.getAttribute('aria-describedby')).toBe('account-kind-slack-hint');
+  });
+
+  it('puts the dialog focus on the first choice', () => {
+    expect(host.querySelector('#account-kind-mail')?.hasAttribute('ngbautofocus')).toBe(true);
+  });
+
+  it('closes with "mail" for a mailbox', () => {
+    click('account-kind-mail');
+
+    expect(activeModal.close).toHaveBeenCalledWith('mail');
+  });
+
+  it('closes with "slack" for Slack', () => {
+    click('account-kind-slack');
+
+    expect(activeModal.close).toHaveBeenCalledWith('slack');
+  });
+
+  it('is dismissed on cancel', () => {
+    click('account-kind-cancel');
+
+    expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+    expect(activeModal.close).not.toHaveBeenCalled();
+  });
+});

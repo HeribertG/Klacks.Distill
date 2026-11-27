@@ -13,10 +13,13 @@
  * A Slack account shows its workspace address and its processing mode, offers only the connection test and delete (its own
  * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
  * and never a password or Microsoft action; its name falls back to the workspace address, then to a placeholder (see
- * accountName). Names, addresses, workspace and server names come from outside and are only shown as text. The state and the actions live in the
+ * accountName). The add button first asks for the kind: a mailbox goes on to the mailbox dialog, Slack to the Slack
+ * dialog (before the second dialog opens, the focus is put back on the add button, so closing it returns there), which
+ * says in a toast that the account is connected and reads the list again.
+ * Names, addresses, workspace and server names come from outside and are only shown as text. The state and the actions live in the
  * page service, which ends with the page; the dialogs share it through the injector of this page.
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -35,6 +38,8 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dial
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { ToastService } from '../../toast/toast.service';
+import { AccountKindChoice } from './account-kind-dialog/account-kind-choice.type';
+import { AccountKindDialogComponent } from './account-kind-dialog/account-kind-dialog.component';
 import { DeviceCodeDialogRequest } from './device-code-dialog/device-code-dialog-request.type';
 import { DeviceCodeDialogResult } from './device-code-dialog/device-code-dialog-result.interface';
 import { DeviceCodeDialogComponent } from './device-code-dialog/device-code-dialog.component';
@@ -43,6 +48,8 @@ import { MailboxAddResult } from './mailbox-add-dialog/mailbox-add-result.type';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
 import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-password-target.interface';
 import { PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
+import { SlackAddDialogComponent } from './slack-add-dialog/slack-add-dialog.component';
+import { SlackAddResult } from './slack-add-dialog/slack-add-result.interface';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
@@ -60,6 +67,10 @@ const SESSION_ENDED: SessionState = 'SignedOut';
 const PASSWORD_DIALOG_TITLE_ID = 'mailbox-password-title';
 const ADD_DIALOG_TITLE_ID = 'mailbox-add-title';
 const SIGN_IN_DIALOG_TITLE_ID = 'device-code-title';
+const KIND_DIALOG_TITLE_ID = 'account-kind-title';
+const SLACK_ADD_DIALOG_TITLE_ID = 'slack-add-title';
+const SLACK_ADDED_KEY = 'slack-add.added';
+const SLACK_CHOICE: AccountKindChoice = 'slack';
 const LARGE_DIALOG = 'lg';
 
 @Component({
@@ -79,6 +90,7 @@ export class MailboxesComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly addButton = viewChild.required<ElementRef<HTMLButtonElement>>('addButton');
 
   protected readonly modeKeys = PROCESSING_MODE_ROW_KEYS;
   protected readonly unnamedKey = SLACK_UNNAMED_KEY;
@@ -118,6 +130,44 @@ export class MailboxesComponent implements OnInit {
 
   protected add(): void {
     this.page.clearActionError();
+    openGuardedDialog(this.modal, AccountKindDialogComponent, { injector: this.injector, titleId: KIND_DIALOG_TITLE_ID }).result.then(
+      (choice: AccountKindChoice) => this.addOfKind(choice),
+      () => undefined,
+    );
+  }
+
+  private addOfKind(choice: AccountKindChoice): void {
+    if (this.page.gone()) return;
+    this.addButton().nativeElement.focus();
+    if (choice === SLACK_CHOICE) {
+      this.addSlack();
+    } else {
+      this.addMailbox();
+    }
+  }
+
+  private addSlack(): void {
+    const dialog = openGuardedDialog(this.modal, SlackAddDialogComponent, {
+      injector: this.injector,
+      titleId: SLACK_ADD_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (slackAdd) => slackAdd.allowDismiss(),
+    });
+    dialog.result.then(
+      (result: SlackAddResult) => this.afterSlackAdd(result),
+      () => this.reloadUnlessSignedOut(),
+    );
+  }
+
+  private afterSlackAdd(result: SlackAddResult): void {
+    const name = result.displayName ?? this.translate.instant(SLACK_UNNAMED_KEY);
+    this.toast.showSuccess(this.translate.instant(SLACK_ADDED_KEY, { name }));
+    if (!this.page.gone()) this.page.load();
+  }
+
+  private addMailbox(): void {
     const dialog = openGuardedDialog(this.modal, MailboxAddDialogComponent, {
       injector: this.injector,
       titleId: ADD_DIALOG_TITLE_ID,

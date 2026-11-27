@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@a
 import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { NgbConfig, NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbConfig, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { WAIT } from '../../../application/polling/wait.token';
@@ -20,6 +20,7 @@ import { ManualWait } from '../../../testing/manual-wait.testing';
 import { expectUsernameHint } from '../../../testing/username-hint.testing';
 import { ToastService } from '../../toast/toast.service';
 import { MailboxesComponent } from './mailboxes.component';
+import { SlackAddDialogComponent } from './slack-add-dialog/slack-add-dialog.component';
 
 const LIST = '/api/source-accounts';
 const PROPOSAL = '/api/mailbox-settings/proposal';
@@ -27,6 +28,10 @@ const NEW_ID = '7f0c2d3e-0000-4000-8000-000000000001';
 const SECRET = 'hunter2-mailbox-secret';
 const START = '/api/microsoft-sign-ins';
 const COMPLETE = '/api/microsoft-sign-ins/sign-in-1/complete';
+const MANIFEST = '/api/slack/app-manifest';
+const SLACK_CREATE = '/api/slack-accounts';
+const SLACK_TOKEN = 'xoxp-1111-2222-3333-secret';
+const SLACK_CREATED = { accountId: 's-1', workspaceName: 'Team Muster', workspaceDomain: 'team.slack.com', slackUserName: 'anna' };
 
 const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
   id: 'a-1',
@@ -141,9 +146,32 @@ describe('MailboxesComponent: adding and signing in', () => {
   };
   const toastTexts = (): string[] => TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl);
 
-  const openAdd = async (): Promise<void> => {
+  const openKindChoice = async (): Promise<void> => {
     (host.querySelector('button.add-mailbox') as HTMLButtonElement).click();
     await render();
+  };
+  const openAdd = async (): Promise<void> => {
+    await openKindChoice();
+    await clickInModal('#account-kind-mail');
+    await nextFrame();
+    await render();
+  };
+  const openSlack = async (): Promise<SlackAddDialogComponent> => {
+    let refs: NgbModalRef[] = [];
+    const subscription = TestBed.inject(NgbModal).activeInstances.subscribe((instances) => (refs = instances));
+    await openKindChoice();
+    await clickInModal('#account-kind-slack');
+    await nextFrame();
+    await render();
+    subscription.unsubscribe();
+    return refs[refs.length - 1].componentInstance as SlackAddDialogComponent;
+  };
+  const toSlackKeyStep = async (): Promise<void> => {
+    http.expectOne({ method: 'GET', url: MANIFEST }).flush('display_information: {}');
+    await render();
+    await clickInModal('#slack-add-next');
+    await clickInModal('#slack-add-next');
+    await clickInModal('#slack-add-next');
   };
   const proposeAddress = async (proposal: MailboxProposal): Promise<void> => {
     await openAdd();
@@ -392,6 +420,130 @@ describe('MailboxesComponent: adding and signing in', () => {
     });
   });
 
+  describe('choosing what to add', () => {
+    it('asks first what to add, labelled by its title, with a mailbox and Slack', async () => {
+      await open();
+
+      await openKindChoice();
+
+      expect(inModal('ngb-modal-window').getAttribute('aria-labelledby')).toBe('account-kind-title');
+      expect(textOf(inModal('#account-kind-mail'))).toBe('Mailbox (e-mail)');
+      expect(textOf(inModal('#account-kind-slack'))).toBe('Slack');
+    });
+
+    it('adds nothing when the choice is cancelled', async () => {
+      await open();
+      await openKindChoice();
+
+      await clickInModal('#account-kind-cancel');
+      await nextFrame();
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      http.expectNone({ method: 'GET', url: MANIFEST });
+      http.expectNone({ method: 'POST', url: PROPOSAL });
+    });
+
+    it('opens the Slack dialog for Slack, labelled by its title, which reads the text for Slack', async () => {
+      await open();
+
+      await openSlack();
+
+      expect(document.body.querySelectorAll('ngb-modal-window').length).toBe(1);
+      expect(textOf(inModal('.modal-title'))).toBe('Connect Slack');
+      expect(inModal('ngb-modal-window').getAttribute('aria-labelledby')).toBe('slack-add-title');
+      http.expectOne({ method: 'GET', url: MANIFEST }).flush('display_information: {}');
+      await render();
+    });
+
+    it('gives the focus back to the add button when the Slack dialog is cancelled', async () => {
+      await open();
+      await openSlack();
+      http.expectOne({ method: 'GET', url: MANIFEST }).flush('display_information: {}');
+      await render();
+
+      await clickInModal('#slack-add-cancel');
+      await nextFrame();
+      answerList([account()]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(document.activeElement).toBe(host.querySelector('button.add-mailbox'));
+    });
+
+    it('connects a Slack account, says so in a toast with its name and shows it in the list', async () => {
+      const slackAccount = account({ id: 's-1', displayName: 'Team Muster', host: 'team.slack.com', userName: 'anna', folder: '', authKind: 'SlackUserToken', kind: 'Slack' });
+      await open([]);
+      await openSlack();
+      await toSlackKeyStep();
+      await typeInModal('#slack-add-token', SLACK_TOKEN);
+
+      await clickInModal('#slack-add-save');
+      http.expectOne({ method: 'POST', url: SLACK_CREATE }).flush(SLACK_CREATED, { status: 201, statusText: 'Created' });
+      answerList([slackAccount]);
+      await render();
+      await clickInModal('#slack-add-finish');
+      await nextFrame();
+      answerList([slackAccount]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual(['"Team Muster" is connected.']);
+      expect(rows().map((row) => textOf(row.querySelector('.name')))).toEqual(['Team Muster']);
+      expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
+    });
+
+    it('still says that the account is connected when Esc closes the last screen', async () => {
+      await open([]);
+      await openSlack();
+      await toSlackKeyStep();
+      await typeInModal('#slack-add-token', SLACK_TOKEN);
+      await clickInModal('#slack-add-save');
+      http.expectOne({ method: 'POST', url: SLACK_CREATE }).flush({ ...SLACK_CREATED, workspaceName: '' }, { status: 201, statusText: 'Created' });
+      answerList([]);
+      await render();
+
+      await pressEscape();
+      answerList([]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual(['"team.slack.com" is connected.']);
+    });
+
+    it('does not close with Esc while the key is checked', async () => {
+      await open([]);
+      await openSlack();
+      await toSlackKeyStep();
+      await typeInModal('#slack-add-token', SLACK_TOKEN);
+      await clickInModal('#slack-add-save');
+
+      await pressEscape();
+      expect(modalOpen()).toBe(true);
+
+      http.expectOne({ method: 'POST', url: SLACK_CREATE }).flush(null, { status: 424, statusText: 'Failed Dependency' });
+      await render();
+      await pressEscape();
+      answerList([]);
+      await render();
+      expect(modalOpen()).toBe(false);
+    });
+
+    it('is closed by the session interceptor when the session ends while the key is checked (401)', async () => {
+      await open([account()], true);
+      await openSlack();
+      await toSlackKeyStep();
+      await typeInModal('#slack-add-token', SLACK_TOKEN);
+      await clickInModal('#slack-add-save');
+
+      http.expectOne({ method: 'POST', url: SLACK_CREATE }).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
+      expect(modalOpen()).toBe(false);
+    });
+  });
+
   describe('leaving the page while a dialog is open (browser "back")', () => {
     const leavePage = async (): Promise<void> => {
       fixture.destroy();
@@ -469,6 +621,34 @@ describe('MailboxesComponent: adding and signing in', () => {
 
       expect(modalOpen()).toBe(false);
       expect(wait.pendingCount).toBe(0);
+    });
+
+    it('closes the Slack dialog too', async () => {
+      await open([]);
+      await openSlack();
+      http.expectOne({ method: 'GET', url: MANIFEST }).flush('display_information: {}');
+      await render();
+
+      await leavePage();
+
+      expect(modalOpen()).toBe(false);
+    });
+
+    it('closes the Slack dialog while the key is checked, and its key field is empty', async () => {
+      await open([]);
+      const dialog = await openSlack();
+      await toSlackKeyStep();
+      await typeInModal('#slack-add-token', SLACK_TOKEN);
+      expect(dialog.token()).toBe(SLACK_TOKEN);
+      await clickInModal('#slack-add-save');
+      const create = http.expectOne({ method: 'POST', url: SLACK_CREATE });
+
+      await leavePage();
+
+      expect(modalOpen()).toBe(false);
+      expect(dialog.token()).toBe('');
+      expect(create.cancelled).toBe(true);
+      expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
     });
 
     it('still says that the mailbox was added when Microsoft confirmed while the page was gone', async () => {
