@@ -1,7 +1,13 @@
+@use "../../../../assets/standard-styles/standard-search-input.scss";
+
 :host {
   display: block;
 }
 
 .container-search {
   margin-bottom: 0;
+}
+
+.container-search-button.input-group-text {
+  height: var(--controlHeight);
 }
