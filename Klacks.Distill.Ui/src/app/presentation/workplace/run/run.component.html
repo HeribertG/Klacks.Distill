@@ -1,0 +1,181 @@
+<section class="run-page" aria-labelledby="run-title">
+  <h1 class="run-title" id="run-title">{{ 'run.title' | translate }}</h1>
+  <p class="intro">{{ 'run.intro' | translate }}</p>
+
+  <section class="card-section run-now" aria-labelledby="run-now-title">
+    <h2 class="card-title" id="run-now-title">{{ 'run.now.title' | translate }}</h2>
+
+    <div class="start-row">
+      <button type="button" class="btn save-btn start-button" [disabled]="run.startDisabled()" (click)="run.start()">
+        {{ 'run.start' | translate }}
+      </button>
+      @if (run.phase() === 'unknown') {
+        <button type="button" class="btn btn-sm normal-btn check-again" (click)="run.refresh()">{{ 'run.check-again' | translate }}</button>
+      }
+    </div>
+
+    <div class="status-region" role="status" aria-live="polite">
+      @switch (run.phase()) {
+        @case ('checking') {
+          <p class="status-line">{{ 'run.status.checking' | translate }}</p>
+        }
+        @case ('running') {
+          <p class="status-line">
+            @if (run.status()?.runningSinceUtc; as since) {
+              {{ 'run.status.running' | translate: { time: (since | timeOfDay: language()) } }}
+            } @else {
+              {{ 'run.status.running-no-time' | translate }}
+            }
+          </p>
+        }
+        @case ('unknown') {
+          <p class="status-line">{{ 'run.status.unknown' | translate }}</p>
+        }
+        @default {
+          <p class="status-line">{{ 'run.status.idle' | translate }}</p>
+        }
+      }
+      @if (run.noticeKey(); as key) {
+        <p class="status-notice">{{ key | translate }}</p>
+      }
+      @switch (run.passResult()) {
+        @case ('result') {
+          @if (lastPass(); as pass) {
+            <p class="status-result">{{ resultKeys[pass.outcome] | translate }}</p>
+          }
+        }
+        @case ('no-result') {
+          <p class="status-result">{{ noResultKey | translate }}</p>
+        }
+      }
+    </div>
+
+    <div class="start-error" role="alert" aria-live="assertive">
+      @if (run.errorKey(); as key) {
+        <div class="alert alert-danger">{{ key | translate }}</div>
+      }
+    </div>
+
+    @if (run.status(); as status) {
+      <p class="automatic">
+        @if (status.pollingEnabled) {
+          {{ 'run.automatic.on' | translate: { minutes: status.pollIntervalMinutes } }}
+        } @else {
+          {{ 'run.automatic.off' | translate }}
+        }
+      </p>
+    }
+  </section>
+
+  <section class="card-section last-pass" aria-labelledby="run-last-title">
+    <div class="card-head">
+      <h2 class="card-title" id="run-last-title">{{ 'run.last.title' | translate }}</h2>
+      <app-refresh-button [isLoading]="run.reading()" [ariaLabel]="'run.refresh' | translate" (clicked)="run.refresh()" />
+    </div>
+
+    @if (run.status() !== null) {
+      @if (lastPass(); as pass) {
+        <dl class="pass-facts">
+          <dt>{{ 'run.last.started' | translate }}</dt>
+          <dd>{{ pass.startedUtc | timestamp: language() }}</dd>
+          <dt>{{ 'run.last.finished' | translate }}</dt>
+          <dd>{{ pass.finishedUtc | timestamp: language() }}</dd>
+          @if (durationText(); as duration) {
+            <dt>{{ 'run.last.duration' | translate }}</dt>
+            <dd>{{ duration }}</dd>
+          } @else if (!durationUnreadable()) {
+            <dt>{{ 'run.last.duration' | translate }}</dt>
+            <dd>{{ 'run.last.duration-short' | translate }}</dd>
+          }
+          <dt>{{ 'run.last.outcome' | translate }}</dt>
+          <dd>{{ outcomeKeys[pass.outcome] | translate }}</dd>
+        </dl>
+
+        @if (counterGroups(); as groups) {
+          <h3 class="counters-title">{{ 'run.last.counters-title' | translate }}</h3>
+          @if (groups.active.length === 0) {
+            <p class="nothing-new">{{ 'run.last.nothing-new' | translate }}</p>
+          } @else {
+            <ul class="counter-list">
+              @for (row of groups.active; track row.name) {
+                <li>
+                  <span class="counter-value">{{ row.value }}</span>
+                  <strong class="counter-label">{{ counterKeys[row.name] | translate }}</strong>
+                  <span class="counter-explain">{{ explainKeys[row.name] | translate }}</span>
+                </li>
+              }
+            </ul>
+            @if (groups.zero.length > 0) {
+              <details class="zero-counters">
+                <summary>{{ 'run.last.zero-summary' | translate: { count: groups.zero.length } }}</summary>
+                <ul class="zero-list">
+                  @for (row of groups.zero; track row.name) {
+                    <li>{{ counterKeys[row.name] | translate }}</li>
+                  }
+                </ul>
+              </details>
+            }
+          }
+        } @else {
+          <p class="no-counters">{{ 'run.last.no-counters' | translate }}</p>
+        }
+      } @else {
+        <p class="no-pass">{{ 'run.last.none' | translate }}</p>
+      }
+    }
+  </section>
+
+  <section class="card-section mailboxes" aria-labelledby="run-mailboxes-title">
+    <h2 class="card-title" id="run-mailboxes-title">{{ 'run.mailboxes.title' | translate }}</h2>
+
+    @if (run.accounts.errorKey(); as key) {
+      <div class="alert alert-danger mailboxes-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button type="button" class="btn btn-sm normal-btn reload-mailboxes" (click)="run.reloadAccounts()">
+          {{ 'run.mailboxes.reload' | translate }}
+        </button>
+      </div>
+    }
+
+    @if (mailboxRows().length === 0) {
+      @if (!run.accounts.loading() && run.accounts.errorKey() === null) {
+        <div class="empty">
+          <p>{{ 'run.mailboxes.empty' | translate }}</p>
+        </div>
+      }
+    } @else {
+      <div class="table-wrap">
+        <table class="table mailboxes-table">
+          <caption class="visually-hidden">{{ 'run.mailboxes.title' | translate }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'mailboxes.column.name' | translate }}</th>
+              <th scope="col">{{ 'mailboxes.column.last-sync' | translate }}</th>
+              <th scope="col">{{ 'mailboxes.column.state' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of mailboxRows(); track row.account.id) {
+              <tr>
+                <td class="name">{{ row.account.displayName }}</td>
+                <td class="last-sync">
+                  @if (row.account.lastSyncUtc; as lastSync) {
+                    {{ lastSync | timestamp: language() }}
+                  } @else {
+                    {{ 'mailboxes.never' | translate }}
+                  }
+                </td>
+                <td>
+                  <span class="state" [class.attention]="row.state.needsAttention">{{ row.state.key | translate }}</span>&ngsp;
+                  @if (row.state.detail; as detail) {
+                    <small class="error-detail">{{ 'last-error.detail' | translate: { type: detail } }}</small>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</section>

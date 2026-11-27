@@ -37,6 +37,10 @@ export const routes: Routes = [
         path: AppPaths.AI_SETTINGS,
         loadComponent: () => import('./presentation/workplace/ai-settings/ai-settings.component').then((m) => m.AiSettingsComponent),
       },
+      {
+        path: AppPaths.RUN,
+        loadComponent: () => import('./presentation/workplace/run/run.component').then((m) => m.RunComponent),
+      },
     ],
   },
   { path: '**', redirectTo: '' },
