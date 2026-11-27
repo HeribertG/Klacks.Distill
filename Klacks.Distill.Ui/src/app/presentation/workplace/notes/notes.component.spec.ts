@@ -9,6 +9,7 @@ import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-transla
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
+import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { PagedList } from '../../../domain/models/shared/paged-list.interface';
@@ -297,6 +298,177 @@ describe('NotesComponent', () => {
 
       expect(text(host.querySelector('.deadline'))).toBe('Frist: 01.12.2026');
       expect(text(host.querySelector('.received'))).toMatch(/^Erhalten: 26\.11\.2026/);
+    });
+  });
+
+  describe('a chat note', () => {
+    const SLACK_LINK = 'https://team.slack.com/archives/D0123ABCD/p1764230400123456';
+    const SLACK_ACCOUNT: SourceAccountSummary = {
+      ...ACCOUNT,
+      id: 's-1',
+      displayName: 'Team Muster',
+      host: 'team-muster.slack.com',
+      userName: 'anna',
+      folder: '',
+      authKind: 'SlackUserToken',
+      kind: 'Slack',
+    };
+    const chat = (overrides: Partial<NoteListItem> = {}): NoteListItem =>
+      note({
+        platform: 'Slack',
+        sourceAccountId: 's-1',
+        sourceAccountName: 'Team Muster',
+        senderName: 'Anna Muster',
+        senderAddress: 'U0123ABCD',
+        subject: 'Anna Muster',
+        chatContext: 'DirectMessage',
+        ...overrides,
+      });
+
+    it('says the kind of conversation, its label and the account instead of a subject, and never shows the Slack user id', async () => {
+      await open(pageOf([chat()]), [ACCOUNT, SLACK_ACCOUNT]);
+
+      const article = articles()[0];
+      expect(text(article)).toContain('From Anna Muster');
+      expect(text(article)).toContain('Direct message: Anna Muster');
+      expect(text(article)).toContain('Account: Team Muster');
+      expect(text(article)).not.toContain('Subject:');
+      expect(text(article)).not.toContain('U0123ABCD');
+      expect(article.querySelector('[title="U0123ABCD"]')).toBeNull();
+    });
+
+    it.each([
+      ['GroupMessage', 'Gruppennachricht', 'Group message: Gruppennachricht'],
+      ['ThreadReply', '#general (Thread)', 'Thread reply: #general (Thread)'],
+      ['Mention', '#general', 'Mention: #general'],
+    ] as const)('names the kind %s with the label', async (chatContext, subject, expected) => {
+      await open(pageOf([chat({ chatContext, subject })]));
+
+      expect(text(articles()[0])).toContain(expected);
+    });
+
+    it('says "someone" and "a conversation" when Slack gave no name and no label', async () => {
+      await open(pageOf([chat({ senderName: '', subject: '' })]));
+
+      const article = articles()[0];
+      expect(text(article)).toContain('From someone');
+      expect(text(article)).toContain('Direct message: a conversation');
+      expect(text(article)).not.toContain('U0123ABCD');
+    });
+
+    it('never shows the raw team id of an account without a name, in the note and in the account filter', async () => {
+      const unnamed: SourceAccountSummary = { ...SLACK_ACCOUNT, displayName: 'T0123ABCD' };
+      await open(pageOf([chat({ sourceAccountName: 'T0123ABCD' })]), [ACCOUNT, unnamed]);
+
+      expect(text(articles()[0])).toContain('Account: team-muster.slack.com');
+      expect(Array.from(host.querySelectorAll('#notes-filter-mailbox option')).map((option) => text(option))).toEqual(['all', 'Privat', 'team-muster.slack.com']);
+      expect(host.textContent).not.toContain('T0123ABCD');
+    });
+
+    it('says "Slack workspace" for an account that is not in the list and has only a raw team id', async () => {
+      await open(pageOf([chat({ sourceAccountName: 'T0123ABCD' })]), [ACCOUNT]);
+
+      expect(text(articles()[0])).toContain('Account: Slack workspace');
+      expect(host.textContent).not.toContain('T0123ABCD');
+    });
+
+    it('marks a note made without AI, with an explanation as its tooltip', async () => {
+      await open(pageOf([chat({ withoutAi: true, kind: 'Notification' })]));
+
+      const badge = articles()[0].querySelector('.without-ai') as HTMLElement;
+      expect(text(badge)).toBe('without AI');
+      expect(badge.getAttribute('title')).toBe('Distill wrote this note without AI, by a fixed rule.');
+    });
+
+    it('has no such badge on a distilled note', async () => {
+      await open(pageOf([chat()]));
+
+      expect(articles()[0].querySelector('.without-ai')).toBeNull();
+      expect(articles()[0].querySelector('.gist-source')).toBeNull();
+    });
+
+    it('translates the label value of a message without text, but only for a note without AI', async () => {
+      await open(pageOf([chat({ messageRefId: 'r-1', withoutAi: true, gist: 'preview.photo' }), chat({ messageRefId: 'r-2', withoutAi: false, gist: 'preview.photo' })]));
+
+      expect(text(articles()[0].querySelector('.gist'))).toBe('A photo');
+      expect(articles()[0].querySelector('.gist-source')).toBeNull();
+      expect(text(articles()[1].querySelector('.gist'))).toBe('preview.photo');
+    });
+
+    it('sets the text of a note without AI apart from a summary, with a label that says what it can be', async () => {
+      await open(pageOf([chat({ withoutAi: true, gist: 'Kannst du mir die Offerte schicken?' })]));
+
+      const article = articles()[0];
+      expect(text(article.querySelector('.gist-source'))).toBe('No summary: start of the message or a fixed notice');
+      expect(text(article.querySelector('.gist'))).toBe('Kannst du mir die Offerte schicken?');
+      expect(article.querySelector('.gist')?.classList.contains('gist-verbatim')).toBe(true);
+    });
+
+    it('shows a preview that looks like a UI key or markup as text', async () => {
+      await open(pageOf([chat({ messageRefId: 'r-1', withoutAi: true, gist: 'notes.title' }), chat({ messageRefId: 'r-2', withoutAi: true, gist: 'Hallo <b>du</b>' })]));
+
+      expect(text(articles()[0].querySelector('.gist'))).toBe('notes.title');
+      expect(text(articles()[1].querySelector('.gist'))).toBe('Hallo <b>du</b>');
+      expect(articles()[1].querySelector('.gist b')).toBeNull();
+    });
+
+    it('offers "Open the original" for a Slack address, in a new tab without opener and referrer', async () => {
+      await open(pageOf([chat({ openUrl: SLACK_LINK })]));
+
+      const link = articles()[0].querySelector('a.open-original-link') as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe(SLACK_LINK);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(text(link)).toBe('Open the original');
+      expect(link.getAttribute('aria-label')).toBe('Open "Offerte bis Dezember" in Slack (new tab)');
+    });
+
+    it.each(['https://Team.SLACK.com/archives/D1/p1', 'https://team.slack.com\\archives\\D1\\p1'])(
+      'binds the address exactly as the check returns it, not the raw field, for %s',
+      async (openUrl) => {
+        await open(pageOf([chat({ openUrl })]));
+
+        const href = articles()[0].querySelector('a.open-original-link')?.getAttribute('href');
+        expect(href).toBe(safeSlackOpenUrl(openUrl));
+        expect(href).toBe('https://team.slack.com/archives/D1/p1');
+      },
+    );
+
+    it.each(['javascript:alert(1)', 'http://team.slack.com/archives/D1/p1', 'https://slack.com.evil.example/x', 'https://evil.example/x', 'https://slack.com/x'])(
+      'offers no link for the address %s',
+      async (openUrl) => {
+        await open(pageOf([chat({ openUrl })]));
+
+        expect(articles()[0].querySelector('a')).toBeNull();
+      },
+    );
+
+    it('offers no link for a note without an address, and none for a mail', async () => {
+      await open(pageOf([chat({ messageRefId: 'r-1', openUrl: null }), note({ messageRefId: 'r-2' })]));
+
+      expect(host.querySelector('.note-list a')).toBeNull();
+    });
+
+    it('keeps the mail note exactly as it was: sender with address, subject', async () => {
+      await open(pageOf([note()]));
+
+      const article = articles()[0];
+      expect(text(article)).toContain('From Anna Muster');
+      expect(text(article)).toContain('anna@example.org');
+      expect(text(article)).toContain('Subject: Offerte Dachsanierung');
+      expect(article.querySelector('.without-ai')).toBeNull();
+    });
+
+    it('speaks German on a chat note', async () => {
+      storedLanguage = 'de';
+      await open(pageOf([chat({ withoutAi: true, senderName: '', subject: '', gist: 'preview.voice', openUrl: SLACK_LINK })]));
+
+      const article = articles()[0];
+      expect(text(article)).toContain('Von jemandem');
+      expect(text(article)).toContain('Direktnachricht: ein Gespräch');
+      expect(text(article.querySelector('.without-ai'))).toBe('ohne KI');
+      expect(text(article.querySelector('.gist'))).toBe('Eine Sprachnachricht');
+      expect(text(article.querySelector('a.open-original-link'))).toBe('Im Original öffnen');
     });
   });
 

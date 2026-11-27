@@ -29,7 +29,7 @@
       <select id="notes-filter-mailbox" class="form-select" #mailbox (change)="chooseMailbox(mailbox.value)">
         <option [value]="anyValue" [selected]="notes.filter().accountId === null">{{ 'notes.filter.any' | translate }}</option>
         @for (account of notes.accounts(); track account.id) {
-          <option [value]="account.id" [selected]="notes.filter().accountId === account.id">{{ account.displayName }}</option>
+          <option [value]="account.id" [selected]="notes.filter().accountId === account.id">{{ accountOptionName(account) ?? (unnamedKey | translate) }}</option>
         }
       </select>
     </div>
@@ -90,6 +90,9 @@
                 {{ 'notes.importance' | translate: { value: note.importance } }}
               </span>
               <span class="kind">{{ kindKeys[note.kind] | translate }}</span>
+              @if (note.withoutAi) {
+                <span class="without-ai" [title]="'notes.without-ai-hint' | translate">{{ 'notes.without-ai' | translate }}</span>
+              }
               @if (note.deadline) {
                 @let state = deadlineState(note.deadline);
                 <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
@@ -99,7 +102,14 @@
             </header>
 
             <h2 class="note-topic">{{ note.topic }}</h2>
-            <p class="gist">{{ note.gist }}</p>
+            @if (previewKey(note); as key) {
+              <p class="gist gist-label">{{ key | translate }}</p>
+            } @else if (note.withoutAi) {
+              <p class="gist-source">{{ 'notes.verbatim-label' | translate }}</p>
+              <p class="gist gist-verbatim">{{ note.gist }}</p>
+            } @else {
+              <p class="gist">{{ note.gist }}</p>
+            }
 
             @if (note.expectedAction) {
               <p class="expected-action">
@@ -109,14 +119,32 @@
             }
 
             <p class="meta">
-              <span class="from" [title]="note.senderAddress">{{ 'notes.from' | translate: { name: note.senderName || note.senderAddress } }}</span>
-              @if (note.senderName && note.senderName !== note.senderAddress) {
-                <span class="address">({{ note.senderAddress }})</span>
+              @if (isChat(note)) {
+                <span class="from">{{ note.senderName ? ('notes.from' | translate: { name: note.senderName }) : ('notes.from-someone' | translate) }}</span>
+                <span class="conversation"><app-chat-origin [chatContext]="note.chatContext" [label]="note.subject" /></span>
+              } @else {
+                <span class="from" [title]="note.senderAddress">{{ 'notes.from' | translate: { name: note.senderName || note.senderAddress } }}</span>
+                @if (note.senderName && note.senderName !== note.senderAddress) {
+                  <span class="address">({{ note.senderAddress }})</span>
+                }
+                <span class="subject">{{ 'notes.subject' | translate: { subject: note.subject } }}</span>
               }
-              <span class="subject">{{ 'notes.subject' | translate: { subject: note.subject } }}</span>
-              <span class="mailbox">{{ 'notes.mailbox' | translate: { name: note.sourceAccountName } }}</span>
+              <span class="mailbox">{{ 'notes.mailbox' | translate: { name: noteAccountName(note) ?? (unnamedKey | translate) } }}</span>
               <span class="received">{{ 'notes.received' | translate: { date: (note.receivedUtc | timestamp: language()) } }}</span>
             </p>
+
+            @if (openLink(note); as link) {
+              <p class="open-original">
+                <a
+                  class="btn btn-sm normal-btn open-original-link"
+                  [href]="link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [attr.aria-label]="'notes.open-original-label' | translate: { topic: note.topic }"
+                  >{{ 'notes.open-original' | translate }}</a
+                >
+              </p>
+            }
 
             <details class="reason">
               <summary>{{ 'notes.reason' | translate }}</summary>

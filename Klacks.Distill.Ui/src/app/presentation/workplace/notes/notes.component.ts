@@ -2,7 +2,13 @@
 
 /**
  * The notes page: the distilled notes as cards (importance with a text, kind, sender, gist, what is expected, deadline,
- * the reason for the rating) with filters for importance, kind, mailbox and deadline, an order and paging. Every text of a
+ * the reason for the rating) with filters for importance, kind, account and deadline, an order and paging. A chat note
+ * names who wrote ("someone" when the name is empty, never the raw user id) and the kind of conversation with its label
+ * ("a conversation" when it is empty), is marked "without AI" when a fixed rule made it, shows one of the eight label
+ * values of a message without text as its translated label (only for a note without AI), sets any other text of a note
+ * without AI apart from a summary with a label (it is the start of the message or a fixed notice; the API does not say
+ * which), and offers "open the original" in a new tab only for an address that passes safeSlackOpenUrl, bound as the
+ * check returns it. An account name that is only a raw Slack team id is never shown (see accountName). Every text of a
  * note is shown as plain text, never as HTML. A past deadline says "overdue" and today's says "today" in words, compared
  * with the browser's local calendar day (CLOCK). State and requests live in the page service, which ends with the page.
  * A page change brings the top of the page into view, so the new page starts at its first note. When the list is empty
@@ -19,9 +25,16 @@ import { NoteWritingReadinessService } from '../../../application/ai-settings/no
 import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
+import { accountName, isSlackTeamId } from '../../../domain/helpers/account-name.helper';
+import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
+import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
+import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
+import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
+import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { LanguageService } from '../../../application/preferences/language.service';
+import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
@@ -43,9 +56,11 @@ import {
   NOTE_SORTS,
 } from './notes-filter-options.constants';
 
+const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
+
 @Component({
   selector: 'app-notes',
-  imports: [TranslateModule, SimplePaginationComponent, TimestampPipe, CalendarDatePipe, NoteWritingHintComponent],
+  imports: [TranslateModule, SimplePaginationComponent, TimestampPipe, CalendarDatePipe, NoteWritingHintComponent, ChatOriginComponent],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
   styleUrl: './notes.component.scss',
@@ -70,6 +85,7 @@ export class NotesComponent implements OnInit {
   protected readonly anyValue = ANY_OPTION_VALUE;
   protected readonly deadlineYesValue = DEADLINE_YES_VALUE;
   protected readonly deadlineNoValue = DEADLINE_NO_VALUE;
+  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly filtersActive = computed(() => {
     const filter = this.notes.filter();
@@ -98,6 +114,28 @@ export class NotesComponent implements OnInit {
 
   protected deadlineState(deadline: string): DeadlineState {
     return deadlineState(deadline, this.clock());
+  }
+
+  protected isChat(note: NoteListItem): boolean {
+    return isChatMessage(note.platform, note.chatContext);
+  }
+
+  protected previewKey(note: NoteListItem): string | null {
+    return notifyPreviewLabelKey(note.gist, note.withoutAi);
+  }
+
+  protected openLink(note: NoteListItem): string | null {
+    return safeSlackOpenUrl(note.openUrl);
+  }
+
+  protected accountOptionName(account: SourceAccountSummary): string | null {
+    return accountName(account);
+  }
+
+  protected noteAccountName(note: NoteListItem): string | null {
+    const account = this.notes.accounts().find((candidate) => candidate.id === note.sourceAccountId);
+    if (account !== undefined) return accountName(account);
+    return this.isChat(note) && isSlackTeamId(note.sourceAccountName.trim()) ? null : note.sourceAccountName;
   }
 
   protected importanceClass(importance: number): string {
