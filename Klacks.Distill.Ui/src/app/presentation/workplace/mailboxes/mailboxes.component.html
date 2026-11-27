@@ -104,6 +104,16 @@
                   >
                     {{ 'mailboxes.action.sign-in-again' | translate }}
                   </button>
+                } @else if (onMicrosoftServer(row.account)) {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-warning switch-microsoft-button"
+                    [disabled]="isBusy(row.account)"
+                    [attr.aria-label]="'mailboxes.action.switch-microsoft-label' | translate: { name: row.account.displayName }"
+                    (click)="switchToMicrosoft(row.account)"
+                  >
+                    {{ 'mailboxes.action.switch-microsoft' | translate }}
+                  </button>
                 } @else {
                   <button
                     type="button"

@@ -5,7 +5,10 @@
  * from its mail address (a dialog; a Microsoft mailbox goes on to the sign-in by code), a connection test per mailbox (the
  * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox, the password change of a password mailbox (a
  * dialog, followed by a connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens
- * in the mailbox itself). While a dialog has a request running it cannot be closed, except when the session has ended.
+ * in the mailbox itself). A password mailbox on a Microsoft server (same host rule as the add dialog) is never offered a
+ * password field: Microsoft mailboxes accept no password here, so its action explains that and, once confirmed, removes the
+ * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
+ * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
  * Names, addresses and server names come from outside and are only shown as text. The state and the actions live in the
  * page service, which ends with the page; the dialogs share it through the injector of this page.
  */
@@ -18,6 +21,7 @@ import { mailboxState } from '../../../application/mailboxes/mailbox-state.helpe
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
+import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
@@ -37,6 +41,9 @@ const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
 const DELETE_CONFIRM_KEY = 'mailboxes.delete.confirm';
 const DELETE_DONE_KEY = 'mailboxes.delete.done';
+const SWITCH_TITLE_KEY = 'mailboxes.switch-microsoft.title';
+const SWITCH_MESSAGE_KEY = 'mailboxes.switch-microsoft.message';
+const SWITCH_CONFIRM_KEY = 'mailboxes.switch-microsoft.confirm';
 const SIGN_IN_ADDED_KEY = 'device-code.added';
 const SIGN_IN_RENEWED_KEY = 'device-code.renewed';
 const SESSION_ENDED: SessionState = 'SignedOut';
@@ -110,21 +117,34 @@ export class MailboxesComponent implements OnInit {
     this.openPassword({ accountId: account.id, displayName: account.displayName, userName: account.userName });
   }
 
+  protected onMicrosoftServer(account: SourceAccountSummary): boolean {
+    return isMicrosoftMailHost(account.host);
+  }
+
   protected remove(account: SourceAccountSummary): void {
-    const dialog = openGuardedDialog(this.modal, ConfirmDialogComponent, {
-      injector: this.injector,
-      titleId: CONFIRM_DIALOG_TITLE_ID,
-      configure: (confirm) =>
-        confirm.configure({
-          titleKey: DELETE_TITLE_KEY,
-          message: this.translate.instant(DELETE_MESSAGE_KEY, { name: account.displayName }),
-          confirmKey: DELETE_CONFIRM_KEY,
-        }),
-    });
-    dialog.result.then(
-      () => this.delete(account),
+    this.confirm(DELETE_TITLE_KEY, DELETE_MESSAGE_KEY, DELETE_CONFIRM_KEY, account).then(
+      () => this.delete(account, () => this.toast.showSuccess(this.translate.instant(DELETE_DONE_KEY, { name: account.displayName }))),
       () => undefined,
     );
+  }
+
+  protected switchToMicrosoft(account: SourceAccountSummary): void {
+    this.confirm(SWITCH_TITLE_KEY, SWITCH_MESSAGE_KEY, SWITCH_CONFIRM_KEY, account).then(
+      () =>
+        this.delete(account, () =>
+          this.openSignIn({ mode: 'new', displayName: account.displayName, mailboxAddress: account.userName }),
+        ),
+      () => undefined,
+    );
+  }
+
+  private confirm(titleKey: string, messageKey: string, confirmKey: string, account: SourceAccountSummary): Promise<unknown> {
+    return openGuardedDialog(this.modal, ConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: CONFIRM_DIALOG_TITLE_ID,
+      configure: (dialog) =>
+        dialog.configure({ titleKey, message: this.translate.instant(messageKey, { name: account.displayName }), confirmKey }),
+    }).result;
   }
 
   private afterAdd(result: MailboxAddResult): void {
@@ -180,14 +200,12 @@ export class MailboxesComponent implements OnInit {
     return this.session.state() === SESSION_ENDED;
   }
 
-  private delete(account: SourceAccountSummary): void {
+  private delete(account: SourceAccountSummary, afterRemoved: () => void): void {
     this.page
       .remove(account.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((removed) => {
-        if (removed) {
-          this.toast.showSuccess(this.translate.instant(DELETE_DONE_KEY, { name: account.displayName }));
-        }
+        if (removed) afterRemoved();
       });
   }
 }

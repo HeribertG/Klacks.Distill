@@ -515,6 +515,68 @@ describe('MailboxesComponent', () => {
     });
   });
 
+  describe('a password mailbox on a Microsoft server', () => {
+    const OLD_MICROSOFT = account({ id: 'p-1', displayName: 'Firma', host: 'outlook.office365.com', userName: 'ich@firma.example.com' });
+
+    it('offers the Microsoft sign-in instead of a password change', async () => {
+      await open([OLD_MICROSOFT]);
+
+      expect(rows()[0].querySelector('.password-button')).toBeNull();
+      const switchButton = button(rows()[0], 'switch-microsoft-button');
+      expect(textOf(switchButton)).toBe('Sign in with Microsoft');
+      expect(switchButton.getAttribute('aria-label')).toBe('Sign in "Firma" with Microsoft');
+    });
+
+    it('explains first, never shows a password field, and sends nothing on cancel', async () => {
+      await open([OLD_MICROSOFT]);
+
+      button(rows()[0], 'switch-microsoft-button').click();
+      await render();
+
+      expect(modalAccessibleName()).toBe('Sign in with Microsoft?');
+      const body = textOf(inModal('.modal-body'));
+      expect(body).toContain('Microsoft mailboxes do not accept a password in Distill');
+      expect(body).toContain('removes the entry "Firma" first, with its notes');
+      expect(document.body.querySelector('ngb-modal-window input[type="password"]')).toBeNull();
+      inModal<HTMLButtonElement>('.modal-footer .cancel-btn').click();
+      await render();
+      http.expectNone({ method: 'DELETE', url: '/api/source-accounts/p-1' });
+    });
+
+    it('removes the old entry after the confirmation and starts the Microsoft sign-in for the same address', async () => {
+      await open([OLD_MICROSOFT]);
+
+      button(rows()[0], 'switch-microsoft-button').click();
+      await render();
+      inModal<HTMLButtonElement>('.modal-footer .btn-danger').click();
+      await render();
+      http.expectOne({ method: 'DELETE', url: '/api/source-accounts/p-1' }).flush(null, NO_CONTENT);
+      answerList([]);
+      await render();
+
+      const start = http.expectOne({ method: 'POST', url: '/api/microsoft-sign-ins' });
+      expect(start.request.body).toEqual({ displayName: 'Firma', mailboxAddress: 'ich@firma.example.com' });
+      expect(textOf(inModal('.modal-title'))).toContain('Firma');
+      expect(document.body.querySelector('ngb-modal-window input[type="password"]')).toBeNull();
+      start.flush(null, { status: 409, statusText: 'Conflict' });
+      await render();
+    });
+
+    it('starts no sign-in when the old entry could not be removed', async () => {
+      await open([OLD_MICROSOFT]);
+
+      button(rows()[0], 'switch-microsoft-button').click();
+      await render();
+      inModal<HTMLButtonElement>('.modal-footer .btn-danger').click();
+      await render();
+      http.expectOne({ method: 'DELETE', url: '/api/source-accounts/p-1' }).flush(null, { status: 500, statusText: 'Server Error' });
+      await render();
+
+      http.expectNone({ method: 'POST', url: '/api/microsoft-sign-ins' });
+      expect(pageAlert()).toContain('That did not work');
+    });
+  });
+
   describe('deleting', () => {
     const clickDelete = async (): Promise<void> => {
       button(rows()[0], 'delete-button').click();
