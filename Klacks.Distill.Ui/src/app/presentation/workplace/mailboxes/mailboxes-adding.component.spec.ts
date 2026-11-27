@@ -541,6 +541,8 @@ describe('MailboxesComponent: adding and signing in', () => {
 
       expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
       expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual([]);
+      expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
     });
   });
 
@@ -649,6 +651,12 @@ describe('MailboxesComponent: adding and signing in', () => {
       expect(dialog.token()).toBe('');
       expect(create.cancelled).toBe(true);
       expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
+      expect(toastTexts()).toEqual([]);
+
+      const nextPage = TestBed.createComponent(MailboxesComponent);
+      nextPage.detectChanges();
+      http.expectOne({ method: 'GET', url: LIST }).flush([]);
+      nextPage.destroy();
     });
 
     it('still says that the mailbox was added when Microsoft confirmed while the page was gone', async () => {
