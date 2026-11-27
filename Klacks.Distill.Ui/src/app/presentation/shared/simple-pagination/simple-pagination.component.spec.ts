@@ -28,6 +28,25 @@ describe('SimplePaginationComponent', () => {
     expect(host.querySelector('.entry-info')?.textContent?.trim()).toBe('Total: 120');
   });
 
+  it('names the first, previous, next and last links in the language of the app, also after a switch', async () => {
+    const { fixture, host } = create();
+    const labels = (): (string | null)[] =>
+      Array.from(host.querySelectorAll<HTMLElement>('a.page-link'))
+        .map((link) => link.getAttribute('aria-label'))
+        .filter((label) => label !== null);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(labels()).toEqual(['First page', 'Previous page', 'Next page', 'Last page']);
+
+    TestBed.inject(TranslateService).use('de');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(labels()).toEqual(['Erste Seite', 'Vorherige Seite', 'Nächste Seite', 'Letzte Seite']);
+  });
+
   it('updates the page model and emits pageChange when a page link is clicked', async () => {
     const { fixture, host } = create();
     const emitted = vi.fn();

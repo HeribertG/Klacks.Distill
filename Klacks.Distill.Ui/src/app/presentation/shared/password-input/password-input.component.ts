@@ -15,6 +15,8 @@
  * @param focusOnOpen - Puts the keyboard focus into the input once it is shown (also the autofocus target of a dialog)
  * @param passwordManagerOptOut - Puts the opt-out attributes of the common password managers on the input (1Password, LastPass,
  * Bitwarden, generic form type): for a secret that is not the sign-in password, so no manager offers to store or fill it
+ * @param showLabelKey - i18n key of the toggle's name while the text is hidden (default: show password)
+ * @param hideLabelKey - i18n key of the toggle's name while the text is shown (default: hide password)
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, input, model, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -42,6 +44,8 @@ export class PasswordInputComponent {
   readonly maxLength = input<number | null>(null);
   readonly focusOnOpen = input<boolean>(false);
   readonly passwordManagerOptOut = input<boolean>(false);
+  readonly showLabelKey = input<string>('password-input.show');
+  readonly hideLabelKey = input<string>('password-input.hide');
 
   readonly showPassword = signal(false);
 

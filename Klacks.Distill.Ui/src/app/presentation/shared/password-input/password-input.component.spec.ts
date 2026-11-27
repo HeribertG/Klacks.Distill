@@ -46,6 +46,18 @@ describe('PasswordInputComponent', () => {
     expect(input.type).toBe('password');
   });
 
+  it('names the toggle by the labels the field gives, for a secret that is not a password', () => {
+    const { fixture, toggle } = create();
+    fixture.componentRef.setInput('showLabelKey', 'ai-settings.provider.key-show');
+    fixture.componentRef.setInput('hideLabelKey', 'ai-settings.provider.key-hide');
+    fixture.detectChanges();
+
+    expect(toggle.getAttribute('aria-label')).toBe('Show key');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-label')).toBe('Hide key');
+  });
+
   it('carries no opt-out attribute of password managers by default, so the sign-in forms stay saveable', () => {
     const { input } = create();
 
