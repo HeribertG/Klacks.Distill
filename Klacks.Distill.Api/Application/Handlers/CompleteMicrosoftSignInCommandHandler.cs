@@ -19,7 +19,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// If the mail server cannot be checked (unreachable, TLS or any other failure) the sign-in is saved anyway and the outcome says the
 /// mailbox was not verified, because an outage must not throw away a sign-in the user just completed. Then the refresh token is
 /// encrypted and stored: as a new Microsoft account (refused when an account for the same mailbox and mail server exists; the check
-/// and the insert happen under one process-wide lock), or for the existing account whose sign-in is renewed (its references and notes
+/// and the insert happen under the application-wide mailbox creation lock, the same one that password mailboxes use), or for the existing account whose sign-in is renewed (its references and notes
 /// stay, and an access token cached for it from the old sign-in is dropped). Saving and dropping happen inside the refresh lock of
 /// the account, so a refresh with the old refresh token that is in flight finishes and writes first and the renewal comes last; the
 /// lock is not held during the mail server check. Nothing from the poll on is cancellable by the caller: Microsoft accepts a device
@@ -34,6 +34,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="protector">Encrypts the refresh token</param>
 /// <param name="tokenCache">Drops the cached access token of a renewed account</param>
 /// <param name="mailboxTester">Checks the login with the new access token</param>
+/// <param name="creationLock">Serialises the duplicate check and the insert of a new account, shared with password mailboxes</param>
 /// <param name="clock">Decides whether the code expired and whether the interval passed</param>
 /// <param name="logger">Logs the end of a sign-in by result kind and account id</param>
 public sealed class CompleteMicrosoftSignInCommandHandler(
@@ -43,6 +44,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
     ISecretProtector protector,
     IMicrosoftAccessTokenCache tokenCache,
     ISourceConnectionTester mailboxTester,
+    IMailboxCreationLock creationLock,
     IDistillClock clock,
     ILogger<CompleteMicrosoftSignInCommandHandler> logger)
     : IRequestHandler<CompleteMicrosoftSignInCommand, CompleteMicrosoftSignInOutcome>
@@ -138,7 +140,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
         account.DisplayName = signIn.DisplayName;
         account.ProtectedSecret = protectedSecret;
 
-        using (await tokenCache.LockAsync(MicrosoftMailboxDefaults.NewAccountLockKey, CancellationToken.None))
+        using (await creationLock.AcquireAsync(CancellationToken.None))
         {
             var existing = await repository.ListAsync(CancellationToken.None);
             if (existing.Any(stored => SourceAccountMailbox.IsMicrosoftMailbox(stored, signIn.MailboxAddress)))

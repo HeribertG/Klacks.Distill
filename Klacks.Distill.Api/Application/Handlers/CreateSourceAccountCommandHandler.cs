@@ -13,43 +13,49 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Stores a new IMAP source account. The password is encrypted before it reaches the repository. An account for a mailbox that
 /// already has one (any kind, same host and same user name, compared without case and surrounding spaces) is refused, because two
-/// accounts would read the same mail twice. The check and the write are not one step: two creates at the same moment can both pass it.
+/// accounts would read the same mail twice. The check and the write run under the application-wide mailbox creation lock, so two
+/// creates at the same moment cannot both pass the check.
 /// </summary>
 /// <param name="repository">Stores the account</param>
 /// <param name="protector">Encrypts the mailbox password</param>
 /// <param name="clock">Creation time</param>
+/// <param name="creationLock">Serialises the duplicate check and the insert</param>
 public sealed class CreateSourceAccountCommandHandler(
     ISourceAccountRepository repository,
     ISecretProtector protector,
-    IDistillClock clock) : IRequestHandler<CreateSourceAccountCommand, CreateSourceAccountOutcome>
+    IDistillClock clock,
+    IMailboxCreationLock creationLock) : IRequestHandler<CreateSourceAccountCommand, CreateSourceAccountOutcome>
 {
     private const string InboxFolder = "INBOX";
 
     public async Task<CreateSourceAccountOutcome> Handle(CreateSourceAccountCommand request, CancellationToken cancellationToken)
     {
-        var existing = await repository.ListAsync(cancellationToken);
-        if (existing.Any(stored => SourceAccountMailbox.IsMailbox(stored, request.Input.Host, request.Input.UserName)))
+        using (await creationLock.AcquireAsync(cancellationToken))
         {
-            return new CreateSourceAccountOutcome(CreateSourceAccountResult.AlreadyExists, null);
+            var existing = await repository.ListAsync(cancellationToken);
+            if (existing.Any(stored => SourceAccountMailbox.IsMailbox(stored, request.Input.Host, request.Input.UserName)))
+            {
+                return new CreateSourceAccountOutcome(CreateSourceAccountResult.AlreadyExists, null);
+            }
+
+            var account = new SourceAccount
+            {
+                Id = Guid.NewGuid(),
+                Kind = SourceKind.Imap,
+                AuthKind = SourceAuthKind.Password,
+                DisplayName = request.Input.DisplayName,
+                Host = request.Input.Host,
+                Port = request.Input.Port,
+                UseSsl = request.Input.UseSsl,
+                UserName = request.Input.UserName,
+                ProtectedSecret = protector.Protect(request.Input.Password),
+                Folder = InboxFolder,
+                IsEnabled = true,
+                CreatedUtc = clock.UtcNow,
+            };
+
+            await repository.AddAsync(account, cancellationToken);
+            return new CreateSourceAccountOutcome(CreateSourceAccountResult.Created, account.Id);
         }
-
-        var account = new SourceAccount
-        {
-            Id = Guid.NewGuid(),
-            Kind = SourceKind.Imap,
-            AuthKind = SourceAuthKind.Password,
-            DisplayName = request.Input.DisplayName,
-            Host = request.Input.Host,
-            Port = request.Input.Port,
-            UseSsl = request.Input.UseSsl,
-            UserName = request.Input.UserName,
-            ProtectedSecret = protector.Protect(request.Input.Password),
-            Folder = InboxFolder,
-            IsEnabled = true,
-            CreatedUtc = clock.UtcNow,
-        };
-
-        await repository.AddAsync(account, cancellationToken);
-        return new CreateSourceAccountOutcome(CreateSourceAccountResult.Created, account.Id);
     }
 }

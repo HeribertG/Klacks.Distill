@@ -8,6 +8,7 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Api;
@@ -178,7 +179,7 @@ public class MicrosoftSignInRenewalRaceTests
         var clock = Substitute.For<IDistillClock>();
         clock.UtcNow.Returns(Now);
         var handler = new CompleteMicrosoftSignInCommandHandler(
-            repository, _tokenClient, _store, _protector, _cache, mailServer ?? MailServer(), clock,
+            repository, _tokenClient, _store, _protector, _cache, mailServer ?? MailServer(), new MailboxCreationLock(), clock,
             new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(new LogCapture()));
         return handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
     }

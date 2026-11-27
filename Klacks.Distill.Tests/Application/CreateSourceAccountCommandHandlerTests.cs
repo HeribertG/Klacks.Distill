@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using NSubstitute;
@@ -31,7 +32,7 @@ public class CreateSourceAccountCommandHandlerTests
         SourceAccount? stored = null;
         await repository.AddAsync(Arg.Do<SourceAccount>(account => stored = account), Arg.Any<CancellationToken>());
         var protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
-        var handler = new CreateSourceAccountCommandHandler(repository, protector, NewClock());
+        var handler = new CreateSourceAccountCommandHandler(repository, protector, NewClock(), new MailboxCreationLock());
 
         var outcome = await handler.Handle(new CreateSourceAccountCommand(NewInput(Host, UserName)), CancellationToken.None);
 
@@ -96,7 +97,7 @@ public class CreateSourceAccountCommandHandlerTests
         var repository = new InMemorySourceAccountRepository(conditionalWrites: true);
         await repository.AddAsync(NewStored(SourceAuthKind.Password, Host, UserName), CancellationToken.None);
         var protector = Substitute.For<ISecretProtector>();
-        var handler = new CreateSourceAccountCommandHandler(repository, protector, NewClock());
+        var handler = new CreateSourceAccountCommandHandler(repository, protector, NewClock(), new MailboxCreationLock());
 
         await handler.Handle(new CreateSourceAccountCommand(NewInput(Host, UserName)), CancellationToken.None);
 
@@ -107,7 +108,7 @@ public class CreateSourceAccountCommandHandlerTests
     {
         var repository = new InMemorySourceAccountRepository(conditionalWrites: true);
         var protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
-        return (new CreateSourceAccountCommandHandler(repository, protector, NewClock()), repository);
+        return (new CreateSourceAccountCommandHandler(repository, protector, NewClock(), new MailboxCreationLock()), repository);
     }
 
     private static IDistillClock NewClock()

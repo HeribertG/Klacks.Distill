@@ -82,9 +82,10 @@ Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (A
 unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
 `POST /api/mailbox-settings/proposal` schlägt zu einer Mail-Adresse den Weg vor: Microsoft-Anmeldung (Outlook.com, Hotmail, Live, MSN), einen bekannten Anbieter aus einer eingebauten Liste (`docs/mailbox-providers.md`, mit Quelle und Datum je Eintrag) oder geraten `imap.<domain>` auf Port 993. Distill fragt dafür niemanden im Internet; ob ein Firmenpostfach bei Microsoft 365 liegt, sieht man der Adresse nicht an.
 `POST /api/source-accounts` legt kein zweites Passwort-Postfach für denselben Server und denselben Benutzernamen an (Gross- und Kleinschreibung und
-Leerzeichen am Rand zählen nicht; Antwort 422): sonst würde jede Mail doppelt gelesen. Ein Microsoft-Postfach auf demselben Server zählt mit. Ganz sicher
-ist das nur bei Aufrufen nacheinander; kommen zwei gleiche Aufrufe im selben Moment an, können beide durchgehen (ein eindeutiger Index folgt mit der
-Auslieferung). Das Passwort eines Passwort-Postfachs änderst du mit `PUT /api/source-accounts/{id}/password` (Body `password`, 1 bis 800 Zeichen, nie
+Leerzeichen am Rand zählen nicht; Antwort 422): sonst würde jede Mail doppelt gelesen. Ein Microsoft-Postfach auf demselben Server zählt mit. Prüfen und
+Speichern laufen hinter einer gemeinsamen Sperre (auch beim Anlegen über die Microsoft-Anmeldung): Kommen zwei gleiche Aufrufe im selben Moment an,
+wird genau ein Postfach gespeichert und der andere Aufruf bekommt 422. Die Sperre gilt innerhalb des laufenden Distill-Prozesses; einen eindeutigen
+Index in der Datenbank gibt es noch nicht (er folgt mit der Auslieferung). Das Passwort eines Passwort-Postfachs änderst du mit `PUT /api/source-accounts/{id}/password` (Body `password`, 1 bis 800 Zeichen, nie
 gekürzt, nie im Protokoll; Antwort 204, 404 bei unbekannter Id, 409 bei einem Microsoft-Postfach, 400 bei ungültiger Eingabe). Distill testet die Verbindung
 dabei nicht und lässt den letzten Fehler des Postfachs stehen; den Test rufst du danach selbst auf (`POST /api/source-accounts/{id}/test`).
 `GET /api/notes` liefert die Notizen seitenweise (`items`, `totalCount`, `page`, `pageSize`; höchstens 100 je Seite), standardmässig die wichtigsten

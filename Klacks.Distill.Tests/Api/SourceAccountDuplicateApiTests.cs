@@ -20,6 +20,8 @@ public class SourceAccountDuplicateApiTests
     private const string Host = "imap.duplicate-check.example";
     private const string UserName = "marker-user-6b2d@duplicate-check.example";
     private const string Password = "mailbox-secret-8e1f4a";
+    private const int SimultaneousCreates = 8;
+    private const int Rounds = 4;
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -103,6 +105,24 @@ public class SourceAccountDuplicateApiTests
         var invalid = await _client.PostAsJsonAsync(AccountsPath, NewBody(Host, UserName, port: 0));
 
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Of_several_simultaneous_creates_of_the_same_mailbox_exactly_one_is_stored()
+    {
+        for (var round = 0; round < Rounds; round++)
+        {
+            var userName = $"round-{round}-{UserName}";
+
+            var answers = await Task.WhenAll(
+                Enumerable.Range(0, SimultaneousCreates).Select(_ => Task.Run(() => CreateAsync(Host, userName))));
+
+            var created = answers.Count(answer => answer.StatusCode == HttpStatusCode.OK);
+            var refused = answers.Count(answer => answer.StatusCode == HttpStatusCode.UnprocessableEntity);
+            (created, refused).ShouldBe((1, SimultaneousCreates - 1), $"round {round}: created and refused answers");
+        }
+
+        (await AccountCountAsync()).ShouldBe(Rounds);
     }
 
     private Task<HttpResponseMessage> CreateAsync(string host, string userName) =>

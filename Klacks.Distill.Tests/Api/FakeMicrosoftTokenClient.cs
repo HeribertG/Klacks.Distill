@@ -12,6 +12,8 @@ namespace Klacks.Distill.Tests.Api;
 /// </summary>
 internal sealed class FakeMicrosoftTokenClient : IMicrosoftTokenClient
 {
+    private readonly Lock _pollGate = new();
+
     internal MicrosoftDeviceCode? DeviceCode { get; set; }
 
     internal Queue<MicrosoftTokenPollResult> PollResults { get; } = new();
@@ -34,9 +36,12 @@ internal sealed class FakeMicrosoftTokenClient : IMicrosoftTokenClient
 
     public Task<MicrosoftTokenPollResult> PollDeviceCodeAsync(string deviceCode, CancellationToken cancellationToken)
     {
-        PolledDeviceCodes.Add(deviceCode);
-        return Task.FromResult(
-            PollResults.Count > 0 ? PollResults.Dequeue() : MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Pending));
+        lock (_pollGate)
+        {
+            PolledDeviceCodes.Add(deviceCode);
+            return Task.FromResult(
+                PollResults.Count > 0 ? PollResults.Dequeue() : MicrosoftTokenPollResult.Of(MicrosoftTokenPollKind.Pending));
+        }
     }
 
     public Task<MicrosoftTokenRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)

@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Api;
@@ -61,7 +62,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         _clock.UtcNow.Returns(Now.AddSeconds(IntervalSeconds));
         _logs = new LogCapture();
         _handler = new CompleteMicrosoftSignInCommandHandler(
-            _repository, _tokenClient, _store, _protector, _tokenCache, _tester, _clock,
+            _repository, _tokenClient, _store, _protector, _tokenCache, _tester, new MailboxCreationLock(), _clock,
             new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(_logs));
     }
 

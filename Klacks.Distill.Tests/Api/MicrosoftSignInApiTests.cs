@@ -517,6 +517,48 @@ public class MicrosoftSignInApiTests
     }
 
     [Test]
+    public async Task Sign_ins_completed_at_the_same_moment_for_one_new_mailbox_create_exactly_one_account()
+    {
+        var signInIds = new List<Guid>();
+        for (var index = 0; index < Capacity; index++)
+        {
+            signInIds.Add((await StartNewAsync()).GetProperty("signInId").GetGuid());
+        }
+
+        _time.Advance(TimeSpan.FromSeconds(IntervalSeconds));
+        for (var index = 0; index < Capacity; index++)
+        {
+            _tokens.PollResults.Enqueue(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, $"{RefreshToken}-{index}")));
+        }
+
+        var answers = await Task.WhenAll(signInIds.Select(id => Task.Run(() => _client.PostAsync($"{StartPath}/{id}/complete", content: null))));
+
+        answers.Count(answer => answer.StatusCode == HttpStatusCode.Created).ShouldBe(1);
+        answers.Count(answer => answer.StatusCode == HttpStatusCode.UnprocessableEntity).ShouldBe(Capacity - 1);
+        JsonDocument.Parse(await _client.GetStringAsync(AccountsPath)).RootElement.GetArrayLength().ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_password_account_and_a_sign_in_completed_at_the_same_moment_for_one_mailbox_store_it_once()
+    {
+        var signInId = (await StartNewAsync()).GetProperty("signInId").GetGuid();
+        _time.Advance(TimeSpan.FromSeconds(IntervalSeconds));
+        _tokens.PollResults.Enqueue(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+        var password = new
+        {
+            displayName = "Private", host = MicrosoftHost, port = 993, useSsl = true, userName = MailboxAddress, password = MailboxPassword,
+        };
+
+        var answers = await Task.WhenAll(
+            Task.Run(() => _client.PostAsJsonAsync(AccountsPath, password)),
+            Task.Run(() => _client.PostAsync($"{StartPath}/{signInId}/complete", content: null)));
+
+        answers.Count(answer => answer.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created).ShouldBe(1);
+        answers.Count(answer => answer.StatusCode == HttpStatusCode.UnprocessableEntity).ShouldBe(1);
+        JsonDocument.Parse(await _client.GetStringAsync(AccountsPath)).RootElement.GetArrayLength().ShouldBe(1);
+    }
+
+    [Test]
     public async Task The_account_list_shows_kind_and_sign_in_state_of_every_account_and_never_a_secret()
     {
         var microsoftId = await SignInAsync(RefreshToken);
