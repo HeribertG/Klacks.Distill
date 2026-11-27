@@ -287,7 +287,7 @@ describe('SlackAddDialogComponent', () => {
       expect(textOf(el('.step-count'))).toBe('Step 4 of 4');
       expect(tokenField().value).toBe('');
       expect(tokenField().type).toBe('password');
-      expect(tokenField().getAttribute('autocomplete')).toBe('off');
+      expect(tokenField().getAttribute('autocomplete')).toBe('new-password');
       expect(tokenField().getAttribute('spellcheck')).toBe('false');
       expect(tokenField().getAttribute('autocapitalize')).toBe('off');
       expect(tokenField().getAttribute('maxlength')).toBe('800');
@@ -375,6 +375,28 @@ describe('SlackAddDialogComponent', () => {
       answerList();
     });
 
+    it('freezes the key and the name while the key is checked, forgets a key typed meanwhile, and keeps the name that was sent', async () => {
+      await open();
+      await toTokenStep();
+      typeInto(el<HTMLInputElement>('#slack-add-name'), 'Firma');
+      await typeToken();
+
+      await save();
+
+      expect(tokenField().disabled).toBe(true);
+      expect(el<HTMLInputElement>('#slack-add-name').disabled).toBe(true);
+      fixture.componentInstance.token.set('xoxp-typed-meanwhile');
+      fixture.componentInstance.setDisplayName('Changed meanwhile');
+      createRequest().flush(CREATED, { status: 201, statusText: 'Created' });
+      answerList();
+      await settle(fixture);
+
+      expect(fixture.componentInstance.token()).toBe('');
+      expect(host.innerHTML).not.toContain('xoxp-typed-meanwhile');
+      await click('#slack-add-finish');
+      expect(activeModal.close).toHaveBeenCalledWith({ accountId: 's-1', displayName: 'Firma' });
+    });
+
     it('sends only one request when the button is pressed twice', async () => {
       await open();
       await toTokenStep();
@@ -406,6 +428,8 @@ describe('SlackAddDialogComponent', () => {
       createRequest().flush({ title: 'server text', detail: 'leaked detail' }, { status, statusText: 'Refused' });
       await settle(fixture);
 
+      expect(tokenField().disabled).toBe(false);
+      expect(el<HTMLInputElement>('#slack-add-name').disabled).toBe(false);
       expect(alertText()).toContain(text);
       expect(alertText()).not.toContain('server text');
       expect(alertText()).not.toContain('leaked detail');

@@ -3,7 +3,8 @@
 /**
  * Dialog to renew the key of a Slack account, with where the key is found at Slack and what to do when the app was removed
  * there. The key field is the same as when adding: write-only, emptied before the request leaves (so also after every
- * answer), on cancel and when the dialog is destroyed; a key that is empty or not a user token is never sent. The new key
+ * answer), on cancel and when the dialog is destroyed; a key that is empty or not a user token is never sent. The
+ * field is frozen while the key is checked; after every answer the field is emptied again and a shown key is hidden. The new key
  * must belong to the same workspace and the same Slack user; otherwise the API refuses it and the dialog says so without
  * any id. When the key is stored, a toast says so and that the connection is checked now, and the dialog closes with true
  * (the page then checks the connection and, when that fails, says in the row that the key is stored anyway).
@@ -18,7 +19,7 @@
  * @param localErrorKey - i18n key of a problem found before sending; null when there is none
  * @param refusal - Why the API did not store the key; null when there is none
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -50,6 +51,7 @@ export class SlackTokenDialogComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tokenInput = viewChild(PasswordInputComponent);
 
   readonly activeModal = inject(NgbActiveModal);
   readonly tokenMaxLength = SlackConstants.TOKEN_MAX_LENGTH;
@@ -99,6 +101,8 @@ export class SlackTokenDialogComponent {
   }
 
   private finish(renewal: SlackTokenRenewal, target: SlackTokenTarget): void {
+    this.token.set('');
+    this.tokenInput()?.conceal();
     if (renewal.stored) {
       this.toast.showSuccess(this.translate.instant(DONE_KEY, { name: target.displayName }));
       this.activeModal.close(true);

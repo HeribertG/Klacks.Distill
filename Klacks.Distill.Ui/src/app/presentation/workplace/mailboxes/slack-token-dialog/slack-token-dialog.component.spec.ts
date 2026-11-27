@@ -84,7 +84,7 @@ describe('SlackTokenDialogComponent', () => {
 
       expect(field().value).toBe('');
       expect(field().type).toBe('password');
-      expect(field().getAttribute('autocomplete')).toBe('off');
+      expect(field().getAttribute('autocomplete')).toBe('new-password');
       expect(field().getAttribute('spellcheck')).toBe('false');
       expect(field().getAttribute('autocapitalize')).toBe('off');
       expect(field().getAttribute('maxlength')).toBe('800');
@@ -143,6 +143,26 @@ describe('SlackTokenDialogComponent', () => {
       answerList();
     });
 
+    it('freezes the key field while the key is checked, forgets a key typed meanwhile, and hides the key again after the answer', async () => {
+      await open();
+      await typeToken();
+      el<HTMLButtonElement>('#slack-token-input-toggle').click();
+      await settle(fixture);
+      expect(field().type).toBe('text');
+
+      await submit();
+      expect(field().disabled).toBe(true);
+      fixture.componentInstance.token.set('xoxp-typed-meanwhile');
+      put().flush(null, { status: 424, statusText: 'Failed Dependency' });
+      answerList();
+      await settle(fixture);
+
+      expect(field().disabled).toBe(false);
+      expect(field().type).toBe('password');
+      expect(fixture.componentInstance.token()).toBe('');
+      expect(host.innerHTML).not.toContain('xoxp-typed-meanwhile');
+    });
+
     it('sends only one request when the button is pressed twice', async () => {
       await open();
       await typeToken();
@@ -161,10 +181,12 @@ describe('SlackTokenDialogComponent', () => {
       await typeToken();
 
       await submit();
+      fixture.componentInstance.token.set('xoxp-typed-meanwhile');
       put().flush(null, NO_CONTENT);
       http.expectOne({ method: 'GET', url: LIST }).flush([]);
       await settle(fixture);
 
+      expect(fixture.componentInstance.token()).toBe('');
       expect(toastTexts()).toEqual(['The new key for "Team Muster" is stored. Distill is now checking the connection.']);
       expect(activeModal.close).toHaveBeenCalledWith(true);
       expect(busyWhenLeaving).toBe(false);

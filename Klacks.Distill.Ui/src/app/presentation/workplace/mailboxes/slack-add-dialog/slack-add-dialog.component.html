@@ -80,7 +80,7 @@
           <app-password-input
             inputId="slack-add-token"
             name="slack-user-token"
-            autocomplete="off"
+            autocomplete="new-password"
             showLabelKey="slack-token.show"
             hideLabelKey="slack-token.hide"
             describedBy="slack-add-token-where slack-add-token-hint slack-add-error"
@@ -88,6 +88,7 @@
             [maxLength]="tokenMaxLength"
             [required]="true"
             [focusOnOpen]="true"
+            [disabled]="busy()"
             [invalid]="tokenInvalid()"
             [(value)]="token"
           />
@@ -103,6 +104,7 @@
             name="slack-account-name"
             autocomplete="off"
             [value]="displayName()"
+            [disabled]="busy()"
             [attr.maxlength]="nameMaxLength"
             aria-describedby="slack-add-name-hint"
             (input)="setDisplayName(nameInput.value)"

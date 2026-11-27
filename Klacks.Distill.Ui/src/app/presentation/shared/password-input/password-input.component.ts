@@ -14,6 +14,7 @@
  * @param required - Marks the input as required for assistive technology
  * @param maxLength - Optional maximum number of characters, none when null
  * @param focusOnOpen - Puts the keyboard focus into the input once it is shown (also the autofocus target of a dialog)
+ * @param disabled - Freezes the input, for example while a request with its value runs; conceal() hides a shown text again
  * @param passwordManagerOptOut - Puts the opt-out attributes of the common password managers on the input (1Password, LastPass,
  * Bitwarden, generic form type): for a secret that is not the sign-in password, so no manager offers to store or fill it
  * @param showLabelKey - i18n key of the toggle's name while the text is hidden (default: show password)
@@ -44,6 +45,7 @@ export class PasswordInputComponent {
   readonly required = input<boolean>(false);
   readonly maxLength = input<number | null>(null);
   readonly focusOnOpen = input<boolean>(false);
+  readonly disabled = input<boolean>(false);
   readonly passwordManagerOptOut = input<boolean>(false);
   readonly showLabelKey = input<string>('password-input.show');
   readonly hideLabelKey = input<string>('password-input.hide');
@@ -67,5 +69,9 @@ export class PasswordInputComponent {
 
   toggleVisibility(): void {
     this.showPassword.update((visible) => !visible);
+  }
+
+  conceal(): void {
+    this.showPassword.set(false);
   }
 }

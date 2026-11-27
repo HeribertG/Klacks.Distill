@@ -12,7 +12,7 @@
       <app-password-input
         inputId="slack-token-input"
         name="slack-user-token"
-        autocomplete="off"
+        autocomplete="new-password"
         showLabelKey="slack-token.show"
         hideLabelKey="slack-token.hide"
         describedBy="slack-token-intro slack-token-hint slack-token-status slack-token-error"
@@ -20,6 +20,7 @@
         [maxLength]="tokenMaxLength"
         [required]="true"
         [focusOnOpen]="true"
+        [disabled]="busy()"
         [invalid]="invalid()"
         [(value)]="token"
       />

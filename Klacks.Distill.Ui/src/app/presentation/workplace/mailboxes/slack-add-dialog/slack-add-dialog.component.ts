@@ -10,7 +10,8 @@
  * names the workspace and the Slack user (only the workspace when Slack gave no user name). The link to Slack's app page is a fixed address and opens in a new tab without
  * opener and referrer. The key lives in the field only while it is typed: the field and its signal are emptied before the
  * request leaves (so also after every answer), on the way back, on cancel and when the dialog is destroyed; a key that is
- * empty or not a user token ("xoxp-") is never sent. Every refusal has its own sentence (SlackRefusalComponent). While the
+ * empty or not a user token ("xoxp-") is never sent. While the key is checked, the key and name fields are frozen, and the
+ * account gets the name that was sent; once the account exists the key signal is emptied again. Every refusal has its own sentence (SlackRefusalComponent). While the
  * key is checked the dialog cannot be closed; once the account exists, closing (also Esc) hands the result over. When the
  * session ends or the page behind the dialog ends, the dialog closes by itself. On every step change the focus moves to
  * the heading of the new step (on the key step into the key field, on the last step to "Fertig"). Open it with
@@ -84,6 +85,7 @@ export class SlackAddDialogComponent {
   private readonly activeModal = inject(NgbActiveModal);
   private readonly manifestField = viewChild<ElementRef<HTMLTextAreaElement>>('manifestField');
   private left = false;
+  private sentName = '';
 
   readonly appsPageUrl = SlackConstants.APPS_PAGE_URL;
   readonly nameMaxLength = MailboxLimits.NAME_MAX_LENGTH;
@@ -114,7 +116,11 @@ export class SlackAddDialogComponent {
       if (this.flow.sessionEnded() || this.page.gone()) untracked(() => this.leave());
     });
     effect(() => {
-      if (this.flow.created() !== null) untracked(() => this.step.set(DONE_STEP));
+      if (this.flow.created() === null) return;
+      untracked(() => {
+        this.token.set('');
+        this.step.set(DONE_STEP);
+      });
     });
     inject(DestroyRef).onDestroy(() => this.token.set(''));
     this.focusEachNewStep();
@@ -189,8 +195,10 @@ export class SlackAddDialogComponent {
     const problem = slackTokenErrorKey(typed);
     this.localErrorKey.set(problem);
     if (problem !== null) return;
+    const name = this.displayName().trim();
+    this.sentName = name;
     this.flow.create({
-      displayName: this.displayName().trim(),
+      displayName: name,
       userToken: typed.trim(),
       processingMode: this.mode(),
       notifyPreviewEnabled: this.previewEnabled(),
@@ -228,7 +236,7 @@ export class SlackAddDialogComponent {
   }
 
   private resultOf(created: SlackAccountCreated): SlackAddResult {
-    const typed = this.displayName().trim();
-    return { accountId: created.accountId, displayName: slackAccountName(typed !== '' ? typed : created.workspaceName, created.workspaceDomain) };
+    const sent = this.sentName;
+    return { accountId: created.accountId, displayName: slackAccountName(sent !== '' ? sent : created.workspaceName, created.workspaceDomain) };
   }
 }
