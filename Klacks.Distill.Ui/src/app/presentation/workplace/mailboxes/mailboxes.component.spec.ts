@@ -14,6 +14,7 @@ import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-ac
 import { SECRET_KEY, settle, textOf, typeInto } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
+import { modalAccessibleName, renderAll } from '../../../testing/real-modal.testing';
 import { ToastService } from '../../toast/toast.service';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
 import { MailboxesComponent } from './mailboxes.component';
@@ -500,6 +501,18 @@ describe('MailboxesComponent', () => {
       expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
       expect(document.body.querySelector('ngb-modal-window')).toBeNull();
     });
+
+    it('closes when the page ends during the save (browser back), and the password is gone', async () => {
+      await startChange();
+      const ref = TestBed.inject(NgbModal);
+      expect(ref.hasOpenModals()).toBe(true);
+
+      fixture.destroy();
+      await renderAll(fixture);
+
+      expect(document.body.querySelector('ngb-modal-window')).toBeNull();
+      expect(document.body.innerHTML).not.toContain(SECRET_KEY);
+    });
   });
 
   describe('deleting', () => {
@@ -520,6 +533,18 @@ describe('MailboxesComponent', () => {
       expect(body).toContain('cannot be undone in Distill');
       expect(body).toContain('Nothing is deleted or changed in the mailbox itself');
       expect(inModal('.modal-body b')).toBeNull();
+      expect(modalAccessibleName()).toBe('Remove the mailbox from Distill?');
+      http.expectNone({ method: 'DELETE', url: '/api/source-accounts/a-1' });
+    });
+
+    it('closes the question when the page ends', async () => {
+      await open();
+      await clickDelete();
+
+      fixture.destroy();
+      await renderAll(fixture);
+
+      expect(document.body.querySelector('ngb-modal-window')).toBeNull();
       http.expectNone({ method: 'DELETE', url: '/api/source-accounts/a-1' });
     });
 

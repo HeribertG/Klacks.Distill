@@ -7,9 +7,9 @@
  * result once Microsoft confirmed; when the mailbox could not be checked it says so and offers the connection test.
  * Closing while waiting abandons the sign-in (the code simply runs out); while a question to the API is open, closing waits
  * for its answer, so a mailbox that was just created is not lost. When the session ends (401) it closes by itself. Open it
- * with NgbModal and the page's injector, with a beforeDismiss that lets the dismiss through when the session or the page has
- * ended and otherwise asks allowDismiss(); then call configure(). When the page behind the dialog ends (browser back), it
- * closes like a click on Close: at once, or after the open question is answered.
+ * with openGuardedDialog, the page's injector, canLeave = allowDismiss() and dismissWhenOwnerEnds false, and configure()
+ * it. When the page behind the dialog ends (browser back), it closes like a click on Close: at once, or after the open
+ * question is answered.
  * @param request - New mailbox or renewal, with the name shown in the title; set by configure()
  * @param copyState - Whether the last copy of the code worked
  * @param closing - True when closing was asked while a question was open

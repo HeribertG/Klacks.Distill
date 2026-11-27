@@ -8,6 +8,7 @@ import { AiSettingsPageService } from '../../../../application/ai-settings/ai-se
 import { DistillSettings } from '../../../../domain/models/settings/distill-settings.interface';
 import { settingsOf } from '../../../../testing/ai-settings.testing';
 import { settle, textOf, typeInto } from '../../../../testing/dom.testing';
+import { modalAccessibleName, modalIsOpen, noAnimationProvider, pressEscapeInModal, renderAll } from '../../../../testing/real-modal.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../toast/toast.service';
@@ -53,7 +54,7 @@ describe('GeneralSettingsCardComponent', () => {
     const configure = vi.fn();
     const modalOpen = vi
       .spyOn(TestBed.inject(NgbModal), 'open')
-      .mockReturnValue({ componentInstance: { configure }, result } as unknown as NgbModalRef);
+      .mockReturnValue({ componentInstance: { configure }, result, dismiss: vi.fn() } as unknown as NgbModalRef);
     return { modalOpen, configure };
   };
   const answerConfirm = async (): Promise<void> => {
@@ -288,5 +289,59 @@ describe('GeneralSettingsCardComponent', () => {
       putRequest().flush(null, NO_CONTENT);
       http.expectOne('/api/settings').flush(settingsOf());
     });
+  });
+});
+
+describe('GeneralSettingsCardComponent with the real question', () => {
+  let fixture: ComponentFixture<GeneralSettingsCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+
+  const askZero = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [GeneralSettingsCardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), AiSettingsPageService, englishTranslation(), noAnimationProvider],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(AiSettingsPageService).load();
+    http.expectOne('/api/llm/providers').flush([]);
+    http.expectOne('/api/llm/models').flush([]);
+    http.expectOne('/api/settings').flush(settingsOf());
+    fixture = TestBed.createComponent(GeneralSettingsCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    typeInto(host.querySelector('#general-budget') as HTMLInputElement, '0');
+    await settle(fixture);
+    (host.querySelector('#general-save') as HTMLButtonElement).click();
+    await renderAll(fixture);
+  };
+
+  afterEach(() => {
+    try {
+      TestBed.inject(NgbModal).dismissAll();
+      http.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('asks the budget question in a dialog named by its title, which Esc closes without saving', async () => {
+    await askZero();
+
+    expect(modalAccessibleName()).toBe('Save the daily limit 0?');
+    await pressEscapeInModal(fixture);
+
+    expect(modalIsOpen()).toBe(false);
+    http.expectNone({ method: 'PUT', url: '/api/settings' });
+  });
+
+  it('closes the question when the page ends', async () => {
+    await askZero();
+
+    fixture.destroy();
+    await renderAll(fixture);
+
+    expect(modalIsOpen()).toBe(false);
   });
 });

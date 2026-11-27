@@ -7,8 +7,8 @@
  * or a log. While the request and the connection test that follows it run, the dialog cannot be closed or sent again.
  * When the password is stored and the connection works, a toast says so and the dialog closes; when the check fails, the
  * dialog stays open with the reason, and says that the password is stored. When the mailbox is gone or the session ended
- * (the page or the sign-in page says so), it closes by itself. Open it with NgbModal (with the injector of the page, so
- * it shares the page service, and a beforeDismiss that refuses while busy() is true) and call configure().
+ * (the page or the sign-in page says so), it closes by itself; it also closes when the page ends. Open it with
+ * openGuardedDialog and the injector of the page, so it shares the page service.
  * @param mailbox - The mailbox whose password is changed, set by configure()
  * @param identity - The hidden user name next to the password field: the user name of the mailbox, never the owner
  * @param password - The text of the field; never kept after a send
@@ -96,6 +96,7 @@ export class MailboxPasswordDialogComponent {
       });
   }
 
+  /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */
   private finish(change: MailboxPasswordChange, target: MailboxPasswordTarget): void {
     if (!change.stored) {
       this.refused(change.errorKey);

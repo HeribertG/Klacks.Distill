@@ -20,7 +20,9 @@ import { LanguageService } from '../../../application/preferences/language.servi
 import { SessionService } from '../../../application/session/session.service';
 import { SessionState } from '../../../domain/models/session/session-state.type';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
+import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { ToastService } from '../../toast/toast.service';
 import { DeviceCodeDialogRequest } from './device-code-dialog/device-code-dialog-request.type';
@@ -41,9 +43,7 @@ const SESSION_ENDED: SessionState = 'SignedOut';
 const PASSWORD_DIALOG_TITLE_ID = 'mailbox-password-title';
 const ADD_DIALOG_TITLE_ID = 'mailbox-add-title';
 const SIGN_IN_DIALOG_TITLE_ID = 'device-code-title';
-const CONFIRM_DIALOG_TITLE_ID = 'confirm-dialog-title';
 const LARGE_DIALOG = 'lg';
-const STATIC_BACKDROP = 'static';
 
 @Component({
   selector: 'app-mailboxes',
@@ -89,12 +89,12 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected add(): void {
-    const dialog = this.modal.open(MailboxAddDialogComponent, {
-      size: LARGE_DIALOG,
-      backdrop: STATIC_BACKDROP,
+    const dialog = openGuardedDialog(this.modal, MailboxAddDialogComponent, {
       injector: this.injector,
-      ariaLabelledBy: ADD_DIALOG_TITLE_ID,
-      beforeDismiss: () => !(dialog.componentInstance as MailboxAddDialogComponent).busy() || this.sessionEnded() || this.page.gone(),
+      titleId: ADD_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
     });
     dialog.result.then(
       (result: MailboxAddResult) => this.afterAdd(result),
@@ -111,11 +111,15 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected remove(account: SourceAccountSummary): void {
-    const dialog = this.modal.open(ConfirmDialogComponent, { ariaLabelledBy: CONFIRM_DIALOG_TITLE_ID });
-    (dialog.componentInstance as ConfirmDialogComponent).configure({
-      titleKey: DELETE_TITLE_KEY,
-      message: this.translate.instant(DELETE_MESSAGE_KEY, { name: account.displayName }),
-      confirmKey: DELETE_CONFIRM_KEY,
+    const dialog = openGuardedDialog(this.modal, ConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure({
+          titleKey: DELETE_TITLE_KEY,
+          message: this.translate.instant(DELETE_MESSAGE_KEY, { name: account.displayName }),
+          confirmKey: DELETE_CONFIRM_KEY,
+        }),
     });
     dialog.result.then(
       () => this.delete(account),
@@ -134,14 +138,15 @@ export class MailboxesComponent implements OnInit {
   }
 
   private openSignIn(request: DeviceCodeDialogRequest): void {
-    const dialog = this.modal.open(DeviceCodeDialogComponent, {
-      size: LARGE_DIALOG,
-      backdrop: STATIC_BACKDROP,
+    const dialog = openGuardedDialog(this.modal, DeviceCodeDialogComponent, {
       injector: this.injector,
-      ariaLabelledBy: SIGN_IN_DIALOG_TITLE_ID,
-      beforeDismiss: () => this.sessionEnded() || this.page.gone() || (dialog.componentInstance as DeviceCodeDialogComponent).allowDismiss(),
+      titleId: SIGN_IN_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (signIn) => signIn.allowDismiss(),
+      configure: (signIn) => signIn.configure(request),
     });
-    (dialog.componentInstance as DeviceCodeDialogComponent).configure(request);
     dialog.result.then(
       (result: DeviceCodeDialogResult) => this.afterSignIn(request, result),
       () => this.reloadUnlessSignedOut(),
@@ -160,12 +165,11 @@ export class MailboxesComponent implements OnInit {
   }
 
   private openPassword(target: MailboxPasswordTarget): void {
-    const dialog = this.modal.open(MailboxPasswordDialogComponent, {
+    openGuardedDialog(this.modal, MailboxPasswordDialogComponent, {
       injector: this.injector,
-      ariaLabelledBy: PASSWORD_DIALOG_TITLE_ID,
-      beforeDismiss: () => !(dialog.componentInstance as MailboxPasswordDialogComponent).busy() || this.sessionEnded(),
+      titleId: PASSWORD_DIALOG_TITLE_ID,
+      configure: (dialog) => dialog.configure(target),
     });
-    (dialog.componentInstance as MailboxPasswordDialogComponent).configure(target);
   }
 
   private reloadUnlessSignedOut(): void {

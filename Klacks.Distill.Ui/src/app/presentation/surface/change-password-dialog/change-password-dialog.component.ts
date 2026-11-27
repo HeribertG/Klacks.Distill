@@ -3,10 +3,13 @@
 /**
  * Dialog to change the owner password: the current password once, the new one twice (length rule from the API). The
  * entries are checked first; then all three fields are emptied and the change is sent. On success a short toast says
- * so and the dialog closes (the API renews this browser's session and ends every other one). A 401 is handled by the
- * session interceptor, which closes the dialog and opens the sign-in page.
+ * so and the dialog closes (the API renews this browser's session and ends every other one). The fields are also
+ * emptied on cancel and when the dialog is destroyed, which is what Esc and a click on the backdrop do. While the change
+ * runs, the dialog cannot be closed or sent again (cancel is off and the opener refuses a dismiss). A 401 is handled by
+ * the session interceptor, which closes the dialog and opens the sign-in page. Open it with openGuardedDialog.
  */
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -53,6 +56,11 @@ export class ChangePasswordDialogComponent {
   readonly errorKey = signal<string | null>(null);
   readonly errorParams = signal<Record<string, number>>({});
   readonly ruleParams = computed(() => ({ min: this.minLength(), max: this.maxLength() }));
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.clearFields());
+  }
 
   submit(event: Event): void {
     event.preventDefault();
@@ -63,21 +71,39 @@ export class ChangePasswordDialogComponent {
       return;
     }
     const request = { currentPassword: this.current(), newPassword: this.next() };
-    this.current.set('');
-    this.next.set('');
-    this.repeat.set('');
+    this.clearFields();
     this.busy.set(true);
     this.errorKey.set(null);
     this.session
       .changePassword(request)
-      .pipe(finalize(() => this.busy.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
       .subscribe({
         next: () => {
-          this.toast.showSuccess(this.translate.instant(SAVED_KEY));
-          this.activeModal.close(true);
+          this.busy.set(false);
+          this.finish();
         },
         error: (error: unknown) => this.showFailure(error),
       });
+  }
+
+  cancel(): void {
+    this.clearFields();
+    this.activeModal.dismiss();
+  }
+
+  /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */
+  private finish(): void {
+    this.toast.showSuccess(this.translate.instant(SAVED_KEY));
+    this.activeModal.close(true);
+  }
+
+  private clearFields(): void {
+    this.current.set('');
+    this.next.set('');
+    this.repeat.set('');
   }
 
   private clientCheck(): string | null {

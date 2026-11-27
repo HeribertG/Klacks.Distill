@@ -10,8 +10,8 @@
  * the page, which opens the device-code sign-in; when the Microsoft sign-in is not set up, that is said before anything
  * else is typed. When the session ends, the new mailbox is gone or the page behind the dialog has ended (browser back), the
  * dialog closes by itself; while the check of the new mailbox runs after the page ended, a close button is shown, so the
- * check step is never a dead end. Open it with NgbModal and the page's injector, with a beforeDismiss that refuses while
- * busy() is true unless the session or the page has ended. On every step change the focus moves into the new step (its
+ * check step is never a dead end. Open it with openGuardedDialog, the page's injector and dismissWhenOwnerEnds false (it
+ * reacts to the end of the page itself). On every step change the focus moves into the new step (its
  * first field, or the close button of the result), so Esc and Tab keep working after Enter or Back removed the old field.
  * @param address - The typed mail address
  * @param displayName - The typed name of the mailbox; empty = the address

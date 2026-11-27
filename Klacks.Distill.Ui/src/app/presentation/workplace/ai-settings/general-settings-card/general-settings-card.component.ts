@@ -10,7 +10,7 @@
  * @param budgetText - The raw text of the budget field (kept as typed, so a half-typed number is never overwritten)
  * @param busy - A save is running or is being confirmed
  */
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, Injector, linkedSignal, signal } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -24,7 +24,9 @@ import { isValidBudget, parseBudget } from '../../../../domain/helpers/daily-bud
 import { isValidNoteLanguage } from '../../../../domain/helpers/note-language.helper';
 import { formatCount } from '../../../../domain/helpers/number-format.helper';
 import { UpdateDistillSettingsRequest } from '../../../../domain/models/settings/update-distill-settings-request.interface';
+import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
+import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { ToastService } from '../../../toast/toast.service';
 
 const SAVED_KEY = 'common.saved';
@@ -44,6 +46,7 @@ const ZERO_CONFIRM_KEY = 'ai-settings.general.budget-confirm-yes';
 export class GeneralSettingsCardComponent {
   protected readonly page = inject(AiSettingsPageService);
   private readonly modal = inject(NgbModal);
+  private readonly injector = inject(Injector);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly uiLanguage = inject(LanguageService).language;
@@ -109,11 +112,15 @@ export class GeneralSettingsCardComponent {
   }
 
   private confirmZero(request: UpdateDistillSettingsRequest): void {
-    const dialog = this.modal.open(ConfirmDialogComponent);
-    (dialog.componentInstance as ConfirmDialogComponent).configure({
-      titleKey: ZERO_TITLE_KEY,
-      message: this.translate.instant(ZERO_MESSAGE_KEY),
-      confirmKey: ZERO_CONFIRM_KEY,
+    const dialog = openGuardedDialog(this.modal, ConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure({
+          titleKey: ZERO_TITLE_KEY,
+          message: this.translate.instant(ZERO_MESSAGE_KEY),
+          confirmKey: ZERO_CONFIRM_KEY,
+        }),
     });
     dialog.result.then(
       () => this.send(request),

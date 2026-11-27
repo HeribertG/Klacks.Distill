@@ -4,14 +4,16 @@
  * Dialog to add an AI model. A model has two names: the exact name at the provider (it may contain a slash) and the id
  * in Distill (unique, no slash, not only dots, because it becomes part of a web address). The id is proposed from the
  * name at the provider, with a slash replaced, until the owner types an id himself. The entries are checked before
- * they are sent; a refusal of the API is explained inside the dialog. Open it with NgbModal and the injector of the
- * page, so it shares the page service.
+ * they are sent; a refusal of the API is explained inside the dialog. While the save runs, the dialog cannot be closed
+ * (cancel is off and the opener refuses a dismiss); when it is destroyed during the save, no toast follows. Open it with
+ * openGuardedDialog and the injector of the page, so it shares the page service.
  * @param providerChoice - The provider the owner chose; empty = the first provider
  * @param apiModelId - The text of the field "model at the provider"
  * @param modelName - The display name
  * @param typedModelId - The id the owner typed; ignored while the id was not touched
  */
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -33,6 +35,7 @@ export class ModelAddDialogComponent {
   private readonly page = inject(AiSettingsPageService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly activeModal = inject(NgbActiveModal);
 
@@ -69,10 +72,17 @@ export class ModelAddDialogComponent {
     this.errorKey.set(null);
     this.page
       .addModel(request)
-      .pipe(finalize(() => this.busy.set(false)))
-      .subscribe((key) => this.finish(key));
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe((key) => {
+        this.busy.set(false);
+        this.finish(key);
+      });
   }
 
+  /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */
   private finish(errorKey: string | null): void {
     if (errorKey === null) {
       this.toast.showSuccess(this.translate.instant(SAVED_KEY));

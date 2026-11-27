@@ -1,14 +1,18 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
+import { sessionExpiredInterceptor } from '../../../../application/session/session-expired.interceptor';
+import { SessionService } from '../../../../application/session/session.service';
+import { inModal, modalAccessibleName, modalIsOpen, noAnimationProvider, pressEscapeInModal, renderAll } from '../../../../testing/real-modal.testing';
 import { LlmModel } from '../../../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../../../domain/models/llm/llm-provider.interface';
 import { modelOf, providerOf } from '../../../../testing/ai-settings.testing';
-import { settle, textOf } from '../../../../testing/dom.testing';
+import { settle, textOf, typeInto } from '../../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
 import { ModelAddDialogComponent } from './model-add-dialog/model-add-dialog.component';
@@ -51,7 +55,7 @@ describe('ModelsCardComponent', () => {
     const configure = vi.fn();
     const modalOpen = vi
       .spyOn(TestBed.inject(NgbModal), 'open')
-      .mockReturnValue({ componentInstance: { configure }, result } as unknown as NgbModalRef);
+      .mockReturnValue({ componentInstance: { configure }, result, dismiss: vi.fn() } as unknown as NgbModalRef);
     return { modalOpen, configure };
   };
   const flushModels = (models: readonly LlmModel[] = MODELS): void => {
@@ -229,6 +233,132 @@ describe('ModelsCardComponent', () => {
       await open([], []);
 
       expect((host.querySelector('.add-model') as HTMLButtonElement).disabled).toBe(true);
+    });
+  });
+});
+
+describe('ModelsCardComponent with the real dialogs', () => {
+  let fixture: ComponentFixture<ModelsCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+
+  const open = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [ModelsCardComponent],
+      providers: [
+        provideHttpClient(withInterceptors([sessionExpiredInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        AiSettingsPageService,
+        englishTranslation(),
+        noAnimationProvider,
+      ],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    TestBed.inject(AiSettingsPageService).load();
+    http.expectOne('/api/llm/providers').flush(PROVIDERS);
+    http.expectOne('/api/llm/models').flush(MODELS);
+    http.expectOne('/api/settings').flush({ noteLanguage: 'de', dailyTokenBudget: 1, tokensUsedToday: 0 });
+    fixture = TestBed.createComponent(ModelsCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+
+  const openAddDialog = async (): Promise<void> => {
+    (host.querySelector('.add-model') as HTMLButtonElement).click();
+    await renderAll(fixture);
+  };
+  const sendAdd = async (): Promise<void> => {
+    await openAddDialog();
+    typeInto(inModal<HTMLInputElement>('#model-add-api-id'), 'deepseek-reasoner');
+    typeInto(inModal<HTMLInputElement>('#model-add-name'), 'Reasoner');
+    await renderAll(fixture);
+    inModal<HTMLButtonElement>('#model-add-submit').click();
+    await renderAll(fixture);
+  };
+  const openDelete = async (): Promise<void> => {
+    (Array.from(host.querySelectorAll('tbody tr')[1].querySelectorAll('button')).find((button) => textOf(button) === 'Delete') as HTMLButtonElement).click();
+    await renderAll(fixture);
+  };
+
+  afterEach(() => {
+    try {
+      TestBed.inject(NgbModal).dismissAll();
+      http.verify({ ignoreCancelled: true });
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  describe('the add dialog', () => {
+    it('is named by its title', async () => {
+      await open();
+      await openAddDialog();
+
+      expect(modalAccessibleName()).toBe('Add model');
+    });
+
+    it('closes with Esc while nothing runs', async () => {
+      await open();
+      await openAddDialog();
+
+      await pressEscapeInModal(fixture);
+
+      expect(modalIsOpen()).toBe(false);
+    });
+
+    it('does not close with Esc while the save runs, and cancel is off', async () => {
+      await open();
+      await sendAdd();
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/models' });
+
+      await pressEscapeInModal(fixture);
+
+      expect(modalIsOpen()).toBe(true);
+      expect(inModal<HTMLButtonElement>('#model-add-cancel').disabled).toBe(true);
+      request.flush(null, NO_CONTENT);
+      http.match('/api/llm/models').forEach((entry) => entry.flush(MODELS));
+      await renderAll(fixture);
+      expect(modalIsOpen()).toBe(false);
+    });
+
+    it('closes when the page ends, also while the save runs', async () => {
+      await open();
+      await sendAdd();
+
+      fixture.destroy();
+      await renderAll(fixture);
+
+      expect(modalIsOpen()).toBe(false);
+    });
+
+    it('is closed by the session interceptor on a 401 during the save', async () => {
+      await open();
+      await sendAdd();
+
+      http.expectOne({ method: 'POST', url: '/api/llm/models' }).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await renderAll(fixture);
+
+      expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
+      expect(modalIsOpen()).toBe(false);
+    });
+  });
+
+  describe('the delete question', () => {
+    it('is named by its title, closes with Esc and closes when the page ends', async () => {
+      await open();
+      await openDelete();
+      expect(modalAccessibleName()).toBe('Remove the model?');
+
+      await pressEscapeInModal(fixture);
+      expect(modalIsOpen()).toBe(false);
+
+      await openDelete();
+      fixture.destroy();
+      await renderAll(fixture);
+      expect(modalIsOpen()).toBe(false);
     });
   });
 });

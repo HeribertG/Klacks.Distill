@@ -7,9 +7,8 @@
  * server delete the stored key; the dialog warns before that happens. The key is also emptied when the dialog is destroyed,
  * which is what Esc and a click on the backdrop do. While the save runs, the dialog cannot be closed or sent again (cancel is
  * off and the opener refuses a dismiss), and it is no longer busy when it closes itself. When the session ended (401) it
- * closes without a text; when it is destroyed during the save, no toast follows. Open it with NgbModal (with the injector of
- * the page, so it shares the page service, and a beforeDismiss that refuses while busy() is true unless the session has
- * ended) and call configure() on the instance.
+ * closes without a text; when it is destroyed during the save (also when the page ends), no toast follows. Open it with
+ * openGuardedDialog and the injector of the page, so it shares the page service.
  * @param provider - The provider that is edited, set by configure()
  * @param identity - The hidden user name next to the key field: the fixed text api-key: and the provider id, never the owner
  * @param apiKey - The text of the key field; never kept after a save
@@ -127,6 +126,7 @@ export class ProviderEditDialogComponent {
       });
   }
 
+  /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */
   private finish(outcome: ProviderSaveOutcome): void {
     if (outcome.saved) {
       this.toast.showSuccess(this.translate.instant(SAVED_KEY));

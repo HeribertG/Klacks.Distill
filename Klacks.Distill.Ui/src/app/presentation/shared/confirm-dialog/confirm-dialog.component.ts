@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Modal body that asks the user to confirm a destructive action. Open it with NgbModal and call configure() on the
- * component instance; the dialog closes with true on confirm and is dismissed on cancel.
+ * Modal body that asks the user to confirm a destructive action. Open it with openGuardedDialog (title id
+ * CONFIRM_DIALOG_TITLE_ID) and call configure(); the dialog closes with true on confirm and is dismissed on cancel.
  * @param titleKey - Translation key of the title
  * @param message - Already translated text of the question
  * @param confirmKey - Translation key of the confirm button

@@ -13,9 +13,12 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
 import { LlmModel } from '../../../../domain/models/llm/llm-model.interface';
+import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
+import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { ModelAddDialogComponent } from './model-add-dialog/model-add-dialog.component';
 
+const ADD_DIALOG_TITLE_ID = 'model-add-title';
 const DELETE_TITLE_KEY = 'ai-settings.model.delete-title';
 const DELETE_MESSAGE_KEY = 'ai-settings.model.delete-message';
 const DELETE_CONFIRM_KEY = 'ai-settings.model.delete';
@@ -42,7 +45,7 @@ export class ModelsCardComponent {
   }
 
   protected add(): void {
-    this.modal.open(ModelAddDialogComponent, { injector: this.injector, ariaLabelledBy: 'model-add-title' });
+    openGuardedDialog(this.modal, ModelAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID });
   }
 
   protected makeDefault(model: LlmModel): void {
@@ -53,11 +56,15 @@ export class ModelsCardComponent {
 
   protected remove(model: LlmModel): void {
     if (!this.begin(model)) return;
-    const dialog = this.modal.open(ConfirmDialogComponent);
-    (dialog.componentInstance as ConfirmDialogComponent).configure({
-      titleKey: DELETE_TITLE_KEY,
-      message: this.translate.instant(DELETE_MESSAGE_KEY, { name: model.modelName }),
-      confirmKey: DELETE_CONFIRM_KEY,
+    const dialog = openGuardedDialog(this.modal, ConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure({
+          titleKey: DELETE_TITLE_KEY,
+          message: this.translate.instant(DELETE_MESSAGE_KEY, { name: model.modelName }),
+          confirmKey: DELETE_CONFIRM_KEY,
+        }),
     });
     dialog.result.then(
       () => this.finish(this.page.deleteModel(model.modelId)),

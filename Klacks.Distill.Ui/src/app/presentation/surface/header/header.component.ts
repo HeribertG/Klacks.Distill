@@ -5,7 +5,7 @@
  * sign-out. The sign-out asks first, because the API then ends every sign-in of the owner everywhere; only a confirmed
  * sign-out (204) opens the sign-in page, a failed one says that the owner may still be signed in.
  */
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, Injector, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faKey, faMoon, faRightFromBracket, faSun } from '@fortawesome/free-solid-svg-icons';
@@ -18,10 +18,13 @@ import { SIGN_OUT_ERROR_KEY } from '../../../application/session/session-error-k
 import { SessionService } from '../../../application/session/session.service';
 import { LOGIN_URL } from '../../../domain/constants/app-paths.constants';
 import { UiLanguage } from '../../../domain/models/preferences/ui-language.type';
+import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { ToastService } from '../../toast/toast.service';
 import { ChangePasswordDialogComponent } from '../change-password-dialog/change-password-dialog.component';
 
+const CHANGE_PASSWORD_TITLE_ID = 'change-password-title';
 const SIGN_OUT_KEY = 'header.sign-out';
 const SIGN_OUT_QUESTION_KEY = 'header.sign-out-question';
 
@@ -37,6 +40,7 @@ export class HeaderComponent {
   private readonly themeService = inject(ThemeService);
   private readonly session = inject(SessionService);
   private readonly modal = inject(NgbModal);
+  private readonly injector = inject(Injector);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -59,17 +63,21 @@ export class HeaderComponent {
   }
 
   openChangePassword(): void {
-    this.modal.open(ChangePasswordDialogComponent);
+    openGuardedDialog(this.modal, ChangePasswordDialogComponent, { injector: this.injector, titleId: CHANGE_PASSWORD_TITLE_ID });
   }
 
   signOut(): void {
     if (this.signingOut()) return;
     this.signingOut.set(true);
-    const dialog = this.modal.open(ConfirmDialogComponent);
-    (dialog.componentInstance as ConfirmDialogComponent).configure({
-      titleKey: SIGN_OUT_KEY,
-      message: this.translate.instant(SIGN_OUT_QUESTION_KEY),
-      confirmKey: SIGN_OUT_KEY,
+    const dialog = openGuardedDialog(this.modal, ConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure({
+          titleKey: SIGN_OUT_KEY,
+          message: this.translate.instant(SIGN_OUT_QUESTION_KEY),
+          confirmKey: SIGN_OUT_KEY,
+        }),
     });
     dialog.result.then(
       () => this.sendSignOut(),

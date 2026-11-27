@@ -13,6 +13,7 @@ import { LlmProvider } from '../../../../domain/models/llm/llm-provider.interfac
 import { providerOf } from '../../../../testing/ai-settings.testing';
 import { SECRET_KEY, settle, textOf, typeInto } from '../../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
+import { modalAccessibleName } from '../../../../testing/real-modal.testing';
 import { ToastService } from '../../../toast/toast.service';
 import { ProviderEditDialogComponent } from './provider-edit-dialog/provider-edit-dialog.component';
 import { ProvidersCardComponent } from './providers-card.component';
@@ -100,7 +101,7 @@ describe('ProvidersCardComponent', () => {
     const configure = vi.fn();
     const modalOpen = vi
       .spyOn(TestBed.inject(NgbModal), 'open')
-      .mockReturnValue({ componentInstance: { configure }, result: Promise.resolve(true) } as unknown as NgbModalRef);
+      .mockReturnValue({ componentInstance: { configure }, result: Promise.resolve(true), dismiss: vi.fn() } as unknown as NgbModalRef);
 
     (rows()[1].querySelector('button') as HTMLButtonElement).click();
 
@@ -210,6 +211,28 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
     expect(modalOpen()).toBe(false);
     expect(instance.apiKey()).toBe('');
     expect(document.body.innerHTML).not.toContain(SECRET_KEY);
+    expect(toastTexts()).toEqual([]);
+  });
+
+  it('is named by its title', async () => {
+    await open();
+    await openDialogAndType();
+
+    expect(modalAccessibleName()).toBe('Edit provider "DeepSeek"');
+  });
+
+  it('closes when the page ends during the save (browser back), with no toast and no key left', async () => {
+    await open();
+    await openDialogAndType();
+    const instance = dialog();
+    inModal<HTMLButtonElement>('#provider-edit-submit').click();
+    await render();
+
+    fixture.destroy();
+    await render();
+
+    expect(modalOpen()).toBe(false);
+    expect(instance.apiKey()).toBe('');
     expect(toastTexts()).toEqual([]);
   });
 
