@@ -8,6 +8,7 @@
  */
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
+import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
 import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { RunPageService } from '../../../application/run/run-page.service';
@@ -19,7 +20,6 @@ import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-
 import { TimeOfDayPipe } from '../../shared/pipes/time.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { RefreshButtonComponent } from '../../shared/refresh-button/refresh-button.component';
-import { MailboxRow } from './mailbox-row.interface';
 
 @Component({
   selector: 'app-run',
