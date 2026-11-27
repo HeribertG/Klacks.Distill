@@ -22,8 +22,12 @@ const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSumm
 });
 
 describe('isSlackTeamId', () => {
-  it.each(['T0123ABCD', 'T024BE7LD', 'T0123456789AB'])('recognises the raw team id %s', (value) => {
+  it.each(['T0123ABCD', 'T024BE7LD', 'T0BKFP31R1V', 'T0123456789A'])('recognises the raw team id %s', (value) => {
     expect(isSlackTeamId(value)).toBe(true);
+  });
+
+  it.each(['TECHNOLOGY', 'TESTKONTO', 'TEAMWORK', 'TRANSPORTER', 'T0123456789AB'])('keeps %s as a name (no digit, or longer than 12)', (value) => {
+    expect(isSlackTeamId(value)).toBe(false);
   });
 
   it.each(['Team Muster', 'TEAM', 'T0123abcd', 'T01 23ABCD', 'X0123ABCD', 'T0123', '', ' T0123ABCD'])('takes %j for a name', (value) => {
