@@ -7,7 +7,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 
 /// <summary>
 /// The one place that builds the external id of a chat message from its conversation id and its Slack timestamp, and reads both
-/// back. The conversation id is ASCII letters and digits; the timestamp is digits, one point, digits. Both are at most
+/// back, and the alphabet rules for Slack ids (<see cref="IsSlackId"/>: conversation, user and team ids) and timestamps
+/// (<see cref="IsTimestamp"/>). The conversation id is ASCII letters and digits; the timestamp is digits, one point, digits. Both are at most
 /// <see cref="FieldLimits.ChatIdLength"/> characters. An edited message keeps its timestamp and therefore its id.
 /// </summary>
 public static class ChatMessageId
@@ -24,7 +25,7 @@ public static class ChatMessageId
         conversationId = null;
         ts = null;
         var parts = externalId.Split(Separator);
-        if (parts.Length != PartCount || !IsConversationId(parts[0]) || !IsTimestamp(parts[1]))
+        if (parts.Length != PartCount || !IsSlackId(parts[0]) || !IsTimestamp(parts[1]))
         {
             return false;
         }
@@ -34,8 +35,8 @@ public static class ChatMessageId
         return true;
     }
 
-    private static bool IsConversationId(string value) =>
-        value.Length is > 0 and <= FieldLimits.ChatIdLength && value.All(char.IsAsciiLetterOrDigit);
+    public static bool IsSlackId([NotNullWhen(true)] string? value) =>
+        value is { Length: > 0 and <= FieldLimits.ChatIdLength } && value.All(char.IsAsciiLetterOrDigit);
 
     public static bool IsTimestamp(string value)
     {

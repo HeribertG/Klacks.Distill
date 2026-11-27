@@ -4,7 +4,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
 /// Bounds of one Slack pass (design sections 3.3 to 3.5 and 6.3): the first-run window, the caps per pass, the thread follow window,
-/// page sizes, the name cache and the prompt limits of a chat message.
+/// page sizes, the name cache and the prompt limits of a chat message. <see cref="OwnPostFollowDays"/> is how long a top-level channel
+/// post of the owner is followed for replies; <see cref="MaxNameChars"/> caps a user or channel name taken from Slack.
 /// </summary>
 public static class SlackDefaults
 {
@@ -18,6 +19,8 @@ public static class SlackDefaults
     public const int MaxRereadsPerPass = 20;
     public const int MaxRereadPages = 2;
     public const int ThreadFollowDays = 7;
+    public const int OwnPostFollowDays = 1;
+    public const int MaxNameChars = 80;
     public const int ConversationListLimit = 999;
     public const int MaxConversationListPages = 10;
     public const int HistoryPageLimit = 200;

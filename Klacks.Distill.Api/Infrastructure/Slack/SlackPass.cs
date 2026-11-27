@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// <summary>
 /// The state of one read of one Slack account: the cursors (changed in place, new ones added, dropped ones left out of the result),
 /// the candidates found by the steps (one per external id; the stronger context wins: direct message, group message, mention, thread
-/// reply), what each cursor met, the call budgets, and the account's state. <see cref="Select"/> applies the cap and moves every cursor
+/// reply), what each cursor met, the call budgets, the count of messages skipped for a malformed id, whether names can still be asked
+/// for, and the account's state. <see cref="Select"/> applies the cap and moves every cursor
 /// over its unbroken run of handled items (decision D15).
 /// </summary>
 internal sealed class SlackPass
@@ -70,6 +71,10 @@ internal sealed class SlackPass
     internal int ConversationCalls { get; set; }
 
     internal int DiscoveryCalls { get; set; }
+
+    internal int MalformedSkipped { get; set; }
+
+    internal bool NamesUnavailable { get; set; }
 
     internal bool Stopped { get; private set; }
 
