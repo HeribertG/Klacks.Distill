@@ -442,6 +442,7 @@ describe('RunComponent', () => {
       const rows = mailboxRows().map((row) => cells(row));
       expect(rows[0]).toEqual(['Privat', formatTimestamp('2026-11-26T09:00:00Z', 'en'), 'OK']);
       expect(rows[1]).toEqual(['Arbeit', 'never', 'not read yet']);
+      expect(rows[3][1]).toBe(`${formatTimestamp('2026-11-26T09:00:00Z', 'en')}, without success`);
       expect(rows[2][2]).toBe('New sign-in needed');
       expect(rows[3][2]).toBe('An error occurred at the last pass. Error type (for support): ImapProtocolException');
       expect(rows[4][2]).toBe('Microsoft could not be reached at the last pass');

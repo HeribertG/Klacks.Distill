@@ -171,7 +171,7 @@ describe('MailboxesComponent', () => {
         'Name',
         'Mail address',
         'Sign-in',
-        'Last pass',
+        'Last attempt',
         'State',
         'Actions',
       ]);
@@ -181,6 +181,12 @@ describe('MailboxesComponent', () => {
       expect(textOf(row[2])).toBe('Password Server: imap.example.org');
       expect(textOf(row[3])).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
       expect(textOf(row[4])).toBe('OK');
+    });
+
+    it('says when the last attempt to read the mailbox failed, next to its time', async () => {
+      await open([account({ lastError: 'AuthenticationException' })]);
+
+      expect(textOf(cells(rows()[0])[3])).toBe(`${formatTimestamp('2026-11-26T09:00:00Z', 'en')}, without success`);
     });
 
     it('shows "never" for a mailbox that was not read yet', async () => {

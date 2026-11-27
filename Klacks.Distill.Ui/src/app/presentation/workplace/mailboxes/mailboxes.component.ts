@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The page "Postfächer": the mailboxes with their sign-in kind, last read time and state in plain words, adding a mailbox
+ * The page "Postfächer": the mailboxes with their sign-in kind, the time of the last read attempt (with "without success" when it failed; the API sets it on every attempt of a pass) and state in plain words, adding a mailbox
  * from its mail address (a dialog; a Microsoft mailbox goes on to the sign-in by code), a connection test per mailbox (the
  * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox, the password change of a password mailbox (a
  * dialog, followed by a connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens
