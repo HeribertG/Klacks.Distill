@@ -5,12 +5,14 @@ using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Presentation.Constants;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// LLM settings: providers with their key, models, and the default model. Keys are accepted and never returned.
+/// LLM settings: providers with their key, models, and the default model. Keys are accepted and never returned. A provider body
+/// over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -22,6 +24,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         mediator.Send(new ListLlmProvidersQuery(), cancellationToken);
 
     [HttpPut("providers/{providerId}")]
+    [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> UpdateProvider(
         string providerId, [FromBody] LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {

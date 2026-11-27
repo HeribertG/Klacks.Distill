@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Presentation.Constants;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -13,10 +14,13 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// Slack accounts: create one from a pasted user token and renew its token. The token is accepted, never returned, and nothing is sent
 /// to Slack before the body is valid (a user token of visible ASCII characters starting with <c>xoxp-</c>, at most 800 characters).
 /// Error bodies carry no Slack text; only a 412 names the missing scopes. Deleting, listing and testing use the source-account routes.
+/// A body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read; a Retry-After is at most
+/// <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
 [ApiController]
 [Route("api/slack-accounts")]
+[RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
 public sealed class SlackAccountsController(IMediator mediator) : ControllerBase
 {
     /// <response code="201">Created. Body: <c>accountId</c>, <c>workspaceName</c>, <c>workspaceDomain</c>, <c>slackUserName</c>.</response>
@@ -73,7 +77,7 @@ public sealed class SlackAccountsController(IMediator mediator) : ControllerBase
     {
         if (retryAfterSeconds is { } seconds)
         {
-            Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+            Response.Headers.RetryAfter = Math.Clamp(seconds, 0, SecretRequestLimits.MaxRetryAfterSeconds).ToString(CultureInfo.InvariantCulture);
         }
 
         return StatusCode(StatusCodes.Status429TooManyRequests);

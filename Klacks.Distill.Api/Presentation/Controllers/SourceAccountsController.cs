@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Presentation.Constants;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -14,6 +15,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// create and on a password change and never returned. A create for a mailbox that already has an account answers 422 without a detail;
 /// a password change answers 204, 404 (unknown account), 409 (a Microsoft account, whose secret is a sign-in) or 400.
 /// Deleting removes only the own rows of Distill (account, message references, notes); nothing happens on the mail server.
+/// A create or password body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -25,6 +27,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
         mediator.Send(new ListSourceAccountsQuery(), cancellationToken);
 
     [HttpPost]
+    [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<ActionResult<Guid>> Create([FromBody] SourceAccountInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new CreateSourceAccountCommand(input), cancellationToken);
@@ -32,6 +35,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     }
 
     [HttpPut("{id:guid}/password")]
+    [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> ChangePassword(Guid id, [FromBody] SourceAccountPasswordInput input, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new ChangeSourceAccountPasswordCommand(id, input.Password), cancellationToken);
