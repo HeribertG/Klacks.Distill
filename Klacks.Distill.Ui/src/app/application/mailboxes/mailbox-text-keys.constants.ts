@@ -33,4 +33,15 @@ export const MAILBOX_PASSWORD_ERROR_KEYS: Readonly<Partial<Record<number, string
   [HttpStatus.CONFLICT]: 'mailbox-password.error.microsoft',
 };
 
+export const PROPOSAL_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'mailbox-add.error.address',
+};
+
+export const MAILBOX_DUPLICATE_KEY = 'mailbox-add.error.duplicate';
+
+export const CREATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'mailbox-add.error.invalid',
+  [HttpStatus.UNPROCESSABLE_ENTITY]: MAILBOX_DUPLICATE_KEY,
+};
+
 export const RELOAD_AFTER_STATUSES: readonly number[] = [HttpStatus.NOT_FOUND, HttpStatus.CONFLICT];

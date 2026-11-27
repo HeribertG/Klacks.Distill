@@ -1,0 +1,87 @@
+.intro,
+.hint {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--colorLabel);
+}
+
+.intro {
+  margin: 0 0 16px;
+}
+
+.field {
+  margin-bottom: 12px;
+}
+
+.port-input {
+  width: 8rem;
+}
+
+.proposal-source,
+.proposal-domain {
+  margin: 0 0 12px;
+}
+
+.domain-warning,
+.unencrypted-warning,
+.microsoft-note {
+  margin: 4px 0 12px;
+  color: var(--alertWarningText);
+}
+
+.server-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+
+  dt {
+    font-weight: 600;
+    color: var(--colorLabel);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--colorInfo);
+  text-align: start;
+  text-decoration: underline;
+
+  &:disabled {
+    color: var(--colorInactive);
+    text-decoration: none;
+  }
+}
+
+.field-status {
+  min-height: 1.5em;
+  color: var(--colorLabel);
+}
+
+.result-ok {
+  color: var(--alertSuccessText);
+}
+
+.result-failed {
+  color: var(--bs-danger);
+}
+
+.field-error {
+  min-height: 1.5em;
+  margin-top: 8px;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

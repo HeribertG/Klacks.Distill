@@ -1,0 +1,54 @@
+.steps {
+  padding-inline-start: 1.25rem;
+
+  li {
+    margin-bottom: 12px;
+  }
+}
+
+.code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.user-code {
+  padding: 8px 16px;
+  border: 1px solid var(--standartBorderColor);
+  border-radius: 6px;
+  color: var(--standartTextColor);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  user-select: all;
+}
+
+.uri-text {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+
+.link-warning {
+  margin: 4px 0 0;
+  color: var(--alertWarningText);
+}
+
+.hint {
+  margin: 4px 0 0;
+  color: var(--colorLabel);
+}
+
+.status {
+  min-height: 1.5em;
+  margin-top: 12px;
+}
+
+.status-done {
+  color: var(--alertSuccessText);
+}
+
+.status-failed {
+  color: var(--bs-danger);
+}

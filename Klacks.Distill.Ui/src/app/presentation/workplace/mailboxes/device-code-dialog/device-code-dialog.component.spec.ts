@@ -1,0 +1,349 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { CLOCK } from '../../../../application/polling/clock.token';
+import { WAIT } from '../../../../application/polling/wait.token';
+import { formatTime } from '../../../../domain/helpers/date-format.helper';
+import { MicrosoftSignInCompletion } from '../../../../domain/models/microsoft/microsoft-sign-in-completion.interface';
+import { MicrosoftSignInStart } from '../../../../domain/models/microsoft/microsoft-sign-in-start.interface';
+import { englishTranslation, settle, textOf, useEnglish } from '../../../../testing/ai-settings.testing';
+import { ManualWait } from '../../../../testing/manual-wait.testing';
+import { DeviceCodeDialogComponent } from './device-code-dialog.component';
+
+const START_URL = '/api/microsoft-sign-ins';
+const COMPLETE_URL = '/api/microsoft-sign-ins/sign-in-1/complete';
+const STARTED: MicrosoftSignInStart = {
+  signInId: 'sign-in-1',
+  userCode: 'ABCD-EFGH',
+  verificationUri: 'https://microsoft.com/devicelogin',
+  expiresUtc: '2026-11-26T10:15:00Z',
+  intervalSeconds: 5,
+};
+const CREATED: MicrosoftSignInCompletion = { accountId: 'account-1', renewed: false, mailboxVerified: true };
+
+describe('DeviceCodeDialogComponent', () => {
+  let fixture: ComponentFixture<DeviceCodeDialogComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let wait: ManualWait;
+  let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+  let openWhenLeaving: boolean | null;
+
+  beforeEach(async () => {
+    wait = new ManualWait();
+    openWhenLeaving = null;
+    const leave = (): void => {
+      openWhenLeaving = fixture.componentInstance.signIn.requestOpen();
+    };
+    activeModal = { close: vi.fn(leave), dismiss: vi.fn(leave) };
+    TestBed.configureTestingModule({
+      imports: [DeviceCodeDialogComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: NgbActiveModal, useValue: activeModal },
+        { provide: WAIT, useValue: wait.wait },
+        { provide: CLOCK, useValue: () => Date.parse('2026-11-26T10:00:00Z') },
+        englishTranslation(),
+      ],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(DeviceCodeDialogComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  });
+
+  afterEach(() => http.verify({ ignoreCancelled: true }));
+
+  const el = <T extends HTMLElement>(selector: string): T => host.querySelector(selector) as T;
+  const statusText = (): string => textOf(el('#device-code-status'));
+  const click = async (selector: string): Promise<void> => {
+    el<HTMLButtonElement>(selector).click();
+    await settle(fixture);
+  };
+  const startNew = async (started: MicrosoftSignInStart = STARTED): Promise<void> => {
+    fixture.componentInstance.configure({ mode: 'new', displayName: 'Privat', mailboxAddress: 'privat@outlook.com' });
+    await settle(fixture);
+    http.expectOne({ method: 'POST', url: START_URL }).flush(started);
+    await settle(fixture);
+  };
+  const ask = async (): Promise<TestRequest> => {
+    wait.elapse();
+    await settle(fixture);
+    return http.expectOne({ method: 'POST', url: COMPLETE_URL });
+  };
+  const answer = async (status: number, body: MicrosoftSignInCompletion | null = null): Promise<void> => {
+    (await ask()).flush(body, { status, statusText: 'answer' });
+    await settle(fixture);
+  };
+  const failTransiently = async (): Promise<void> => {
+    (await ask()).error(new ProgressEvent('error'));
+    await settle(fixture);
+  };
+  const withClipboard = async (clipboard: unknown, body: () => Promise<void>): Promise<void> => {
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+    try {
+      await body();
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  };
+  const flushPromises = async (): Promise<void> => {
+    await Promise.resolve();
+    await settle(fixture);
+  };
+
+  describe('the start', () => {
+    it('sends the start and says that it is preparing, in a live region', async () => {
+      fixture.componentInstance.configure({ mode: 'new', displayName: 'Privat', mailboxAddress: 'privat@outlook.com' });
+      await settle(fixture);
+
+      const request = http.expectOne({ method: 'POST', url: START_URL });
+      expect(request.request.body).toEqual({ displayName: 'Privat', mailboxAddress: 'privat@outlook.com' });
+      expect(textOf(el('.modal-title'))).toBe('Sign in with Microsoft: Privat');
+      expect(statusText()).toBe('Preparing the sign-in …');
+      expect(el('#device-code-status').getAttribute('aria-live')).toBe('polite');
+      expect(el('#device-code-status').getAttribute('role')).toBe('status');
+      request.flush(STARTED);
+    });
+
+    it('renews with POST /api/microsoft-sign-ins/accounts/{id}', async () => {
+      fixture.componentInstance.configure({ mode: 'renew', accountId: 'a-1', displayName: 'Outlook' });
+      await settle(fixture);
+
+      http.expectOne({ method: 'POST', url: '/api/microsoft-sign-ins/accounts/a-1' }).flush(STARTED);
+      await settle(fixture);
+      expect(textOf(el('#device-code-value'))).toBe('ABCD-EFGH');
+    });
+
+    it('names a start that is refused (409) in plain words and offers no restart that cannot help', async () => {
+      fixture.componentInstance.configure({ mode: 'new', displayName: 'Privat', mailboxAddress: 'privat@outlook.com' });
+      await settle(fixture);
+      http.expectOne(START_URL).flush(null, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(statusText()).toContain('an application id from Microsoft has to be entered once');
+      expect(el('#device-code-restart')).toBeNull();
+      expect(el('#device-code-value')).toBeNull();
+    });
+  });
+
+  describe('the code and the link', () => {
+    it('shows the code, the Microsoft page as a link in a new tab without referrer, the validity and that it waits', async () => {
+      await startNew();
+
+      expect(textOf(el('#device-code-value'))).toBe('ABCD-EFGH');
+      const link = el<HTMLAnchorElement>('#device-code-link');
+      expect(link.getAttribute('href')).toBe('https://microsoft.com/devicelogin');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(textOf(el('.valid-until'))).toBe(`The code is valid until ${formatTime('2026-11-26T10:15:00Z', 'en')}.`);
+      expect(statusText()).toBe('Waiting for your confirmation at Microsoft …');
+      expect(textOf(el('.abandon-hint'))).toContain('the code simply runs out');
+    });
+
+    it.each(['javascript:alert(1)', 'https://evil.example/devicelogin', 'https://microsoft.com.evil.example/x', 'http://microsoft.com/devicelogin'])(
+      'shows %s as plain text with a warning, never as a link',
+      async (uri) => {
+        await startNew({ ...STARTED, verificationUri: uri });
+
+        expect(host.querySelector('a')).toBeNull();
+        expect(textOf(el('.uri-text'))).toBe(uri);
+        expect(textOf(el('.link-warning'))).toContain('does not belong to a sign-in page of Microsoft');
+      },
+    );
+
+    it('shows a code with markup in it as plain text', async () => {
+      await startNew({ ...STARTED, userCode: '<b>X</b>' });
+
+      expect(textOf(el('#device-code-value'))).toBe('<b>X</b>');
+      expect(host.querySelector('#device-code-value b')).toBeNull();
+    });
+  });
+
+  describe('copying the code', () => {
+    it('says "Copied" only after the clipboard took the code', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      await withClipboard({ writeText }, async () => {
+        await startNew();
+
+        await click('#device-code-copy');
+        await flushPromises();
+
+        expect(writeText).toHaveBeenCalledWith('ABCD-EFGH');
+        expect(textOf(el('#device-code-copy'))).toBe('Copied');
+        expect(el('.copy-failed')).toBeNull();
+      });
+    });
+
+    it('says how to copy by hand when the clipboard refuses, and never says "Copied"', async () => {
+      await withClipboard({ writeText: () => Promise.reject(new Error('denied')) }, async () => {
+        await startNew();
+
+        await click('#device-code-copy');
+        await flushPromises();
+
+        expect(textOf(el('#device-code-copy'))).toBe('Copy code');
+        expect(textOf(el('.copy-failed'))).toContain('copy it by hand');
+      });
+    });
+
+    it('says how to copy by hand when the clipboard throws at once', async () => {
+      await withClipboard(
+        {
+          writeText: () => {
+            throw new Error('blocked');
+          },
+        },
+        async () => {
+          await startNew();
+
+          await click('#device-code-copy');
+
+          expect(textOf(el('#device-code-copy'))).toBe('Copy code');
+          expect(textOf(el('.copy-failed'))).toContain('copy it by hand');
+        },
+      );
+    });
+
+    it('says how to copy by hand when there is no clipboard', async () => {
+      await withClipboard(undefined, async () => {
+        await startNew();
+
+        await click('#device-code-copy');
+
+        expect(textOf(el('.copy-failed'))).toContain('copy it by hand');
+      });
+    });
+  });
+
+  describe('waiting', () => {
+    it('says that the connection falters after one failure, and that Distill cannot be reached after three, with the code still shown', async () => {
+      await startNew();
+
+      await failTransiently();
+      expect(statusText()).toBe('The connection to Distill is faltering; asking again in a moment.');
+      await failTransiently();
+      await failTransiently();
+
+      expect(statusText()).toContain('Distill cannot be reached right now, so it is unknown whether the sign-in is finished.');
+      expect(textOf(el('#device-code-value'))).toBe('ABCD-EFGH');
+      await click('#device-code-retry');
+      expect(statusText()).toBe('Waiting for your confirmation at Microsoft …');
+      await answer(202);
+    });
+
+    it('says that it is done and closes with the result', async () => {
+      await startNew();
+
+      await answer(201, CREATED);
+
+      expect(statusText()).toBe('Done. The mailbox is signed in and the connection is checked.');
+      expect(el('#device-code-value')).toBeNull();
+      expect(el('#device-code-test-now')).toBeNull();
+      await click('#device-code-close');
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false });
+    });
+
+    it('says honestly that the mailbox could not be checked and offers the check', async () => {
+      await startNew();
+      const unverified = { ...CREATED, mailboxVerified: false };
+
+      await answer(201, unverified);
+
+      expect(statusText()).toContain('Distill could not check the mailbox right now');
+      await click('#device-code-test-now');
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: unverified, testConnection: true });
+    });
+
+    it('names a declined sign-in, offers a restart and closes without a result', async () => {
+      await startNew();
+
+      await answer(409);
+
+      expect(statusText()).toBe("The sign-in was declined on Microsoft's page. You can try again.");
+      expect(el('.status-failed')).not.toBeNull();
+      await click('#device-code-restart');
+      http.expectOne(START_URL).flush({ ...STARTED, signInId: 'sign-in-2' });
+      await settle(fixture);
+      expect(statusText()).toBe('Waiting for your confirmation at Microsoft …');
+      await click('#device-code-close');
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('explains a mailbox that refused the login (424) clearly', async () => {
+      await startNew();
+
+      await answer(424);
+
+      expect(statusText()).toContain('Microsoft signed you in, but the mailbox does not let Distill in');
+      expect(statusText()).toContain('Forwarding and IMAP');
+      expect(statusText()).toContain('Nothing was saved');
+    });
+  });
+
+  describe('leaving', () => {
+    it('abandons the sign-in when cancelled while waiting, and asks nothing any more', async () => {
+      await startNew();
+
+      expect(fixture.componentInstance.allowDismiss()).toBe(true);
+      await click('#device-code-close');
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('waits for the open answer before it closes, so a mailbox that was just created is not lost', async () => {
+      await startNew();
+      const open = await ask();
+
+      expect(fixture.componentInstance.allowDismiss()).toBe(false);
+      await click('#device-code-close');
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+      expect(statusText()).toBe('Ending the sign-in …');
+      open.flush(CREATED, { status: 201, statusText: 'Created' });
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false });
+      expect(openWhenLeaving).toBe(false);
+    });
+
+    it('closes after the open answer when it was still waiting', async () => {
+      await startNew();
+      const open = await ask();
+      await click('#device-code-close');
+
+      open.flush(null, { status: 202, statusText: 'Accepted' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('closes by itself when the session ended during the start (401)', async () => {
+      fixture.componentInstance.configure({ mode: 'new', displayName: 'Privat', mailboxAddress: 'privat@outlook.com' });
+      await settle(fixture);
+      http.expectOne(START_URL).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(openWhenLeaving).toBe(false);
+    });
+
+    it('closes by itself when the session ended while it asked (401)', async () => {
+      await startNew();
+
+      (await ask()).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(openWhenLeaving).toBe(false);
+      expect(wait.pendingCount).toBe(0);
+    });
+  });
+});

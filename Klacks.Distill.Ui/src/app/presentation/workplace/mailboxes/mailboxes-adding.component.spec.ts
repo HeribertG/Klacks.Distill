@@ -1,0 +1,370 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { NgbConfig, NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { CLOCK } from '../../../application/polling/clock.token';
+import { WAIT } from '../../../application/polling/wait.token';
+import { sessionExpiredInterceptor } from '../../../application/session/session-expired.interceptor';
+import { SessionService } from '../../../application/session/session.service';
+import { MailboxProposal } from '../../../domain/models/mailboxes/mailbox-proposal.interface';
+import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
+import { MicrosoftSignInStart } from '../../../domain/models/microsoft/microsoft-sign-in-start.interface';
+import { englishTranslation, settle, textOf, typeInto, useEnglish } from '../../../testing/ai-settings.testing';
+import { ManualWait } from '../../../testing/manual-wait.testing';
+import { ToastService } from '../../toast/toast.service';
+import { MailboxesComponent } from './mailboxes.component';
+
+const LIST = '/api/source-accounts';
+const PROPOSAL = '/api/mailbox-settings/proposal';
+const NEW_ID = '7f0c2d3e-0000-4000-8000-000000000001';
+const SECRET = 'hunter2-mailbox-secret';
+const START = '/api/microsoft-sign-ins';
+const COMPLETE = '/api/microsoft-sign-ins/sign-in-1/complete';
+
+const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
+  id: 'a-1',
+  displayName: 'Privat',
+  host: 'imap.example.org',
+  userName: 'ich@example.org',
+  folder: 'INBOX',
+  isEnabled: true,
+  lastSyncUtc: '2026-11-26T09:00:00Z',
+  lastError: null,
+  authKind: 'Password',
+  needsSignIn: false,
+  ...overrides,
+});
+
+const MICROSOFT_ACCOUNT = account({ id: 'm-1', displayName: 'Outlook', host: 'outlook.office365.com', userName: 'me@outlook.com', authKind: 'MicrosoftOAuth' });
+
+const IMAP_PROPOSAL: MailboxProposal = {
+  address: 'name@hostpoint.ch',
+  domain: 'hostpoint.ch',
+  kind: 'Imap',
+  source: 'KnownProvider',
+  providerName: 'Hostpoint',
+  host: 'imap.mail.hostpoint.ch',
+  port: 993,
+  useSsl: true,
+  userName: 'name@hostpoint.ch',
+  appPasswordLikely: false,
+  microsoftSignInConfigured: true,
+};
+
+const MICROSOFT_PROPOSAL: MailboxProposal = {
+  ...IMAP_PROPOSAL,
+  address: 'me@outlook.com',
+  domain: 'outlook.com',
+  kind: 'Microsoft',
+  providerName: 'Outlook.com',
+  host: null,
+  port: null,
+  useSsl: null,
+  userName: 'me@outlook.com',
+};
+
+const STARTED: MicrosoftSignInStart = {
+  signInId: 'sign-in-1',
+  userCode: 'ABCD-EFGH',
+  verificationUri: 'https://microsoft.com/devicelogin',
+  expiresUtc: '2026-11-26T10:15:00Z',
+  intervalSeconds: 5,
+};
+
+const withoutAnimation = (): NgbConfig => Object.assign(new NgbConfig(), { animation: false });
+
+describe('MailboxesComponent: adding and signing in', () => {
+  let fixture: ComponentFixture<MailboxesComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let wait: ManualWait;
+
+  const open = async (accounts: readonly SourceAccountSummary[] = [account()], endSessionOn401 = false): Promise<void> => {
+    wait = new ManualWait();
+    TestBed.configureTestingModule({
+      imports: [MailboxesComponent],
+      providers: [
+        provideHttpClient(...(endSessionOn401 ? [withInterceptors([sessionExpiredInterceptor])] : [])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        englishTranslation(),
+        { provide: NgbConfig, useFactory: withoutAnimation },
+        { provide: WAIT, useValue: wait.wait },
+        { provide: CLOCK, useValue: () => Date.parse('2026-11-26T10:00:00Z') },
+      ],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(MailboxesComponent);
+    host = fixture.nativeElement as HTMLElement;
+    if (endSessionOn401) vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.detectChanges();
+    http.expectOne({ method: 'GET', url: LIST }).flush(accounts);
+    await settle(fixture);
+  };
+
+  const render = async (): Promise<void> => {
+    TestBed.inject(ApplicationRef).tick();
+    await settle(fixture);
+    TestBed.inject(ApplicationRef).tick();
+  };
+  const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  const inModal = <T extends HTMLElement>(selector: string): T => document.body.querySelector(selector) as T;
+  const modalOpen = (): boolean => document.body.querySelector('ngb-modal-window') !== null;
+  const clickInModal = async (selector: string): Promise<void> => {
+    inModal<HTMLButtonElement>(selector).click();
+    await render();
+  };
+  const typeInModal = async (selector: string, value: string): Promise<void> => {
+    typeInto(inModal<HTMLInputElement>(selector), value);
+    await render();
+  };
+  const pressEscape = async (): Promise<void> => {
+    inModal('ngb-modal-window').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextFrame();
+    await render();
+  };
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr.mailbox-row'));
+  const answerList = (accounts: readonly SourceAccountSummary[]): void => {
+    http.match({ method: 'GET', url: LIST }).filter((request) => !request.cancelled).forEach((request) => request.flush(accounts));
+  };
+  const toastTexts = (): string[] => TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl);
+
+  const openAdd = async (): Promise<void> => {
+    (host.querySelector('button.add-mailbox') as HTMLButtonElement).click();
+    await render();
+  };
+  const proposeAddress = async (proposal: MailboxProposal): Promise<void> => {
+    await openAdd();
+    await typeInModal('#mailbox-add-address', proposal.address);
+    await clickInModal('#mailbox-add-next');
+    http.expectOne({ method: 'POST', url: PROPOSAL }).flush(proposal);
+    await render();
+  };
+  const startCreate = async (): Promise<TestRequest> => {
+    await proposeAddress(IMAP_PROPOSAL);
+    await clickInModal('#mailbox-add-server-next');
+    await typeInModal('#mailbox-add-password', SECRET);
+    await clickInModal('#mailbox-add-save');
+    return http.expectOne({ method: 'POST', url: LIST });
+  };
+  const ask = async (): Promise<TestRequest> => {
+    wait.elapse();
+    await render();
+    return http.expectOne({ method: 'POST', url: COMPLETE });
+  };
+
+  afterEach(() => {
+    try {
+      TestBed.inject(NgbModal).dismissAll();
+      http.verify({ ignoreCancelled: true });
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  describe('adding a password mailbox', () => {
+    it('opens the add dialog, labelled by its title', async () => {
+      await open();
+
+      await openAdd();
+
+      expect(textOf(inModal('.modal-title'))).toBe('Add mailbox');
+      expect(inModal('ngb-modal-window').getAttribute('aria-labelledby')).toBe('mailbox-add-title');
+    });
+
+    it('creates and tests the mailbox; after "Done" the new mailbox stands in the list with the result of its test', async () => {
+      await open([]);
+
+      const create = await startCreate();
+      create.flush(NEW_ID);
+      await render();
+      http.expectOne({ method: 'POST', url: `/api/source-accounts/${NEW_ID}/test` }).flush({ ok: true, kind: 'Connected', messageCount: 12 });
+      answerList([account({ id: NEW_ID, displayName: 'name@hostpoint.ch', host: 'imap.mail.hostpoint.ch', userName: 'name@hostpoint.ch' })]);
+      await render();
+      await clickInModal('#mailbox-add-done');
+      answerList([account({ id: NEW_ID, displayName: 'name@hostpoint.ch', host: 'imap.mail.hostpoint.ch', userName: 'name@hostpoint.ch' })]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(rows().map((row) => textOf(row.querySelector('.name')))).toEqual(['name@hostpoint.ch']);
+      expect(textOf(rows()[0].querySelector('[role="status"]'))).toBe('Connected. Distill can read the mailbox (12 mails in the inbox).');
+      expect(document.body.innerHTML).not.toContain(SECRET);
+    });
+
+    it('does not close with Esc while the mailbox is being saved, and closes with Esc afterwards', async () => {
+      await open();
+      const create = await startCreate();
+
+      await pressEscape();
+      expect(modalOpen()).toBe(true);
+
+      create.flush(null, { status: 422, statusText: 'Unprocessable Entity' });
+      await render();
+      await pressEscape();
+      answerList([account()]);
+      await render();
+      expect(modalOpen()).toBe(false);
+    });
+
+    it('goes to the list after a duplicate and reads it again', async () => {
+      await open();
+      const create = await startCreate();
+      create.flush(null, { status: 422, statusText: 'Unprocessable Entity' });
+      await render();
+
+      await clickInModal('#mailbox-add-to-list');
+
+      expect(modalOpen()).toBe(false);
+      expect(http.match({ method: 'GET', url: LIST }).filter((request) => !request.cancelled).length).toBe(1);
+      answerList([account()]);
+    });
+
+    it('is closed by the session interceptor when the session ends during the save (401), although the dialog is busy', async () => {
+      await open([account()], true);
+      const create = await startCreate();
+
+      create.flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
+      expect(modalOpen()).toBe(false);
+    });
+
+    it('opens the password dialog of the new mailbox when its password was rejected', async () => {
+      await open([]);
+      const create = await startCreate();
+      create.flush(NEW_ID);
+      await render();
+      http.expectOne({ method: 'POST', url: `/api/source-accounts/${NEW_ID}/test` }).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      answerList([]);
+      await render();
+
+      await clickInModal('#mailbox-add-change-password');
+      answerList([]);
+      await render();
+
+      expect(textOf(inModal('.modal-title'))).toBe('Change the password of "name@hostpoint.ch"');
+      expect(inModal<HTMLInputElement>('#mailbox-password').value).toBe('');
+    });
+  });
+
+  describe('adding a Microsoft mailbox', () => {
+    it('opens the sign-in by code for the address, and after Microsoft confirmed shows a toast and reads the list again', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      await render();
+
+      const start = http.expectOne({ method: 'POST', url: START });
+      expect(start.request.body).toEqual({ displayName: 'me@outlook.com', mailboxAddress: 'me@outlook.com' });
+      start.flush(STARTED);
+      await render();
+      expect(textOf(inModal('#device-code-value'))).toBe('ABCD-EFGH');
+      expect(inModal('ngb-modal-window').getAttribute('aria-labelledby')).toBe('device-code-title');
+
+      (await ask()).flush({ accountId: 'm-1', renewed: false, mailboxVerified: true }, { status: 201, statusText: 'Created' });
+      await render();
+      await clickInModal('#device-code-close');
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual(['"me@outlook.com" is signed in with Microsoft and added.']);
+      expect(rows().map((row) => textOf(row.querySelector('.name')))).toEqual(['Outlook']);
+      http.expectNone({ method: 'POST', url: '/api/source-accounts/m-1/test' });
+    });
+
+    it('tests the connection when the owner asks for it after an unchecked sign-in', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      http.expectOne(START).flush(STARTED);
+      await render();
+      (await ask()).flush({ accountId: 'm-1', renewed: false, mailboxVerified: false }, { status: 201, statusText: 'Created' });
+      await render();
+
+      await clickInModal('#device-code-test-now');
+
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/m-1/test' }).flush({ ok: true, kind: 'Connected', messageCount: 3 });
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+      expect(textOf(rows()[0].querySelector('[role="status"]'))).toBe('Connected. Distill can read the mailbox (3 mails in the inbox).');
+    });
+  });
+
+  describe('signing a Microsoft mailbox in again', () => {
+    const openRenew = async (): Promise<void> => {
+      (rows()[0].querySelector('button.sign-in-button') as HTMLButtonElement).click();
+      await render();
+    };
+
+    it('starts a renewal of that mailbox and says "signed in again" when Microsoft confirmed', async () => {
+      await open([account({ ...MICROSOFT_ACCOUNT, needsSignIn: true })]);
+
+      await openRenew();
+      http.expectOne({ method: 'POST', url: '/api/microsoft-sign-ins/accounts/m-1' }).flush(STARTED);
+      await render();
+      expect(textOf(inModal('.modal-title'))).toBe('Sign in with Microsoft: Outlook');
+      (await ask()).flush({ accountId: 'm-1', renewed: true, mailboxVerified: true }, { status: 200, statusText: 'OK' });
+      await render();
+      await clickInModal('#device-code-close');
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      expect(toastTexts()).toEqual(['"Outlook" is signed in with Microsoft again.']);
+      expect(textOf(rows()[0].querySelector('.state'))).toBe('OK');
+    });
+
+    it('closes with Esc while it waits, abandons the sign-in and reads the list again', async () => {
+      await open([MICROSOFT_ACCOUNT]);
+      await openRenew();
+      http.expectOne('/api/microsoft-sign-ins/accounts/m-1').flush(STARTED);
+      await render();
+
+      await pressEscape();
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('does not close with Esc while a question is open, and closes once it is answered', async () => {
+      await open([MICROSOFT_ACCOUNT]);
+      await openRenew();
+      http.expectOne('/api/microsoft-sign-ins/accounts/m-1').flush(STARTED);
+      await render();
+      const question = await ask();
+
+      await pressEscape();
+      expect(modalOpen()).toBe(true);
+      expect(textOf(inModal('#device-code-status'))).toBe('Ending the sign-in …');
+
+      question.flush(null, { status: 202, statusText: 'Accepted' });
+      await render();
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+      expect(modalOpen()).toBe(false);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('is closed when the session ends while it asks (401)', async () => {
+      await open([MICROSOFT_ACCOUNT], true);
+      await openRenew();
+      http.expectOne('/api/microsoft-sign-ins/accounts/m-1').flush(STARTED);
+      await render();
+
+      (await ask()).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
+      expect(modalOpen()).toBe(false);
+      expect(wait.pendingCount).toBe(0);
+    });
+  });
+});

@@ -1,5 +1,8 @@
 <section class="mailboxes-page" aria-labelledby="mailboxes-title">
-  <h1 class="mailboxes-title" id="mailboxes-title">{{ 'mailboxes.title' | translate }}</h1>
+  <div class="page-head">
+    <h1 class="mailboxes-title" id="mailboxes-title">{{ 'mailboxes.title' | translate }}</h1>
+    <button type="button" class="btn btn-sm normal-btn add-mailbox" (click)="add()">{{ 'mailboxes.add' | translate }}</button>
+  </div>
   <p class="intro">{{ 'mailboxes.intro' | translate }}</p>
 
   <div class="page-alert" role="alert" aria-live="assertive">
@@ -89,7 +92,19 @@
                 >
                   {{ 'mailboxes.action.test' | translate }}
                 </button>
-                @if (!isMicrosoft(row.account)) {
+                @if (isMicrosoft(row.account)) {
+                  <button
+                    type="button"
+                    class="btn btn-sm sign-in-button"
+                    [class.normal-btn]="!row.account.needsSignIn"
+                    [class.btn-warning]="row.account.needsSignIn"
+                    [disabled]="isBusy(row.account)"
+                    [attr.aria-label]="'mailboxes.action.sign-in-again-label' | translate: { name: row.account.displayName }"
+                    (click)="signInAgain(row.account)"
+                  >
+                    {{ 'mailboxes.action.sign-in-again' | translate }}
+                  </button>
+                } @else {
                   <button
                     type="button"
                     class="btn btn-sm normal-btn password-button"

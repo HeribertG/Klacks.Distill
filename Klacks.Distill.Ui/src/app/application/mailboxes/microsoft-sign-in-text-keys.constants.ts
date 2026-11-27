@@ -30,6 +30,18 @@ export const MICROSOFT_COMPLETE_ERROR_KEYS: Readonly<Partial<Record<number, stri
   [HttpStatus.BAD_GATEWAY]: 'device-code.error.microsoft-failed',
 };
 
+export const DEVICE_CODE_RESTARTABLE_KEYS: readonly string[] = [
+  'device-code.error.declined',
+  'device-code.error.ended',
+  'device-code.error.expired',
+  'device-code.error.mailbox-refused',
+  'device-code.error.microsoft-failed',
+  'device-code.error.microsoft-unavailable',
+  'device-code.error.too-many',
+  'errors.generic',
+  'errors.unreachable',
+];
+
 export const DEVICE_CODE_DONE_KEY = 'device-code.status.done';
 export const DEVICE_CODE_DONE_UNVERIFIED_KEY = 'device-code.status.done-unverified';
 export const DEVICE_CODE_EXPIRED_KEY = 'device-code.error.expired';

@@ -1,0 +1,205 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Dialog for adding a mailbox in steps: the mail address (Distill proposes the server), then the server shown as a known
+ * provider or as a guess, with the domain the API read from the address, to confirm or correct, then the password next to
+ * a read-only summary of exactly the server it goes to. No password field exists before the server is confirmed. The
+ * password lives in the field only while it is typed: it is emptied before the request leaves, on every way back, on
+ * cancel and when the dialog is destroyed. The connection is tested right after the mailbox is created, with the result
+ * in plain words. A Microsoft mailbox (recognised from the address or chosen by hand for Microsoft 365) is handed back to
+ * the page, which opens the device-code sign-in; when the Microsoft sign-in is not set up, that is said before anything
+ * else is typed. When the session ends or the new mailbox is gone, the dialog closes by itself. Open it with NgbModal and
+ * the page's injector, with a beforeDismiss that refuses while busy() is true unless the session has ended.
+ * @param address - The typed mail address
+ * @param displayName - The typed name of the mailbox; empty = the address
+ * @param draft - The server details as typed on the server step
+ * @param password - The text of the password field; never kept after a send
+ * @param busy - True while a request of the dialog runs (proposal, create, connection test)
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule } from '@ngx-translate/core';
+import { MailboxAddFlowService } from '../../../../application/mailboxes/mailbox-add-flow.service';
+import { CONNECTION_TEST_KEYS } from '../../../../application/mailboxes/mailbox-text-keys.constants';
+import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
+import { addressErrorKey, mailboxDisplayName, serverDraftErrorKey, toMailboxServer } from '../../../../domain/helpers/mailbox-form.helper';
+import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
+import { MailboxServerDraft } from '../../../../domain/models/mailboxes/mailbox-server-draft.interface';
+import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
+import { MailboxAddResult } from './mailbox-add-result.type';
+
+const MICROSOFT_NOT_CONFIGURED_KEY = 'device-code.error.not-configured';
+const PASSWORD_MISSING_KEY = 'mailbox-password.error.empty';
+const PUNYCODE_PREFIX = 'xn--';
+const EMPTY_DRAFT: MailboxServerDraft = { host: '', port: MailboxLimits.DEFAULT_IMAP_PORT, useSsl: true, userName: '' };
+
+@Component({
+  selector: 'app-mailbox-add-dialog',
+  imports: [TranslateModule, PasswordInputComponent],
+  providers: [MailboxAddFlowService],
+  templateUrl: './mailbox-add-dialog.component.html',
+  styleUrl: './mailbox-add-dialog.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class MailboxAddDialogComponent {
+  readonly flow = inject(MailboxAddFlowService);
+  private readonly activeModal = inject(NgbActiveModal);
+  private left = false;
+
+  readonly nameMaxLength = MailboxLimits.NAME_MAX_LENGTH;
+  readonly addressMaxLength = MailboxLimits.ADDRESS_MAX_LENGTH;
+  readonly hostMaxLength = MailboxLimits.HOST_MAX_LENGTH;
+  readonly passwordMaxLength = MailboxLimits.PASSWORD_MAX_LENGTH;
+  readonly minPort = MailboxLimits.MIN_PORT;
+  readonly maxPort = MailboxLimits.MAX_PORT;
+
+  readonly address = signal('');
+  readonly displayName = signal('');
+  readonly draft = signal<MailboxServerDraft>(EMPTY_DRAFT);
+  readonly password = signal('');
+  readonly localErrorKey = signal<string | null>(null);
+
+  readonly errorKey = computed(() => this.localErrorKey() ?? this.flow.errorKey());
+  readonly busy = computed(() => this.flow.busy() || this.flow.testing());
+  readonly providerLabel = computed(() => {
+    const proposal = this.flow.proposal();
+    return proposal ? (proposal.providerName ?? proposal.domain) : '';
+  });
+  readonly punycodeDomain = computed(() => this.flow.proposal()?.domain.includes(PUNYCODE_PREFIX) ?? false);
+  readonly microsoftReady = computed(() => this.flow.proposal()?.microsoftSignInConfigured ?? false);
+  readonly outcomeParams = computed(() => ({ count: this.flow.outcome()?.messageCount ?? 0 }));
+  readonly passwordRejected = computed(() => this.flow.outcome()?.key === CONNECTION_TEST_KEYS.AuthenticationFailed);
+  readonly passwordDescribedBy = computed(() =>
+    ['mailbox-add-summary', this.flow.proposal()?.appPasswordLikely ? 'mailbox-add-app-password' : null, 'mailbox-add-error']
+      .filter((id) => id !== null)
+      .join(' '),
+  );
+
+  constructor() {
+    effect(() => {
+      if (this.flow.sessionEnded() || this.flow.endedWithoutResult()) untracked(() => this.leave());
+    });
+    inject(DestroyRef).onDestroy(() => this.password.set(''));
+  }
+
+  setAddress(value: string): void {
+    this.address.set(value);
+  }
+
+  setDisplayName(value: string): void {
+    this.displayName.set(value);
+  }
+
+  setHost(value: string): void {
+    this.draft.update((draft) => ({ ...draft, host: value }));
+  }
+
+  setPort(value: string): void {
+    const text = value.trim();
+    this.draft.update((draft) => ({ ...draft, port: text === '' ? null : Number(text) }));
+  }
+
+  setUseSsl(value: boolean): void {
+    this.draft.update((draft) => ({ ...draft, useSsl: value }));
+  }
+
+  setUserName(value: string): void {
+    this.draft.update((draft) => ({ ...draft, userName: value }));
+  }
+
+  submitAddress(event: Event): void {
+    event.preventDefault();
+    if (this.busy()) return;
+    const key = addressErrorKey(this.address());
+    this.localErrorKey.set(key);
+    if (key !== null) return;
+    this.flow.propose(this.address()).subscribe((proposal) => {
+      if (proposal === null) return;
+      if (proposal.kind === 'Microsoft') {
+        this.continueWithMicrosoft(proposal);
+        return;
+      }
+      this.draft.set({
+        host: proposal.host ?? '',
+        port: proposal.port ?? MailboxLimits.DEFAULT_IMAP_PORT,
+        useSsl: proposal.useSsl ?? true,
+        userName: proposal.userName,
+      });
+    });
+  }
+
+  chooseMicrosoft365(): void {
+    const proposal = this.flow.proposal();
+    if (proposal) this.continueWithMicrosoft(proposal);
+  }
+
+  submitServer(event: Event): void {
+    event.preventDefault();
+    if (this.busy()) return;
+    const key = serverDraftErrorKey(this.draft());
+    this.localErrorKey.set(key);
+    if (key !== null) return;
+    this.flow.confirmServer(toMailboxServer(this.draft()));
+  }
+
+  submitPassword(event: Event): void {
+    event.preventDefault();
+    if (this.busy() || this.flow.server() === null) return;
+    const typed = this.password();
+    this.password.set('');
+    if (typed.trim() === '') {
+      this.localErrorKey.set(PASSWORD_MISSING_KEY);
+      return;
+    }
+    this.localErrorKey.set(null);
+    this.flow.create(this.name(), typed);
+  }
+
+  backToAddress(): void {
+    this.localErrorKey.set(null);
+    this.flow.backToAddress();
+  }
+
+  backToServer(): void {
+    this.password.set('');
+    this.localErrorKey.set(null);
+    this.flow.backToServer();
+  }
+
+  changePassword(): void {
+    const accountId = this.flow.accountId();
+    if (accountId) this.activeModal.close({ outcome: 'change-password', accountId, displayName: this.name() } satisfies MailboxAddResult);
+  }
+
+  finish(): void {
+    const accountId = this.flow.accountId();
+    if (accountId) {
+      this.activeModal.close({ outcome: 'created', accountId } satisfies MailboxAddResult);
+      return;
+    }
+    this.leave();
+  }
+
+  cancel(): void {
+    this.leave();
+  }
+
+  private continueWithMicrosoft(proposal: MailboxProposal): void {
+    if (!proposal.microsoftSignInConfigured) {
+      this.localErrorKey.set(MICROSOFT_NOT_CONFIGURED_KEY);
+      return;
+    }
+    this.activeModal.close({ outcome: 'microsoft', displayName: this.name(), mailboxAddress: proposal.address } satisfies MailboxAddResult);
+  }
+
+  private name(): string {
+    return mailboxDisplayName(this.displayName(), this.address());
+  }
+
+  private leave(): void {
+    this.password.set('');
+    if (this.left) return;
+    this.left = true;
+    this.activeModal.dismiss();
+  }
+}

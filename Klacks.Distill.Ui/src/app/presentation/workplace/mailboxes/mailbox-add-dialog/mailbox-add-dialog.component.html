@@ -1,0 +1,226 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="mailbox-add-title">{{ 'mailbox-add.title' | translate }}</h2>
+</div>
+
+<div class="modal-body">
+  @switch (flow.step()) {
+    @case ('address') {
+      <form id="mailbox-add-address-form" (submit)="submitAddress($event)" novalidate>
+        <p class="intro">{{ 'mailbox-add.address.intro' | translate }}</p>
+        <div class="field">
+          <label class="form-label" for="mailbox-add-address">{{ 'mailbox-add.address.label' | translate }}</label>
+          <input
+            #addressInput
+            id="mailbox-add-address"
+            class="form-control"
+            type="text"
+            inputmode="email"
+            name="mailbox-address"
+            autocomplete="email"
+            spellcheck="false"
+            ngbAutofocus
+            [value]="address()"
+            [attr.maxlength]="addressMaxLength"
+            aria-describedby="mailbox-add-error"
+            (input)="setAddress(addressInput.value)"
+          />
+        </div>
+        <div class="field">
+          <label class="form-label" for="mailbox-add-name">{{ 'mailbox-add.name.label' | translate }}</label>
+          <input
+            #nameInput
+            id="mailbox-add-name"
+            class="form-control"
+            type="text"
+            name="mailbox-name"
+            autocomplete="off"
+            [value]="displayName()"
+            [attr.maxlength]="nameMaxLength"
+            aria-describedby="mailbox-add-name-hint"
+            (input)="setDisplayName(nameInput.value)"
+          />
+          <small id="mailbox-add-name-hint" class="hint">{{ 'mailbox-add.name.hint' | translate }}</small>
+        </div>
+        <p class="hint">{{ 'mailbox-add.address.privacy' | translate }}</p>
+      </form>
+    }
+    @case ('server') {
+      @if (flow.proposal(); as proposal) {
+        <form id="mailbox-add-server-form" (submit)="submitServer($event)" novalidate>
+          <p class="proposal-source">
+            @if (proposal.source === 'KnownProvider') {
+              {{ 'mailbox-add.server.known' | translate: { provider: providerLabel() } }}
+            } @else {
+              <strong>{{ 'mailbox-add.server.guess-title' | translate }}</strong>
+              {{ 'mailbox-add.server.guess' | translate }}
+            }
+          </p>
+          <p class="proposal-domain">{{ 'mailbox-add.server.domain' | translate: { address: proposal.address, domain: proposal.domain } }}</p>
+          @if (punycodeDomain()) {
+            <p class="domain-warning" role="note">{{ 'mailbox-add.server.domain-punycode' | translate }}</p>
+          }
+          <div class="field">
+            <label class="form-label" for="mailbox-add-host">{{ 'mailbox-add.server.host' | translate }}</label>
+            <input
+              #hostInput
+              id="mailbox-add-host"
+              class="form-control"
+              type="text"
+              name="mailbox-host"
+              autocomplete="off"
+              spellcheck="false"
+              [value]="draft().host"
+              [attr.maxlength]="hostMaxLength"
+              aria-describedby="mailbox-add-host-hint mailbox-add-error"
+              (input)="setHost(hostInput.value)"
+            />
+            <small id="mailbox-add-host-hint" class="hint">{{ 'mailbox-add.server.host-hint' | translate }}</small>
+          </div>
+          <div class="field">
+            <label class="form-label" for="mailbox-add-port">{{ 'mailbox-add.server.port' | translate }}</label>
+            <input
+              #portInput
+              id="mailbox-add-port"
+              class="form-control port-input"
+              type="number"
+              name="mailbox-port"
+              autocomplete="off"
+              [min]="minPort"
+              [max]="maxPort"
+              [value]="draft().port ?? ''"
+              aria-describedby="mailbox-add-error"
+              (input)="setPort(portInput.value)"
+            />
+          </div>
+          <div class="field form-check">
+            <input
+              #sslInput
+              id="mailbox-add-ssl"
+              class="form-check-input"
+              type="checkbox"
+              name="mailbox-ssl"
+              [checked]="draft().useSsl"
+              (change)="setUseSsl(sslInput.checked)"
+            />
+            <label class="form-check-label" for="mailbox-add-ssl">{{ 'mailbox-add.server.ssl' | translate }}</label>
+          </div>
+          <div class="field">
+            <label class="form-label" for="mailbox-add-user">{{ 'mailbox-add.server.user' | translate }}</label>
+            <input
+              #userInput
+              id="mailbox-add-user"
+              class="form-control"
+              type="text"
+              name="mailbox-user"
+              autocomplete="off"
+              spellcheck="false"
+              [value]="draft().userName"
+              [attr.maxlength]="nameMaxLength"
+              aria-describedby="mailbox-add-error"
+              (input)="setUserName(userInput.value)"
+            />
+          </div>
+          <button
+            type="button"
+            class="link-button"
+            id="mailbox-add-microsoft-365"
+            [disabled]="!microsoftReady() || busy()"
+            [attr.aria-describedby]="microsoftReady() ? null : 'mailbox-add-microsoft-note'"
+            (click)="chooseMicrosoft365()"
+          >
+            {{ 'mailbox-add.microsoft-365' | translate }}
+          </button>
+          @if (!microsoftReady()) {
+            <p class="microsoft-note" id="mailbox-add-microsoft-note">{{ 'device-code.error.not-configured' | translate }}</p>
+          }
+        </form>
+      }
+    }
+    @case ('password') {
+      @if (flow.server(); as server) {
+        <form id="mailbox-add-password-form" (submit)="submitPassword($event)" novalidate>
+          <p class="intro">{{ 'mailbox-add.password.intro' | translate }}</p>
+          <dl class="server-summary" id="mailbox-add-summary">
+            <dt>{{ 'mailbox-add.summary.host' | translate }}</dt>
+            <dd class="summary-host">{{ server.host }}</dd>
+            <dt>{{ 'mailbox-add.summary.port' | translate }}</dt>
+            <dd class="summary-port">{{ server.port }}</dd>
+            <dt>{{ 'mailbox-add.summary.ssl' | translate }}</dt>
+            <dd class="summary-ssl">{{ (server.useSsl ? 'common.yes' : 'common.no') | translate }}</dd>
+            <dt>{{ 'mailbox-add.summary.user' | translate }}</dt>
+            <dd class="summary-user">{{ server.userName }}</dd>
+          </dl>
+          @if (!server.useSsl) {
+            <p class="unencrypted-warning" role="note">{{ 'mailbox-add.password.unencrypted' | translate }}</p>
+          }
+          <div class="field">
+            <label class="form-label" for="mailbox-add-password">{{ 'mailbox-password.label' | translate }}</label>
+            <app-password-input
+              inputId="mailbox-add-password"
+              name="mailbox-password"
+              autocomplete="new-password"
+              [maxLength]="passwordMaxLength"
+              [required]="true"
+              [focusOnOpen]="true"
+              [invalid]="errorKey() !== null"
+              [describedBy]="passwordDescribedBy()"
+              [(value)]="password"
+            />
+            @if (flow.proposal()?.appPasswordLikely) {
+              <p id="mailbox-add-app-password" class="hint">{{ 'mailbox-add.app-password-hint' | translate: { provider: providerLabel() } }}</p>
+            }
+          </div>
+        </form>
+      }
+    }
+    @case ('result') {
+      @if (flow.outcome(); as outcome) {
+        <p class="result" [class.result-ok]="outcome.ok" [class.result-failed]="!outcome.ok">{{ outcome.key | translate: outcomeParams() }}</p>
+        @if (!outcome.ok) {
+          <p class="hint">{{ 'mailbox-add.result.kept' | translate }}</p>
+        }
+      }
+    }
+  }
+
+  <div class="field-status" id="mailbox-add-status" role="status" aria-live="polite">
+    @if (flow.busy()) {
+      {{ (flow.step() === 'password' ? 'mailbox-add.saving' : 'mailbox-add.proposing') | translate }}
+    } @else if (flow.testing()) {
+      {{ 'mailboxes.testing' | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="mailbox-add-error" role="alert" aria-live="assertive">
+    @if (errorKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+  </div>
+</div>
+
+<div class="modal-footer">
+  @switch (flow.step()) {
+    @case ('address') {
+      <button type="button" class="btn cancel-btn" id="mailbox-add-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="submit" form="mailbox-add-address-form" class="btn save-btn" id="mailbox-add-next" [disabled]="busy()">{{ 'mailbox-add.next' | translate }}</button>
+    }
+    @case ('server') {
+      <button type="button" class="btn cancel-btn" id="mailbox-add-back" [disabled]="busy()" (click)="backToAddress()">{{ 'mailbox-add.back' | translate }}</button>
+      <button type="submit" form="mailbox-add-server-form" class="btn save-btn" id="mailbox-add-server-next" [disabled]="busy()">{{ 'mailbox-add.server.next' | translate }}</button>
+    }
+    @case ('password') {
+      <button type="button" class="btn cancel-btn" id="mailbox-add-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      @if (flow.duplicate()) {
+        <button type="button" class="btn normal-btn" id="mailbox-add-to-list" (click)="cancel()">{{ 'mailbox-add.to-list' | translate }}</button>
+      }
+      <button type="button" class="btn normal-btn" id="mailbox-add-back" [disabled]="busy()" (click)="backToServer()">{{ 'mailbox-add.back' | translate }}</button>
+      <button type="submit" form="mailbox-add-password-form" class="btn save-btn" id="mailbox-add-save" [disabled]="busy()">{{ 'mailbox-add.save-and-test' | translate }}</button>
+    }
+    @case ('result') {
+      @if (passwordRejected()) {
+        <button type="button" class="btn normal-btn" id="mailbox-add-change-password" (click)="changePassword()">{{ 'mailboxes.action.password' | translate }}</button>
+      }
+      <button type="button" class="btn save-btn" id="mailbox-add-done" (click)="finish()">{{ 'mailbox-add.done' | translate }}</button>
+    }
+  }
+</div>

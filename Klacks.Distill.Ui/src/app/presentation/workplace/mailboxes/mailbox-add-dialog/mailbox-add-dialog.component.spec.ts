@@ -1,0 +1,522 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
+import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
+import { englishTranslation, settle, textOf, typeInto, useEnglish } from '../../../../testing/ai-settings.testing';
+import { MailboxAddDialogComponent } from './mailbox-add-dialog.component';
+
+const PROPOSAL_URL = '/api/mailbox-settings/proposal';
+const CREATE_URL = '/api/source-accounts';
+const LIST_URL = '/api/source-accounts';
+const NEW_ID = '7f0c2d3e-0000-4000-8000-000000000001';
+const TEST_URL = `/api/source-accounts/${NEW_ID}/test`;
+const SECRET = 'hunter2-mailbox-secret';
+
+let passwordWhenCreateLeaves: string | null = null;
+let readPassword: () => string = () => '';
+const recordPasswordOnCreate: HttpInterceptorFn = (request, next) => {
+  if (request.method === 'POST' && request.url === CREATE_URL) passwordWhenCreateLeaves = readPassword();
+  return next(request);
+};
+
+const proposalOf = (overrides: Partial<MailboxProposal> = {}): MailboxProposal => ({
+  address: 'name@hostpoint.ch',
+  domain: 'hostpoint.ch',
+  kind: 'Imap',
+  source: 'KnownProvider',
+  providerName: 'Hostpoint',
+  host: 'imap.mail.hostpoint.ch',
+  port: 993,
+  useSsl: true,
+  userName: 'name@hostpoint.ch',
+  appPasswordLikely: false,
+  microsoftSignInConfigured: true,
+  ...overrides,
+});
+
+const MICROSOFT = proposalOf({
+  address: 'me@outlook.com',
+  domain: 'outlook.com',
+  kind: 'Microsoft',
+  providerName: 'Outlook.com',
+  host: null,
+  port: null,
+  useSsl: null,
+  userName: 'me@outlook.com',
+});
+
+describe('MailboxAddDialogComponent', () => {
+  let fixture: ComponentFixture<MailboxAddDialogComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+  let busyWhenLeaving: boolean | null;
+
+  beforeEach(async () => {
+    busyWhenLeaving = null;
+    const leave = (): void => {
+      busyWhenLeaving = fixture.componentInstance.busy();
+    };
+    activeModal = { close: vi.fn(leave), dismiss: vi.fn(leave) };
+    TestBed.configureTestingModule({
+      imports: [MailboxAddDialogComponent],
+      providers: [provideHttpClient(withInterceptors([recordPasswordOnCreate])), provideHttpClientTesting(), MailboxesPageService, { provide: NgbActiveModal, useValue: activeModal }, englishTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(MailboxAddDialogComponent);
+    host = fixture.nativeElement as HTMLElement;
+    passwordWhenCreateLeaves = null;
+    readPassword = () => fixture.componentInstance.password();
+    await settle(fixture);
+  });
+
+  afterEach(() => http.verify({ ignoreCancelled: true }));
+
+  const el = <T extends HTMLElement>(selector: string): T => host.querySelector(selector) as T;
+  const click = async (selector: string): Promise<void> => {
+    el<HTMLButtonElement>(selector).click();
+    await settle(fixture);
+  };
+  const type = async (selector: string, value: string): Promise<void> => {
+    typeInto(el<HTMLInputElement>(selector), value);
+    await settle(fixture);
+  };
+  const alertText = (): string => textOf(el('#mailbox-add-error'));
+  const statusText = (): string => textOf(el('#mailbox-add-status'));
+  const passwordField = (): HTMLInputElement | null => host.querySelector('#mailbox-add-password');
+  const proposalRequest = (): TestRequest => http.expectOne({ method: 'POST', url: PROPOSAL_URL });
+  const answerList = (): void => {
+    http.match({ method: 'GET', url: LIST_URL }).filter((request) => !request.cancelled).forEach((request) => request.flush([]));
+  };
+
+  const toServerStep = async (proposal: MailboxProposal = proposalOf(), name = ''): Promise<void> => {
+    await type('#mailbox-add-address', ` ${proposal.address} `);
+    if (name !== '') await type('#mailbox-add-name', name);
+    await click('#mailbox-add-next');
+    proposalRequest().flush(proposal);
+    await settle(fixture);
+  };
+  const toPasswordStep = async (proposal: MailboxProposal = proposalOf()): Promise<void> => {
+    await toServerStep(proposal);
+    await click('#mailbox-add-server-next');
+  };
+  const typePassword = async (value = SECRET): Promise<void> => {
+    typeInto(passwordField() as HTMLInputElement, value);
+    await settle(fixture);
+  };
+  const createMailbox = async (): Promise<TestRequest> => {
+    await toPasswordStep();
+    await typePassword();
+    await click('#mailbox-add-save');
+    return http.expectOne({ method: 'POST', url: CREATE_URL });
+  };
+
+  describe('the address step', () => {
+    it('asks for the address and a name, says the proposal stays inside Distill, and has live regions from the start', () => {
+      expect(textOf(el('.modal-title'))).toBe('Add mailbox');
+      expect(el('#mailbox-add-address')).not.toBeNull();
+      expect(el('#mailbox-add-name')).not.toBeNull();
+      expect(textOf(host)).toContain('the address is not sent to any other service');
+      expect(el('#mailbox-add-error').getAttribute('role')).toBe('alert');
+      expect(el('#mailbox-add-status').getAttribute('aria-live')).toBe('polite');
+      expect(passwordField()).toBeNull();
+    });
+
+    it('sends nothing for an address without @ and says what is wrong', async () => {
+      await type('#mailbox-add-address', 'name.hostpoint.ch');
+
+      await click('#mailbox-add-next');
+
+      http.expectNone(PROPOSAL_URL);
+      expect(alertText()).toBe('That does not look like a mail address (example: name@example.com).');
+    });
+
+    it('sends the address trimmed and says that it is looking', async () => {
+      await type('#mailbox-add-address', ' name@hostpoint.ch ');
+
+      await click('#mailbox-add-next');
+
+      const request = proposalRequest();
+      expect(request.request.body).toEqual({ address: 'name@hostpoint.ch' });
+      expect(statusText()).toBe('Distill is looking for the matching mail server …');
+      expect(el<HTMLButtonElement>('#mailbox-add-next').disabled).toBe(true);
+      request.flush(proposalOf());
+    });
+
+    it('names an address the API refuses', async () => {
+      await type('#mailbox-add-address', 'name@hostpoint.ch');
+      await click('#mailbox-add-next');
+
+      proposalRequest().flush(null, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(alertText()).toContain('That does not look like a mail address');
+      expect(el('#mailbox-add-address')).not.toBeNull();
+    });
+  });
+
+  describe('a Microsoft address', () => {
+    it('hands a Microsoft mailbox back to the page; the name is the address when none was typed', async () => {
+      await type('#mailbox-add-address', ' me@outlook.com ');
+      await click('#mailbox-add-next');
+      proposalRequest().flush(MICROSOFT);
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'microsoft', displayName: 'me@outlook.com', mailboxAddress: 'me@outlook.com' });
+      expect(busyWhenLeaving).toBe(false);
+    });
+
+    it('takes the typed name', async () => {
+      await type('#mailbox-add-address', 'me@outlook.com');
+      await type('#mailbox-add-name', '  Privat ');
+      await click('#mailbox-add-next');
+      proposalRequest().flush(MICROSOFT);
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'microsoft', displayName: 'Privat', mailboxAddress: 'me@outlook.com' });
+    });
+
+    it('says right away that the Microsoft sign-in is not set up, and stays open', async () => {
+      await type('#mailbox-add-address', 'me@outlook.com');
+      await click('#mailbox-add-next');
+      proposalRequest().flush({ ...MICROSOFT, microsoftSignInConfigured: false });
+      await settle(fixture);
+
+      expect(alertText()).toContain('an application id from Microsoft has to be entered once');
+      expect(alertText()).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      expect(alertText()).toContain('section "Microsoft-Postfach"');
+      expect(activeModal.close).not.toHaveBeenCalled();
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the server step', () => {
+    it('shows a known provider with the filled-in server, the address and its domain, and no password field yet', async () => {
+      await toServerStep();
+
+      expect(textOf(el('.proposal-source'))).toBe('Known provider: Hostpoint. The details are filled in; please check them.');
+      expect(textOf(el('.proposal-domain'))).toBe('Mail address: name@hostpoint.ch (domain: hostpoint.ch)');
+      expect(el<HTMLInputElement>('#mailbox-add-host').value).toBe('imap.mail.hostpoint.ch');
+      expect(el<HTMLInputElement>('#mailbox-add-port').value).toBe('993');
+      expect(el<HTMLInputElement>('#mailbox-add-ssl').checked).toBe(true);
+      expect(el<HTMLInputElement>('#mailbox-add-user').value).toBe('name@hostpoint.ch');
+      expect(passwordField()).toBeNull();
+      expect(host.querySelector('input[type="password"]')).toBeNull();
+    });
+
+    it('shows a derived server as a guess that can be corrected', async () => {
+      await toServerStep(proposalOf({ address: 'me@kleinfirma.ch', domain: 'kleinfirma.ch', source: 'Derived', providerName: null, host: 'imap.kleinfirma.ch' }));
+
+      expect(textOf(el('.proposal-source'))).toContain('Guess:');
+      expect(textOf(el('.proposal-source'))).toContain('it is only a guess');
+      expect(el<HTMLInputElement>('#mailbox-add-host').readOnly).toBe(false);
+      expect(el<HTMLInputElement>('#mailbox-add-host').disabled).toBe(false);
+    });
+
+    it('shows the domain the API read, and warns about a look-alike domain', async () => {
+      await toServerStep(proposalOf({ address: 'me@gооgle.com', domain: 'xn--ggle-55da.com', source: 'Derived', providerName: null, host: 'imap.xn--ggle-55da.com' }));
+
+      expect(textOf(el('.proposal-domain'))).toContain('domain: xn--ggle-55da.com');
+      expect(textOf(el('.domain-warning'))).toContain('fraudsters use characters that look like normal letters');
+    });
+
+    it('shows no domain warning for a plain domain', async () => {
+      await toServerStep();
+
+      expect(el('.domain-warning')).toBeNull();
+    });
+
+    it('refuses an empty port and a port over 65535 and stays on the server step without a password field', async () => {
+      await toServerStep();
+
+      await type('#mailbox-add-port', '');
+      await click('#mailbox-add-server-next');
+      expect(alertText()).toBe('The port is a whole number between 1 and 65535 (usual: 993).');
+      expect(passwordField()).toBeNull();
+
+      await type('#mailbox-add-port', '70000');
+      await click('#mailbox-add-server-next');
+      expect(alertText()).toBe('The port is a whole number between 1 and 65535 (usual: 993).');
+      expect(passwordField()).toBeNull();
+      http.expectNone(CREATE_URL);
+    });
+
+    it('refuses a host with https:// in it', async () => {
+      await toServerStep();
+
+      await type('#mailbox-add-host', 'https://imap.mail.hostpoint.ch');
+      await click('#mailbox-add-server-next');
+
+      expect(alertText()).toContain('Enter only the name of the mail server');
+      expect(passwordField()).toBeNull();
+    });
+
+    it('lets a user name field never be filled with the saved Distill sign-in', async () => {
+      await toServerStep();
+
+      expect(el('#mailbox-add-user').getAttribute('autocomplete')).toBe('off');
+      expect(host.querySelector('input[autocomplete="username"], input[autocomplete="current-password"], input[name="username"]')).toBeNull();
+      expect(host.querySelector('app-username-hint')).toBeNull();
+    });
+
+    it('goes back to the address step', async () => {
+      await toServerStep();
+
+      await click('#mailbox-add-back');
+
+      expect(el('#mailbox-add-address')).not.toBeNull();
+    });
+
+    it('hands the mailbox to the Microsoft sign-in when the owner says it is on Microsoft 365', async () => {
+      await toServerStep(proposalOf({ address: 'me@firma.ch', domain: 'firma.ch', source: 'Derived', providerName: null }), 'Firma');
+
+      await click('#mailbox-add-microsoft-365');
+
+      expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'microsoft', displayName: 'Firma', mailboxAddress: 'me@firma.ch' });
+    });
+
+    it('offers no Microsoft 365 way when the Microsoft sign-in is not set up, and says why', async () => {
+      await toServerStep(proposalOf({ microsoftSignInConfigured: false }));
+
+      expect(el<HTMLButtonElement>('#mailbox-add-microsoft-365').disabled).toBe(true);
+      expect(textOf(el('.microsoft-note'))).toContain('start-distill.ps1 -MicrosoftEinrichten');
+    });
+  });
+
+  describe('the password step', () => {
+    it('shows exactly the server the password goes to, as corrected, and a password field browsers do not fill', async () => {
+      await toServerStep();
+      await type('#mailbox-add-host', ' imap.example.org ');
+      await type('#mailbox-add-port', '143');
+      await click('#mailbox-add-server-next');
+
+      expect(textOf(el('.summary-host'))).toBe('imap.example.org');
+      expect(textOf(el('.summary-port'))).toBe('143');
+      expect(textOf(el('.summary-user'))).toBe('name@hostpoint.ch');
+      const field = passwordField() as HTMLInputElement;
+      expect(field.type).toBe('password');
+      expect(field.getAttribute('autocomplete')).toBe('new-password');
+      expect(field.getAttribute('name')).toBe('mailbox-password');
+      expect(field.getAttribute('maxlength')).toBe('800');
+      expect(field.getAttribute('aria-describedby')).toContain('mailbox-add-summary');
+      expect(host.querySelector('input[autocomplete="username"], input[name="username"], app-username-hint')).toBeNull();
+    });
+
+    it('explains the app password and links the hint to the field', async () => {
+      await toPasswordStep(proposalOf({ providerName: 'GMX', appPasswordLikely: true }));
+
+      expect(textOf(el('#mailbox-add-app-password'))).toContain('GMX usually wants an app password');
+      expect(passwordField()?.getAttribute('aria-describedby')).toContain('mailbox-add-app-password');
+    });
+
+    it('warns when the connection is not encrypted', async () => {
+      await toServerStep();
+      el<HTMLInputElement>('#mailbox-add-ssl').click();
+      await settle(fixture);
+      await click('#mailbox-add-server-next');
+
+      expect(textOf(el('.summary-ssl'))).toBe('No');
+      expect(textOf(el('.unencrypted-warning'))).toContain('in readable form');
+    });
+
+    it('sends nothing for an empty or blank password', async () => {
+      await toPasswordStep();
+
+      await click('#mailbox-add-save');
+      expect(alertText()).toBe('Enter the mailbox password.');
+      await typePassword('   ');
+      await click('#mailbox-add-save');
+
+      http.expectNone(CREATE_URL);
+      expect(alertText()).toBe('Enter the mailbox password.');
+      expect(passwordField()?.value).toBe('');
+    });
+
+    it('empties the password when going back to the server', async () => {
+      await toPasswordStep();
+      await typePassword();
+      expect(fixture.componentInstance.password()).toBe(SECRET);
+
+      await click('#mailbox-add-back');
+
+      expect(fixture.componentInstance.password()).toBe('');
+      expect(passwordField()).toBeNull();
+      await click('#mailbox-add-server-next');
+      expect(passwordField()?.value).toBe('');
+    });
+
+    it('empties the password when the dialog is destroyed', async () => {
+      await toPasswordStep();
+      await typePassword();
+
+      fixture.destroy();
+
+      expect(fixture.componentInstance.password()).toBe('');
+    });
+
+    it('empties the password and closes on cancel without a request', async () => {
+      await toPasswordStep();
+      await typePassword();
+
+      await click('#mailbox-add-cancel');
+
+      expect(fixture.componentInstance.password()).toBe('');
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      http.expectNone(CREATE_URL);
+    });
+  });
+
+  describe('saving', () => {
+    it('sends the confirmed server and the password, and empties the field before the answer', async () => {
+      const request = await createMailbox();
+
+      expect(request.request.body).toEqual({
+        displayName: 'name@hostpoint.ch',
+        host: 'imap.mail.hostpoint.ch',
+        port: 993,
+        useSsl: true,
+        userName: 'name@hostpoint.ch',
+        password: SECRET,
+      });
+      expect(passwordField()?.value).toBe('');
+      expect(fixture.componentInstance.password()).toBe('');
+      expect(statusText()).toBe('Saving …');
+      expect(fixture.componentInstance.busy()).toBe(true);
+      expect(el<HTMLButtonElement>('#mailbox-add-save').disabled).toBe(true);
+      request.flush(NEW_ID);
+      http.expectOne(TEST_URL).flush({ ok: true, kind: 'Connected', messageCount: 12 });
+      answerList();
+    });
+
+    it('has emptied the password field already when the request leaves', async () => {
+      const request = await createMailbox();
+
+      expect(request.request.body.password).toBe(SECRET);
+      expect(passwordWhenCreateLeaves).toBe('');
+      request.flush(null, { status: 400, statusText: 'Bad Request' });
+    });
+
+    it('sends only one request when save is pressed twice', async () => {
+      await toPasswordStep();
+      await typePassword();
+      await click('#mailbox-add-save');
+      await typePassword();
+      await click('#mailbox-add-save');
+
+      expect(http.match({ method: 'POST', url: CREATE_URL }).length).toBe(1);
+    });
+
+    it('tests the new mailbox at once and shows a working connection in plain words; "Done" hands the id back', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      await settle(fixture);
+
+      expect(statusText()).toBe('Checking … this can take up to 20 seconds.');
+      expect(fixture.componentInstance.busy()).toBe(true);
+      http.expectOne({ method: 'POST', url: TEST_URL }).flush({ ok: true, kind: 'Connected', messageCount: 12 });
+      answerList();
+      await settle(fixture);
+
+      expect(textOf(el('.result'))).toBe('Connected. Distill can read the mailbox (12 mails in the inbox).');
+      expect(el('.result.result-ok')).not.toBeNull();
+      await click('#mailbox-add-done');
+      expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'created', accountId: NEW_ID });
+      expect(busyWhenLeaving).toBe(false);
+      expect(textOf(host)).not.toContain(SECRET);
+    });
+
+    it('says the mailbox is kept after a rejected password and offers to change it', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      http.expectOne(TEST_URL).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      answerList();
+      await settle(fixture);
+
+      expect(textOf(el('.result'))).toContain('The mail server rejected the password');
+      expect(textOf(host)).toContain('The mailbox is saved.');
+      await click('#mailbox-add-change-password');
+      expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'change-password', accountId: NEW_ID, displayName: 'name@hostpoint.ch' });
+    });
+
+    it('offers no password change after another failure', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      http.expectOne(TEST_URL).flush({ ok: false, kind: 'ServerUnreachable', messageCount: null });
+      answerList();
+      await settle(fixture);
+
+      expect(el('#mailbox-add-change-password')).toBeNull();
+      expect(textOf(host)).toContain('The mailbox is saved.');
+    });
+
+    it('says plainly that the mailbox exists already and offers to go to the list', async () => {
+      const request = await createMailbox();
+      request.flush(null, { status: 422, statusText: 'Unprocessable Entity' });
+      await settle(fixture);
+
+      expect(alertText()).toBe('Distill already has this mailbox (same mail server, same user name). You find it in the list.');
+      expect(passwordField()?.value).toBe('');
+      http.expectNone(TEST_URL);
+      await click('#mailbox-add-to-list');
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('names a refused entry (400) and keeps the password empty', async () => {
+      const request = await createMailbox();
+      request.flush(null, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(alertText()).toBe('An entry is invalid or too long. Check the name, mail server and user name.');
+      expect(el('#mailbox-add-to-list')).toBeNull();
+      expect(textOf(host)).not.toContain(SECRET);
+    });
+  });
+
+  describe('leaving by itself', () => {
+    it('closes when the session ended during the proposal (401), and is not busy then', async () => {
+      await type('#mailbox-add-address', 'name@hostpoint.ch');
+      await click('#mailbox-add-next');
+      proposalRequest().flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+      expect(alertText()).toBe('');
+    });
+
+    it('closes when the session ended during the save (401)', async () => {
+      const request = await createMailbox();
+      request.flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+    });
+
+    it('closes when the session ended during the connection test (401)', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      http.expectOne(TEST_URL).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+    });
+
+    it('closes when the new mailbox is gone during the test (404); the page says so', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      http.expectOne(TEST_URL).flush(null, { status: 404, statusText: 'Not Found' });
+      answerList();
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(MailboxesPageService).actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+  });
+});

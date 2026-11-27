@@ -111,11 +111,16 @@ describe('MailboxesComponent', () => {
       expect(pageAlert()).toBe('');
     });
 
-    it('has no button to add a mailbox yet', async () => {
+    it('has a button to add a mailbox in the head of the list', async () => {
       await open();
 
-      expect(textOf(host)).not.toContain('Add mailbox');
-      expect(host.querySelector('.add-mailbox')).toBeNull();
+      expect(textOf(host.querySelector('.page-head button.add-mailbox'))).toBe('Add mailbox');
+    });
+
+    it('offers the button to add a mailbox also when there is none yet', async () => {
+      await open([]);
+
+      expect(host.querySelector('button.add-mailbox')).not.toBeNull();
     });
 
     it('says that it is loading until the list is in', async () => {
@@ -191,6 +196,22 @@ describe('MailboxesComponent', () => {
       expect(button(microsoft, 'test-button')).not.toBeNull();
       expect(button(microsoft, 'delete-button')).not.toBeNull();
       expect(button(rows()[0], 'password-button')).not.toBeNull();
+    });
+
+    it('offers a new sign-in for every Microsoft mailbox and none for a password mailbox', async () => {
+      await open([account(), MICROSOFT]);
+
+      const action = button(rows()[1], 'sign-in-button');
+      expect(textOf(action)).toBe('Sign in again');
+      expect(action.getAttribute('aria-label')).toBe('Sign "Outlook" in with Microsoft again');
+      expect(action.classList.contains('btn-warning')).toBe(false);
+      expect(button(rows()[0], 'sign-in-button')).toBeNull();
+    });
+
+    it('highlights the new sign-in of a Microsoft mailbox that needs one', async () => {
+      await open([account({ ...MICROSOFT, needsSignIn: true })]);
+
+      expect(button(rows()[0], 'sign-in-button').classList.contains('btn-warning')).toBe(true);
     });
 
     it('asks a mailbox whose sign-in ran out for a new sign-in', async () => {

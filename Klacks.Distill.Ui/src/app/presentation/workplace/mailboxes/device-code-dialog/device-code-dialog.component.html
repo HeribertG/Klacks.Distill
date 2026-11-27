@@ -1,0 +1,71 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="device-code-title">{{ 'device-code.title' | translate: { name: request()?.displayName } }}</h2>
+</div>
+
+<div class="modal-body">
+  @if (signIn.started(); as started) {
+    @if (showCode()) {
+      <ol class="steps">
+        <li>
+          {{ 'device-code.step.open' | translate }}
+          @if (verificationLink(); as link) {
+            <a id="device-code-link" [href]="link" target="_blank" rel="noopener noreferrer">{{ link }}</a>
+          } @else {
+            <span class="uri-text">{{ started.verificationUri }}</span>
+            <p class="link-warning" role="note">{{ 'device-code.link-untrusted' | translate }}</p>
+          }
+        </li>
+        <li>
+          {{ 'device-code.step.code' | translate }}
+          <div class="code-row">
+            <code class="user-code" id="device-code-value" [attr.aria-label]="'device-code.code-label' | translate">{{ started.userCode }}</code>
+            <button type="button" class="btn btn-sm normal-btn" id="device-code-copy" (click)="copyCode()">
+              {{ (copyState() === 'copied' ? 'device-code.copied' : 'device-code.copy') | translate }}
+            </button>
+          </div>
+          @if (copyState() === 'failed') {
+            <p class="hint copy-failed" role="alert">{{ 'device-code.copy-failed' | translate }}</p>
+          }
+        </li>
+        <li>{{ 'device-code.step.allow' | translate }}</li>
+      </ol>
+      <p class="hint valid-until">{{ 'device-code.valid-until' | translate: { time: (started.expiresUtc | timeOfDay: language()) } }}</p>
+      <p class="hint abandon-hint">{{ 'device-code.abandon-hint' | translate }}</p>
+    }
+  }
+
+  <div
+    class="status"
+    id="device-code-status"
+    role="status"
+    aria-live="polite"
+    [class.status-done]="signIn.phase() === 'done'"
+    [class.status-failed]="signIn.phase() === 'failed'"
+  >
+    @if (statusKey(); as key) {
+      {{ key | translate }}
+    }
+  </div>
+
+  @if (signIn.phase() === 'connection-problem' && !closing()) {
+    <button type="button" class="btn normal-btn mt-2" id="device-code-retry" (click)="signIn.retryAfterConnectionProblem()">
+      {{ 'device-code.retry' | translate }}
+    </button>
+  }
+</div>
+
+<div class="modal-footer">
+  @if (signIn.phase() === 'done') {
+    @if (unverified()) {
+      <button type="button" class="btn normal-btn" id="device-code-test-now" (click)="testNow()">{{ 'device-code.test-now' | translate }}</button>
+    }
+    <button type="button" class="btn save-btn" id="device-code-close" (click)="close()">{{ 'common.close' | translate }}</button>
+  } @else if (signIn.phase() === 'failed') {
+    @if (canRestart()) {
+      <button type="button" class="btn normal-btn" id="device-code-restart" (click)="restart()">{{ 'device-code.restart' | translate }}</button>
+    }
+    <button type="button" class="btn cancel-btn" id="device-code-close" (click)="close()">{{ 'common.close' | translate }}</button>
+  } @else {
+    <button type="button" class="btn cancel-btn" id="device-code-close" [disabled]="closing()" (click)="close()">{{ 'common.cancel' | translate }}</button>
+  }
+</div>
