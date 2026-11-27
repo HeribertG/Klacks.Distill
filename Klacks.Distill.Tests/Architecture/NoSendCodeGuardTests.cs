@@ -1,11 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.RegularExpressions;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Architecture;
 
 [TestFixture]
-public class NoSendCodeGuardTests
+public partial class NoSendCodeGuardTests
 {
     private const string MailKitMarker = "MailKit";
 
@@ -21,6 +22,49 @@ public class NoSendCodeGuardTests
         "MoveToAsync",
         "AppendAsync",
         "ExpungeAsync",
+        "chat.postMessage",
+        "chat.postEphemeral",
+        "chat.update",
+        "chat.delete",
+        "chat.meMessage",
+        "chat.scheduleMessage",
+        "conversations.mark",
+        "conversations.open",
+        "conversations.join",
+        "conversations.leave",
+        "conversations.invite",
+        "conversations.create",
+        "conversations.archive",
+        "conversations.setTopic",
+        "conversations.setPurpose",
+        "reactions.add",
+        "reactions.remove",
+        "files.upload",
+        "files.uploadV2",
+        "files.delete",
+        "files.completeUploadExternal",
+        "pins.add",
+        "pins.remove",
+        "stars.add",
+        "reminders.add",
+        "users.profile.set",
+        "users.setPresence",
+        "dnd.setSnooze",
+    ];
+
+    private static readonly string[] AllowedSlackMethods =
+    [
+        "auth.test",
+        "users.conversations",
+        "conversations.history",
+        "conversations.replies",
+        "search.messages",
+        "users.info",
+    ];
+
+    private static readonly string[] NonSlackLiteralsOfMethodShape =
+    [
+        "api.kimi.com",
     ];
 
     private static readonly string[] ForbiddenImapWriteMembers =
@@ -66,6 +110,48 @@ public class NoSendCodeGuardTests
     {
         FindForbiddenTokens("await stream.CopyToAsync(target);").ShouldBeEmpty();
     }
+
+    [Test]
+    public void Every_slack_method_named_in_the_api_source_is_an_allowed_read_method()
+    {
+        var offenders = RepositoryPaths.ApiSourceFiles()
+            .SelectMany(path => FindSlackMethodsOutsideAllowList(File.ReadAllText(path))
+                .Select(method => $"{RepositoryPaths.Relative(path)}: {method}"))
+            .ToList();
+
+        offenders.ShouldBeEmpty();
+    }
+
+    [TestCase("const string Method = \"chat.postMessage\";", "chat.postMessage")]
+    [TestCase("Send(\"conversations.mark\", channel);", "conversations.mark")]
+    [TestCase("var m = \"admin.users.remove\";", "admin.users.remove")]
+    public void The_guard_detects_a_slack_method_outside_the_allow_list(string source, string expected)
+    {
+        FindSlackMethodsOutsideAllowList(source).ShouldBe([expected]);
+    }
+
+    [Test]
+    public void The_guard_accepts_the_read_methods_and_ignores_member_access()
+    {
+        FindSlackMethodsOutsideAllowList("const string A = \"conversations.history\"; var b = search.Split(' ');").ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Only_the_exact_non_slack_host_literal_is_exempt()
+    {
+        FindSlackMethodsOutsideAllowList("Contains(\"api.kimi.com\"); Send(\"chat.postMessage\"); Get(\"api.kimi.com.evil\");")
+            .ShouldBe(["chat.postMessage", "api.kimi.com.evil"]);
+    }
+
+    private static IReadOnlyList<string> FindSlackMethodsOutsideAllowList(string source) =>
+        SlackMethodLiteral().Matches(source)
+            .Select(match => match.Groups["method"].Value)
+            .Where(method => !AllowedSlackMethods.Contains(method, StringComparer.Ordinal)
+                && !NonSlackLiteralsOfMethodShape.Contains(method, StringComparer.Ordinal))
+            .ToList();
+
+    [GeneratedRegex("\"(?<method>(?:admin|api|apps|assistant|auth|bookmarks|bots|calls|canvases|chat|conversations|dialog|dnd|emoji|files|functions|migration|oauth|openid|pins|reactions|reminders|rtm|search|stars|team|tooling|usergroups|users|views|workflows)\\.[A-Za-z][A-Za-z.]*)\"")]
+    private static partial Regex SlackMethodLiteral();
 
     private static IReadOnlyList<string> FindForbiddenTokens(string source)
     {

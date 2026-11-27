@@ -1,0 +1,388 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+
+namespace Klacks.Distill.Api.Infrastructure.Slack;
+
+/// <summary>
+/// The only way Distill talks to Slack: six read methods (<see cref="SlackApiMethods.ReadMethods"/>), each a POST to the fixed API host
+/// with the user token in the <c>Authorization</c> header and the arguments as a form, never in the address. Any other method is
+/// refused before anything is sent. Every call waits for its turn (<see cref="ISlackRequestPacer"/>). Slack's answer becomes a
+/// <see cref="SlackCallKind"/>: <c>ok</c>, rate limited (HTTP 429 or <c>ratelimited</c>; a <c>Retry-After</c> of at most 30 seconds
+/// is waited for once and the call repeated), sign-in required, missing scope, search unavailable, conversation gone, or failed (any
+/// other error, another HTTP status, a network failure, a timeout or an unreadable answer). A failure is a result, never an exception;
+/// only a cancellation by the caller propagates. Log lines carry the method, the account id, the kind and either a known Slack error
+/// code or "other"; never the token, a body or a message text.
+/// </summary>
+/// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
+/// <param name="pacer">Spaces the calls and performs the one retry wait</param>
+/// <param name="logger">Logs failures without content</param>
+public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackRequestPacer pacer, ILogger<SlackApiClient> logger)
+{
+    private const string NotAllowedMessage = "This Slack method is not on the read-only allow-list.";
+    private static readonly Uri BaseUri = new(SlackApiConstants.BaseAddress);
+
+    private static readonly HashSet<string> KnownErrors = new(StringComparer.Ordinal)
+    {
+        SlackApiConstants.InvalidAuthError, SlackApiConstants.TokenRevokedError, SlackApiConstants.AccountInactiveError,
+        SlackApiConstants.NotAuthedError, SlackApiConstants.MissingScopeError, SlackApiConstants.RateLimitedError,
+        SlackApiConstants.EnterpriseIsRestrictedError, SlackApiConstants.NotInChannelError, SlackApiConstants.ChannelNotFoundError,
+        SlackApiConstants.ThreadNotFoundError,
+    };
+
+    public async Task<SlackCallResult<SlackIdentity>> AuthTestAsync(Guid accountId, string token, CancellationToken cancellationToken)
+    {
+        using var reply = await CallAsync(accountId, token, SlackApiMethods.AuthTest, new Dictionary<string, string>(), cancellationToken);
+        if (reply.Body is null)
+        {
+            return SlackCallResult<SlackIdentity>.Fail(reply.Kind, reply.RetryAfterSeconds);
+        }
+
+        var root = reply.Body.RootElement;
+        var teamId = ReadString(root, SlackApiConstants.TeamIdProperty);
+        var userId = ReadString(root, SlackApiConstants.UserIdProperty);
+        if (!IsSlackId(teamId) || !IsSlackId(userId))
+        {
+            return SlackCallResult<SlackIdentity>.Fail(SlackCallKind.Failed);
+        }
+
+        return SlackCallResult<SlackIdentity>.Ok(new SlackIdentity(
+            teamId,
+            ReadString(root, SlackApiConstants.TeamProperty) ?? string.Empty,
+            userId,
+            ReadString(root, SlackApiConstants.UserProperty) ?? string.Empty,
+            DomainOf(ReadString(root, SlackApiConstants.UrlProperty)),
+            SlackWorkspaceUrlRule.Normalize(ReadString(root, SlackApiConstants.UrlProperty))));
+    }
+
+    public async Task<SlackCallResult<SlackPage<SlackConversation>>> ListDirectConversationsAsync(
+        Guid accountId, string token, string? cursor, int limit, CancellationToken cancellationToken)
+    {
+        var arguments = new Dictionary<string, string>
+        {
+            [SlackApiConstants.TypesField] = SlackApiConstants.DirectConversationTypes,
+            [SlackApiConstants.ExcludeArchivedField] = SlackApiConstants.TrueValue,
+            [SlackApiConstants.LimitField] = Number(limit),
+        };
+        AddIfPresent(arguments, SlackApiConstants.CursorField, cursor);
+
+        using var reply = await CallAsync(accountId, token, SlackApiMethods.UsersConversations, arguments, cancellationToken);
+        if (reply.Body is null)
+        {
+            return SlackCallResult<SlackPage<SlackConversation>>.Fail(reply.Kind, reply.RetryAfterSeconds);
+        }
+
+        var root = reply.Body.RootElement;
+        var conversations = new List<SlackConversation>();
+        foreach (var channel in ArrayOf(root, SlackApiConstants.ChannelsProperty))
+        {
+            var id = ReadString(channel, SlackApiConstants.IdProperty);
+            var isIm = ReadBool(channel, SlackApiConstants.IsImProperty);
+            var isMpim = ReadBool(channel, SlackApiConstants.IsMpimProperty);
+            if (IsSlackId(id) && (isIm || isMpim))
+            {
+                conversations.Add(new SlackConversation(id, isMpim, isIm ? ReadString(channel, SlackApiConstants.UserProperty) : null));
+            }
+        }
+
+        return SlackCallResult<SlackPage<SlackConversation>>.Ok(new SlackPage<SlackConversation>(conversations, NextCursorOf(root)));
+    }
+
+    public async Task<SlackCallResult<SlackPage<SlackMessage>>> HistoryAsync(
+        Guid accountId, string token, string channelId, string oldestTs, string? cursor, int limit, CancellationToken cancellationToken)
+    {
+        var arguments = new Dictionary<string, string>
+        {
+            [SlackApiConstants.ChannelField] = channelId,
+            [SlackApiConstants.OldestField] = oldestTs,
+            [SlackApiConstants.LimitField] = Number(limit),
+        };
+        AddIfPresent(arguments, SlackApiConstants.CursorField, cursor);
+        return await ReadMessagesAsync(accountId, token, SlackApiMethods.ConversationsHistory, arguments, cancellationToken);
+    }
+
+    public async Task<SlackCallResult<SlackPage<SlackMessage>>> RepliesAsync(
+        Guid accountId, string token, string channelId, string ts, string? oldestTs, int limit, string? cursor,
+        CancellationToken cancellationToken)
+    {
+        var arguments = new Dictionary<string, string>
+        {
+            [SlackApiConstants.ChannelField] = channelId,
+            [SlackApiConstants.TsField] = ts,
+            [SlackApiConstants.LimitField] = Number(limit),
+        };
+        AddIfPresent(arguments, SlackApiConstants.OldestField, oldestTs);
+        AddIfPresent(arguments, SlackApiConstants.CursorField, cursor);
+        return await ReadMessagesAsync(accountId, token, SlackApiMethods.ConversationsReplies, arguments, cancellationToken);
+    }
+
+    public async Task<SlackCallResult<SlackSearchPage>> SearchMessagesAsync(
+        Guid accountId, string token, string query, int page, int count, CancellationToken cancellationToken)
+    {
+        var arguments = new Dictionary<string, string>
+        {
+            [SlackApiConstants.QueryField] = query,
+            [SlackApiConstants.SortField] = SlackApiConstants.TimestampSort,
+            [SlackApiConstants.SortDirectionField] = SlackApiConstants.DescendingSort,
+            [SlackApiConstants.CountField] = Number(count),
+            [SlackApiConstants.PageField] = Number(page),
+        };
+
+        using var reply = await CallAsync(accountId, token, SlackApiMethods.SearchMessages, arguments, cancellationToken);
+        if (reply.Body is null)
+        {
+            return SlackCallResult<SlackSearchPage>.Fail(reply.Kind, reply.RetryAfterSeconds);
+        }
+
+        var messages = Child(reply.Body.RootElement, SlackApiConstants.MessagesProperty);
+        var matches = new List<SlackSearchMatch>();
+        foreach (var match in ArrayOf(messages, SlackApiConstants.MatchesProperty))
+        {
+            var channel = Child(match, SlackApiConstants.ChannelProperty);
+            var channelId = ReadString(channel, SlackApiConstants.IdProperty);
+            var ts = ReadString(match, SlackApiConstants.TsProperty);
+            if (IsSlackId(channelId) && ts is not null && ChatMessageId.IsTimestamp(ts))
+            {
+                matches.Add(new SlackSearchMatch(
+                    channelId,
+                    ReadString(channel, SlackApiConstants.NameProperty) ?? string.Empty,
+                    ts,
+                    ReadString(match, SlackApiConstants.UserProperty),
+                    ReadString(match, SlackApiConstants.TextProperty) ?? string.Empty));
+            }
+        }
+
+        var paging = Child(messages, SlackApiConstants.PagingProperty);
+        var currentPage = ReadInt(paging, SlackApiConstants.PageProperty) ?? page;
+        var pages = ReadInt(paging, SlackApiConstants.PagesProperty) ?? currentPage;
+        return SlackCallResult<SlackSearchPage>.Ok(new SlackSearchPage(matches, currentPage, pages));
+    }
+
+    public async Task<SlackCallResult<string>> UserDisplayNameAsync(
+        Guid accountId, string token, string userId, CancellationToken cancellationToken)
+    {
+        var arguments = new Dictionary<string, string> { [SlackApiConstants.UserField] = userId };
+        using var reply = await CallAsync(accountId, token, SlackApiMethods.UsersInfo, arguments, cancellationToken);
+        if (reply.Body is null)
+        {
+            return SlackCallResult<string>.Fail(reply.Kind, reply.RetryAfterSeconds);
+        }
+
+        var user = Child(reply.Body.RootElement, SlackApiConstants.UserProperty);
+        var profile = Child(user, SlackApiConstants.ProfileProperty);
+        var name = new[]
+            {
+                ReadString(profile, SlackApiConstants.DisplayNameProperty),
+                ReadString(profile, SlackApiConstants.RealNameProperty),
+                ReadString(user, SlackApiConstants.RealNameProperty),
+                ReadString(user, SlackApiConstants.NameProperty),
+            }
+            .FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+        return SlackCallResult<string>.Ok(name ?? string.Empty);
+    }
+
+    internal async Task<SlackReply> CallAsync(
+        Guid accountId, string token, string method, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        if (!SlackApiMethods.ReadMethods.Contains(method))
+        {
+            throw new InvalidOperationException(NotAllowedMessage);
+        }
+
+        var reply = await SendOnceAsync(accountId, token, method, arguments, cancellationToken);
+        if (reply.Kind == SlackCallKind.RateLimited
+            && reply.RetryAfterSeconds is { } seconds
+            && seconds <= SlackApiConstants.MaxRetryAfterWaitSeconds)
+        {
+            reply.Dispose();
+            await pacer.DelayAsync(TimeSpan.FromSeconds(seconds), cancellationToken);
+            reply = await SendOnceAsync(accountId, token, method, arguments, cancellationToken);
+        }
+
+        if (reply.Kind != SlackCallKind.Ok)
+        {
+            logger.LogWarning(
+                "Slack method {SlackMethod} for source account {AccountId} ended: {SlackCallKind} ({SlackErrorCode})",
+                method, accountId, reply.Kind, reply.ErrorCode);
+        }
+
+        return reply;
+    }
+
+    private async Task<SlackReply> SendOnceAsync(
+        Guid accountId, string token, string method, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        await pacer.WaitTurnAsync(accountId, method, cancellationToken);
+        using var client = httpClientFactory.CreateClient(SlackApiConstants.HttpClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(BaseUri, method))
+        {
+            Content = new FormUrlEncodedContent(arguments),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue(SlackApiConstants.BearerScheme, token);
+        try
+        {
+            using var response = await client.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                return SlackReply.Failure(SlackCallKind.RateLimited, RetryAfterOf(response), SlackApiConstants.RateLimitedError);
+            }
+
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return SlackReply.Failure(SlackCallKind.Failed, null, SlackApiConstants.HttpStatusErrorPrefix + Number((int)response.StatusCode));
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var body = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            if (body.RootElement.ValueKind == JsonValueKind.Object
+                && body.RootElement.TryGetProperty(SlackApiConstants.OkProperty, out var ok)
+                && ok.ValueKind == JsonValueKind.True)
+            {
+                return SlackReply.Success(body);
+            }
+
+            var error = ReadString(body.RootElement, SlackApiConstants.ErrorProperty);
+            body.Dispose();
+            var kind = KindOf(error);
+            return SlackReply.Failure(
+                kind,
+                kind == SlackCallKind.RateLimited ? RetryAfterOf(response) : null,
+                error is not null && KnownErrors.Contains(error) ? error : SlackApiConstants.OtherErrorLabel);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return SlackReply.Failure(SlackCallKind.Failed, null, exception.GetType().Name);
+        }
+    }
+
+    private async Task<SlackCallResult<SlackPage<SlackMessage>>> ReadMessagesAsync(
+        Guid accountId, string token, string method, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        using var reply = await CallAsync(accountId, token, method, arguments, cancellationToken);
+        if (reply.Body is null)
+        {
+            return SlackCallResult<SlackPage<SlackMessage>>.Fail(reply.Kind, reply.RetryAfterSeconds);
+        }
+
+        var root = reply.Body.RootElement;
+        var messages = new List<SlackMessage>();
+        foreach (var message in ArrayOf(root, SlackApiConstants.MessagesProperty))
+        {
+            var ts = ReadString(message, SlackApiConstants.TsProperty);
+            if (ts is null || !ChatMessageId.IsTimestamp(ts))
+            {
+                continue;
+            }
+
+            messages.Add(new SlackMessage(
+                ts,
+                ReadString(message, SlackApiConstants.UserProperty),
+                ReadString(message, SlackApiConstants.TextProperty) ?? string.Empty,
+                ReadString(message, SlackApiConstants.SubtypeProperty),
+                ReadString(message, SlackApiConstants.BotIdProperty),
+                ReadString(message, SlackApiConstants.ThreadTsProperty),
+                ReadInt(message, SlackApiConstants.ReplyCountProperty) ?? 0,
+                ReadString(ArrayOf(message, SlackApiConstants.FilesProperty).FirstOrDefault(), SlackApiConstants.MimeTypeProperty)));
+        }
+
+        var next = ReadBool(root, SlackApiConstants.HasMoreProperty) ? NextCursorOf(root) : null;
+        return SlackCallResult<SlackPage<SlackMessage>>.Ok(new SlackPage<SlackMessage>(messages, next));
+    }
+
+    private static SlackCallKind KindOf(string? error) => error switch
+    {
+        SlackApiConstants.InvalidAuthError or SlackApiConstants.TokenRevokedError or SlackApiConstants.AccountInactiveError
+            or SlackApiConstants.NotAuthedError => SlackCallKind.SignInRequired,
+        SlackApiConstants.MissingScopeError => SlackCallKind.MissingScope,
+        SlackApiConstants.RateLimitedError => SlackCallKind.RateLimited,
+        SlackApiConstants.EnterpriseIsRestrictedError => SlackCallKind.SearchUnavailable,
+        SlackApiConstants.NotInChannelError or SlackApiConstants.ChannelNotFoundError or SlackApiConstants.ThreadNotFoundError
+            => SlackCallKind.ConversationGone,
+        _ => SlackCallKind.Failed,
+    };
+
+    private static int RetryAfterOf(HttpResponseMessage response) =>
+        response.Headers.RetryAfter?.Delta is { } delta
+            ? (int)Math.Ceiling(delta.TotalSeconds)
+            : SlackApiConstants.DefaultRetryAfterSeconds;
+
+    private static string? NextCursorOf(JsonElement root)
+    {
+        var cursor = ReadString(Child(root, SlackApiConstants.ResponseMetadataProperty), SlackApiConstants.NextCursorProperty);
+        return string.IsNullOrEmpty(cursor) ? null : cursor;
+    }
+
+    private static string DomainOf(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IdnHost.Length <= FieldLimits.HostLength
+            ? uri.IdnHost
+            : string.Empty;
+
+    private static bool IsSlackId([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) =>
+        !string.IsNullOrEmpty(value) && value.Length <= FieldLimits.ChatIdLength && value.All(char.IsAsciiLetterOrDigit);
+
+    private static void AddIfPresent(Dictionary<string, string> arguments, string field, string? value)
+    {
+        if (!string.IsNullOrEmpty(value))
+        {
+            arguments[field] = value;
+        }
+    }
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static JsonElement Child(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child) ? child : default;
+
+    private static IEnumerable<JsonElement> ArrayOf(JsonElement element, string name)
+    {
+        var child = Child(element, name);
+        return child.ValueKind == JsonValueKind.Array ? child.EnumerateArray() : [];
+    }
+
+    private static string? ReadString(JsonElement element, string name)
+    {
+        var child = Child(element, name);
+        return child.ValueKind == JsonValueKind.String ? child.GetString() : null;
+    }
+
+    private static bool ReadBool(JsonElement element, string name) => Child(element, name).ValueKind == JsonValueKind.True;
+
+    private static int? ReadInt(JsonElement element, string name)
+    {
+        var child = Child(element, name);
+        return child.ValueKind == JsonValueKind.Number && child.TryGetInt32(out var value) ? value : null;
+    }
+
+    internal sealed class SlackReply : IDisposable
+    {
+        private SlackReply(SlackCallKind kind, JsonDocument? body, int? retryAfterSeconds, string errorCode)
+        {
+            Kind = kind;
+            Body = body;
+            RetryAfterSeconds = retryAfterSeconds;
+            ErrorCode = errorCode;
+        }
+
+        internal SlackCallKind Kind { get; }
+
+        internal JsonDocument? Body { get; }
+
+        internal int? RetryAfterSeconds { get; }
+
+        internal string ErrorCode { get; }
+
+        internal static SlackReply Success(JsonDocument body) => new(SlackCallKind.Ok, body, null, string.Empty);
+
+        internal static SlackReply Failure(SlackCallKind kind, int? retryAfterSeconds, string errorCode) =>
+            new(kind, null, retryAfterSeconds, errorCode);
+
+        public void Dispose() => Body?.Dispose();
+    }
+}

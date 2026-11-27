@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Infrastructure.Background;
+using Klacks.Distill.Api.Infrastructure.Slack;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
@@ -35,6 +36,7 @@ internal sealed class DistillApiFactory(
     private const string LoginPath = "/api/session/login";
     private const string SignedInState = "SignedIn";
     private const string SetupRequiredState = "SetupRequired";
+    private const string SlackUnreachableInTests = "Slack is never reached from a test.";
 
     private readonly string _keyRingPath = keyRingPath ?? Path.Combine(Path.GetTempPath(), $"distill-api-tests-{Guid.NewGuid():N}");
     private readonly bool _ownsKeyRing = keyRingPath is null;
@@ -112,6 +114,8 @@ internal sealed class DistillApiFactory(
                 services.Remove(descriptor);
             }
 
+            services.AddHttpClient(SlackApiConstants.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(SlackUnreachableInTests)));
             overrides?.Invoke(services);
         });
     }

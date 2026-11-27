@@ -1,0 +1,35 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Distill.Api.Application.Constants;
+
+/// <summary>
+/// Bounds of one Slack pass (design sections 3.3 to 3.5 and 6.3): the first-run window, the caps per pass, the thread follow window,
+/// page sizes, the name cache and the prompt limits of a chat message.
+/// </summary>
+public static class SlackDefaults
+{
+    public const int InitialBackfillDays = 7;
+    public const int SearchOverlapDays = 1;
+    public const int MaxNewMessagesPerPass = 50;
+    public const int MaxConversationCallsPerPass = 60;
+    public const int ReservedOldestPolledCalls = 15;
+    public const int MaxThreadCallsPerPass = 40;
+    public const int MaxDiscoveryCallsPerPass = 20;
+    public const int MaxRereadsPerPass = 20;
+    public const int MaxRereadPages = 2;
+    public const int ThreadFollowDays = 7;
+    public const int ConversationListLimit = 999;
+    public const int MaxConversationListPages = 10;
+    public const int HistoryPageLimit = 200;
+    public const int MaxHistoryPagesPerConversation = 5;
+    public const int RepliesContextLimit = 50;
+    public const int DiscoveryRepliesLimit = 1;
+    public const int ProbeLimit = 1;
+    public const int SearchPageCount = 100;
+    public const int MaxSearchPages = 3;
+    public const int NameCacheHours = 24;
+    public const int MaxChatBodyChars = 3000;
+    public const int MaxContextLines = 3;
+    public const int MaxContextLineChars = 400;
+    public const int MaxContextChars = 1500;
+}
