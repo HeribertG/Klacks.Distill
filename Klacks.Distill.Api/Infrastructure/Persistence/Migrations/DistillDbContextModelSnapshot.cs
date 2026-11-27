@@ -501,6 +501,11 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("host");
 
+                    b.Property<string>("IconKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("icon_key");
+
                     b.Property<bool>("IncludeBotMessages")
                         .HasColumnType("boolean")
                         .HasColumnName("include_bot_messages");

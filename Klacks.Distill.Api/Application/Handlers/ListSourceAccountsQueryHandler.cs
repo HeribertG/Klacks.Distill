@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
@@ -26,7 +27,8 @@ public sealed class ListSourceAccountsQueryHandler(ISourceAccountRepository repo
                 SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode),
                 SourceProcessingRules.AllowsAi(account.Kind),
                 account.NotifyPreviewEnabled,
-                account.IncludeBotMessages))
+                account.IncludeBotMessages,
+                AccountIconKeys.OrNull(account.IconKey)))
             .ToList();
     }
 }

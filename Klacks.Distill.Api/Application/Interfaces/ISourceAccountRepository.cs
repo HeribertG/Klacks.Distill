@@ -97,6 +97,13 @@ public interface ISourceAccountRepository
     Task<bool> SaveDisplayNameAsync(Guid accountId, string displayName, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Replaces only the icon key of an account of any kind (null clears it); every other column stays as it is, also when it changed
+    /// since the caller read the account. The caller passes an allowed key or null.
+    /// </summary>
+    /// <returns>False when no account has this id; nothing is written then</returns>
+    Task<bool> SaveIconKeyAsync(Guid accountId, string? iconKey, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores the backlog boundary of a chat account, and only while it has none: a boundary once written is never moved.
     /// </summary>
     Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken);

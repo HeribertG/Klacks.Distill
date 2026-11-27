@@ -37,6 +37,8 @@ public class MicrosoftSignInApiTests
     private const string DisplayName = "Outlook";
     private const string MailboxAddress = "someone@outlook.com";
     private const string MicrosoftHost = "outlook.office365.com";
+    private const string IconKey = "mail-unread";
+    private const string UnknownIconKey = "Sometimes-marker-4e1a";
     private const string StartPath = "/api/microsoft-sign-ins";
     private const string AccountsPath = "/api/source-accounts";
     private const string SameOrigin = "same-origin";
@@ -258,6 +260,49 @@ public class MicrosoftSignInApiTests
         _startBodies.Single().ShouldContain(UserCode);
         _startBodies.Single().ShouldContain(VerificationUri);
         _startBodies.Single().ShouldNotContain(DeviceCodeValue);
+    }
+
+    [Test]
+    public async Task A_key_given_at_the_start_is_carried_to_the_account_created_when_the_sign_in_completes()
+    {
+        var response = await PostAsync(StartPath, new { displayName = DisplayName, mailboxAddress = MailboxAddress, iconKey = IconKey });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var signInId = JsonDocument.Parse(_bodies[^1]).RootElement.GetProperty("signInId").GetGuid();
+        _time.Advance(TimeSpan.FromSeconds(IntervalSeconds));
+        _tokens.PollResults.Enqueue(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
+
+        var done = await CompleteAsync(signInId);
+
+        done.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var accountId = JsonDocument.Parse(_bodies[^1]).RootElement.GetProperty("accountId").GetGuid();
+        (await AccountAsync(accountId)).GetProperty("iconKey").GetString().ShouldBe(IconKey);
+    }
+
+    [Test]
+    public async Task A_sign_in_without_a_key_creates_an_account_without_one_and_a_renewal_keeps_the_stored_key()
+    {
+        var accountId = await SignInAsync(RefreshToken);
+        (await AccountAsync(accountId)).GetProperty("iconKey").ValueKind.ShouldBe(JsonValueKind.Null);
+        var put = await _client.PutAsJsonAsync($"{AccountsPath}/{accountId}/icon", new { iconKey = IconKey });
+        put.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var renewId = (await RenewAsync(accountId)).GetProperty("signInId").GetGuid();
+        _time.Advance(TimeSpan.FromSeconds(IntervalSeconds));
+        _tokens.PollResults.Enqueue(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RenewedRefreshToken)));
+        (await CompleteAsync(renewId)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await AccountAsync(accountId)).GetProperty("iconKey").GetString().ShouldBe(IconKey);
+    }
+
+    [Test]
+    public async Task An_unknown_key_at_the_start_is_a_bad_request_that_does_not_echo_it_and_microsoft_is_not_asked()
+    {
+        var response = await PostAsync(StartPath, new { displayName = DisplayName, mailboxAddress = MailboxAddress, iconKey = UnknownIconKey });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain(UnknownIconKey);
+        _tokens.StartCount.ShouldBe(0);
+        (await _client.GetStringAsync(AccountsPath)).ShouldBe("[]");
     }
 
     [Test]

@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// A create or password body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The processing mode of a chat account is set with PUT …/processing-mode: 204, 404, 409 (a mail account, or Distill for a kind
 /// without AI), 400. The display name of an account of any kind is set with PUT …/display-name: 204, 404, 400 (empty after cleaning,
-/// over the name limit, malformed).
+/// over the name limit, malformed). The icon is set or cleared with PUT …/icon: 204, 404, 400 (an unknown key, or a body without the
+/// <c>iconKey</c> property; an explicit null clears the icon).
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -73,6 +74,19 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
             RenameSourceAccountResult.Renamed => NoContent(),
             RenameSourceAccountResult.UnknownAccount => NotFound(),
             RenameSourceAccountResult.InvalidName => BadRequest(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
+        };
+    }
+
+    [HttpPut("{id:guid}/icon")]
+    public async Task<IActionResult> SetIcon(Guid id, [FromBody] AccountIconInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SetAccountIconCommand(id, input.IconKey), cancellationToken);
+        return result switch
+        {
+            SetAccountIconResult.Changed => NoContent(),
+            SetAccountIconResult.UnknownAccount => NotFound(),
+            SetAccountIconResult.UnknownIcon => BadRequest(),
             _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
         };
     }

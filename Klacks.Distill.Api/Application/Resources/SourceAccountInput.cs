@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.ComponentModel.DataAnnotations;
+using Klacks.Distill.Api.Application.Validation;
 using Klacks.Distill.Api.Domain.Constants;
 
 namespace Klacks.Distill.Api.Application.Resources;
@@ -30,4 +31,7 @@ public sealed class SourceAccountInput
     [Required]
     [MaxLength(FieldLimits.SecretInputLength)]
     public string Password { get; set; } = string.Empty;
+
+    [AccountIconKey]
+    public string? IconKey { get; set; }
 }

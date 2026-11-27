@@ -51,6 +51,7 @@ public sealed class CreateSourceAccountCommandHandler(
                 ProtectedSecret = protector.Protect(request.Input.Password),
                 Folder = InboxFolder,
                 IsEnabled = true,
+                IconKey = request.Input.IconKey,
                 CreatedUtc = clock.UtcNow,
             };
 

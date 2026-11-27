@@ -157,6 +157,18 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(found);
     }
 
+    public Task<bool> SaveIconKeyAsync(Guid accountId, string? iconKey, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account);
+        if (found)
+        {
+            account!.IconKey = iconKey;
+        }
+
+        Calls.Add($"SaveIconKey:{found}");
+        return Task.FromResult(found);
+    }
+
     public Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken)
     {
         if (_accounts.TryGetValue(accountId, out var account))
@@ -187,7 +199,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         Port = account.Port, UseSsl = account.UseSsl, UserName = account.UserName, ProtectedSecret = account.ProtectedSecret,
         Folder = account.Folder, UidValidity = account.UidValidity, LastSeenUid = account.LastSeenUid, IsEnabled = account.IsEnabled,
         NeedsSignIn = account.NeedsSignIn, LastError = account.LastError, LastSyncUtc = account.LastSyncUtc, CreatedUtc = account.CreatedUtc,
-        ProcessingMode = account.ProcessingMode, NotifyPreviewEnabled = account.NotifyPreviewEnabled,
+        ProcessingMode = account.ProcessingMode, NotifyPreviewEnabled = account.NotifyPreviewEnabled, IconKey = account.IconKey,
         ExternalTeamId = account.ExternalTeamId, ExternalUserId = account.ExternalUserId, SlackWorkspaceUrl = account.SlackWorkspaceUrl,
         ChatBacklogBoundaryUtc = account.ChatBacklogBoundaryUtc, ChatBacklogTaken = account.ChatBacklogTaken,
         ChatBacklogClosedUtc = account.ChatBacklogClosedUtc,

@@ -138,6 +138,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
     {
         var account = ProbeAccount(accountId, signIn.MailboxAddress, now);
         account.DisplayName = signIn.DisplayName;
+        account.IconKey = signIn.IconKey;
         account.ProtectedSecret = protectedSecret;
 
         using (await creationLock.AcquireAsync(CancellationToken.None))

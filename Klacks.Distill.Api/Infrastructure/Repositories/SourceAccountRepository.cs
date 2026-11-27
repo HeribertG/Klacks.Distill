@@ -190,6 +190,14 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         return updated > 0;
     }
 
+    public async Task<bool> SaveIconKeyAsync(Guid accountId, string? iconKey, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.IconKey, iconKey), cancellationToken);
+        return updated > 0;
+    }
+
     public async Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken)
     {
         await context.SourceAccounts

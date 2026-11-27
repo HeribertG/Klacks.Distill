@@ -45,6 +45,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
 
         string displayName;
         string mailboxAddress;
+        string? iconKey = null;
         if (request.AccountId is { } accountId)
         {
             var account = await repository.FindAsync(accountId, cancellationToken);
@@ -65,6 +66,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
         {
             displayName = input.DisplayName.Trim();
             mailboxAddress = input.MailboxAddress.Trim();
+            iconKey = input.IconKey;
             var existing = await repository.ListAsync(cancellationToken);
             if (existing.Any(stored => SourceAccountMailbox.IsMicrosoftMailbox(stored, mailboxAddress)))
             {
@@ -92,7 +94,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
                     : StartMicrosoftSignInResult.MicrosoftUnavailable);
             }
 
-            var signIn = NewSignIn(codes, displayName, mailboxAddress, request.AccountId);
+            var signIn = NewSignIn(codes, displayName, mailboxAddress, request.AccountId, iconKey);
             pendingSignIns.AddReserved(signIn);
             filled = true;
             return new StartMicrosoftSignInOutcome(
@@ -108,7 +110,8 @@ public sealed class StartMicrosoftSignInCommandHandler(
         }
     }
 
-    private PendingMicrosoftSignIn NewSignIn(MicrosoftDeviceCode codes, string displayName, string mailboxAddress, Guid? accountId)
+    private PendingMicrosoftSignIn NewSignIn(
+        MicrosoftDeviceCode codes, string displayName, string mailboxAddress, Guid? accountId, string? iconKey)
     {
         var now = clock.UtcNow;
         var interval = Math.Max(MicrosoftMailboxDefaults.MinIntervalSeconds, codes.IntervalSeconds);
@@ -119,6 +122,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
             DisplayName = displayName,
             MailboxAddress = mailboxAddress,
             AccountId = accountId,
+            IconKey = iconKey,
             ExpiresUtc = now.AddSeconds(Math.Min(codes.ExpiresInSeconds, MicrosoftMailboxDefaults.MaxSignInLifetimeSeconds)),
             IntervalSeconds = interval,
             NextPollUtc = now.AddSeconds(interval),

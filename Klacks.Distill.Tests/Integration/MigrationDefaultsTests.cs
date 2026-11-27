@@ -34,6 +34,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeChatBacklog = "20261127160130_NoteGistKind";
     private const string MigrationBeforeChatBotMessages = "20261127175608_ChatBacklogBoundary";
     private const string MigrationBeforeMessageSenderIsBot = "20261127205836_ChatBotMessages";
+    private const string MigrationBeforeAccountIcon = "20261127215430_MessageSenderIsBot";
 
     private DistillDbContext _context = null!;
 
@@ -275,6 +276,37 @@ public class MigrationDefaultsTests
         await context.GetService<IMigrator>().MigrateAsync();
 
         (await context.Database.SqlQueryRaw<bool>("SELECT sender_is_bot AS \"Value\" FROM message_ref").SingleAsync()).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Accounts_stored_before_the_icon_column_existed_have_no_icon()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeAccountIcon);
+        await InsertOldRowsAsync(context, withNote: false);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'x', '', true, now(), 'T0TEAM01', 'U0SELF01')");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>("SELECT icon_key IS NULL AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([true, true]);
+    }
+
+    [Test]
+    public async Task Going_back_before_the_icon_migration_drops_the_column_and_keeps_the_accounts()
+    {
+        var context = _context;
+        await InsertOldRowsAsync(context, withNote: false);
+        await context.Database.ExecuteSqlRawAsync($"UPDATE source_account SET icon_key = 'mail-at' WHERE id = '{AccountId}'");
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeAccountIcon);
+
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'source_account' AND column_name = 'icon_key'")
+            .SingleAsync()).ShouldBe(0);
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync()).ShouldBe([Guid.Parse(AccountId)]);
     }
 
     private static async Task InsertSlackRefAsync(DbContext context, string messageId, string ts, string receivedUtc)
