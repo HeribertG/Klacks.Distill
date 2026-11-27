@@ -3,7 +3,8 @@
 /**
  * Card "Modelle" of the AI settings page: the configured models with their provider, which one is the default, and the
  * actions add, use as default and delete (asked first; the default model cannot be deleted). One action runs at a
- * time, so a double click cannot send twice. A refusal of the API is shown above the table, in plain words.
+ * time, so a double click cannot send twice. A refusal of the API is shown above the table, in plain words, until the
+ * next action starts.
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action; null when it worked
  */
@@ -45,6 +46,7 @@ export class ModelsCardComponent {
   }
 
   protected add(): void {
+    this.actionErrorKey.set(null);
     openGuardedDialog(this.modal, ModelAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID });
   }
 

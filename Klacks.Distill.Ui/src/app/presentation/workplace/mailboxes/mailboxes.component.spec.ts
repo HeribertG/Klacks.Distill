@@ -361,6 +361,20 @@ describe('MailboxesComponent', () => {
       expect(pageAlert()).toBe('This mailbox no longer exists in Distill. The list has been reloaded.');
       expect(rows().map((row) => textOf(cells(row)[0]))).toEqual(['Arbeit']);
     });
+
+    it('drops the page message when the next action starts, also adding a mailbox', async () => {
+      await open([account(), account({ id: 'a-2', displayName: 'Arbeit' })]);
+      await clickTest();
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush(null, { status: 404, statusText: 'Not Found' });
+      answerList([account({ id: 'a-2', displayName: 'Arbeit' })]);
+      await settle(fixture);
+      expect(pageAlert()).not.toBe('');
+
+      (host.querySelector('.add-mailbox') as HTMLButtonElement).click();
+      await render();
+
+      expect(pageAlert()).toBe('');
+    });
   });
 
   describe('changing the password', () => {

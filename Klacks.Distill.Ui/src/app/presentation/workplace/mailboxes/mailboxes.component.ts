@@ -96,6 +96,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected add(): void {
+    this.page.clearActionError();
     const dialog = openGuardedDialog(this.modal, MailboxAddDialogComponent, {
       injector: this.injector,
       titleId: ADD_DIALOG_TITLE_ID,
@@ -110,6 +111,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected signInAgain(account: SourceAccountSummary): void {
+    this.page.clearActionError();
     this.openSignIn({ mode: 'renew', accountId: account.id, displayName: account.displayName });
   }
 

@@ -6,8 +6,9 @@
  * (test, password change or delete); a second request for the same mailbox is ignored, so nothing is sent twice. Nothing
  * here changes the mailbox on the mail server; delete removes only Distill's own rows. The new password only passes
  * through changePassword into the request body and is never stored here. A 401 shows nothing (the sign-in page takes
- * over). A 404 on any action puts one message on the page, which a reload of the list does not clear, and reads the list
- * again. Provided by the page component, so everything ends with the page.
+ * over). A 404 on any action puts one message on the page, which a reload of the list does not clear (the next action
+ * does, also adding a mailbox or a new sign-in through clearActionError), and reads the list again. Provided by the page
+ * component, so everything ends with the page.
  * @param accounts - Mailboxes as the API listed them last
  * @param loading - True while the list is read
  * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
@@ -75,6 +76,10 @@ export class MailboxesPageService {
 
   load(): void {
     this.list.load();
+  }
+
+  clearActionError(): void {
+    this.actionErrorKey.set(null);
   }
 
   test(id: string): void {

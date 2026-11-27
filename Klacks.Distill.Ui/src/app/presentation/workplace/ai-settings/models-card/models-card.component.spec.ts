@@ -146,6 +146,22 @@ describe('ModelsCardComponent', () => {
       expect(alertText()).toContain('model itself is switched on');
     });
 
+    it('drops the text of a refusal as soon as the next action starts, also the add dialog', async () => {
+      await open();
+      buttonOf(rows()[1], 'Use as default')?.click();
+      await settle(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/default' }).flush(null, { status: 409, statusText: 'Conflict' });
+      flushModels();
+      await settle(fixture);
+      expect(alertText()).toContain('cannot become the default right now');
+      mockModal(new Promise(() => undefined));
+
+      (host.querySelector('.add-model') as HTMLButtonElement).click();
+      await settle(fixture);
+
+      expect(alertText()).toBe('');
+    });
+
     it('sends one request and disables the buttons while it runs', async () => {
       await open();
 
