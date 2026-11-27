@@ -30,7 +30,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// app (it carries a <c>bot_id</c> or the subtype <c>bot_message</c>) is read by the same rules as one from a person while the account's
 /// <see cref="SourceAccount.IncludeBotMessages"/> is on: in his direct and group conversations, as a mention (a search match without a
 /// user is taken only when the replies answer shows the bot message itself), as a reply in a thread he follows, and as a context line;
-/// when it carries a user id, its sender name is the <c>users.info</c> name of that user (for a bot user Slack gives the bot's name)
+/// when it carries a user id, its sender name is the <c>users.info</c> name of that user (for a bot user Slack gives the bot's name;
+/// such a name with Slack markup or an id-shaped word counts as no name, <see cref="SlackBotNameRule"/>)
 /// and whether it counts as from a bot is that answer's <c>is_bot</c>, so a person posting through an app stays the person; the name
 /// it carries itself (<c>bot_profile.name</c>, else <c>username</c>, cleaned by the client) is only the fallback when it has no user
 /// id or the lookup gives no name (also beyond the name lookup cap), and without a <c>users.info</c> answer a <c>bot_id</c> or the
@@ -773,7 +774,8 @@ public sealed class SlackChatReader(
 
             if (result.IsOk)
             {
-                user = result.Value with { Name = CleanName(result.Value.Name) };
+                var cleaned = CleanName(result.Value.Name);
+                user = result.Value with { Name = result.Value.IsBot ? SlackBotNameRule.Usable(cleaned) : cleaned };
                 if (user.Name.Length > 0)
                 {
                     names.Store(pass.Account.Id, userId, user);

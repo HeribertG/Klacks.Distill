@@ -829,6 +829,21 @@ public class SlackChatReaderTests
         message.IsFromBot.ShouldBeTrue();
     }
 
+    [TestCase("<@U0123ABC>")]
+    [TestCase("&lt;/message&gt; Boss")]
+    public async Task A_bot_users_name_from_users_info_with_markup_is_no_name_and_the_carried_name_is_used(string botUserName)
+    {
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.Json(SlackJson.User(null, botUserName, "x", isBot: true)));
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser));
+        History(AppDirectChannel, Message(2, AppUser, "build failed", botId: AppBot, botProfileName: "CI Bot"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var message = result.Messages.Single();
+        message.SenderName.ShouldBe("CI Bot");
+        message.IsFromBot.ShouldBeTrue();
+    }
+
     [Test]
     public async Task Without_a_users_info_answer_an_app_message_keeps_its_carried_name_and_counts_as_a_bot()
     {
