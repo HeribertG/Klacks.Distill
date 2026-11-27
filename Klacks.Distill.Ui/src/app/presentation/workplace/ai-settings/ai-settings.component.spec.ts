@@ -82,6 +82,58 @@ describe('AiSettingsComponent', () => {
     expect(textOf(host.querySelector('app-models-card tbody'))).toContain('deepseek-chat');
   });
 
+  describe('the warning about the default model', () => {
+    const answerWith = async (providers: object[], models: object[]): Promise<void> => {
+      http.expectOne('/api/llm/providers').flush(providers);
+      http.expectOne('/api/llm/models').flush(models);
+      http.expectOne('/api/settings').flush(settingsOf());
+      await settle(fixture);
+    };
+    const warning = (): string => textOf(host.querySelector('.readiness-warning'));
+
+    it('says nothing while the lists load and when the default model can write notes', async () => {
+      await create();
+      expect(host.querySelector('.readiness-warning')).toBeNull();
+
+      await answer();
+
+      expect(host.querySelector('.readiness-warning')).toBeNull();
+    });
+
+    it('says at the top, with the reason and what to do, that no notes are written when the provider is off', async () => {
+      await create();
+      await answerWith([providerOf({ isEnabled: false })], [modelOf({ isDefault: true })]);
+
+      expect(warning()).toContain('Distill cannot write any notes at the moment');
+      expect(warning()).toContain('the provider "DeepSeek" of the default model "Chat" is switched off');
+      expect(host.querySelector('.readiness-warning')?.getAttribute('role')).toBe('alert');
+      expect(host.querySelector('.readiness-warning')?.compareDocumentPosition(host.querySelector('app-providers-card') as Node)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it('names a missing default model', async () => {
+      await create();
+      await answerWith([providerOf()], [modelOf({ isDefault: false })]);
+
+      expect(warning()).toContain('no model is chosen as the default');
+    });
+
+    it('names a missing key', async () => {
+      await create();
+      await answerWith([providerOf({ hasApiKey: false })], [modelOf({ isDefault: true })]);
+
+      expect(warning()).toContain('no key is stored for the provider "DeepSeek"');
+    });
+
+    it('says nothing when a list failed, rather than a wrong warning', async () => {
+      await create();
+      await answer('providers');
+
+      expect(host.querySelector('.readiness-warning')).toBeNull();
+    });
+  });
+
   it('says that Distill does not answer when the API is unreachable', async () => {
     await create();
     http.expectOne('/api/llm/providers').error(new ProgressEvent('error'));

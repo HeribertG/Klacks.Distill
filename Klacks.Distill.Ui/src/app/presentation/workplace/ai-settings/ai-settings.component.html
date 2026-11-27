@@ -15,6 +15,12 @@
     </div>
   }
 
+  @if (page.defaultModelProblem(); as problem) {
+    <div class="alert alert-warning readiness-warning" role="alert">
+      {{ 'ai-settings.readiness.lead' | translate }} {{ problem.reasonKey | translate: problem.params }}
+    </div>
+  }
+
   <app-providers-card />
   <app-models-card />
   <app-general-settings-card />

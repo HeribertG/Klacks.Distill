@@ -4,12 +4,16 @@
  * The notes page: the distilled notes as cards (importance with a text, kind, sender, gist, what is expected, deadline,
  * the reason for the rating) with filters for importance, kind, mailbox and deadline, an order and paging. Every text of a
  * note is shown as plain text, never as HTML. State and requests live in the page service, which ends with the page.
- * A page change brings the top of the page into view, so the new page starts at its first note.
+ * A page change brings the top of the page into view, so the new page starts at its first note. When the list is empty
+ * and nothing is filtered, the page reads the AI settings once and says in one line, with a link, when the default model
+ * cannot write notes.
  */
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnInit, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, OnInit, untracked, viewChild } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
+import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
+import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
@@ -31,14 +35,15 @@ import {
 
 @Component({
   selector: 'app-notes',
-  imports: [TranslateModule, SimplePaginationComponent, TimestampPipe, CalendarDatePipe],
-  providers: [NotesPageService],
+  imports: [TranslateModule, SimplePaginationComponent, TimestampPipe, CalendarDatePipe, NoteWritingHintComponent],
+  providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
   styleUrl: './notes.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotesComponent implements OnInit {
   protected readonly notes = inject(NotesPageService);
+  private readonly readiness = inject(NoteWritingReadinessService);
   private readonly notesPage = viewChild.required<ElementRef<HTMLElement>>('notesPage');
   protected readonly language = inject(LanguageService).language;
 
@@ -55,6 +60,13 @@ export class NotesComponent implements OnInit {
     const filter = this.notes.filter();
     return filter.minImportance !== null || filter.kind !== null || filter.accountId !== null || filter.hasDeadline !== null;
   });
+
+  constructor() {
+    effect(() => {
+      const emptyWithoutFilter = this.notes.result()?.totalCount === 0 && !this.filtersActive() && !this.notes.loading();
+      if (emptyWithoutFilter) untracked(() => this.readiness.check());
+    });
+  }
 
   ngOnInit(): void {
     this.notes.load();

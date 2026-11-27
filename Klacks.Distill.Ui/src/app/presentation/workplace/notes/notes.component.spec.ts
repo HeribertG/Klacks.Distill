@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
@@ -12,6 +13,7 @@ import { NoteListItem } from '../../../domain/models/notes/note-list-item.interf
 import { PagedList } from '../../../domain/models/shared/paged-list.interface';
 import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
+import { modelOf, providerOf } from '../../../testing/ai-settings.testing';
 import { NotesComponent } from './notes.component';
 
 const ACCOUNT: SourceAccountSummary = {
@@ -66,6 +68,7 @@ describe('NotesComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         {
           provide: PreferenceStorageService,
           useValue: { read: (key: string) => (key === StorageKeys.LANGUAGE ? storedLanguage : null), write: vi.fn() },
@@ -98,6 +101,12 @@ describe('NotesComponent', () => {
     await create();
     http.expectOne('/api/source-accounts').flush(accounts);
     notesRequest().flush(list);
+    await settle();
+  };
+
+  const answerReadiness = async (usable: boolean): Promise<void> => {
+    http.expectOne('/api/llm/providers').flush([providerOf({ isEnabled: usable })]);
+    http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
     await settle();
   };
 
@@ -359,9 +368,35 @@ describe('NotesComponent', () => {
   describe('empty states', () => {
     it('says there are no notes yet when nothing is filtered', async () => {
       await open(pageOf([]));
+      await answerReadiness(true);
 
       expect(text(host.querySelector('.empty'))).toBe('No notes yet. As soon as a pass has read new mail, they appear here.');
       expect(host.querySelector('.empty button')).toBeNull();
+    });
+
+    it('says in one line with a link when no notes can be written, because the default model cannot work', async () => {
+      await open(pageOf([]));
+      await answerReadiness(false);
+
+      const hint = host.querySelector('.note-writing-hint') as HTMLElement;
+      expect(text(hint)).toContain('Distill cannot write any notes at the moment');
+      expect(hint.querySelector('a')?.getAttribute('href')).toBe('/ai-settings');
+    });
+
+    it('does not show the hint when the default model can work or the AI settings could not be read', async () => {
+      await open(pageOf([]));
+      http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
+      http.expectOne('/api/llm/providers').flush(null, { status: 500, statusText: 'Server Error' });
+      await settle();
+
+      expect(host.querySelector('.note-writing-hint')).toBeNull();
+    });
+
+    it('does not read the AI settings while there are notes', async () => {
+      await open(pageOf([note()]));
+
+      http.expectNone('/api/llm/providers');
+      expect(host.querySelector('.note-writing-hint')).toBeNull();
     });
 
     it('says that no note matches the filters, and resets them with one action', async () => {
@@ -388,6 +423,7 @@ describe('NotesComponent', () => {
     it('speaks German without formal address', async () => {
       storedLanguage = 'de';
       await open(pageOf([]));
+      await answerReadiness(true);
 
       expect(text(host.querySelector('.empty'))).toBe('Noch keine Notizen. Sobald ein Abruf neue Mails gelesen hat, stehen sie hier.');
     });
@@ -403,6 +439,7 @@ describe('NotesComponent', () => {
       http.expectOne('/api/source-accounts').flush([]);
       notesRequest().flush(pageOf([]));
       await settle();
+      await answerReadiness(true);
       expect(text(host.querySelector('[role="status"]'))).toBe('');
     });
 

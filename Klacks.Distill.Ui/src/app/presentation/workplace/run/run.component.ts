@@ -4,10 +4,12 @@
  * The page "Abruf": starts a pass in the background, says in plain words whether a pass is running, what the last pass did
  * (each counter that is not zero with one sentence, zeros folded away) and, per mailbox, the last sync and the last error.
  * The status text is a live region; real errors are in an alert region. The state and the polling live in the page
- * service, which ends with the page.
+ * service, which ends with the page. The page reads the AI settings once and says in one line, with a link, when the
+ * default model cannot write notes.
  */
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
+import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
 import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -17,20 +19,22 @@ import { groupCounters } from '../../../domain/helpers/counter-groups.helper';
 import { durationSeconds, formatDuration } from '../../../domain/helpers/duration-format.helper';
 import { CounterGroups } from '../../../domain/models/pipeline/counter-groups.interface';
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
+import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { TimeOfDayPipe } from '../../shared/pipes/time.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { RefreshButtonComponent } from '../../shared/refresh-button/refresh-button.component';
 
 @Component({
   selector: 'app-run',
-  imports: [TranslateModule, RefreshButtonComponent, TimestampPipe, TimeOfDayPipe],
-  providers: [RunPageService],
+  imports: [TranslateModule, RefreshButtonComponent, TimestampPipe, TimeOfDayPipe, NoteWritingHintComponent],
+  providers: [RunPageService, NoteWritingReadinessService],
   templateUrl: './run.component.html',
   styleUrl: './run.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RunComponent implements OnInit {
   protected readonly run = inject(RunPageService);
+  private readonly readiness = inject(NoteWritingReadinessService);
   protected readonly language = inject(LanguageService).language;
 
   protected readonly outcomeKeys = OUTCOME_KEYS;
@@ -63,5 +67,6 @@ export class RunComponent implements OnInit {
 
   ngOnInit(): void {
     this.run.load();
+    this.readiness.check();
   }
 }

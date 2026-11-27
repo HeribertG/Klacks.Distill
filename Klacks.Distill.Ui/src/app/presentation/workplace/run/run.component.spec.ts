@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { WAIT } from '../../../application/polling/wait.token';
@@ -16,6 +17,7 @@ import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-
 import { PipelineStatus } from '../../../domain/models/pipeline/pipeline-status.interface';
 import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
+import { modelOf, providerOf } from '../../../testing/ai-settings.testing';
 import { ManualWait } from '../../../testing/manual-wait.testing';
 import { RunComponent } from './run.component';
 
@@ -65,6 +67,9 @@ const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSu
   ...overrides,
 });
 
+const USABLE_PROVIDER = providerOf();
+const DEFAULT_MODEL = modelOf({ isDefault: true });
+
 describe('RunComponent', () => {
   let fixture: ComponentFixture<RunComponent>;
   let host: HTMLElement;
@@ -72,13 +77,14 @@ describe('RunComponent', () => {
   let wait: ManualWait;
   let translate: TranslateService;
 
-  const create = async (): Promise<void> => {
+  const create = async (readiness: 'usable' | 'provider-off' | 'failed' = 'usable'): Promise<void> => {
     wait = new ManualWait();
     TestBed.configureTestingModule({
       imports: [RunComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         { provide: WAIT, useValue: wait.wait },
         { provide: CLOCK, useValue: () => START_SENT_AT },
         {
@@ -93,8 +99,19 @@ describe('RunComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(RunComponent);
     fixture.detectChanges();
+    answerReadiness(readiness);
     await fixture.whenStable();
     host = fixture.nativeElement as HTMLElement;
+  };
+
+  const answerReadiness = (readiness: 'usable' | 'provider-off' | 'failed'): void => {
+    http.expectOne('/api/llm/models').flush([DEFAULT_MODEL]);
+    const providers = http.expectOne('/api/llm/providers');
+    if (readiness === 'failed') {
+      providers.flush(null, { status: 500, statusText: 'Server Error' });
+      return;
+    }
+    providers.flush([{ ...USABLE_PROVIDER, isEnabled: readiness === 'usable' }]);
   };
 
   const settle = async (): Promise<void> => {
@@ -145,6 +162,35 @@ describe('RunComponent', () => {
       expect(startButton().disabled).toBe(true);
       http.expectOne(ACCOUNTS_URL).flush([]);
       http.expectOne(STATUS_URL).flush(IDLE);
+    });
+  });
+
+  describe('the hint about the AI settings', () => {
+    const openWith = async (readiness: 'usable' | 'provider-off' | 'failed'): Promise<void> => {
+      await create(readiness);
+      http.expectOne(ACCOUNTS_URL).flush([]);
+      http.expectOne(STATUS_URL).flush(IDLE);
+      await settle();
+    };
+
+    it('says in one line with a link to the AI settings that no notes are written when the default model cannot work', async () => {
+      await openWith('provider-off');
+
+      const hint = host.querySelector('.note-writing-hint') as HTMLElement;
+      expect(text(hint)).toContain('Distill cannot write any notes at the moment');
+      expect(hint.querySelector('a')?.getAttribute('href')).toBe('/ai-settings');
+    });
+
+    it('says nothing when the default model can work', async () => {
+      await openWith('usable');
+
+      expect(host.querySelector('.note-writing-hint')).toBeNull();
+    });
+
+    it('says nothing when the AI settings could not be read', async () => {
+      await openWith('failed');
+
+      expect(host.querySelector('.note-writing-hint')).toBeNull();
     });
   });
 

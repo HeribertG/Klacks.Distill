@@ -1,0 +1,6 @@
+@if (readiness.problem()) {
+  <p class="alert alert-warning note-writing-hint" role="status">
+    {{ 'ai-settings.readiness.short' | translate }}
+    <a [routerLink]="aiSettingsLink">{{ 'ai-settings.readiness.link' | translate }}</a>
+  </p>
+}

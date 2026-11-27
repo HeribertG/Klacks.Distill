@@ -10,6 +10,7 @@
  * @param value - The value of the last good answer
  * @param loading - True while a request is open
  * @param errorKey - i18n key of the error text of the last request; null when it worked
+ * @param answered - True once a request worked, so the value is no longer only the initial one
  */
 import { DestroyRef, signal, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -25,6 +26,7 @@ export class LoadedResource<TValue> {
   readonly value: WritableSignal<TValue>;
   readonly loading = signal(false);
   readonly errorKey = signal<string | null>(null);
+  readonly answered = signal(false);
 
   constructor(
     private readonly fetch: () => Observable<TValue>,
@@ -57,6 +59,7 @@ export class LoadedResource<TValue> {
     if (answer.ok) {
       this.errorKey.set(null);
       this.value.set(answer.value);
+      this.answered.set(true);
       return;
     }
     this.errorKey.set(errorKeyFor(answer.status, {}));

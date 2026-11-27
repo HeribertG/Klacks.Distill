@@ -67,6 +67,7 @@
   } @else if (notes.result(); as result) {
     @if (result.totalCount === 0) {
       @if (!notes.loading()) {
+        <app-note-writing-hint />
         <div class="empty">
           <p>{{ (filtersActive() ? 'notes.empty-filtered' : 'notes.empty') | translate }}</p>
           @if (filtersActive()) {

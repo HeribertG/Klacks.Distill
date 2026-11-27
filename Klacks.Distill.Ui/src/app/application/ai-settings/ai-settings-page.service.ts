@@ -13,10 +13,13 @@
  * @param settings - The effective settings with today's token use; null before the first answer
  * @param loading - True while any of the three lists loads
  * @param loadErrorKey - i18n key of the first list that failed to load; null when none failed
+ * @param defaultModelProblem - Why the default model cannot write notes; null when it can or while providers or models are
+ * not known (not loaded yet, or their last read failed)
  */
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { defaultModelProblem } from '../../domain/helpers/default-model-readiness.helper';
 import { providerUpdateRequest } from '../../domain/helpers/provider-update-request.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../../domain/helpers/http-status.helper';
@@ -57,6 +60,11 @@ export class AiSettingsPageService {
   readonly loadErrorKey = computed(
     () => this.providerList.errorKey() ?? this.modelList.errorKey() ?? this.settingsValue.errorKey(),
   );
+  readonly defaultModelProblem = computed(() => {
+    const known =
+      this.providerList.answered() && this.modelList.answered() && this.providerList.errorKey() === null && this.modelList.errorKey() === null;
+    return known ? defaultModelProblem(this.providers(), this.models()) : null;
+  });
 
   load(): void {
     this.providerList.load();
