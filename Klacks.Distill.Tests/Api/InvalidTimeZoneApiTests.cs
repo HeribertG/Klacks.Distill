@@ -19,6 +19,7 @@ public class InvalidTimeZoneApiTests
     private const string PasswordPath = "/api/session/password";
     private const string SourceAccountsPath = "/api/source-accounts";
     private const string RunPath = "/api/pipeline/run";
+    private const string MicrosoftSignInsPath = "/api/microsoft-sign-ins";
     private const string NewPassword = "another-owner-password-3b9c";
 
     private DistillApiFactory _factory = null!;
@@ -64,6 +65,10 @@ public class InvalidTimeZoneApiTests
         (await client.PostAsJsonAsync(SourceAccountsPath, account)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsJsonAsync(PasswordPath, passwords)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync(RunPath, null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        var microsoft = new { displayName = "Outlook", mailboxAddress = "someone@outlook.com" };
+        (await client.PostAsJsonAsync(MicrosoftSignInsPath, microsoft)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync($"{MicrosoftSignInsPath}/accounts/{Guid.NewGuid()}", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync($"{MicrosoftSignInsPath}/{Guid.NewGuid()}/complete", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
 
         foreach (var path in new[] { "/api/session", "/api/notes", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers" })
         {

@@ -184,8 +184,7 @@ function Get-DistillPage {
     param([Parameter(Mandatory)][string]$Path, [hashtable]$Messages = @{})
     $response = Invoke-DistillStep -Method GET -Path $Path -Messages $Messages
     $items = @($response.Data.items)
-    $total = if ($null -ne $response.Data.totalCount) { [int]$response.Data.totalCount } else { $items.Count }
-    return [pscustomobject]@{ Items = $items; TotalCount = $total }
+    return [pscustomobject]@{ Items = $items; TotalCount = [int]$response.Data.totalCount }
 }
 
 function Assert-DistillApiRunning {

@@ -194,7 +194,7 @@ public class UiHostingTests
     [TestCase("//api/" + ApiFolderFileName, ApiFolderFileBody)]
     [TestCase("///api/" + ApiFolderFileName, ApiFolderFileBody)]
     [TestCase("//API/" + ApiFolderFileName, ApiFolderFileBody)]
-    public async Task Files_outside_the_ui_folder_dotfiles_streams_and_files_below_api_are_never_served(string rawPath, string secret)
+    public async Task On_the_in_memory_server_files_outside_the_ui_folder_dotfiles_streams_and_files_below_api_are_never_served(string rawPath, string secret)
     {
         var (status, body) = await SendRawAsync(HttpMethods.Get, rawPath, cookie: null, crossSite: false);
 
