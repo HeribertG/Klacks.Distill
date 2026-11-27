@@ -79,7 +79,9 @@ describe('ProvidersCardComponent', () => {
     await open([providerOf()]);
 
     const privacy = host.querySelector('.privacy') as HTMLElement;
-    expect(textOf(privacy)).toContain('A provider in the cloud receives the text of your mails');
+    expect(textOf(privacy)).toContain(
+      'A provider in the cloud receives the text of your mails and, for Slack accounts in the mode "Summarise with AI", the chat messages with up to three earlier messages of the conversation and the names of their senders',
+    );
     expect(textOf(privacy)).toContain('on your own computer');
     expect(host.querySelector('.table-wrap')?.previousElementSibling).toBe(privacy);
   });

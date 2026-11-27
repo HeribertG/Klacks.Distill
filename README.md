@@ -270,9 +270,16 @@ gebremst hat oder das Lesen zu lange dauerte; das ist eine Warnung, kein Fehler.
 **Modus pro Konto.** Du wählst ihn beim Verbinden und kannst ihn später beim Konto mit «Modus ändern» wechseln. Die Änderung gilt sofort,
 auch während eines Abrufs, der gerade läuft.
 
-- **Mit KI verdichten** (Standard): An den KI-Anbieter, den du in den KI-Einstellungen gewählt hast, gehen der Text jeder Nachricht, bis zu
-  drei frühere Nachrichten desselben Gesprächs als Zusammenhang, der Anzeigename der Person, die geschrieben hat, und der Name des
-  Gesprächs. Slack-Kennungen (die internen Nummern von Personen, Kanälen und Arbeitsbereichen) gehen nicht an die KI.
+- **Mit KI verdichten** (Standard): An den KI-Anbieter, den du in den KI-Einstellungen gewählt hast, gehen bei jeder Nachricht:
+  - der Text der Nachricht;
+  - als Zusammenhang bis zu drei frühere Nachrichten desselben Gesprächs (auch von anderen Leuten), jede mit dem Anzeigenamen ihres
+    Absenders;
+  - der Anzeigename der Person, die geschrieben hat;
+  - der Zeitpunkt, zu dem die Nachricht ankam;
+  - die Art des Gesprächs (Direktnachricht, Gruppennachricht, Antwort im Thread, Erwähnung) und, nur bei Antworten in Threads und bei
+    Erwähnungen, der Name des Gesprächs, etwa des Kanals (bei Direkt- und Gruppennachrichten kein Name).
+
+  Slack-Kennungen (die internen Nummern von Personen, Kanälen und Arbeitsbereichen) gehen nie an die KI.
 - **Nur melden:** Nichts geht an einen KI-Anbieter. Distill schreibt nach einer festen Regel, wer dir wo geschrieben hat; die Notiz trägt
   das Zeichen «ohne KI». Eine Nachricht, die Distill ohne KI notiert hat, bleibt für immer von der KI ausgeschlossen, auch nach einem
   Wechsel zurück zu «Mit KI verdichten».

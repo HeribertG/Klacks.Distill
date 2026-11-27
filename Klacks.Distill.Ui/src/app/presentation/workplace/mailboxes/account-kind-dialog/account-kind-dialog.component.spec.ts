@@ -30,7 +30,9 @@ describe('AccountKindDialogComponent', () => {
     expect(textOf(host.querySelector('#account-kind-mail'))).toBe('Mailbox (e-mail)');
     expect(textOf(host.querySelector('#account-kind-mail-hint'))).toContain('with a password or with the sign-in at Microsoft');
     expect(textOf(host.querySelector('#account-kind-slack'))).toBe('Slack');
-    expect(textOf(host.querySelector('#account-kind-slack-hint'))).toContain('direct messages, group messages, replies in your threads and mentions');
+    expect(textOf(host.querySelector('#account-kind-slack-hint'))).toContain(
+      'direct messages, group messages, replies in threads you write in or are mentioned in, and mentions',
+    );
     expect(textOf(host.querySelector('#account-kind-slack-hint'))).toContain('up to three earlier messages of the conversation as context');
     expect(host.querySelector('#account-kind-mail')?.getAttribute('aria-describedby')).toBe('account-kind-mail-hint');
     expect(host.querySelector('#account-kind-slack')?.getAttribute('aria-describedby')).toBe('account-kind-slack-hint');

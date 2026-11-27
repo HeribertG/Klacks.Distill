@@ -99,6 +99,7 @@ describe('SlackAddDialogComponent', () => {
       const body = textOf(el('.modal-body'));
       expect(textOf(el('.step-count'))).toBe('Step 1 of 4');
       expect(body).toContain('only reads what is addressed to you');
+      expect(body).toContain('replies in threads you write in or are mentioned in, and mentions of you');
       expect(body).toContain('also reads up to three earlier messages of the same conversation, which can be messages of other people');
       expect(body).toContain('these go to the AI provider as context');
       expect(body).toContain('never sends anything in Slack and never marks anything there as read');

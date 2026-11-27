@@ -27,18 +27,21 @@ describe('ProcessingModeChoiceComponent', () => {
     expect(textOf(host.querySelector('label[for="test-distill"]'))).toBe('Summarise with AI');
     const distillHint = textOf(host.querySelector('#test-distill-hint'));
     expect(distillHint).toContain('The AI provider you chose in the AI settings gets the text of each message');
-    expect(distillHint).toContain('up to three earlier messages of the same conversation as context');
-    expect(distillHint).toContain('the display name of the sender');
-    expect(distillHint).toContain('the name of the conversation (channel or group)');
-    expect(distillHint).toContain("Slack's technical ids are not sent.");
+    expect(distillHint).toContain('up to three earlier messages of the same conversation with the display names of their senders');
+    expect(distillHint).toContain('the display name of the sender, the time the message arrived and the kind of conversation');
+    expect(distillHint).toContain('for thread replies and mentions also the name of the conversation, such as the channel');
+    expect(distillHint).toContain("but never Slack's technical ids.");
+    expect(distillHint).not.toContain('(channel or group)');
+    expect(distillHint.split('. ').length).toBeLessThanOrEqual(2);
     expect(distillHint).toContain(
       'Distill does not store the text of the message; it stores the summary the AI writes, which can quote from the message, and, for a note written without AI, the preview described below.',
     );
     expect(textOf(host.querySelector('label[for="test-notify-only"]'))).toBe('Only notify');
     expect(textOf(host.querySelector('#test-notify-only-hint'))).toContain('Nothing goes to an AI provider.');
-    expect(textOf(host.querySelector('#test-notify-only-hint'))).toContain('the first 280 characters');
+    expect(textOf(host.querySelector('#test-notify-only-hint'))).toContain('at most 280 characters from the start of the message');
     expect(textOf(host.querySelector('label[for="test-preview"]'))).toBe('Store a preview');
-    expect(textOf(host.querySelector('#test-preview-hint'))).toContain('shows the first 280 characters of the message, and this text is then stored in Distill');
+    expect(textOf(host.querySelector('#test-preview-hint'))).toContain('shows at most 280 characters from the start of the message, and this text is then stored in Distill');
+    expect(textOf(host)).not.toContain('first 280');
     expect(textOf(host.querySelector('#test-preview-hint'))).toContain('delivered again after a switch');
     expect(textOf(host)).not.toContain('next pass');
     expect(input('test-distill').checked).toBe(true);

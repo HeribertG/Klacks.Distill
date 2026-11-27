@@ -52,7 +52,11 @@ describe('AiSettingsComponent', () => {
     await answer();
 
     expect(textOf(host.querySelector('h1'))).toBe('AI settings');
-    expect(textOf(host.querySelector('.intro'))).toContain('The chosen provider receives the text of your mails');
+    const intro = textOf(host.querySelector('.intro'));
+    expect(intro).toContain(
+      'the chosen provider receives the text of your mails and, for these Slack accounts, the text of the chat message, up to three earlier messages of the same conversation (which can be from other people), the display names of their senders, the time of the message and, where there is one, the name of the conversation.',
+    );
+    expect(intro).toContain('Slack accounts in the mode "Only notify" send nothing to the provider.');
   });
 
   it('loads providers, models and settings when it opens, and shows the three cards with their data', async () => {
