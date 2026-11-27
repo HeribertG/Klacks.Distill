@@ -622,6 +622,16 @@ describe('NotesComponent with the search term of the address', () => {
     request.flush(pageOf([note()]));
   });
 
+  it('asks with the first five words only when the address holds six, and shows no error', async () => {
+    const request = await open('/?q=one%20two%20three%20four%20five%20six');
+
+    expect(request.request.params.get('search')).toBe('one two three four five');
+    request.flush(pageOf([note()]));
+    await settle();
+
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('asks without search when the address has no term', async () => {
     const request = await open('/');
 

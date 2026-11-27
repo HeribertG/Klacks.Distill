@@ -541,6 +541,17 @@ describe('MessagesComponent with the search term of the address', () => {
     request.flush(pageOf([bulk()]));
   });
 
+  it('asks with the first five words only when the address holds six, and shows no error', async () => {
+    const request = await open('/?q=one%20two%20three%20four%20five%20six');
+
+    expect(request.request.params.get('search')).toBe('one two three four five');
+    request.flush(pageOf([bulk()]));
+    await settle();
+
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(text(host.querySelector('td.subject'))).not.toBe('');
+  });
+
   it('asks the shown list again on page 1 when the term changes, and keeps the term for the other tab', async () => {
     (await open('/')).flush(pageOf([bulk()], 120));
     await settle();

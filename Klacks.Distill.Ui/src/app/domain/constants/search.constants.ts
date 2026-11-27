@@ -2,3 +2,4 @@
 
 export const SEARCH_QUERY_PARAMETER = 'q';
 export const SEARCH_MAX_LENGTH = 100;
+export const SEARCH_MAX_WORDS = 5;

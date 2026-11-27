@@ -4,7 +4,7 @@
  * State of the notes page: the filter, the current page of notes, the mailboxes for the mailbox filter, loading and the
  * error text key. The notes load through the shared PagedListLoader: a newer request replaces an older one, so a slow
  * answer never overwrites a newer filter, and a 401 gives no text (the sign-in page takes over). Read-only signals only.
- * The search text is stored trimmed; a change of it goes back to page 1, one that only differs by spaces asks nothing.
+ * The search text is stored normalised (trimmed, at most five words and 100 characters); a change of it goes back to page 1, one that only differs by spaces asks nothing.
  * @param filter - Filter, search text, sort and page of the list
  * @param result - The page the API returned last; null before the first answer
  * @param accounts - The mailboxes offered by the mailbox filter
@@ -13,6 +13,7 @@
  */
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE } from '../../domain/constants/paging.constants';
+import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { NoteListFilter } from '../../domain/models/notes/note-list-filter.interface';
 import { NoteListItem } from '../../domain/models/notes/note-list-item.interface';
@@ -47,7 +48,7 @@ export class NotesPageService {
   readonly errorKey = this.notes.errorKey;
 
   load(search = ''): void {
-    this.currentFilter.update((filter) => ({ ...filter, search: search.trim() }));
+    this.currentFilter.update((filter) => ({ ...filter, search: normalizeSearchText(search) }));
     this.accountsApi.list().subscribe({
       next: (accounts) => this.accountList.set(accounts),
       error: () => this.accountList.set([]),
@@ -61,7 +62,7 @@ export class NotesPageService {
   }
 
   changeSearch(search: string): void {
-    const trimmed = search.trim();
+    const trimmed = normalizeSearchText(search);
     if (trimmed === (this.currentFilter().search ?? '')) return;
     this.currentFilter.update((filter) => ({ ...filter, search: trimmed, page: FIRST_PAGE }));
     this.reload();

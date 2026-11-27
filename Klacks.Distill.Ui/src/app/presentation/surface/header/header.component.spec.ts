@@ -425,6 +425,16 @@ describe('HeaderComponent search', () => {
     expect(input().value).toBe('anna ');
   });
 
+  it('puts only the first five words of six typed words into the address, and keeps all six in the field', async () => {
+    await create('/notes');
+
+    type('one two  three four five six');
+    await pressEnter();
+
+    expect(router.url).toBe('/notes?q=one%20two%20three%20four%20five');
+    expect(input().value).toBe('one two  three four five six');
+  });
+
   it('puts the term into the address at once on Enter and removes it when the field is emptied', async () => {
     await create('/messages?q=shop');
 

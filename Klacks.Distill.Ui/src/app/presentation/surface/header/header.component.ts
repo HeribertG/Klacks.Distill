@@ -24,6 +24,7 @@ import { SIGN_OUT_ERROR_KEY } from '../../../application/session/session-error-k
 import { SessionService } from '../../../application/session/session.service';
 import { LOGIN_URL } from '../../../domain/constants/app-paths.constants';
 import { SEARCH_MAX_LENGTH, SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
+import { normalizeSearchText } from '../../../domain/helpers/search-text.helper';
 import { UiLanguage } from '../../../domain/models/preferences/ui-language.type';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
@@ -84,7 +85,7 @@ export class HeaderComponent {
 
   applySearch(term: string): void {
     this.searchTerm.set(term);
-    const trimmed = term.trim();
+    const trimmed = normalizeSearchText(term);
     void this.router.navigate([], {
       queryParams: { [SEARCH_QUERY_PARAMETER]: trimmed || null },
       queryParamsHandling: 'merge',
@@ -130,7 +131,7 @@ export class HeaderComponent {
     const samePage = route.routeConfig === this.searchedPage;
     this.searchedPage = route.routeConfig;
     this.search.set((route.data[HEADER_SEARCH_ROUTE_DATA] as HeaderSearch | undefined) ?? null);
-    if (!samePage || this.searchTerm().trim() !== term) this.searchTerm.set(term);
+    if (!samePage || normalizeSearchText(this.searchTerm()) !== term) this.searchTerm.set(term);
   }
 
   private sendSignOut(): void {

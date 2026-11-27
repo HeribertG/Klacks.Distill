@@ -5,9 +5,9 @@
  * its filter "important, waiting" and page) and the messages Distill gave up on (with their page). Each list loads on its
  * own: a newer request replaces an older one, and a failure of one list does not touch the other. Showing a tab goes to
  * its page 1 and loads it. A new search text goes to page 1 of both lists and loads the shown one; the text is stored
- * trimmed, and one that only differs by spaces asks nothing.
+ * normalised (trimmed, at most five words and 100 characters), and one that only differs by spaces asks nothing.
  * @param activeTab - The tab that is shown
- * @param search - The trimmed search text of both lists; empty when there is none
+ * @param search - The normalised search text of both lists; empty when there is none
  * @param bulkQuery - Filter, search text and page of the bulk list
  * @param failedPage - Page of the given-up list
  * @param bulk - The loaded bulk list with its loading and error state
@@ -15,6 +15,7 @@
  */
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE } from '../../domain/constants/paging.constants';
+import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
 import { BulkListQuery } from '../../domain/models/messages/bulk-list-query.interface';
 import { BulkMessageItem } from '../../domain/models/messages/bulk-message-item.interface';
 import { FailedMessageItem } from '../../domain/models/messages/failed-message-item.interface';
@@ -46,12 +47,12 @@ export class MessagesPageService {
   );
 
   load(search = ''): void {
-    this.applySearch(search.trim());
+    this.applySearch(normalizeSearchText(search));
     this.loadBulk();
   }
 
   changeSearch(search: string): void {
-    const trimmed = search.trim();
+    const trimmed = normalizeSearchText(search);
     if (trimmed === this.searchState()) return;
     this.applySearch(trimmed);
     this.reload();
