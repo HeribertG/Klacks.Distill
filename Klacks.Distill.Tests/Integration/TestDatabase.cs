@@ -16,17 +16,18 @@ internal static class TestDatabase
     private static bool _migrated;
 
     internal static string ConnectionString =>
-        Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault;
+        TestDatabaseGuard.Require(Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault);
 
-    internal static DistillDbContext CreateContext()
+    internal static DbContextOptionsBuilder<DistillDbContext> CreateOptionsBuilder() =>
+        Configure(new DbContextOptionsBuilder<DistillDbContext>());
+
+    internal static TBuilder Configure<TBuilder>(TBuilder builder) where TBuilder : DbContextOptionsBuilder
     {
-        var connection = ConnectionString;
-        var options = new DbContextOptionsBuilder<DistillDbContext>()
-            .UseNpgsql(connection)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        return new DistillDbContext(options);
+        builder.UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention();
+        return builder;
     }
+
+    internal static DistillDbContext CreateContext() => new(CreateOptionsBuilder().Options);
 
     internal static async Task ResetAsync()
     {

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Infrastructure.Background;
+using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Slack;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
@@ -13,7 +14,10 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Klacks.Distill.Tests.Api;
@@ -113,6 +117,10 @@ internal sealed class DistillApiFactory(
             {
                 services.Remove(descriptor);
             }
+
+            services.RemoveAll<DbContextOptions<DistillDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<DistillDbContext>>();
+            services.AddDbContext<DistillDbContext>(options => TestDatabase.Configure(options));
 
             services.AddHttpClient(SlackApiConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(SlackUnreachableInTests)));

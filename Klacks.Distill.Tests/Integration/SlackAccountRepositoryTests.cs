@@ -57,9 +57,7 @@ public class SlackAccountRepositoryTests
     {
         var competitor = Slack(UserId);
         var interceptor = new CompetingRowInterceptor(competitor);
-        var options = new DbContextOptionsBuilder<DistillDbContext>()
-            .UseNpgsql(TestDatabase.ConnectionString)
-            .UseSnakeCaseNamingConvention()
+        var options = TestDatabase.CreateOptionsBuilder()
             .AddInterceptors(interceptor)
             .Options;
         await using var context = new DistillDbContext(options);
