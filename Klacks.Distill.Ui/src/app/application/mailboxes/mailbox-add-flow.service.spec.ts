@@ -158,6 +158,41 @@ describe('MailboxAddFlowService', () => {
       flow.backToAddress();
       expect(flow.step()).toBe('address');
     });
+
+    it.each(['outlook.office365.com', 'outlook.office.com', 'imap-mail.outlook.com', 'smtp.office365.com', 'x.outlook.com', 'A.B.OFFICE365.COM'])(
+      'does not offer the password step for the Microsoft mail server %s, says why, and freezes no server',
+      (host) => {
+        propose();
+        proposalRequest().flush(proposalOf());
+
+        flow.confirmServer({ ...SERVER, host });
+
+        expect(flow.step()).toBe('server');
+        expect(flow.server()).toBeNull();
+        expect(flow.errorKey()).toBe('mailbox-add.error.microsoft-host');
+      },
+    );
+
+    it('creates nothing for a Microsoft mail server even when create is called', () => {
+      propose();
+      proposalRequest().flush(proposalOf());
+      flow.confirmServer({ ...SERVER, host: 'outlook.office365.com' });
+
+      flow.create('Privat', 'secret');
+
+      http.expectNone({ method: 'POST', url: CREATE_URL });
+    });
+
+    it('takes the refusal back when the next server is an ordinary one', () => {
+      propose();
+      proposalRequest().flush(proposalOf());
+      flow.confirmServer({ ...SERVER, host: 'outlook.office365.com' });
+
+      flow.confirmServer(SERVER);
+
+      expect(flow.errorKey()).toBeNull();
+      expect(flow.step()).toBe('password');
+    });
   });
 
   describe('creating', () => {

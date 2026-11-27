@@ -5,7 +5,8 @@
  * freeze the server the owner confirmed or corrected, create the mailbox with exactly that server and the password, and
  * test the connection at once through the page service, so the row of the list shows the same result. The password is
  * only passed through into the request body and never kept. One request at a time; a second one is ignored. A 401 sets
- * sessionEnded and no text (the sign-in page takes over). A Microsoft mailbox leaves this flow for the device-code sign-in.
+ * sessionEnded and no text (the sign-in page takes over). A Microsoft mailbox leaves this flow for the device-code sign-in;
+ * a Microsoft mail server typed by hand never reaches the password step (Distill never asks for a Microsoft password).
  * Provided by the add dialog, which is opened with the page's injector.
  * @param step - Current step of the dialog
  * @param proposal - Server proposal for the typed address
@@ -24,6 +25,7 @@ import { catchError, defer, EMPTY, map, Observable, of } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../../domain/helpers/http-status.helper';
+import { isMicrosoftMailHost } from '../../domain/helpers/mail-host.helper';
 import { MailboxProposal } from '../../domain/models/mailboxes/mailbox-proposal.interface';
 import { MailboxServer } from '../../domain/models/mailboxes/mailbox-server.interface';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
@@ -32,6 +34,8 @@ import { CREATE_ERROR_KEYS, PROPOSAL_ERROR_KEYS } from './mailbox-text-keys.cons
 import { MailboxesPageService } from './mailboxes-page.service';
 
 type FormStep = 'address' | 'server' | 'password';
+
+const MICROSOFT_HOST_KEY = 'mailbox-add.error.microsoft-host';
 
 @Injectable()
 export class MailboxAddFlowService {
@@ -81,8 +85,12 @@ export class MailboxAddFlowService {
   }
 
   confirmServer(server: MailboxServer): void {
-    this.server.set(server);
     this.clearError();
+    if (isMicrosoftMailHost(server.host)) {
+      this.errorKey.set(MICROSOFT_HOST_KEY);
+      return;
+    }
+    this.server.set(server);
     this.formStep.set('password');
   }
 

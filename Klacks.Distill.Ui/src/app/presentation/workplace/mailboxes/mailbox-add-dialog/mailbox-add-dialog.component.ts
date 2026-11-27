@@ -14,7 +14,8 @@
  * busy() is true unless the session or the page has ended.
  * @param address - The typed mail address
  * @param displayName - The typed name of the mailbox; empty = the address
- * @param draft - The server details as typed on the server step
+ * @param draft - The server details as typed on the server step; the encryption is chosen between "from the start" (port 993
+ * usual) and STARTTLS (port 143 usual), both encrypted, and the port follows the choice until the reader typed a port
  * @param password - The text of the password field; never kept after a send
  * @param passwordIdentity - The hidden user name next to the password field: the mailbox user name that is sent, never the owner
  * @param busy - True while a request of the dialog runs (proposal, create, connection test)
@@ -26,7 +27,13 @@ import { MailboxAddFlowService } from '../../../../application/mailboxes/mailbox
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { CONNECTION_TEST_KEYS } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
-import { addressErrorKey, mailboxDisplayName, serverDraftErrorKey, toMailboxServer } from '../../../../domain/helpers/mailbox-form.helper';
+import {
+  addressErrorKey,
+  mailboxDisplayName,
+  portAfterEncryptionChange,
+  serverDraftErrorKey,
+  toMailboxServer,
+} from '../../../../domain/helpers/mailbox-form.helper';
 import { mailboxIdentity } from '../../../../domain/helpers/secret-identity.helper';
 import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
 import { MailboxServerDraft } from '../../../../domain/models/mailboxes/mailbox-server-draft.interface';
@@ -63,6 +70,7 @@ export class MailboxAddDialogComponent {
   readonly address = signal('');
   readonly displayName = signal('');
   readonly draft = signal<MailboxServerDraft>(EMPTY_DRAFT);
+  private readonly portTyped = signal(false);
   readonly password = signal('');
   readonly localErrorKey = signal<string | null>(null);
 
@@ -105,11 +113,12 @@ export class MailboxAddDialogComponent {
 
   setPort(value: string): void {
     const text = value.trim();
+    this.portTyped.set(true);
     this.draft.update((draft) => ({ ...draft, port: text === '' ? null : Number(text) }));
   }
 
   setUseSsl(value: boolean): void {
-    this.draft.update((draft) => ({ ...draft, useSsl: value }));
+    this.draft.update((draft) => ({ ...draft, useSsl: value, port: portAfterEncryptionChange(draft.port, this.portTyped(), value) }));
   }
 
   setUserName(value: string): void {
@@ -128,6 +137,7 @@ export class MailboxAddDialogComponent {
         this.continueWithMicrosoft(proposal);
         return;
       }
+      this.portTyped.set(false);
       this.draft.set({
         host: proposal.host ?? '',
         port: proposal.port ?? MailboxLimits.DEFAULT_IMAP_PORT,

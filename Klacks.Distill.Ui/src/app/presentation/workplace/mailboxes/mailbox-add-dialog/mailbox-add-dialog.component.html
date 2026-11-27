@@ -92,18 +92,34 @@
               (input)="setPort(portInput.value)"
             />
           </div>
-          <div class="field form-check">
-            <input
-              #sslInput
-              id="mailbox-add-ssl"
-              class="form-check-input"
-              type="checkbox"
-              name="mailbox-ssl"
-              [checked]="draft().useSsl"
-              (change)="setUseSsl(sslInput.checked)"
-            />
-            <label class="form-check-label" for="mailbox-add-ssl">{{ 'mailbox-add.server.ssl' | translate }}</label>
-          </div>
+          <fieldset class="field encryption">
+            <legend class="form-label">{{ 'mailbox-add.server.encryption' | translate }}</legend>
+            <div class="form-check">
+              <input
+                id="mailbox-add-encryption-implicit"
+                class="form-check-input"
+                type="radio"
+                name="mailbox-encryption"
+                aria-describedby="mailbox-add-encryption-hint"
+                [checked]="draft().useSsl"
+                (change)="setUseSsl(true)"
+              />
+              <label class="form-check-label" for="mailbox-add-encryption-implicit">{{ 'mailbox-add.server.encryption-implicit' | translate }}</label>
+            </div>
+            <div class="form-check">
+              <input
+                id="mailbox-add-encryption-starttls"
+                class="form-check-input"
+                type="radio"
+                name="mailbox-encryption"
+                aria-describedby="mailbox-add-encryption-hint"
+                [checked]="!draft().useSsl"
+                (change)="setUseSsl(false)"
+              />
+              <label class="form-check-label" for="mailbox-add-encryption-starttls">{{ 'mailbox-add.server.encryption-starttls' | translate }}</label>
+            </div>
+            <small id="mailbox-add-encryption-hint" class="hint">{{ 'mailbox-add.server.encryption-hint' | translate }}</small>
+          </fieldset>
           <div class="field">
             <label class="form-label" for="mailbox-add-user">{{ 'mailbox-add.server.user' | translate }}</label>
             <input
@@ -146,13 +162,10 @@
             <dt>{{ 'mailbox-add.summary.port' | translate }}</dt>
             <dd class="summary-port">{{ server.port }}</dd>
             <dt>{{ 'mailbox-add.summary.ssl' | translate }}</dt>
-            <dd class="summary-ssl">{{ (server.useSsl ? 'common.yes' : 'common.no') | translate }}</dd>
+            <dd class="summary-ssl">{{ (server.useSsl ? 'mailbox-add.summary.ssl-implicit' : 'mailbox-add.summary.ssl-starttls') | translate }}</dd>
             <dt>{{ 'mailbox-add.summary.user' | translate }}</dt>
             <dd class="summary-user">{{ server.userName }}</dd>
           </dl>
-          @if (!server.useSsl) {
-            <p class="unencrypted-warning" role="note">{{ 'mailbox-add.password.unencrypted' | translate }}</p>
-          }
           <div class="field">
             <app-username-hint [username]="passwordIdentity()" />
             <label class="form-label" for="mailbox-add-password">{{ 'mailbox-password.label' | translate }}</label>

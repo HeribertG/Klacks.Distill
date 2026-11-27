@@ -207,7 +207,8 @@ describe('MailboxAddDialogComponent', () => {
       expect(textOf(el('.proposal-domain'))).toBe('Mail address: name@hostpoint.ch (domain: hostpoint.ch)');
       expect(el<HTMLInputElement>('#mailbox-add-host').value).toBe('imap.mail.hostpoint.ch');
       expect(el<HTMLInputElement>('#mailbox-add-port').value).toBe('993');
-      expect(el<HTMLInputElement>('#mailbox-add-ssl').checked).toBe(true);
+      expect(el<HTMLInputElement>('#mailbox-add-encryption-implicit').checked).toBe(true);
+      expect(el<HTMLInputElement>('#mailbox-add-encryption-starttls').checked).toBe(false);
       expect(el<HTMLInputElement>('#mailbox-add-user').value).toBe('name@hostpoint.ch');
       expect(passwordField()).toBeNull();
       expect(host.querySelector('input[type="password"]')).toBeNull();
@@ -292,6 +293,209 @@ describe('MailboxAddDialogComponent', () => {
     });
   });
 
+  describe('the choice of the encryption', () => {
+    const radio = (id: string): HTMLInputElement => el<HTMLInputElement>(`#mailbox-add-encryption-${id}`);
+    const port = (): string => el<HTMLInputElement>('#mailbox-add-port').value;
+    const choose = async (id: string): Promise<void> => {
+      radio(id).click();
+      await settle(fixture);
+    };
+
+    it('offers the two encrypted ways in plain words with one explaining sentence, and no way without encryption', async () => {
+      await toServerStep();
+
+      expect(textOf(el('#mailbox-add-server-form legend'))).toBe('Encryption');
+      expect(textOf(host.querySelector('label[for="mailbox-add-encryption-implicit"]'))).toBe('Encrypted from the start (usual, port 993)');
+      expect(textOf(host.querySelector('label[for="mailbox-add-encryption-starttls"]'))).toBe(
+        'Encryption is negotiated when connecting (STARTTLS, usually port 143)',
+      );
+      expect(textOf(el('#mailbox-add-encryption-hint'))).toBe(
+        'Both choices are encrypted and differ only in when the encryption starts; your provider names the right one, and the filled-in choice is usually correct.',
+      );
+      expect(host.querySelectorAll('input[name="mailbox-encryption"]').length).toBe(2);
+      expect(el('#mailbox-add-ssl')).toBeNull();
+      expect(radio('implicit').getAttribute('aria-describedby')).toBe('mailbox-add-encryption-hint');
+    });
+
+    it('moves the port from 993 to 143 and back with the choice, as long as the port is the usual one of the other way', async () => {
+      await toServerStep();
+      expect(port()).toBe('993');
+
+      await choose('starttls');
+      expect(port()).toBe('143');
+      expect(radio('starttls').checked).toBe(true);
+      expect(radio('implicit').checked).toBe(false);
+
+      await choose('implicit');
+      expect(port()).toBe('993');
+    });
+
+    it('starts on STARTTLS and port 143 when the proposal says so, and moves to 993 with the other choice', async () => {
+      await toServerStep(proposalOf({ useSsl: false, port: 143 }));
+      expect(radio('starttls').checked).toBe(true);
+
+      await choose('implicit');
+
+      expect(port()).toBe('993');
+    });
+
+    it('never changes a port the reader typed himself, also not one of the two usual ports', async () => {
+      await toServerStep();
+      await type('#mailbox-add-port', '2993');
+      await choose('starttls');
+      expect(port()).toBe('2993');
+
+      await type('#mailbox-add-port', '993');
+      await choose('implicit');
+      await choose('starttls');
+      expect(port()).toBe('993');
+    });
+
+    it('treats the port as not typed again when a new proposal fills the form', async () => {
+      await toServerStep();
+      await type('#mailbox-add-port', '2993');
+      await click('#mailbox-add-back');
+      await type('#mailbox-add-address', 'name@hostpoint.ch');
+      await click('#mailbox-add-next');
+      proposalRequest().flush(proposalOf());
+      await settle(fixture);
+      expect(port()).toBe('993');
+
+      await choose('starttls');
+
+      expect(port()).toBe('143');
+    });
+
+    it('shows on the password step which of the two ways is used, and warns of nothing', async () => {
+      await toServerStep();
+      await choose('starttls');
+      await click('#mailbox-add-server-next');
+
+      expect(textOf(host.querySelector('dt:nth-of-type(3)'))).toBe('Encryption');
+      expect(textOf(el('.summary-ssl'))).toBe('Negotiated when connecting (STARTTLS, port 143 is usual)');
+      expect(textOf(el('.summary-port'))).toBe('143');
+      expect(el('.unencrypted-warning')).toBeNull();
+      expect(textOf(host)).not.toMatch(/readable form|unencrypted|without encryption/i);
+    });
+
+    it('shows "from the start" on the password step for the usual way', async () => {
+      await toPasswordStep();
+
+      expect(textOf(el('.summary-ssl'))).toBe('From the start (port 993 is usual)');
+    });
+
+    it('sends useSsl false and port 143 for STARTTLS, and true and 993 for the other way', async () => {
+      await toServerStep();
+      await choose('starttls');
+      await click('#mailbox-add-server-next');
+      await typePassword();
+      await click('#mailbox-add-save');
+
+      const request = http.expectOne({ method: 'POST', url: CREATE_URL });
+      expect(request.request.body).toMatchObject({ useSsl: false, port: 143 });
+      request.flush(null, { status: 400, statusText: 'Bad Request' });
+    });
+  });
+
+  describe('a Microsoft mail server typed by hand', () => {
+    const typeMicrosoftHost = async (value: string, proposal: MailboxProposal = proposalOf()): Promise<void> => {
+      await toServerStep(proposal);
+      await type('#mailbox-add-host', value);
+      await click('#mailbox-add-server-next');
+    };
+
+    it.each(['outlook.office365.com', 'outlook.office.com', 'imap-mail.outlook.com', 'smtp.office365.com', 'x.outlook.com', 'IMAP.Office365.COM'])(
+      'does not offer the password step for %s and says that Microsoft mailboxes do not accept a password here',
+      async (value) => {
+        await typeMicrosoftHost(value);
+
+        expect(passwordField()).toBeNull();
+        expect(host.querySelector('input[type="password"]')).toBeNull();
+        expect(el('#mailbox-add-server-form')).not.toBeNull();
+        expect(alertText()).toBe(
+          'Microsoft mailboxes do not accept a password here. Use the Microsoft sign-in below the fields; Distill never asks for a Microsoft password.',
+        );
+        http.expectNone(CREATE_URL);
+      },
+    );
+
+    it('offers the Microsoft sign-in at that place, and it hands the mailbox over to the sign-in by code', async () => {
+      await typeMicrosoftHost('outlook.office365.com');
+      expect(el<HTMLButtonElement>('#mailbox-add-microsoft-365').disabled).toBe(false);
+
+      await click('#mailbox-add-microsoft-365');
+
+      expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'microsoft', displayName: 'name@hostpoint.ch', mailboxAddress: 'name@hostpoint.ch' });
+    });
+
+    it('does not offer the sign-in when it is not set up, and still no password step', async () => {
+      await typeMicrosoftHost('outlook.office365.com', proposalOf({ microsoftSignInConfigured: false }));
+
+      expect(el<HTMLButtonElement>('#mailbox-add-microsoft-365').disabled).toBe(true);
+      expect(textOf(el('.microsoft-note'))).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      expect(passwordField()).toBeNull();
+    });
+
+    it('goes on to the password step for an ordinary server after the refusal', async () => {
+      await typeMicrosoftHost('outlook.office365.com');
+
+      await type('#mailbox-add-host', 'imap.example.org');
+      await click('#mailbox-add-server-next');
+
+      expect(passwordField()).not.toBeNull();
+      expect(alertText()).toBe('');
+    });
+
+    it('refuses a trailing dot as a host name, so it cannot slip past the Microsoft check', async () => {
+      await typeMicrosoftHost('outlook.office365.com.');
+
+      expect(alertText()).toContain('Enter only the name of the mail server');
+      expect(passwordField()).toBeNull();
+    });
+  });
+
+  describe('a host typed by hand', () => {
+    it.each([
+      'imap.example.org#evil',
+      'imap.example.org?x=1',
+      'imap.example.org%2e',
+      '[::1]',
+      '[imap.example.org]',
+      'imap.exämple.org',
+      'gооgle.com',
+      'imap。example。org',
+      'imap.example.org.',
+      'imap..example.org',
+      'imap.example.org:993',
+      'user@imap.example.org',
+      'imap_example.org',
+      `${'a'.repeat(64)}.example.org`,
+    ])('refuses %s with a plain message and offers no password step', async (value) => {
+      await toServerStep();
+
+      await type('#mailbox-add-host', value);
+      await click('#mailbox-add-server-next');
+
+      expect(alertText()).toBe(
+        'Enter only the name of the mail server, for example imap.example.com: letters a-z, digits, hyphens and dots, without https://, without a port, without spaces. A name with special characters is written in its xn-- form.',
+      );
+      expect(passwordField()).toBeNull();
+      http.expectNone(CREATE_URL);
+    });
+
+    it('accepts a name in its xn-- form and an IPv4 address', async () => {
+      await toServerStep();
+
+      await type('#mailbox-add-host', 'imap.xn--bcher-kva.example');
+      await click('#mailbox-add-server-next');
+      expect(passwordField()).not.toBeNull();
+      await click('#mailbox-add-back');
+      await type('#mailbox-add-host', '192.168.1.5');
+      await click('#mailbox-add-server-next');
+      expect(passwordField()).not.toBeNull();
+    });
+  });
+
   describe('the password step', () => {
     it('shows exactly the server the password goes to, as corrected, and a password field with its own hidden identity and the opt-out attributes', async () => {
       await toServerStep();
@@ -354,16 +558,6 @@ describe('MailboxAddDialogComponent', () => {
 
       expect(textOf(el('#mailbox-add-app-password'))).toContain('GMX usually wants an app password');
       expect(passwordField()?.getAttribute('aria-describedby')).toContain('mailbox-add-app-password');
-    });
-
-    it('warns when the connection is not encrypted', async () => {
-      await toServerStep();
-      el<HTMLInputElement>('#mailbox-add-ssl').click();
-      await settle(fixture);
-      await click('#mailbox-add-server-next');
-
-      expect(textOf(el('.summary-ssl'))).toBe('No');
-      expect(textOf(el('.unencrypted-warning'))).toContain('in readable form');
     });
 
     it('sends nothing for an empty or blank password', async () => {
