@@ -19,8 +19,9 @@
     <fa-icon [icon]="faKey" aria-hidden="true"></fa-icon>
   </button>
   <button type="button" class="btn btn-sm normal-btn" id="header-sign-out" [disabled]="signingOut()"
+          [attr.aria-label]="'header.sign-out' | translate"
           [ngbTooltip]="'header.sign-out-hint' | translate" (click)="signOut()">
     <fa-icon [icon]="faRightFromBracket" aria-hidden="true"></fa-icon>
-    <span class="ms-1">{{ 'header.sign-out' | translate }}</span>
+    <span class="ms-1 sign-out-text">{{ 'header.sign-out' | translate }}</span>
   </button>
 </header>

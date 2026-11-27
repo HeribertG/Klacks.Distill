@@ -22,13 +22,35 @@
   border-width: 0;
 }
 
+:root {
+  --bs-body-color: var(--standartTextColor);
+  --bs-body-bg: var(--backgroundColorCard);
+  --bs-emphasis-color: var(--standartTextColor);
+  --bs-secondary-color: var(--colorLabel);
+  --bs-border-color: var(--cardBorderColor);
+}
+
 body {
   box-sizing: border-box;
   margin: 0;
   background-color: var(--backgroundColorWindow);
   color: var(--standartTextColor);
   font-family: "Roboto", sans-serif;
-  font-size: var(--fontSizeXSmall);
+  font-size: var(--fontSizeBase);
+}
+
+.modal-content {
+  background-color: var(--backgroundColorCard);
+  color: var(--colorHeadline);
+  border: 1px solid var(--cardBorderColor);
+}
+
+.table-wrap {
+  overflow-y: hidden;
+}
+
+.form-check-input {
+  border-color: var(--colorInactive);
 }
 
 h1, h2, h3, h4, h5 {

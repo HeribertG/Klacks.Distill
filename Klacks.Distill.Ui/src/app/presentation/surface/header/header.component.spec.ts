@@ -87,6 +87,14 @@ describe('HeaderComponent', () => {
     expect(button.getAttribute('aria-label')).toBe('Switch to the light look');
   });
 
+  it('names the sign-out button by its label, so it keeps its name when a narrow window hides the text', () => {
+    const { host } = create();
+    const button = host.querySelector('#header-sign-out') as HTMLButtonElement;
+
+    expect(button.getAttribute('aria-label')).toBe(TestBed.inject(TranslateService).instant('header.sign-out'));
+    expect(button.querySelector('.sign-out-text')?.textContent?.trim()).toBe(TestBed.inject(TranslateService).instant('header.sign-out'));
+  });
+
   describe('session actions', () => {
     const openWith = (result: Promise<unknown>) => {
       const configure = vi.fn();

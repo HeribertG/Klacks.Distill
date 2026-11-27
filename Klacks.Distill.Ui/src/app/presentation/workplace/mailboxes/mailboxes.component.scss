@@ -75,7 +75,7 @@
 
   td {
     vertical-align: top;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .server,
@@ -119,10 +119,10 @@
   }
 
   .actions {
-    white-space: nowrap;
-
-    .btn + .btn {
-      margin-inline-start: 8px;
+    .btn {
+      margin-block-end: 4px;
+      margin-inline-end: 8px;
+      white-space: nowrap;
     }
   }
 }

@@ -22,6 +22,17 @@
   gap: 4px;
 }
 
+@media (max-width: 479px) {
+  .app-header {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+
+  .sign-out-text {
+    display: none;
+  }
+}
+
 .language-switch button[aria-pressed="true"] {
   background-color: var(--backgroundColorWorkplace);
   font-weight: 700;
