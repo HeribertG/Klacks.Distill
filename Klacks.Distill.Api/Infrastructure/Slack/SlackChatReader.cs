@@ -21,7 +21,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// reads it (already captured ones are skipped there without a call). C: his own recent messages by search (only those past the search cursor) register the threads he writes in, and a top-level
 /// channel post of his for one day after he posted it (at most 20 replies calls per pass). D: every followed thread (window 7 days from
 /// his last message or mention, one day for his own post, at most 40 per pass, round robin) gives its new replies. E: names from
-/// <c>users.info</c>, cached, without control or format characters and capped, at most
+/// <c>users.info</c>, cached (every answer with its <c>is_bot</c>, also one whose name is empty or is blanked by the bot name rule, so
+/// such a user is not asked again within the cache's lifetime), without control or format characters and capped, at most
 /// <see cref="SlackDefaults.MaxNameLookupsPerPass"/> calls per account and pass (new messages and re-reads together; beyond that a
 /// name stays empty until a later pass finds it in the cache); a name that cannot be resolved (rate limit, refused
 /// lookup) stays empty, never the raw user id (the id travels only as the sender address), and a DM keeps its stored label. A
@@ -776,10 +777,7 @@ public sealed class SlackChatReader(
             {
                 var cleaned = CleanName(result.Value.Name);
                 user = result.Value with { Name = result.Value.IsBot ? SlackBotNameRule.Usable(cleaned) : cleaned };
-                if (user.Name.Length > 0)
-                {
-                    names.Store(pass.Account.Id, userId, user);
-                }
+                names.Store(pass.Account.Id, userId, user);
             }
             else if (result.Kind is SlackCallKind.RateLimited or SlackCallKind.SignInRequired or SlackCallKind.Failed)
             {

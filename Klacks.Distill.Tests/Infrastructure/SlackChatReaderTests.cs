@@ -845,6 +845,23 @@ public class SlackChatReaderTests
     }
 
     [Test]
+    public async Task A_bot_user_whose_name_the_rule_blanks_is_cached_and_not_asked_again_in_the_next_pass()
+    {
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.Json(SlackJson.User(null, "<@U0123ABC>", "x", isBot: true)));
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser));
+        History(AppDirectChannel, Message(2, AppUser, "build failed", botId: AppBot, botProfileName: "CI Bot"));
+
+        await FetchAsync([MentionCursor(60)]);
+        var asked = _slack.RequestsFor(SlackApiMethods.UsersInfo).Count;
+        var second = await FetchAsync([MentionCursor(60)]);
+
+        asked.ShouldBe(1);
+        _slack.RequestsFor(SlackApiMethods.UsersInfo).Count.ShouldBe(1);
+        second.Messages.Single().IsFromBot.ShouldBeTrue();
+        second.Messages.Single().SenderName.ShouldBe("CI Bot");
+    }
+
+    [Test]
     public async Task Without_a_users_info_answer_an_app_message_keeps_its_carried_name_and_counts_as_a_bot()
     {
         _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.RateLimited(120));
