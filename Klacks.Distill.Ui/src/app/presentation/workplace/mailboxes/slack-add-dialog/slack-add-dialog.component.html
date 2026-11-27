@@ -25,8 +25,10 @@
             >{{ 'slack-add.create.link' | translate }}<span class="visually-hidden"> {{ 'slack-add.create.new-tab' | translate }}</span></a
           >
         </li>
+        <li>{{ 'slack-add.create.choose' | translate }}</li>
         <li>
           {{ 'slack-add.create.paste' | translate }}
+          <small class="hint manifest-about">{{ 'slack-add.create.manifest-about' | translate }}</small>
           @switch (flow.manifestState()) {
             @case ('ready') {
               <label class="form-label manifest-label" for="slack-add-manifest">{{ 'slack-add.create.manifest-label' | translate }}</label>
@@ -59,13 +61,16 @@
             }
           }
         </li>
-        <li>{{ 'slack-add.create.next-create' | translate }}</li>
+        <li>{{ 'slack-add.create.workspace' | translate }}</li>
+        <li>{{ 'slack-add.create.create-and-install' | translate }}</li>
       </ol>
+      <p class="hint older-flow">{{ 'slack-add.create.older-flow' | translate }}</p>
     }
     @case ('install') {
       <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1">{{ 'slack-add.install.title' | translate }}</h3>
       <ol class="instructions">
-        <li>{{ 'slack-add.install.click' | translate }}</li>
+        <li>{{ 'slack-add.install.ready' | translate }}</li>
+        <li>{{ 'slack-add.install.wait' | translate }}</li>
         <li>{{ 'slack-add.install.approval' | translate }}</li>
       </ol>
       <p class="warning" role="note">{{ 'slack-add.install.rotation' | translate }}</p>

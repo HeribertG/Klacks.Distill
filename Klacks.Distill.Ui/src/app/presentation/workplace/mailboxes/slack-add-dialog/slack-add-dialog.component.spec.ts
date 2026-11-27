@@ -184,6 +184,25 @@ describe('SlackAddDialogComponent', () => {
       expect(host.querySelectorAll('a').length).toBe(1);
     });
 
+    it("walks through Slack's current labels in short numbered steps, the text for Slack before the workspace, and names the older labels once", async () => {
+      await open();
+      await answerManifest();
+      await toStep(1);
+
+      const steps = [...host.querySelectorAll('ol.instructions > li')].map((item) => textOf(item));
+      expect(steps.length).toBe(5);
+      expect(steps[0]).toContain('click "Create New App"');
+      expect(steps[1]).toBe('Choose "Paste a manifest".');
+      expect(steps[2]).toContain('Click the tab "YAML" (Slack first selects "JSON"). Replace the text there with this text.');
+      expect(steps[2]).toContain('It tells Slack that the app is called "Distill (nur lesen)" and what it may read.');
+      expect(steps[2]).toContain('Copy text');
+      expect(steps[3]).toBe('Choose your workspace.');
+      expect(steps[4]).toBe('Click "Create and Install". Slack creates the app and installs it in one go.');
+      expect(textOf(el('.older-flow'))).toBe(
+        'If Slack shows "From a manifest" or "Create" instead, and then "Install to Workspace" and "Allow" under "OAuth & Permissions", it is the same way.',
+      );
+    });
+
     it('shows the text for Slack exactly, in a read-only field', async () => {
       await open();
       await answerManifest();
@@ -270,13 +289,18 @@ describe('SlackAddDialogComponent', () => {
   });
 
   describe('step 3: installing the app', () => {
-    it('says where to click and warns never to switch on Token Rotation', async () => {
+    it('says where to click, that the settings page can stay white, and warns never to switch on Token Rotation', async () => {
       await open();
       await answerManifest();
       await toStep(2);
 
       expect(textOf(el('.step-count'))).toBe('Step 3 of 4');
-      expect(textOf(el('.modal-body'))).toContain('"Install to Workspace"');
+      const steps = [...host.querySelectorAll('ol.instructions > li')].map((item) => textOf(item));
+      expect(steps).toEqual([
+        'Slack shows a window "… is ready!". Click "Go to App Settings" there.',
+        'The page can stay white for one to two minutes. Do not reload, wait.',
+        'If the app has to be approved first, Slack tells you. Then wait until it is approved and continue here.',
+      ]);
       expect(textOf(el('.warning'))).toContain('Never switch on "Token Rotation"');
     });
 
@@ -304,6 +328,15 @@ describe('SlackAddDialogComponent', () => {
   });
 
   describe('step 4: the key', () => {
+    it('says in two sentences where Slack shows the user key and how to copy it', async () => {
+      await open();
+      await toTokenStep();
+
+      expect(textOf(el('#slack-add-token-where'))).toBe(
+        'At Slack, in the app\'s settings, click "OAuth & Permissions" on the left. Copy the "User OAuth Token" there (it starts with "xoxp-") with "Copy" and paste it here.',
+      );
+    });
+
     it('has an empty secret field of at most 800 characters that no password manager, spell checker or autocorrect takes', async () => {
       await open();
       await toTokenStep();
