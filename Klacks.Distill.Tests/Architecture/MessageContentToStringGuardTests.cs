@@ -1,0 +1,88 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Klacks.Distill.Api.Application.Commands;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Architecture;
+
+/// <summary>
+/// No record that carries untrusted message content prints it: for every record of the domain models, the Slack infrastructure and
+/// the application services with a string property whose name ends in Body, Text, Preview, Context or Gist, the generated
+/// <c>ToString()</c> must not contain the property's value (an exception message or a log line built from the record would otherwise
+/// carry message text). Boundary: the application's resources (<c>Application.Resources</c>: the note list, the bulk and failed list
+/// items and the inputs) are left out on purpose: they are the API's own answers and requests, meant to be returned to the owner, and
+/// they are never formatted into a log line. The note a model returned (<c>DistilledNote</c>) is left out for the same reason: it is
+/// the note itself. The copied provider files (<c>Domain.Services.Assistant</c>, <c>Infrastructure.Services.Assistant</c>) may not be
+/// edited; they carry the prompt, are never logged as a whole, and are left out with this reason.
+/// </summary>
+[TestFixture]
+public class MessageContentToStringGuardTests
+{
+    private const string Marker = "message-content-marker-6b1f";
+    private const string CloneMethodName = "<Clone>$";
+
+    private static readonly string[] ContentSuffixes = ["Body", "Text", "Preview", "Context", "Gist"];
+
+    private static readonly string[] ScannedNamespaces =
+    [
+        "Klacks.Distill.Api.Domain.Models",
+        "Klacks.Distill.Api.Infrastructure.Slack",
+        "Klacks.Distill.Api.Application.Services",
+    ];
+
+    private static readonly Dictionary<string, string> ExcludedTypes = new(StringComparer.Ordinal)
+    {
+        ["Klacks.Distill.Api.Domain.Models.DistilledNote"] = "the note itself, stored and returned to the owner",
+    };
+
+    [Test]
+    public void No_record_prints_message_content_in_its_string_form()
+    {
+        var records = ContentRecords().ToList();
+
+        var offenders = records.Where(PrintsContent).Select(type => type.FullName).ToList();
+
+        records.ShouldNotBeEmpty();
+        offenders.ShouldBeEmpty("Override PrintMembers in these records so that ToString() leaves the message content out.");
+    }
+
+    [Test]
+    public void The_guard_sees_the_records_that_carry_message_text()
+    {
+        var names = ContentRecords().Select(type => type.Name).ToList();
+
+        names.ShouldContain("SourceMessage");
+        names.ShouldContain("ChatContextLine");
+        names.ShouldContain("SlackCandidate");
+        names.ShouldContain("SlackMessage");
+        names.ShouldContain("SlackSearchMatch");
+    }
+
+    private static IEnumerable<Type> ContentRecords() =>
+        typeof(RenewSlackTokenCommand).Assembly.GetTypes()
+            .Where(type => IsRecord(type) && !type.ContainsGenericParameters
+                && ScannedNamespaces.Any(scanned => string.Equals(type.Namespace, scanned, StringComparison.Ordinal))
+                && !ExcludedTypes.ContainsKey(type.FullName!)
+                && ContentProperties(type).Any());
+
+    private static bool PrintsContent(Type type)
+    {
+        var instance = RuntimeHelpers.GetUninitializedObject(type);
+        foreach (var property in ContentProperties(type))
+        {
+            property.SetValue(instance, Marker);
+        }
+
+        return instance.ToString()?.Contains(Marker, StringComparison.Ordinal) == true;
+    }
+
+    private static IEnumerable<PropertyInfo> ContentProperties(Type type) =>
+        type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Where(property => property.PropertyType == typeof(string) && property.CanWrite
+                && ContentSuffixes.Any(suffix => property.Name.EndsWith(suffix, StringComparison.Ordinal)));
+
+    private static bool IsRecord(Type type) =>
+        type.IsClass && type.GetMethod(CloneMethodName, BindingFlags.Instance | BindingFlags.Public) is not null;
+}
