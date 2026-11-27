@@ -226,6 +226,26 @@ describe('MessagesPageService', () => {
     onlyBulk().flush(bulkPage('ok'));
     expect(service.bulk.errorKey()).toBeNull();
   });
+
+  it('reads the accounts only when asked, so the lists can name them', () => {
+    expect(service.accounts()).toEqual([]);
+    http.expectNone('/api/source-accounts');
+
+    service.loadAccounts();
+
+    http.expectOne('/api/source-accounts').flush([{ id: 's-1', displayName: 'Team', kind: 'Slack' }]);
+    expect(service.accounts().map((account) => account.id)).toEqual(['s-1']);
+  });
+
+  it('keeps an empty account list when the accounts cannot be read, and the lists keep working', () => {
+    service.loadAccounts();
+
+    http.expectOne('/api/source-accounts').flush(null, { status: 500, statusText: 'Server Error' });
+
+    expect(service.accounts()).toEqual([]);
+    expect(service.bulk.errorKey()).toBeNull();
+    expect(service.failed.errorKey()).toBeNull();
+  });
 });
 
 describe('MessagesPageService search', () => {

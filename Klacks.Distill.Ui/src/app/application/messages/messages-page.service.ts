@@ -5,21 +5,25 @@
  * its filter "important, waiting" and page) and the messages Distill gave up on (with their page). Each list loads on its
  * own: a newer request replaces an older one, and a failure of one list does not touch the other. Showing a tab goes to
  * its page 1 and loads it. A new search text goes to page 1 of both lists and loads the shown one; the text is stored
- * normalised (trimmed, at most five words and 100 characters), and one that only differs by spaces asks nothing.
+ * normalised (trimmed, at most five words and 100 characters), and one that only differs by spaces asks nothing. The
+ * accounts are read once when asked, so the lists can name an account; when they cannot be read, the list stays empty.
  * @param activeTab - The tab that is shown
  * @param search - The normalised search text of both lists; empty when there is none
  * @param bulkQuery - Filter, search text and page of the bulk list
  * @param failedPage - Page of the given-up list
  * @param bulk - The loaded bulk list with its loading and error state
  * @param failed - The loaded given-up list with its loading and error state
+ * @param accounts - The accounts as the API listed them; empty before the answer or when they could not be read
  */
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE } from '../../domain/constants/paging.constants';
 import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
+import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { BulkListQuery } from '../../domain/models/messages/bulk-list-query.interface';
 import { BulkMessageItem } from '../../domain/models/messages/bulk-message-item.interface';
 import { FailedMessageItem } from '../../domain/models/messages/failed-message-item.interface';
 import { DataMessagesService } from '../../infrastructure/api/data-messages.service';
+import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
 import { BULK_TAB } from './messages-tab.constants';
 import { MessagesTab } from './messages-tab.type';
 import { PagedListLoader } from '../shared/paged-list-loader';
@@ -29,7 +33,10 @@ export const DEFAULT_BULK_QUERY: BulkListQuery = { waitingOnly: false, page: FIR
 @Injectable()
 export class MessagesPageService {
   private readonly api = inject(DataMessagesService);
+  private readonly accountsApi = inject(DataSourceAccountsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly accountList = signal<readonly SourceAccountSummary[]>([]);
+  readonly accounts = this.accountList.asReadonly();
 
   private readonly activeTabState = signal<MessagesTab>(BULK_TAB);
   private readonly searchState = signal('');
@@ -49,6 +56,13 @@ export class MessagesPageService {
   load(search = ''): void {
     this.applySearch(normalizeSearchText(search));
     this.loadBulk();
+  }
+
+  loadAccounts(): void {
+    this.accountsApi.list().subscribe({
+      next: (accounts) => this.accountList.set(accounts),
+      error: () => this.accountList.set([]),
+    });
   }
 
   changeSearch(search: string): void {

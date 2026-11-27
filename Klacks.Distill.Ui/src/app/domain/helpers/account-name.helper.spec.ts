@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { SourceAccountSummary } from '../models/mailboxes/source-account-summary.interface';
-import { accountName, isSlackTeamId, slackAccountName } from './account-name.helper';
+import { accountName, isSlackTeamId, listedAccountName, slackAccountName } from './account-name.helper';
 
 const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
   id: 's-1',
@@ -62,5 +62,23 @@ describe('slackAccountName', () => {
 
   it('has no name when neither is usable', () => {
     expect(slackAccountName('T0123ABCD', '')).toBeNull();
+  });
+});
+
+describe('listedAccountName', () => {
+  const ACCOUNTS = [slack({ displayName: 'T0123ABCD' }), slack({ id: 'm-1', kind: 'Imap', authKind: 'Password', displayName: 'Privat' })];
+
+  it('names a listed account by the rule of accountName', () => {
+    expect(listedAccountName(ACCOUNTS, 's-1', 'T0123ABCD', true)).toBe('team-muster.slack.com');
+    expect(listedAccountName(ACCOUNTS, 'm-1', 'Alter Name', false)).toBe('Privat');
+  });
+
+  it('has no name for a chat row of an account that is not listed when its name is only a raw team id', () => {
+    expect(listedAccountName(ACCOUNTS, 's-9', ' T0999ABCDE ', true)).toBeNull();
+  });
+
+  it('keeps the name of a row whose account is not listed otherwise', () => {
+    expect(listedAccountName(ACCOUNTS, 's-9', 'Team', true)).toBe('Team');
+    expect(listedAccountName([], 'm-9', 'T0123ABCD', false)).toBe('T0123ABCD');
   });
 });

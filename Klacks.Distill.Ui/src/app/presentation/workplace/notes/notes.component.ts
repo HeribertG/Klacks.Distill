@@ -26,7 +26,7 @@ import { NoteWritingReadinessService } from '../../../application/ai-settings/no
 import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
-import { accountName, isSlackTeamId } from '../../../domain/helpers/account-name.helper';
+import { accountName, listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
@@ -140,9 +140,7 @@ export class NotesComponent implements OnInit {
   }
 
   protected noteAccountName(note: NoteListItem): string | null {
-    const account = this.notes.accounts().find((candidate) => candidate.id === note.sourceAccountId);
-    if (account !== undefined) return accountName(account);
-    return this.isChat(note) && isSlackTeamId(note.sourceAccountName.trim()) ? null : note.sourceAccountName;
+    return listedAccountName(this.notes.accounts(), note.sourceAccountId, note.sourceAccountName, this.isChat(note));
   }
 
   protected importanceClass(importance: number): string {

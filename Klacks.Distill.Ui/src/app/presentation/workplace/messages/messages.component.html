@@ -69,7 +69,7 @@
                       <th scope="col">{{ 'messages.column.received' | translate }}</th>
                       <th scope="col">{{ 'messages.column.mailbox' | translate }}</th>
                       <th scope="col">{{ 'messages.column.sender' | translate }}</th>
-                      <th scope="col">{{ 'messages.column.subject' | translate }}</th>
+                      <th scope="col">{{ subjectColumnKey(result.items) | translate }}</th>
                       <th scope="col">{{ 'messages.column.state' | translate }}</th>
                     </tr>
                   </thead>
@@ -77,14 +77,24 @@
                     @for (item of result.items; track item.messageRefId) {
                       <tr>
                         <td class="received">{{ item.receivedUtc | timestamp: language() }}</td>
-                        <td class="mailbox">{{ item.sourceAccountName }}</td>
+                        <td class="mailbox">{{ accountNameOf(item) ?? (unnamedKey | translate) }}</td>
                         <td class="sender">
-                          <span class="sender-name">{{ item.senderName || item.senderAddress }}</span>
-                          @if (item.senderName && item.senderName !== item.senderAddress) {
-                            <span class="sender-address">{{ item.senderAddress }}</span>
+                          @if (isChat(item)) {
+                            <span class="sender-name">{{ item.senderName || ('chat-context.someone' | translate) }}</span>
+                          } @else {
+                            <span class="sender-name">{{ item.senderName || item.senderAddress }}</span>
+                            @if (item.senderName && item.senderName !== item.senderAddress) {
+                              <span class="sender-address">{{ item.senderAddress }}</span>
+                            }
                           }
                         </td>
-                        <td class="subject">{{ item.subject || ('messages.no-subject' | translate) }}</td>
+                        <td class="subject">
+                          @if (isChat(item)) {
+                            <app-chat-origin [chatContext]="item.chatContext" [label]="item.subject" />
+                          } @else {
+                            {{ item.subject || ('messages.no-subject' | translate) }}
+                          }
+                        </td>
                         <td><span [class]="'state state-' + stateOf(item)">{{ stateKeys[stateOf(item)] | translate }}</span></td>
                       </tr>
                     }
@@ -131,7 +141,7 @@
                       <th scope="col">{{ 'messages.column.received' | translate }}</th>
                       <th scope="col">{{ 'messages.column.mailbox' | translate }}</th>
                       <th scope="col">{{ 'messages.column.sender' | translate }}</th>
-                      <th scope="col">{{ 'messages.column.subject' | translate }}</th>
+                      <th scope="col">{{ subjectColumnKey(result.items) | translate }}</th>
                       <th scope="col">{{ 'messages.column.attempts' | translate }}</th>
                     </tr>
                   </thead>
@@ -139,14 +149,24 @@
                     @for (item of result.items; track item.messageRefId) {
                       <tr>
                         <td class="received">{{ item.receivedUtc | timestamp: language() }}</td>
-                        <td class="mailbox">{{ item.sourceAccountName }}</td>
+                        <td class="mailbox">{{ accountNameOf(item) ?? (unnamedKey | translate) }}</td>
                         <td class="sender">
-                          <span class="sender-name">{{ item.senderName || item.senderAddress }}</span>
-                          @if (item.senderName && item.senderName !== item.senderAddress) {
-                            <span class="sender-address">{{ item.senderAddress }}</span>
+                          @if (isChat(item)) {
+                            <span class="sender-name">{{ item.senderName || ('chat-context.someone' | translate) }}</span>
+                          } @else {
+                            <span class="sender-name">{{ item.senderName || item.senderAddress }}</span>
+                            @if (item.senderName && item.senderName !== item.senderAddress) {
+                              <span class="sender-address">{{ item.senderAddress }}</span>
+                            }
                           }
                         </td>
-                        <td class="subject">{{ item.subject || ('messages.no-subject' | translate) }}</td>
+                        <td class="subject">
+                          @if (isChat(item)) {
+                            <app-chat-origin [chatContext]="item.chatContext" [label]="item.subject" />
+                          } @else {
+                            {{ item.subject || ('messages.no-subject' | translate) }}
+                          }
+                        </td>
                         <td class="attempts">{{ item.attempts }}</td>
                       </tr>
                     }

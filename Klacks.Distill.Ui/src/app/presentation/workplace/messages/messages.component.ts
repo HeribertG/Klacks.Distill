@@ -4,8 +4,11 @@
  * The page "Abgelegt und aufgegeben": two tabs. "Abgelegt" lists the stored bulk mail (advertising and automatic mail
  * without a note) with its state and a legend that explains the states; it can be narrowed to the mail that waits for its
  * note. "Aufgegeben" lists the mail Distill tried several times and could not write a note for. Subjects and sender names
- * come from foreign mail and are shown as plain text only, never as HTML or as a link. State and requests live in the
- * page service, which ends with the page. A tab loads when it is shown, starting at page 1. A page change of either list
+ * come from foreign mail and are shown as plain text only, never as HTML or as a link. A chat row (Slack) names its sender
+ * ("someone" when the name is empty, never the raw user id) and its conversation through the chat origin instead of a
+ * subject; a list that shows a chat row calls its column "subject or conversation". An account is named by the rule of
+ * listedAccountName, so a raw Slack team id is never shown. State and requests live in the page service, which ends with
+ * the page. A tab loads when it is shown, starting at page 1. A page change of either list
  * brings the top of the page into view. The search term comes from the query parameter "q" of the address (written by the
  * header search) and applies to both lists: the page opens with it and asks the shown list again on page 1 when it changes.
  */
@@ -20,16 +23,24 @@ import { MessagesPageService } from '../../../application/messages/messages-page
 import { BULK_TAB, FAILED_TAB } from '../../../application/messages/messages-tab.constants';
 import { DEFAULT_PAGE_SIZE } from '../../../domain/constants/paging.constants';
 import { SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
+import { listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { bulkStateOf } from '../../../domain/helpers/bulk-state.helper';
+import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
 import { BulkMessageItem } from '../../../domain/models/messages/bulk-message-item.interface';
 import { BulkState } from '../../../domain/models/messages/bulk-state.type';
+import { FailedMessageItem } from '../../../domain/models/messages/failed-message-item.interface';
+import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { BULK_LEGEND_KEYS, BULK_LEGEND_STATES, BULK_STATE_KEYS } from './bulk-state-keys.constants';
 
+const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
+const SUBJECT_COLUMN_KEY = 'messages.column.subject';
+const SUBJECT_OR_CONVERSATION_COLUMN_KEY = 'messages.column.subject-or-conversation';
+
 @Component({
   selector: 'app-messages',
-  imports: [TranslateModule, NgbNavModule, SimplePaginationComponent, TimestampPipe],
+  imports: [TranslateModule, NgbNavModule, SimplePaginationComponent, TimestampPipe, ChatOriginComponent],
   providers: [MessagesPageService],
   templateUrl: './messages.component.html',
   styleUrl: './messages.component.scss',
@@ -48,12 +59,14 @@ export class MessagesComponent implements OnInit {
   protected readonly stateKeys = BULK_STATE_KEYS;
   protected readonly legendStates = BULK_LEGEND_STATES;
   protected readonly legendKeys = BULK_LEGEND_KEYS;
+  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly loading = computed(() =>
     this.messages.activeTab() === BULK_TAB ? this.messages.bulk.loading() : this.messages.failed.loading(),
   );
 
   ngOnInit(): void {
+    this.messages.loadAccounts();
     this.messages.load(this.route.snapshot.queryParamMap.get(SEARCH_QUERY_PARAMETER) ?? '');
     this.route.queryParamMap
       .pipe(
@@ -85,5 +98,17 @@ export class MessagesComponent implements OnInit {
 
   protected stateOf(item: BulkMessageItem): BulkState {
     return bulkStateOf(item);
+  }
+
+  protected isChat(item: BulkMessageItem | FailedMessageItem): boolean {
+    return isChatMessage(item.platform, item.chatContext);
+  }
+
+  protected subjectColumnKey(items: readonly (BulkMessageItem | FailedMessageItem)[]): string {
+    return items.some((item) => this.isChat(item)) ? SUBJECT_OR_CONVERSATION_COLUMN_KEY : SUBJECT_COLUMN_KEY;
+  }
+
+  protected accountNameOf(item: BulkMessageItem | FailedMessageItem): string | null {
+    return listedAccountName(this.messages.accounts(), item.sourceAccountId, item.sourceAccountName, this.isChat(item));
   }
 }

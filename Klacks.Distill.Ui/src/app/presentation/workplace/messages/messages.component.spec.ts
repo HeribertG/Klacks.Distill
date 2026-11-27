@@ -8,6 +8,7 @@ import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
+import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { BulkMessageItem } from '../../../domain/models/messages/bulk-message-item.interface';
 import { FailedMessageItem } from '../../../domain/models/messages/failed-message-item.interface';
 import { PagedList } from '../../../domain/models/shared/paged-list.interface';
@@ -58,7 +59,7 @@ describe('MessagesComponent', () => {
   let translate: TranslateService;
   let storedLanguage = 'en';
 
-  const create = async (): Promise<void> => {
+  const create = async (accounts: readonly SourceAccountSummary[] = []): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [MessagesComponent],
       providers: [
@@ -77,6 +78,7 @@ describe('MessagesComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(MessagesComponent);
     fixture.detectChanges();
+    http.expectOne('/api/source-accounts').flush(accounts);
     await fixture.whenStable();
     host = fixture.nativeElement as HTMLElement;
   };
@@ -99,8 +101,8 @@ describe('MessagesComponent', () => {
     return requests[0];
   };
 
-  const open = async (list: PagedList<BulkMessageItem>): Promise<void> => {
-    await create();
+  const open = async (list: PagedList<BulkMessageItem>, accounts: readonly SourceAccountSummary[] = []): Promise<void> => {
+    await create(accounts);
     bulkRequest().flush(list);
     await settle();
   };
@@ -288,7 +290,7 @@ describe('MessagesComponent', () => {
 
       await openFailedTab(pageOf([]));
 
-      expect(text(host.querySelector('.empty'))).toBe('Distill has not given up on any mail.');
+      expect(text(host.querySelector('.empty'))).toBe('Distill has not given up on any message.');
     });
 
     it('speaks German with du, Swiss spelling and the wording of the states', async () => {
@@ -482,6 +484,113 @@ describe('MessagesComponent', () => {
       expect(rows().length).toBe(1);
     });
   });
+
+  describe('chat messages', () => {
+    const SLACK_ACCOUNT: SourceAccountSummary = {
+      id: 's-1',
+      displayName: 'T0123ABCD',
+      host: 'team-muster.slack.com',
+      userName: 'anna',
+      folder: '',
+      isEnabled: true,
+      lastSyncUtc: null,
+      lastError: null,
+      authKind: 'SlackUserToken',
+      needsSignIn: false,
+      kind: 'Slack',
+      processingMode: 'Distill',
+      aiAllowed: true,
+      notifyPreviewEnabled: true,
+    };
+    const chatFailed = (overrides: Partial<FailedMessageItem> = {}): FailedMessageItem =>
+      failed({ platform: 'Slack', senderName: 'Anna Muster', senderAddress: 'U0123ABCD', subject: '#general', chatContext: 'Mention', ...overrides });
+
+    it('lists a chat message that was given up with its sender and conversation, never the Slack user id', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([chatFailed()]));
+
+      expect(headers()).toEqual(['Received', 'Account', 'Sender', 'Subject or conversation', 'Attempts']);
+      const [, account, sender, subject] = cells(rows()[0]);
+      expect(account).toBe('Arbeit');
+      expect(sender).toBe('Anna Muster');
+      expect(subject).toBe('Mention: #general');
+      expect(text(host.querySelector('tbody'))).not.toContain('U0123ABCD');
+      expect(rows()[0].querySelector('[title]')).toBeNull();
+    });
+
+    it('says "someone" and "a conversation" when Slack gave no name and no label', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([chatFailed({ senderName: '', subject: '' })]));
+
+      const [, , sender, subject] = cells(rows()[0]);
+      expect(sender).toBe('someone');
+      expect(subject).toBe('Mention: a conversation');
+    });
+
+    it('says in the explanation of the tab that a Slack message lands there after three attempts', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed()]));
+
+      expect(text(host.querySelector('.tab-intro'))).toContain('A Slack message lands here when Distill could not read it again after three attempts');
+    });
+
+    it('keeps the column "Subject" when only mails were given up', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed()]));
+
+      expect(headers()).toEqual(['Received', 'Account', 'Sender', 'Subject', 'Attempts']);
+    });
+
+    it('shows a chat row in the stored list the same safe way, should one ever be there', async () => {
+      await open(pageOf([bulk({ platform: 'Slack', senderName: '', senderAddress: 'U0999', subject: '', chatContext: 'DirectMessage' })]));
+
+      const [, , sender, subject] = cells(rows()[0]);
+      expect(sender).toBe('someone');
+      expect(subject).toBe('Direct message: a conversation');
+      expect(text(host.querySelector('tbody'))).not.toContain('U0999');
+    });
+
+    it('never shows the raw team id of a Slack account, whether the account is listed or not', async () => {
+      await open(pageOf([bulk()]), [SLACK_ACCOUNT]);
+
+      await openFailedTab(
+        pageOf([
+          chatFailed({ messageRefId: 'r-1', sourceAccountId: 's-1', sourceAccountName: 'T0123ABCD' }),
+          chatFailed({ messageRefId: 'r-2', sourceAccountId: 's-2', sourceAccountName: 'T0999ABCDE' }),
+        ]),
+      );
+
+      expect(cells(rows()[0])[1]).toBe('team-muster.slack.com');
+      expect(cells(rows()[1])[1]).toBe('Slack workspace');
+      expect(text(host.querySelector('tbody'))).not.toMatch(/T0123ABCD|T0999ABCDE/);
+    });
+
+    it('keeps a mail row exactly as it was', async () => {
+      await open(pageOf([bulk()]));
+
+      const [, account, sender, subject] = cells(rows()[0]);
+      expect(account).toBe('Privat');
+      expect(sender).toContain('Shop Newsletter');
+      expect(sender).toContain('news@shop.example');
+      expect(subject).toBe('Alles 20 Prozent günstiger');
+    });
+
+    it('speaks German on a chat row', async () => {
+      storedLanguage = 'de';
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([chatFailed({ senderName: '', chatContext: 'DirectMessage', subject: 'Anna Muster' })]));
+
+      const [, , sender, subject] = cells(rows()[0]);
+      expect(sender).toBe('jemand');
+      expect(subject).toBe('Direktnachricht: Anna Muster');
+      expect(headers()[3]).toBe('Betreff oder Gespräch');
+    });
+  });
 });
 
 describe('MessagesComponent with the search term of the address', () => {
@@ -522,6 +631,7 @@ describe('MessagesComponent with the search term of the address', () => {
     fixture = TestBed.createComponent(MessagesComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle();
+    only('/api/source-accounts').flush([]);
     return only('/api/messages/bulk');
   };
 
