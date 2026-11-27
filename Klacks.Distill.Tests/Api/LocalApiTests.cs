@@ -294,7 +294,7 @@ public class LocalApiTests
     public async Task A_manual_run_returns_the_counters_of_the_pipeline()
     {
         await using var factory = new DistillApiFactory(services =>
-            services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Result = new PipelineRunResult(5, 4, 3, 2, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14) }));
+            services.AddScoped<IDistillPipeline>(_ => new StubDistillPipeline { Result = new PipelineRunResult(5, 4, 3, 2, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) }));
         using var client = await factory.CreateSignedInClientAsync();
 
         var response = await client.PostAsync("/api/pipeline/run", content: null);
@@ -310,6 +310,7 @@ public class LocalApiTests
         counters.GetProperty("bulkRecheckPromoted").GetInt32().ShouldBe(12);
         counters.GetProperty("bulkRecheckGivenUp").GetInt32().ShouldBe(13);
         counters.GetProperty("bulkRecheckGone").GetInt32().ShouldBe(14);
+        counters.GetProperty("notified").GetInt32().ShouldBe(15);
     }
 
     [Test]

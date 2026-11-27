@@ -11,11 +11,16 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// The per-message rules of a pass, shared by every source kind: find or add the reference, the bulk pre-check, the LLM gates (no
-/// usable model, provider down, budget used up), distilling and storing the note, and the attempt counting (three attempts, then
-/// failed; a storage failure uses an attempt). A reference refused by a model-facing component (<see cref="AiExcludedMessageException"/>)
-/// is logged as an error with its id only and marked failed at once. Moved unchanged from <see cref="DistillPipeline"/>; it logs
-/// through the pipeline's logger so log lines keep their category and templates.
+/// The per-message rules of a pass, shared by every source kind: find or add the reference, the NotifyOnly branch, the bulk pre-check,
+/// the LLM gates (no usable model, provider down, budget used up), distilling and storing the note, and the attempt counting (three
+/// attempts, then failed; a storage failure uses an attempt). A reference is flagged "excluded from AI" at capture when its account's
+/// effective mode is NotifyOnly, and never unflagged. A flagged reference, and every pending reference of an account that is NotifyOnly
+/// now, gets the template note (with the account's preview when it is on and the message is at hand) before the bulk check and every
+/// LLM gate: no model, a budget of 0 or a provider that is down never blocks it, no token is counted, and it uses no attempt unless
+/// storing fails. Before anything is handed to the distiller or the bulk checker, the reference is checked with
+/// <see cref="AiExclusionGuard"/>; a reference that may not reach a model (here, or refused by a model-facing component with
+/// <see cref="AiExcludedMessageException"/>) is a programming error: it is logged as an error with its id only and marked failed at
+/// once. It logs through the pipeline's logger so log lines keep their category and templates.
 /// </summary>
 /// <param name="messages">Message references and notes</param>
 /// <param name="usage">Daily token counter for the budget</param>
@@ -39,13 +44,18 @@ internal sealed class MessageProcessor(
         var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
         if (messageRef is null)
         {
-            messageRef = NewRef(account.Id, message);
+            messageRef = NewRef(account, message);
             await messages.AddRefAsync(messageRef, cancellationToken);
         }
 
         if (messageRef.State != ProcessingState.Pending)
         {
             return MessageStep.Passed;
+        }
+
+        if (RequiresNotifyOnly(account, messageRef))
+        {
+            return await NotifyAsync(account, messageRef, message, counters, cancellationToken);
         }
 
         if (message.IsBulk && !messageRef.BulkPreChecked)
@@ -117,10 +127,73 @@ internal sealed class MessageProcessor(
         }
     }
 
+    internal static bool RequiresNotifyOnly(SourceAccount account, MessageRef messageRef) =>
+        messageRef.ExcludedFromAi
+        || SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.NotifyOnly;
+
+    /// <summary>
+    /// Writes the template note of a reference without any model. The preview is taken only from a message at hand (the reader's
+    /// boundary already reduced it to the preview in NotifyOnly mode) and only while the account shows previews; a reference read again
+    /// from the store alone (<paramref name="message"/> null, decision D12) gets the fixed sentence.
+    /// </summary>
+    internal async Task<MessageStep> NotifyAsync(
+        SourceAccount account, MessageRef messageRef, SourceMessage? message, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
+        var preview = account.NotifyPreviewEnabled && message is not null ? NotifyPreview.Build(message.BodyText) : null;
+        messageRef.State = ProcessingState.Distilled;
+        var note = NewNote(messageRef.Id, NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview), withoutAi: true);
+        if (!await TrySaveStateAsync(messageRef, note, cancellationToken))
+        {
+            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+        }
+
+        counters.Notified++;
+        return MessageStep.Passed;
+    }
+
+    internal async Task<bool> CanDistillAsync(ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken) =>
+        llm is not null && !counters.ProviderDown && !await IsBudgetUsedUpAsync(cancellationToken);
+
+    /// <returns>False when the budget is used up or the provider is down, so no further message should be distilled in this pass</returns>
+    internal async Task<bool> DistillStoredChatAsync(
+        SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm llm, PipelineCounters counters,
+        CancellationToken cancellationToken)
+    {
+        switch (await DistillAndStoreAsync(account, messageRef, message, llm, counters, cancellationToken))
+        {
+            case DistillStep.Distilled:
+                counters.Distilled++;
+                return true;
+            case DistillStep.BudgetUsedUp:
+                counters.SkippedForBudget++;
+                return false;
+            case DistillStep.ProviderUnavailable:
+                counters.LlmUnavailable++;
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    internal async Task MarkChatGoneAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        messageRef.State = ProcessingState.Failed;
+        await messages.SaveStateAsync(messageRef, null, cancellationToken);
+        counters.Failed++;
+        logger.LogWarning("Waiting chat message {MessageRefId} is gone at its source", messageRef.Id);
+    }
+
     internal async Task<DistillStep> DistillAndStoreAsync(
         SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm llm, PipelineCounters counters,
         CancellationToken cancellationToken)
     {
+        if (!AiExclusionGuard.IsAllowed(account, messageRef))
+        {
+            await MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
+            return DistillStep.AttemptsExhausted;
+        }
+
         if (await IsBudgetUsedUpAsync(cancellationToken))
         {
             return DistillStep.BudgetUsedUp;
@@ -158,7 +231,7 @@ internal sealed class MessageProcessor(
         }
 
         messageRef.State = ProcessingState.Distilled;
-        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note), cancellationToken))
+        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef.Id, outcome.Note, withoutAi: false), cancellationToken))
         {
             return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
@@ -170,6 +243,11 @@ internal sealed class MessageProcessor(
         SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters,
         CancellationToken cancellationToken)
     {
+        if (!AiExclusionGuard.IsAllowed(account, messageRef))
+        {
+            return BulkDecision.Refused;
+        }
+
         if (llm is null || counters.ProviderDown || await IsBudgetUsedUpAsync(cancellationToken))
         {
             return BulkDecision.NotPossible;
@@ -271,10 +349,10 @@ internal sealed class MessageProcessor(
         }
     }
 
-    private MessageRef NewRef(Guid accountId, SourceMessage message) => new()
+    private MessageRef NewRef(SourceAccount account, SourceMessage message) => new()
     {
         Id = Guid.NewGuid(),
-        SourceAccountId = accountId,
+        SourceAccountId = account.Id,
         ExternalId = message.ExternalId,
         Platform = message.Platform,
         SenderName = TextSanitizer.Clean(message.SenderName, FieldLimits.NameLength, allowLineBreaks: false),
@@ -283,9 +361,12 @@ internal sealed class MessageProcessor(
         ReceivedUtc = message.ReceivedUtc,
         State = ProcessingState.Pending,
         CreatedUtc = clock.UtcNow,
+        ChatContext = message.ChatContext,
+        ExcludedFromAi = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.NotifyOnly,
+        ChatThreadTs = message.ThreadTs is { } threadTs && ChatMessageId.IsTimestamp(threadTs) ? threadTs : null,
     };
 
-    private MessageNote NewNote(Guid messageRefId, DistilledNote note) => new()
+    private MessageNote NewNote(Guid messageRefId, DistilledNote note, bool withoutAi) => new()
     {
         Id = Guid.NewGuid(),
         MessageRefId = messageRefId,
@@ -299,5 +380,6 @@ internal sealed class MessageProcessor(
         Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),
         CreatedUtc = clock.UtcNow,
         ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),
+        WithoutAi = withoutAi,
     };
 }

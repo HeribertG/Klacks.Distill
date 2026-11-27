@@ -29,11 +29,19 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     internal HashSet<long> UidsRefusedAsExcluded { get; } = [];
 
+    internal List<string> DistilledExternalIds { get; } = [];
+
+    internal HashSet<string> ExternalIdsWithoutNote { get; } = new(StringComparer.Ordinal);
+
+    internal List<SourceMessage> Messages { get; } = [];
+
     public Task<DistillOutcome> DistillAsync(
         ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
         CancellationToken cancellationToken)
     {
         DistilledUids.Add(message.Uid);
+        DistilledExternalIds.Add(message.ExternalId);
+        Messages.Add(message);
         ApiModelIds.Add(llm.ApiModelId);
         Languages.Add(noteLanguage);
         if (UidsRefusedAsExcluded.Contains(message.Uid))
@@ -51,7 +59,7 @@ internal sealed class FakeDistiller : IMessageDistiller
             return Task.FromResult(new DistillOutcome(null, TokensPerCall, 0, ProviderUnavailable: true));
         }
 
-        var note = UidsWithoutNote.Contains(message.Uid)
+        var note = UidsWithoutNote.Contains(message.Uid) || ExternalIdsWithoutNote.Contains(message.ExternalId)
             ? null
             : NoteFactory?.Invoke(message) ?? new DistilledNote($"Topic {message.Uid}", "Gist", null, null, 3, "Reason", "en", NoteKind.Notification);
         return Task.FromResult(new DistillOutcome(note, TokensPerCall, 0));

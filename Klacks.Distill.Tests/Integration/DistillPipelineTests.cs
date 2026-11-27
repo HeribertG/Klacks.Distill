@@ -89,6 +89,8 @@ public class DistillPipelineTests
         messages,
         new LlmUsageRepository(_context),
         _reader,
+        new FakeChatSourceReader(),
+        new ChatCursorRepository(_context),
         distiller,
         bulkChecker ?? _bulkChecker,
         new MailboxCredentialResolver(

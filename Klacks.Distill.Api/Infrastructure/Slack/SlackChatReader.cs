@@ -20,7 +20,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// reads it (already captured ones are skipped there without a call). C: his own recent messages by search (only those past the search cursor) register the threads he writes in, and a top-level
 /// channel post of his for one day after he posted it (at most 20 replies calls per pass). D: every followed thread (window 7 days from
 /// his last message or mention, one day for his own post, at most 40 per pass, round robin) gives its new replies. E: names from
-/// <c>users.info</c>, cached, without control or format characters and capped. Skipped: edits and other subtypes except thread broadcasts
+/// <c>users.info</c>, cached, without control or format characters and capped; a name that cannot be resolved (rate limit, refused
+/// lookup) stays empty, never the raw user id (the id travels only as the sender address), and a DM keeps its stored label. Skipped: edits and other subtypes except thread broadcasts
 /// and file shares, bot messages, his own messages, messages already stored, and messages whose user id or thread timestamp is not in
 /// Slack's alphabet (the client drops or neutralises them and counts them on each page; the reader checks again as a second line and
 /// logs the total as a count). Every page walk stops at its page limit or when Slack repeats its page cursor. An account
@@ -296,9 +297,9 @@ public sealed class SlackChatReader(
             return;
         }
 
-        if (!conversation.IsGroup)
+        if (!conversation.IsGroup && await NameOfAsync(pass, conversation.PartnerUserId, cancellationToken) is { Length: > 0 } partnerName)
         {
-            cursor.ConversationLabel = SlackPass.Label(await NameOfAsync(pass, conversation.PartnerUserId, cancellationToken));
+            cursor.ConversationLabel = SlackPass.Label(partnerName);
         }
 
         var context = conversation.IsGroup ? ChatContext.GroupMessage : ChatContext.DirectMessage;
@@ -650,7 +651,7 @@ public sealed class SlackChatReader(
             }
         }
 
-        name ??= userId;
+        name ??= string.Empty;
         pass.NamesOfThisPass[userId] = name;
         return name;
     }

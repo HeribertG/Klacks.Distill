@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
@@ -40,13 +39,17 @@ namespace Klacks.Distill.Api.Application.Services;
 /// The distiller and the bulk checker get each message's reference and account and refuse one that may not reach a model
 /// (<see cref="AiExcludedMessageException"/>); that is a programming error: it is logged as an error with the reference id only, the
 /// message is marked failed at once and never handed to a model again.
-/// Only mail accounts are read by this pass (<see cref="SourceAccountKinds.IsMailbox"/>: a mail kind with a known mail sign-in); an
-/// account of another kind or with an unknown pair of kinds is never handed to the credential resolver or the mail reader.
+/// A mail account (<see cref="SourceAccountKinds.IsMailbox"/>) goes through the mail rules above; a Slack account
+/// (<see cref="SourceAccountKinds.IsSlack"/>) through <see cref="ChatAccountPass"/> with the same per-message rules
+/// (<see cref="MessageProcessor"/>); no account is ever handed to the reader of another kind, an account with an unknown pair of kinds
+/// is neither resolved nor read, and the stored-bulk re-check covers mail accounts only.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
 /// <param name="usage">Daily token counter for the budget</param>
 /// <param name="reader">Reads new messages of an account, or one stored message again</param>
+/// <param name="chatReader">Reads chat accounts (Slack)</param>
+/// <param name="cursors">Chat cursors</param>
 /// <param name="distiller">Turns one message into a note</param>
 /// <param name="bulkChecker">Decides from sender and subject alone whether a bulk message deserves a full look</param>
 /// <param name="credentials">Produces the login credential of an account (password or Microsoft access token)</param>
@@ -59,6 +62,8 @@ public sealed class DistillPipeline(
     IMessageRepository messages,
     ILlmUsageRepository usage,
     ISourceReader reader,
+    IChatSourceReader chatReader,
+    IChatCursorRepository cursors,
     IMessageDistiller distiller,
     IBulkRelevanceChecker bulkChecker,
     IMailboxCredentialResolver credentials,
@@ -72,19 +77,31 @@ public sealed class DistillPipeline(
     private MessageProcessor Processor =>
         _processor ??= new MessageProcessor(messages, usage, distiller, bulkChecker, clock, settings, logger);
 
+    private ChatAccountPass? _chatPass;
+
+    private ChatAccountPass ChatPass =>
+        _chatPass ??= new ChatAccountPass(accounts, messages, cursors, chatReader, credentials, Processor, clock, logger);
+
     public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
     {
         var counters = new PipelineCounters();
         var llm = await llmFactory.ResolveDefaultAsync(cancellationToken);
         var readAccounts = new List<(SourceAccount Account, long UidValidity)>();
 
-        foreach (var account in (await accounts.ListEnabledAsync(cancellationToken)).Where(SourceAccountKinds.IsMailbox))
+        foreach (var account in await accounts.ListEnabledAsync(cancellationToken))
         {
             try
             {
-                if (await ProcessAccountAsync(account, llm, counters, cancellationToken) is { } uidValidity)
+                if (SourceAccountKinds.IsMailbox(account))
                 {
-                    readAccounts.Add((account, uidValidity));
+                    if (await ProcessAccountAsync(account, llm, counters, cancellationToken) is { } uidValidity)
+                    {
+                        readAccounts.Add((account, uidValidity));
+                    }
+                }
+                else if (SourceAccountKinds.IsSlack(account))
+                {
+                    await ChatPass.ProcessAsync(account, llm, counters, cancellationToken);
                 }
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -219,7 +236,7 @@ public sealed class DistillPipeline(
         if (recordFailure)
         {
             await accounts.SaveSyncStateAsync(
-                account.Id, account.UidValidity, account.LastSeenUid, CredentialError(resolution.Status), clock.UtcNow, cancellationToken);
+                account.Id, account.UidValidity, account.LastSeenUid, CredentialErrors.For(resolution.Status), clock.UtcNow, cancellationToken);
         }
 
         return null;
@@ -376,14 +393,6 @@ public sealed class DistillPipeline(
         logger.LogWarning("Message {Uid} of source account {AccountId} could not be read", uid, account.Id);
         return await Processor.RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
     }
-
-    private static string CredentialError(MailboxCredentialStatus status) => status switch
-    {
-        MailboxCredentialStatus.SignInRequired => SourceAccountErrors.SignInRequired,
-        MailboxCredentialStatus.SignInNotConfigured => SourceAccountErrors.SignInNotConfigured,
-        MailboxCredentialStatus.SignInServiceUnreachable => SourceAccountErrors.SignInServiceUnreachable,
-        _ => nameof(CryptographicException),
-    };
 
     private static SourceMessage StoredAsMessage(MessageRef messageRef, long uid) => new(
         uid, messageRef.ExternalId, messageRef.SenderName, messageRef.SenderAddress, messageRef.Subject, messageRef.ReceivedUtc,

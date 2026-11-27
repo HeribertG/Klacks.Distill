@@ -11,6 +11,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="BulkRecheckPromoted">Of those, the ones that were read again from the mailbox and became a note</param>
 /// <param name="BulkRecheckGivenUp">Stored bulk messages marked checked because the pre-check gave no usable answer in its last try</param>
 /// <param name="BulkRecheckGone">Stored bulk messages marked checked because they are no longer in the mailbox or the folder changed</param>
+/// <param name="Notified">Notes made without AI (a source or message in NotifyOnly): fixed template, optional preview, no model</param>
 public sealed record PipelineRunResult(
     int Fetched,
     int Distilled,
@@ -25,4 +26,5 @@ public sealed record PipelineRunResult(
     int BulkRechecked,
     int BulkRecheckPromoted,
     int BulkRecheckGivenUp,
-    int BulkRecheckGone);
+    int BulkRecheckGone,
+    int Notified = 0);

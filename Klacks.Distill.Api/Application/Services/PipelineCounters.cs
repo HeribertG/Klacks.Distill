@@ -38,11 +38,13 @@ internal sealed class PipelineCounters
 
     internal int BulkRecheckGone { get; set; }
 
+    internal int Notified { get; set; }
+
     internal bool ProviderDown { get; set; }
 
     internal HashSet<Guid> StoredUncheckedThisPass { get; } = [];
 
     internal PipelineRunResult ToResult() =>
         new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable, BulkPromoted, BulkUnchecked,
-            BulkRechecked, BulkRecheckPromoted, BulkRecheckGivenUp, BulkRecheckGone);
+            BulkRechecked, BulkRecheckPromoted, BulkRecheckGivenUp, BulkRecheckGone, Notified);
 }

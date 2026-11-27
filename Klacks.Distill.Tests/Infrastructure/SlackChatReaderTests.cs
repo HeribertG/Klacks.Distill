@@ -98,6 +98,24 @@ public class SlackChatReaderTests
     }
 
     [Test]
+    public async Task An_unresolved_name_leaves_the_sender_name_empty_keeps_the_id_as_address_and_keeps_the_stored_label()
+    {
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.RateLimited(120));
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(2, Anna, "hello"));
+        var conversation = ConversationCursor(DirectChannel, lastMinutesAgo: 10);
+        conversation.ConversationLabel = "Anna Stored";
+
+        var result = await FetchAsync([conversation, MentionCursor(60)]);
+
+        var message = result.Messages.Single();
+        message.SenderName.ShouldBeEmpty();
+        message.SenderAddress.ShouldBe(Anna);
+        message.Subject.ShouldBe("Anna Stored");
+        result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Conversation).ConversationLabel.ShouldBe("Anna Stored");
+    }
+
+    [Test]
     public async Task A_group_message_has_the_fixed_group_label()
     {
         Conversations(SlackJson.Mpim("G0GROUP1"));
