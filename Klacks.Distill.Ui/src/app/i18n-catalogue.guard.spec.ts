@@ -1,17 +1,21 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Guard for the two language files: the same keys, no empty text, the same placeholders per key, German without "ß" and
- * without the formal address, and every key written in the code exists. Keys are always written out in full in code
- * (never built from pieces), so this scan sees all of them.
+ * Guard for the language files of the four core languages in src/assets/i18n: one file per core language and no other,
+ * the keys of German in every file, sorted keys, no empty text, the placeholders of English in every language, German
+ * without "ß" and without the formal address, and every key written in the code exists. Keys are always written out in
+ * full in code (never built from pieces), so this scan sees all of them.
  */
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { dirname, join, relative, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { CORE_LANGUAGES } from './domain/constants/ui-languages.constants';
 import { BUILD_OUTPUT_FOLDERS, collectFiles } from './testing/source-files.testing';
 
 const APP_ROOT = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(APP_ROOT, '..', '..');
+const I18N_FOLDER = join(UI_ROOT, 'src', 'assets', 'i18n');
+const JSON_EXTENSION = '.json';
 const KNOWN_FILE = 'src/app/app.config.ts';
 const KEY_PREFIXES: readonly string[] = [
   'app', 'common', 'errors', 'footer', 'header', 'language', 'nav', 'pagination', 'password-input',
@@ -21,12 +25,13 @@ const KEY_PREFIXES: readonly string[] = [
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;
 const FORMAL_ADDRESS = /\b(?:Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres)\b/;
+const LANGUAGES: string[] = [...CORE_LANGUAGES];
 
 type Catalogue = Record<string, unknown>;
 
 const toPosix = (value: string): string => value.split('\\').join('/');
 const load = (language: string): Catalogue =>
-  JSON.parse(readFileSync(join(UI_ROOT, 'src', 'assets', 'i18n', `${language}.json`), 'utf8')) as Catalogue;
+  JSON.parse(readFileSync(join(I18N_FOLDER, `${language}${JSON_EXTENSION}`), 'utf8')) as Catalogue;
 const placeholders = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((match) => match[1]).sort();
 
 export function keysInSource(source: string): string[] {
@@ -36,8 +41,10 @@ export function keysInSource(source: string): string[] {
 }
 
 describe('i18n catalogue', () => {
-  const de = load('de');
-  const en = load('en');
+  const catalogues = new Map<string, Catalogue>(LANGUAGES.map((language) => [language, load(language)]));
+  const catalogue = (language: string): Catalogue => catalogues.get(language) ?? {};
+  const de = catalogue('de');
+  const en = catalogue('en');
 
   describe('rule', () => {
     it('finds full keys with a known prefix in templates and code, not file names or other dotted strings', () => {
@@ -55,25 +62,28 @@ describe('i18n catalogue', () => {
     });
   });
 
-  it('has the same keys in German and English', () => {
-    expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
+  it('has one file per core language and no other file', () => {
+    expect(readdirSync(I18N_FOLDER).sort()).toEqual(LANGUAGES.map((language) => `${language}${JSON_EXTENSION}`).sort());
   });
 
-  it('keeps the keys sorted, so a diff stays readable', () => {
-    for (const catalogue of [de, en]) {
-      const keys = Object.keys(catalogue);
-      expect(keys).toEqual([...keys].sort());
-    }
+  it.each(LANGUAGES)('has the keys of German in %s', (language) => {
+    expect(Object.keys(catalogue(language)).sort()).toEqual(Object.keys(de).sort());
   });
 
-  it('has a non-empty text for every key and the same placeholders in both languages', () => {
+  it.each(LANGUAGES)('keeps the keys of %s sorted, so a diff stays readable', (language) => {
+    const keys = Object.keys(catalogue(language));
+    expect(keys).toEqual([...keys].sort());
+  });
+
+  it.each(LANGUAGES)('has a non-empty text for every key in %s and the placeholders of English', (language) => {
+    const texts = catalogue(language);
     const problems = Object.keys(en).flatMap((key) => {
       const english = en[key];
-      const german = de[key];
-      if (typeof english !== 'string' || typeof german !== 'string' || english.trim() === '' || german.trim() === '') {
+      const text = texts[key];
+      if (typeof english !== 'string' || typeof text !== 'string' || english.trim() === '' || text.trim() === '') {
         return [`${key}: empty or not a text`];
       }
-      return placeholders(english).join() === placeholders(german).join() ? [] : [`${key}: placeholders differ`];
+      return placeholders(english).join() === placeholders(text).join() ? [] : [`${key}: placeholders differ`];
     });
     expect(problems).toEqual([]);
   });

@@ -51,10 +51,31 @@ describe('LanguageService', () => {
     expect(service.language()).toBe('de');
   });
 
-  it('uses English for any other browser language when nothing is stored', () => {
-    const { service } = setup(null, 'fr-FR');
+  it('uses French for a French browser when nothing is stored', () => {
+    const { service } = setup(null, 'fr-CH');
+
+    expect(service.language()).toBe('fr');
+  });
+
+  it('uses Italian for an Italian browser when nothing is stored', () => {
+    const { service } = setup(null, 'it-CH');
+
+    expect(service.language()).toBe('it');
+  });
+
+  it('uses English for a browser language outside the four when nothing is stored', () => {
+    const { service } = setup(null, 'es-ES');
 
     expect(service.language()).toBe('en');
+  });
+
+  it('loads the French texts for a stored French choice', () => {
+    const { service, translate } = setup('fr', 'de-CH');
+
+    service.start();
+
+    expect(document.documentElement.lang).toBe('fr');
+    expect(translate.instant('profile.settings.theme')).not.toBe('profile.settings.theme');
   });
 
   it('ignores a stored value that is not a supported language', () => {

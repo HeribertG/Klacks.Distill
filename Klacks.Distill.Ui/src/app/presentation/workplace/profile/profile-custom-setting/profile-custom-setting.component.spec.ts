@@ -82,8 +82,8 @@ describe('ProfileCustomSettingComponent', () => {
     const { host } = create();
     const languages = options(host, LANGUAGE_SELECT);
 
-    expect(languages.map((option) => option.value)).toEqual(['de', 'en']);
-    expect(languages.map((option) => textOf(option))).toEqual(['Deutsch', 'English']);
+    expect(languages.map((option) => option.value)).toEqual(['de', 'en', 'fr', 'it']);
+    expect(languages.map((option) => textOf(option))).toEqual(['Deutsch', 'English', 'Français', 'Italiano']);
     expect(languages.filter((option) => option.selected).map((option) => option.value)).toEqual([TestBed.inject(LanguageService).language()]);
   });
 

@@ -8,8 +8,10 @@ import { TranslateLoader } from '@ngx-translate/core';
 import { Observable, of } from 'rxjs';
 import de from '../../assets/i18n/de.json';
 import en from '../../assets/i18n/en.json';
+import fr from '../../assets/i18n/fr.json';
+import it from '../../assets/i18n/it.json';
 
-const CATALOGUES: Readonly<Record<string, Record<string, string>>> = { de, en };
+const CATALOGUES: Readonly<Record<string, Record<string, string>>> = { de, en, fr, it };
 
 export class BundledTranslateLoader implements TranslateLoader {
   getTranslation(lang: string): Observable<Record<string, string>> {

@@ -1,3 +1,3 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export type UiLanguage = 'de' | 'en';
+export type UiLanguage = 'de' | 'en' | 'fr' | 'it';
