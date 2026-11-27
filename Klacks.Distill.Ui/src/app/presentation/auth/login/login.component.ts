@@ -21,12 +21,13 @@ import { statusOf } from '../../../domain/helpers/http-status.helper';
 import { retryAfterSeconds } from '../../../domain/helpers/retry-after.helper';
 import { safeReturnUrl } from '../../../domain/helpers/return-url.helper';
 import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
+import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
 
 const MIN_WAIT_MINUTES = 1;
 
 @Component({
   selector: 'app-login',
-  imports: [TranslateModule, PasswordInputComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -2,9 +2,12 @@
 
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, Routes } from '@angular/router';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { Subject } from 'rxjs';
+import { SessionState } from '../../domain/models/session/session-state.type';
 import { sessionExpiredInterceptor } from './session-expired.interceptor';
 import { SessionService } from './session.service';
 
@@ -12,26 +15,28 @@ describe('sessionExpiredInterceptor', () => {
   let client: HttpClient;
   let http: HttpTestingController;
   let router: Router;
+  let state: ReturnType<typeof signal<SessionState | null>>;
   let markSignedOut: ReturnType<typeof vi.fn>;
   let dismissAll: ReturnType<typeof vi.fn>;
   let navigate: ReturnType<typeof vi.spyOn>;
 
-  const setUp = (currentUrl: string): void => {
-    markSignedOut = vi.fn();
+  const setUp = (currentUrl: string | null, routes: Routes = []): void => {
+    state = signal<SessionState | null>('SignedIn');
+    markSignedOut = vi.fn(() => state.set('SignedOut'));
     dismissAll = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([sessionExpiredInterceptor])),
         provideHttpClientTesting(),
-        provideRouter([]),
-        { provide: SessionService, useValue: { markSignedOut } },
+        provideRouter(routes),
+        { provide: SessionService, useValue: { markSignedOut, state } },
         { provide: NgbModal, useValue: { dismissAll } },
       ],
     });
     client = TestBed.inject(HttpClient);
     http = TestBed.inject(HttpTestingController);
     router = TestBed.inject(Router);
-    vi.spyOn(router, 'url', 'get').mockReturnValue(currentUrl);
+    if (currentUrl !== null) vi.spyOn(router, 'url', 'get').mockReturnValue(currentUrl);
     navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
   };
 
@@ -110,6 +115,52 @@ describe('sessionExpiredInterceptor', () => {
     send('GET', '/api/notes', 401);
 
     expect(markSignedOut).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('navigates once when several guarded calls answer 401 in a row', () => {
+    setUp('/notes');
+
+    send('GET', '/api/notes', 401);
+    send('GET', '/api/source-accounts', 401);
+    send('GET', '/api/messages/bulk', 401);
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/notes' } });
+  });
+
+  it('navigates once when the 401 answers arrive while the sign-in navigation is still running', () => {
+    setUp('/notes');
+    const calls = ['/api/notes', '/api/source-accounts', '/api/messages/bulk'].map((url) => {
+      const errors: unknown[] = [];
+      client.get(url).subscribe({ error: (error: unknown) => errors.push(error) });
+      return { url, errors };
+    });
+
+    calls.forEach((call) => http.expectOne({ method: 'GET', url: call.url }).flush(null, { status: 401, statusText: 'x' }));
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(calls.every((call) => call.errors.length === 1)).toBe(true);
+  });
+
+  it('uses the target of a navigation that is still running as the return URL', async () => {
+    setUp(null, [{ path: 'mailboxes', canActivate: [() => new Subject<boolean>()], children: [] }]);
+    void router.navigateByUrl('/mailboxes?tab=1');
+    await Promise.resolve();
+    expect(router.currentNavigation()).not.toBeNull();
+
+    send('GET', '/api/notes', 401);
+
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/mailboxes?tab=1' } });
+  });
+
+  it('does not navigate again while a running navigation already leads to the sign-in page', async () => {
+    setUp(null, [{ path: 'login', canActivate: [() => new Subject<boolean>()], children: [] }]);
+    void router.navigateByUrl('/login');
+    await Promise.resolve();
+
+    send('GET', '/api/notes', 401);
+
     expect(navigate).not.toHaveBeenCalled();
   });
 });

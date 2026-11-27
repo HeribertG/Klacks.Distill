@@ -20,10 +20,11 @@ import { HttpStatus } from '../../../domain/constants/http-status.constants';
 import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
 import { statusOf } from '../../../domain/helpers/http-status.helper';
 import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
+import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
 
 @Component({
   selector: 'app-setup',
-  imports: [TranslateModule, PasswordInputComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
   templateUrl: './setup.component.html',
   styleUrl: './setup.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

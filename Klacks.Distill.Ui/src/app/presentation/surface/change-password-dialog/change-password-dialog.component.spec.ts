@@ -8,6 +8,7 @@ import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
 import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { expectUsernameHint } from '../../../testing/username-hint.testing';
 import { ToastService } from '../../toast/toast.service';
 import { ChangePasswordDialogComponent } from './change-password-dialog.component';
 
@@ -89,6 +90,19 @@ describe('ChangePasswordDialogComponent', () => {
     expect(host.textContent).toContain('12 to 128 characters');
     expect(host.textContent).toContain('every other sign-in ends');
     expect(host.querySelector('#change-password-error')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('offers password managers a hidden, read-only user name field and keeps the request body unchanged', async () => {
+    await create();
+    expectUsernameHint(host);
+    await fill('old password', 'a brand new password');
+
+    await submit();
+
+    expect(http.expectOne({ method: 'POST', url: '/api/session/password' }).request.body).toEqual({
+      currentPassword: 'old password',
+      newPassword: 'a brand new password',
+    });
   });
 
   it('checks the entries before sending anything', async () => {

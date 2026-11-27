@@ -24,6 +24,7 @@ import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
 import { statusOf } from '../../../domain/helpers/http-status.helper';
 import { retryAfterSeconds } from '../../../domain/helpers/retry-after.helper';
 import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
+import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../toast/toast.service';
 
 const SAVED_KEY = 'change-password.saved';
@@ -31,7 +32,7 @@ const MIN_WAIT_MINUTES = 1;
 
 @Component({
   selector: 'app-change-password-dialog',
-  imports: [TranslateModule, PasswordInputComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
   templateUrl: './change-password-dialog.component.html',
   styleUrl: './change-password-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -4,6 +4,7 @@
     <p class="intro">{{ 'setup.intro' | translate: ruleParams() }}</p>
 
     <form class="auth-form" (submit)="submit($event)" novalidate>
+      <app-username-hint />
       <label class="form-label" for="setup-password">{{ 'setup.password' | translate }}</label>
       <app-password-input
         #firstField

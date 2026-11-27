@@ -8,6 +8,7 @@ import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
 import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { expectUsernameHint } from '../../../testing/username-hint.testing';
 import { LoginComponent } from './login.component';
 
 describe('LoginComponent', () => {
@@ -76,6 +77,16 @@ describe('LoginComponent', () => {
     expect(field().getAttribute('maxlength')).toBe('128');
     expect(document.activeElement === field() || field().hasAttribute('ngbautofocus')).toBe(true);
     expect(host.querySelector('#login-error')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('offers password managers a hidden, read-only user name field and keeps the request body unchanged', async () => {
+    await create();
+    expectUsernameHint(host);
+    await type('correct horse battery');
+
+    await submit();
+
+    expect(http.expectOne({ method: 'POST', url: '/api/session/login' }).request.body).toEqual({ password: 'correct horse battery' });
   });
 
   it('shows "enter your password" for an empty field and sends nothing', async () => {

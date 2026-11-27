@@ -15,9 +15,12 @@ const TYPESCRIPT_EXTENSION = '.ts';
 const SPEC_SUFFIX = '.spec.ts';
 const RETRY_OPERATORS: readonly string[] = ['retry', 'retryWhen'];
 const WRITING_HTTP_CALL = /\.(?:post|put|delete|patch)\s*(?:<[^(]*?>)?\s*\(|\.request\s*(?:<[^(]*?>)?\s*\(\s*['"`](?:POST|PUT|DELETE|PATCH)/;
+const INTERCEPTOR_SUFFIX = '.interceptor.ts';
+const HTTP_INFRASTRUCTURE_FOLDER = 'infrastructure/http/';
 const RULE =
   'Distill never repeats a writing request: a refused write fails the same way again, and a repeated POST can create ' +
-  'twice (a second mailbox, a second sign-in). Remove the retry.';
+  'twice (a second mailbox, a second sign-in). An interceptor sees every request, writes included, so it must not retry ' +
+  'at all. Remove the retry.';
 
 const collectProductionFiles = (directory: string): string[] =>
   collectFiles(
@@ -43,16 +46,34 @@ const enclosingStatement = (node: ts.Node): ts.Node => {
   return current;
 };
 
+const parse = (source: string): ts.SourceFile => ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true);
+
 const hasRetryOnWrite = (source: string): boolean => {
   if (!RETRY_OPERATORS.some((operator) => source.includes(operator))) {
     return false;
   }
-  const file = ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true);
+  const file = parse(source);
   const visit = (node: ts.Node): boolean =>
     (isRetryCall(node) && WRITING_HTTP_CALL.test(enclosingStatement(node).getText(file))) ||
     ts.forEachChild(node, visit) === true;
   return visit(file);
 };
+
+const hasAnyRetry = (source: string): boolean => {
+  if (!RETRY_OPERATORS.some((operator) => source.includes(operator))) {
+    return false;
+  }
+  const visit = (node: ts.Node): boolean => isRetryCall(node) || ts.forEachChild(node, visit) === true;
+  return visit(parse(source));
+};
+
+const isInterceptorPath = (path: string): boolean => {
+  const posix = toPosix(path);
+  return posix.endsWith(INTERCEPTOR_SUFFIX) || posix.includes(HTTP_INFRASTRUCTURE_FOLDER);
+};
+
+const hasForbiddenRetry = (path: string, source: string): boolean =>
+  isInterceptorPath(path) ? hasAnyRetry(source) : hasRetryOnWrite(source);
 
 describe('writing requests are not repeated blindly', () => {
   const files = SCANNED_ROOTS.flatMap((root) => collectProductionFiles(join(UI_ROOT, root)));
@@ -91,7 +112,7 @@ describe('writing requests are not repeated blindly', () => {
   it('never puts a retry on a writing request', () => {
     const offenders = files
       .map((file) => toPosix(relative(UI_ROOT, file)))
-      .filter((file) => hasRetryOnWrite(readFileSync(join(UI_ROOT, file), 'utf8')))
+      .filter((file) => hasForbiddenRetry(file, readFileSync(join(UI_ROOT, file), 'utf8')))
       .sort();
 
     expect(offenders, `${RULE}\n${offenders.join('\n')}`).toEqual([]);

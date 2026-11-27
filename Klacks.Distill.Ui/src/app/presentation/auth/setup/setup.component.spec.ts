@@ -8,6 +8,7 @@ import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
 import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
+import { expectUsernameHint } from '../../../testing/username-hint.testing';
 import { SetupComponent } from './setup.component';
 
 describe('SetupComponent', () => {
@@ -85,6 +86,16 @@ describe('SetupComponent', () => {
     }
     expect(document.activeElement === input('setup-password') || input('setup-password').hasAttribute('ngbautofocus')).toBe(true);
     expect(host.querySelector('#setup-error')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('offers password managers a hidden, read-only user name field and keeps the request body unchanged', async () => {
+    await create();
+    expectUsernameHint(host);
+    await fill('a long enough password');
+
+    await submit();
+
+    expect(http.expectOne({ method: 'POST', url: '/api/session/setup' }).request.body).toEqual({ password: 'a long enough password' });
   });
 
   it('refuses a too short password and two different entries without sending', async () => {

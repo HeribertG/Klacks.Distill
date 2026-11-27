@@ -11,6 +11,7 @@
     }
 
     <form class="auth-form" (submit)="submit($event)" novalidate>
+      <app-username-hint />
       <label class="form-label" for="login-password">{{ 'login.password' | translate }}</label>
       <app-password-input
         inputId="login-password"
