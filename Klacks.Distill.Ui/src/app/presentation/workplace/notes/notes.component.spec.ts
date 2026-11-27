@@ -53,6 +53,7 @@ const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
   importance: 4,
   kind: 'Request',
   reason: 'Eine Frist und eine direkte Frage.',
+  gistKind: 'Summary',
   chatContext: null,
   withoutAi: false,
   openUrl: null,
@@ -388,28 +389,93 @@ describe('NotesComponent', () => {
     });
 
     it('translates the label value of a message without text, but only for a note without AI', async () => {
-      await open(pageOf([chat({ messageRefId: 'r-1', withoutAi: true, gist: 'preview.photo' }), chat({ messageRefId: 'r-2', withoutAi: false, gist: 'preview.photo' })]));
+      await open(
+        pageOf([
+          chat({ messageRefId: 'r-1', withoutAi: true, gistKind: 'ContentLabel', gist: 'preview.photo' }),
+          chat({ messageRefId: 'r-2', withoutAi: false, gist: 'preview.photo' }),
+        ]),
+      );
 
       expect(text(articles()[0].querySelector('.gist'))).toBe('A photo');
       expect(articles()[0].querySelector('.gist-source')).toBeNull();
       expect(text(articles()[1].querySelector('.gist'))).toBe('preview.photo');
     });
 
-    it('sets the text of a note without AI apart from a summary, with a label that says what it can be', async () => {
-      await open(pageOf([chat({ withoutAi: true, gist: 'Kannst du mir die Offerte schicken?' })]));
+    it.each(['preview.unknown', 'notes.title', 'constructor', ''])('shows the label "other" for the unknown label value %j, never the raw value', async (gist) => {
+      await open(pageOf([chat({ withoutAi: true, gistKind: 'ContentLabel', gist })]));
 
       const article = articles()[0];
-      expect(text(article.querySelector('.gist-source'))).toBe('No summary: start of the message or a fixed notice');
-      expect(text(article.querySelector('.gist'))).toBe('Kannst du mir die Offerte schicken?');
-      expect(article.querySelector('.gist')?.classList.contains('gist-verbatim')).toBe(true);
+      expect(text(article.querySelector('.gist'))).toBe('A message without text');
+      expect(article.querySelector('.gist-source')).toBeNull();
     });
 
-    it('shows a preview that looks like a UI key or markup as text', async () => {
-      await open(pageOf([chat({ messageRefId: 'r-1', withoutAi: true, gist: 'notes.title' }), chat({ messageRefId: 'r-2', withoutAi: true, gist: 'Hallo <b>du</b>' })]));
+    it('shows the start of the message as a quotation of the other person, with a label and set apart', async () => {
+      await open(pageOf([chat({ withoutAi: true, gistKind: 'Preview', gist: 'Kannst du mir die Offerte schicken?' })]));
 
-      expect(text(articles()[0].querySelector('.gist'))).toBe('notes.title');
-      expect(text(articles()[1].querySelector('.gist'))).toBe('Hallo <b>du</b>');
+      const article = articles()[0];
+      expect(text(article.querySelector('.gist-source'))).toBe('Start of the message');
+      expect(article.querySelector('.gist')?.textContent).toBe('“Kannst du mir die Offerte schicken?”');
+      expect(article.querySelector('.gist')?.classList.contains('gist-verbatim')).toBe(true);
+      expect(text(article.querySelector('.without-ai'))).toBe('without AI');
+    });
+
+    it.each([
+      ['de', 'Anfang der Nachricht', '«Hallo du»'],
+      ['en', 'Start of the message', '“Hallo du”'],
+      ['fr', 'Début du message', '« Hallo du »'],
+      ['it', 'Inizio del messaggio', '«Hallo du»'],
+    ])('quotes the start of the message in %s with the quotation marks of the language', async (language, label, quoted) => {
+      storedLanguage = language;
+      await open(pageOf([chat({ withoutAi: true, gistKind: 'Preview', gist: 'Hallo du' })]));
+
+      const article = articles()[0];
+      expect(article.querySelector('.gist-source')?.textContent).toBe(label);
+      expect(article.querySelector('.gist')?.textContent).toBe(quoted);
+    });
+
+    it('shows a preview that looks like a UI key, a placeholder or markup as text', async () => {
+      await open(
+        pageOf([
+          chat({ messageRefId: 'r-1', withoutAi: true, gistKind: 'Preview', gist: 'notes.title' }),
+          chat({ messageRefId: 'r-2', withoutAi: true, gistKind: 'Preview', gist: 'Hallo <b>du</b> {{text}}' }),
+        ]),
+      );
+
+      expect(text(articles()[0].querySelector('.gist'))).toBe('“notes.title”');
+      expect(text(articles()[1].querySelector('.gist'))).toBe('“Hallo <b>du</b> {{text}}”');
       expect(articles()[1].querySelector('.gist b')).toBeNull();
+    });
+
+    it("shows Distill's own sentence as its notice, with a label and without quotation marks", async () => {
+      await open(pageOf([chat({ withoutAi: true, gistKind: 'Template', gist: 'Anna hat dir direkt geschrieben.' })]));
+
+      const article = articles()[0];
+      expect(text(article.querySelector('.gist-source'))).toBe('Notice from Distill');
+      expect(article.querySelector('.gist')?.textContent).toBe('Anna hat dir direkt geschrieben.');
+      expect(article.querySelector('.gist')?.classList.contains('gist-verbatim')).toBe(false);
+      expect(text(article.querySelector('.without-ai'))).toBe('without AI');
+    });
+
+    it.each(['Excerpt', 'constructor', '__proto__', 'toString'])('shows the gist of the unknown kind %s like a summary, without a label', async (gistKind) => {
+      await open(pageOf([chat({ gistKind: gistKind as NoteListItem['gistKind'], gist: 'Anna fragt nach der Offerte.' })]));
+
+      const article = articles()[0];
+      expect(article.querySelector('.gist')?.textContent).toBe('Anna fragt nach der Offerte.');
+      expect(article.querySelector('.gist-source')).toBeNull();
+      expect(article.querySelector('.gist')?.classList.contains('gist-verbatim')).toBe(false);
+    });
+
+    it('says in German what the text of a note without AI is', async () => {
+      storedLanguage = 'de';
+      await open(
+        pageOf([
+          chat({ messageRefId: 'r-1', withoutAi: true, gistKind: 'Preview', gist: 'Hallo' }),
+          chat({ messageRefId: 'r-2', withoutAi: true, gistKind: 'Template', gist: 'Anna hat dir direkt geschrieben.' }),
+        ]),
+      );
+
+      expect(text(articles()[0].querySelector('.gist-source'))).toBe('Anfang der Nachricht');
+      expect(text(articles()[1].querySelector('.gist-source'))).toBe('Hinweis von Distill');
     });
 
     it('offers "Open the original" for a Slack address, in a new tab without opener and referrer', async () => {
@@ -461,7 +527,7 @@ describe('NotesComponent', () => {
 
     it('speaks German on a chat note', async () => {
       storedLanguage = 'de';
-      await open(pageOf([chat({ withoutAi: true, senderName: '', subject: '', gist: 'preview.voice', openUrl: SLACK_LINK })]));
+      await open(pageOf([chat({ withoutAi: true, gistKind: 'ContentLabel', senderName: '', subject: '', gist: 'preview.voice', openUrl: SLACK_LINK })]));
 
       const article = articles()[0];
       expect(text(article)).toContain('Von jemandem');

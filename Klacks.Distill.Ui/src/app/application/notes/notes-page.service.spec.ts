@@ -26,6 +26,7 @@ const note = (topic: string): NoteListItem => ({
   importance: 3,
   kind: 'Request',
   reason: 'Weil',
+  gistKind: 'Summary',
   chatContext: null,
   withoutAi: false,
   openUrl: null,

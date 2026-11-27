@@ -2,6 +2,7 @@
 
 import { ChatContext } from '../shared/chat-context.type';
 import { MessagePlatform } from '../shared/message-platform.type';
+import { GistKind } from './gist-kind.type';
 import { NoteKind } from './note-kind.type';
 
 export interface NoteListItem {
@@ -20,6 +21,7 @@ export interface NoteListItem {
   readonly importance: number;
   readonly kind: NoteKind;
   readonly reason: string;
+  readonly gistKind: GistKind;
   readonly chatContext: ChatContext | null;
   readonly withoutAi: boolean;
   readonly openUrl: string | null;

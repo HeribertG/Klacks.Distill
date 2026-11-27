@@ -4,10 +4,11 @@
  * The notes page: the distilled notes as cards (importance with a text, kind, sender, gist, what is expected, deadline,
  * the reason for the rating) with filters for importance, kind, account and deadline, an order and paging. A chat note
  * names who wrote ("someone" when the name is empty, never the raw user id) and the kind of conversation with its label
- * ("a conversation" when it is empty), is marked "without AI" when a fixed rule made it, shows one of the eight label
- * values of a message without text as its translated label (only for a note without AI), sets any other text of a note
- * without AI apart from a summary with a label (it is the start of the message or a fixed notice; the API does not say
- * which), and offers "open the original" in a new tab only for an address that passes safeSlackOpenUrl, bound as the
+ * ("a conversation" when it is empty), is marked "without AI" when a fixed rule made it, and shows its gist by the kind
+ * the API gives (gistKind): a summary as it is, the start of the other person's message as a labelled quotation in the
+ * quotation marks of the language, Distill's own sentence as a labelled notice without quotation marks, and a label value
+ * of a message without text as its translated label (one of the eight known values, otherwise the label "other", never the
+ * raw value). A kind this UI does not know is shown like a summary. It offers "open the original" in a new tab only for an address that passes safeSlackOpenUrl, bound as the
  * check returns it. An account name that is only a raw Slack team id is never shown (see accountName). Every text of a
  * note is shown as plain text, never as HTML. A past deadline says "overdue" and today's says "today" in words, compared
  * with the browser's local calendar day (CLOCK). State and requests live in the page service, which ends with the page.
@@ -40,6 +41,8 @@ import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { DEADLINE_KEYS } from './deadline-keys.constants';
+import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from './gist-display.constants';
+import { GistDisplay } from './gist-display.type';
 import { NOTE_KIND_KEYS } from './note-kind-keys.constants';
 import {
   ANY_OPTION_VALUE,
@@ -120,8 +123,12 @@ export class NotesComponent implements OnInit {
     return isChatMessage(note.platform, note.chatContext);
   }
 
-  protected previewKey(note: NoteListItem): string | null {
-    return notifyPreviewLabelKey(note.gist, note.withoutAi);
+  protected gistDisplay(note: NoteListItem): GistDisplay {
+    return Object.hasOwn(GIST_DISPLAYS, note.gistKind) ? GIST_DISPLAYS[note.gistKind] : FALLBACK_GIST_DISPLAY;
+  }
+
+  protected contentLabelKey(note: NoteListItem): string {
+    return notifyPreviewLabelKey(note.gist, note.withoutAi) ?? OTHER_CONTENT_LABEL_KEY;
   }
 
   protected openLink(note: NoteListItem): string | null {

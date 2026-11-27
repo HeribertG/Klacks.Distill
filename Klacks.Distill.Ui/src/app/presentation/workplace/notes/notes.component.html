@@ -102,13 +102,21 @@
             </header>
 
             <h2 class="note-topic">{{ note.topic }}</h2>
-            @if (previewKey(note); as key) {
-              <p class="gist gist-label">{{ key | translate }}</p>
-            } @else if (note.withoutAi) {
-              <p class="gist-source">{{ 'notes.verbatim-label' | translate }}</p>
-              <p class="gist gist-verbatim">{{ note.gist }}</p>
-            } @else {
-              <p class="gist">{{ note.gist }}</p>
+            @switch (gistDisplay(note)) {
+              @case ('label') {
+                <p class="gist gist-label">{{ contentLabelKey(note) | translate }}</p>
+              }
+              @case ('quote') {
+                <p class="gist-source">{{ 'notes.gist-kind.preview' | translate }}</p>
+                <p class="gist gist-verbatim">{{ 'notes.gist-quote' | translate: { text: note.gist } }}</p>
+              }
+              @case ('notice') {
+                <p class="gist-source">{{ 'notes.gist-kind.template' | translate }}</p>
+                <p class="gist gist-notice">{{ note.gist }}</p>
+              }
+              @default {
+                <p class="gist">{{ note.gist }}</p>
+              }
             }
 
             @if (note.expectedAction) {
