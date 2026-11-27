@@ -1,7 +1,7 @@
 <header class="app-header" [class.app-header-with-search]="search()">
   <span class="product-name">{{ 'app.name' | translate }}</span>
   <div class="header-search">
-    @if (search(); as config) {
+    @for (config of searchOfPage(); track config.placeholderKey) {
       <div class="search-box" role="search" [attr.aria-label]="'header.search.label' | translate">
         <app-search-input
           inputId="header-search"

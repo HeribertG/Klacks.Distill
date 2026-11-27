@@ -447,6 +447,18 @@ describe('HeaderComponent search', () => {
     expect(navigate.mock.calls[0][1]).toMatchObject({ replaceUrl: true, queryParamsHandling: 'merge' });
   });
 
+  it('drops a term still waiting for its debounce when another page with a search opens', async () => {
+    await create('/notes');
+
+    type('bob');
+    await navigate('/messages');
+
+    expect(wait.pendingCount).toBe(0);
+    expect(router.url).toBe('/messages');
+    expect(input().value).toBe('');
+    expect(input().placeholder).toBe('Search sender or subject');
+  });
+
   it('follows the address when it changes from outside, and is cleared when another page opens', async () => {
     await create('/notes?q=anna');
 

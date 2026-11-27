@@ -7,9 +7,10 @@
  * In the middle sits the search of the shown page, only when its route names one (route data "search"): the term lives
  * in the query parameter "q" of the page, so the page reads it from its route and reload and back keep it. Typing
  * writes the trimmed term into the address after the debounce, Enter or the button at once, replacing the history
- * entry. The field follows the address and is emptied when another page opens.
+ * entry. The field follows the address and is emptied when another page opens; each searched page gets its own input,
+ * so a term still waiting for its debounce ends with the page it was typed on.
  */
-import { ChangeDetectionStrategy, Component, inject, Injector, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Route, Router } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -58,6 +59,10 @@ export class HeaderComponent {
   readonly theme = this.themeService.theme;
   readonly signingOut = signal(false);
   readonly search = signal<HeaderSearch | null>(null);
+  readonly searchOfPage = computed(() => {
+    const search = this.search();
+    return search ? [search] : [];
+  });
   readonly searchTerm = signal('');
   readonly searchMaxLength = SEARCH_MAX_LENGTH;
   private searchedPage: Route | null = null;
