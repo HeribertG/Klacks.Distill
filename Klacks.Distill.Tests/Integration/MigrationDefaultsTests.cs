@@ -33,6 +33,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeGistKind = "20261127142055_MessengerSourceModeConstraint";
     private const string MigrationBeforeChatBacklog = "20261127160130_NoteGistKind";
     private const string MigrationBeforeChatBotMessages = "20261127175608_ChatBacklogBoundary";
+    private const string MigrationBeforeMessageSenderIsBot = "20261127205836_ChatBotMessages";
 
     private DistillDbContext _context = null!;
 
@@ -262,6 +263,18 @@ public class MigrationDefaultsTests
 
         (await context.Database.SqlQueryRaw<bool>("SELECT include_bot_messages AS \"Value\" FROM source_account").ToListAsync())
             .ShouldBe([true, true]);
+    }
+
+    [Test]
+    public async Task References_stored_before_the_sender_flag_existed_count_as_not_from_a_bot()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeMessageSenderIsBot);
+        await InsertOldRowsAsync(context, withNote: false);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>("SELECT sender_is_bot AS \"Value\" FROM message_ref").SingleAsync()).ShouldBeFalse();
     }
 
     private static async Task InsertSlackRefAsync(DbContext context, string messageId, string ts, string receivedUtc)

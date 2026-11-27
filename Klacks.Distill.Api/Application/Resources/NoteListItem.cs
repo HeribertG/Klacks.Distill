@@ -23,4 +23,5 @@ public sealed record NoteListItem(
     NoteGistKind GistKind,
     ChatContext? ChatContext = null,
     bool WithoutAi = false,
-    string? OpenUrl = null);
+    string? OpenUrl = null,
+    bool SenderIsBot = false);

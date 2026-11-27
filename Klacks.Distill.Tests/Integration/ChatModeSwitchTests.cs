@@ -105,6 +105,23 @@ public class ChatModeSwitchTests
     }
 
     [Test]
+    public async Task A_reference_stores_whether_a_bot_or_an_app_sent_the_message_also_when_the_bot_is_named_like_a_person()
+    {
+        await SeedAsync(SourceProcessingMode.Distill, previewEnabled: true);
+        _chatReader.MessagesByAccount[SlackAccount] =
+        [
+            Chat(1, FirstText) with { IsFromBot = true, SenderName = "Anna", SenderAddress = "U0APPBOT" },
+            Chat(2, SecondText),
+        ];
+
+        await RunAsync(() => Task.CompletedTask);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync(message => message.ExternalId == ExternalId(1))).SenderIsBot.ShouldBeTrue();
+        (await check.MessageRefs.SingleAsync(message => message.ExternalId == ExternalId(2))).SenderIsBot.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Bot_messages_switched_off_after_the_read_keep_a_bot_context_line_out_of_the_prompt_of_a_person_message()
     {
         const string BotContext = "bot-context-marker-5e6f";

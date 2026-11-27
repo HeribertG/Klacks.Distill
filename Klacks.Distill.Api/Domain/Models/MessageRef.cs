@@ -11,6 +11,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// built by <see cref="Services.ChatMessageId"/>. Invariant: a reference with <see cref="ExcludedFromAi"/> set, its note, its sender
 /// name and its conversation label never reach the distiller, the bulk checker, an embedding model, the command loop, the MCP
 /// server or any model-written digest. The flag is set at capture from the account's effective mode and never cleared.
+/// <see cref="SenderIsBot"/> says that a bot or an app sent the chat message (its name is chosen by the app and proves nothing about
+/// who wrote it); false for mail and for every reference stored before the flag existed.
 /// </summary>
 public class MessageRef
 {
@@ -52,4 +54,6 @@ public class MessageRef
 
     [MaxLength(FieldLimits.ChatIdLength)]
     public string? ChatThreadTs { get; set; }
+
+    public bool SenderIsBot { get; set; }
 }

@@ -473,6 +473,32 @@ public class LocalApiTests
         notes.Single().GetProperty("kind").GetString().ShouldBe("Reply");
         notes.Single().TryGetProperty("gistKind", out var gistKind).ShouldBeTrue();
         gistKind.GetString().ShouldBe("Summary");
+        notes.Single().TryGetProperty("senderIsBot", out var senderIsBot).ShouldBeTrue();
+        senderIsBot.ValueKind.ShouldBe(JsonValueKind.False);
+    }
+
+    [Test]
+    public async Task A_note_of_a_message_from_a_bot_or_an_app_says_so_in_the_list()
+    {
+        var accountId = Guid.NewGuid();
+        var received = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        var botRef = FailedRef(accountId, "7:2", ProcessingState.Distilled, received, "Alert");
+        botRef.SenderIsBot = true;
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(NewStoredAccount(accountId, "Private", received));
+            context.MessageRefs.Add(botRef);
+            context.MessageNotes.Add(new MessageNote
+            {
+                Id = Guid.NewGuid(), MessageRefId = botRef.Id, Topic = "Topic", Gist = "Gist", Importance = 3, Reason = "Reason",
+                Language = "en", Kind = NoteKind.Notification, CreatedUtc = received, ExpiresUtc = received.AddDays(NoteLifetimeDays),
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var notes = await GetItemsAsync("/api/notes?sort=Received&pageSize=100");
+
+        notes.Single().GetProperty("senderIsBot").GetBoolean().ShouldBeTrue();
     }
 
     [TestCase("/api/notes?pageSize=0")]

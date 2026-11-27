@@ -30,7 +30,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// message from a bot or an app (<see cref="SourceMessage.IsFromBot"/>) of an account whose bot switch is off by now is passed over
 /// without a reference, like one the reader skipped; references stored earlier stay. Likewise, right before a model call the context
 /// lines from a bot or an app (<see cref="ChatContextLine.IsFromBot"/>) are dropped while the account's bot switch is off by then,
-/// before the context is checked against the references excluded from AI. A message the
+/// before the context is checked against the references excluded from AI. A new reference stores whether a bot or an app sent the
+/// message (<see cref="MessageRef.SenderIsBot"/>). A message the
 /// reader delivered in NotifyOnly mode is handled and flagged as notify-only even when the account is Distill again by now. It logs through the pipeline's logger so log lines
 /// keep their category and templates.
 /// </summary>
@@ -465,6 +466,7 @@ internal sealed class MessageProcessor(
         ExcludedFromAi = readWithoutAi
             || SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.NotifyOnly,
         ChatThreadTs = message.ThreadTs is { } threadTs && ChatMessageId.IsTimestamp(threadTs) ? threadTs : null,
+        SenderIsBot = message.IsFromBot,
     };
 
     private MessageNote NewNote(MessageRef messageRef, DistilledNote note, NoteGistKind gistKind) => new()

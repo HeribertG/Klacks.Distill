@@ -377,6 +377,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("sender_address");
 
+                    b.Property<bool>("SenderIsBot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sender_is_bot");
+
                     b.Property<string>("SenderName")
                         .IsRequired()
                         .HasMaxLength(200)
