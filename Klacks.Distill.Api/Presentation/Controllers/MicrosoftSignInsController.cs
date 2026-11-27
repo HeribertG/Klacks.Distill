@@ -29,7 +29,8 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// </summary>
     /// <response code="200">Started. Body: <c>signInId</c>, <c>userCode</c>, <c>verificationUri</c>, <c>expiresUtc</c>,
     /// <c>intervalSeconds</c>. The user types the code on that page; the caller then calls complete at most once per interval.</response>
-    /// <response code="400">The input is invalid (problem details with the field errors), or the JSON body is empty.</response>
+    /// <response code="400">The input is invalid (problem details with the field errors), the JSON body is empty, or the name is empty
+    /// after cleaning (empty body); Microsoft is not asked.</response>
     /// <response code="409">The Microsoft sign-in is not configured (no valid client id); nothing was sent to Microsoft.</response>
     /// <response code="422">A mailbox with this address already has an account (any kind, same mail server); nothing was sent to Microsoft.</response>
     /// <response code="429">Three sign-ins are already waiting; retry after one ended or expired (at most 15 minutes).</response>
@@ -108,6 +109,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
             StartMicrosoftSignInResult.AccountAlreadyExists => UnprocessableEntity(),
             StartMicrosoftSignInResult.MicrosoftUnavailable => StatusCode(StatusCodes.Status502BadGateway),
             StartMicrosoftSignInResult.ClientRejected => StatusCode(StatusCodes.Status412PreconditionFailed),
+            StartMicrosoftSignInResult.InvalidName => BadRequest(),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
     }

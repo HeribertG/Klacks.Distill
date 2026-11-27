@@ -91,6 +91,36 @@ public class CreateSourceAccountCommandHandlerTests
         outcome.Result.ShouldBe(CreateSourceAccountResult.AlreadyExists);
     }
 
+    [TestCase("Work\r\nMail", "Work Mail")]
+    [TestCase("  Private  ", "Private")]
+    [TestCase("{RLO}Private{LRI}", "Private")]
+    public async Task The_name_is_cleaned_with_the_account_name_rule(string typed, string expected)
+    {
+        var (handler, repository) = NewHandler();
+        var input = NewInput(Host, UserName);
+        input.DisplayName = typed.Replace("{RLO}", char.ConvertFromUtf32(0x202E), StringComparison.Ordinal)
+            .Replace("{LRI}", char.ConvertFromUtf32(0x2066), StringComparison.Ordinal);
+
+        var outcome = await handler.Handle(new CreateSourceAccountCommand(input), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CreateSourceAccountResult.Created);
+        (await repository.ListAsync(CancellationToken.None)).Single().DisplayName.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task A_name_that_is_empty_after_cleaning_is_refused_and_nothing_is_stored()
+    {
+        var (handler, repository) = NewHandler();
+        var input = NewInput(Host, UserName);
+        input.DisplayName = char.ConvertFromUtf32(0x202E) + "\r\n";
+
+        var outcome = await handler.Handle(new CreateSourceAccountCommand(input), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CreateSourceAccountResult.InvalidName);
+        outcome.AccountId.ShouldBeNull();
+        (await repository.ListAsync(CancellationToken.None)).ShouldBeEmpty();
+    }
+
     [Test]
     public async Task A_refusal_does_not_encrypt_the_password()
     {

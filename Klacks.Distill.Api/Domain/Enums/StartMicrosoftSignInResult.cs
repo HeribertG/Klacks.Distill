@@ -12,4 +12,5 @@ public enum StartMicrosoftSignInResult
     NotMicrosoftAccount = 5,
     AccountAlreadyExists = 6,
     ClientRejected = 7,
+    InvalidName = 8,
 }

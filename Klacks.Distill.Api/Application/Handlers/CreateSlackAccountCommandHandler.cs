@@ -18,7 +18,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// and neither does an identity without both a team id and a user id (the duplicate check and the unique index need both). Then,
 /// under the application-wide creation lock shared with mailboxes (no network call under it), the account is inserted unless a Slack
 /// account for the same workspace and Slack user exists; the unique index decides a race with another process. The token is
-/// encrypted before it reaches the repository. The name defaults to the workspace name. The account is stored with the chosen
+/// encrypted before it reaches the repository. The name is cleaned by <see cref="AccountDisplayNameRule"/> and defaults to the
+/// workspace name when it is missing, empty or only white space; a given name that is empty after cleaning (for example only a
+/// bidirectional override) is refused before Slack is asked. The account is stored with the chosen
 /// processing mode (an undefined value, which validation already refuses, would be stored as NotifyOnly: fail closed). The workspace address for open links is stored
 /// only when it passes <see cref="SlackWorkspaceUrlRule"/>. Log lines carry the account id and the result kind only.
 /// </summary>
@@ -38,6 +40,12 @@ public sealed class CreateSlackAccountCommandHandler(
 {
     public async Task<CreateSlackAccountOutcome> Handle(CreateSlackAccountCommand request, CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(request.Input.DisplayName) && AccountDisplayNameRule.Normalize(request.Input.DisplayName).Length == 0)
+        {
+            logger.LogWarning("Slack account was not created: {Result}", CreateSlackAccountResult.InvalidName);
+            return new CreateSlackAccountOutcome(CreateSlackAccountResult.InvalidName, null, [], null);
+        }
+
         var token = SlackTokenRules.Normalize(request.Input.UserToken);
         var check = await verifier.VerifyAsync(Guid.Empty, token, cancellationToken);
         if (check.Kind != SlackTokenCheckKind.Valid || check.Identity is not { } identity)

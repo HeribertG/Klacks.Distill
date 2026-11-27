@@ -24,7 +24,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 public sealed class SlackAccountsController(IMediator mediator) : ControllerBase
 {
     /// <response code="201">Created. Body: <c>accountId</c>, <c>workspaceName</c>, <c>workspaceDomain</c>, <c>slackUserName</c>.</response>
-    /// <response code="400">Malformed body or not a user token; nothing was sent to Slack.</response>
+    /// <response code="400">Malformed body, not a user token, or a given name that is empty after cleaning; nothing was sent to Slack.</response>
     /// <response code="412">The token works but lacks scopes. Body: <c>missingScopes</c>. Nothing was saved.</response>
     /// <response code="422">This workspace and Slack user already have an account.</response>
     /// <response code="424">Slack refused the token.</response>
@@ -42,6 +42,7 @@ public sealed class SlackAccountsController(IMediator mediator) : ControllerBase
             CreateSlackAccountResult.AlreadyExists => UnprocessableEntity(),
             CreateSlackAccountResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
             CreateSlackAccountResult.SlackUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+            CreateSlackAccountResult.InvalidName => BadRequest(),
             _ => throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null),
         };
     }

@@ -35,7 +35,13 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     public async Task<ActionResult<Guid>> Create([FromBody] SourceAccountInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new CreateSourceAccountCommand(input), cancellationToken);
-        return outcome.AccountId is { } accountId ? Ok(accountId) : UnprocessableEntity();
+        return outcome.Result switch
+        {
+            CreateSourceAccountResult.Created => Ok(outcome.AccountId),
+            CreateSourceAccountResult.AlreadyExists => UnprocessableEntity(),
+            CreateSourceAccountResult.InvalidName => BadRequest(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null),
+        };
     }
 
     [HttpPut("{id:guid}/password")]

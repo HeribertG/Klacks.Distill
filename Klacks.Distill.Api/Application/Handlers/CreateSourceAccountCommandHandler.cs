@@ -6,12 +6,14 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Stores a new IMAP source account. The password is encrypted before it reaches the repository. An account for a mailbox that
+/// Stores a new IMAP source account. The name is cleaned by <see cref="AccountDisplayNameRule"/>; a name that is empty after cleaning
+/// is refused before anything else. The password is encrypted before it reaches the repository. An account for a mailbox that
 /// already has one (any kind, same host and same user name, compared without case and surrounding spaces) is refused, because two
 /// accounts would read the same mail twice. The check and the write run under the application-wide mailbox creation lock, so two
 /// creates at the same moment cannot both pass the check.
@@ -30,6 +32,12 @@ public sealed class CreateSourceAccountCommandHandler(
 
     public async Task<CreateSourceAccountOutcome> Handle(CreateSourceAccountCommand request, CancellationToken cancellationToken)
     {
+        var displayName = AccountDisplayNameRule.Normalize(request.Input.DisplayName);
+        if (displayName.Length == 0)
+        {
+            return new CreateSourceAccountOutcome(CreateSourceAccountResult.InvalidName, null);
+        }
+
         using (await creationLock.AcquireAsync(cancellationToken))
         {
             var existing = await repository.ListAsync(cancellationToken);
@@ -43,7 +51,7 @@ public sealed class CreateSourceAccountCommandHandler(
                 Id = Guid.NewGuid(),
                 Kind = SourceKind.Imap,
                 AuthKind = SourceAuthKind.Password,
-                DisplayName = request.Input.DisplayName,
+                DisplayName = displayName,
                 Host = request.Input.Host,
                 Port = request.Input.Port,
                 UseSsl = request.Input.UseSsl,

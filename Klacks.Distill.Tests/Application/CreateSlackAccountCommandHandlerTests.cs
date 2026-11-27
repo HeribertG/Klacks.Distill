@@ -202,6 +202,29 @@ public class CreateSlackAccountCommandHandlerTests
         lockHeldDuringInsert.ShouldBeTrue();
     }
 
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task A_missing_or_blank_name_falls_back_to_the_workspace_name(string? name)
+    {
+        var outcome = await _handler.Handle(
+            new CreateSlackAccountCommand(new SlackAccountInput { DisplayName = name, UserToken = Token }), CancellationToken.None);
+
+        _repository.Read(outcome.Created!.AccountId).DisplayName.ShouldBe("Example Team");
+    }
+
+    [Test]
+    public async Task A_given_name_that_is_empty_after_cleaning_is_refused_before_slack_is_asked()
+    {
+        var outcome = await _handler.Handle(
+            new CreateSlackAccountCommand(new SlackAccountInput { DisplayName = char.ConvertFromUtf32(0x202E), UserToken = Token }),
+            CancellationToken.None);
+
+        outcome.Result.ShouldBe(CreateSlackAccountResult.InvalidName);
+        outcome.Created.ShouldBeNull();
+        _verifier.VerifiedTokens.ShouldBeEmpty();
+    }
+
     private CreateSlackAccountCommandHandler CreateHandler(ISourceAccountRepository repository, ISlackTokenVerifier verifier) => new(
         repository, verifier, _protector, new FixedClock(Now), _creationLock, NullLogger<CreateSlackAccountCommandHandler>.Instance);
 }

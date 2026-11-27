@@ -52,6 +52,7 @@ public class MicrosoftSignInsControllerStatusTests
             [StartMicrosoftSignInResult.NotMicrosoftAccount] = BadRequest,
             [StartMicrosoftSignInResult.AccountAlreadyExists] = Unprocessable,
             [StartMicrosoftSignInResult.ClientRejected] = PreconditionFailed,
+            [StartMicrosoftSignInResult.InvalidName] = BadRequest,
         };
         var actual = new Dictionary<StartMicrosoftSignInResult, int>();
 
@@ -63,7 +64,10 @@ public class MicrosoftSignInsControllerStatusTests
         }
 
         actual.ShouldBe(expected, ignoreOrder: true);
-        actual.Values.Distinct().Count().ShouldBe(actual.Count);
+        var renewResults = actual.Where(pair => pair.Key != StartMicrosoftSignInResult.InvalidName).ToList();
+        renewResults.Select(pair => pair.Value).Distinct().Count().ShouldBe(renewResults.Count);
+        var newAccountResults = actual.Where(pair => pair.Key != StartMicrosoftSignInResult.NotMicrosoftAccount).ToList();
+        newAccountResults.Select(pair => pair.Value).Distinct().Count().ShouldBe(newAccountResults.Count);
     }
 
     [Test]

@@ -15,7 +15,9 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Starts a Microsoft device code sign-in and holds it with its device code; the answer carries only what the user needs. Without a
+/// Starts a Microsoft device code sign-in and holds it with its device code; the answer carries only what the user needs. The name of
+/// a new account is cleaned by <see cref="AccountDisplayNameRule"/>; one that is empty after cleaning is refused first, before
+/// anything is looked up, reserved or sent to Microsoft. Without a
 /// configured client id nothing is sent to Microsoft; a new account for a mailbox that already has an account (any kind, same mail
 /// server, user name compared without case) is refused before Microsoft is asked. When Microsoft rejects the configured application
 /// itself, the result says so, apart from an outage. A place in the store is reserved before Microsoft is asked, so a full store
@@ -38,6 +40,11 @@ public sealed class StartMicrosoftSignInCommandHandler(
 {
     public async Task<StartMicrosoftSignInOutcome> Handle(StartMicrosoftSignInCommand request, CancellationToken cancellationToken)
     {
+        if (request.AccountId is null && request.Input is { } named && AccountDisplayNameRule.Normalize(named.DisplayName).Length == 0)
+        {
+            return NotStarted(StartMicrosoftSignInResult.InvalidName);
+        }
+
         if (!options.Value.IsConfigured)
         {
             return NotStarted(StartMicrosoftSignInResult.NotConfigured);
@@ -64,7 +71,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
         }
         else if (request.Input is { } input)
         {
-            displayName = input.DisplayName.Trim();
+            displayName = AccountDisplayNameRule.Normalize(input.DisplayName);
             mailboxAddress = input.MailboxAddress.Trim();
             iconKey = input.IconKey;
             var existing = await repository.ListAsync(cancellationToken);

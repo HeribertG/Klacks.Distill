@@ -6,4 +6,5 @@ public enum CreateSourceAccountResult
 {
     Created = 0,
     AlreadyExists = 1,
+    InvalidName = 2,
 }

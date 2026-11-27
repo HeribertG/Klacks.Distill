@@ -253,6 +253,37 @@ public class StartMicrosoftSignInCommandHandlerTests
         second.Result.ShouldBe(StartMicrosoftSignInResult.Started);
     }
 
+    [TestCase("Work\r\nMail", "Work Mail")]
+    [TestCase("  Outlook  ", "Outlook")]
+    [TestCase("{RLO}Outlook{LRI}", "Outlook")]
+    public async Task The_name_of_a_new_sign_in_is_cleaned_with_the_account_name_rule(string typed, string expected)
+    {
+        var name = typed.Replace("{RLO}", char.ConvertFromUtf32(0x202E), StringComparison.Ordinal)
+            .Replace("{LRI}", char.ConvertFromUtf32(0x2066), StringComparison.Ordinal);
+
+        var outcome = await CreateHandler().Handle(
+            new StartMicrosoftSignInCommand(new MicrosoftSignInInput { DisplayName = name, MailboxAddress = MailboxAddress }, null),
+            CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.Started);
+        _store.Find(outcome.Started!.SignInId)!.DisplayName.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task A_name_that_is_empty_after_cleaning_is_refused_before_microsoft_is_asked_or_a_place_is_taken()
+    {
+        var outcome = await CreateHandler().Handle(
+            new StartMicrosoftSignInCommand(
+                new MicrosoftSignInInput { DisplayName = char.ConvertFromUtf32(0x202E) + "\r\n", MailboxAddress = MailboxAddress }, null),
+            CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.InvalidName);
+        outcome.Started.ShouldBeNull();
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+        await _repository.DidNotReceiveWithAnyArgs().ListAsync(default);
+        _store.TryReserve(Now).ShouldBeTrue();
+    }
+
     private StartMicrosoftSignInCommandHandler CreateHandler(string clientId = ClientId) => new(
         _repository,
         _tokenClient,

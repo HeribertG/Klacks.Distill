@@ -10,4 +10,5 @@ public enum CreateSlackAccountResult
     AlreadyExists = 3,
     RateLimited = 4,
     SlackUnavailable = 5,
+    InvalidName = 6,
 }
