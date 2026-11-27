@@ -3,8 +3,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
 import { NoteListItem } from '../../domain/models/notes/note-list-item.interface';
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
+import { DataNotesService } from '../../infrastructure/api/data-notes.service';
+import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
 import { DEFAULT_NOTE_FILTER, NotesPageService } from './notes-page.service';
 
 const note = (topic: string): NoteListItem => ({
@@ -197,6 +200,57 @@ describe('NotesPageService', () => {
     onlyNotesRequest().flush(pageOf('ok'));
 
     expect(service.result()?.items[0].topic).toBe('ok');
+    expect(service.errorKey()).toBeNull();
+  });
+});
+
+describe('NotesPageService with answers in the wrong order', () => {
+  const answers: Subject<PagedList<NoteListItem>>[] = [];
+  let service: NotesPageService;
+
+  beforeEach(() => {
+    answers.length = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        NotesPageService,
+        {
+          provide: DataNotesService,
+          useValue: {
+            list: () => {
+              const answer = new Subject<PagedList<NoteListItem>>();
+              answers.push(answer);
+              return answer;
+            },
+          },
+        },
+        { provide: DataSourceAccountsService, useValue: { list: () => new Subject() } },
+      ],
+    });
+    service = TestBed.inject(NotesPageService);
+  });
+
+  it('ignores a slow answer of an older filter that arrives after the newer answer', () => {
+    service.changeFilter({ kind: 'Request' });
+    service.changeFilter({ kind: 'Reply' });
+    expect(answers.length).toBe(2);
+
+    answers[1].next(pageOf('neu'));
+    answers[0].next(pageOf('alt'));
+
+    expect(service.result()?.items[0].topic).toBe('neu');
+    expect(service.filter().kind).toBe('Reply');
+    expect(service.loading()).toBe(false);
+    expect(service.errorKey()).toBeNull();
+  });
+
+  it('ignores a slow failure of an older filter that arrives after the newer answer', () => {
+    service.changeFilter({ kind: 'Request' });
+    service.changeFilter({ kind: 'Reply' });
+
+    answers[1].next(pageOf('neu'));
+    answers[0].error(new Error('late'));
+
+    expect(service.result()?.items[0].topic).toBe('neu');
     expect(service.errorKey()).toBeNull();
   });
 });
