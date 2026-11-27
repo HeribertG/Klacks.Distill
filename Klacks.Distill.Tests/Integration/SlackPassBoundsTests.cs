@@ -171,6 +171,37 @@ public class SlackPassBoundsTests
         _distiller.Messages.Count(message => message.SenderName.Length == 0).ShouldBeGreaterThan(0);
     }
 
+    [TestCase(false, "Sender type: person")]
+    [TestCase(true, "Sender type: app or bot")]
+    public async Task A_re_read_message_keeps_the_stored_sender_type_whatever_the_lookup_of_the_re_read_says(bool storedIsBot, string expected)
+    {
+        _slack.OnJson(SlackApiMethods.UsersConversations, SlackJson.Conversations(null));
+        _slack.On(SlackApiMethods.UsersInfo, _ => storedIsBot
+            ? FakeSlackAnswer.Json(SlackJson.User(null, "Anna", "anna"))
+            : FakeSlackAnswer.Error("user_not_found"));
+        _slack.OnJson(
+            SlackApiMethods.ConversationsReplies,
+            SlackJson.Replies(storedIsBot
+                ? SlackJson.Message(Ts(100), Anna, "waiting")
+                : SlackJson.Message(Ts(100), Anna, "waiting", botId: "B0APP001", botProfileName: "Workflow App")));
+        _context.MessageRefs.Add(new MessageRef
+        {
+            Id = Guid.NewGuid(), SourceAccountId = SlackAccount, ExternalId = ChatMessageId.Build(Channel, Ts(100)),
+            Platform = MessagePlatform.Slack, SenderName = string.Empty, SenderAddress = Anna, Subject = "#general",
+            ReceivedUtc = Now.AddMinutes(-100), State = ProcessingState.Pending, CreatedUtc = Now, ChatContext = ChatContext.Mention,
+            SenderIsBot = storedIsBot,
+        });
+        await _context.SaveChangesAsync();
+        await SeedCursorsAsync();
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        var prompt = ChatDistillerPrompt.UserText(_distiller.Messages.Single());
+        prompt.ShouldContain(expected, Case.Sensitive);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).SenderIsBot.ShouldBe(storedIsBot);
+    }
+
     private ChatCursor Conversation(string conversationId, int polledMinutesAgo, int lastMinutesAgo = 10) => new()
     {
         Id = Guid.NewGuid(), SourceAccountId = SlackAccount, CursorKind = ChatCursorKind.Conversation, ConversationId = conversationId,

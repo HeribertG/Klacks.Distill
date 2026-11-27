@@ -230,12 +230,17 @@ internal sealed class MessageProcessor(
     internal async Task<bool> CanDistillAsync(ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken) =>
         llm is not null && !counters.ProviderDown && !await IsBudgetUsedUpAsync(cancellationToken);
 
+    /// <summary>
+    /// Distills a waiting chat message read again from its source. Whether a bot or an app sent it is the one stored on the reference
+    /// at capture (<see cref="MessageRef.SenderIsBot"/>), not what the re-read's lookup says, so the prompt never contradicts the note.
+    /// </summary>
     /// <returns>False when the budget is used up or the provider is down, so no further message should be distilled in this pass</returns>
     internal async Task<bool> DistillStoredChatAsync(
         SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm llm, PipelineCounters counters,
         CancellationToken cancellationToken)
     {
-        switch (await DistillAndStoreAsync(account, messageRef, message, llm, counters, cancellationToken))
+        var asStored = message with { IsFromBot = messageRef.SenderIsBot };
+        switch (await DistillAndStoreAsync(account, messageRef, asStored, llm, counters, cancellationToken))
         {
             case DistillStep.Distilled:
                 counters.Distilled++;
