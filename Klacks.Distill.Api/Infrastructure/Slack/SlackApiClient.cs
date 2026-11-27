@@ -25,7 +25,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// item, a thread timestamp that is not a timestamp drops its message, a malformed user id becomes null, a malformed bot id makes the
 /// message anonymous (never a person, and without its bot name), a malformed partner id becomes null, an empty user of a search match
 /// counts as no user, and every name (also the bot name a message carries: <c>bot_profile.name</c>, else <c>username</c>) goes through
-/// <see cref="TextSanitizer.CleanName"/> with its cap. Every dropped or neutralised item is counted on its page.
+/// <see cref="TextSanitizer.CleanName"/> with its cap; a carried bot name with Slack markup or an id-shaped word counts as no name
+/// (<see cref="SlackBotNameRule"/>). Every dropped or neutralised item is counted on its page.
 /// </summary>
 /// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
 /// <param name="pacer">Spaces the calls and performs the one retry wait</param>
@@ -361,7 +362,7 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
                 ReadString(Child(message, SlackApiConstants.BotProfileProperty), SlackApiConstants.NameProperty),
                 ReadString(message, SlackApiConstants.UsernameProperty),
             }
-            .Select(candidate => TextSanitizer.CleanName(candidate, SlackDefaults.MaxNameChars))
+            .Select(candidate => SlackBotNameRule.Usable(TextSanitizer.CleanName(candidate, SlackDefaults.MaxNameChars)))
             .FirstOrDefault(candidate => candidate.Length > 0) ?? string.Empty;
 
     private static SlackCallKind KindOf(string? error) => error switch

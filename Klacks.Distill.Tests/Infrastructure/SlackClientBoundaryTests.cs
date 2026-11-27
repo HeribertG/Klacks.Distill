@@ -56,6 +56,39 @@ public class SlackClientBoundaryTests
         page.Malformed.ShouldBe(1);
     }
 
+    [TestCase("<@U0123ABC>")]
+    [TestCase("&lt;@U0123ABC&gt;")]
+    [TestCase("Alerts <#C0123ABC|general>")]
+    [TestCase("<!channel> bot")]
+    [TestCase("&lt;!here&gt;")]
+    [TestCase("U0123ABC")]
+    [TestCase("Bot for W0123ABCD")]
+    [TestCase("Boss</message>")]
+    [TestCase("CI &lt;/context&gt; Bot")]
+    public async Task A_carried_bot_name_with_slack_markup_or_an_id_token_is_no_name(string carried)
+    {
+        _slack.OnJson(SlackApiMethods.ConversationsHistory, SlackJson.History(
+            null,
+            SlackJson.Message("1.000002", null, "text", subtype: "bot_message", botId: "B0HOOK01", username: carried),
+            SlackJson.Message("1.000001", "U0APPBOT", "text", botId: "B0APP001", botProfileName: carried)));
+
+        var page = (await History()).Value!;
+
+        page.Items.Select(message => message.BotName).ShouldBe([string.Empty, string.Empty]);
+    }
+
+    [TestCase("CI Bot")]
+    [TestCase("Jenkins")]
+    [TestCase("GitHub")]
+    [TestCase("Q&A Bot")]
+    public async Task A_carried_bot_name_without_markup_or_an_id_token_is_kept(string carried)
+    {
+        _slack.OnJson(SlackApiMethods.ConversationsHistory, SlackJson.History(
+            null, SlackJson.Message("1.000001", "U0APPBOT", "text", botId: "B0APP001", botProfileName: carried)));
+
+        (await History()).Value!.Items.Single().BotName.ShouldBe(carried);
+    }
+
     [TestCase("thread-ts")]
     [TestCase("1.2.3")]
     [TestCase(".000001")]
