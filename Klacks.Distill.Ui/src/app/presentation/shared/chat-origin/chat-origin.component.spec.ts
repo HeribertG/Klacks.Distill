@@ -22,13 +22,25 @@ describe('ChatOriginComponent', () => {
 
   it.each([
     ['DirectMessage', 'Anna Muster', 'Direct message: Anna Muster'],
-    ['GroupMessage', 'Gruppennachricht', 'Group message: Gruppennachricht'],
-    ['ThreadReply', '#general (Thread)', 'Thread reply: #general (Thread)'],
+    ['ThreadReply', '#general (Thread)', 'Thread reply: #general'],
+    ['ThreadReply', 'Anna Muster (Thread)', 'Thread reply: Anna Muster'],
     ['Mention', '#general', 'Mention: #general'],
   ] as const)('says the kind %s and the label', async (chatContext, label, expected) => {
     await show(chatContext, label);
 
     expect(textOf(host)).toBe(expected);
+  });
+
+  it.each(['Gruppennachricht', 'Message de groupe', ''])('says only "Group message" for a group message, never the stored label "%s"', async (label) => {
+    await show('GroupMessage', label);
+
+    expect(textOf(host)).toBe('Group message');
+  });
+
+  it.each([' (Thread)', ''])('says "a conversation" for a thread whose label is "%s"', async (label) => {
+    await show('ThreadReply', label);
+
+    expect(textOf(host)).toBe('Thread reply: a conversation');
   });
 
   it('says "a conversation" when the label is empty', async () => {

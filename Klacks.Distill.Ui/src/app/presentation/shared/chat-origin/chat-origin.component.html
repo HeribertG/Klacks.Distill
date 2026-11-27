@@ -1,5 +1,9 @@
 @if (contextKey(); as key) {
-  {{ 'chat-context.where' | translate: { context: (key | translate), label: label() || ('chat-context.unknown-conversation' | translate) } }}
+  @if (labelled()) {
+    {{ 'chat-context.where' | translate: { context: (key | translate), label: shownLabel() || ('chat-context.unknown-conversation' | translate) } }}
+  } @else {
+    {{ key | translate }}
+  }
 } @else {
   {{ label() || ('chat-context.unknown-conversation' | translate) }}
 }

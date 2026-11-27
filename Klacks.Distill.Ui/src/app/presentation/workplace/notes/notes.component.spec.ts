@@ -339,13 +339,14 @@ describe('NotesComponent', () => {
     });
 
     it.each([
-      ['GroupMessage', 'Gruppennachricht', 'Group message: Gruppennachricht'],
-      ['ThreadReply', '#general (Thread)', 'Thread reply: #general (Thread)'],
-      ['Mention', '#general', 'Mention: #general'],
-    ] as const)('names the kind %s with the label', async (chatContext, subject, expected) => {
+      ['GroupMessage', 'Gruppennachricht', 'Group message', 'Gruppennachricht'],
+      ['ThreadReply', '#general (Thread)', 'Thread reply: #general', '(Thread)'],
+      ['Mention', '#general', 'Mention: #general', '(Thread)'],
+    ] as const)('names the kind %s with the label', async (chatContext, subject, expected, absent) => {
       await open(pageOf([chat({ chatContext, subject })]));
 
       expect(text(articles()[0])).toContain(expected);
+      expect(text(articles()[0])).not.toContain(absent);
     });
 
     it('says "someone" and "a conversation" when Slack gave no name and no label', async () => {
