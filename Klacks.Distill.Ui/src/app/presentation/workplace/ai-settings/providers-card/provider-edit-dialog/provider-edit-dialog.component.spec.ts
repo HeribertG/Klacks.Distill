@@ -15,6 +15,7 @@ import {
   typeInto,
   useEnglish,
 } from '../../../../../testing/ai-settings.testing';
+import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../../../testing/username-hint.testing';
 import { ToastService } from '../../../../toast/toast.service';
 import { ProviderEditDialogComponent } from './provider-edit-dialog.component';
 
@@ -82,13 +83,31 @@ describe('ProviderEditDialogComponent', () => {
       expect(textOf(host)).toContain('never shows a stored key again');
     });
 
-    it('makes the key field a password field that browsers do not fill in or offer to save', async () => {
+    it('makes the key field a password field with new-password, the opt-out attributes and a hidden identity of its own, never the owner', async () => {
       await open();
 
       expect(keyField().type).toBe('password');
       expect(keyField().getAttribute('autocomplete')).toBe('new-password');
       expect(keyField().getAttribute('name')).toBe('api-key');
       expect(keyField().getAttribute('maxlength')).toBe('800');
+      expectPasswordManagerOptOut(host, true);
+      expectUsernameHint(host, 'api-key:deepseek');
+    });
+
+    it('names the provider in the hidden identity, so two providers are two identities', async () => {
+      await open(providerOf({ providerId: 'openai', providerName: 'OpenAI' }));
+
+      expectUsernameHint(host, 'api-key:openai');
+    });
+
+    it('has no hidden identity and no secret field while "delete the stored key" is checked', async () => {
+      await open(providerOf({ hasApiKey: true }));
+
+      field<HTMLInputElement>('provider-edit-clear').click();
+      await settle(fixture);
+
+      expect(host.querySelector('input[autocomplete="username"]')).toBeNull();
+      expect(host.querySelector('input[type="password"]')).toBeNull();
     });
 
     it('prefills the address and the enabled switch from the provider', async () => {
@@ -184,6 +203,7 @@ describe('ProviderEditDialogComponent', () => {
       expect(fixture.componentInstance.apiKey()).toBe('');
       const request = updateRequest();
       expect(request.request.body).toEqual({ apiKey: SECRET_KEY, clearApiKey: false, isEnabled: true });
+      expect(JSON.stringify(request.request.body)).not.toContain('api-key:');
       request.flush(null, NO_CONTENT);
       flushReloads();
       await settle(fixture);

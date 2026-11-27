@@ -10,12 +10,13 @@
  * (the page or the sign-in page says so), it closes by itself. Open it with NgbModal (with the injector of the page, so
  * it shares the page service, and a beforeDismiss that refuses while busy() is true) and call configure().
  * @param mailbox - The mailbox whose password is changed, set by configure()
+ * @param identity - The hidden user name next to the password field: the user name of the mailbox, never the owner
  * @param password - The text of the field; never kept after a send
  * @param busy - True while the password is saved and the connection is checked
  * @param errorKey - i18n key of the reason the password was not stored or the field was empty; null when there is none
  * @param failedCheck - The failed connection check after a stored password; null when there is none
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -25,7 +26,9 @@ import { MailboxTestOutcome } from '../../../../application/mailboxes/mailbox-te
 import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
+import { mailboxIdentity } from '../../../../domain/helpers/secret-identity.helper';
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
+import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../toast/toast.service';
 import { MailboxPasswordTarget } from './mailbox-password-target.interface';
 
@@ -34,7 +37,7 @@ const DONE_KEY = 'mailbox-password.done';
 
 @Component({
   selector: 'app-mailbox-password-dialog',
-  imports: [TranslateModule, PasswordInputComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
   templateUrl: './mailbox-password-dialog.component.html',
   styleUrl: './mailbox-password-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +52,7 @@ export class MailboxPasswordDialogComponent {
   readonly passwordMaxLength = MailboxLimits.PASSWORD_MAX_LENGTH;
 
   readonly mailbox = signal<MailboxPasswordTarget | null>(null);
+  readonly identity = computed(() => mailboxIdentity(this.mailbox()?.userName ?? ''));
   readonly password = signal('');
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
@@ -83,8 +87,8 @@ export class MailboxPasswordDialogComponent {
     this.page
       .changePassword(target.accountId, typed)
       .pipe(
-        finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
       )
       .subscribe((change) => {
         this.busy.set(false);

@@ -154,11 +154,13 @@
             <p class="unencrypted-warning" role="note">{{ 'mailbox-add.password.unencrypted' | translate }}</p>
           }
           <div class="field">
+            <app-username-hint [username]="passwordIdentity()" />
             <label class="form-label" for="mailbox-add-password">{{ 'mailbox-password.label' | translate }}</label>
             <app-password-input
               inputId="mailbox-add-password"
               name="mailbox-password"
               autocomplete="new-password"
+              [passwordManagerOptOut]="true"
               [maxLength]="passwordMaxLength"
               [required]="true"
               [focusOnOpen]="true"

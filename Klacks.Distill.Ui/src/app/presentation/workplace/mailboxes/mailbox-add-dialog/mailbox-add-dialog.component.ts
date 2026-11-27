@@ -16,6 +16,7 @@
  * @param displayName - The typed name of the mailbox; empty = the address
  * @param draft - The server details as typed on the server step
  * @param password - The text of the password field; never kept after a send
+ * @param passwordIdentity - The hidden user name next to the password field: the mailbox user name that is sent, never the owner
  * @param busy - True while a request of the dialog runs (proposal, create, connection test)
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
@@ -26,9 +27,11 @@ import { MailboxesPageService } from '../../../../application/mailboxes/mailboxe
 import { CONNECTION_TEST_KEYS } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
 import { addressErrorKey, mailboxDisplayName, serverDraftErrorKey, toMailboxServer } from '../../../../domain/helpers/mailbox-form.helper';
+import { mailboxIdentity } from '../../../../domain/helpers/secret-identity.helper';
 import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
 import { MailboxServerDraft } from '../../../../domain/models/mailboxes/mailbox-server-draft.interface';
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
+import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { MailboxAddResult } from './mailbox-add-result.type';
 
 const MICROSOFT_NOT_CONFIGURED_KEY = 'device-code.error.not-configured';
@@ -38,7 +41,7 @@ const EMPTY_DRAFT: MailboxServerDraft = { host: '', port: MailboxLimits.DEFAULT_
 
 @Component({
   selector: 'app-mailbox-add-dialog',
-  imports: [TranslateModule, PasswordInputComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
   providers: [MailboxAddFlowService],
   templateUrl: './mailbox-add-dialog.component.html',
   styleUrl: './mailbox-add-dialog.component.scss',
@@ -64,6 +67,7 @@ export class MailboxAddDialogComponent {
   readonly localErrorKey = signal<string | null>(null);
 
   readonly pageGone = this.page.gone;
+  readonly passwordIdentity = computed(() => mailboxIdentity(this.flow.server()?.userName ?? ''));
   readonly errorKey = computed(() => this.localErrorKey() ?? this.flow.errorKey());
   readonly busy = computed(() => this.flow.busy() || this.flow.testing());
   readonly providerLabel = computed(() => {
@@ -173,7 +177,10 @@ export class MailboxAddDialogComponent {
 
   changePassword(): void {
     const accountId = this.flow.accountId();
-    if (accountId) this.activeModal.close({ outcome: 'change-password', accountId, displayName: this.name() } satisfies MailboxAddResult);
+    if (accountId) {
+      const userName = this.flow.server()?.userName ?? '';
+      this.activeModal.close({ outcome: 'change-password', accountId, displayName: this.name(), userName } satisfies MailboxAddResult);
+    }
   }
 
   finish(): void {

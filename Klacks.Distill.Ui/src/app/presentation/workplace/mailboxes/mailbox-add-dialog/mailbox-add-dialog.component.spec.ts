@@ -8,6 +8,7 @@ import { MailboxesPageService } from '../../../../application/mailboxes/mailboxe
 import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
 import { englishTranslation, settle, textOf, typeInto, useEnglish } from '../../../../testing/ai-settings.testing';
 import { EndablePage } from '../../../../testing/endable-page.testing';
+import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../../testing/username-hint.testing';
 import { MailboxAddDialogComponent } from './mailbox-add-dialog.component';
 
 const PROPOSAL_URL = '/api/mailbox-settings/proposal';
@@ -292,7 +293,7 @@ describe('MailboxAddDialogComponent', () => {
   });
 
   describe('the password step', () => {
-    it('shows exactly the server the password goes to, as corrected, and a password field browsers do not fill', async () => {
+    it('shows exactly the server the password goes to, as corrected, and a password field with its own hidden identity and the opt-out attributes', async () => {
       await toServerStep();
       await type('#mailbox-add-host', ' imap.example.org ');
       await type('#mailbox-add-port', '143');
@@ -307,7 +308,45 @@ describe('MailboxAddDialogComponent', () => {
       expect(field.getAttribute('name')).toBe('mailbox-password');
       expect(field.getAttribute('maxlength')).toBe('800');
       expect(field.getAttribute('aria-describedby')).toContain('mailbox-add-summary');
-      expect(host.querySelector('input[autocomplete="username"], input[name="username"], app-username-hint')).toBeNull();
+      expectPasswordManagerOptOut(host, true);
+      expectUsernameHint(host, 'name@hostpoint.ch');
+    });
+
+    it('carries the user name that will be sent as hidden identity, as corrected on the server step and trimmed', async () => {
+      await toServerStep();
+      await type('#mailbox-add-user', '  me@example.org ');
+      await click('#mailbox-add-server-next');
+
+      expect(textOf(el('.summary-user'))).toBe('me@example.org');
+      expectUsernameHint(host, 'me@example.org');
+    });
+
+    it('never gives the hidden identity the name of the Distill owner, even for a mailbox user name that is "owner"', async () => {
+      await toServerStep();
+      await type('#mailbox-add-user', 'owner');
+      await click('#mailbox-add-server-next');
+
+      expectUsernameHint(host, 'mailbox:owner');
+    });
+
+    it('does not put the hidden identity into the request; only the user name field of the server is sent', async () => {
+      await toServerStep();
+      await type('#mailbox-add-user', 'me@example.org');
+      await click('#mailbox-add-server-next');
+      await typePassword();
+      await click('#mailbox-add-save');
+
+      const request = http.expectOne({ method: 'POST', url: CREATE_URL });
+      expect(Object.keys(request.request.body).sort()).toEqual(['displayName', 'host', 'password', 'port', 'useSsl', 'userName']);
+      expect(request.request.body.userName).toBe('me@example.org');
+      expect(request.request.body.displayName).toBe('name@hostpoint.ch');
+      request.flush(null, { status: 400, statusText: 'Bad Request' });
+    });
+
+    it('has no hidden identity on the address step and on the server step', async () => {
+      expect(host.querySelector('input[autocomplete="username"]')).toBeNull();
+      await toServerStep();
+      expect(host.querySelector('input[autocomplete="username"]')).toBeNull();
     });
 
     it('explains the app password and links the hint to the field', async () => {
@@ -443,7 +482,12 @@ describe('MailboxAddDialogComponent', () => {
       expect(textOf(el('.result'))).toContain('The mail server rejected the password');
       expect(textOf(host)).toContain('The mailbox is saved.');
       await click('#mailbox-add-change-password');
-      expect(activeModal.close).toHaveBeenCalledWith({ outcome: 'change-password', accountId: NEW_ID, displayName: 'name@hostpoint.ch' });
+      expect(activeModal.close).toHaveBeenCalledWith({
+        outcome: 'change-password',
+        accountId: NEW_ID,
+        displayName: 'name@hostpoint.ch',
+        userName: 'name@hostpoint.ch',
+      });
     });
 
     it('offers no password change after another failure', async () => {

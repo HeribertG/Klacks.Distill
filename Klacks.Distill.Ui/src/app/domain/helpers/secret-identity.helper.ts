@@ -1,0 +1,24 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The identity a hidden user name field carries next to a secret field that is not the Distill sign-in password, so a password
+ * manager never connects that secret with the one saved account of this origin (the owner). The text is display-only: it
+ * is never put into a request. A mailbox is identified by its user name (the one that is sent and shown in the list), and
+ * a mailbox user name that happens to be the owner name gets a prefix; an API key by the fixed text "api-key:" and the
+ * provider id.
+ * @param userName - The user name of the mailbox
+ * @param providerId - The id of the AI provider
+ */
+import { OWNER_USERNAME } from '../constants/owner-username.constants';
+
+const MAILBOX_IDENTITY_PREFIX = 'mailbox:';
+const API_KEY_IDENTITY_PREFIX = 'api-key:';
+
+export function mailboxIdentity(userName: string): string {
+  const name = userName.trim();
+  return name === '' || name.toLowerCase() === OWNER_USERNAME ? `${MAILBOX_IDENTITY_PREFIX}${name}` : name;
+}
+
+export function apiKeyIdentity(providerId: string): string {
+  return `${API_KEY_IDENTITY_PREFIX}${providerId}`;
+}

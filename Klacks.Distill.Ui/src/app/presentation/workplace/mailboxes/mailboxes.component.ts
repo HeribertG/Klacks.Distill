@@ -107,7 +107,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected changePassword(account: SourceAccountSummary): void {
-    this.openPassword({ accountId: account.id, displayName: account.displayName });
+    this.openPassword({ accountId: account.id, displayName: account.displayName, userName: account.userName });
   }
 
   protected remove(account: SourceAccountSummary): void {
@@ -129,7 +129,7 @@ export class MailboxesComponent implements OnInit {
     if (result.outcome === 'microsoft') {
       this.openSignIn({ mode: 'new', displayName: result.displayName, mailboxAddress: result.mailboxAddress });
     } else if (result.outcome === 'change-password') {
-      this.openPassword({ accountId: result.accountId, displayName: result.displayName });
+      this.openPassword({ accountId: result.accountId, displayName: result.displayName, userName: result.userName });
     }
   }
 

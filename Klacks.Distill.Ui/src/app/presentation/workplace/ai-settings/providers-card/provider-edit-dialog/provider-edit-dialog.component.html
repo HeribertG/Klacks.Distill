@@ -19,11 +19,13 @@
 
     @if (!clearKey()) {
       <div class="field">
+        <app-username-hint [username]="identity()" />
         <label class="form-label" for="provider-edit-key">{{ 'ai-settings.provider.key' | translate }}</label>
         <app-password-input
           inputId="provider-edit-key"
           name="api-key"
           autocomplete="new-password"
+          [passwordManagerOptOut]="true"
           [maxLength]="keyMaxLength"
           describedBy="provider-edit-key-hint provider-edit-error"
           [(value)]="apiKey"

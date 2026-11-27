@@ -16,6 +16,7 @@ import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-ac
 import { MicrosoftSignInStart } from '../../../domain/models/microsoft/microsoft-sign-in-start.interface';
 import { englishTranslation, settle, textOf, typeInto, useEnglish } from '../../../testing/ai-settings.testing';
 import { ManualWait } from '../../../testing/manual-wait.testing';
+import { expectUsernameHint } from '../../../testing/username-hint.testing';
 import { ToastService } from '../../toast/toast.service';
 import { MailboxesComponent } from './mailboxes.component';
 
@@ -251,6 +252,7 @@ describe('MailboxesComponent: adding and signing in', () => {
 
       expect(textOf(inModal('.modal-title'))).toBe('Change the password of "name@hostpoint.ch"');
       expect(inModal<HTMLInputElement>('#mailbox-password').value).toBe('');
+      expectUsernameHint(inModal('ngb-modal-window'), 'name@hostpoint.ch');
     });
   });
 

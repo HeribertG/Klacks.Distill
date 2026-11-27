@@ -8,7 +8,7 @@ import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
 import { DistillTranslateLoader } from '../../../infrastructure/i18n/distill-translate-loader';
-import { expectUsernameHint } from '../../../testing/username-hint.testing';
+import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
 import { SetupComponent } from './setup.component';
 
 describe('SetupComponent', () => {
@@ -91,6 +91,7 @@ describe('SetupComponent', () => {
   it('offers password managers a hidden, read-only user name field and keeps the request body unchanged', async () => {
     await create();
     expectUsernameHint(host);
+    expectPasswordManagerOptOut(host, false);
     await fill('a long enough password');
 
     await submit();

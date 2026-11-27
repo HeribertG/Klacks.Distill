@@ -12,6 +12,7 @@ import { SessionService } from '../../../application/session/session.service';
 import { formatTimestamp } from '../../../domain/helpers/date-format.helper';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { englishTranslation, SECRET_KEY, settle, textOf, typeInto, useEnglish } from '../../../testing/ai-settings.testing';
+import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
 import { ToastService } from '../../toast/toast.service';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
 import { MailboxesComponent } from './mailboxes.component';
@@ -381,6 +382,8 @@ describe('MailboxesComponent', () => {
       expect(passwordField().value).toBe('');
       expect(passwordField().type).toBe('password');
       expect(passwordField().getAttribute('autocomplete')).toBe('new-password');
+      expectPasswordManagerOptOut(inModal('ngb-modal-window'), true);
+      expectUsernameHint(inModal('ngb-modal-window'), 'ich@example.org');
       expect(inModal('ngb-modal-window')?.getAttribute('aria-labelledby')).toBe('mailbox-password-title');
       expect(dialogOf(ref).password()).toBe('');
     });

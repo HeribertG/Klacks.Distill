@@ -8,6 +8,12 @@ Angular web UI of Klacks Distill, served by the API on its own origin (`http://1
 - Staging build: `npm run build:staging` writes into `dist/staging` (git-ignored) and checks that index file; `scripts/start-distill.ps1` uses it and moves the result into `wwwroot` only after it succeeded, because the Angular builder empties its output folder before it builds.
 - Checks: `npx ngc -p tsconfig.app.json --noEmit`, `npx tsc --noEmit -p tsconfig.spec.json`, `npm test`, `npm run lint`.
 
+## Manual checks
+
+Real browser behaviour cannot be proven by the unit specs (they check the attributes and the separate hidden identity of the secret fields, not what Chrome or Edge do with them).
+
+- After adding a mailbox with a password and after saving an API key, the browser must not offer to update the saved password of `owner` (the Distill sign-in).
+
 ## Third-party code and origin of copied files
 
 Checked on 2026-11-27 against the installed packages in `node_modules` and the files of `Klacks.Ui` (same author, AGPL-3.0-only). Paths below `src/` here and below `C:\SourceCode\Klacks.Ui\src\` there are the same unless a different source path is named. "Unchanged lines" is the share of non-blank lines of our file that also occur in the source file.

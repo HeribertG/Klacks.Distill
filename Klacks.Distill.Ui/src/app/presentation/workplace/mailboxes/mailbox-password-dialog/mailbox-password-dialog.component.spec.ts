@@ -6,6 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { englishTranslation, SECRET_KEY, settle, textOf, typeInto, useEnglish } from '../../../../testing/ai-settings.testing';
+import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../../testing/username-hint.testing';
 import { ToastService } from '../../../toast/toast.service';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog.component';
 
@@ -22,7 +23,7 @@ describe('MailboxPasswordDialogComponent', () => {
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
   let busyWhenLeaving: boolean | null;
 
-  const open = async (displayName = 'Privat'): Promise<void> => {
+  const open = async (displayName = 'Privat', userName = 'ich@example.org'): Promise<void> => {
     busyWhenLeaving = null;
     const leave = (): void => {
       busyWhenLeaving = fixture.componentInstance.busy();
@@ -42,7 +43,7 @@ describe('MailboxPasswordDialogComponent', () => {
     http = TestBed.inject(HttpTestingController);
     page = TestBed.inject(MailboxesPageService);
     fixture = TestBed.createComponent(MailboxPasswordDialogComponent);
-    fixture.componentInstance.configure({ accountId: 'a-1', displayName });
+    fixture.componentInstance.configure({ accountId: 'a-1', displayName, userName });
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
   };
@@ -85,7 +86,7 @@ describe('MailboxPasswordDialogComponent', () => {
       expect(host.querySelector('.modal-title img, .modal-title b')).toBeNull();
     });
 
-    it('has an empty password field that browsers do not fill in or offer to save', async () => {
+    it('has an empty password field with new-password, the opt-out attributes and the user name of the mailbox as its hidden identity', async () => {
       await open();
 
       expect(passwordField().value).toBe('');
@@ -94,6 +95,28 @@ describe('MailboxPasswordDialogComponent', () => {
       expect(passwordField().getAttribute('name')).toBe('mailbox-password');
       expect(passwordField().getAttribute('maxlength')).toBe('800');
       expect(fixture.componentInstance.password()).toBe('');
+      expectPasswordManagerOptOut(host, true);
+      expectUsernameHint(host, 'ich@example.org');
+    });
+
+    it('never gives the hidden identity the name of the Distill owner, even for a mailbox user name that is "owner"', async () => {
+      await open('Privat', 'Owner');
+
+      expectUsernameHint(host, 'mailbox:Owner');
+    });
+
+    it('does not put the hidden identity into the request', async () => {
+      await open();
+      await typeSecret();
+
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ password: SECRET_KEY });
+      expect(JSON.stringify(request.request.body)).not.toContain('ich@example.org');
+      request.flush(null, NO_CONTENT);
+      test().flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      answerList();
     });
 
     it('has a status region and an alert region from the start, so a change in them is announced', async () => {

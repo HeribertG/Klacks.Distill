@@ -11,6 +11,7 @@
  * the page, so it shares the page service, and a beforeDismiss that refuses while busy() is true unless the session has
  * ended) and call configure() on the instance.
  * @param provider - The provider that is edited, set by configure()
+ * @param identity - The hidden user name next to the key field: the fixed text api-key: and the provider id, never the owner
  * @param apiKey - The text of the key field; never kept after a save
  * @param clearKey - "Delete the stored key" is checked (the key field is hidden then)
  * @param baseUrl - The text of the address field
@@ -30,15 +31,17 @@ import { AiSettingsPageService } from '../../../../../application/ai-settings/ai
 import { ProviderSaveOutcome } from '../../../../../application/ai-settings/provider-save-outcome.interface';
 import { AiSettingsLimits } from '../../../../../domain/constants/ai-settings-limits.constants';
 import { endpointChanged, isAbsoluteHttpUrl } from '../../../../../domain/helpers/provider-address.helper';
+import { apiKeyIdentity } from '../../../../../domain/helpers/secret-identity.helper';
 import { LlmProvider } from '../../../../../domain/models/llm/llm-provider.interface';
 import { PasswordInputComponent } from '../../../../shared/password-input/password-input.component';
+import { UsernameHintComponent } from '../../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../../toast/toast.service';
 
 const SAVED_KEY = 'common.saved';
 
 @Component({
   selector: 'app-provider-edit-dialog',
-  imports: [TranslateModule, PasswordInputComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
   templateUrl: './provider-edit-dialog.component.html',
   styleUrl: './provider-edit-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,6 +66,7 @@ export class ProviderEditDialogComponent {
   readonly errorKey = signal<string | null>(null);
   readonly keyEmptied = signal(false);
 
+  readonly identity = computed(() => apiKeyIdentity(this.provider()?.providerId ?? ''));
   readonly showAddressWarning = computed(() => {
     const provider = this.provider();
     return (

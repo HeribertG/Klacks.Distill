@@ -3,4 +3,5 @@
 export interface MailboxPasswordTarget {
   readonly accountId: string;
   readonly displayName: string;
+  readonly userName: string;
 }

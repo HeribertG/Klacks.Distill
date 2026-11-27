@@ -46,6 +46,39 @@ describe('PasswordInputComponent', () => {
     expect(input.type).toBe('password');
   });
 
+  it('carries no opt-out attribute of password managers by default, so the sign-in forms stay saveable', () => {
+    const { input } = create();
+
+    for (const name of ['data-1p-ignore', 'data-lpignore', 'data-bwignore', 'data-form-type']) {
+      expect(input.hasAttribute(name), name).toBe(false);
+    }
+  });
+
+  it('puts the opt-out attributes of the common password managers on the input itself when asked to', () => {
+    const { fixture, input } = create();
+
+    fixture.componentRef.setInput('passwordManagerOptOut', true);
+    fixture.detectChanges();
+
+    expect(input.getAttribute('data-1p-ignore')).toBe('');
+    expect(input.getAttribute('data-lpignore')).toBe('true');
+    expect(input.getAttribute('data-bwignore')).toBe('');
+    expect(input.getAttribute('data-form-type')).toBe('other');
+    expect(input.getAttribute('autocomplete')).toBe('current-password');
+  });
+
+  it('removes the opt-out attributes again when it is switched off', () => {
+    const { fixture, input } = create();
+    fixture.componentRef.setInput('passwordManagerOptOut', true);
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('passwordManagerOptOut', false);
+    fixture.detectChanges();
+
+    expect(input.hasAttribute('data-1p-ignore')).toBe(false);
+    expect(input.hasAttribute('data-form-type')).toBe(false);
+  });
+
   it('passes name and maximum length to the input and leaves the length off when null', () => {
     const { fixture, input } = create();
     expect(input.getAttribute('maxlength')).toBeNull();
