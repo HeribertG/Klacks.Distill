@@ -20,9 +20,14 @@ describe('MailboxPasswordDialogComponent', () => {
   let http: HttpTestingController;
   let page: MailboxesPageService;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+  let busyWhenLeaving: boolean | null;
 
   const open = async (displayName = 'Privat'): Promise<void> => {
-    activeModal = { close: vi.fn(), dismiss: vi.fn() };
+    busyWhenLeaving = null;
+    const leave = (): void => {
+      busyWhenLeaving = fixture.componentInstance.busy();
+    };
+    activeModal = { close: vi.fn(leave), dismiss: vi.fn(leave) };
     TestBed.configureTestingModule({
       imports: [MailboxPasswordDialogComponent],
       providers: [
@@ -294,7 +299,48 @@ describe('MailboxPasswordDialogComponent', () => {
       await settle(fixture);
 
       expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
       expect(page.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('is no longer busy when it closes after a working connection, so that the page can close it', async () => {
+      await open();
+      await typeSecret();
+
+      await submit();
+      put().flush(null, NO_CONTENT);
+      test().flush({ ok: true, kind: 'Connected', messageCount: 3 });
+      answerList();
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+    });
+
+    it('closes when the session ended during the save (401), because the sign-in page takes over', async () => {
+      await open();
+      await typeSecret();
+
+      await submit();
+      put().flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+      expect(alertText()).toBe('');
+    });
+
+    it('closes when the session ended during the check that follows the save (401)', async () => {
+      await open();
+      await typeSecret();
+
+      await submit();
+      put().flush(null, NO_CONTENT);
+      test().flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
     });
   });
 

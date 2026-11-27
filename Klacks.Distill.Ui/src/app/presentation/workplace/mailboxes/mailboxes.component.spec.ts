@@ -1,10 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { NgbConfig, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+
+import { sessionExpiredInterceptor } from '../../../application/session/session-expired.interceptor';
+import { SessionService } from '../../../application/session/session.service';
 import { formatTimestamp } from '../../../domain/helpers/date-format.helper';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { englishTranslation, SECRET_KEY, settle, textOf, typeInto, useEnglish } from '../../../testing/ai-settings.testing';
@@ -44,20 +48,27 @@ describe('MailboxesComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
 
-  const create = (): void => {
+  const create = (endSessionOn401 = false): void => {
     TestBed.configureTestingModule({
       imports: [MailboxesComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation(), { provide: NgbConfig, useFactory: withoutAnimation }],
+      providers: [
+        provideHttpClient(...(endSessionOn401 ? [withInterceptors([sessionExpiredInterceptor])] : [])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        englishTranslation(),
+        { provide: NgbConfig, useFactory: withoutAnimation },
+      ],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(MailboxesComponent);
     host = fixture.nativeElement as HTMLElement;
+    if (endSessionOn401) vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fixture.detectChanges();
   };
 
-  const open = async (accounts: readonly SourceAccountSummary[] = [account()]): Promise<void> => {
-    create();
+  const open = async (accounts: readonly SourceAccountSummary[] = [account()], endSessionOn401 = false): Promise<void> => {
+    create(endSessionOn401);
     http.expectOne({ method: 'GET', url: LIST }).flush(accounts);
     await settle(fixture);
   };
@@ -428,6 +439,40 @@ describe('MailboxesComponent', () => {
       http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush({ ok: true, kind: 'Connected', messageCount: 2 });
       answerList();
       await render();
+      expect(document.body.querySelector('ngb-modal-window')).toBeNull();
+    });
+  });
+
+  describe('when the dialog leaves by itself', () => {
+    const startChange = async (endSessionOn401 = false): Promise<void> => {
+      await open([account()], endSessionOn401);
+      button(rows()[0], 'password-button').click();
+      await render();
+      typeInto(inModal<HTMLInputElement>('#mailbox-password'), SECRET_KEY);
+      await render();
+      inModal<HTMLButtonElement>('#mailbox-password-submit').click();
+      await render();
+    };
+
+    it('is gone with a 404: the dialog closes and the page says that the mailbox is gone', async () => {
+      await startChange();
+
+      http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/password' }).flush(null, { status: 404, statusText: 'Not Found' });
+      answerList([]);
+      await render();
+
+      expect(document.body.querySelector('ngb-modal-window')).toBeNull();
+      expect(pageAlert()).toBe('This mailbox no longer exists in Distill. The list has been reloaded.');
+    });
+
+    it('is closed by the session interceptor when the session ends during the save (401), although the dialog is busy', async () => {
+      await startChange(true);
+      expect(document.body.querySelector('ngb-modal-window')).not.toBeNull();
+
+      http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/password' }).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
       expect(document.body.querySelector('ngb-modal-window')).toBeNull();
     });
   });

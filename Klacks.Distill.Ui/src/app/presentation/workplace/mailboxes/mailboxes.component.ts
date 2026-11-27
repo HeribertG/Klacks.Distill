@@ -4,8 +4,9 @@
  * The page "Postfächer": the mailboxes with their sign-in kind, last read time and state in plain words, a connection
  * test per mailbox (the result stands in the row), the password change of a password mailbox (a dialog, followed by a
  * connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens in the mailbox
- * itself). Names, addresses and server names come from outside and are only shown as text. The state and the actions
- * live in the page service, which ends with the page; the dialogs share it through the injector of this page.
+ * itself). While a password is being saved the dialog cannot be closed, except when the session has ended. Names,
+ * addresses and server names come from outside and are only shown as text. The state and the actions live in the page
+ * service, which ends with the page; the dialogs share it through the injector of this page.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,6 +16,8 @@ import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface
 import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
+import { SessionService } from '../../../application/session/session.service';
+import { SessionState } from '../../../domain/models/session/session-state.type';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
@@ -25,6 +28,7 @@ const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
 const DELETE_CONFIRM_KEY = 'mailboxes.delete.confirm';
 const DELETE_DONE_KEY = 'mailboxes.delete.done';
+const SESSION_ENDED: SessionState = 'SignedOut';
 const PASSWORD_DIALOG_TITLE_ID = 'mailbox-password-title';
 const CONFIRM_DIALOG_TITLE_ID = 'confirm-dialog-title';
 
@@ -43,6 +47,7 @@ export class MailboxesComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
+  private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly rows = computed<readonly MailboxRow[]>(() =>
@@ -74,7 +79,7 @@ export class MailboxesComponent implements OnInit {
     const dialog = this.modal.open(MailboxPasswordDialogComponent, {
       injector: this.injector,
       ariaLabelledBy: PASSWORD_DIALOG_TITLE_ID,
-      beforeDismiss: () => !(dialog.componentInstance as MailboxPasswordDialogComponent).busy(),
+      beforeDismiss: () => !(dialog.componentInstance as MailboxPasswordDialogComponent).busy() || this.session.state() === SESSION_ENDED,
     });
     (dialog.componentInstance as MailboxPasswordDialogComponent).configure({ accountId: account.id, displayName: account.displayName });
   }

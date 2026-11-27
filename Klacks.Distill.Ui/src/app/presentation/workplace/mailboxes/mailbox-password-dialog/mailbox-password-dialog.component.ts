@@ -6,8 +6,9 @@
  * the dialog is destroyed, which is what Esc and a click on the backdrop do. The password never goes into a URL, a toast
  * or a log. While the request and the connection test that follows it run, the dialog cannot be closed or sent again.
  * When the password is stored and the connection works, a toast says so and the dialog closes; when the check fails, the
- * dialog stays open with the reason, and says that the password is stored. Open it with NgbModal (with the injector of
- * the page, so it shares the page service, and a beforeDismiss that refuses while busy() is true) and call configure().
+ * dialog stays open with the reason, and says that the password is stored. When the mailbox is gone or the session ended
+ * (the page or the sign-in page says so), it closes by itself. Open it with NgbModal (with the injector of the page, so
+ * it shares the page service, and a beforeDismiss that refuses while busy() is true) and call configure().
  * @param mailbox - The mailbox whose password is changed, set by configure()
  * @param password - The text of the field; never kept after a send
  * @param busy - True while the password is saved and the connection is checked
@@ -85,7 +86,10 @@ export class MailboxPasswordDialogComponent {
         finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((change) => this.finish(change, target));
+      .subscribe((change) => {
+        this.busy.set(false);
+        this.finish(change, target);
+      });
   }
 
   private finish(change: MailboxPasswordChange, target: MailboxPasswordTarget): void {
@@ -93,7 +97,11 @@ export class MailboxPasswordDialogComponent {
       this.refused(change.errorKey);
       return;
     }
-    if (change.outcome?.ok === true) {
+    if (change.outcome === null) {
+      this.activeModal.dismiss();
+      return;
+    }
+    if (change.outcome.ok) {
       this.toast.showSuccess(this.translate.instant(DONE_KEY, { name: target.displayName }));
       this.activeModal.close(true);
       return;
@@ -102,7 +110,7 @@ export class MailboxPasswordDialogComponent {
   }
 
   private refused(errorKey: string | null): void {
-    if (errorKey === MAILBOX_GONE_KEY) {
+    if (errorKey === null || errorKey === MAILBOX_GONE_KEY) {
       this.activeModal.dismiss();
       return;
     }
