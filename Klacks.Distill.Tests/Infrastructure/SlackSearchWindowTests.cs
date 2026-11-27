@@ -97,7 +97,8 @@ public class SlackSearchWindowTests
         account.ChatBacklogBoundaryUtc = Now;
 
         var first = await FetchAsync([], [], account);
-        first.Messages.ShouldAllBe(message => message.ChatContext == ChatContext.DirectMessage);
+        first.Messages.Count(message => message.ChatContext == ChatContext.Mention).ShouldBe(SlackDefaults.FirstRunBacklogMessages / 2);
+        first.Messages.Count(message => message.ChatContext == ChatContext.DirectMessage).ShouldBe(SlackDefaults.FirstRunBacklogMessages / 2);
         first.SkippedFirstRun.ShouldBeGreaterThan(0);
         account.ChatBacklogTaken += first.Messages.Count(message => message.IsChatBacklog);
         account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);

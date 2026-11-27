@@ -39,8 +39,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// logs the total as a count). Every page walk stops at its page limit or when Slack repeats its page cursor. An account
 /// without a valid own user id is not read. The mode used is the stricter of the given mode and the account's effective mode; a stored
 /// message excluded from AI is read again like a notify-only one. At most 50 messages per pass (decision D14); of the messages at or
-/// before the account's backlog boundary only those within its budget are taken, newest first, the rest of the backlog window counts
-/// as handled; the later messages found are delivered, oldest first (<see cref="SlackPass"/>); a delivered backlog message is marked
+/// before the account's backlog boundary only those within its budget are taken, newest first inside each conversation, the rest of the
+/// backlog window counts as handled; the later messages found are delivered, oldest first inside each conversation; both are taken
+/// in turns across conversations, so one busy conversation does not keep the others out (<see cref="SlackPass"/>); a delivered backlog message is marked
 /// <see cref="SourceMessage.IsChatBacklog"/>, and the result says when the whole backlog window has been walked. Cursors advance only over handled items (D15). A
 /// refused token stops at once and asks for a new one; a rate limit, another failure or a cancelled token (the caller's time limit
 /// for the account; reported as <c>SlackRateLimited</c>) stops the account and keeps what was read; a

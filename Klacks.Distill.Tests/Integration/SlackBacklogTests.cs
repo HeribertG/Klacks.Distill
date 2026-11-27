@@ -62,6 +62,7 @@ public class SlackBacklogTests
     private ManualTimeProvider _time = null!;
     private DataProtectionSecretProtector _protector = null!;
     private Action? _onReplies;
+    private Action<string>? _onHistory;
     private bool _tokenRefused;
     private bool _searchRefused;
 
@@ -74,6 +75,7 @@ public class SlackBacklogTests
         _mentionTs.Clear();
         _rateLimitedHistory.Clear();
         _onReplies = null;
+        _onHistory = null;
         _tokenRefused = false;
         _searchRefused = false;
         await TestDatabase.ResetAsync();
@@ -260,7 +262,7 @@ public class SlackBacklogTests
     }
 
     [Test]
-    public async Task Of_120_older_messages_across_direct_messages_threads_and_mentions_exactly_the_newest_50_are_captured_and_counted()
+    public async Task Of_120_older_messages_across_direct_messages_threads_and_mentions_exactly_50_are_captured_in_turns_and_counted()
     {
         const int Candidates = 120;
         const int Kinds = 3;
@@ -284,11 +286,10 @@ public class SlackBacklogTests
         await RunLaterPassesAsync();
 
         var stored = await StoredExternalIdsAsync();
-        var expected = minutes.Take(SlackDefaults.FirstRunBacklogMessages).Select(minute => (minute % Kinds) switch
-        {
-            2 => Mention(Before(minute)),
-            _ => ChatMessageId.Build(Conversation, Before(minute)),
-        });
+        const int PerConversation = SlackDefaults.FirstRunBacklogMessages / 2;
+        var expected = minutes.Where(minute => minute % Kinds != 2).Take(PerConversation)
+            .Select(minute => ChatMessageId.Build(Conversation, Before(minute)))
+            .Concat(minutes.Where(minute => minute % Kinds == 2).Take(PerConversation).Select(minute => Mention(Before(minute))));
         stored.Where(IsBacklog).ShouldBe(expected, ignoreOrder: true);
         stored.Count.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
         (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
@@ -316,6 +317,105 @@ public class SlackBacklogTests
             ignoreOrder: true);
         stored.Where(id => !IsBacklog(id)).ShouldBe([ChatMessageId.Build(Conversation, After(30))]);
         (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task A_flood_of_app_messages_in_one_conversation_does_not_delay_a_person_in_another_and_drains_without_loss_or_duplicates()
+    {
+        const string Flood = "D0APP001";
+        const string Person = "D0HUMN01";
+        const string AppUser = "U0APPBOT";
+        const int FloodMessages = 400;
+        const int PersonMinutes = FloodMessages + 10;
+        _directs.AddRange([Flood, Person]);
+        _history[Flood] = Enumerable.Range(1, FloodMessages).Reverse()
+            .Select(minutes => SlackJson.Message(After(minutes), AppUser, "alert", botId: "B0APP001", botProfileName: "CI Bot"))
+            .ToList();
+        _history[Person] = [SlackJson.Message(After(PersonMinutes), Anna, "can you look at this")];
+        _clock.UtcNow = Start.AddDays(1);
+
+        await RunAsync();
+
+        (await StoredExternalIdsAsync()).ShouldContain(ChatMessageId.Build(Person, After(PersonMinutes)));
+        await RunUntilNothingNewAsync();
+        var stored = await StoredExternalIdsAsync();
+        stored.Count.ShouldBe(FloodMessages + 1);
+        stored.ShouldBe(
+            Enumerable.Range(1, FloodMessages).Select(minutes => ChatMessageId.Build(Flood, After(minutes)))
+                .Append(ChatMessageId.Build(Person, After(PersonMinutes))),
+            ignoreOrder: true);
+        (await NoteCountAsync()).ShouldBe(FloodMessages + 1);
+    }
+
+    [Test]
+    public async Task Sixty_app_alerts_before_the_boundary_leave_room_in_the_backlog_budget_for_five_messages_of_a_person()
+    {
+        const string Alerts = "D0APP001";
+        const string Person = "D0HUMN01";
+        const string AppUser = "U0APPBOT";
+        const int AlertMessages = 60;
+        const int PersonMessages = 5;
+        const int PersonFirstMinutes = 100;
+        _directs.AddRange([Alerts, Person]);
+        _history[Alerts] = Enumerable.Range(1, AlertMessages)
+            .Select(minutes => SlackJson.Message(Before(minutes), AppUser, "alert", botId: "B0APP001", botProfileName: "CI Bot"))
+            .ToList();
+        var personMinutes = Enumerable.Range(PersonFirstMinutes, PersonMessages).ToList();
+        _history[Person] = personMinutes.Select(minutes => SlackJson.Message(Before(minutes), Anna, "old question")).ToList();
+
+        await RunAsync();
+        _clock.UtcNow = Start.AddHours(1);
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.ShouldAllBe(id => IsBacklog(id));
+        stored.Where(id => ChannelOf(id) == Person).ShouldBe(
+            personMinutes.Select(minutes => ChatMessageId.Build(Person, Before(minutes))), ignoreOrder: true);
+        stored.Count.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        stored.Where(id => ChannelOf(id) == Alerts).ShouldBe(
+            Enumerable.Range(1, SlackDefaults.FirstRunBacklogMessages - PersonMessages).Select(minutes => ChatMessageId.Build(Alerts, Before(minutes))),
+            ignoreOrder: true);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task A_pass_cut_by_the_time_limit_while_conversations_share_the_pass_loses_nothing_in_the_later_passes()
+    {
+        const string Flood = "D0APP001";
+        const string First = "D0HUMN01";
+        const string Second = "D0HUMN02";
+        const string AppUser = "U0APPBOT";
+        const int FloodMessages = 120;
+        const int PersonMessages = 3;
+        _directs.AddRange([Flood, First, Second]);
+        _history[Flood] = Enumerable.Range(1, FloodMessages).Reverse()
+            .Select(minutes => SlackJson.Message(After(minutes), AppUser, "alert", botId: "B0APP001", botProfileName: "CI Bot"))
+            .ToList();
+        _history[First] = Enumerable.Range(1, PersonMessages).Reverse()
+            .Select(minutes => SlackJson.Message(After(FloodMessages + minutes), Anna, "first")).ToList();
+        _history[Second] = Enumerable.Range(1, PersonMessages).Reverse()
+            .Select(minutes => SlackJson.Message(After(FloodMessages + minutes), Bob, "second")).ToList();
+        _clock.UtcNow = Start.AddDays(1);
+        _onHistory = channel =>
+        {
+            if (channel == Second)
+            {
+                _time.Advance(SlackDefaults.AccountReadTimeLimit + TimeSpan.FromSeconds(1));
+            }
+        };
+
+        await RunAsync();
+        _onHistory = null;
+        var afterTheCut = await StoredExternalIdsAsync();
+        afterTheCut.ShouldContain(id => ChannelOf(id) == First);
+        afterTheCut.ShouldNotContain(id => ChannelOf(id) == Second);
+        (await AccountAsync()).LastError.ShouldBe(SourceAccountErrors.SlackRateLimited);
+        await RunUntilNothingNewAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.Count.ShouldBe(FloodMessages + 2 * PersonMessages);
+        stored.Distinct().Count().ShouldBe(stored.Count);
+        (await NoteCountAsync()).ShouldBe(FloodMessages + 2 * PersonMessages);
     }
 
     [Test]
@@ -546,6 +646,7 @@ public class SlackBacklogTests
     private FakeSlackAnswer AnswerHistory(FakeSlackRequest request)
     {
         var channel = request.Form["channel"];
+        _onHistory?.Invoke(channel);
         if (_rateLimitedHistory.Contains(channel))
         {
             return FakeSlackAnswer.RateLimited(120);
@@ -574,6 +675,32 @@ public class SlackBacklogTests
         {
             await RunAsync();
         }
+    }
+
+    private async Task RunUntilNothingNewAsync()
+    {
+        const int MaxPasses = 30;
+        var count = (await StoredExternalIdsAsync()).Count;
+        for (var pass = 0; pass < MaxPasses; pass++)
+        {
+            _clock.UtcNow = _clock.UtcNow.AddMinutes(FirstPassMinutesAfterConnecting);
+            await RunAsync();
+            var now = (await StoredExternalIdsAsync()).Count;
+            if (now == count)
+            {
+                return;
+            }
+
+            count = now;
+        }
+
+        Assert.Fail("The passes did not settle.");
+    }
+
+    private static async Task<int> NoteCountAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.MessageNotes.AsNoTracking().CountAsync();
     }
 
     private Task RunAsync(IMessageRepository? messages = null) => CreatePipeline(messages).RunOnceAsync(CancellationToken.None);

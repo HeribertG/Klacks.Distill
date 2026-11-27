@@ -17,8 +17,10 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// after the boundary), it starts at the boundary. No cursor
 /// starts or stays before the window (a stored one is moved up to it, because everything before it counts as handled). A cursor
 /// created in this pass may be moved back to an earlier start within the window (<see cref="StartNoLaterThan"/>); a stored cursor never
-/// is. <see cref="Select"/> takes the backlog candidates (at or before the boundary, not yet stored) newest first up to the remaining
-/// budget, then the later ones oldest first up to the per-pass cap, and moves every cursor over its unbroken run of handled items
+/// is. <see cref="Select"/> takes the backlog candidates (at or before the boundary, not yet stored) up to the remaining budget, then
+/// the later ones up to the per-pass cap, both in turns across conversations: each turn takes the next candidate of every conversation
+/// that has one (backlog newest first, later ones oldest first inside a conversation; within a turn by the time of that candidate in
+/// the same direction, then by conversation id), so one busy conversation never keeps the others out; it moves every cursor over its unbroken run of handled items
 /// (decision D15): every backlog candidate counts as handled (taken or beyond the budget), a later one only when taken. An item put
 /// back with <see cref="Defer"/> (a mention beyond the per-pass call cap or after a stop) is not handled in this pass, so its cursor
 /// stays in front of it and a later pass finds it again; a deferred backlog item counts as handled once the budget is used up.
@@ -211,12 +213,8 @@ internal sealed class SlackPass
         var all = _candidates.Values.ToList();
         var backlog = all.Where(candidate => IsBacklog(candidate.Ts)).ToList();
         var newBacklog = backlog.Where(candidate => !Known.Contains(candidate.ExternalId)).ToList();
-        var takenBacklog = newBacklog
-            .OrderByDescending(candidate => candidate.Ts, SlackTimestamp.Comparer)
-            .Take(BacklogBudget)
-            .ToList();
-        var live = all.Where(candidate => !IsBacklog(candidate.Ts))
-            .OrderBy(candidate => candidate.Ts, SlackTimestamp.Comparer)
+        var takenBacklog = InTurns(newBacklog, newestFirst: true).Take(BacklogBudget).ToList();
+        var live = InTurns(all.Where(candidate => !IsBacklog(candidate.Ts)), newestFirst: false)
             .Take(SlackDefaults.MaxNewMessagesPerPass - takenBacklog.Count)
             .ToList();
         var budgetUsedUp = takenBacklog.Count >= BacklogBudget;
@@ -253,6 +251,21 @@ internal sealed class SlackPass
         && CursorsOf(ChatCursorKind.Conversation).Where(cursor => DirectConversationIds.Contains(cursor.ConversationId))
             .All(cursor => cursor.LastPolledUtc is not null)
         && CursorsOf(ChatCursorKind.Thread).All(cursor => cursor.LastPolledUtc is not null);
+
+    private static IEnumerable<SlackCandidate> InTurns(IEnumerable<SlackCandidate> candidates, bool newestFirst)
+    {
+        var ranked = candidates
+            .GroupBy(candidate => candidate.ConversationId, StringComparer.Ordinal)
+            .SelectMany(conversation => (newestFirst
+                    ? conversation.OrderByDescending(candidate => candidate.Ts, SlackTimestamp.Comparer)
+                    : conversation.OrderBy(candidate => candidate.Ts, SlackTimestamp.Comparer))
+                .Select((candidate, turn) => (Candidate: candidate, Turn: turn)))
+            .OrderBy(item => item.Turn);
+        var byTime = newestFirst
+            ? ranked.ThenByDescending(item => item.Candidate.Ts, SlackTimestamp.Comparer)
+            : ranked.ThenBy(item => item.Candidate.Ts, SlackTimestamp.Comparer);
+        return byTime.ThenBy(item => item.Candidate.ConversationId, StringComparer.Ordinal).Select(item => item.Candidate);
+    }
 
     private string? NotBeforeWindow(string? ts) =>
         ts is not null && SlackTimestamp.Compare(ts, WindowStartTs) < 0 ? WindowStartTs : ts;
