@@ -9,6 +9,7 @@ using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -17,8 +18,8 @@ namespace Klacks.Distill.Tests.Api;
 /// Runs the real Slack client against the fake Slack through every Slack route, refusals included, and scans every response and every
 /// log line of the application for the tokens and for a message text Slack sent. Also checks that every request went to the fixed host
 /// with the token in the header only, and that a malformed token is refused before any request is made. The host logs at the levels of
-/// its own configuration (Information): the request lines of the HTTP client (method and address) are scanned, its Trace header lines are
-/// not produced and therefore not scanned.
+/// its own configuration (Information): the request lines of the HTTP client (method and address) are scanned. One test raises the
+/// Slack HTTP client categories to Trace, proves that their header lines (with the Authorization header) were produced, and scans them.
 /// </summary>
 [TestFixture]
 public class SlackTokenLeakApiTests
@@ -32,6 +33,9 @@ public class SlackTokenLeakApiTests
     private const string HttpClientLogCategoryPrefix = "System.Net.Http.HttpClient." + SlackApiConstants.HttpClientName;
     private const string JsonMediaType = "application/json";
     private const int TooLongTokenLength = 801;
+    private const string AuthorizationHeaderName = "Authorization";
+    private const string LogicalHandlerSuffix = ".LogicalHandler";
+    private const string ClientHandlerSuffix = ".ClientHandler";
 
     private FakeSlackHttpHandler _slack = null!;
 
@@ -87,6 +91,29 @@ public class SlackTokenLeakApiTests
         factory.Logs.Entries.ShouldContain(entry => entry.Category.StartsWith(HttpClientLogCategoryPrefix, StringComparison.Ordinal));
     }
 
+    [Test]
+    public async Task With_the_slack_http_client_logging_at_trace_no_token_appears_in_a_header_line()
+    {
+        using var factory = CreateFactory(services => services.AddLogging(logging => logging.AddFilter(HttpClientLogCategoryPrefix, LogLevel.Trace)));
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var created = await client.PostAsJsonAsync(SlackAccountsPath, new { userToken = FirstToken });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        await Collect(await client.PutAsJsonAsync($"{SlackAccountsPath}/{accountId}/token", new { userToken = SecondToken }), HttpStatusCode.NoContent);
+        await Collect(await client.PostAsync($"/api/source-accounts/{accountId}/test", null), HttpStatusCode.OK);
+
+        var headerLines = factory.Logs.Entries
+            .Where(entry => entry.Category.StartsWith(HttpClientLogCategoryPrefix, StringComparison.Ordinal)
+                && entry.Message.Contains(AuthorizationHeaderName, StringComparison.Ordinal))
+            .ToList();
+        headerLines.Select(entry => entry.Category).ShouldContain(HttpClientLogCategoryPrefix + LogicalHandlerSuffix);
+        headerLines.Select(entry => entry.Category).ShouldContain(HttpClientLogCategoryPrefix + ClientHandlerSuffix);
+        var secrets = new[] { ("first Slack user token", FirstToken), ("second Slack user token", SecondToken), ("Slack message text", MessageText) };
+        SecretLeakScan.FindLeak(secrets, [], [], factory.Logs.Entries).ShouldBeNull();
+        string.Join("\n", headerLines.Select(entry => entry.Message)).ShouldNotContain("xoxp-");
+    }
+
     private static IEnumerable<TestCaseData> MalformedTokens()
     {
         yield return new TestCaseData("xoxp-1111\n" + MalformedMarker).SetName("{m}(line feed inside)");
@@ -125,10 +152,11 @@ public class SlackTokenLeakApiTests
         (await context.SourceAccounts.CountAsync()).ShouldBe(1);
     }
 
-    private DistillApiFactory CreateFactory() => new(services =>
+    private DistillApiFactory CreateFactory(Action<IServiceCollection>? extra = null) => new(services =>
     {
         services.AddHttpClient(SlackApiConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _slack);
         services.AddSingleton<ISlackRequestPacer>(new ImmediateSlackRequestPacer());
+        extra?.Invoke(services);
     });
 
     private static async Task<string> Collect(HttpResponseMessage response, HttpStatusCode expected)
