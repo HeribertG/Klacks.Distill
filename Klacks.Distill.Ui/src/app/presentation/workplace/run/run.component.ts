@@ -2,7 +2,7 @@
 
 /**
  * The page "Abruf": starts a pass in the background, says in plain words whether a pass is running, what the last pass did
- * (each counter that is not zero with one sentence, zeros folded away) and, per mailbox, the last sync and the last error.
+ * (each counter that is not zero with one sentence, zeros folded away) and, per account (mailbox or chat account), the last sync and the last error; a warning is not shown as a failed attempt.
  * The status text is a live region; real errors are in an alert region. The state and the polling live in the page
  * service, which ends with the page. The page reads the AI settings once and says in one line, with a link, when the
  * default model cannot write notes.
@@ -11,7 +11,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@a
 import { TranslateModule } from '@ngx-translate/core';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
-import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
+import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { RunPageService } from '../../../application/run/run-page.service';
 import { COUNTER_EXPLAIN_KEYS, COUNTER_KEYS, NO_RESULT_KEY, OUTCOME_KEYS, RESULT_KEYS } from '../../../application/run/run-text-keys.constants';
@@ -62,7 +62,7 @@ export class RunComponent implements OnInit {
   });
 
   protected readonly mailboxRows = computed<readonly MailboxRow[]>(() =>
-    this.run.accounts.value().map((account) => ({ account, state: mailboxState(account) })),
+    this.run.accounts.value().map((account) => ({ account, state: mailboxState(account), lastAttemptFailed: lastAttemptFailed(account) })),
   );
 
   ngOnInit(): void {

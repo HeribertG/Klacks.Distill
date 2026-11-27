@@ -54,3 +54,27 @@ describe('failureOutcome', () => {
     expect(failureOutcome('errors.unreachable')).toEqual({ key: 'errors.unreachable', ok: false, messageCount: null });
   });
 });
+
+describe('toOutcome for a Slack account', () => {
+  it('says that Distill can read in Slack, without a number of mails', () => {
+    expect(toOutcome(answer('Connected', { ok: true }), 'Slack')).toEqual({ key: 'connection-test.kind.slack-connected', ok: true, messageCount: null });
+  });
+
+  it.each([
+    ['SignInRequired', 'connection-test.kind.slack-sign-in-required'],
+    ['Failed', 'connection-test.kind.slack-failed'],
+    ['SlackMissingScope', 'connection-test.kind.slack-missing-scope'],
+    ['SlackRateLimited', 'connection-test.kind.slack-rate-limited'],
+  ])('gives %s a Slack sentence and marks it as not working', (kind, key) => {
+    expect(toOutcome(answer(kind), 'Slack')).toEqual({ key, ok: false, messageCount: null });
+  });
+
+  it('falls back to the general failure text for a kind it does not know, also for Slack', () => {
+    expect(toOutcome(answer('SomethingNew', { ok: true, messageCount: 1 }), 'Slack')).toEqual({ key: 'connection-test.kind.failed', ok: false, messageCount: null });
+  });
+
+  it('keeps the mail sentences when the kind is mail', () => {
+    expect(toOutcome(answer('SignInRequired'), 'Imap').key).toBe('connection-test.kind.sign-in-required');
+    expect(toOutcome(answer('Connected', { ok: true }), 'Imap').key).toBe('connection-test.kind.connected-no-count');
+  });
+});

@@ -449,11 +449,24 @@ describe('RunComponent', () => {
       expect(rows[1]).toEqual(['Arbeit', 'never', 'not read yet']);
       expect(rows[3][1]).toBe(`${formatTimestamp('2026-11-26T09:00:00Z', 'en')}, without success`);
       expect(rows[2][2]).toBe('New sign-in needed');
-      expect(rows[3][2]).toBe('An error occurred at the last pass. Error type (for support): ImapProtocolException');
+      expect(rows[3][2]).toBe('Distill could not read this account at the last pass. Error type (for support): ImapProtocolException');
       expect(rows[4][2]).toBe('Microsoft could not be reached at the last pass');
       const small = mailboxRows()[3].querySelector('small.error-detail') as HTMLElement;
       expect(text(small)).toBe('Error type (for support): ImapProtocolException');
-      expect(text(mailboxRows()[3].querySelector('.state'))).toBe('An error occurred at the last pass.');
+      expect(text(mailboxRows()[3].querySelector('.state'))).toBe('Distill could not read this account at the last pass.');
+    });
+
+    it('lists a Slack account like a mailbox, in Slack words, and a warning without "without success"', async () => {
+      await open(IDLE, [
+        account({ id: 's-1', displayName: 'Team', kind: 'Slack', authKind: 'SlackUserToken', host: 'team.slack.com', userName: 'anna', folder: '', lastError: 'SlackRateLimited' }),
+        account({ id: 's-2', displayName: 'Team 2', kind: 'Slack', authKind: 'SlackUserToken', needsSignIn: true, lastError: 'SignInRequired' }),
+      ]);
+
+      const rows = mailboxRows().map((row) => cells(row));
+      expect(rows[0][0]).toBe('Team');
+      expect(rows[0][1]).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
+      expect(rows[0][2]).toContain('Slack slowed Distill down at the last pass');
+      expect(rows[1][2]).toBe('Needs reconnecting: renew the key');
     });
 
     it('says plainly that no mailbox is set up', async () => {

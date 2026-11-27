@@ -151,6 +151,17 @@ describe('MailboxesPageService', () => {
       expect(service.results()['a-1']).toEqual({ key: 'connection-test.kind.connected', ok: true, messageCount: 42 });
     });
 
+    it('reads the test answer of a Slack account in Slack words', () => {
+      service.load();
+      reload([account({ kind: 'Slack', authKind: 'SlackUserToken', host: 'team.slack.com', userName: 'anna', folder: '' })]);
+
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: null });
+      reload();
+
+      expect(service.results()['a-1']).toEqual({ key: 'connection-test.kind.slack-connected', ok: true, messageCount: null });
+    });
+
     it('starts only one test per mailbox, however often it is asked', () => {
       service.test('a-1');
       service.test('a-1');

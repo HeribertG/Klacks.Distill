@@ -17,3 +17,16 @@ export const NEEDS_SIGN_IN_KEY = 'mailboxes.state.needs-sign-in';
 export const DISABLED_KEY = 'mailboxes.state.disabled';
 export const NOT_READ_YET_KEY = 'mailboxes.state.not-read-yet';
 export const OK_KEY = 'mailboxes.state.ok';
+
+export const SLACK_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  SignInRequired: 'last-error.slack-sign-in-required',
+  SlackMissingScope: 'last-error.slack-missing-scope',
+  SlackUnavailable: 'last-error.slack-unavailable',
+};
+
+export const WARNING_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  SlackRateLimited: 'last-error.slack-rate-limited',
+  SlackSearchUnavailable: 'last-error.slack-search-unavailable',
+};
+
+export const SLACK_NEEDS_TOKEN_KEY = 'mailboxes.state.slack-needs-token';

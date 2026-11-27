@@ -17,6 +17,12 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   SlackRateLimited: 'connection-test.kind.slack-rate-limited',
 };
 
+export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
+  Connected: 'connection-test.kind.slack-connected',
+  SignInRequired: 'connection-test.kind.slack-sign-in-required',
+  Failed: 'connection-test.kind.slack-failed',
+};
+
 export const CONNECTED_WITHOUT_COUNT_KEY = 'connection-test.kind.connected-no-count';
 export const UNKNOWN_KIND_KEY = 'connection-test.kind.failed';
 export const MAILBOX_GONE_KEY = 'mailboxes.error.gone';

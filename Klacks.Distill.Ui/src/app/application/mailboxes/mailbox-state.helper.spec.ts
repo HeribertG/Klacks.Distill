@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
-import { mailboxState } from './mailbox-state.helper';
+import { lastAttemptFailed, mailboxState } from './mailbox-state.helper';
 
 const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
   id: 'a-1',
@@ -20,6 +20,9 @@ const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSu
   notifyPreviewEnabled: true,
   ...overrides,
 });
+
+const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+  account({ host: 'team.slack.com', userName: 'anna', folder: '', authKind: 'SlackUserToken', kind: 'Slack', ...overrides });
 
 describe('mailboxState', () => {
   it('is fine for a mailbox that was read without an error', () => {
@@ -81,5 +84,62 @@ describe('mailboxState', () => {
 
   it('shows an error before the switched-off state', () => {
     expect(mailboxState(account({ isEnabled: false, lastError: 'SignInRequired' })).key).toBe('last-error.sign-in-required');
+  });
+});
+
+describe('mailboxState of a Slack account', () => {
+  it('is fine for a Slack account that was read without an error', () => {
+    expect(mailboxState(slack())).toEqual({ key: 'mailboxes.state.ok', detail: null, needsAttention: false });
+  });
+
+  it('asks to renew the key, never for a Microsoft sign-in', () => {
+    expect(mailboxState(slack({ needsSignIn: true, lastError: 'SignInRequired' }))).toEqual({
+      key: 'mailboxes.state.slack-needs-token',
+      detail: null,
+      needsAttention: true,
+    });
+  });
+
+  it.each([
+    ['SignInRequired', 'last-error.slack-sign-in-required'],
+    ['SlackMissingScope', 'last-error.slack-missing-scope'],
+    ['SlackUnavailable', 'last-error.slack-unavailable'],
+  ])('says in Slack words what %s means', (lastError, key) => {
+    expect(mailboxState(slack({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
+  });
+
+  it.each([
+    ['SlackRateLimited', 'last-error.slack-rate-limited'],
+    ['SlackSearchUnavailable', 'last-error.slack-search-unavailable'],
+  ])('shows the warning %s with its own sentence and not as something to fix', (lastError, key) => {
+    expect(mailboxState(slack({ lastError }))).toEqual({ key, detail: null, needsAttention: false });
+  });
+
+  it('never gives a Slack account a sentence about a mail server: an exception name stays small print', () => {
+    expect(mailboxState(slack({ lastError: 'SocketException' }))).toEqual({ key: 'last-error.other', detail: 'SocketException', needsAttention: true });
+  });
+
+  it('keeps the Microsoft sentence for a mail account with the same value', () => {
+    expect(mailboxState(account({ lastError: 'SignInRequired' })).key).toBe('last-error.sign-in-required');
+  });
+
+  it('gives a value it does not know yet, for either kind, the one general sentence with the value as small print', () => {
+    expect(mailboxState(slack({ lastError: 'SomeFutureError' }))).toEqual({ key: 'last-error.other', detail: 'SomeFutureError', needsAttention: true });
+    expect(mailboxState(account({ lastError: 'SomeFutureError' }))).toEqual({ key: 'last-error.other', detail: 'SomeFutureError', needsAttention: true });
+  });
+});
+
+describe('lastAttemptFailed', () => {
+  it('is false when the last attempt had no error', () => {
+    expect(lastAttemptFailed(account())).toBe(false);
+    expect(lastAttemptFailed(account({ lastError: '' }))).toBe(false);
+  });
+
+  it.each(['SignInRequired', 'SlackMissingScope', 'SlackUnavailable', 'AuthenticationException', 'constructor', 'SomeFutureError'])('is true for the error %s', (lastError) => {
+    expect(lastAttemptFailed(slack({ lastError }))).toBe(true);
+  });
+
+  it.each(['SlackRateLimited', 'SlackSearchUnavailable'])('is false for the warning %s', (lastError) => {
+    expect(lastAttemptFailed(slack({ lastError }))).toBe(false);
   });
 });

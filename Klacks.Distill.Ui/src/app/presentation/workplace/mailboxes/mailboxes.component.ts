@@ -18,7 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
-import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
+import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
@@ -72,7 +72,7 @@ export class MailboxesComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly rows = computed<readonly MailboxRow[]>(() =>
-    this.page.accounts().map((account) => ({ account, state: mailboxState(account) })),
+    this.page.accounts().map((account) => ({ account, state: mailboxState(account), lastAttemptFailed: lastAttemptFailed(account) })),
   );
 
   ngOnInit(): void {

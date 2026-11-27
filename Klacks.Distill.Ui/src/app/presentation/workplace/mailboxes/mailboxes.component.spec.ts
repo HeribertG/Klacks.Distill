@@ -193,6 +193,16 @@ describe('MailboxesComponent', () => {
       expect(textOf(cells(rows()[0])[3])).toBe(`${formatTimestamp('2026-11-26T09:00:00Z', 'en')}, without success`);
     });
 
+    it('shows a Slack warning with its own sentence and without "without success" next to the time', async () => {
+      await open([
+        account({ kind: 'Slack', authKind: 'SlackUserToken', host: 'team.slack.com', userName: 'anna', folder: '', lastError: 'SlackSearchUnavailable' }),
+      ]);
+
+      expect(textOf(cells(rows()[0])[3])).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
+      expect(textOf(cells(rows()[0])[4])).toContain('Mentions are off for now');
+      expect(cells(rows()[0])[4].querySelector('.state.attention')).toBeNull();
+    });
+
     it('shows "never" for a mailbox that was not read yet', async () => {
       await open([account({ lastSyncUtc: null })]);
 
@@ -243,7 +253,7 @@ describe('MailboxesComponent', () => {
     it('says plainly that something went wrong for an unknown last error and keeps the type name as small print', async () => {
       await open([account({ lastError: 'ImapProtocolException' })]);
 
-      expect(textOf(cells(rows()[0])[4])).toContain('An error occurred at the last pass.');
+      expect(textOf(cells(rows()[0])[4])).toContain('Distill could not read this account at the last pass.');
       expect(textOf(cells(rows()[0])[4].querySelector('.error-detail'))).toBe('Error type (for support): ImapProtocolException');
     });
 

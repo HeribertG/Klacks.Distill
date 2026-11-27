@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Data flow of the page "Postfächer": the list, a connection test per mailbox (with its result in plain words), delete and
+ * Data flow of the page "Konten" (mailboxes and chat accounts): the list, a connection test per account (its result in plain words of the account's kind), delete and
  * the password change of a password mailbox, which is followed by a connection test. A mailbox runs one action at a time
  * (test, password change or delete); a second request for the same mailbox is ignored, so nothing is sent twice. Nothing
  * here changes the mailbox on the mail server; delete removes only Distill's own rows. The new password only passes
@@ -23,6 +23,8 @@ import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, defer, EMPTY, finalize, map, Observable, of, switchMap, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { MAIL_KIND } from '../../domain/constants/source-kinds.constants';
+import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
@@ -157,10 +159,15 @@ export class MailboxesPageService {
   }
 
   private runTest(id: string): Observable<MailboxTestOutcome | null> {
+    const kind = this.kindOf(id);
     return this.api.test(id).pipe(
-      map((result) => this.accept(id, toOutcome(result))),
+      map((result) => this.accept(id, toOutcome(result, kind))),
       catchError((error: unknown) => of(this.testFailed(id, statusOf(error)))),
     );
+  }
+
+  private kindOf(id: string): SourceKind {
+    return this.accounts().find((account) => account.id === id)?.kind ?? MAIL_KIND;
   }
 
   private accept(id: string, outcome: MailboxTestOutcome): MailboxTestOutcome {

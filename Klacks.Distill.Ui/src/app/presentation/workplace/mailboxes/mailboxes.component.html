@@ -59,7 +59,7 @@
               </td>
               <td class="last-sync">
                 @if (row.account.lastSyncUtc; as lastSync) {
-                  @if (row.account.lastError) {
+                  @if (row.lastAttemptFailed) {
                     {{ 'mailboxes.last-attempt-failed' | translate: { time: (lastSync | timestamp: language()) } }}
                   } @else {
                     {{ lastSync | timestamp: language() }}

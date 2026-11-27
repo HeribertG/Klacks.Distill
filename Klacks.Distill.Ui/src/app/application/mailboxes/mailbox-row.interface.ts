@@ -6,4 +6,5 @@ import { MailboxState } from './mailbox-state.interface';
 export interface MailboxRow {
   readonly account: SourceAccountSummary;
   readonly state: MailboxState;
+  readonly lastAttemptFailed: boolean;
 }
