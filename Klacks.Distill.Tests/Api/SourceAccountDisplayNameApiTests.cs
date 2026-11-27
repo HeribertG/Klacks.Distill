@@ -73,6 +73,17 @@ public class SourceAccountDisplayNameApiTests
     }
 
     [Test]
+    public async Task The_new_name_is_never_written_to_the_log()
+    {
+        const string Marker = "log-marker-name-91c3";
+        var id = await SeedAsync(SourceKind.Slack, SourceAuthKind.SlackUserToken);
+
+        (await Put(id, $"{{\"displayName\":\"{Marker}\"}}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        _factory.Logs.AllText.ShouldNotContain(text => text.Contains(Marker, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Test]
     public async Task The_name_is_trimmed_and_cleaned_like_on_create()
     {
         var id = await SeedAsync(SourceKind.Slack, SourceAuthKind.SlackUserToken);
