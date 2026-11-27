@@ -36,7 +36,7 @@ internal static class SlackApiConstants
     internal const string DirectConversationTypes = "im,mpim";
     internal const string TrueValue = "true";
     internal const string TimestampSort = "timestamp";
-    internal const string DescendingSort = "desc";
+    internal const string AscendingSort = "asc";
 
     internal const string OkProperty = "ok";
     internal const string ErrorProperty = "error";

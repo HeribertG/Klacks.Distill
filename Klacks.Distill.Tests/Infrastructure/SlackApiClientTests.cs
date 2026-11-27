@@ -236,7 +236,7 @@ public class SlackApiClientTests
         var form = _slack.Requests.Single().Form;
         form["query"].ShouldBe("<@U0SELF01> after:2026-11-19");
         form["sort"].ShouldBe("timestamp");
-        form["sort_dir"].ShouldBe("desc");
+        form["sort_dir"].ShouldBe("asc");
         form["count"].ShouldBe("100");
         form["page"].ShouldBe("2");
     }

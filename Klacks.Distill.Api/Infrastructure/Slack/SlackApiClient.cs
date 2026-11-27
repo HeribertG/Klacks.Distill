@@ -152,7 +152,7 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
         {
             [SlackApiConstants.QueryField] = query,
             [SlackApiConstants.SortField] = SlackApiConstants.TimestampSort,
-            [SlackApiConstants.SortDirectionField] = SlackApiConstants.DescendingSort,
+            [SlackApiConstants.SortDirectionField] = SlackApiConstants.AscendingSort,
             [SlackApiConstants.CountField] = Number(count),
             [SlackApiConstants.PageField] = Number(page),
         };

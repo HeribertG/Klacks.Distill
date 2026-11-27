@@ -14,7 +14,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// for, and the account's state. A cursor created in this pass may be moved back to an earlier start (<see cref="StartNoLaterThan"/>);
 /// a stored cursor never is. <see cref="Select"/> applies the cap and moves every cursor
 /// over its unbroken run of handled items (decision D15). An item put back with <see cref="Defer"/> (a mention beyond the per-pass
-/// call cap) is never handled in this pass, so its cursor stays in front of it and the next pass finds it again.
+/// call cap) is never handled in this pass, so its cursor stays in front of it and the next pass finds it again; on the first pass,
+/// a deferred item older than the oldest message kept counts as handled, because the first-run rule would have skipped it anyway, so
+/// it does not come back later.
 /// </summary>
 internal sealed class SlackPass
 {
@@ -204,11 +206,15 @@ internal sealed class SlackPass
             handled.UnionWith(selected.Select(candidate => candidate.ExternalId));
         }
 
+        var firstRunBoundary = FirstRun && selected.Count > 0 && selected.Count < all.Count
+            ? selected.Select(candidate => candidate.Ts).Min(SlackTimestamp.Comparer)
+            : null;
         foreach (var (cursor, items) in _progress)
         {
             foreach (var item in items.OrderBy(item => item.Ts, SlackTimestamp.Comparer))
             {
-                if (item.ExternalId is not null && !handled.Contains(item.ExternalId))
+                var olderThanKept = firstRunBoundary is not null && SlackTimestamp.Compare(item.Ts, firstRunBoundary) < 0;
+                if (item.ExternalId is not null && !handled.Contains(item.ExternalId) && !olderThanKept)
                 {
                     break;
                 }

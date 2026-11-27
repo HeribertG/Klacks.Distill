@@ -364,12 +364,13 @@ public sealed class SlackChatReader(
     {
         var cursor = pass.EnsureCursor(ChatCursorKind.MentionSearch, string.Empty, string.Empty, string.Empty, null);
         var query = string.Format(CultureInfo.InvariantCulture, SlackApiConstants.MentionQueryFormat, pass.SelfUserId);
-        var matches = await SearchAsync(pass, cursor, query, cancellationToken);
-        if (matches is null)
+        var found = await SearchAsync(pass, cursor, query, cancellationToken);
+        if (found is null)
         {
             return;
         }
 
+        var matches = found.Where(match => cursor.LastTs is null || SlackTimestamp.IsNewer(match.Ts, cursor.LastTs)).ToList();
         foreach (var match in pass.FirstRun ? matches.AsEnumerable().Reverse() : matches)
         {
             var externalId = ChatMessageId.Build(match.ChannelId, match.Ts);
@@ -592,7 +593,10 @@ public sealed class SlackChatReader(
             .ToString(SlackApiConstants.SearchDateFormat, CultureInfo.InvariantCulture);
         var query = string.Format(CultureInfo.InvariantCulture, SlackApiConstants.WindowedQueryFormat, baseQuery, afterDate);
         var matches = new List<SlackSearchMatch>();
-        for (var page = FirstSearchPage; page <= SlackDefaults.MaxSearchPages; page++)
+        var pagesWithNewMatches = 0;
+        for (var page = FirstSearchPage;
+             page <= SlackDefaults.MaxSearchPagesWalked && pagesWithNewMatches < SlackDefaults.MaxSearchPages;
+             page++)
         {
             var result = await client.SearchMessagesAsync(pass.Account.Id, pass.Token, query, page, SlackDefaults.SearchPageCount, cancellationToken);
             if (!pass.Accept(result, search: true))
@@ -603,7 +607,12 @@ public sealed class SlackChatReader(
             var found = result.Value!.Matches;
             pass.MalformedSkipped += result.Value.Malformed;
             matches.AddRange(found);
-            if (page >= result.Value.Pages || found.Count == 0 || !SlackTimestamp.IsNewer(found[^1].Ts, fromTs))
+            if (found.Any(match => SlackTimestamp.IsNewer(match.Ts, fromTs)))
+            {
+                pagesWithNewMatches++;
+            }
+
+            if (page >= result.Value.Pages || found.Count == 0)
             {
                 break;
             }
