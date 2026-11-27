@@ -532,7 +532,7 @@
   "slack-add.done.connected-workspace": "Verbunden mit «{{workspace}}».",
   "slack-add.done.domain": "Adresse des Arbeitsbereichs: {{domain}}",
   "slack-add.done.finish": "Fertig",
-  "slack-add.done.first-pass": "Beim nächsten Abruf liest Distill die Nachrichten der letzten 7 Tage, höchstens 50. Den Abruf kannst du auf der Seite «Abruf» starten.",
+  "slack-add.done.first-pass": "Nach dem Verbinden holt Distill höchstens 50 Nachrichten aus den 7 Tagen davor, die neuesten zuerst; ältere Nachrichten aus dieser Zeit holt es nicht nach. Alles, was ab dem Verbinden neu kommt, liest Distill vollständig. Den Abruf kannst du auf der Seite «Abruf» starten.",
   "slack-add.done.mode-distill": "Distill verdichtet die Nachrichten dieses Kontos mit KI.",
   "slack-add.done.mode-notify": "Distill meldet die Nachrichten dieses Kontos nur, ohne KI.",
   "slack-add.done.title": "Verbunden",

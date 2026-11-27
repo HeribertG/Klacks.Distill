@@ -261,8 +261,8 @@ die App in einem Firmen-Slack freigibt, sieht diese Liste.
 5. Danach auf der Seite «Abruf» «Abruf jetzt starten», oder auf den automatischen Abruf warten.
 
 **Wie viel ein Abruf liest.** Ein Abruf liest zuerst alle Postfächer und danach die Slack-Konten; ein langsames Slack hält deine Mails also
-nicht auf. Beim ersten Abruf eines Slack-Kontos schaut Distill auf die letzten 7 Tage und nimmt davon die neuesten 50 Nachrichten; ältere
-Nachrichten aus diesen 7 Tagen holt es auch später nicht nach. Ab dem zweiten Abruf nimmt Distill je Abruf höchstens 50 neue Nachrichten
+nicht auf. Nach dem Verbinden holt Distill höchstens 50 Nachrichten aus den 7 Tagen davor, die neuesten zuerst; ältere Nachrichten aus
+dieser Zeit holt es nicht nach. Alles, was ab dem Verbinden neu kommt, liest Distill vollständig: je Abruf höchstens 50 neue Nachrichten
 eines Kontos, die ältesten zuerst; was übrig bleibt, kommt beim nächsten Abruf dran. Ein Slack-Konto liest Distill je Abruf höchstens zwei
 Minuten lang (die Arbeit der KI zählt nicht dazu) und macht danach beim nächsten Abruf weiter. Beim Konto steht dann, dass Slack Distill
 gebremst hat oder das Lesen zu lange dauerte; das ist eine Warnung, kein Fehler.

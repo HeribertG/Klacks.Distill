@@ -532,7 +532,7 @@
   "slack-add.done.connected-workspace": "Collegato a «{{workspace}}».",
   "slack-add.done.domain": "Indirizzo del workspace: {{domain}}",
   "slack-add.done.finish": "Fatto",
-  "slack-add.done.first-pass": "Al prossimo recupero Distill legge i messaggi degli ultimi 7 giorni, al massimo 50. Puoi avviare un recupero nella pagina «Recupero».",
+  "slack-add.done.first-pass": "Dopo il collegamento Distill recupera al massimo 50 messaggi dei 7 giorni precedenti, partendo dai più recenti; i messaggi più vecchi di quel periodo non li recupera più. Tutto ciò che arriva di nuovo dal collegamento in poi, Distill lo legge per intero. Puoi avviare un recupero nella pagina «Recupero».",
   "slack-add.done.mode-distill": "Distill riassume i messaggi di questo account con l'IA.",
   "slack-add.done.mode-notify": "Distill segnala solo i messaggi di questo account, senza IA.",
   "slack-add.done.title": "Collegato",

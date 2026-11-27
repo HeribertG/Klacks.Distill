@@ -532,7 +532,7 @@
   "slack-add.done.connected-workspace": "Connected with \"{{workspace}}\".",
   "slack-add.done.domain": "Workspace address: {{domain}}",
   "slack-add.done.finish": "Done",
-  "slack-add.done.first-pass": "At the next pass Distill reads the messages of the last 7 days, at most 50. You can start a pass on the page \"Pass\".",
+  "slack-add.done.first-pass": "After connecting, Distill fetches at most 50 messages from the 7 days before, newest first; it does not fetch older messages from that time later. Everything that arrives new from connecting on, Distill reads in full. You can start a pass on the page \"Pass\".",
   "slack-add.done.mode-distill": "Distill summarises the messages of this account with AI.",
   "slack-add.done.mode-notify": "Distill only reports the messages of this account, without AI.",
   "slack-add.done.title": "Connected",

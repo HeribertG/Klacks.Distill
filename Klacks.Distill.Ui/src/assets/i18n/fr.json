@@ -532,7 +532,7 @@
   "slack-add.done.connected-workspace": "Connecté à « {{workspace}} ».",
   "slack-add.done.domain": "Adresse de l'espace de travail : {{domain}}",
   "slack-add.done.finish": "Terminé",
-  "slack-add.done.first-pass": "Lors de la prochaine relève, Distill lit les messages des 7 derniers jours, 50 au plus. Vous pouvez lancer une relève sur la page « Relève ».",
+  "slack-add.done.first-pass": "Après la connexion, Distill récupère au plus 50 messages des 7 jours précédents, les plus récents d'abord. Il ne récupère pas plus tard les messages plus anciens de cette période. Tout ce qui arrive de nouveau à partir de la connexion, Distill le lit en entier. Vous pouvez lancer une relève sur la page « Relève ».",
   "slack-add.done.mode-distill": "Distill résume les messages de ce compte avec l'IA.",
   "slack-add.done.mode-notify": "Distill signale seulement les messages de ce compte, sans IA.",
   "slack-add.done.title": "Connecté",

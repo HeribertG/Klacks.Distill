@@ -629,7 +629,10 @@ describe('SlackAddDialogComponent', () => {
       expect(textOf(el('.modal-body'))).toContain('Connected with "Team Muster" as "anna".');
       expect(textOf(el('.done-domain'))).toBe('Workspace address: team-muster.slack.com');
       expect(textOf(el('.done-mode'))).toBe('Distill summarises the messages of this account with AI.');
-      expect(textOf(el('.modal-body'))).toContain('the last 7 days, at most 50');
+      expect(textOf(el('.modal-body'))).toContain(
+        'After connecting, Distill fetches at most 50 messages from the 7 days before, newest first; it does not fetch older messages from that time later. Everything that arrives new from connecting on, Distill reads in full.',
+      );
+      expect(textOf(el('.modal-body'))).not.toContain('next pass');
       expect(el('.step-count')).toBeNull();
       expect(fixture.componentInstance.token()).toBe('');
       expect(host.innerHTML).not.toContain(TOKEN);
