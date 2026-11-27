@@ -90,6 +90,13 @@ public interface ISourceAccountRepository
         Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, bool includeBotMessages, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Replaces only the display name of an account of any kind; every other column stays as it is, also when it changed since the
+    /// caller read the account. The caller passes the cleaned name.
+    /// </summary>
+    /// <returns>False when no account has this id; nothing is written then</returns>
+    Task<bool> SaveDisplayNameAsync(Guid accountId, string displayName, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores the backlog boundary of a chat account, and only while it has none: a boundary once written is never moved.
     /// </summary>
     Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken);

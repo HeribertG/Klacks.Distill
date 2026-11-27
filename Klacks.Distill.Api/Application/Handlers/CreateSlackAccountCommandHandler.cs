@@ -95,7 +95,7 @@ public sealed class CreateSlackAccountCommandHandler(
     {
         var candidates = new[] { requested, identity.TeamName, identity.WorkspaceDomain, identity.TeamId };
         return candidates
-            .Select(candidate => TextSanitizer.Clean(candidate?.Trim(), FieldLimits.NameLength, allowLineBreaks: false))
+            .Select(AccountDisplayNameRule.Normalize)
             .First(candidate => candidate.Length > 0);
     }
 
