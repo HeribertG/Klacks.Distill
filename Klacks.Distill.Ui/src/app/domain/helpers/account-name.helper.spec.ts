@@ -1,0 +1,52 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { SourceAccountSummary } from '../models/mailboxes/source-account-summary.interface';
+import { accountName, isSlackTeamId } from './account-name.helper';
+
+const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
+  id: 's-1',
+  displayName: 'Team Muster',
+  host: 'team-muster.slack.com',
+  userName: 'anna',
+  folder: '',
+  isEnabled: true,
+  lastSyncUtc: null,
+  lastError: null,
+  authKind: 'SlackUserToken',
+  needsSignIn: false,
+  kind: 'Slack',
+  processingMode: 'Distill',
+  aiAllowed: true,
+  notifyPreviewEnabled: true,
+  ...overrides,
+});
+
+describe('isSlackTeamId', () => {
+  it.each(['T0123ABCD', 'T024BE7LD', 'T0123456789AB'])('recognises the raw team id %s', (value) => {
+    expect(isSlackTeamId(value)).toBe(true);
+  });
+
+  it.each(['Team Muster', 'TEAM', 'T0123abcd', 'T01 23ABCD', 'X0123ABCD', 'T0123', '', ' T0123ABCD'])('takes %j for a name', (value) => {
+    expect(isSlackTeamId(value)).toBe(false);
+  });
+});
+
+describe('accountName', () => {
+  it('keeps the display name of a Slack account', () => {
+    expect(accountName(slack())).toBe('Team Muster');
+  });
+
+  it.each(['', '   ', 'T0123ABCD'])('takes the workspace address when the display name is %j', (displayName) => {
+    expect(accountName(slack({ displayName }))).toBe('team-muster.slack.com');
+  });
+
+  it('has no name when neither a usable display name nor a workspace address is there', () => {
+    expect(accountName(slack({ displayName: 'T0123ABCD', host: '' }))).toBeNull();
+    expect(accountName(slack({ displayName: ' ', host: '  ' }))).toBeNull();
+  });
+
+  it('keeps the display name of a mail account exactly as it is', () => {
+    expect(accountName(slack({ kind: 'Imap', authKind: 'Password', displayName: 'T0123ABCD' }))).toBe('T0123ABCD');
+    expect(accountName(slack({ kind: 'Imap', authKind: 'Password', displayName: '' }))).toBe('');
+  });
+});

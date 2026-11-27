@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The page "Postfächer": the mailboxes with their sign-in kind, the time of the last read attempt (with "without success" when it failed; the API sets it on every attempt of a pass) and state in plain words, adding a mailbox
+ * The page "Konten": mailboxes and Slack accounts with their kind and sign-in, the time of the last read attempt (with "without success" when it failed, never for a warning; the API sets it on every attempt of a pass) and state in plain words, adding a mailbox
  * from its mail address (a dialog; a Microsoft mailbox goes on to the sign-in by code), a connection test per mailbox (the
  * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox, the password change of a password mailbox (a
  * dialog, followed by a connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens
@@ -10,7 +10,10 @@
  * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
- * Names, addresses and server names come from outside and are only shown as text. The state and the actions live in the
+ * A Slack account shows its workspace address and its processing mode, offers only the connection test and delete (its own
+ * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
+ * and never a password or Microsoft action; its name falls back to the workspace address, then to a placeholder (see
+ * accountName). Names, addresses, workspace and server names come from outside and are only shown as text. The state and the actions live in the
  * page service, which ends with the page; the dialogs share it through the injector of this page.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit } from '@angular/core';
@@ -22,6 +25,8 @@ import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
+import { SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
+import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
@@ -37,9 +42,13 @@ import { MailboxAddDialogComponent } from './mailbox-add-dialog/mailbox-add-dial
 import { MailboxAddResult } from './mailbox-add-dialog/mailbox-add-result.type';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
 import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-password-target.interface';
+import { PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
+const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
+const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
+const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
 const DELETE_CONFIRM_KEY = 'mailboxes.delete.confirm';
 const DELETE_DONE_KEY = 'mailboxes.delete.done';
 const SWITCH_TITLE_KEY = 'mailboxes.switch-microsoft.title';
@@ -71,12 +80,23 @@ export class MailboxesComponent implements OnInit {
   private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
 
+  protected readonly modeKeys = PROCESSING_MODE_ROW_KEYS;
+  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
+
   protected readonly rows = computed<readonly MailboxRow[]>(() =>
     this.page.accounts().map((account) => ({ account, state: mailboxState(account), lastAttemptFailed: lastAttemptFailed(account) })),
   );
 
   ngOnInit(): void {
     this.page.load();
+  }
+
+  protected isSlack(account: SourceAccountSummary): boolean {
+    return account.kind === SLACK_KIND;
+  }
+
+  protected nameOf(account: SourceAccountSummary): string | null {
+    return accountName(account);
   }
 
   protected isMicrosoft(account: SourceAccountSummary): boolean {
@@ -125,8 +145,12 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected remove(account: SourceAccountSummary): void {
-    this.confirm(DELETE_TITLE_KEY, DELETE_MESSAGE_KEY, DELETE_CONFIRM_KEY, account).then(
-      () => this.delete(account, () => this.toast.showSuccess(this.translate.instant(DELETE_DONE_KEY, { name: account.displayName }))),
+    const slack = this.isSlack(account);
+    const titleKey = slack ? DELETE_SLACK_TITLE_KEY : DELETE_TITLE_KEY;
+    const messageKey = slack ? DELETE_SLACK_MESSAGE_KEY : DELETE_MESSAGE_KEY;
+    const name = this.shownName(account);
+    this.confirm(titleKey, messageKey, DELETE_CONFIRM_KEY, name).then(
+      () => this.delete(account, () => this.toast.showSuccess(this.translate.instant(DELETE_DONE_KEY, { name }))),
       () => undefined,
     );
   }
@@ -141,7 +165,7 @@ export class MailboxesComponent implements OnInit {
   }
 
   private confirmSwitch(account: SourceAccountSummary): void {
-    this.confirm(SWITCH_TITLE_KEY, SWITCH_MESSAGE_KEY, SWITCH_CONFIRM_KEY, account).then(
+    this.confirm(SWITCH_TITLE_KEY, SWITCH_MESSAGE_KEY, SWITCH_CONFIRM_KEY, account.displayName).then(
       () =>
         this.delete(account, () =>
           this.openSignIn({ mode: 'new', displayName: account.displayName, mailboxAddress: account.userName }),
@@ -150,13 +174,16 @@ export class MailboxesComponent implements OnInit {
     );
   }
 
-  private confirm(titleKey: string, messageKey: string, confirmKey: string, account: SourceAccountSummary): Promise<unknown> {
+  private confirm(titleKey: string, messageKey: string, confirmKey: string, name: string): Promise<unknown> {
     return openGuardedDialog(this.modal, ConfirmDialogComponent, {
       injector: this.injector,
       titleId: CONFIRM_DIALOG_TITLE_ID,
-      configure: (dialog) =>
-        dialog.configure({ titleKey, message: this.translate.instant(messageKey, { name: account.displayName }), confirmKey }),
+      configure: (dialog) => dialog.configure({ titleKey, message: this.translate.instant(messageKey, { name }), confirmKey }),
     }).result;
+  }
+
+  private shownName(account: SourceAccountSummary): string {
+    return this.nameOf(account) ?? this.translate.instant(SLACK_UNNAMED_KEY);
   }
 
   private afterAdd(result: MailboxAddResult): void {

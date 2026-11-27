@@ -46,11 +46,18 @@
         </thead>
         <tbody>
           @for (row of rows(); track row.account.id) {
+            @let name = nameOf(row.account) ?? (unnamedKey | translate);
             <tr class="mailbox-row">
-              <td class="name">{{ row.account.displayName }}</td>
+              <td class="name">{{ name }}</td>
               <td class="address">{{ row.account.userName }}</td>
               <td class="sign-in">
-                @if (isMicrosoft(row.account)) {
+                @if (isSlack(row.account)) {
+                  {{ 'mailboxes.kind.slack' | translate }}
+                  @if (row.account.host) {
+                    <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
+                  }
+                  <small class="server mode">{{ modeKeys[row.account.processingMode] | translate }}</small>
+                } @else if (isMicrosoft(row.account)) {
                   {{ 'mailboxes.sign-in.microsoft' | translate }}
                 } @else {
                   {{ 'mailboxes.sign-in.password' | translate }}
@@ -91,12 +98,13 @@
                   type="button"
                   class="btn btn-sm normal-btn test-button"
                   [disabled]="isBusy(row.account)"
-                  [attr.aria-label]="'mailboxes.action.test-label' | translate: { name: row.account.displayName }"
+                  [attr.aria-label]="'mailboxes.action.test-label' | translate: { name: name }"
                   (click)="test(row.account)"
                 >
                   {{ 'mailboxes.action.test' | translate }}
                 </button>
-                @if (isMicrosoft(row.account)) {
+                @if (isSlack(row.account)) {
+                } @else if (isMicrosoft(row.account)) {
                   <button
                     type="button"
                     class="btn btn-sm sign-in-button"
@@ -133,7 +141,7 @@
                   type="button"
                   class="btn btn-sm normal-btn delete-button"
                   [disabled]="isBusy(row.account)"
-                  [attr.aria-label]="'mailboxes.action.delete-label' | translate: { name: row.account.displayName }"
+                  [attr.aria-label]="'mailboxes.action.delete-label' | translate: { name: name }"
                   (click)="remove(row.account)"
                 >
                   {{ 'mailboxes.action.delete' | translate }}
