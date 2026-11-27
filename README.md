@@ -33,9 +33,10 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 2. Warte. Beim ersten Mal steht im Fenster «Weboberfläche: Sie wird zum ersten Mal gebaut», das dauert ein paar Minuten. Schliesse das Fenster nicht; danach startet die API (noch einmal bis zu einer Minute). Die Meldungen im Fenster sind auf Deutsch; was schiefgeht, steht dort mit dem nächsten Schritt.
 3. Der Browser öffnet sich von selbst, sobald Distill bereit ist (im Fenster steht «Now listening on»). Öffnet er sich nicht, tippe `http://127.0.0.1:5080/` in die Adresszeile.
 4. Beim allerersten Öffnen legst du dein Passwort fest: mindestens 12 und höchstens 128 Zeichen, zweimal eingeben, dann «Passwort speichern und anmelden». Das ist das einzige Passwort von Distill; es gibt keine E-Mail zum Zurücksetzen. Vergessen? Siehe «Passwort vergessen» weiter unten.
-5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Postfächer** (deine Postfächer, Verbindung testen, Passwort ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails, die es nach drei Versuchen aufgegeben hat; die Suchleiste sucht hier nach Absender oder Betreff), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
+5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails und Chat-Nachrichten, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Konten** (deine Postfächer und Slack-Konten: Verbindung prüfen, Passwort ändern oder Schlüssel erneuern, Modus ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails und Slack-Nachrichten, die es nach drei Versuchen aufgegeben hat; die Suchleiste sucht hier nach Absender oder Betreff), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
 6. **Zuerst die KI einstellen:** Auf der Seite «KI-Einstellungen» beim gewünschten Anbieter «Bearbeiten», den Schlüssel eintragen und «Anbieter eingeschaltet» ankreuzen, speichern; dann «Modell hinzufügen» und beim neuen Modell «Als Standard verwenden». Ohne eingeschalteten Anbieter mit Schlüssel und ohne Standardmodell entstehen keine Notizen.
-7. **Ein Postfach hinzufügen:** Seite «Postfächer», «Postfach hinzufügen». Du tippst nur die Mail-Adresse; Distill schlägt den Mailserver vor, du bestätigst oder korrigierst ihn und gibst dann das Passwort des Postfachs ein. Distill testet die Verbindung sofort. Bei Outlook.com, Hotmail, Live und Microsoft 365 zeigt Distill stattdessen einen Code und eine Adresse von Microsoft; dort meldest du dich an. Das geht erst, wenn einmal die Microsoft-Anwendungs-ID eingetragen ist (`start-distill.ps1 -MicrosoftEinrichten`, Anleitung weiter unten). Danach auf der Seite «Abruf» «Abruf jetzt starten».
+7. **Ein Postfach hinzufügen:** Seite «Konten», «Konto hinzufügen», «Postfach (E-Mail)». Du tippst nur die Mail-Adresse; Distill schlägt den Mailserver vor, du bestätigst oder korrigierst ihn und gibst dann das Passwort des Postfachs ein. Distill testet die Verbindung sofort. Bei Outlook.com, Hotmail, Live und Microsoft 365 zeigt Distill stattdessen einen Code und eine Adresse von Microsoft; dort meldest du dich an. Das geht erst, wenn einmal die Microsoft-Anwendungs-ID eingetragen ist (`start-distill.ps1 -MicrosoftEinrichten`, Anleitung weiter unten). Danach auf der Seite «Abruf» «Abruf jetzt starten».
+8. **Slack verbinden (freiwillig):** Seite «Konten», «Konto hinzufügen», «Slack». Der Dialog führt dich in vier Schritten durch; was Distill dabei liest und was an die KI geht, steht im Abschnitt «Slack-Konto» weiter unten.
 
 **Die Adresse.** Öffne Distill immer unter `http://127.0.0.1:5080/` (nicht unter `localhost`). Der Browser merkt sich deine Anmeldung zu genau diesem Namen; unter `localhost` müsstest du dich noch einmal anmelden. Ein Lesezeichen sollte also diese Adresse tragen. Die Anmeldung gilt 14 Tage ohne Nutzung; «Abmelden» beendet sie überall.
 
@@ -47,6 +48,7 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 
 - Distill ist nur auf diesem Computer erreichbar: Die API lauscht nur auf `127.0.0.1`. Vom Handy, vom Tablet oder von einem anderen Rechner aus geht es nicht.
 - Nimmst du einen KI-Anbieter in der Cloud, gehen die Inhalte deiner Mails an diesen Anbieter. Von Massenmails gehen nur Absender und Betreff zur Vorprüfung.
+- Bei einem Slack-Konto im Modus «Mit KI verdichten» gehen die Texte dieser Nachrichten an den KI-Anbieter, dazu bis zu drei frühere Nachrichten des Gesprächs; im Modus «Nur melden» geht nichts an eine KI. Einzelheiten im Abschnitt «Slack-Konto».
 - Die Oberfläche speichert im Browser nur zwei Vorlieben (Sprache und Farbschema), nie ein Passwort und nie einen Schlüssel.
 - Die Oberfläche ist gebaut, mit automatischen Tests geprüft und von einem KI-Agenten einmal im Browser durchgeklickt (mit Testdaten, ohne echtes Postfach und ohne echten KI-Anbieter), aber noch nicht von einem Menschen. Was dir auffällt, ist willkommen.
 
@@ -171,7 +173,7 @@ Test prüft das), nicht Microsoft.
    später zu ändern verlangt vermutlich bei jedem Microsoft-Postfach eine neue Anmeldung.
 2. IMAP im Postfach prüfen und einschalten (bei Outlook.com unter Einstellungen, E-Mail, "Weiterleitung und IMAP", "Geräte und Apps die Verwendung von IMAP
    gestatten", englisch "Forwarding and IMAP", "Let devices and apps use IMAP"; beim Konto des ersten Durchlaufs stand der Schalter schon auf "an"; bei Microsoft 365 entscheidet die IT).
-3. Weboberfläche: Seite "Postfächer", "Postfach hinzufügen", Mail-Adresse und Name, "Weiter"; der Dialog zeigt den Link und den Code von Microsoft. Oder
+3. Weboberfläche: Seite "Konten", "Konto hinzufügen", "Postfach (E-Mail)", Mail-Adresse und Name, "Weiter"; der Dialog zeigt den Link und den Code von Microsoft. Oder
    `smoke-setup.ps1`: Anzeigename und Mail-Adresse eingeben. Das Skript zeigt eine Adresse von Microsoft und einen Code, bietet an, die
    Seite im Browser zu öffnen, und wartet. Du meldest dich dort mit genau dem Microsoft-Konto dieses Postfachs an und bestätigst. Danach
    prüft Distill einmal, ob der Mailserver den Zugang annimmt (nur lesend, bis etwa 20 Sekunden), speichert erst dann und testet das Postfach.
@@ -214,3 +216,95 @@ zugreift. Mail-Texte gehen nicht an Microsoft, sondern wie bei jedem Postfach nu
 liegt verschlüsselt in der Datenbank (der Schlüssel ausserhalb), der Zugangs-Token nur im Arbeitsspeicher. Der angezeigte Benutzercode ist
 kein Passwort; Distill schreibt ihn in keine Datei und kein Protokoll, und der Gerätecode verlässt den Server nie. Zugriff entziehen:
 siehe die Anleitung (Löschen des Postfachs in Distill entfernt nur Distills Kopie, nicht die Zustimmung bei Microsoft).
+
+## Slack-Konto (Direktnachrichten, Erwähnungen, Threads)
+
+**Stand: gebaut und mit Test-Attrappen geprüft; noch nicht gegen ein echtes Slack gelaufen.** Die Beschriftungen von Slack in dieser
+Anleitung («Your Apps», «Create New App», «From a manifest», «Install App», «OAuth & Permissions», «Basic Information», «Delete App» und so
+weiter) stammen aus Slacks Dokumentation. Ob Slacks Seiten heute genau so heissen, ist noch nicht geprüft; das geschieht beim ersten
+begleiteten Durchlauf.
+
+**Was Distill liest.** Nur, was an dich geht: Direktnachrichten, Gruppennachrichten, Antworten in Threads, in denen du mitschreibst, und
+Erwähnungen von dir. Um eine Nachricht zu verstehen, liest Distill dazu bis zu drei frühere Nachrichten desselben Gesprächs; das können
+Nachrichten anderer Leute sein. Allgemeines Kanalgeplauder liest Distill nicht. Distill sendet in Slack nie etwas und markiert dort nie
+etwas als gelesen. Es ruft nur lesende Slack-Methoden auf (`auth.test`, `users.conversations`, `conversations.history`,
+`conversations.replies`, `search.messages`, `users.info`), immer bei `https://slack.com/api/`.
+
+**Was die App darf, ehrlich gesagt.** Die App heisst «Distill (nur lesen)». Der Schlüssel der App darf mehr, als Distill liest:
+
+- `im:read`, `im:history`, `mpim:read`, `mpim:history`: deine Direkt- und Gruppennachrichten lesen.
+- `channels:history`, `groups:history`: alle öffentlichen und privaten Kanäle lesen, in denen du Mitglied bist. Distill braucht das nur, um
+  Antworten in Threads zu lesen, in denen du mitschreibst oder erwähnt wirst.
+- `search:read`: alles durchsuchen, was du in Slack sehen kannst, auch öffentliche Kanäle, denen du nicht beigetreten bist. Distill sucht
+  damit nur nach Erwähnungen von dir und nach deinen eigenen Beiträgen.
+- `users:read`: die Liste der Mitglieder des Arbeitsbereichs mit ihren Namen lesen. Distill fragt damit nur die Namen der Leute ab, die dir
+  geschrieben haben.
+
+Wer diesen Schlüssel bekommt, könnte so viel lesen. Darum liegt er verschlüsselt in der Datenbank, und Distill zeigt ihn nie wieder an. Wer
+die App in einem Firmen-Slack freigibt, sieht diese Liste.
+
+**Einrichtung, Schritt für Schritt** (etwa fünf Minuten):
+
+1. Seite «Konten», «Konto hinzufügen», «Slack». Schritt 1 sagt, was Distill liest.
+2. Schritt 2: Der Knopf «Seite «Your Apps» bei Slack öffnen» öffnet https://api.slack.com/apps in einem neuen Tab. Dort «Create New App»,
+   dann «From a manifest», deinen Arbeitsbereich wählen. Bietet Slack «YAML» und «JSON» zur Wahl, nimm «YAML». Lösche den Beispieltext
+   und füge den Text aus Distill ein (Knopf «Text kopieren»; geht das Kopieren nicht, markierst du den Text im Feld und kopierst ihn von
+   Hand). Dann «Next» und «Create». Die App heisst «Distill (nur lesen)» und gehört dir.
+3. Schritt 3: In der App links «Install App», dann «Install to Workspace», und erlauben. Gehört dein Slack einer Firma, muss vielleicht
+   jemand dort die App erst freigeben. Schalte nie «Token Rotation» ein: Das lässt sich nicht rückgängig machen, und Distill könnte danach
+   nicht mehr lesen.
+4. Schritt 4: In der App links «OAuth & Permissions», den «User OAuth Token» kopieren (er beginnt mit `xoxp-`) und in Distill einfügen.
+   Wähle den Modus und die Vorschau (siehe unten) und klick «Speichern und prüfen». Distill prüft den Schlüssel bei Slack und sagt bei jedem
+   Problem in einem Satz, was zu tun ist: fehlende Rechte mit ihren Namen, «Slack bremst» mit der Wartezeit, Schlüssel abgelehnt, Konto
+   gibt es schon.
+5. Danach auf der Seite «Abruf» «Abruf jetzt starten», oder auf den automatischen Abruf warten.
+
+**Wie viel ein Abruf liest.** Ein Abruf liest zuerst alle Postfächer und danach die Slack-Konten; ein langsames Slack hält deine Mails also
+nicht auf. Beim ersten Abruf eines Slack-Kontos liest Distill die Nachrichten der letzten 7 Tage. Bei jedem Abruf nimmt Distill höchstens
+50 neue Nachrichten eines Kontos und liest ein Slack-Konto höchstens zwei Minuten lang (die Arbeit der KI zählt nicht dazu). Was übrig
+bleibt, kommt beim nächsten Abruf dran. Beim Konto steht dann, dass Slack Distill gebremst hat oder das Lesen zu lange dauerte; das ist
+eine Warnung, kein Fehler.
+
+**Modus pro Konto.** Du wählst ihn beim Verbinden und kannst ihn später beim Konto mit «Modus ändern» wechseln. Die Änderung gilt sofort,
+auch während eines Abrufs, der gerade läuft.
+
+- **Mit KI verdichten** (Standard): An den KI-Anbieter, den du in den KI-Einstellungen gewählt hast, gehen der Text jeder Nachricht, bis zu
+  drei frühere Nachrichten desselben Gesprächs als Zusammenhang, der Anzeigename der Person, die geschrieben hat, und der Name des
+  Gesprächs. Slack-Kennungen (die internen Nummern von Personen, Kanälen und Arbeitsbereichen) gehen nicht an die KI.
+- **Nur melden:** Nichts geht an einen KI-Anbieter. Distill schreibt nach einer festen Regel, wer dir wo geschrieben hat; die Notiz trägt
+  das Zeichen «ohne KI». Eine Nachricht, die Distill ohne KI notiert hat, bleibt für immer von der KI ausgeschlossen, auch nach einem
+  Wechsel zurück zu «Mit KI verdichten».
+- **Vorschau speichern** (Schalter, Standard an): Bei einer Notiz ohne KI speichert Distill den Anfang der Nachricht, höchstens 280
+  Zeichen, so wie Slack ihn zeigt. In der Notiz steht er als Zitat unter «Anfang der Nachricht». Keine KI sieht diese Vorschau, aber sie
+  liegt in der Datenbank wie die Notizen aus Mails, und die Suche findet sie. Ist der Schalter aus, steht in einer Notiz ohne KI nie Text
+  der Nachricht, nur ein fester Satz von Distill unter «Hinweis von Distill». Diesen festen Satz gibt es auch bei eingeschaltetem
+  Schalter, wenn Distill den Text der Nachricht nicht mehr zur Hand hat. Der Schalter gilt für jede Notiz ohne KI dieses Kontos, auch für
+  Nachrichten, die im Modus «Nur melden» ankamen und nach einem Wechsel zu «Mit KI verdichten» noch einmal geliefert werden.
+
+**In den Notizen** steht bei einer Slack-Nachricht die Art des Gesprächs (Direktnachricht, Gruppennachricht, Antwort im Thread, Erwähnung)
+und sein Name statt eines Betreffs. «Im Original öffnen» öffnet die Nachricht in Slack in einem neuen Tab; Distill zeigt den Knopf nur für
+eine https-Adresse unter `slack.com`. Eine Slack-Nachricht, die Distill nach drei Versuchen nicht noch einmal lesen konnte, steht unter
+«Abgelegt und aufgegeben», «Aufgegeben»; in Slack bleibt sie, wie sie ist.
+
+**Schlüssel erneuern.** Nimmt Slack den Schlüssel nicht mehr an (App entfernt, Schlüssel zurückgezogen), steht beim Konto «Neu verbinden
+nötig: Schlüssel erneuern». Klick beim Konto «Schlüssel erneuern», öffne bei Slack auf https://api.slack.com/apps deine App «Distill (nur
+lesen)», links «OAuth & Permissions», und kopiere den «User OAuth Token». Hast du die App in Slack entfernt, leg sie zuerst wieder an und
+installiere sie (Schritte 2 und 3 oben). Der neue Schlüssel muss zum selben Arbeitsbereich und zu dir gehören; einen anderen lehnt Distill
+ab und ändert nichts. Notizen und Lesestand bleiben erhalten.
+
+**Entfernen.** «Löschen» entfernt das Konto und seine Notizen nur in Distill. In Slack wird nichts gelöscht: Die App «Distill (nur lesen)»
+bleibt in deinem Arbeitsbereich und ihr Schlüssel gültig, bis du die App dort selbst entfernst: auf https://api.slack.com/apps die App
+öffnen, Seite «Basic Information», ganz unten «Delete App».
+
+**Grenzen, ehrlich gesagt:**
+
+- Eine Notiz ist auch im Modus «Nur melden» eine Information über die Menschen, die dir geschrieben haben: Name, Zeitpunkt, Gespräch, und
+  mit Vorschau der Anfang ihres Textes.
+- Erwähnungen findet Distill über die Suche von Slack. Diese Suche kann verzögert sein, ist in manchen Arbeitsbereichen eingeschränkt (dann steht
+  beim Konto «Erwähnungen sind gerade aus», Direktnachrichten liest Distill weiter) und ist bei Slack als veraltet markiert.
+- Eine neue Antwort in einem alten Thread einer Direktnachricht, der beim Lesen noch keine Antworten hatte und in dem du nie geschrieben
+  hast, sieht Distill nicht.
+- Kennt Distill den Namen einer Person noch nicht (es fragt je Abruf höchstens 30 neue Namen ab), steht in der Notiz «Von jemandem».
+- Enterprise Grid (Slack-Organisationen mit mehreren Arbeitsbereichen) ist nicht ausprobiert.
+- Distill gilt bei Slack als eigene, interne App, solange jede Person ihre App selbst aus der Vorlage anlegt, niemand einen
+  Installations-Link oder eine Client-ID weitergibt und Distill nichts kostet. Das Repository liefert nur die Vorlage, keine fertige App.
