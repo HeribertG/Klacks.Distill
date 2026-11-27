@@ -16,17 +16,6 @@
     }
   </div>
   <div class="header-actions">
-    <div class="language-switch" role="group" [attr.aria-label]="'header.language' | translate">
-      <button type="button" class="btn btn-sm normal-btn" [attr.aria-pressed]="language() === 'de'"
-              [attr.aria-label]="'language.de' | translate" (click)="setLanguage('de')">DE</button>
-      <button type="button" class="btn btn-sm normal-btn" [attr.aria-pressed]="language() === 'en'"
-              [attr.aria-label]="'language.en' | translate" (click)="setLanguage('en')">EN</button>
-    </div>
-    <button type="button" class="btn btn-sm normal-btn" id="header-change-password"
-            [attr.aria-label]="'header.change-password' | translate" [ngbTooltip]="'header.change-password' | translate"
-            (click)="openChangePassword()">
-      <fa-icon [icon]="faKey" aria-hidden="true"></fa-icon>
-    </button>
     <button type="button" class="btn btn-sm normal-btn" id="header-sign-out" [disabled]="signingOut()"
             [attr.aria-label]="'header.sign-out' | translate"
             [ngbTooltip]="'header.sign-out-hint' | translate" (click)="signOut()">

@@ -34,11 +34,6 @@
   gap: 12px;
 }
 
-.language-switch {
-  display: flex;
-  gap: 4px;
-}
-
 @media (max-width: 639px) {
   .app-header {
     grid-template-columns: max-content 1fr;
@@ -73,9 +68,4 @@
   .sign-out-text {
     display: none;
   }
-}
-
-.language-switch button[aria-pressed="true"] {
-  background-color: var(--backgroundColorWorkplace);
-  font-weight: 700;
 }
