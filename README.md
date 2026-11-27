@@ -147,10 +147,12 @@ schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verb
 
 ## Microsoft-Postfach (Outlook.com, Hotmail, Live, Microsoft 365)
 
-**Stand: gebaut und mit Test-Attrappen geprüft, aber noch nie gegen das echte Microsoft.** Kein Test spricht mit Microsoft. Ob die
-Anmeldung bei Microsoft, der echte Token, die IMAP-Anmeldung dort und die Schritte im Azure-Portal so funktionieren, wie sie
-gebaut und beschrieben sind, zeigt erst die erste beaufsichtigte Anmeldung mit einem echten Postfach. Bis dahin ist jede Aussage
-über das Verhalten bei Microsoft eine Erwartung. Der Passwort-Weg ist davon nicht betroffen.
+**Stand: gebaut und mit Test-Attrappen geprüft; am 2026-11-27 einmal gegen das echte Microsoft gelaufen.** Kein automatischer Test spricht mit
+Microsoft. Beim ersten echten Durchlauf (ein persönliches hotmail.com-Konto, das schon ein Verzeichnis besass, kein Azure-Abonnement) liefen
+die Registrierung im Portal, die Anmeldung per Gerätecode über die Weboberfläche und die Verbindungsprüfung des Postfachs durch; was genau
+gesehen wurde, steht in [`docs/microsoft-app-registration.md`](docs/microsoft-app-registration.md). Ein einzelner Durchlauf mit einem Konto
+beweist nichts über andere Konten, über Microsoft 365 oder über neu angelegte Verzeichnisse: Dort bleibt jede Aussage eine Erwartung. Der
+Passwort-Weg ist davon nicht betroffen.
 
 **Was es ist.** Für Microsoft-Postfächer meldet sich Distill nicht mit einem Passwort an, sondern über Microsofts OAuth2 (IMAP mit
 XOAUTH2). Du gibst auf einer Seite von Microsoft einen Code ein und erlaubst den Zugriff; Distill sieht dein Passwort nie. Gelesen
@@ -161,12 +163,16 @@ Test prüft das), nicht Microsoft.
 
 **Einrichtung** (ausführlich, mit allem, was noch zu prüfen ist: [`docs/microsoft-app-registration.md`](docs/microsoft-app-registration.md)):
 
-1. Einmalig ein Azure-Konto anlegen und die Anwendung bei Microsoft registrieren; das ergibt die Anwendungs-ID (kein Geheimnis,
-   aber eine lokale Einstellung). `start-distill.ps1 -MicrosoftEinrichten` fragt sie ab und speichert sie als `MicrosoftSignIn:ClientId` in den User
+1. Einmalig die Anwendung bei Microsoft registrieren; das ergibt die Anwendungs-ID (kein Geheimnis,
+   aber eine lokale Einstellung). Die Registrierung braucht ein Verzeichnis (Microsoft Entra); beim ersten Durchlauf war eines schon vorhanden,
+   und es brauchte kein Azure-Abonnement. Wer noch keines hat, braucht vermutlich ein (kostenloses) Azure-Konto; dieser Weg ist nicht ausprobiert.
+   `start-distill.ps1 -MicrosoftEinrichten` fragt die ID ab und speichert sie als `MicrosoftSignIn:ClientId` in den User
    Secrets; ohne gültige ID lehnt Distill jede Microsoft-Anmeldung ab (409) und fragt Microsoft gar nicht erst. Die ID oder den Tenant
    später zu ändern verlangt vermutlich bei jedem Microsoft-Postfach eine neue Anmeldung.
-2. IMAP im Postfach einschalten (bei Outlook.com unter Einstellungen, Mail, "Forwarding and IMAP", "Let devices and apps use IMAP"; bei Microsoft 365 entscheidet die IT).
-3. `smoke-setup.ps1`: Anzeigename und Mail-Adresse eingeben. Das Skript zeigt eine Adresse von Microsoft und einen Code, bietet an, die
+2. IMAP im Postfach prüfen und einschalten (bei Outlook.com unter Einstellungen, E-Mail, "Weiterleitung und IMAP", "Geräte und Apps die Verwendung von IMAP
+   gestatten", englisch "Forwarding and IMAP", "Let devices and apps use IMAP"; beim Konto des ersten Durchlaufs stand der Schalter schon auf "an"; bei Microsoft 365 entscheidet die IT).
+3. Weboberfläche: Seite "Postfächer", "Postfach hinzufügen", Mail-Adresse und Name, "Weiter"; der Dialog zeigt den Link und den Code von Microsoft. Oder
+   `smoke-setup.ps1`: Anzeigename und Mail-Adresse eingeben. Das Skript zeigt eine Adresse von Microsoft und einen Code, bietet an, die
    Seite im Browser zu öffnen, und wartet. Du meldest dich dort mit genau dem Microsoft-Konto dieses Postfachs an und bestätigst. Danach
    prüft Distill einmal, ob der Mailserver den Zugang annimmt (nur lesend, bis etwa 20 Sekunden), speichert erst dann und testet das Postfach.
    Gibt es die Adresse schon, bietet das Skript "neu anmelden" an.

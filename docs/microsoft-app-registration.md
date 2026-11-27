@@ -1,8 +1,13 @@
 # Microsoft-Anmeldung für Distill einrichten (App-Registrierung)
 
-> Stand 2026-11-26. **Diese Schritte hat noch niemand am echten Portal durchgeführt.** Die Anleitung unterscheidet vier Arten von
-> Aussagen:
+> Stand 2026-11-27. **Diese Schritte wurden einmal am echten Portal durchgeführt, am 2026-11-27**, mit einem persönlichen
+> Microsoft-Konto (eine hotmail.com-Adresse, Microsoft 365 Family, kein Azure-Abonnement), das schon ein Verzeichnis besass. Was
+> dabei zu sehen war, trägt die Marke "am echten Portal gesehen"; alles andere ist weiter nur dokumentiert oder erwartet. Ein einzelner
+> Durchlauf mit einem einzigen Konto beweist nichts über andere Konten oder neuere Verzeichnisse. Die Anleitung unterscheidet fünf
+> Arten von Aussagen:
 >
+> - **[am echten Portal gesehen, 2026-11-27]**: so war es bei diesem einen Durchlauf im Portal und bei Microsoft zu sehen. Nur das
+>   Gesehene, nicht mehr. Wo es einer Dokumentationsquelle widerspricht oder eine offene Frage klärt, steht das neben der Quelle.
 > - **[geprüft]**: so steht es in Microsofts eigener Dokumentation (learn.microsoft.com, support.microsoft.com). Die Quelle und ihr
 >   Datum stehen dabei ("Stand" = das Datum, das die Seite selbst nennt; "undatiert" = die Seite nennt keins). Gelesen am 2026-11-26.
 >   "Geprüft" heisst: so steht es in der Dokumentation, nicht: es wurde im Portal ausprobiert.
@@ -10,7 +15,7 @@
 >   Marketingseite. Ein Hinweis, kein Beleg.
 > - **[laut Plan, vor dem ersten Versuch am echten Portal zu prüfen]**: so steht es im Plan für Distill (Stufe 1a2), aber niemand hat es
 >   im Portal gesehen. Menünamen, Knopfbeschriftungen und Einstellungen können abweichen. Wer die Anleitung durchgeht, korrigiert
->   sie danach (Schritt 6 im Abschnitt "Erster Versuch").
+>   sie danach (Schritt 6 im Abschnitt "Erster Versuch"). Was der Durchlauf vom 2026-11-27 abgedeckt hat, ist schon korrigiert.
 > - **offen**: Die Dokumentation sagt dazu nichts oder widerspricht sich. Nicht raten, am echten Portal klären.
 
 ## Wozu das Ganze
@@ -51,14 +56,28 @@ ausdrücklich auch der Gerätecode ("OAuth2 device authorization grant flow") ge
 ## Ich habe nur ein persönliches Microsoft-Konto (Hotmail, Outlook.com) und kein Azure-Konto
 
 Das ist der Fall des Besitzers: Adressen bei hotmail.com oder hotmail.ch, angezeigt als "Outlook.com"-Konten, mit Microsoft-365-Family-Abo,
-kein Azure-Konto, kein Firmen- oder Schulverzeichnis. **Dein Microsoft-365-Family-Abo hilft hier nicht:** Es ist ein Verbraucher-Abo und
-bringt kein Verzeichnis (Microsoft Entra) mit; belegt ist das nirgends ausdrücklich, aber keine der gelesenen Seiten nennt es als Weg.
+kein Azure-Abonnement, kein Firmen- oder Schulkonto.
+
+**[am echten Portal gesehen, 2026-11-27]** In diesem einen Fall brauchte es **kein Azure-Abonnement, keine Karte und keine Handynummer.**
+Das Konto (hotmail.com, Microsoft 365 Family) war im Portal `https://portal.azure.com` (deutsche Oberfläche) angemeldet; unter dem
+Kontonamen stand "STANDARDVERZEICHNIS", und die Startseite sagte "Willkommen bei Azure! Sie haben kein Abonnement". Das Verzeichnis
+existierte also schon (es enthielt zwei App-Registrierungen aus dem Jahr 2021), und darin liess sich die Anwendung gleich
+registrieren (Abschnitt "Schritte im Portal"). **Nicht bekannt ist:** ob ein persönliches Konto, das noch nie ein Verzeichnis hatte, eines
+bekommt, ohne ein Azure-Konto zu eröffnen. Für diesen Fall bleibt der Abschnitt über das kostenlose Azure-Konto unten der dokumentierte
+Weg; er ist **nicht ausprobiert**. Woher das Verzeichnis dieses Kontos stammt, ist ebenfalls nicht bekannt.
+
+**Dein Microsoft-365-Family-Abo allein hilft nicht (Erwartung, so nirgends belegt):** Es ist ein Verbraucher-Abo; keine der gelesenen Seiten
+nennt es als Weg zu einem Verzeichnis (Microsoft Entra). Dass das Konto im Durchlauf trotzdem ein Verzeichnis hatte, ändert daran nichts, denn
+die Herkunft ist unbekannt.
 
 **Was Microsoft für die Registrierung verlangt.** Eine Anwendung lässt sich nur in einem **Verzeichnis (Tenant)** registrieren.
 
 - **[geprüft]** [How to Register an App in Microsoft Entra ID](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)
   (Stand 2026-05-14), Voraussetzungen: "An Azure account that has an active subscription" (mit Link zum kostenlosen Azure-Konto),
   mindestens die Rolle "Application Developer", und ein "workforce or external tenant"; "You can use your **Default Directory**".
+  **[am echten Portal gesehen, 2026-11-27]** Das Verzeichnis war da (im Portal "STANDARDVERZEICHNIS"), das Abonnement fehlte
+  ("Sie haben kein Abonnement"), und die Registrierung ging trotzdem. Die Voraussetzung "Azure account that has an active subscription"
+  war in diesem Fall also nicht nötig; der Verzeichnis-Teil der Voraussetzung galt.
 - **[geprüft]** [Create a Microsoft Entra tenant](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-create-new-tenant)
   (Stand 2025-04-16): Wer kein Verzeichnis hat, sieht im Entra-Admin-Center unter seinem Kontonamen nur eine lange Nummer (GUID) und
   "won't be able to do actions like registering apps until you create a Microsoft Entra tenant".
@@ -71,9 +90,12 @@ bringt kein Verzeichnis (Microsoft Entra) mit; belegt ist das nirgends ausdrück
   all applications inside of a directory. Get your own directory by joining the M365 Developer Program or signing up for Azure."
   Bestehende Anwendungen seien nicht betroffen. Quelle: [Microsoft Q&A, Frage 1663127](https://learn.microsoft.com/en-us/answers/questions/1663127/question-regarding-notification-about-being-requir).
   Eine Microsoft-Dokumentationsseite mit diesem Datum habe ich nicht gefunden. Die Quickstart-Seite oben (Stand 2026-05-14) stützt es aber:
-  Sie verlangt ein Azure-Konto und ein Verzeichnis.
+  Sie verlangt ein Azure-Konto und ein Verzeichnis. Der Durchlauf vom 2026-11-27 stützt die Verzeichnis-Pflicht und widerlegt die
+  Abonnement-Pflicht für den Fall eines vorhandenen Verzeichnisses (siehe oben).
 
-**Der günstigste Weg: ein kostenloses Azure-Konto.** Du brauchst kein Azure-Abo für Dienste, nur das Konto, das ein Verzeichnis liefert.
+**Wenn du noch kein Verzeichnis hast: ein kostenloses Azure-Konto. Dieser Weg ist nicht ausprobiert** (der Durchlauf vom 2026-11-27 hatte
+schon ein Verzeichnis und brauchte ihn nicht; alles in diesem Abschnitt bis zum Ende der nummerierten Schritte ist Dokumentation, kein Gesehenes).
+Du brauchst kein Azure-Abo für Dienste, nur das Konto, das ein Verzeichnis liefert.
 
 - **[Nebenquelle]** Anforderungen laut Microsofts Azure-Seite (azure.microsoft.com, [Free account FAQ](https://azure.microsoft.com/en-gb/free/free-account-faq/),
   undatiert; eine Marketingseite, kein Dokumentationsartikel): "All you need is a phone number, a credit card or a debit card (non-prepaid),
@@ -93,10 +115,13 @@ bringt kein Verzeichnis (Microsoft Entra) mit; belegt ist das nirgends ausdrück
   Microsoft-Forum sagen, die Aufnahme sei jetzt an Bedingungen geknüpft und vielen werde "You don't currently qualify for a sandbox
   subscription" angezeigt. Nicht als sicherer Weg einplanen.
 
-**Die Schritte, der Reihe nach:**
+**Die Schritte, der Reihe nach** (die Schritte 2 und 3 sind nicht ausprobiert; was der Durchlauf zu den anderen gezeigt hat, steht jeweils dabei):
 
 1. Auf `https://entra.microsoft.com` mit dem Hotmail-Konto anmelden. Oben rechts steht unter dem Kontonamen entweder ein Verzeichnisname
    (dann gleich weiter mit Schritt 4) oder nur eine lange Nummer (dann gibt es noch kein Verzeichnis: Schritt 2).
+   **[am echten Portal gesehen, 2026-11-27]** Der Durchlauf lief nicht über entra.microsoft.com, sondern über `https://portal.azure.com`;
+   dort stand unter dem Kontonamen "STANDARDVERZEICHNIS", also der Fall "Verzeichnisname". Ob entra.microsoft.com mit demselben Konto dasselbe zeigt,
+   wurde nicht geprüft.
 2. Ein kostenloses Azure-Konto eröffnen (`https://azure.microsoft.com/pricing/purchase-options/azure-account`), mit demselben Microsoft-Konto.
    Handynummer und Karte bereithalten, auf der Anmeldeseite genau lesen, was Microsoft zur Karte schreibt, und nichts dazubuchen.
 3. Danach wieder auf `https://entra.microsoft.com` anmelden und prüfen, ob jetzt ein Verzeichnis angezeigt wird (zum Beispiel "Default
@@ -106,6 +131,9 @@ bringt kein Verzeichnis (Microsoft Entra) mit; belegt ist das nirgends ausdrück
    ([Security defaults](https://learn.microsoft.com/en-us/entra/fundamentals/security-defaults), Stand 2025-07-21, Seite zuletzt geändert 2026-10-16), mit 24 Stunden Schonfrist;
    danach verlangen sie für Entra-Admin-Center und Azure-Portal eine zweite Bestätigung (Microsoft Authenticator). Ob das auch für das
    Konto gilt, das das Verzeichnis anlegt, steht dort nicht: **offen**. Halte den Authenticator auf dem Handy bereit.
+   **[am echten Portal gesehen, 2026-11-27]** Im Durchlauf (vorhandenes, altes Verzeichnis) kam bei der Registrierung **keine** Aufforderung zu
+   einer mehrstufigen Anmeldung. Das sagt nichts über ein frisch angelegtes Verzeichnis (dort bleibt es offen). Mehr zur Hinweisseite
+   "Multi-Faktor-Authentifizierung (Phase 2)" unter "Gut zu wissen".
 5. Die Anwendung registrieren, wie in "Schritte im Portal" unten beschrieben. Als Kontotyp "Any Entra ID Tenant + Personal Microsoft accounts" wählen
    (siehe dort).
 6. **Gerätecode kann gesperrt sein.** [geprüft] Dieselbe Seite: "Starting July 1, 2026, all new Microsoft Entra tenants block device code
@@ -117,7 +145,10 @@ bringt kein Verzeichnis (Microsoft Entra) mit; belegt ist das nirgends ausdrück
    security defaults" > "Disabled (not recommended)". **Das ist ein Sicherheitsentscheid:** Es schaltet auch die zweite Bestätigung für
    alle Konten im Verzeichnis ab (bei dir wäre das nur dein eigenes). Nicht vorab ausschalten; erst tun, wenn die Sperre sichtbar ist und
    der Owner zugestimmt hat.
-7. Anwendungs-ID eintragen und weiter bei "Erster Versuch" (IMAP in Outlook.com einschalten, dann Anmeldung testen).
+   **[am echten Portal gesehen, 2026-11-27]** Im Durchlauf lief die Gerätecode-Anmeldung mit dem Tenant `common` und einem persönlichen
+   Konto **durch**: kein Fehler `AADSTS90133`, keine Sperre durch die Security defaults. Das Verzeichnis war aber ein altes (aus dem Jahr 2021 oder
+   früher). Für Verzeichnisse, die nach dem 2026-07-01 angelegt wurden, sagt das **nichts**; dort bleibt die Frage offen.
+7. Anwendungs-ID eintragen und weiter bei "Erster Versuch" (IMAP in Outlook.com prüfen bzw. einschalten, dann Anmeldung testen).
 
 ## Schritte im Portal
 
@@ -126,10 +157,17 @@ Quellen: [How to Register an App in Microsoft Entra ID](https://learn.microsoft.
 (Stand 2026-01-22). **Die Menünamen weichen zwischen den beiden Seiten leicht ab** (sie nennen "Entra ID > App registrations" bzw. "Identity >
 Applications > App registrations"); suche im Portal einfach nach "App registrations".
 
+**[am echten Portal gesehen, 2026-11-27]** Der Durchlauf lief über `https://portal.azure.com` mit deutscher Oberfläche. Die Namen unten
+stehen, wo sie gesehen wurden, auf Deutsch in Anführungszeichen; die englischen Namen der Dokumentation bleiben daneben stehen.
+
 1. **[geprüft]** Das Entra-Admin-Center öffnen (`https://entra.microsoft.com`) und mit dem Konto anmelden, das das Verzeichnis besitzt
    (mindestens die Rolle "Application Developer"; wer das Verzeichnis angelegt hat, ist automatisch Global Administrator, Stand 2026-07-29).
+   **[am echten Portal gesehen, 2026-11-27]** Stattdessen `https://portal.azure.com` geöffnet und mit dem persönlichen Konto angemeldet; das ging.
 2. **[geprüft]** Zu "App registrations" gehen und "New registration" wählen.
-3. Name: zum Beispiel `Klacks Distill`.
+   **[am echten Portal gesehen, 2026-11-27]** Im deutschen Portal: in der Suche "App-Registrierungen" eingeben, dann "Neue Registrierung".
+3. Name: zum Beispiel `Klacks Distill`. **[am echten Portal gesehen, 2026-11-27]** Das Feld heisst "Name"; eingetragen wurde `Klacks Distill`.
+   Das Formular hat ausserdem "Umleitungs-URI (optional)" und "Service management reference (optional)" und unten den Knopf "Registrieren" mit
+   dem Satz "Indem Sie den Vorgang fortsetzen, stimmen Sie den Microsoft-Plattformrichtlinien zu."
 4. **[geprüft]** Unter "Supported account types" (so heisst das Feld) gibt es laut Quickstart (Stand 2026-05-14) vier Auswahlen:
    "Single tenant only - <dein Verzeichnis>", "Multiple Entra ID tenants", **"Any Entra ID Tenant + Personal Microsoft accounts"** und
    **"Personal accounts only"**. Die Graph-Seite (Stand 2026-01-22) nennt dieselben vier anders: "Accounts in this organizational directory only",
@@ -143,25 +181,40 @@ Applications > App registrations"); suche im Portal einfach nach "App registrati
    `AzureADandPersonalMicrosoftAccount`, `PersonalMicrosoftAccount`) steht in
    [Change the account types supported by an application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-modify-supported-accounts) (Stand 2023-09-15);
    sie lässt sich dort im Manifest nachträglich ändern.
+   **[am echten Portal gesehen, 2026-11-27]** Das Feld heisst im deutschen Portal "Unterstützte Kontotypen" und ist ein Auswahlfeld mit vier
+   Einträgen: "Nur ein Mandant – Standardverzeichnis", "Mehrere Entra ID-Mandanten", **"Alle Konten von Entra ID-Mandanten und persönliche
+   Microsoft-Konten"** und "Nur persönliche Konten". Gewählt wurde der dritte (die Empfehlung oben). Die Übersichtsseite der Registrierung zeigte
+   danach "Unterstützte Kontotypen: Alle Microsoft-Kontobenutzer" und die "Anwendungs-ID (Client)". Mit dieser Wahl und dem Tenant `common`
+   lief die Anmeldung eines persönlichen Kontos durch. "Nur persönliche Konten" und die Tenant-Adresse `consumers` wurden nicht ausprobiert.
 5. Umleitungs-URI (Redirect URI): leer lassen. **[geprüft]** Die Graph-Seite sagt: "Don't enter anything for Redirect URI (optional)" bei der ersten
    Registrierung. Dass die Gerätecode-Anmeldung keine braucht, stützt auch die Desktop-Seite ("none of which requires a redirect URI",
    [Configure desktop apps](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-configuration), Stand 2024-04-09).
+   **[am echten Portal gesehen, 2026-11-27]** "Umleitungs-URI (optional)" blieb leer, und es wurde auch später keine nachgetragen. Die Anmeldung
+   ging trotzdem durch (zu einer Meldung über `redirect_uri` siehe "Gut zu wissen").
 6. Registrieren. Auf der Übersichtsseite die "Application (client) ID" kopieren: das ist die Anwendungs-ID für Distill.
+   **[am echten Portal gesehen, 2026-11-27]** Knopf "Registrieren"; die Übersichtsseite zeigt die "Anwendungs-ID (Client)".
 7. **[geprüft]** Öffentlicher Client einschalten: "Under **Manage**, select **Authentication**. Under **Advanced settings**, for **Allow public client flows**, select **Yes**.
    Select **Save**." (Quelle: [Configure desktop apps](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-configuration), Stand 2024-04-09).
    Eine ältere MSAL-Seite nennt die Einstellung noch "Treat application as a public client" ([MSAL.NET device code flow](https://learn.microsoft.com/entra/msal/dotnet/acquiring-tokens/desktop-mobile/device-code-flow),
-   Stand 2025-05-20); heute heisst sie "Allow public client flows". Einschalten schadet nicht. Ob das Portal im Detail so aussieht: **[laut Plan, vor dem ersten Versuch am echten Portal zu prüfen]**.
-8. Unter "API permissions" die delegierte Berechtigung `IMAP.AccessAsUser.All` hinzufügen (laut Plan unter "APIs my organization uses",
-   "Office 365 Exchange Online", "Delegated permissions"). **offen:** Microsoft beschreibt diesen Weg ("APIs my organization uses" > "Office 365 Exchange Online")
-   nur für *Anwendungs*-Berechtigungen ohne Benutzer (Seite "Authenticate an IMAP, POP or SMTP connection using OAuth"); für die *delegierte* Berechtigung
-   steht er dort nicht. Dokumentiert ist allgemein, dass delegierte Berechtigungen auch erst bei der Anmeldung angefordert werden können
+   Stand 2025-05-20); heute heisst sie "Allow public client flows". Einschalten schadet nicht.
+   **[am echten Portal gesehen, 2026-11-27]** Der Weg im deutschen Portal sah so aus (und weicht in den Namen von der Dokumentation ab): in der
+   Registrierung unter "Verwalten" den Eintrag "Authentication (Preview)" öffnen (so, auf Englisch, stand er dort), dann den Reiter
+   "Einstellungen". Dort steht "Öffentliche Clientflows zulassen", zuerst auf "Deaktiviert". Einschalten und "Speichern" wählen. Auf demselben
+   Reiter steht auch "Live SDK-Unterstützung aktivieren", schon auf "Aktiviert"; das blieb unberührt.
+8. **[am echten Portal gesehen, 2026-11-27]** **Unter "API-Berechtigungen" wurde nichts hinzugefügt**, auch kein Eintrag `IMAP.AccessAsUser.All`. Die
+   Anmeldung eines persönlichen Kontos ging trotzdem durch: Es genügte, dass Distill die Berechtigung bei der Anmeldung anfordert. Damit ist die
+   frühere offene Frage für **persönliche Konten** geklärt (der Eintrag im Portal ist nicht nötig). Für ein Firmen- oder Schulkonto (Microsoft 365) wurde
+   das nicht ausprobiert. Die Dokumentationsstelle dazu, nur zur Einordnung: Delegierte Berechtigungen können auch erst bei der Anmeldung angefordert werden
    ("Dynamic: request individual permissions at sign-in", [Overview of permissions and consent](https://learn.microsoft.com/en-us/entra/identity-platform/permissions-consent-overview), Stand 2025-03-18);
-   der Eintrag im Portal ist also vielleicht gar nicht nötig, für IMAP ist das aber nicht belegt. `offline_access` fordert Distill bei der Anmeldung selbst an.
-   [Nebenquelle] Im Forum (Microsoft Q&A, 2023-07-24, ohne Antwort) schreibt jemand ohne Verzeichnis, er sehe "APIs my organization uses" nicht und könne nur
-   `https://graph.microsoft.com/IMAP.AccessAsUser.All` hinzufügen; ein anderer Beitrag (2024-03-08, ebenfalls ohne Antwort) berichtet, Tokens mit dem
+   `offline_access` fordert Distill bei der Anmeldung selbst an.
+   Die früheren Überlegungen zum Eintrag, jetzt für persönliche Konten überholt, aber als Quellen stehen gelassen: Microsoft beschreibt den Weg
+   ("APIs my organization uses" > "Office 365 Exchange Online") nur für *Anwendungs*-Berechtigungen ohne Benutzer (Seite "Authenticate an IMAP, POP or
+   SMTP connection using OAuth"). [Nebenquelle] Im Forum (Microsoft Q&A, 2023-07-24, ohne Antwort) schreibt jemand ohne Verzeichnis, er sehe "APIs my organization uses"
+   nicht und könne nur `https://graph.microsoft.com/IMAP.AccessAsUser.All` hinzufügen; ein anderer Beitrag (2024-03-08, ebenfalls ohne Antwort) berichtet, Tokens mit dem
    Graph-Scope würden die IMAP-Anmeldung nicht bestehen, Tokens mit `https://outlook.office.com/IMAP.AccessAsUser.All` schon. Distill nutzt den Outlook-Scope, wie die offizielle Seite.
-   **Wenn der Eintrag im Portal fehlt: nicht den Graph-Eintrag nehmen, sondern melden.**
+   Falls jemand den Eintrag dennoch von Hand anlegen will: nicht den Graph-Eintrag nehmen.
 9. **Kein** Client-Geheimnis und kein Zertifikat anlegen ("Certificates & secrets" bleibt leer).
+   **[am echten Portal gesehen, 2026-11-27]** Es gab weder ein Client-Geheimnis noch ein Zertifikat, und die Anmeldung ging durch.
 
 ## Gerätecode-Anmeldung und die Tenant-Adresse (`common` oder `consumers`)
 
@@ -175,6 +228,9 @@ Applications > App registrations"); suche im Portal einfach nach "App registrati
   ([Authentication & authorization error codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes), Stand 2025-02-03). Der Kommentar
   stammt vermutlich aus der Zeit vor der Unterstützung persönlicher Konten, **belegt ist das nicht**. Zeigt Microsoft beim ersten Versuch `AADSTS90133`,
   ist das der Anhaltspunkt: dann ist `common` falsch und `consumers` (oder die Verzeichnis-ID) zu versuchen.
+  **[am echten Portal gesehen, 2026-11-27]** Im Durchlauf mit dem Tenant `common` und einem persönlichen Konto trat `AADSTS90133` **nicht** auf; die
+  Anmeldung ging durch. Der Codekommentar der MSAL-Seite traf in diesem Fall also nicht zu, und die Seite, die persönliche Konten mit `/common`
+  zulässt, hatte recht. Ob es mit einem anderen Kontotyp der Registrierung oder einem anderen Konto anders wäre, ist nicht geprüft.
 - Was der Tenant-Wert bedeutet: `common` = persönliche **und** Firmenkonten; `consumers` = nur persönliche Konten; `organizations` = nur Firmenkonten
   (die Seite listet die drei Werte; die Erklärung folgt dem Plan, ausdrücklich erklärt wird es auf den gelesenen Seiten nicht). Welcher Kontotyp der Registrierung
   zu welchem Wert passt, ist **offen** (siehe Schritt 4 oben). Die ausgelieferte Einstellung `common` ändern wir nicht, solange nichts dagegen spricht.
@@ -197,6 +253,9 @@ Von Hand geht es im Ordner des Repositorys (dort, wo `README.md` liegt) mit dem 
 dotnet user-secrets set MicrosoftSignIn:ClientId "00000000-0000-0000-0000-000000000000" --project .\Klacks.Distill.Api
 ```
 
+**[am echten Portal gesehen, 2026-11-27]** Im Durchlauf wurde die ID genau so mit `dotnet user-secrets set MicrosoftSignIn:ClientId …` gespeichert
+(dasselbe Ergebnis wie `start-distill.ps1 -MicrosoftEinrichten`) und Distill danach neu gestartet. Der Tenant blieb `common`.
+
 Eine falsch eingetragene, aber formal gültige ID merkt Distill nicht selbst; erst Microsoft lehnt sie ab. Antwortet Microsoft dabei mit `invalid_client` oder `unauthorized_client`, meldet Distill, Microsoft habe die Anwendung abgelehnt, und verweist auf diese Anleitung (API: Status 412); bei jeder anderen Ablehnung meldet es nur, Microsoft habe die Anmeldung nicht gestartet. Welche Antwort Microsoft bei einer falschen ID wirklich gibt, ist **nicht geprüft**. Am einfachsten ersetzt du sie mit `start-distill.ps1 -MicrosoftEinrichten` (vorher die API mit Strg+C beenden): Das Skript fragt bei einer gespeicherten ID, ob es sie ersetzen soll. Der Befehl oben geht auch.
 
 Die API liest die Einstellung nur beim Start. Nach dem Eintragen die API also neu starten (Strg+C im Fenster der API, dann
@@ -214,19 +273,31 @@ Tenant-Adresse" oben. Erlaubt sind für den Tenant nur Buchstaben, Ziffern, Punk
 ## Erster Versuch (Reihenfolge)
 
 1. Verzeichnis und Anwendung einrichten (bei nur persönlichem Konto: Abschnitt "Ich habe nur ein persönliches Microsoft-Konto", sonst Azure-Konto
-   und "Schritte im Portal"). Dabei notieren, was das Portal wirklich zeigt.
-2. Die Anwendungs-ID eintragen und die API neu starten (siehe oben).
-3. **IMAP im Postfach einschalten.** **[geprüft]** Auf der Microsoft-Seite
+   und "Schritte im Portal"). Dabei notieren, was das Portal wirklich zeigt. **[am echten Portal gesehen, 2026-11-27]** So ging es mit einem
+   vorhandenen Verzeichnis: "Schritte im Portal", ohne Azure-Konto.
+2. Die Anwendungs-ID eintragen und die API neu starten (siehe oben). **[am echten Portal gesehen, 2026-11-27]** So gemacht, Tenant `common`.
+3. **IMAP im Postfach prüfen und einschalten.** **[geprüft]** Auf der Microsoft-Seite
    [POP, IMAP, and SMTP settings for Outlook.com](https://support.microsoft.com/en-us/office/pop-imap-and-smtp-settings-for-outlook-com-d088b986-291d-42b8-9564-9c414e2aa040)
    (undatiert) lautet der Weg: "Settings" > "Mail" > "Forwarding and IMAP"; dort unter "POP and IMAP" den Schalter "Let devices and apps use IMAP" auf
    "ON" stellen und "Save" wählen. Die Seite sagt nicht, ob der Schalter ab Werk aus ist; die frühere Aussage "ab Werk ausgeschaltet" ist damit **offen**.
+   **[am echten Portal gesehen, 2026-11-27]** Der Weg in Outlook.com im Web (deutsch): "Einstellungen" > "E-Mail" > "Weiterleitung und IMAP" > Abschnitt
+   "POP und IMAP" > "Geräte und Apps die Verwendung von IMAP gestatten". Bei diesem Konto stand der Schalter **schon auf "an"**; es musste nichts
+   umgestellt werden. Ob er bei jedem Konto ab Werk an ist, bleibt offen (ein Konto, ein Befund).
    Bei Microsoft 365 entscheidet deine IT, ob IMAP für das Postfach erlaubt ist (**[laut Plan, vor dem ersten Versuch zu prüfen]**).
-4. `scripts\smoke-setup.ps1`: Postfach hinzufügen (bei einer Microsoft-Adresse schlägt das Skript die Microsoft-Anmeldung vor). Das
-   Skript zeigt eine Adresse von Microsoft und einen Code. Adresse im Browser öffnen, Code eingeben, mit **genau dem Microsoft-Konto
-   dieses Postfachs** anmelden und die Frage bestätigen. [geprüft] Bei einem persönlichen Konto verlangt Microsoft dabei laut Protokollseite
-   (Stand 2025-01-04) eine **zweite Anmeldung** auf der Gerätecode-Seite; das ist normal. Das Skript wartet und testet das Postfach danach sofort.
-5. `scripts\smoke-run.ps1`: ein Lauf.
-6. Beim Abschluss die Anleitung korrigieren: bestätigte Aussagen als geprüft kennzeichnen, abweichende berichtigen.
+4. **Anmeldung über die Weboberfläche** (der Weg des Durchlaufs vom 2026-11-27). **[am echten Portal gesehen, 2026-11-27]**
+   Seite "Postfächer" > "Postfach hinzufügen" > Mail-Adresse und einen Namen eintragen > "Weiter". Es erscheint der Dialog "Bei Microsoft anmelden: <Name>"
+   mit dem Link `https://login.microsoft.com/device`, dem Code, einem Knopf "Code kopieren", der Angabe, bis wann der Code gilt, und der Zeile
+   "Warte auf deine Bestätigung bei Microsoft …". Den Link öffnen, den Code eingeben und mit **genau dem Microsoft-Konto dieses Postfachs** anmelden. Danach
+   zeigt Microsoft: "Geschafft! Sie sind jetzt bei "Klacks Distill" angemeldet. Sie können dieses Fenster schließen." und Distill meldet: "Fertig. Das
+   Postfach ist angemeldet und die Verbindung geprüft." Den Dialog bis dahin offen lassen (siehe "Gut zu wissen", falls Microsoft zuerst eine Fehlerseite
+   zeigt). [geprüft] Bei einem persönlichen Konto verlangt Microsoft dabei laut Protokollseite (Stand 2025-01-04) eine **zweite Anmeldung** auf der
+   Gerätecode-Seite; das ist normal. (Ob sie im Durchlauf vorkam, wurde nicht festgehalten.)
+   **Alternative ohne Browser:** `scripts\smoke-setup.ps1` kann dasselbe (Postfach hinzufügen, bei einer Microsoft-Adresse schlägt das Skript die
+   Microsoft-Anmeldung vor, es zeigt Adresse und Code, wartet und testet das Postfach danach sofort). Dieser Weg wurde am 2026-11-27 nicht benutzt.
+5. Ein Abruf: in der Weboberfläche die Seite "Abruf" mit "Abruf jetzt starten", oder `scripts\smoke-run.ps1`. Dieser Schritt ist im Durchlauf vom
+   2026-11-27 nicht festgehalten.
+6. Beim Abschluss die Anleitung korrigieren: bestätigte Aussagen als geprüft kennzeichnen, abweichende berichtigen. (Für den Durchlauf vom 2026-11-27
+   ist das geschehen; Schritt 5 und alles, was dort nicht steht, bleibt zu prüfen.)
 
 ## Gut zu wissen
 
@@ -236,9 +307,22 @@ Tenant-Adresse" oben. Erlaubt sind für den Tenant nur Buchstaben, Ziffern, Punk
   Entra-Arbeits- oder Schulkonto als Registrierer und eine Domain, und "Apps that are registered by using a Microsoft account can't be publisher verified"
   ([Publisher verification overview](https://learn.microsoft.com/en-us/entra/identity-platform/publisher-verification-overview), Stand 2024-08-13). Plane also mit "Unverified".
   [geprüft] Dieselbe Seite: Ist die "risk-based step-up consent" im Verzeichnis eines Nutzers eingeschaltet, kann er neue, nicht verifizierte Multitenant-Apps nicht
-  zustimmen und sieht eine Warnung; das betrifft Verzeichnisse (Firmenkonten). **offen:** Was genau ein *persönliches* Konto auf der Zustimmungsseite sieht und ob es selbst
-  zustimmen kann, steht nirgends. Allgemein gilt: "Users can consent for their data" (Seite "Overview of permissions and consent", Stand 2025-03-18); für ein persönliches Konto
-  gibt es keinen Administrator, der dazwischen stehen könnte. Erwartung: Du stimmst selbst zu, mit einem Hinweis auf nicht verifizierten Herausgeber. Noch nicht gesehen.
+  zustimmen und sieht eine Warnung; das betrifft Verzeichnisse (Firmenkonten). Allgemein gilt: "Users can consent for their data" (Seite "Overview of permissions and consent",
+  Stand 2025-03-18); für ein persönliches Konto gibt es keinen Administrator, der dazwischen stehen könnte.
+  **[am echten Portal gesehen, 2026-11-27]** Die Übersichtsseite der Registrierung zeigt einen orangen Hinweis: "End users cannot grant consent to newly
+  registered multitenant apps without verified publishers", mit einem Link, um eine MPN-ID hinzuzufügen. Trotzdem konnte das persönliche Konto
+  **selbst zustimmen**. Damit ist die Frage "kann es selbst zustimmen?" für diesen Fall geklärt. **Offen bleibt:** ob die Zustimmungsseite dabei das
+  Wort "Unverified" zeigte; das wurde nicht festgehalten.
+- **Hinweisseite "Multi-Faktor-Authentifizierung (Phase 2)".** **[am echten Portal gesehen, 2026-11-27]** Das Portal hat eine Informationsseite mit
+  diesem Titel. Sie sagt, dass die mehrstufige Anmeldung für Azure CLI, PowerShell, die mobile Azure-App, IaC-Werkzeuge, das Azure Identity SDK und MSAL
+  verlangt wird. Es ist nur eine Information: Im Durchlauf war dort nichts zu tun, und die drei nummerierten Schritte auf der Seite (erhöhter Zugriff,
+  um das Startdatum zu ändern) wurden nicht gebraucht. Während der Registrierung kam keine Aufforderung zur mehrstufigen Anmeldung.
+- **Meldung "invalid_request ... 'redirect_uri'" bei Microsoft.** **[am echten Portal gesehen, 2026-11-27]** Beim ersten Anmeldeversuch endete die
+  Seite von Microsoft mit "Ihre Anforderung kann nicht abgeschlossen werden" und "invalid_request: The provided request must include a 'redirect_uri'
+  input parameter." Der Benutzer ging danach **ein zweites Mal** durch die Seite von Microsoft, mit **demselben Code** (der Dialog in Distill war noch
+  offen), und es klappte. Zwischen den beiden Versuchen wurde nichts geändert; vor allem wurde **keine Umleitungs-URI** in der Registrierung
+  nachgetragen. Die Ursache ist unbekannt. Rat: Erscheint die Meldung, lass den Distill-Dialog offen, öffne den Microsoft-Link noch einmal und gib
+  denselben Code noch einmal ein. Trag **wegen dieser Meldung keine Umleitungs-URI ein**.
 - Bei Microsoft 365 kann die IT die Zustimmung für solche Anwendungen sperren oder IMAP für das Postfach ausschalten. Dann muss die
   IT die Anwendung freigeben beziehungsweise IMAP erlauben. **[laut Plan, vor dem ersten Versuch zu prüfen]**
 - Meldet sich Distill mit "Der Mailserver hat die Anmeldung abgelehnt", obwohl die Anmeldung bei Microsoft geklappt hat, sind es meist
@@ -286,14 +370,34 @@ Tenant-Adresse" oben. Erlaubt sind für den Tenant nur Buchstaben, Ziffern, Punk
   in eine eingecheckte Datei.
 - Ohne gültige ID antwortet die API auf die Anmeldeaufrufe mit 409 und sendet nichts an Microsoft.
 
-## Was noch offen ist (Stand 2026-11-26)
+## Was noch offen ist (Stand 2026-11-27)
 
-1. Bekommt ein kostenloses Azure-Konto eines persönlichen Kontos **automatisch ein Verzeichnis**? (Nur Forum-Hinweise.)
-2. Funktioniert die App-Registrierung samt Anmeldungen **nach Ablauf der 30 Tage** des Gratiskontos weiter, ohne Umstellung auf Pay-as-you-go?
-3. Greift die **Sperre des Gerätecodes** ("Security defaults", ab 2026-07-01 in neuen Verzeichnissen) bei der Anmeldung eines persönlichen Kontos?
-4. Welche Tenant-Adresse (`common`, `consumers`) gehört zu "Personal accounts only"; und tritt bei `common` oder `consumers` der Fehler `AADSTS90133` auf?
-5. Ist `IMAP.AccessAsUser.All` (delegiert) im Portal wählbar (und unter welcher API), oder reicht die Anforderung bei der Anmeldung?
-6. Was sieht ein persönliches Konto auf der Zustimmungsseite, und kann es selbst zustimmen?
-7. Gelten für persönliche Konten andere Token-Laufzeiten als die 90 Tage?
-8. Ist der IMAP-Schalter in Outlook.com ab Werk aus? Wo genau entzieht man Distill den Zugriff im persönlichen Konto?
-9. Verlangt das Entra-Admin-Center vom Konto, das das Verzeichnis anlegt, sofort die zweite Bestätigung (Authenticator)?
+**Noch offen:**
+
+1. **Ursache der Meldung `invalid_request ... 'redirect_uri'`** beim ersten Anmeldeversuch (siehe "Gut zu wissen"). Der zweite Versuch mit demselben Code
+   klappte ohne Änderung an der Registrierung; warum der erste scheiterte, ist unbekannt.
+2. **Persönliches Konto ohne vorhandenes Verzeichnis:** Bekommt es eines, ohne dass ein Azure-Konto eröffnet wird? Und wenn ein kostenloses Azure-Konto nötig
+   ist: Bekommt es **automatisch ein Verzeichnis**? (Nur Forum-Hinweise; der Durchlauf hatte schon eines.)
+3. Funktioniert die App-Registrierung samt Anmeldungen **nach Ablauf der 30 Tage** des Gratiskontos weiter, ohne Umstellung auf Pay-as-you-go?
+   (Betrifft nur den nicht ausprobierten Azure-Konto-Weg.)
+4. **Verzeichnisse, die nach dem 2026-07-01 angelegt wurden:** Greift dort die **Sperre des Gerätecodes** ("Security defaults") bei der Anmeldung eines
+   persönlichen Kontos? Und verlangt das Portal vom Konto, das ein neues Verzeichnis anlegt, sofort die zweite Bestätigung (Authenticator)? Der Durchlauf
+   lief in einem alten Verzeichnis und sagt dazu nichts.
+5. **Zustimmungsseite:** Zeigt sie für ein persönliches Konto das Wort "Unverified"? (Nicht festgehalten.)
+6. **IMAP-Schalter in Outlook.com:** Ist er bei jedem Konto ab Werk an? (Beim Konto des Durchlaufs war er schon an; ein Konto ist kein Beleg.)
+7. Welche Tenant-Adresse (`common`, `consumers`) gehört zu "Nur persönliche Konten"? (`common` mit "Alle Konten von Entra ID-Mandanten und persönliche
+   Microsoft-Konten" ging durch; die andere Kombination wurde nicht ausprobiert.)
+8. Gelten für persönliche Konten andere Token-Laufzeiten als die 90 Tage?
+9. Wo genau entzieht man Distill den Zugriff im persönlichen Konto? Und: Widerruft eine Passwortänderung auch einen per Gerätecode ausgestellten Token?
+10. Ist der Eintrag unter "API-Berechtigungen" für ein **Firmen- oder Schulkonto** (Microsoft 365) nötig? Und: Gibt es bei Microsoft 365 Sperren durch die IT
+    (Zustimmung, IMAP)? Beides wurde nicht ausprobiert.
+
+**Durch den Durchlauf vom 2026-11-27 geklärt (nur für den gesehenen Fall, ein persönliches Konto in einem alten Verzeichnis):**
+
+- Ein Azure-Abonnement, eine Karte und eine Handynummer waren nicht nötig (Verzeichnis war vorhanden).
+- Bei der Registrierung kam keine Aufforderung zur mehrstufigen Anmeldung.
+- Die Einstellung "Öffentliche Clientflows zulassen" gibt es im deutschen Portal; ihr Weg ist beschrieben. Offen bleibt nur, ob das Portal bei anderen
+  Konten oder zu anderen Zeiten anders aussieht.
+- `IMAP.AccessAsUser.All` musste im Portal nicht eingetragen werden; die Anforderung bei der Anmeldung genügte.
+- Das persönliche Konto konnte trotz des orangen Hinweises zu nicht verifizierten Herausgebern selbst zustimmen.
+- Der Gerätecode mit Tenant `common` und einem persönlichen Konto ging durch, ohne `AADSTS90133`.
