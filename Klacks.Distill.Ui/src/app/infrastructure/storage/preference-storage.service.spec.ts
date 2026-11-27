@@ -38,4 +38,33 @@ describe('PreferenceStorageService', () => {
     expect(writeForeignKey).toBeTypeOf('function');
     expect(readForeignKey).toBeTypeOf('function');
   });
+
+  it('does not accept a value that is not an allowed preference value of that key (compile-level proof)', () => {
+    const notes = [{ title: 'a note', body: 'mail text' }];
+    const writeNotesAsTheme = (): void => {
+      // @ts-expect-error -- the theme is 'light' or 'dark', never free text
+      storage.write(StorageKeys.THEME, JSON.stringify(notes));
+    };
+    const writeNotesAsLanguage = (): void => {
+      // @ts-expect-error -- the language is a language code, never free text
+      storage.write(StorageKeys.LANGUAGE, JSON.stringify(notes));
+    };
+    const writeThemeAsLanguage = (): void => {
+      // @ts-expect-error -- a theme name is not a language code
+      storage.write(StorageKeys.LANGUAGE, 'dark');
+    };
+    const writeLanguageAsTheme = (): void => {
+      // @ts-expect-error -- a language code is not a theme name
+      storage.write(StorageKeys.THEME, 'de');
+    };
+    const writeAnyString = (value: string): void => {
+      // @ts-expect-error -- a plain string is not an allowed value either
+      storage.write(StorageKeys.THEME, value);
+    };
+
+    for (const attempt of [writeNotesAsTheme, writeNotesAsLanguage, writeThemeAsLanguage, writeLanguageAsTheme]) {
+      expect(attempt).toBeTypeOf('function');
+    }
+    expect(writeAnyString).toBeTypeOf('function');
+  });
 });

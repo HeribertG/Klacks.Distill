@@ -3,10 +3,13 @@
 /**
  * Reads and writes the two non-secret preferences (language, theme) in localStorage. Every access is guarded: in a private
  * window or with blocked site data the storage throws or is missing, and the app must work without it. The key is typed
- * to the allowed keys, so no page can store anything else (notes, mail) in the browser.
+ * to the allowed keys and the value to the allowed values of that key (language codes, theme names), so no page can store
+ * anything else (notes, mail) in the browser.
  * @param key - One of the allowed preference keys
+ * @param value - One of the allowed values of that key
  */
 import { Injectable } from '@angular/core';
+import { PreferenceValues } from '../../domain/models/preferences/preference-values.interface';
 import { StorageKey } from '../../domain/models/preferences/storage-key.type';
 
 @Injectable({ providedIn: 'root' })
@@ -19,7 +22,7 @@ export class PreferenceStorageService {
     }
   }
 
-  write(key: StorageKey, value: string): void {
+  write<TKey extends StorageKey>(key: TKey, value: PreferenceValues[TKey]): void {
     try {
       globalThis.localStorage?.setItem(key, value);
     } catch {
