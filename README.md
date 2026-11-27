@@ -219,10 +219,10 @@ siehe die Anleitung (Löschen des Postfachs in Distill entfernt nur Distills Kop
 
 ## Slack-Konto (Direktnachrichten, Erwähnungen, Threads)
 
-**Stand: gebaut und mit Test-Attrappen geprüft; noch nicht gegen ein echtes Slack gelaufen.** Die Beschriftungen von Slack in dieser
-Anleitung («Your Apps», «Create New App», «From a manifest», «Install App», «OAuth & Permissions», «Basic Information», «Delete App» und so
-weiter) stammen aus Slacks Dokumentation. Ob Slacks Seiten heute genau so heissen, ist noch nicht geprüft; das geschieht beim ersten
-begleiteten Durchlauf.
+**Stand:** Die Einrichtung wurde am 27.11.2026 einmal mit einem echten Slack durchgespielt (Slack auf Englisch). Die Beschriftungen in
+den Schritten unten («Create New App», «Paste a manifest», «Create and Install», «Go to App Settings», «OAuth & Permissions», «User OAuth
+Token») sind die, die Slack dabei zeigte; Slack kann sie ändern. «Basic Information» und «Delete App» (zum Entfernen, weiter unten)
+stammen weiter aus Slacks Dokumentation.
 
 **Was Distill liest.** Nur, was an dich geht: Direktnachrichten, Gruppennachrichten, Antworten in Threads, in denen du mitschreibst, und
 Erwähnungen von dir. Um eine Nachricht zu verstehen, liest Distill dazu bis zu drei frühere Nachrichten desselben Gesprächs; das können
@@ -247,15 +247,25 @@ die App in einem Firmen-Slack freigibt, sieht diese Liste.
 **Einrichtung, Schritt für Schritt** (etwa fünf Minuten):
 
 1. Seite «Konten», «Konto hinzufügen», «Slack». Schritt 1 sagt, was Distill liest.
-2. Schritt 2: Der Knopf «Seite «Your Apps» bei Slack öffnen» öffnet https://api.slack.com/apps in einem neuen Tab. Dort «Create New App»,
-   dann «From a manifest», deinen Arbeitsbereich wählen. Bietet Slack «YAML» und «JSON» zur Wahl, nimm «YAML». Lösche den Beispieltext
-   und füge den Text aus Distill ein (Knopf «Text kopieren»; geht das Kopieren nicht, markierst du den Text im Feld und kopierst ihn von
-   Hand). Dann «Next» und «Create». Die App heisst «Distill (nur lesen)» und gehört dir.
-3. Schritt 3: In der App links «Install App», dann «Install to Workspace», und erlauben. Gehört dein Slack einer Firma, muss vielleicht
-   jemand dort die App erst freigeben. Schalte nie «Token Rotation» ein: Das lässt sich nicht rückgängig machen, und Distill könnte danach
-   nicht mehr lesen.
-4. Schritt 4: In der App links «OAuth & Permissions», den «User OAuth Token» kopieren (er beginnt mit `xoxp-`) und in Distill einfügen.
-   Wähle den Modus und die Vorschau (siehe unten) und klick «Speichern und prüfen». Distill prüft den Schlüssel bei Slack und sagt bei jedem
+2. Schritt 2: App anlegen und installieren.
+   - Der Knopf «Seite «Your Apps» bei Slack öffnen» öffnet https://api.slack.com/apps in einem neuen Tab. Klick dort auf «Create New App».
+   - Wähl «Paste a manifest».
+   - Slack zeigt das Feld für den Text und darunter die Wahl des Arbeitsbereichs. Klick auf den Reiter «YAML» (Slack wählt zuerst
+     «JSON») und ersetze den Text dort durch den Text aus Distill (Knopf «Text kopieren»; geht das Kopieren nicht, markierst du den Text
+     im Feld und kopierst ihn von Hand). Die App heisst «Distill (nur lesen)» und gehört dir.
+   - Wähl deinen Arbeitsbereich.
+   - Klick auf «Create and Install». Slack legt die App an und installiert sie in einem Schritt.
+
+   Zeigt Slack stattdessen «From a manifest» oder «Create» und danach unter «OAuth & Permissions» «Install to Workspace» und «Allow», ist
+   das derselbe Weg.
+3. Schritt 3: Einstellungen der App öffnen.
+   - Slack zeigt ein Fenster «… is ready!». Klick dort auf «Go to App Settings».
+   - Die Seite kann ein bis zwei Minuten weiss bleiben. Nicht neu laden, warten.
+   - Gehört dein Slack einer Firma, muss vielleicht jemand dort die App erst freigeben; Slack sagt dir das.
+   - Schalte nie «Token Rotation» ein: Das lässt sich nicht rückgängig machen, und Distill könnte danach nicht mehr lesen.
+4. Schritt 4: Klick in den Einstellungen der App links auf «OAuth & Permissions». Kopiere dort den «User OAuth Token» (er beginnt mit
+   `xoxp-`) mit «Copy» und füge ihn in Distill ein. Wähle den Modus, die Vorschau und ob Distill auch Nachrichten von Bots und Apps
+   liest (siehe unten), und klick «Speichern und prüfen». Distill prüft den Schlüssel bei Slack und sagt bei jedem
    Problem in einem Satz, was zu tun ist: fehlende Rechte mit ihren Namen, «Slack bremst» mit der Wartezeit, Schlüssel abgelehnt, Konto
    gibt es schon.
 5. Danach auf der Seite «Abruf» «Abruf jetzt starten», oder auf den automatischen Abruf warten.
@@ -311,6 +321,10 @@ auch während eines Abrufs, der gerade läuft.
   der Nachricht, nur ein fester Satz von Distill unter «Hinweis von Distill». Diesen festen Satz gibt es auch bei eingeschaltetem
   Schalter, wenn Distill den Text der Nachricht nicht mehr zur Hand hat. Der Schalter gilt für jede Notiz ohne KI dieses Kontos, auch für
   Nachrichten, die im Modus «Nur melden» ankamen und nach einem Wechsel zu «Mit KI verdichten» noch einmal geliefert werden.
+- **Auch Nachrichten von Bots und Apps lesen** (Schalter, Standard an, in beiden Modi): Gilt für Direktnachrichten von Apps, für
+  Erwähnungen von dir und für Antworten in Gesprächen, an denen du beteiligt bist. Was ein Bot nur in einen Kanal schreibt, ohne dich zu
+  erwähnen, liest Distill nicht. Ausschalten wirkt sofort. Einschalten wirkt ab dem nächsten Abruf; was Bots in der Zwischenzeit
+  geschrieben haben, holt Distill nicht nach. In der Liste der Konten steht «Ohne Bots und Apps», wenn der Schalter aus ist.
 
 **In den Notizen** steht bei einer Slack-Nachricht die Art des Gesprächs (Direktnachricht, Gruppennachricht, Antwort im Thread, Erwähnung)
 und sein Name statt eines Betreffs. «Im Original öffnen» öffnet die Nachricht in Slack in einem neuen Tab; Distill zeigt den Knopf nur für
