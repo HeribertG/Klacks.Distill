@@ -448,6 +448,72 @@ public class SlackBacklogTests
     }
 
     [Test]
+    public async Task An_account_disabled_after_the_account_list_was_loaded_makes_no_slack_call_and_writes_no_cursor_or_state()
+    {
+        await using (var setup = TestDatabase.CreateContext())
+        {
+            var account = await setup.SourceAccounts.SingleAsync(stored => stored.Id == SlackAccount);
+            account.ChatBacklogBoundaryUtc = Start;
+            await setup.SaveChangesAsync();
+        }
+
+        _directs.Add(ConversationId(1));
+        _history[ConversationId(1)] = [SlackJson.Message(After(10), Anna, "hello")];
+        _clock.UtcNow = Start.AddHours(1);
+        var disabling = new KnownSinceRecordingMessageRepository(new MessageRepository(_context))
+        {
+            BeforeTheRead = async () =>
+            {
+                await using var context = TestDatabase.CreateContext();
+                var account = await context.SourceAccounts.SingleAsync(stored => stored.Id == SlackAccount);
+                account.IsEnabled = false;
+                await context.SaveChangesAsync();
+            },
+        };
+
+        await RunAsync(disabling);
+
+        disabling.BeforeTheRead.ShouldBeNull();
+        _slack.Requests.ShouldBeEmpty();
+        (await StoredExternalIdsAsync()).ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.ChatCursors.AsNoTracking().CountAsync()).ShouldBe(0);
+        var after = await AccountAsync();
+        after.LastSyncUtc.ShouldBeNull();
+        after.LastError.ShouldBeNull();
+        after.ChatBacklogBoundaryUtc.ShouldBe(Start);
+        after.ChatBacklogClosedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_message_read_in_notify_only_and_handled_after_a_switch_to_distill_is_flagged_and_gets_the_template_note()
+    {
+        await SaveModeAsync(SourceProcessingMode.NotifyOnly);
+        _directs.Add(ConversationId(1));
+        _history[ConversationId(1)] = [SlackJson.Message(After(10), Anna, "secret text 4d2e")];
+        _clock.UtcNow = Start.AddHours(1);
+        _onHistory = _ => SaveModeAsync(SourceProcessingMode.Distill).GetAwaiter().GetResult();
+
+        await RunAsync();
+
+        (await AccountAsync()).ProcessingMode.ShouldBe(SourceProcessingMode.Distill);
+        await using var check = TestDatabase.CreateContext();
+        var reference = await check.MessageRefs.AsNoTracking().SingleAsync();
+        reference.ExcludedFromAi.ShouldBeTrue();
+        var note = await check.MessageNotes.AsNoTracking().SingleAsync();
+        note.WithoutAi.ShouldBeTrue();
+        note.GistKind.ShouldBe(NoteGistKind.Template);
+        note.Gist.ShouldNotContain("secret text 4d2e");
+    }
+
+    private static async Task SaveModeAsync(SourceProcessingMode mode)
+    {
+        await using var context = TestDatabase.CreateContext();
+        (await new SourceAccountRepository(context).SaveProcessingModeAsync(SlackAccount, mode, false, true, CancellationToken.None))
+            .ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_first_pass_that_walks_the_whole_backlog_window_closes_the_backlog_so_a_conversation_found_later_brings_no_old_message()
     {
         const int OldMessages = 5;

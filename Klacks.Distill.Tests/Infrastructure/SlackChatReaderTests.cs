@@ -1133,6 +1133,76 @@ public class SlackChatReaderTests
         goneCursors.ShouldBe([Ts(10), Ts(10), Ts(3)]);
     }
 
+    [Test]
+    public async Task A_mention_left_out_by_the_turns_arrives_next_pass_and_a_newer_mention_taken_first_is_neither_delivered_nor_read_again()
+    {
+        const string channelX = "C0CHANXX";
+        const string channelY = "C0CHANYY";
+        var partners = Partners("C", SlackDefaults.MaxNewMessagesPerPass - 1);
+        Conversations([.. partners.Select(partner => SlackJson.Im(partner.Channel, partner.User))]);
+        foreach (var (channel, user) in partners)
+        {
+            History(channel, Message(5, user, "hello"));
+        }
+
+        Search(mention:
+        [
+            SlackJson.Match(channelY, "y", Ts(20), Bob, "<@U0SELF01> second"),
+            SlackJson.Match(channelX, "x", Ts(30), Anna, "<@U0SELF01> first in x"),
+            SlackJson.Match(channelX, "x", Ts(40), Anna, "<@U0SELF01> older in x"),
+        ]);
+        Replies(channelX, Message(40, Anna, "<@U0SELF01> older in x"), Message(30, Anna, "<@U0SELF01> first in x"));
+        Replies(channelY, Message(20, Bob, "<@U0SELF01> second"));
+        var m1 = $"{channelX}:{Ts(30)}";
+        var m2 = $"{channelY}:{Ts(20)}";
+
+        var first = await FetchAsync([MentionCursor(50)], closedBacklogMinutesAgo: 60);
+
+        var firstIds = first.Messages.Select(message => message.ExternalId).ToList();
+        firstIds.Count.ShouldBe(SlackDefaults.MaxNewMessagesPerPass);
+        firstIds.ShouldContain(m2);
+        firstIds.ShouldContain($"{channelX}:{Ts(40)}");
+        firstIds.ShouldNotContain(m1);
+        var repliesBefore = _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Count;
+
+        var second = await FetchAsync(first.Cursors, known: firstIds, closedBacklogMinutesAgo: 60);
+
+        var secondIds = second.Messages.Select(message => message.ExternalId).ToList();
+        secondIds.ShouldContain(m1);
+        secondIds.ShouldNotContain(m2);
+        _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Skip(repliesBefore)
+            .ShouldAllBe(request => request.Form["channel"] != channelY);
+    }
+
+    [Test]
+    public async Task A_message_reached_as_a_thread_reply_and_as_a_mention_counts_once_against_the_cap_and_both_cursors_pass_it()
+    {
+        var partners = Partners("E", SlackDefaults.MaxNewMessagesPerPass);
+        Conversations([.. partners.Select(partner => SlackJson.Im(partner.Channel, partner.User))]);
+        foreach (var (channel, user) in partners)
+        {
+            History(channel, Message(5, user, "hello"));
+        }
+
+        var thread = ThreadCursor(Channel, threadMinutesAgo: 40, lastMinutesAgo: 35, followUntil: Now.AddDays(1));
+        Replies(Channel,
+            Message(40, Anna, "question", threadMinutesAgo: 40, replyCount: 1),
+            Message(30, Bob, "<@U0SELF01> both", threadMinutesAgo: 40));
+        Search(mention: [SlackJson.Match(Channel, "general", Ts(30), Bob, "<@U0SELF01> both")]);
+        var both = $"{Channel}:{Ts(30)}";
+
+        var result = await FetchAsync([thread, MentionCursor(50)], closedBacklogMinutesAgo: 60);
+
+        var ids = result.Messages.Select(message => message.ExternalId).ToList();
+        ids.Count.ShouldBe(SlackDefaults.MaxNewMessagesPerPass);
+        ids.Count(id => id == both).ShouldBe(1);
+        ids.Count(id => id != both).ShouldBe(SlackDefaults.MaxNewMessagesPerPass - 1);
+        result.Messages.Single(message => message.ExternalId == both).ChatContext.ShouldBe(ChatContext.Mention);
+        result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Thread).LastTs.ShouldBe(Ts(30));
+        SlackTimestamp.Compare(result.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.MentionSearch).LastTs!, Ts(30))
+            .ShouldBeGreaterThanOrEqualTo(0);
+    }
+
     private void ThroughAppInGroupThreadAndMention(out ChatCursor thread)
     {
         Conversations(SlackJson.Mpim("G0GROUP1"));
