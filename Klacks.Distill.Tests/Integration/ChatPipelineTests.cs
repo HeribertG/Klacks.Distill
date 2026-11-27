@@ -121,6 +121,32 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_telegram_account_is_neither_resolved_nor_read_until_its_reader_is_wired()
+    {
+        var account = NewMailAccount();
+        account.Kind = SourceKind.Telegram;
+        account.AuthKind = SourceAuthKind.TelegramSession;
+        var accounts = Substitute.For<ISourceAccountRepository>();
+        accounts.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns([account]);
+        var credentials = Substitute.For<IMailboxCredentialResolver>();
+        _mailReader.MessagesByAccount[MailAccount] = [MailMessage(10)];
+        _chatReader.MessagesByAccount[MailAccount] = [Chat(1, ChatContext.DirectMessage)];
+        var pipeline = new DistillPipeline(
+            accounts, new MessageRepository(_context), new LlmUsageRepository(_context), _mailReader, _chatReader,
+            new ChatCursorRepository(_context), _distiller, _bulkChecker, credentials, new FixedClock(Now), _llmFactory,
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            NullLogger<DistillPipeline>.Instance);
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        _mailReader.ReadAccountIds.ShouldBeEmpty();
+        _chatReader.ReadAccountIds.ShouldBeEmpty();
+        await credentials.DidNotReceiveWithAnyArgs().ResolveAsync(default!, default);
+        await accounts.Received(1).SaveSyncStateAsync(
+            account.Id, account.UidValidity, account.LastSeenUid, SourceAccountErrors.UnsupportedSourceKind, Now, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task A_flagged_message_without_text_delivered_again_in_distill_mode_gets_the_label_key_as_its_gist()
     {
         await SeedPendingChatRefAsync(5, excludedFromAi: true);

@@ -42,10 +42,16 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint(SourceAccountCheckConstraints.KindPairName, SourceAccountCheckConstraints.KindPair);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.SlackIdsName, SourceAccountCheckConstraints.SlackIds);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.MailModeName, SourceAccountCheckConstraints.MailMode);
+                table.HasCheckConstraint(SourceAccountCheckConstraints.TelegramModeName, SourceAccountCheckConstraints.TelegramMode);
+                table.HasCheckConstraint(SourceAccountCheckConstraints.TelegramIdsName, SourceAccountCheckConstraints.TelegramIds);
             });
             entity.HasIndex(account => new { account.Kind, account.ExternalTeamId, account.ExternalUserId })
                 .IsUnique()
                 .HasFilter($"\"kind\" = {(int)SourceKind.Slack}");
+            entity.HasIndex(account => new { account.Kind, account.ExternalUserId })
+                .IsUnique()
+                .HasFilter($"\"kind\" = {(int)SourceKind.Telegram}")
+                .HasDatabaseName(SourceAccountCheckConstraints.TelegramUserIndexName);
         });
 
         modelBuilder.Entity<ChatCursor>(entity =>
@@ -60,7 +66,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
         modelBuilder.Entity<MessageRef>(entity =>
         {
-            entity.ToTable("message_ref");
+            entity.ToTable("message_ref", table =>
+                table.HasCheckConstraint(MessageRefCheckConstraints.TelegramExcludedName, MessageRefCheckConstraints.TelegramExcluded));
             entity.HasIndex(message => new { message.SourceAccountId, message.ExternalId }).IsUnique();
             entity.HasOne<SourceAccount>()
                 .WithMany()

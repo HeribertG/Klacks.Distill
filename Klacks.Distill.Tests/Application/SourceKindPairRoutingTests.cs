@@ -19,7 +19,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// Only the known pairs of source kind and sign-in kind are routed anywhere: every other pair, and every value no enum member has,
-/// gets no credential, is never decrypted, never reaches Microsoft, Slack or a mail server, and cannot start a Microsoft sign-in.
+/// gets no credential, is never decrypted, never reaches Microsoft, Slack or a mail server, and cannot start a Microsoft sign-in. A
+/// Telegram account is a known pair whose connector does not exist yet: until then it is routed nowhere either.
 /// </summary>
 [TestFixture]
 public class SourceKindPairRoutingTests
@@ -29,16 +30,20 @@ public class SourceKindPairRoutingTests
     private const int UndefinedKind = 7;
     private const int UndefinedAuthKind = 99;
 
-    private static readonly SourceKind[] Kinds = [SourceKind.Imap, SourceKind.Slack, (SourceKind)UndefinedKind];
+    private static readonly SourceKind[] Kinds = [SourceKind.Imap, SourceKind.Slack, SourceKind.Telegram, (SourceKind)UndefinedKind];
 
     private static readonly SourceAuthKind[] AuthKinds =
-        [SourceAuthKind.Password, SourceAuthKind.MicrosoftOAuth, SourceAuthKind.SlackUserToken, (SourceAuthKind)UndefinedAuthKind];
+    [
+        SourceAuthKind.Password, SourceAuthKind.MicrosoftOAuth, SourceAuthKind.SlackUserToken, SourceAuthKind.TelegramSession,
+        (SourceAuthKind)UndefinedAuthKind,
+    ];
 
     private static readonly (SourceKind Kind, SourceAuthKind AuthKind)[] KnownPairs =
     [
         (SourceKind.Imap, SourceAuthKind.Password),
         (SourceKind.Imap, SourceAuthKind.MicrosoftOAuth),
         (SourceKind.Slack, SourceAuthKind.SlackUserToken),
+        (SourceKind.Telegram, SourceAuthKind.TelegramSession),
     ];
 
     private ISourceAccountRepository _repository = null!;
@@ -98,6 +103,53 @@ public class SourceKindPairRoutingTests
     public async Task An_invalid_pair_cannot_start_a_microsoft_sign_in_renewal(SourceKind kind, SourceAuthKind authKind)
     {
         var account = Account(kind, authKind);
+        _repository.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(account);
+        var handler = new StartMicrosoftSignInCommandHandler(
+            _repository,
+            _tokenClient,
+            new InMemoryPendingSignInStore(),
+            Options.Create(new MicrosoftSignInOptions { ClientId = ConfiguredClientId }),
+            new FixedClock(DateTime.UtcNow),
+            NullLogger<StartMicrosoftSignInCommandHandler>.Instance);
+
+        var outcome = await handler.Handle(new StartMicrosoftSignInCommand(null, account.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.NotMicrosoftAccount);
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+    }
+
+    [Test]
+    public async Task A_telegram_account_gets_no_credential_and_is_never_decrypted_until_its_connector_exists()
+    {
+        var resolution = await CreateResolver().ResolveAsync(
+            Account(SourceKind.Telegram, SourceAuthKind.TelegramSession), CancellationToken.None);
+
+        resolution.Status.ShouldBe(MailboxCredentialStatus.Unreadable);
+        resolution.Credential.ShouldBeNull();
+        _protector.DidNotReceiveWithAnyArgs().Unprotect(default!);
+        await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
+    }
+
+    [Test]
+    public async Task The_connection_test_of_a_telegram_account_fails_without_contacting_anything_until_its_connector_exists()
+    {
+        var account = Account(SourceKind.Telegram, SourceAuthKind.TelegramSession);
+        _repository.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(account);
+        var handler = new TestSourceAccountConnectionCommandHandler(_repository, CreateResolver(), _mailTester, _verifier);
+
+        var result = (await handler.Handle(new TestSourceAccountConnectionCommand(account.Id), CancellationToken.None))!;
+
+        result.Ok.ShouldBeFalse();
+        result.Kind.ShouldBe(SourceConnectionTestKind.Failed);
+        _verifier.VerifiedTokens.ShouldBeEmpty();
+        await _mailTester.DidNotReceiveWithAnyArgs().TestAsync(default!, default!, default);
+        _protector.DidNotReceiveWithAnyArgs().Unprotect(default!);
+    }
+
+    [Test]
+    public async Task A_telegram_account_cannot_start_a_microsoft_sign_in_renewal()
+    {
+        var account = Account(SourceKind.Telegram, SourceAuthKind.TelegramSession);
         _repository.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(account);
         var handler = new StartMicrosoftSignInCommandHandler(
             _repository,

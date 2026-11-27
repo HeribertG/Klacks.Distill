@@ -48,6 +48,7 @@ public class SourceAccountDisplayNameApiTests
     [TestCase(SourceKind.Imap, SourceAuthKind.Password)]
     [TestCase(SourceKind.Imap, SourceAuthKind.MicrosoftOAuth)]
     [TestCase(SourceKind.Slack, SourceAuthKind.SlackUserToken)]
+    [TestCase(SourceKind.Telegram, SourceAuthKind.TelegramSession)]
     public async Task Every_kind_of_account_is_renamed_and_the_list_shows_the_new_name(SourceKind kind, SourceAuthKind authKind)
     {
         var id = await SeedAsync(kind, authKind);
@@ -217,11 +218,15 @@ public class SourceAccountDisplayNameApiTests
     private static async Task<Guid> SeedAsync(SourceKind kind, SourceAuthKind authKind)
     {
         var slack = kind == SourceKind.Slack;
+        var telegram = kind == SourceKind.Telegram;
         var account = new SourceAccount
         {
             Id = Guid.NewGuid(), Kind = kind, AuthKind = authKind, DisplayName = OriginalName, Host = "h", UserName = "u",
             ProtectedSecret = SecretMarker, IsEnabled = true, CreatedUtc = DateTime.UtcNow,
-            ExternalTeamId = slack ? "T0TEAM01" : null, ExternalUserId = slack ? "U0SELF01" : null,
+            ExternalTeamId = slack ? "T0TEAM01" : null,
+            ExternalUserId = slack ? "U0SELF01" : telegram ? "111111" : null,
+            TelegramApiId = telegram ? 12345 : null,
+            ProcessingMode = telegram ? SourceProcessingMode.NotifyOnly : SourceProcessingMode.Distill,
         };
         await using var context = TestDatabase.CreateContext();
         context.SourceAccounts.Add(account);

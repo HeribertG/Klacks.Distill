@@ -55,6 +55,18 @@ public class SetProcessingModeCommandHandlerTests
         _repository.Calls.ShouldNotContain(call => call.StartsWith("SaveProcessingMode", StringComparison.Ordinal) && call.EndsWith("False", StringComparison.Ordinal));
     }
 
+    [Test]
+    public async Task A_telegram_account_can_never_be_switched_to_distill_but_keeps_its_preview_choice()
+    {
+        var telegram = await AddAsync(SourceKind.Telegram);
+        telegram.ProcessingMode = SourceProcessingMode.NotifyOnly;
+
+        (await Set(telegram.Id, SourceProcessingMode.Distill, true)).ShouldBe(SetProcessingModeResult.NotAllowed);
+        (await Set(telegram.Id, SourceProcessingMode.NotifyOnly, false)).ShouldBe(SetProcessingModeResult.Changed);
+        _repository.Read(telegram.Id).ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
+        _repository.Read(telegram.Id).NotifyPreviewEnabled.ShouldBeFalse();
+    }
+
     private Task<SetProcessingModeResult> Set(Guid id, SourceProcessingMode mode, bool? preview) =>
         _handler.Handle(new SetProcessingModeCommand(id, mode, preview), CancellationToken.None);
 

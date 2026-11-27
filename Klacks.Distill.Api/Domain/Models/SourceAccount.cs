@@ -7,12 +7,16 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
-/// A source Distill reads: a mailbox or a Slack account. <see cref="ProtectedSecret"/> holds the encrypted password of a
-/// <see cref="SourceAuthKind.Password"/> account, the encrypted refresh token of a <see cref="SourceAuthKind.MicrosoftOAuth"/> account,
-/// or the encrypted user token of a <see cref="SourceAuthKind.SlackUserToken"/> account. <see cref="NeedsSignIn"/> is set when the
-/// provider rejected the stored secret; the account is then not read until it is renewed. For Slack, <see cref="Host"/> is the
+/// A source Distill reads: a mailbox, a Slack account or a Telegram account. <see cref="ProtectedSecret"/> holds the encrypted password
+/// of a <see cref="SourceAuthKind.Password"/> account, the encrypted refresh token of a <see cref="SourceAuthKind.MicrosoftOAuth"/>
+/// account, or the encrypted user token of a <see cref="SourceAuthKind.SlackUserToken"/> account. <see cref="NeedsSignIn"/> is set when
+/// the provider rejected the stored secret; the account is then not read until it is renewed. For Slack, <see cref="Host"/> is the
 /// workspace domain for display only (never connected to), <see cref="UserName"/> the Slack user name, and the two external ids are
-/// Slack's team id and the owner's own user id. <see cref="ProcessingMode"/> is the stored choice; readers use
+/// Slack's team id and the owner's own user id. For Telegram, <see cref="ProtectedSecret"/> holds the encrypted
+/// <c>TelegramStoredSecret</c> (the api_hash and the session), <see cref="TelegramApiId"/> the user's own api_id (not secret),
+/// <see cref="UserName"/> the first name with the last two digits of the phone number, and <see cref="ExternalUserId"/> the Telegram
+/// user id; a Telegram account is always <see cref="SourceProcessingMode.NotifyOnly"/>. The protected secret is at most
+/// <see cref="FieldLimits.MaxProtectedSecretLength"/> characters (checked by the code that writes it). <see cref="ProcessingMode"/> is the stored choice; readers use
 /// <see cref="Services.SourceProcessingRules.EffectiveMode"/>. <see cref="NotifyPreviewEnabled"/> decides, for a notify-only account,
 /// whether its notes show a text preview (design Amendment A); it has no effect in <see cref="SourceProcessingMode.Distill"/>.
 /// <see cref="IncludeBotMessages"/> decides, for a chat account, whether messages that bots and apps address to the owner are read
@@ -45,7 +49,6 @@ public class SourceAccount
     [MaxLength(FieldLimits.NameLength)]
     public string UserName { get; set; } = string.Empty;
 
-    [MaxLength(FieldLimits.ProtectedSourceSecretLength)]
     public string ProtectedSecret { get; set; } = string.Empty;
 
     [MaxLength(FieldLimits.NameLength)]
@@ -71,6 +74,8 @@ public class SourceAccount
     public bool NotifyPreviewEnabled { get; set; } = true;
 
     public bool IncludeBotMessages { get; set; } = true;
+
+    public int? TelegramApiId { get; set; }
 
     [MaxLength(FieldLimits.ChatIdLength)]
     public string? ExternalTeamId { get; set; }

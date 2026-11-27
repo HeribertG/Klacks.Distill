@@ -15,7 +15,10 @@ namespace Klacks.Distill.Tests.Domain;
 [TestFixture]
 public class SourceKindCoverageTests
 {
-    private static readonly Dictionary<SourceKind, string> NotReadYet = [];
+    private static readonly Dictionary<SourceKind, string> NotReadYet = new()
+    {
+        [SourceKind.Telegram] = "The Telegram reader is wired into the pass in Task 8 of plan 1g1; until then the pass records UnsupportedSourceKind.",
+    };
 
     [Test]
     public void Every_defined_source_kind_is_read_by_a_pass_or_listed_as_not_read_yet()

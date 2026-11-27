@@ -7,7 +7,7 @@ public static class FieldLimits
     public const int NameLength = 200;
     public const int HostLength = 255;
     public const int SecretLength = 4000;
-    public const int ProtectedSourceSecretLength = 16000;
+    public const int MaxProtectedSecretLength = 65536;
     public const int SecretInputLength = 800;
     public const int ExternalIdLength = 100;
     public const int SubjectLength = 500;

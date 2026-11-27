@@ -43,6 +43,15 @@ public class SourceProcessingRulesTests
     }
 
     [Test]
+    public void Telegram_never_allows_ai()
+    {
+        SourceProcessingRules.AllowsAi(SourceKind.Telegram).ShouldBeFalse();
+        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
+    }
+
+    [Test]
     public void Only_chat_kinds_offer_a_mode_choice()
     {
         SourceProcessingRules.AllowsModeChoice(SourceKind.Imap).ShouldBeFalse();

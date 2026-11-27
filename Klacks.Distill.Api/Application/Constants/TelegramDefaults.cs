@@ -1,0 +1,43 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Distill.Api.Application.Constants;
+
+/// <summary>
+/// Bounds and fixed values of the Telegram source (design 3.3, 3.6 and 4.2, decisions D17 to D27 of plan 1g1). One pass reads at most
+/// <see cref="MaxDialogPages"/> pages of <see cref="DialogPageSize"/> dialogs plus one call for the pinned dialogs, and at most
+/// <see cref="MaxPeerCallsPerPass"/> history, probe and search calls, <see cref="ReservedOldestPolledCalls"/> of them for the chats
+/// polled longest ago; it captures at most <see cref="MaxNewMessagesPerPass"/> messages. Two calls of one account are at least
+/// <see cref="MinCallSpacingMilliseconds"/> apart; a flood wait up to <see cref="FloodRetryThresholdSeconds"/> is retried by the library,
+/// a longer one stops the account. The scan stops at the watermark less <see cref="WatermarkMarginMinutes"/>. User
+/// <see cref="ServiceAccountUserId"/> is Telegram's own service account (login codes, new-login alerts) and is never noted.
+/// Sign-in: at most <see cref="MaxPendingSignIns"/> waiting, each alive <see cref="SignInLifetimeSeconds"/>, <see cref="MaxCodeTries"/>
+/// codes and <see cref="MaxPasswordTries"/> passwords, a new code not before <see cref="CodeResendAfterSeconds"/>. The device name shown
+/// in the user's Telegram "Devices" list is <see cref="DeviceModel"/>.
+/// </summary>
+public static class TelegramDefaults
+{
+    public const int MaxNewMessagesPerPass = SlackDefaults.MaxNewMessagesPerPass;
+    public const int DialogPageSize = 100;
+    public const int MaxDialogPages = 5;
+    public const int MaxPeerCallsPerPass = 40;
+    public const int ReservedOldestPolledCalls = 10;
+    public const int HistoryPageSize = 50;
+    public const int ProbeLimit = 1;
+    public const int MinCallSpacingMilliseconds = 1000;
+    public const int FloodRetryThresholdSeconds = 5;
+    public const int MaxAutoReconnects = 1;
+    public const int WatermarkMarginMinutes = 60;
+    public const long ServiceAccountUserId = 777000;
+    public const int MainFolderId = 0;
+    public const int ArchiveFolderId = 1;
+    public const int MaxNameChars = SlackDefaults.MaxNameChars;
+    public const int MaxPendingSignIns = 2;
+    public const int SignInLifetimeSeconds = 600;
+    public const int MaxCodeTries = 3;
+    public const int MaxPasswordTries = 3;
+    public const int CodeResendAfterSeconds = 60;
+    public const int LogOutTimeoutSeconds = 5;
+    public const int PhoneLastDigits = 2;
+    public const string DeviceModel = "Klacks Distill (read-only)";
+    public const string DefaultDisplayName = "Telegram";
+}

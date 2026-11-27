@@ -408,7 +408,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_message_ref_source_account_id_external_id");
 
-                    b.ToTable("message_ref", (string)null);
+                    b.ToTable("message_ref", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_ref_telegram_excluded", "platform <> 4 OR excluded_from_ai = true");
+                        });
                 });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerAccount", b =>
@@ -549,14 +552,17 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ProtectedSecret")
                         .IsRequired()
-                        .HasMaxLength(16000)
-                        .HasColumnType("character varying(16000)")
+                        .HasColumnType("text")
                         .HasColumnName("protected_secret");
 
                     b.Property<string>("SlackWorkspaceUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("slack_workspace_url");
+
+                    b.Property<int?>("TelegramApiId")
+                        .HasColumnType("integer")
+                        .HasColumnName("telegram_api_id");
 
                     b.Property<long?>("UidValidity")
                         .HasColumnType("bigint")
@@ -575,6 +581,11 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_source_account");
 
+                    b.HasIndex("Kind", "ExternalUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_source_account_telegram_user")
+                        .HasFilter("\"kind\" = 2");
+
                     b.HasIndex("Kind", "ExternalTeamId", "ExternalUserId")
                         .IsUnique()
                         .HasDatabaseName("ix_source_account_kind_external_team_id_external_user_id")
@@ -582,11 +593,15 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("source_account", null, t =>
                         {
-                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2)");
+                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2) OR (kind = 2 AND auth_kind = 3)");
 
                             t.HasCheckConstraint("ck_source_account_mail_mode", "kind <> 0 OR processing_mode = 0");
 
                             t.HasCheckConstraint("ck_source_account_slack_ids", "kind <> 1 OR (length(btrim(coalesce(external_team_id, ''))) > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)");
+
+                            t.HasCheckConstraint("ck_source_account_telegram_ids", "kind <> 2 OR (telegram_api_id IS NOT NULL AND telegram_api_id > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)");
+
+                            t.HasCheckConstraint("ck_source_account_telegram_mode", "kind <> 2 OR processing_mode = 1");
                         });
                 });
 

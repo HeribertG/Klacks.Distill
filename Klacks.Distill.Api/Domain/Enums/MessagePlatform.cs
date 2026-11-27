@@ -8,4 +8,5 @@ public enum MessagePlatform
     LinkedIn = 1,
     Reddit = 2,
     Slack = 3,
+    Telegram = 4,
 }

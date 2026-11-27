@@ -7,10 +7,12 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
-/// The position of one Slack conversation, followed thread or search of a source account. <see cref="LastTs"/> is the newest Slack
-/// timestamp handled, kept as Slack's exact string and compared as a decimal number. A search cursor has an empty conversation id;
-/// only a thread cursor has a <see cref="ThreadTs"/> and a <see cref="FollowUntilUtc"/>. <see cref="ConversationLabel"/> is display
-/// data (a channel name, a partner's name or the group label), never message text.
+/// The position of one chat conversation, followed thread or search of a source account. For Slack <see cref="LastTs"/> is the newest
+/// Slack timestamp handled (Slack's exact string, compared as a decimal number); for Telegram it is the newest message id handled in
+/// that chat (a decimal string), and the one <see cref="ChatCursorKind.DialogList"/> row of the account keeps the scan watermark in
+/// <see cref="LastActivityUtc"/>. A search cursor and the dialog-list row have an empty conversation id; only a Slack thread cursor has a
+/// <see cref="ThreadTs"/> and a <see cref="FollowUntilUtc"/>. <see cref="ConversationLabel"/> is display data (a channel or group name, a
+/// partner's name or the group label), never message text.
 /// </summary>
 public class ChatCursor
 {

@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -35,6 +36,16 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeChatBotMessages = "20261127175608_ChatBacklogBoundary";
     private const string MigrationBeforeMessageSenderIsBot = "20261127205836_ChatBotMessages";
     private const string MigrationBeforeAccountIcon = "20261127215430_MessageSenderIsBot";
+    private const string MigrationBeforeTelegramSource = "20261127222522_SourceAccountIcon";
+    private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
+    private const string TelegramRefId = "bcbcbcbc-bcbc-bcbc-bcbc-bcbcbcbcbcbc";
+    private const int LongSessionLength = 20000;
+    private const string CheckViolation = "23514";
+    private const string AccountRowsQuery =
+        "SELECT (to_jsonb(t) - 'telegram_api_id')::text AS \"Value\" FROM source_account t ORDER BY id";
+    private const string ReferenceRowsQuery = "SELECT to_jsonb(t)::text AS \"Value\" FROM message_ref t ORDER BY id";
+    private const string NoteRowsQuery = "SELECT to_jsonb(t)::text AS \"Value\" FROM message_note t ORDER BY id";
+    private const string CursorRowsQuery = "SELECT to_jsonb(t)::text AS \"Value\" FROM chat_cursor t ORDER BY id";
 
     private DistillDbContext _context = null!;
 
@@ -308,6 +319,132 @@ public class MigrationDefaultsTests
             .SingleAsync()).ShouldBe(0);
         (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync()).ShouldBe([Guid.Parse(AccountId)]);
     }
+
+    [Test]
+    public async Task Mail_and_slack_rows_stored_before_the_telegram_migration_keep_their_values()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeTelegramSource);
+        await InsertOldRowsAsync(context);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc) " +
+            $"VALUES ('{MicrosoftAccountId}', {(int)SourceKind.Imap}, {(int)SourceAuthKind.MicrosoftOAuth}, 'M', 'outlook.office365.com', 993, true, 'm@outlook.com', 'x', 'INBOX', true, now())");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id, processing_mode, include_bot_messages, icon_key, notify_preview_enabled) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'token', '', true, now(), 'T0TEAM01', 'U0SELF01', {(int)SourceProcessingMode.NotifyOnly}, false, 'chat-dots', false)");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO chat_cursor (id, source_account_id, cursor_kind, conversation_id, thread_ts, conversation_label, last_ts) " +
+            $"VALUES (gen_random_uuid(), '{SlackAccountId}', 0, 'D0CONV01', '', 'Anna', '1763020800.000000')");
+        await InsertSlackRefAsync(context, SlackMessageId, "1763200000.000100", "now()");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_ref (id, source_account_id, external_id, platform, sender_name, sender_address, subject, received_utc, state, attempts, created_utc, chat_context, excluded_from_ai, sender_is_bot) " +
+            $"VALUES ('{SecondSlackMessageId}', '{SlackAccountId}', 'D0CONV01:1763200000.000200', {(int)MessagePlatform.Slack}, 'Bot', 'B0BOT001', 'Anna', now(), 1, 0, now(), {(int)ChatContext.Mention}, true, true)");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_note (id, message_ref_id, topic, gist, importance, reason, language, created_utc, expires_utc, without_ai, gist_kind) " +
+            $"VALUES (gen_random_uuid(), '{SecondSlackMessageId}', 'T', 'Kommst du morgen?', 4, 'R', 'und', now(), now(), true, {(int)NoteGistKind.Preview})");
+        var accountsBefore = await RowsAsync(context, AccountRowsQuery);
+        var referencesBefore = await RowsAsync(context, ReferenceRowsQuery);
+        var notesBefore = await RowsAsync(context, NoteRowsQuery);
+        var cursorsBefore = await RowsAsync(context, CursorRowsQuery);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        accountsBefore.Count.ShouldBe(3);
+        referencesBefore.Count.ShouldBe(3);
+        (await RowsAsync(context, AccountRowsQuery)).ShouldBe(accountsBefore);
+        (await RowsAsync(context, ReferenceRowsQuery)).ShouldBe(referencesBefore);
+        (await RowsAsync(context, NoteRowsQuery)).ShouldBe(notesBefore);
+        (await RowsAsync(context, CursorRowsQuery)).ShouldBe(cursorsBefore);
+        (await context.Database.SqlQueryRaw<bool>("SELECT telegram_api_id IS NULL AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([true, true, true]);
+        await using var check = TestDatabase.CreateContext();
+        var slack = await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Kind == SourceKind.Slack);
+        (slack.IncludeBotMessages, slack.IconKey, slack.ProtectedSecret, slack.ProcessingMode)
+            .ShouldBe((false, "chat-dots", "token", SourceProcessingMode.NotifyOnly));
+    }
+
+    [Test]
+    public async Task Going_back_before_the_telegram_migration_without_telegram_rows_keeps_every_row_and_restores_the_old_schema()
+    {
+        var context = _context;
+        await InsertOldRowsAsync(context);
+        await InsertCurrentSlackAccountAsync(context);
+        await InsertSlackRefAsync(context, SlackMessageId, "1763200000.000100", "now()");
+        var accountsBefore = await RowsAsync(context, AccountRowsQuery);
+        var referencesBefore = await RowsAsync(context, ReferenceRowsQuery);
+        var notesBefore = await RowsAsync(context, NoteRowsQuery);
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeTelegramSource);
+
+        (await RowsAsync(context, AccountRowsQuery)).ShouldBe(accountsBefore);
+        (await RowsAsync(context, ReferenceRowsQuery)).ShouldBe(referencesBefore);
+        (await RowsAsync(context, NoteRowsQuery)).ShouldBe(notesBefore);
+        await ShouldHaveTheSchemaBeforeTelegramAsync(context);
+    }
+
+    [Test]
+    public async Task Going_back_before_the_telegram_migration_removes_every_telegram_row_and_keeps_mail_and_slack()
+    {
+        var context = _context;
+        await InsertOldRowsAsync(context);
+        await InsertCurrentSlackAccountAsync(context);
+        await InsertSlackRefAsync(context, SlackMessageId, "1763200000.000100", "now()");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_user_id, processing_mode, telegram_api_id) " +
+            $"VALUES ('{TelegramAccountId}', {(int)SourceKind.Telegram}, {(int)SourceAuthKind.TelegramSession}, 'T', '', 0, true, 'Anna (…42)', '{new string('s', LongSessionLength)}', '', true, now(), '111111', {(int)SourceProcessingMode.NotifyOnly}, 12345)");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO chat_cursor (id, source_account_id, cursor_kind, conversation_id, thread_ts, conversation_label, last_ts) " +
+            $"VALUES (gen_random_uuid(), '{TelegramAccountId}', {(int)ChatCursorKind.Conversation}, 'u5', '', 'Anna', '7'), " +
+            $"(gen_random_uuid(), '{TelegramAccountId}', {(int)ChatCursorKind.DialogList}, '', '', '', NULL)");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_ref (id, source_account_id, external_id, platform, sender_name, sender_address, subject, received_utc, state, attempts, created_utc, chat_context, excluded_from_ai) " +
+            $"VALUES ('{TelegramRefId}', '{TelegramAccountId}', 'u5:7', {(int)MessagePlatform.Telegram}, 'Anna', '', 'Anna', now(), 1, 0, now(), {(int)ChatContext.Reply}, true)");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_note (id, message_ref_id, topic, gist, importance, reason, language, created_utc, expires_utc, without_ai, gist_kind) " +
+            $"VALUES (gen_random_uuid(), '{TelegramRefId}', 'T', 'G', 4, 'R', 'und', now(), now(), true, {(int)NoteGistKind.Template})");
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeTelegramSource);
+
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([Guid.Parse(AccountId), Guid.Parse(SlackAccountId)], ignoreOrder: true);
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM message_ref").ToListAsync())
+            .ShouldBe([Guid.Parse(MessageId), Guid.Parse(SlackMessageId)], ignoreOrder: true);
+        (await context.Database.SqlQueryRaw<Guid>("SELECT message_ref_id AS \"Value\" FROM message_note").ToListAsync())
+            .ShouldBe([Guid.Parse(MessageId)]);
+        (await context.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM chat_cursor").SingleAsync()).ShouldBe(0);
+        await ShouldHaveTheSchemaBeforeTelegramAsync(context);
+    }
+
+    private static async Task ShouldHaveTheSchemaBeforeTelegramAsync(DbContext context)
+    {
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'source_account' AND column_name = 'telegram_api_id'")
+            .SingleAsync()).ShouldBe(0);
+        (await context.Database.SqlQueryRaw<string>(
+                "SELECT data_type || coalesce('(' || character_maximum_length || ')', '') AS \"Value\" FROM information_schema.columns WHERE table_name = 'source_account' AND column_name = 'protected_secret'")
+            .SingleAsync()).ShouldBe("character varying(16000)");
+        (await context.Database.SqlQueryRaw<string>(
+                "SELECT conname::text AS \"Value\" FROM pg_constraint WHERE conname IN ('ck_source_account_telegram_mode', 'ck_source_account_telegram_ids', 'ck_message_ref_telegram_excluded')")
+            .ToListAsync()).ShouldBeEmpty();
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_indexes WHERE indexname = 'ix_source_account_telegram_user'")
+            .SingleAsync()).ShouldBe(0);
+        var refused = await Should.ThrowAsync<PostgresException>(() => context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_user_id, processing_mode) " +
+            $"VALUES (gen_random_uuid(), {(int)SourceKind.Telegram}, {(int)SourceAuthKind.TelegramSession}, 'T', '', 0, true, 'u', 'x', '', true, now(), '222222', {(int)SourceProcessingMode.NotifyOnly})"));
+        refused.SqlState.ShouldBe(CheckViolation);
+        refused.ConstraintName.ShouldBe("ck_source_account_kind_auth_kind");
+    }
+
+    private static async Task InsertCurrentSlackAccountAsync(DbContext context)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id, include_bot_messages, icon_key) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'token', '', true, now(), 'T0TEAM01', 'U0SELF01', false, 'chat-dots')");
+    }
+
+    private static async Task<List<string>> RowsAsync(DbContext context, string query) =>
+        await context.Database.SqlQueryRaw<string>(query).ToListAsync();
 
     private static async Task InsertSlackRefAsync(DbContext context, string messageId, string ts, string receivedUtc)
     {

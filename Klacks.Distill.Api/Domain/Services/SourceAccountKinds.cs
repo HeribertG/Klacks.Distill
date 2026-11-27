@@ -7,9 +7,10 @@ namespace Klacks.Distill.Api.Domain.Services;
 
 /// <summary>
 /// The one rule on which pairs of source kind and sign-in kind exist: a mailbox with a password, a mailbox with a Microsoft sign-in,
-/// and Slack with a user token. Every route that reads, tests or renews an account asks this rule first; any other pair, and any value
-/// no enum member has, is routed nowhere (fail closed). <see cref="ValidPairs"/> is also the source of the database check constraint,
-/// so adding a pair here is a pending model change that the next migration carries.
+/// Slack with a user token, and Telegram with a session. Every route that reads, tests or renews an account asks this rule first; any
+/// other pair, and any value no enum member has, is routed nowhere (fail closed). <see cref="ValidPairs"/> is also the source of the
+/// database check constraint, so adding a pair here is a pending model change that the next migration carries. A chat account
+/// (<see cref="IsChat"/>) is read by the chat pass: Slack or Telegram.
 /// </summary>
 public static class SourceAccountKinds
 {
@@ -18,6 +19,7 @@ public static class SourceAccountKinds
         (SourceKind.Imap, SourceAuthKind.Password),
         (SourceKind.Imap, SourceAuthKind.MicrosoftOAuth),
         (SourceKind.Slack, SourceAuthKind.SlackUserToken),
+        (SourceKind.Telegram, SourceAuthKind.TelegramSession),
     ];
 
     public static bool IsValidPair(SourceKind kind, SourceAuthKind authKind) => ValidPairs.Contains((kind, authKind));
@@ -33,4 +35,9 @@ public static class SourceAccountKinds
 
     public static bool IsSlack(SourceAccount account) =>
         account.Kind == SourceKind.Slack && IsValidPair(account.Kind, account.AuthKind);
+
+    public static bool IsTelegram(SourceAccount account) =>
+        account.Kind == SourceKind.Telegram && IsValidPair(account.Kind, account.AuthKind);
+
+    public static bool IsChat(SourceAccount account) => IsSlack(account) || IsTelegram(account);
 }
