@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// The state of one read of one Slack account: the cursors (changed in place, new ones added, dropped ones left out of the result),
 /// the candidates found by the steps (one per external id; the stronger context wins: direct message, group message, mention, thread
 /// reply), what each cursor met, the call budgets, the count of messages skipped for a malformed id, whether names can still be asked
-/// for, and the account's state. <see cref="Select"/> applies the cap and moves every cursor
+/// for, and the account's state. A cursor created in this pass may be moved back to an earlier start (<see cref="StartNoLaterThan"/>);
+/// a stored cursor never is. <see cref="Select"/> applies the cap and moves every cursor
 /// over its unbroken run of handled items (decision D15).
 /// </summary>
 internal sealed class SlackPass
@@ -23,6 +24,7 @@ internal sealed class SlackPass
 
     private readonly Dictionary<string, ChatCursor> _cursors = new(StringComparer.Ordinal);
     private readonly HashSet<ChatCursor> _dropped = [];
+    private readonly HashSet<ChatCursor> _created = [];
     private readonly Dictionary<ChatCursor, List<SlackProgressItem>> _progress = [];
     private readonly Dictionary<string, SlackCandidate> _candidates = new(StringComparer.Ordinal);
     private int _errorRank;
@@ -109,7 +111,16 @@ internal sealed class SlackPass
             LastTs = startTs,
         };
         _cursors[key] = cursor;
+        _created.Add(cursor);
         return cursor;
+    }
+
+    internal void StartNoLaterThan(ChatCursor cursor, string ts)
+    {
+        if (_created.Contains(cursor) && (cursor.LastTs is null || SlackTimestamp.Compare(ts, cursor.LastTs) < 0))
+        {
+            cursor.LastTs = ts;
+        }
     }
 
     internal void Drop(ChatCursor cursor) => _dropped.Add(cursor);

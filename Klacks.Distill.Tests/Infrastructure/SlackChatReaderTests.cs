@@ -428,6 +428,23 @@ public class SlackChatReaderTests
     }
 
     [Test]
+    public async Task A_mention_in_the_thread_of_his_own_post_does_not_hide_the_earlier_replies()
+    {
+        Search(
+            mention: [SlackJson.Match("C0CHAN02", "random", Ts(10), Bob, "<@U0SELF01> look")],
+            own: [SlackJson.Match("C0CHAN02", "random", Ts(30), Self, "my post")]);
+        Replies("C0CHAN02",
+            Message(30, Self, "my post", threadMinutesAgo: 30, replyCount: 2),
+            Message(20, Anna, "plain answer", threadMinutesAgo: 30),
+            Message(10, Bob, "<@U0SELF01> look", threadMinutesAgo: 30));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        result.Messages.Select(message => (message.ExternalId, message.ChatContext))
+            .ShouldBe([($"C0CHAN02:{Ts(20)}", ChatContext.ThreadReply), ($"C0CHAN02:{Ts(10)}", ChatContext.Mention)]);
+    }
+
+    [Test]
     public async Task His_own_channel_post_is_followed_for_one_day_and_then_no_longer()
     {
         OwnPostThread("C0CHAN02", postMinutesAgo: 30, Message(10, Anna, "answer to the post", threadMinutesAgo: 30));

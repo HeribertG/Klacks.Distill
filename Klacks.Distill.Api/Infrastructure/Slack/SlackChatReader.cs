@@ -430,6 +430,7 @@ public sealed class SlackChatReader(
         if (parent.Ts != match.Ts || parent.ReplyCount > 0)
         {
             var thread = pass.EnsureCursor(ChatCursorKind.Thread, match.ChannelId, parent.Ts, ChannelLabel(match), match.Ts);
+            pass.StartNoLaterThan(thread, match.Ts);
             thread.FollowUntilUtc = Later(thread.FollowUntilUtc, sentUtc.AddDays(SlackDefaults.ThreadFollowDays));
             return;
         }
@@ -438,6 +439,7 @@ public sealed class SlackChatReader(
         if (ownPostUntil > pass.NowUtc)
         {
             var post = pass.EnsureCursor(ChatCursorKind.Thread, match.ChannelId, match.Ts, ChannelLabel(match), match.Ts);
+            pass.StartNoLaterThan(post, match.Ts);
             post.FollowUntilUtc = Later(post.FollowUntilUtc, ownPostUntil);
         }
     }
