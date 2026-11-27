@@ -7,13 +7,13 @@ import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { IconAddressBookComponent } from '../../icons/icon-address-book.component';
-import { IconClipboardListComponent } from '../../icons/icon-clipboard-list.component';
+import { IconNotesComponent } from '../../icons/icon-notes.component';
 import { IconUserComponent } from '../../icons/icon-user.component';
 import { NavItem } from './nav-item.interface';
 import { NavComponent } from './nav.component';
 
 const ITEMS: readonly NavItem[] = [
-  { id: 'notes', path: 'notes', labelKey: 'common.save', icon: IconClipboardListComponent },
+  { id: 'notes', path: 'notes', labelKey: 'common.save', icon: IconNotesComponent },
   { id: 'mailboxes', path: 'mailboxes', labelKey: 'common.close', icon: IconAddressBookComponent },
 ];
 const BOTTOM_ITEMS: readonly NavItem[] = [{ id: 'profile', path: 'profile', labelKey: 'nav.profile', icon: IconUserComponent }];
@@ -86,11 +86,11 @@ describe('NavComponent', () => {
   it('shows the icon of each page and selects only the icon of the open page, following the route', async () => {
     const { fixture, host } = create(BOTTOM_ITEMS);
     const selected = () =>
-      [IconClipboardListComponent, IconAddressBookComponent, IconUserComponent].map(
+      [IconNotesComponent, IconAddressBookComponent, IconUserComponent].map(
         (icon) => (fixture.debugElement.query(By.directive(icon)).componentInstance as { selected: () => boolean }).selected(),
       );
 
-    expect(host.querySelector('#nav-notes app-icon-clipboard-list svg')).not.toBeNull();
+    expect(host.querySelector('#nav-notes app-icon-notes svg')).not.toBeNull();
     expect(host.querySelector('#nav-mailboxes app-icon-address-book svg')).not.toBeNull();
     expect(host.querySelector('#nav-profile app-icon-user svg')).not.toBeNull();
 

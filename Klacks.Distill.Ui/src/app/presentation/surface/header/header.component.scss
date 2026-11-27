@@ -13,6 +13,9 @@
   grid-area: name;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 100px;
+  margin-inline-start: -16px;
 }
 
 .header-search {
@@ -25,6 +28,31 @@
   min-width: 0;
 }
 
+.sign-out-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    opacity: 0.8;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
 .header-actions {
   grid-area: actions;
   justify-self: end;
@@ -34,6 +62,11 @@
 }
 
 @media (max-width: 639px) {
+  .product-logo {
+    width: auto;
+    margin-inline-start: 0;
+  }
+
   .app-header {
     grid-template-columns: max-content 1fr;
     grid-template-areas: "name actions";
@@ -64,7 +97,4 @@
     gap: 8px;
   }
 
-  .sign-out-text {
-    display: none;
-  }
 }

@@ -13,6 +13,8 @@ Angular web UI of Klacks Distill, served by the API on its own origin (`http://1
 Real browser behaviour cannot be proven by the unit specs (they check the attributes and the separate hidden identity of the secret fields, not what Chrome or Edge do with them).
 
 - After adding a mailbox with a password and after saving an API key, the browser must not offer to update the saved password of `owner` (the Distill sign-in).
+- After connecting a Slack account and after renewing its key, the browser must not offer to save or update any password; the key field is empty again after every answer.
+- "Open the original" on a Slack note opens Slack in a new tab; the Distill tab stays where it was and the new tab gets no referrer (check in the developer tools that `document.referrer` is empty there).
 
 ## Third-party code and origin of copied files
 
@@ -51,7 +53,8 @@ These files started from a Klacks.Ui file but share less than 60% of their lines
 | `app/presentation/workplace/profile/profile-password/` | the custom-setting card | new tile in the same frame |
 | `app/infrastructure/i18n/distill-translate-loader.ts`, `src/build-info.ts` | `app/infrastructure/i18n/klacks-translate-loader.ts`, `build-info.ts` | 34% and 55%; no plugin texts, plain `BuildInfo` interface (no injection token) |
 | `app/domain/constants/theme-options.constants.ts` | `AVAILABLE_THEMES` in `app/presentation/services/theme.service.ts` | order kept, labels as i18n keys instead of English text |
-| `app/presentation/icons/icon-user`, `icon-clipboard-list`, `icon-mail`, `icon-address-book`, `icon-setting`, `icon-refresh` (`.component.ts`) | `app/presentation/icons/icon-user`, `icon-clipboard-list`, `icon-mail`, `address-book`, `icon-setting`, `icon-refresh-schedule` | the SVG shapes and their opacities unchanged; ids and invisible bounding boxes dropped; every shape painted in `currentColor`; a `selected` input instead of the imperative `ChangeColor()` (owner decision 2026-11-27: the route decides the selected icon, not the last click) |
+| `app/presentation/icons/icon-user`, `icon-address-book`, `icon-setting`, `icon-refresh`, `icon-sign-out` (`.component.ts`) | `app/presentation/icons/icon-user`, `address-book`, `icon-setting`, `icon-refresh-schedule`, `icon-sign-out` | the SVG shapes and their opacities unchanged; ids and invisible bounding boxes dropped; every shape painted in `currentColor`; a `selected` input instead of the imperative `ChangeColor()` (owner decision 2026-11-27: the route decides the selected icon, not the last click) |
+| `app/presentation/icons/icon-notes.component.ts`, `icon-tray.component.ts` | none (the owner's drawing, given 2026-11-27) | painted like the nav icons |
 | `app/presentation/icons/nav-icon-color.service.ts` | `app/presentation/services/nav-icon-color.service.ts` | one `colorFor(selected)` method that also reads the theme signal, so a colour follows a theme switch |
 | `app/presentation/icons/icon-logo.component.ts` | `app/presentation/icons/icon-logo.component.ts` | only the colouring (ring in `--iconSelectedColor` at 0.6, mark in `--iconStandartColor` at 0.4); the drawing is the owner's Distill logo (draft of 2026-11-27) |
 

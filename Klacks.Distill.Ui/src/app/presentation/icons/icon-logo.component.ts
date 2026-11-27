@@ -2,7 +2,7 @@
 
 /**
  * The Distill logo (the owner's drawing: a funnel with a falling drop in a ring), coloured like the sister product's logo:
- * the ring in the selection colour of the active theme, the funnel and the drop in its standard icon colour.
+ * the ring in the selection colour of the active theme, the funnel (pale) and the drop (full strength) in its standard icon colour.
  */
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
@@ -16,9 +16,9 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
     aria-hidden="true"
     focusable="false"
   >
-    <circle class="logo-ring" cx="12" cy="12" r="10.75" fill="none" stroke-width="1.5" opacity="0.6" />
+    <circle class="logo-ring" cx="12" cy="12" r="10.75" fill="none" stroke-width="2.25" opacity="0.6" />
     <path class="logo-mark" opacity="0.4" d="M7.25 7.5h9.5l-3.75 4.75v3.25h-2v-3.25L7.25 7.5z" />
-    <path class="logo-mark" opacity="0.4" d="M12 16.5c0 0 1 1.15 1 1.7a1 1 0 0 1-2 0c0-.55 1-1.7 1-1.7z" />
+    <path class="logo-mark" d="M12 16.5c0 0 1 1.15 1 1.7a1 1 0 0 1-2 0c0-.55 1-1.7 1-1.7z" />
   </svg>`,
   styles: `
     :host {

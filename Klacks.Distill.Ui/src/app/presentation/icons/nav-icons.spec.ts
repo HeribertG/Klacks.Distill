@@ -3,8 +3,8 @@
 import { signal, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { IconAddressBookComponent } from './icon-address-book.component';
-import { IconClipboardListComponent } from './icon-clipboard-list.component';
-import { IconMailComponent } from './icon-mail.component';
+import { IconNotesComponent } from './icon-notes.component';
+import { IconTrayComponent } from './icon-tray.component';
 import { IconRefreshComponent } from './icon-refresh.component';
 import { IconSettingComponent } from './icon-setting.component';
 import { IconUserComponent } from './icon-user.component';
@@ -16,8 +16,8 @@ const SELECTED = 'rgb(0, 128, 0)';
 
 const ICONS: readonly (readonly [string, Type<NavIcon>])[] = [
   ['user', IconUserComponent],
-  ['clipboard list', IconClipboardListComponent],
-  ['mail', IconMailComponent],
+  ['notes', IconNotesComponent],
+  ['tray', IconTrayComponent],
   ['address book', IconAddressBookComponent],
   ['setting', IconSettingComponent],
   ['refresh', IconRefreshComponent],

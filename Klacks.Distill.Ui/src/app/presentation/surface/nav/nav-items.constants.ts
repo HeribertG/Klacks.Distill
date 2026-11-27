@@ -2,17 +2,17 @@
 
 import { AppPaths } from '../../../domain/constants/app-paths.constants';
 import { IconAddressBookComponent } from '../../icons/icon-address-book.component';
-import { IconClipboardListComponent } from '../../icons/icon-clipboard-list.component';
-import { IconMailComponent } from '../../icons/icon-mail.component';
+import { IconNotesComponent } from '../../icons/icon-notes.component';
+import { IconTrayComponent } from '../../icons/icon-tray.component';
 import { IconRefreshComponent } from '../../icons/icon-refresh.component';
 import { IconSettingComponent } from '../../icons/icon-setting.component';
 import { IconUserComponent } from '../../icons/icon-user.component';
 import { NavItem } from './nav-item.interface';
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { id: 'notes', path: AppPaths.NOTES, labelKey: 'nav.notes', icon: IconClipboardListComponent },
+  { id: 'notes', path: AppPaths.NOTES, labelKey: 'nav.notes', icon: IconNotesComponent },
   { id: 'mailboxes', path: AppPaths.MAILBOXES, labelKey: 'nav.mailboxes', icon: IconAddressBookComponent },
-  { id: 'messages', path: AppPaths.MESSAGES, labelKey: 'nav.messages', icon: IconMailComponent },
+  { id: 'messages', path: AppPaths.MESSAGES, labelKey: 'nav.messages', icon: IconTrayComponent },
   { id: 'ai-settings', path: AppPaths.AI_SETTINGS, labelKey: 'nav.ai-settings', icon: IconSettingComponent },
   { id: 'run', path: AppPaths.RUN, labelKey: 'nav.run', icon: IconRefreshComponent },
 ];

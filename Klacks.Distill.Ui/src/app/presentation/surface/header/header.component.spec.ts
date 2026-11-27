@@ -65,12 +65,13 @@ describe('HeaderComponent', () => {
     expect(host.querySelector('#header-sign-out')).not.toBeNull();
   });
 
-  it('names the sign-out button by its label, so it keeps its name when a narrow window hides the text', () => {
+  it('shows the sign-out as the icon of the sister product, named by its label for screen readers', () => {
     const { host } = create();
     const button = host.querySelector('#header-sign-out') as HTMLButtonElement;
 
     expect(button.getAttribute('aria-label')).toBe(TestBed.inject(TranslateService).instant('header.sign-out'));
-    expect(button.querySelector('.sign-out-text')?.textContent?.trim()).toBe(TestBed.inject(TranslateService).instant('header.sign-out'));
+    expect(button.querySelector('app-icon-sign-out svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent?.trim()).toBe('');
   });
 
   describe('session actions', () => {

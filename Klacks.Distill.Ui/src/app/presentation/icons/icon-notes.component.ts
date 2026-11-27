@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Two-tone letter (the messages page) icon of the sister product's nav rail, painted in the icon colours of the active theme.
+ * Two-tone notes icon (a card with a dot beside its corner; the owner's drawing), painted in the icon colours of the
+ * active theme like the other nav icons.
  * @param selected - True paints it in the selection colour of the theme (its page is open), false in the standard colour
  */
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
@@ -9,7 +10,7 @@ import { NavIconColorService } from './nav-icon-color.service';
 import { NavIcon } from './nav-icon.interface';
 
 @Component({
-  selector: 'app-icon-mail',
+  selector: 'app-icon-notes',
   template: `<svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
@@ -20,12 +21,13 @@ import { NavIcon } from './nav-icon.interface';
     [style.color]="color()"
   >
     <g fill-rule="evenodd">
-      <path fill="currentColor" d="M5,6 L19,6 C20.1045695,6 21,6.8954305 21,8 L21,17 C21,18.1045695 20.1045695,19 19,19 L5,19 C3.8954305,19 3,18.1045695 3,17 L3,8 C3,6.8954305 3.8954305,6 5,6 Z M18.1444251,7.83964668 L12,11.1481833 L5.85557487,7.83964668 C5.4908718,7.6432681 5.03602525,7.77972206 4.83964668,8.14442513 C4.6432681,8.5091282 4.77972206,8.96397475 5.14442513,9.16035332 L11.6444251,12.6603533 C11.8664074,12.7798822 12.1335926,12.7798822 12.3555749,12.6603533 L18.8555749,9.16035332 C19.2202779,8.96397475 19.3567319,8.5091282 19.1603533,8.14442513 C18.9639747,7.77972206 18.5091282,7.6432681 18.1444251,7.83964668 Z" />
+      <path fill="currentColor" d="M13.2070325,4 C13.0721672,4.47683179 13,4.97998812 13,5.5 C13,8.53756612 15.4624339,11 18.5,11 C19.0200119,11 19.5231682,10.9278328 20,10.7929675 L20,17 C20,18.6568542 18.6568542,20 17,20 L7,20 C5.34314575,20 4,18.6568542 4,17 L4,7 C4,5.34314575 5.34314575,4 7,4 L13.2070325,4 Z" />
+      <circle fill="currentColor" opacity="0.3" cx="18.5" cy="5.5" r="2.5" />
     </g>
   </svg>`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class IconMailComponent implements NavIcon {
+export class IconNotesComponent implements NavIcon {
   readonly selected = input(false);
 
   private readonly colors = inject(NavIconColorService);

@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Top bar with the Distill logo (named by the product name for screen readers), the search of the shown page and the sign-out; theme, language and the password change
+ * Top bar with the Distill logo (named by the product name for screen readers), the search of the shown page and the sign-out (the sister product's sign-out icon, named for screen readers); theme, language and the password change
  * live on the profile page. The sign-out asks first, because the API then ends every sign-in of the owner everywhere;
  * only a confirmed sign-out (204) opens the sign-in page, a failed one says that the owner may still be signed in.
  * In the middle sits the search of the shown page, only when its route names one (route data "search"): the term lives
@@ -13,8 +13,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Route, Router } from '@angular/router';
-import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
 import { NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { filter, finalize } from 'rxjs';
@@ -27,6 +25,7 @@ import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dia
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { IconLogoComponent } from '../../icons/icon-logo.component';
+import { IconSignOutComponent } from '../../icons/icon-sign-out.component';
 import { SearchInputComponent } from '../../shared/search-input/search-input.component';
 import { ToastService } from '../../toast/toast.service';
 import { HEADER_SEARCH_ROUTE_DATA } from './header-search.constants';
@@ -37,7 +36,7 @@ const SIGN_OUT_QUESTION_KEY = 'header.sign-out-question';
 
 @Component({
   selector: 'app-header',
-  imports: [TranslateModule, NgbTooltip, FontAwesomeModule, SearchInputComponent, IconLogoComponent],
+  imports: [TranslateModule, NgbTooltip, SearchInputComponent, IconLogoComponent, IconSignOutComponent],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,7 +59,6 @@ export class HeaderComponent {
   readonly searchMaxLength = SEARCH_MAX_LENGTH;
   private searchedPage: Route | null = null;
 
-  readonly faRightFromBracket = faRightFromBracket;
 
   constructor() {
     this.router.events

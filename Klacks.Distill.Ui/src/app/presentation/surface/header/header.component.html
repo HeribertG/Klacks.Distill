@@ -16,11 +16,10 @@
     }
   </div>
   <div class="header-actions">
-    <button type="button" class="btn btn-sm normal-btn" id="header-sign-out" [disabled]="signingOut()"
+    <button type="button" class="sign-out-button" id="header-sign-out" [disabled]="signingOut()"
             [attr.aria-label]="'header.sign-out' | translate"
-            [ngbTooltip]="'header.sign-out-hint' | translate" (click)="signOut()">
-      <fa-icon [icon]="faRightFromBracket" aria-hidden="true"></fa-icon>
-      <span class="ms-1 sign-out-text">{{ 'header.sign-out' | translate }}</span>
+            [ngbTooltip]="'header.sign-out-hint' | translate" placement="bottom-end" (click)="signOut()">
+      <app-icon-sign-out />
     </button>
   </div>
 </header>
