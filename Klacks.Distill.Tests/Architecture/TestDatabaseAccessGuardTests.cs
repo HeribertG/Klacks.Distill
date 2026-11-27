@@ -20,6 +20,8 @@ public class TestDatabaseAccessGuardTests
         "NpgsqlDataSource",
         "NpgsqlDataSourceBuilder",
         "GetEnvironmentVariable(",
+        "GetEnvironmentVariables(",
+        "SetConnectionString(",
         "SetEnvironmentVariable(",
         "DISTILL_TEST_DB",
         "Database=",
