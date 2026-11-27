@@ -5,7 +5,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { englishTranslation, modelOf, providerOf, settingsOf, settle, textOf, useEnglish } from '../../../testing/ai-settings.testing';
+import { modelOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
+import { settle, textOf } from '../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AiSettingsComponent } from './ai-settings.component';
 
 describe('AiSettingsComponent', () => {

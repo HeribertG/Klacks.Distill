@@ -5,7 +5,8 @@ import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@a
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
-import { englishTranslation, SECRET_KEY, settle, textOf, typeInto, useEnglish } from '../../../../testing/ai-settings.testing';
+import { SECRET_KEY, settle, textOf, typeInto } from '../../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
 import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../../testing/username-hint.testing';
 import { ToastService } from '../../../toast/toast.service';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog.component';

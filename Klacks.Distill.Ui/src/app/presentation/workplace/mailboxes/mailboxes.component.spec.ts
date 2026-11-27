@@ -11,7 +11,8 @@ import { sessionExpiredInterceptor } from '../../../application/session/session-
 import { SessionService } from '../../../application/session/session.service';
 import { formatTimestamp } from '../../../domain/helpers/date-format.helper';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
-import { englishTranslation, SECRET_KEY, settle, textOf, typeInto, useEnglish } from '../../../testing/ai-settings.testing';
+import { SECRET_KEY, settle, textOf, typeInto } from '../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
 import { ToastService } from '../../toast/toast.service';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';

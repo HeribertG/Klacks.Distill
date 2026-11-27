@@ -10,7 +10,9 @@ import { AiSettingsPageService } from '../../../../application/ai-settings/ai-se
 import { sessionExpiredInterceptor } from '../../../../application/session/session-expired.interceptor';
 import { SessionService } from '../../../../application/session/session.service';
 import { LlmProvider } from '../../../../domain/models/llm/llm-provider.interface';
-import { englishTranslation, providerOf, SECRET_KEY, settle, textOf, typeInto, useEnglish } from '../../../../testing/ai-settings.testing';
+import { providerOf } from '../../../../testing/ai-settings.testing';
+import { SECRET_KEY, settle, textOf, typeInto } from '../../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
 import { ToastService } from '../../../toast/toast.service';
 import { ProviderEditDialogComponent } from './provider-edit-dialog/provider-edit-dialog.component';
 import { ProvidersCardComponent } from './providers-card.component';

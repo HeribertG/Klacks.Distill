@@ -6,7 +6,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
 import { LlmProvider } from '../../../../../domain/models/llm/llm-provider.interface';
-import { englishTranslation, providerOf, settle, textOf, typeInto, useEnglish } from '../../../../../testing/ai-settings.testing';
+import { providerOf } from '../../../../../testing/ai-settings.testing';
+import { settle, textOf, typeInto } from '../../../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../../../testing/translation.testing';
 import { ToastService } from '../../../../toast/toast.service';
 import { ModelAddDialogComponent } from './model-add-dialog.component';
 
