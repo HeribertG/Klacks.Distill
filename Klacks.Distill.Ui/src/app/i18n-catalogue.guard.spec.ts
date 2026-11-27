@@ -16,7 +16,7 @@ const KNOWN_FILE = 'src/app/app.config.ts';
 const KEY_PREFIXES: readonly string[] = [
   'app', 'common', 'errors', 'footer', 'header', 'language', 'nav', 'pagination', 'password-input',
   'setup', 'login', 'change-password', 'notes', 'note-kind', 'mailboxes', 'mailbox-add', 'device-code',
-  'mailbox-password', 'connection-test', 'last-error', 'messages', 'ai-settings', 'run', 'counters', 'search',
+  'mailbox-password', 'connection-test', 'last-error', 'messages', 'ai-settings', 'run', 'counters', 'search', 'theme',
 ];
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;

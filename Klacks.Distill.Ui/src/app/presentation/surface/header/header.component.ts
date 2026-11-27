@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Top bar with the product name, the language switch, the light/dark theme button, the password change and the
+ * Top bar with the product name, the language switch, the password change and the
  * sign-out. The sign-out asks first, because the API then ends every sign-in of the owner everywhere; only a confirmed
  * sign-out (204) opens the sign-in page, a failed one says that the owner may still be signed in.
  * In the middle sits the search of the shown page, only when its route names one (route data "search"): the term lives
@@ -14,12 +14,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Route, Router } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faKey, faMoon, faRightFromBracket, faSun } from '@fortawesome/free-solid-svg-icons';
+import { faKey, faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
 import { NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { filter, finalize } from 'rxjs';
 import { LanguageService } from '../../../application/preferences/language.service';
-import { ThemeService } from '../../../application/preferences/theme.service';
 import { SIGN_OUT_ERROR_KEY } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
 import { LOGIN_URL } from '../../../domain/constants/app-paths.constants';
@@ -48,7 +47,6 @@ const SIGN_OUT_QUESTION_KEY = 'header.sign-out-question';
 })
 export class HeaderComponent {
   private readonly languageService = inject(LanguageService);
-  private readonly themeService = inject(ThemeService);
   private readonly session = inject(SessionService);
   private readonly modal = inject(NgbModal);
   private readonly injector = inject(Injector);
@@ -57,7 +55,6 @@ export class HeaderComponent {
   private readonly translate = inject(TranslateService);
 
   readonly language = this.languageService.language;
-  readonly theme = this.themeService.theme;
   readonly signingOut = signal(false);
   readonly search = signal<HeaderSearch | null>(null);
   readonly searchOfPage = computed(() => {
@@ -68,8 +65,6 @@ export class HeaderComponent {
   readonly searchMaxLength = SEARCH_MAX_LENGTH;
   private searchedPage: Route | null = null;
 
-  readonly faSun = faSun;
-  readonly faMoon = faMoon;
   readonly faKey = faKey;
   readonly faRightFromBracket = faRightFromBracket;
 
@@ -95,10 +90,6 @@ export class HeaderComponent {
 
   setLanguage(language: UiLanguage): void {
     this.languageService.setLanguage(language);
-  }
-
-  toggleTheme(): void {
-    this.themeService.toggle();
   }
 
   openChangePassword(): void {

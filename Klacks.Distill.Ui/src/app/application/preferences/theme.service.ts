@@ -1,18 +1,20 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Applies the light or dark theme: the stored choice, else the system preference. Sets data-theme on the html element,
- * which color-themes.scss reads.
+ * Applies the colour theme: the stored choice, else the system preference (dark or light); an unknown stored value counts
+ * as no choice and nothing is written at start. Sets data-theme on the html element, which color-themes.scss reads. The
+ * eight themes and their order are those of the sister product (THEME_OPTIONS).
  * @param theme - The theme in use
+ * @param mode - The theme to switch to with setTheme; it is stored as the owner's choice
  */
 import { DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
+import { THEME_OPTIONS } from '../../domain/constants/theme-options.constants';
 import { ThemeMode } from '../../domain/models/preferences/theme-mode.type';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
 
 const THEME_ATTRIBUTE = 'data-theme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
-const SUPPORTED: readonly ThemeMode[] = ['light', 'dark'];
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
@@ -25,16 +27,15 @@ export class ThemeService {
     this.apply(this.theme());
   }
 
-  toggle(): void {
-    const next: ThemeMode = this.theme() === 'dark' ? 'light' : 'dark';
-    this.storage.write(StorageKeys.THEME, next);
-    this.apply(next);
+  setTheme(mode: ThemeMode): void {
+    this.storage.write(StorageKeys.THEME, mode);
+    this.apply(mode);
   }
 
   private resolveInitial(): ThemeMode {
     const stored = this.storage.read(StorageKeys.THEME);
-    const known = SUPPORTED.find((theme) => theme === stored);
-    if (known) return known;
+    const known = THEME_OPTIONS.find((option) => option.value === stored);
+    if (known) return known.value;
     return this.document.defaultView?.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light';
   }
 

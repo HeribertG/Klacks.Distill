@@ -2,8 +2,11 @@
 
 import { TestBed } from '@angular/core/testing';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
+import { THEME_OPTIONS } from '../../domain/constants/theme-options.constants';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
 import { ThemeService } from './theme.service';
+
+const SISTER_PRODUCT_ORDER = ['light', 'klacks', 'dark', 'high-contrast', 'blue', 'warm', 'oled', 'dimmed'];
 
 describe('ThemeService', () => {
   const setup = (stored: string | null, systemPrefersDark: boolean | null) => {
@@ -28,19 +31,27 @@ describe('ThemeService', () => {
     TestBed.resetTestingModule();
   });
 
-  it('applies a stored dark choice as data-theme on the html element', () => {
-    const { service } = setup('dark', false);
+  it('offers the eight themes of the sister product in its order, each with a translation key', () => {
+    expect(THEME_OPTIONS.map((option) => option.value)).toEqual(SISTER_PRODUCT_ORDER);
+    expect(THEME_OPTIONS.map((option) => option.labelKey)).toEqual(SISTER_PRODUCT_ORDER.map((value) => `theme.${value}`));
+  });
+
+  it.each(SISTER_PRODUCT_ORDER)('applies a stored %s choice as data-theme on the html element', (stored) => {
+    const { service } = setup(stored, false);
+
+    service.start();
+
+    expect(service.theme()).toBe(stored);
+    expect(document.documentElement.getAttribute('data-theme')).toBe(stored);
+  });
+
+  it('follows a dark system preference when nothing is stored, and stores nothing at start', () => {
+    const { service, storage } = setup(null, true);
 
     service.start();
 
     expect(service.theme()).toBe('dark');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-  });
-
-  it('follows a dark system preference when nothing is stored', () => {
-    const { service } = setup(null, true);
-
-    expect(service.theme()).toBe('dark');
+    expect(storage.write).not.toHaveBeenCalled();
   });
 
   it('uses light when nothing is stored and the browser cannot tell', () => {
@@ -55,15 +66,15 @@ describe('ThemeService', () => {
     expect(service.theme()).toBe('dark');
   });
 
-  it('toggles from light to dark and stores the choice', () => {
+  it('switches to the chosen theme and stores the choice', () => {
     const { service, storage } = setup('light', false);
     service.start();
 
-    service.toggle();
+    service.setTheme('klacks');
 
-    expect(service.theme()).toBe('dark');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(storage.write).toHaveBeenCalledWith(StorageKeys.THEME, 'dark');
+    expect(service.theme()).toBe('klacks');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('klacks');
+    expect(storage.write).toHaveBeenCalledWith(StorageKeys.THEME, 'klacks');
     expect(StorageKeys.THEME).toBe('distill.theme');
   });
 });

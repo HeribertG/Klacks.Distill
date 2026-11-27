@@ -194,8 +194,6 @@
   "header.sign-out-failed": "Signing out did not work. You may still be signed in; please try again.",
   "header.sign-out-hint": "Signs you out everywhere: in every browser and on every device",
   "header.sign-out-question": "This ends every sign-in to Distill, in this and in every other browser window. Afterwards you sign in again with your password.",
-  "header.theme.to-dark": "Switch to the dark look",
-  "header.theme.to-light": "Switch to the light look",
   "language.de": "Deutsch",
   "language.en": "English",
   "last-error.detail": "Error type (for support): {{type}}",
@@ -435,5 +433,13 @@
   "setup.rule.match": "Both entries match",
   "setup.submit": "Save the password and sign in",
   "setup.title": "Set up Distill",
-  "setup.to-login": "Go to sign-in"
+  "setup.to-login": "Go to sign-in",
+  "theme.blue": "Blue",
+  "theme.dark": "Dark",
+  "theme.dimmed": "Dimmed",
+  "theme.high-contrast": "High Contrast",
+  "theme.klacks": "Klacks",
+  "theme.light": "Light",
+  "theme.oled": "OLED Dark",
+  "theme.warm": "Warm"
 }

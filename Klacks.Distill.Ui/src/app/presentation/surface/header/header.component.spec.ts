@@ -8,7 +8,6 @@ import { provideRouter, Router } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
-import { ThemeService } from '../../../application/preferences/theme.service';
 import { sessionExpiredInterceptor } from '../../../application/session/session-expired.interceptor';
 import { SessionService } from '../../../application/session/session.service';
 import { settle, typeInto } from '../../../testing/dom.testing';
@@ -80,18 +79,10 @@ describe('HeaderComponent', () => {
     expect(english.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('offers the dark look while light and toggles the theme on click', () => {
-    const { fixture, host } = create();
-    const toggle = vi.spyOn(TestBed.inject(ThemeService), 'toggle');
-    const button = host.querySelector('#header-theme') as HTMLButtonElement;
+  it('has no theme button: the theme is chosen on the profile page', () => {
+    const { host } = create();
 
-    expect(button.getAttribute('aria-label')).toBe('Switch to the dark look');
-
-    button.click();
-    fixture.detectChanges();
-
-    expect(toggle).toHaveBeenCalledTimes(1);
-    expect(button.getAttribute('aria-label')).toBe('Switch to the light look');
+    expect(host.querySelector('#header-theme')).toBeNull();
   });
 
   it('names the sign-out button by its label, so it keeps its name when a narrow window hides the text', () => {
