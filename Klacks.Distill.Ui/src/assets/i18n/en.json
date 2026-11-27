@@ -316,7 +316,7 @@
   "mailboxes.delete.message": "\"{{name}}\" is removed from Distill, together with all notes and all stored and given-up mails of this mailbox. This cannot be undone in Distill. Nothing is deleted or changed in the mailbox itself: your mails on the mail server stay as they are.",
   "mailboxes.delete.message-slack": "\"{{name}}\" is removed from Distill, with all notes, all given-up and still waiting messages and the reading position of this account. This cannot be undone in Distill. Nothing is deleted in Slack: the app \"Distill (nur lesen)\" stays in your workspace and its key stays valid until you remove the app yourself. You do that on the page api.slack.com/apps.",
   "mailboxes.delete.message-unknown": "\"{{name}}\" is removed from Distill, together with all notes and all other entries of this account. This cannot be undone in Distill. Distill deletes or changes nothing at the account itself.",
-  "mailboxes.delete.title":"Remove the mailbox from Distill?",
+  "mailboxes.delete.title": "Remove the mailbox from Distill?",
   "mailboxes.delete.title-slack": "Remove the Slack account from Distill?",
   "mailboxes.empty": "No account is set up yet. You will see it here as soon as one is added.",
   "mailboxes.error.gone": "This account no longer exists in Distill. The list has been reloaded.",

@@ -316,7 +316,7 @@
   "mailboxes.delete.message": "La casella «{{name}}» viene rimossa da Distill, insieme a tutte le note e a tutte le mail accantonate e abbandonate di questa casella. In Distill non si può annullare. Nella casella stessa non viene eliminato né modificato nulla: le tue mail sul server di posta restano come sono.",
   "mailboxes.delete.message-slack": "«{{name}}» viene rimosso da Distill, con tutte le note, tutti i messaggi abbandonati o ancora in attesa e la posizione di lettura di questo account. In Distill non si può annullare. In Slack non viene eliminato nulla: l'app «Distill (nur lesen)» resta nel tuo workspace e la sua chiave resta valida finché non rimuovi tu l'app. Lo fai sulla pagina api.slack.com/apps.",
   "mailboxes.delete.message-unknown": "«{{name}}» viene rimosso da Distill, con tutte le note e tutte le altre voci di questo account. In Distill non si può annullare. Nell'account stesso Distill non elimina né modifica nulla.",
-  "mailboxes.delete.title":"Rimuovere la casella da Distill?",
+  "mailboxes.delete.title": "Rimuovere la casella da Distill?",
   "mailboxes.delete.title-slack": "Rimuovere l'account Slack da Distill?",
   "mailboxes.empty": "Ancora nessun account configurato. Lo vedrai qui appena ne viene aggiunto uno.",
   "mailboxes.error.gone": "Questo account non esiste più in Distill. L'elenco è stato ricaricato.",
