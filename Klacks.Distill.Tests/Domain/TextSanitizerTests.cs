@@ -107,9 +107,34 @@ public class TextSanitizerTests
     [TestCase("‏")]
     [TestCase("﻿")]
     [TestCase("\U000E0001")]
+    [TestCase("⁠")]
+    [TestCase("؜")]
     public void A_name_loses_every_bidirectional_and_other_format_character(string format)
     {
         TextSanitizer.CleanName($"Anna{format}gpj.exe", Limit).ShouldBe("Annagpj.exe");
+    }
+
+    [Test]
+    public void A_persian_name_keeps_its_zero_width_non_joiner()
+    {
+        const string name = "مهر‌آسا نیک‌نام";
+
+        TextSanitizer.CleanName(name, Limit).ShouldBe(name);
+    }
+
+    [Test]
+    public void An_emoji_sequence_keeps_its_zero_width_joiner()
+    {
+        const string name = "Anna \U0001F469‍\U0001F4BB";
+
+        TextSanitizer.CleanName(name, Limit).ShouldBe(name);
+    }
+
+    [Test]
+    public void A_right_to_left_override_is_still_removed_next_to_a_kept_joiner()
+    {
+        TextSanitizer.CleanName("مهر‌آسا‮gpj.exe", Limit)
+            .ShouldBe("مهر‌آساgpj.exe");
     }
 
     [Test]

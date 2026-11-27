@@ -16,6 +16,8 @@ public static class TextSanitizer
     private const char Space = ' ';
     private const char LineSeparator = (char)0x2028;
     private const char ParagraphSeparator = (char)0x2029;
+    private const int ZeroWidthNonJoiner = 0x200C;
+    private const int ZeroWidthJoiner = 0x200D;
 
     /// <summary>
     /// Returns the cleaned text, at most <paramref name="maxLength"/> UTF-16 units long; null becomes an empty string.
@@ -58,8 +60,9 @@ public static class TextSanitizer
     /// <summary>
     /// Cleans a name taken from an untrusted source (a Slack user, channel or workspace name) for display and for a prompt: in addition
     /// to <see cref="Clean"/> in single-line mode, every format character (Unicode category Cf: the bidirectional overrides,
-    /// embeddings and isolates, zero-width characters, the byte order mark, tag characters) is removed, then the result is trimmed.
-    /// Letters of every script are kept.
+    /// embeddings, isolates and marks, the zero-width space, the word joiner, the byte order mark, tag characters) is removed, then
+    /// the result is trimmed. Letters of every script are kept, and so are the zero-width non-joiner and joiner, which belong to the
+    /// correct spelling of Persian and several Indic names and to emoji sequences.
     /// </summary>
     /// <param name="text">The name as received</param>
     /// <param name="maxLength">Maximum length of the result in UTF-16 units</param>
@@ -73,7 +76,7 @@ public static class TextSanitizer
         var builder = new StringBuilder(text.Length);
         foreach (var rune in text.EnumerateRunes())
         {
-            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format)
+            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format || rune.Value is ZeroWidthNonJoiner or ZeroWidthJoiner)
             {
                 builder.Append(rune.ToString());
             }
