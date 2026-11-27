@@ -1,0 +1,20 @@
+_metadata:
+  major_version: 1
+display_information:
+  name: Distill (nur lesen)
+  description: Liest meine Direktnachrichten, Erwähnungen und Threads für mein eigenes Distill. Sendet nie etwas.
+settings:
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
+oauth_config:
+  scopes:
+    user:
+      - im:read
+      - im:history
+      - mpim:read
+      - mpim:history
+      - channels:history
+      - groups:history
+      - search:read
+      - users:read

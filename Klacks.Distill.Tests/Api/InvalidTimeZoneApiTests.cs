@@ -70,7 +70,7 @@ public class InvalidTimeZoneApiTests
         (await client.PostAsync($"{MicrosoftSignInsPath}/accounts/{Guid.NewGuid()}", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync($"{MicrosoftSignInsPath}/{Guid.NewGuid()}/complete", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
 
-        foreach (var path in new[] { "/api/session", "/api/notes", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers" })
+        foreach (var path in new[] { "/api/session", "/api/notes", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
         {
             (await client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.OK, path);
         }

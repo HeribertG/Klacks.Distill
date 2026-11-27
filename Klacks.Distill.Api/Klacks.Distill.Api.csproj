@@ -27,4 +27,8 @@
     <InternalsVisibleTo Include="Klacks.Distill.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Infrastructure\Slack\slack-app-manifest.yaml" LogicalName="Klacks.Distill.Api.SlackAppManifest.yaml" />
+  </ItemGroup>
+
 </Project>

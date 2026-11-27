@@ -50,6 +50,14 @@ public partial class SlackMethodAllowListGuardTests
         offenders.ShouldBeEmpty();
     }
 
+    [Test]
+    public void Every_scope_a_client_method_needs_is_in_the_manifest()
+    {
+        var manifestScopes = SlackAppManifestTests.UserScopes(new EmbeddedSlackAppManifestSource().Read());
+
+        SlackApiMethods.ScopesByMethod.Values.SelectMany(scopes => scopes).ShouldAllBe(scope => manifestScopes.Contains(scope));
+    }
+
     [GeneratedRegex("\"[^\"\\r\\n]*slack\\.com[^\"\\r\\n]*\"", RegexOptions.IgnoreCase)]
     private static partial Regex SlackHostLiteral();
 }
