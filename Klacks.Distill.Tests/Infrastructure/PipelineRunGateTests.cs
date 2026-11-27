@@ -44,4 +44,14 @@ public class PipelineRunGateTests
         second.ShouldNotBeNull();
         _gate.TryEnter().ShouldBeNull();
     }
+
+    [Test]
+    public void The_gate_reports_running_exactly_while_a_lease_is_held()
+    {
+        _gate.IsRunning.ShouldBeFalse();
+        var lease = _gate.TryEnter()!;
+        _gate.IsRunning.ShouldBeTrue();
+        lease.Dispose();
+        _gate.IsRunning.ShouldBeFalse();
+    }
 }

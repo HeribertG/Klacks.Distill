@@ -13,6 +13,8 @@ public sealed class PipelineRunGate : IPipelineRunGate
 
     public IDisposable? TryEnter() => _semaphore.Wait(0) ? new Lease(_semaphore) : null;
 
+    public bool IsRunning => _semaphore.CurrentCount == 0;
+
     private sealed class Lease(SemaphoreSlim semaphore) : IDisposable
     {
         private int _released;

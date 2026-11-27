@@ -59,7 +59,12 @@ builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
 builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository>();
 builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
-builder.Services.AddScoped<IDistillPipeline, DistillPipeline>();
+builder.Services.AddSingleton<IPipelineStatusStore, InMemoryPipelineStatusStore>();
+builder.Services.AddScoped<DistillPipeline>();
+builder.Services.AddScoped<IDistillPipeline>(provider => new StatusRecordingPipeline(
+    provider.GetRequiredService<DistillPipeline>(),
+    provider.GetRequiredService<IPipelineStatusStore>(),
+    provider.GetRequiredService<IDistillClock>()));
 builder.Services.AddSingleton<IPipelineRunGate, PipelineRunGate>();
 builder.Services.AddHostedService<DistillPollingService>();
 

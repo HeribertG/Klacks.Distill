@@ -11,4 +11,9 @@ public interface IPipelineRunGate
     /// Returns a lease that holds the gate until it is disposed, or null when a pass is already running.
     /// </summary>
     IDisposable? TryEnter();
+
+    /// <summary>
+    /// True while a lease is held, so a new pass would be refused.
+    /// </summary>
+    bool IsRunning { get; }
 }
