@@ -191,6 +191,9 @@ public class UiHostingTests
     [TestCase("/..%5c" + OutsideFileName, OutsideFileBody)]
     [TestCase("/api/" + ApiFolderFileName, ApiFolderFileBody)]
     [TestCase("/API/" + ApiFolderFileName, ApiFolderFileBody)]
+    [TestCase("//api/" + ApiFolderFileName, ApiFolderFileBody)]
+    [TestCase("///api/" + ApiFolderFileName, ApiFolderFileBody)]
+    [TestCase("//API/" + ApiFolderFileName, ApiFolderFileBody)]
     public async Task Files_outside_the_ui_folder_dotfiles_streams_and_files_below_api_are_never_served(string rawPath, string secret)
     {
         var (status, body) = await SendRawAsync(HttpMethods.Get, rawPath, cookie: null, crossSite: false);
@@ -205,14 +208,17 @@ public class UiHostingTests
     [TestCase("/api", StatusCodes.Status403Forbidden)]
     [TestCase("/api/", StatusCodes.Status403Forbidden)]
     [TestCase("/api/notes/", StatusCodes.Status403Forbidden)]
-    [TestCase("//api/notes", StatusCodes.Status200OK)]
+    [TestCase("//api/notes", StatusCodes.Status403Forbidden)]
+    [TestCase("///api/notes", StatusCodes.Status403Forbidden)]
+    [TestCase("//API/notes", StatusCodes.Status403Forbidden)]
+    [TestCase("//api", StatusCodes.Status403Forbidden)]
     [TestCase("/api//notes", StatusCodes.Status403Forbidden)]
     [TestCase("/./api/notes", StatusCodes.Status200OK)]
     [TestCase("/api./notes", StatusCodes.Status200OK)]
     [TestCase("/api /notes", StatusCodes.Status200OK)]
     [TestCase("/api%2Fnotes", StatusCodes.Status200OK)]
     [TestCase("/apix", StatusCodes.Status200OK)]
-    public async Task A_cross_site_read_never_reaches_an_api_controller_through_a_path_trick(string path, int expectedStatus)
+    public async Task On_the_in_memory_server_a_cross_site_read_never_reaches_an_api_controller_through_a_path_trick(string path, int expectedStatus)
     {
         var (status, body) = await SendRawAsync(HttpMethods.Get, path, _sessionCookie, crossSite: true);
 
@@ -220,6 +226,24 @@ public class UiHostingTests
         if (status == StatusCodes.Status200OK)
         {
             body.ShouldContain(IndexMarker, customMessage: path);
+        }
+    }
+
+    [TestCase("//api/notes")]
+    [TestCase("///api/notes")]
+    [TestCase("//api/" + ApiFolderFileName)]
+    [TestCase("//api/does-not-exist")]
+    public async Task A_path_with_leading_slashes_before_api_is_404_with_and_without_a_session_and_is_never_cached(string path)
+    {
+        var anonymous = await SendRawWithHeadersAsync(HttpMethods.Get, path, cookie: null);
+        var signedIn = await SendRawWithHeadersAsync(HttpMethods.Get, path, _sessionCookie);
+
+        foreach (var answer in new[] { anonymous, signedIn })
+        {
+            answer.Status.ShouldBe(StatusCodes.Status404NotFound, path);
+            answer.Body.ShouldNotContain(IndexMarker, customMessage: path);
+            answer.Body.ShouldNotContain(ApiFolderFileBody, customMessage: path);
+            answer.CacheControl.ShouldBe(SecurityHeaderValues.ApiCacheControl, path);
         }
     }
 
@@ -235,11 +259,12 @@ public class UiHostingTests
     [TestCase("/api/pipeline/run")]
     [TestCase("/API/pipeline/run")]
     [TestCase("//api/pipeline/run")]
+    [TestCase("///api/pipeline/run")]
     [TestCase("/api//pipeline/run")]
     [TestCase("/./api/pipeline/run")]
     [TestCase("/api%2Fpipeline/run")]
     [TestCase(DeepLink)]
-    public async Task A_write_without_the_guard_header_is_refused_on_every_path(string path)
+    public async Task On_the_in_memory_server_a_write_without_the_guard_header_is_refused_on_every_path(string path)
     {
         var (status, _) = await SendRawAsync(HttpMethods.Post, path, _sessionCookie, crossSite: false);
 
@@ -267,6 +292,23 @@ public class UiHostingTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         return response.Headers.GetValues(HeaderNames.SetCookie).Single().Split(';')[0];
+    }
+
+    private async Task<(int Status, string Body, string? CacheControl)> SendRawWithHeadersAsync(string method, string rawPath, string? cookie)
+    {
+        var context = await _factory.Server.SendAsync(request =>
+        {
+            request.Request.Method = method;
+            request.Request.Path = new PathString(rawPath);
+            request.Request.Headers.Accept = JsonMediaType;
+            if (cookie is not null)
+            {
+                request.Request.Headers.Cookie = cookie;
+            }
+        });
+
+        using var reader = new StreamReader(context.Response.Body);
+        return (context.Response.StatusCode, await reader.ReadToEndAsync(), context.Response.Headers.CacheControl.ToString());
     }
 
     private async Task<(int Status, string Body)> SendRawAsync(string method, string rawPath, string? cookie, bool crossSite)

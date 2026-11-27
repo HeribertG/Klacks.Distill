@@ -20,7 +20,7 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             headers.XContentTypeOptions = SecurityHeaderValues.ContentTypeOptions;
             headers.XFrameOptions = SecurityHeaderValues.FrameOptions;
             headers[SecurityHeaderValues.ReferrerPolicyHeaderName] = SecurityHeaderValues.ReferrerPolicy;
-            if (context.Request.Path.StartsWithSegments(ApiPaths.Prefix))
+            if (ApiPaths.IsApiPath(context.Request.Path))
             {
                 headers.CacheControl = SecurityHeaderValues.ApiCacheControl;
             }
