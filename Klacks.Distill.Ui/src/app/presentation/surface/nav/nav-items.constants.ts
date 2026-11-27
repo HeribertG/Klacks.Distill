@@ -13,10 +13,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'notes', path: AppPaths.NOTES, labelKey: 'nav.notes', icon: IconNotesComponent },
   { id: 'mailboxes', path: AppPaths.MAILBOXES, labelKey: 'nav.mailboxes', icon: IconAddressBookComponent },
   { id: 'messages', path: AppPaths.MESSAGES, labelKey: 'nav.messages', icon: IconTrayComponent },
-  { id: 'ai-settings', path: AppPaths.AI_SETTINGS, labelKey: 'nav.ai-settings', icon: IconSettingComponent },
   { id: 'run', path: AppPaths.RUN, labelKey: 'nav.run', icon: IconRefreshComponent },
 ];
 
 export const NAV_BOTTOM_ITEMS: readonly NavItem[] = [
   { id: 'profile', path: AppPaths.PROFILE, labelKey: 'nav.profile', icon: IconUserComponent },
+  { id: 'ai-settings', path: AppPaths.AI_SETTINGS, labelKey: 'nav.ai-settings', icon: IconSettingComponent },
 ];
