@@ -408,6 +408,29 @@ describe('MessagesComponent', () => {
       expect(request.request.params.toString()).toBe('page=2&pageSize=50');
       request.flush(pageOf([failed({ messageRefId: 'ref-10' })], 120, 2));
     });
+
+    it('brings the top of the page into view on a page change of either list', async () => {
+      const scrolled: Element[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this);
+      };
+      try {
+        await open(pageOf([bulk()], 120));
+        pageLink('2').click();
+        await settle();
+        bulkRequest().flush(pageOf([bulk({ messageRefId: 'ref-2' })], 120, 2));
+        await openFailedTab(pageOf([failed()], 120));
+        pageLink('2').click();
+        await settle();
+        failedRequest().flush(pageOf([failed({ messageRefId: 'ref-10' })], 120, 2));
+        await settle();
+
+        const page = host.querySelector('.messages-page');
+        expect(scrolled).toEqual([page, page]);
+      } finally {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    });
   });
 
   describe('failure', () => {

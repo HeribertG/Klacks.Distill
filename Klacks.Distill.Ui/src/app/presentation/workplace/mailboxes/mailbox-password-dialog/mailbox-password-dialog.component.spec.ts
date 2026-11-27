@@ -235,6 +235,20 @@ describe('MailboxPasswordDialogComponent', () => {
       expect(textOf(host)).not.toContain(SECRET_KEY);
     });
 
+    it('offers "Close" instead of "Cancel" once the password is stored, because nothing is left to cancel', async () => {
+      await open();
+      expect(textOf(cancelButton())).toBe('Cancel');
+      await typeSecret();
+
+      await submit();
+      put().flush(null, NO_CONTENT);
+      test().flush({ ok: false, kind: 'ServerUnreachable', messageCount: null });
+      answerList();
+      await settle(fixture);
+
+      expect(textOf(cancelButton())).toBe('Close');
+    });
+
     it('lets the owner try again after a failed check, with the field empty', async () => {
       await open();
       await typeSecret();

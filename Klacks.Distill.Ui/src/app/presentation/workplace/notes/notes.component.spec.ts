@@ -464,5 +464,25 @@ describe('NotesComponent', () => {
       expect(request.request.params.get('page')).toBe('2');
       request.flush(pageOf([note({ messageRefId: 'ref-2' })], 120, 2));
     });
+
+    it('brings the top of the page into view on a page change, so the new page is read from its first note', async () => {
+      const scrolled: Element[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this);
+      };
+      try {
+        await open(pageOf([note()], 120));
+
+        const links = Array.from(host.querySelectorAll('ngb-pagination a.page-link'));
+        (links.find((link) => text(link) === '2') as HTMLElement).click();
+        await settle();
+        notesRequest().flush(pageOf([note({ messageRefId: 'ref-2' })], 120, 2));
+        await settle();
+
+        expect(scrolled).toEqual([host.querySelector('.notes-page')]);
+      } finally {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    });
   });
 });

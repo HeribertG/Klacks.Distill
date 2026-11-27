@@ -1,4 +1,4 @@
-<section class="notes-page" aria-labelledby="notes-title">
+<section class="notes-page" aria-labelledby="notes-title" #notesPage>
   <h1 class="notes-title" id="notes-title">{{ 'notes.title' | translate }}</h1>
 
   <form class="filters" role="search" [attr.aria-label]="'notes.filter.label' | translate" (submit)="$event.preventDefault()">
@@ -121,7 +121,7 @@
           [collectionSize]="result.totalCount"
           [pageSize]="notes.filter().pageSize"
           [page]="notes.filter().page"
-          (pageChange)="notes.changePage($event)"
+          (pageChange)="changePage($event)"
         />
       }
     }

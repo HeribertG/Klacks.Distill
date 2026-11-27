@@ -4,8 +4,9 @@
  * The notes page: the distilled notes as cards (importance with a text, kind, sender, gist, what is expected, deadline,
  * the reason for the rating) with filters for importance, kind, mailbox and deadline, an order and paging. Every text of a
  * note is shown as plain text, never as HTML. State and requests live in the page service, which ends with the page.
+ * A page change brings the top of the page into view, so the new page starts at its first note.
  */
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnInit, viewChild } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -38,6 +39,7 @@ import {
 })
 export class NotesComponent implements OnInit {
   protected readonly notes = inject(NotesPageService);
+  private readonly notesPage = viewChild.required<ElementRef<HTMLElement>>('notesPage');
   protected readonly language = inject(LanguageService).language;
 
   protected readonly importanceOptions = IMPORTANCE_OPTIONS;
@@ -81,6 +83,12 @@ export class NotesComponent implements OnInit {
 
   protected chooseSort(value: string): void {
     this.notes.changeFilter({ sort: NOTE_SORTS.find((sort) => sort === value) ?? DEFAULT_NOTE_FILTER.sort });
+  }
+
+  protected changePage(page: number): void {
+    this.notes.changePage(page);
+    const top = this.notesPage().nativeElement;
+    if (typeof top.scrollIntoView === 'function') top.scrollIntoView({ block: 'start' });
   }
 
   protected resetFilters(): void {

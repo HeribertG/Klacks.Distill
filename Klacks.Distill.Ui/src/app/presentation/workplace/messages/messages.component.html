@@ -1,4 +1,4 @@
-<section class="messages-page" aria-labelledby="messages-title">
+<section class="messages-page" aria-labelledby="messages-title" #messagesPage>
   <h1 class="messages-title" id="messages-title">{{ 'messages.title' | translate }}</h1>
   <p class="intro">{{ 'messages.intro' | translate }}</p>
 
@@ -97,7 +97,7 @@
                   [collectionSize]="result.totalCount"
                   [pageSize]="messages.bulkQuery().pageSize"
                   [page]="messages.bulkQuery().page"
-                  (pageChange)="messages.changeBulkPage($event)"
+                  (pageChange)="changeBulkPage($event)"
                 />
               }
             }
@@ -159,7 +159,7 @@
                   [collectionSize]="result.totalCount"
                   [pageSize]="pageSize"
                   [page]="messages.failedPage()"
-                  (pageChange)="messages.changeFailedPage($event)"
+                  (pageChange)="changeFailedPage($event)"
                 />
               }
             }

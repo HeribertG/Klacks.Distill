@@ -5,9 +5,10 @@
  * without a note) with its state and a legend that explains the states; it can be narrowed to the mail that waits for its
  * note. "Aufgegeben" lists the mail Distill tried several times and could not write a note for. Subjects and sender names
  * come from foreign mail and are shown as plain text only, never as HTML or as a link. State and requests live in the
- * page service, which ends with the page. A tab loads when it is shown, starting at page 1.
+ * page service, which ends with the page. A tab loads when it is shown, starting at page 1. A page change of either list
+ * brings the top of the page into view.
  */
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnInit, viewChild } from '@angular/core';
 import { NgbNavModule } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -32,6 +33,7 @@ import { BULK_LEGEND_KEYS, BULK_LEGEND_STATES, BULK_STATE_KEYS } from './bulk-st
 export class MessagesComponent implements OnInit {
   protected readonly messages = inject(MessagesPageService);
   protected readonly language = inject(LanguageService).language;
+  private readonly messagesPage = viewChild.required<ElementRef<HTMLElement>>('messagesPage');
 
   protected readonly pageSize = DEFAULT_PAGE_SIZE;
   protected readonly bulkTab = BULK_TAB;
@@ -50,6 +52,21 @@ export class MessagesComponent implements OnInit {
 
   protected onTabChange(nextId: unknown): void {
     this.messages.selectTab(nextId === FAILED_TAB ? FAILED_TAB : BULK_TAB);
+  }
+
+  protected changeBulkPage(page: number): void {
+    this.messages.changeBulkPage(page);
+    this.showPageTop();
+  }
+
+  protected changeFailedPage(page: number): void {
+    this.messages.changeFailedPage(page);
+    this.showPageTop();
+  }
+
+  private showPageTop(): void {
+    const top = this.messagesPage().nativeElement;
+    if (typeof top.scrollIntoView === 'function') top.scrollIntoView({ block: 'start' });
   }
 
   protected stateOf(item: BulkMessageItem): BulkState {
