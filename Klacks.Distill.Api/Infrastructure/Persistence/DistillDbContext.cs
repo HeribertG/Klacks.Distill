@@ -41,6 +41,7 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             {
                 table.HasCheckConstraint(SourceAccountCheckConstraints.KindPairName, SourceAccountCheckConstraints.KindPair);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.SlackIdsName, SourceAccountCheckConstraints.SlackIds);
+                table.HasCheckConstraint(SourceAccountCheckConstraints.MailModeName, SourceAccountCheckConstraints.MailMode);
             });
             entity.HasIndex(account => new { account.Kind, account.ExternalTeamId, account.ExternalUserId })
                 .IsUnique()

@@ -552,6 +552,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2)");
 
+                            t.HasCheckConstraint("ck_source_account_mail_mode", "kind <> 0 OR processing_mode = 0");
+
                             t.HasCheckConstraint("ck_source_account_slack_ids", "kind <> 1 OR (length(btrim(coalesce(external_team_id, ''))) > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)");
                         });
                 });

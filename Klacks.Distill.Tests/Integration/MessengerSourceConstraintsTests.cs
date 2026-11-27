@@ -69,6 +69,18 @@ public class MessengerSourceConstraintsTests
         (await _context.SourceAccounts.CountAsync()).ShouldBe(1);
     }
 
+    [TestCase(1)]
+    [TestCase(7)]
+    public async Task A_mail_row_with_a_mode_other_than_distill_is_rejected(int mode)
+    {
+        var exception = await Should.ThrowAsync<PostgresException>(() => _context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, " +
+            "is_enabled, needs_sign_in, created_utc, processing_mode, notify_preview_enabled) " +
+            $"VALUES (gen_random_uuid(), {(int)SourceKind.Imap}, {(int)SourceAuthKind.Password}, 'A', 'host.test', 993, true, 'u', 'x', 'INBOX', true, false, now(), {mode}, true)"));
+
+        exception.SqlState.ShouldBe(CheckViolation);
+    }
+
     [Test]
     public async Task Clearing_the_ai_exclusion_through_the_context_fails_and_setting_it_is_allowed()
     {

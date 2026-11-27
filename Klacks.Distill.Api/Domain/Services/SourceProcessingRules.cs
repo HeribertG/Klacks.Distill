@@ -8,14 +8,17 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// The single rule on whether messages of a source may reach any AI. Every reader of an account's mode goes through
 /// <see cref="EffectiveMode"/>, so no stored value and no API call can switch a kind without AI to <see cref="SourceProcessingMode.Distill"/>.
 /// It fails closed: a kind it does not name allows no AI, and a stored mode other than <see cref="SourceProcessingMode.Distill"/>
-/// counts as <see cref="SourceProcessingMode.NotifyOnly"/>. Mail keeps <see cref="SourceProcessingMode.Distill"/>: it offers no choice.
+/// counts as <see cref="SourceProcessingMode.NotifyOnly"/>. Mail is always <see cref="SourceProcessingMode.Distill"/>, whatever is
+/// stored: it offers no choice (the database refuses another stored mode for a mail row as well).
 /// </summary>
 public static class SourceProcessingRules
 {
     public static bool AllowsAi(SourceKind kind) => kind is SourceKind.Imap or SourceKind.Slack;
 
     public static SourceProcessingMode EffectiveMode(SourceKind kind, SourceProcessingMode storedMode) =>
-        AllowsAi(kind) && storedMode == SourceProcessingMode.Distill ? SourceProcessingMode.Distill : SourceProcessingMode.NotifyOnly;
+        kind == SourceKind.Imap || (AllowsAi(kind) && storedMode == SourceProcessingMode.Distill)
+            ? SourceProcessingMode.Distill
+            : SourceProcessingMode.NotifyOnly;
 
     public static bool AllowsModeChoice(SourceKind kind) => kind != SourceKind.Imap;
 }

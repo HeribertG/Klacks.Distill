@@ -12,13 +12,21 @@ public class SourceProcessingRulesTests
     private const SourceKind UnknownKind = (SourceKind)99;
     private const SourceProcessingMode UnknownMode = (SourceProcessingMode)7;
 
-    [TestCase(SourceKind.Imap)]
-    [TestCase(SourceKind.Slack)]
-    public void The_current_kinds_allow_ai_and_keep_the_stored_mode(SourceKind kind)
+    [Test]
+    public void Slack_allows_ai_and_keeps_the_stored_mode()
     {
-        SourceProcessingRules.AllowsAi(kind).ShouldBeTrue();
-        SourceProcessingRules.EffectiveMode(kind, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
-        SourceProcessingRules.EffectiveMode(kind, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.AllowsAi(SourceKind.Slack).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(SourceKind.Slack, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
+        SourceProcessingRules.EffectiveMode(SourceKind.Slack, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+    }
+
+    [TestCase(SourceProcessingMode.Distill)]
+    [TestCase(SourceProcessingMode.NotifyOnly)]
+    [TestCase(UnknownMode)]
+    public void Mail_is_always_distill_whatever_is_stored(SourceProcessingMode stored)
+    {
+        SourceProcessingRules.AllowsAi(SourceKind.Imap).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(SourceKind.Imap, stored).ShouldBe(SourceProcessingMode.Distill);
     }
 
     [Test]

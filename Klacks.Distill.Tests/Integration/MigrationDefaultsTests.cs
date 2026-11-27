@@ -24,6 +24,7 @@ public class MigrationDefaultsTests
     private const string AccountId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private const string MessageId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
     private const string MigrationBeforeConstraints = "20261127095203_MessengerSources";
+    private const string MigrationBeforeModeConstraint = "20261127114711_MessengerSourceConstraints";
     private const string MicrosoftAccountId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
     private const string SlackAccountId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     private const string SlackMessageId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
@@ -161,6 +162,31 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync())
             .ShouldBe([Guid.Parse(AccountId), Guid.Parse(MicrosoftAccountId), Guid.Parse(SlackAccountId)], ignoreOrder: true);
         (await context.Database.SqlQueryRaw<bool>("SELECT excluded_from_ai AS \"Value\" FROM message_ref").SingleAsync()).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_mode_constraint_migration_keeps_mail_rows_of_both_sign_ins_and_slack_rows_of_both_modes()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeModeConstraint);
+        await InsertOldRowsAsync(context, withNote: false);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc) " +
+            $"VALUES ('{MicrosoftAccountId}', {(int)SourceKind.Imap}, {(int)SourceAuthKind.MicrosoftOAuth}, 'M', 'outlook.office365.com', 993, true, 'm@outlook.com', 'x', 'INBOX', true, now())");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id, processing_mode) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'x', '', true, now(), 'T0TEAM01', 'U0SELF01', {(int)SourceProcessingMode.NotifyOnly})");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([Guid.Parse(AccountId), Guid.Parse(MicrosoftAccountId), Guid.Parse(SlackAccountId)], ignoreOrder: true);
+        (await context.Database.SqlQueryRaw<int>(
+                $"SELECT count(*)::int AS \"Value\" FROM source_account WHERE kind = {(int)SourceKind.Imap} AND processing_mode = {(int)SourceProcessingMode.Distill}")
+            .SingleAsync()).ShouldBe(2);
+        (await context.Database.SqlQueryRaw<string>(
+                "SELECT conname::text AS \"Value\" FROM pg_constraint WHERE conname = 'ck_source_account_mail_mode'")
+            .ToListAsync()).ShouldBe(["ck_source_account_mail_mode"]);
     }
 
     private static async Task InsertOldRowsAsync(DbContext context, bool withNote = true)
