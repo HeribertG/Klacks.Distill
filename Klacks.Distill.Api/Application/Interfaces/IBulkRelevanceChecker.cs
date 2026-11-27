@@ -6,5 +6,6 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 
 public interface IBulkRelevanceChecker
 {
-    Task<BulkCheckOutcome> CheckAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken);
+    Task<BulkCheckOutcome> CheckAsync(
+        ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, CancellationToken cancellationToken);
 }

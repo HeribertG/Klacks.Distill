@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -26,11 +27,20 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     internal string FailureMessage { get; set; } = "llm unreachable";
 
-    public Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, string noteLanguage, CancellationToken cancellationToken)
+    internal HashSet<long> UidsRefusedAsExcluded { get; } = [];
+
+    public Task<DistillOutcome> DistillAsync(
+        ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
+        CancellationToken cancellationToken)
     {
         DistilledUids.Add(message.Uid);
         ApiModelIds.Add(llm.ApiModelId);
         Languages.Add(noteLanguage);
+        if (UidsRefusedAsExcluded.Contains(message.Uid))
+        {
+            throw new AiExcludedMessageException(messageRef.Id);
+        }
+
         if (UidsThatThrow.Contains(message.Uid))
         {
             throw new HttpRequestException(FailureMessage);

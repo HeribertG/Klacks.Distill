@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -21,9 +22,17 @@ internal sealed class FakeBulkChecker : IBulkRelevanceChecker
 
     internal string FailureMessage { get; set; } = "checker failed";
 
-    public Task<BulkCheckOutcome> CheckAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
+    internal HashSet<long> UidsRefusedAsExcluded { get; } = [];
+
+    public Task<BulkCheckOutcome> CheckAsync(
+        ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, CancellationToken cancellationToken)
     {
         CheckedUids.Add(message.Uid);
+        if (UidsRefusedAsExcluded.Contains(message.Uid))
+        {
+            throw new AiExcludedMessageException(messageRef.Id);
+        }
+
         if (UidsThatThrow.Contains(message.Uid))
         {
             throw new InvalidOperationException(FailureMessage);

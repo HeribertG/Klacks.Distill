@@ -38,6 +38,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// a fixed number of check tries (the first sight counts too); after the last one the message is marked checked and given up. A failed
 /// distillation or re-read of a promoted stored message uses a normal attempt and ends failed after the last one. This phase never writes
 /// the mailbox position or the last error of an account.
+/// The distiller and the bulk checker get each message's reference and account and refuse one that may not reach a model
+/// (<see cref="AiExcludedMessageException"/>); that is a programming error: it is logged as an error with the reference id only, the
+/// message is marked failed at once and never handed to a model again.
 /// Only mail accounts are read by this pass (<see cref="SourceAccountKinds.IsMailbox"/>: a mail kind with a known mail sign-in); an
 /// account of another kind or with an unknown pair of kinds is never handed to the credential resolver or the mail reader.
 /// </summary>
@@ -71,6 +74,7 @@ public sealed class DistillPipeline(
         NoAnswer,
         KeepChecked,
         Promote,
+        Refused,
     }
 
     private enum MessageStep
@@ -278,10 +282,18 @@ public sealed class DistillPipeline(
                 continue;
             }
 
-            var decision = await PreCheckBulkAsync(messageRef, StoredAsMessage(messageRef, uid), llm, counters, cancellationToken);
+            var decision = await PreCheckBulkAsync(account, messageRef, StoredAsMessage(messageRef, uid), llm, counters, cancellationToken);
             if (decision == BulkDecision.NotPossible)
             {
                 return;
+            }
+
+            if (decision == BulkDecision.Refused)
+            {
+                messageRef.BulkPreChecked = true;
+                messageRef.BulkPromoted = false;
+                await MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
+                continue;
             }
 
             counters.BulkRechecked++;
@@ -342,7 +354,7 @@ public sealed class DistillPipeline(
             return true;
         }
 
-        switch (await DistillAndStoreAsync(messageRef, message, llm, counters, cancellationToken))
+        switch (await DistillAndStoreAsync(account, messageRef, message, llm, counters, cancellationToken))
         {
             case DistillStep.Distilled:
                 counters.BulkRecheckPromoted++;
@@ -413,7 +425,14 @@ public sealed class DistillPipeline(
 
         if (message.IsBulk && !messageRef.BulkPreChecked)
         {
-            var decision = await PreCheckBulkAsync(messageRef, message, llm, counters, cancellationToken);
+            var decision = await PreCheckBulkAsync(account, messageRef, message, llm, counters, cancellationToken);
+            if (decision == BulkDecision.Refused)
+            {
+                messageRef.BulkPreChecked = true;
+                await MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
+                return MessageStep.Passed;
+            }
+
             if (decision != BulkDecision.Promote)
             {
                 messageRef.State = ProcessingState.Bulk;
@@ -455,7 +474,7 @@ public sealed class DistillPipeline(
             return MessageStep.LlmUnavailable;
         }
 
-        switch (await DistillAndStoreAsync(messageRef, message, llm, counters, cancellationToken))
+        switch (await DistillAndStoreAsync(account, messageRef, message, llm, counters, cancellationToken))
         {
             case DistillStep.Distilled:
                 counters.Distilled++;
@@ -474,7 +493,8 @@ public sealed class DistillPipeline(
     }
 
     private async Task<DistillStep> DistillAndStoreAsync(
-        MessageRef messageRef, SourceMessage message, ConfiguredLlm llm, PipelineCounters counters, CancellationToken cancellationToken)
+        SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm llm, PipelineCounters counters,
+        CancellationToken cancellationToken)
     {
         if (await IsBudgetUsedUpAsync(cancellationToken))
         {
@@ -486,7 +506,12 @@ public sealed class DistillPipeline(
         DistillOutcome outcome;
         try
         {
-            outcome = await distiller.DistillAsync(llm, message, noteLanguage, cancellationToken);
+            outcome = await distiller.DistillAsync(llm, account, messageRef, message, noteLanguage, cancellationToken);
+        }
+        catch (AiExcludedMessageException)
+        {
+            await MarkRefusedByAiExclusionAsync(messageRef, counters, cancellationToken);
+            return DistillStep.AttemptsExhausted;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -517,7 +542,8 @@ public sealed class DistillPipeline(
     }
 
     private async Task<BulkDecision> PreCheckBulkAsync(
-        MessageRef messageRef, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
+        SourceAccount account, MessageRef messageRef, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters,
+        CancellationToken cancellationToken)
     {
         if (llm is null || counters.ProviderDown || await IsBudgetUsedUpAsync(cancellationToken))
         {
@@ -527,7 +553,11 @@ public sealed class DistillPipeline(
         BulkCheckOutcome outcome;
         try
         {
-            outcome = await bulkChecker.CheckAsync(llm, message, cancellationToken);
+            outcome = await bulkChecker.CheckAsync(llm, account, messageRef, message, cancellationToken);
+        }
+        catch (AiExcludedMessageException)
+        {
+            return BulkDecision.Refused;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -575,6 +605,16 @@ public sealed class DistillPipeline(
                 "Message {MessageRefId} could not be stored ({ExceptionType})", messageRef.Id, exception.InnerException?.GetType().Name);
             return false;
         }
+    }
+
+    private async Task MarkRefusedByAiExclusionAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        logger.LogError(
+            "Message {MessageRefId} was handed to a model-facing component although it may not reach a model; it is marked failed",
+            messageRef.Id);
+        messageRef.State = ProcessingState.Failed;
+        counters.Failed++;
+        await messages.SaveStateAsync(messageRef, null, cancellationToken);
     }
 
     private async Task<bool> RegisterFailedAttemptAsync(

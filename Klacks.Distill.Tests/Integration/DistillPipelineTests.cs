@@ -107,6 +107,46 @@ public class DistillPipelineTests
     public async Task TearDown() => await _context.DisposeAsync();
 
     [Test]
+    public async Task A_message_the_distiller_refuses_as_excluded_from_ai_fails_at_once_is_logged_without_content_and_is_not_retried()
+    {
+        var logs = new LogCapture();
+        _reader.MessagesByAccount[AccountA] = [MessageWith(10, "Refused Sender", "refused@example.org", "refused-subject-marker"), Message(11)];
+        _distiller.UidsRefusedAsExcluded.Add(10);
+        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, new CapturingLogger<DistillPipeline>(logs));
+
+        var first = await pipeline.RunOnceAsync(CancellationToken.None);
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.Failed.ShouldBe(1);
+        first.Distilled.ShouldBe(1);
+        _distiller.DistilledUids.Count(uid => uid == 10).ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        var refused = await check.MessageRefs.SingleAsync(message => message.ExternalId == $"{FakeSourceReader.UidValidity}:10");
+        refused.State.ShouldBe(ProcessingState.Failed);
+        (await check.MessageNotes.CountAsync(note => note.MessageRefId == refused.Id)).ShouldBe(0);
+        logs.Entries.ShouldContain(entry => entry.IsError && entry.Message.Contains(refused.Id.ToString()));
+        string.Join("\n", logs.AllText).ShouldNotContain("refused");
+    }
+
+    [Test]
+    public async Task A_bulk_message_the_checker_refuses_as_excluded_from_ai_fails_at_once_and_is_not_checked_again()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true)];
+        _bulkChecker.UidsRefusedAsExcluded.Add(10);
+
+        var first = await _pipeline.RunOnceAsync(CancellationToken.None);
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        first.Failed.ShouldBe(1);
+        _bulkChecker.CheckedUids.ShouldBe([10]);
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var refused = await check.MessageRefs.SingleAsync();
+        refused.State.ShouldBe(ProcessingState.Failed);
+        refused.BulkPreChecked.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_new_message_becomes_a_note_and_the_mailbox_position_advances()
     {
         _reader.MessagesByAccount[AccountA] = [Message(10)];
@@ -1094,7 +1134,8 @@ public class DistillPipelineTests
     public async Task The_recheck_sees_only_the_stored_sender_and_subject()
     {
         var checker = Substitute.For<IBulkRelevanceChecker>();
-        checker.CheckAsync(Arg.Any<ConfiguredLlm>(), Arg.Any<SourceMessage>(), Arg.Any<CancellationToken>())
+        checker.CheckAsync(
+                Arg.Any<ConfiguredLlm>(), Arg.Any<SourceAccount>(), Arg.Any<MessageRef>(), Arg.Any<SourceMessage>(), Arg.Any<CancellationToken>())
             .Returns(new BulkCheckOutcome(false, 1, 0));
         await StoreUncheckedBulkAsync(AccountA, 5);
         var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, bulkChecker: checker);
@@ -1103,6 +1144,8 @@ public class DistillPipelineTests
 
         await checker.Received(1).CheckAsync(
             Arg.Any<ConfiguredLlm>(),
+            Arg.Is<SourceAccount>(account => account.Id == AccountA),
+            Arg.Is<MessageRef>(messageRef => messageRef.ExternalId == $"{FakeSourceReader.UidValidity}:5"),
             Arg.Is<SourceMessage>(message => message.Uid == 5 && message.SenderName == StoredSenderName
                 && message.SenderAddress == StoredSenderAddress && message.Subject == "Stored subject 5" && message.BodyText == string.Empty),
             Arg.Any<CancellationToken>());

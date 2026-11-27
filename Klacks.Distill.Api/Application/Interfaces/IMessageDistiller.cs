@@ -6,5 +6,7 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 
 public interface IMessageDistiller
 {
-    Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, string noteLanguage, CancellationToken cancellationToken);
+    Task<DistillOutcome> DistillAsync(
+        ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
+        CancellationToken cancellationToken);
 }

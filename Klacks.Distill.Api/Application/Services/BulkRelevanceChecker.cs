@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 
 namespace Klacks.Distill.Api.Application.Services;
@@ -12,12 +13,16 @@ namespace Klacks.Distill.Api.Application.Services;
 /// Stateless. Decides with a single tool-less LLM call, from platform, sender and subject only, whether a message recognised as bulk
 /// deserves the full distillation. It never sees the body, makes one call without a retry, and never throws for a failed call: an
 /// answer that is not a clean verdict is reported as no verdict, and a failed call is followed by one probe of the provider (as in
-/// the distiller) to tell a provider that cannot be used from a call that failed for another reason.
+/// the distiller) to tell a provider that cannot be used from a call that failed for another reason. A reference that may not reach a
+/// model (<see cref="AiExclusionGuard"/>) is refused with <see cref="Domain.Exceptions.AiExcludedMessageException"/> before any
+/// provider call; that is the one exception it throws on purpose.
 /// </summary>
 public sealed class BulkRelevanceChecker : IBulkRelevanceChecker
 {
-    public async Task<BulkCheckOutcome> CheckAsync(ConfiguredLlm llm, SourceMessage message, CancellationToken cancellationToken)
+    public async Task<BulkCheckOutcome> CheckAsync(
+        ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, CancellationToken cancellationToken)
     {
+        AiExclusionGuard.EnsureAllowed(account, messageRef);
         LLMProviderResponse response;
         try
         {

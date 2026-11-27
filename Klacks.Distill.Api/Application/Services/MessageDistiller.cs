@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 
 namespace Klacks.Distill.Api.Application.Services;
@@ -14,11 +15,16 @@ namespace Klacks.Distill.Api.Application.Services;
 /// is followed by one probe of the provider: if the probe passes the message is at fault (no note, attempt counted), otherwise the
 /// provider is reported as unavailable. The probe result carries no token counts, so probe tokens are not counted. The caller passes the LLM it resolved
 /// once for the whole pass (provider and API model id of the default model) and the language of the note; only a short language code can reach the prompt.
+/// The caller also passes the message's reference and its account; a reference that may not reach a model is refused with
+/// <see cref="Domain.Exceptions.AiExcludedMessageException"/> before any provider call (<see cref="AiExclusionGuard"/>).
 /// </summary>
 public sealed class MessageDistiller : IMessageDistiller
 {
-    public async Task<DistillOutcome> DistillAsync(ConfiguredLlm llm, SourceMessage message, string noteLanguage, CancellationToken cancellationToken)
+    public async Task<DistillOutcome> DistillAsync(
+        ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
+        CancellationToken cancellationToken)
     {
+        AiExclusionGuard.EnsureAllowed(account, messageRef);
         var inputTokens = 0;
         var outputTokens = 0;
 
