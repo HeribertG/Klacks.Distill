@@ -39,6 +39,8 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
 
     internal List<IReadOnlySet<string>> AiExcludedIds { get; } = [];
 
+    internal List<Guid>? ReadOrder { get; set; }
+
     internal List<string> StoredFetches { get; } = [];
 
     internal string FailureMessage { get; set; } = "slack is down";
@@ -48,6 +50,7 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
         IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         ReadAccountIds.Add(account.Id);
+        ReadOrder?.Add(account.Id);
         AiExcludedIds.Add(aiExcludedExternalIds);
         Modes.Add(mode);
         KnownIds.Add(knownExternalIds);

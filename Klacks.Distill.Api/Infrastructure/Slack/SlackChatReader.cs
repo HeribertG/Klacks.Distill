@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
@@ -20,7 +21,9 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// reads it (already captured ones are skipped there without a call). C: his own recent messages by search (only those past the search cursor) register the threads he writes in, and a top-level
 /// channel post of his for one day after he posted it (at most 20 replies calls per pass). D: every followed thread (window 7 days from
 /// his last message or mention, one day for his own post, at most 40 per pass, round robin) gives its new replies. E: names from
-/// <c>users.info</c>, cached, without control or format characters and capped; a name that cannot be resolved (rate limit, refused
+/// <c>users.info</c>, cached, without control or format characters and capped, at most
+/// <see cref="SlackDefaults.MaxNameLookupsPerPass"/> calls per account and pass (new messages and re-reads together; beyond that a
+/// name stays empty until a later pass finds it in the cache); a name that cannot be resolved (rate limit, refused
 /// lookup) stays empty, never the raw user id (the id travels only as the sender address), and a DM keeps its stored label. A
 /// conversation label that cannot be resolved (a DM partner without a name, a channel without a name) is empty, never a raw id; a
 /// group message leaves the reader without a label (the pass stores the group label of the note language). Skipped: edits and other subtypes except thread broadcasts
@@ -29,7 +32,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// logs the total as a count). Every page walk stops at its page limit or when Slack repeats its page cursor. An account
 /// without a valid own user id is not read. The mode used is the stricter of the given mode and the account's effective mode; a stored
 /// message excluded from AI is read again like a notify-only one. At most 50 messages per pass (decision D14); cursors advance only over handled items (D15). A
-/// refused token stops at once and asks for a new one; a rate limit or another failure stops the account and keeps what was read; a
+/// refused token stops at once and asks for a new one; a rate limit, another failure or a cancelled token (the caller's time limit
+/// for the account; reported as <c>SlackRateLimited</c>) stops the account and keeps what was read; a
 /// search that is not allowed or restricted leaves A and D working and says so. Full text and context leave the reader only in
 /// <see cref="SourceProcessingMode.Distill"/> mode; in <see cref="SourceProcessingMode.NotifyOnly"/> only the preview of design
 /// Amendment A leaves it (or a label key for a message without text), and nothing at all when the account's preview is switched off.
@@ -53,6 +57,8 @@ public sealed class SlackChatReader(
 
     private static readonly IReadOnlySet<string> NoKnownIds = new HashSet<string>(StringComparer.Ordinal);
 
+    private readonly ConcurrentDictionary<Guid, int> _nameLookups = new();
+
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
         IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
@@ -65,20 +71,28 @@ public sealed class SlackChatReader(
 
         var pass = new SlackPass(
             account, credential.Secret, StricterMode(mode, account), cursors, knownExternalIds, aiExcludedExternalIds, clock.UtcNow);
-        await ReadDirectConversationsAsync(pass, cancellationToken);
-        if (!pass.Stopped && !pass.SearchDisabled)
+        _nameLookups[account.Id] = 0;
+        try
         {
-            await ReadMentionsAsync(pass, cancellationToken);
-        }
+            await ReadDirectConversationsAsync(pass, cancellationToken);
+            if (!pass.Stopped && !pass.SearchDisabled)
+            {
+                await ReadMentionsAsync(pass, cancellationToken);
+            }
 
-        if (!pass.Stopped && !pass.SearchDisabled)
-        {
-            await DiscoverThreadsAsync(pass, cancellationToken);
-        }
+            if (!pass.Stopped && !pass.SearchDisabled)
+            {
+                await DiscoverThreadsAsync(pass, cancellationToken);
+            }
 
-        if (!pass.Stopped)
+            if (!pass.Stopped)
+            {
+                await ReadThreadsAsync(pass, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await ReadThreadsAsync(pass, cancellationToken);
+            StopForTimeLimit(pass);
         }
 
         if (pass.SignInRequired)
@@ -120,11 +134,25 @@ public sealed class SlackChatReader(
 
         var mode = messageRef.ExcludedFromAi ? SourceProcessingMode.NotifyOnly : StricterMode(SourceProcessingMode.Distill, account);
         var pass = new SlackPass(account, credential.Secret, mode, [], NoKnownIds, aiExcludedExternalIds, clock.UtcNow);
+        try
+        {
+            return await ReadStoredAsync(pass, messageRef, conversationId, ts, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+        }
+    }
+
+    private async Task<ChatStoredFetch> ReadStoredAsync(
+        SlackPass pass, MessageRef messageRef, string conversationId, string ts, CancellationToken cancellationToken)
+    {
+        var account = pass.Account;
         string? next = null;
         for (var page = 0; page < SlackDefaults.MaxRereadPages; page++)
         {
             var result = await client.RepliesAsync(
-                account.Id, credential.Secret, conversationId, ts, null, SlackDefaults.RepliesContextLimit, next, cancellationToken);
+                account.Id, pass.Token, conversationId, ts, null, SlackDefaults.RepliesContextLimit, next, cancellationToken);
             switch (result.Kind)
             {
                 case SlackCallKind.ConversationGone:
@@ -646,9 +674,19 @@ public sealed class SlackChatReader(
         }
 
         var name = names.TryGet(pass.Account.Id, userId);
-        if (name is null && !pass.Stopped && !pass.NamesUnavailable)
+        if (name is null && !pass.Stopped && !pass.NamesUnavailable && TakeNameLookup(pass.Account.Id))
         {
-            var result = await client.UserDisplayNameAsync(pass.Account.Id, pass.Token, userId, cancellationToken);
+            SlackCallResult<string> result;
+            try
+            {
+                result = await client.UserDisplayNameAsync(pass.Account.Id, pass.Token, userId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                StopForTimeLimit(pass);
+                result = SlackCallResult<string>.Fail(SlackCallKind.Failed);
+            }
+
             var cleaned = result.IsOk ? CleanName(result.Value) : string.Empty;
             if (cleaned.Length > 0)
             {
@@ -664,6 +702,31 @@ public sealed class SlackChatReader(
         name ??= string.Empty;
         pass.NamesOfThisPass[userId] = name;
         return name;
+    }
+
+    private bool TakeNameLookup(Guid accountId)
+    {
+        var used = _nameLookups.GetValueOrDefault(accountId);
+        if (used >= SlackDefaults.MaxNameLookupsPerPass)
+        {
+            return false;
+        }
+
+        _nameLookups[accountId] = used + 1;
+        return true;
+    }
+
+    private void StopForTimeLimit(SlackPass pass)
+    {
+        if (pass.Stopped)
+        {
+            return;
+        }
+
+        pass.StopForTimeLimit();
+        logger.LogWarning(
+            "Reading Slack source account {AccountId} reached its time limit of {Seconds} seconds; what was read is kept",
+            pass.Account.Id, SlackDefaults.AccountReadTimeLimitSeconds);
     }
 
     private static SlackCandidate Candidate(

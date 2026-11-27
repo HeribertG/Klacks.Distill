@@ -21,6 +21,8 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal List<Guid> ReadAccountIds { get; } = [];
 
+    internal List<Guid>? ReadOrder { get; set; }
+
     internal List<MailboxCredential> ReceivedCredentials { get; } = [];
 
     internal HashSet<Guid> StoredFetchFailingAccounts { get; } = [];
@@ -36,6 +38,7 @@ internal sealed class FakeSourceReader : ISourceReader
     public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
         ReadAccountIds.Add(account.Id);
+        ReadOrder?.Add(account.Id);
         ReceivedCredentials.Add(credential);
         if (FailingAccounts.Contains(account.Id))
         {

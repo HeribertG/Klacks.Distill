@@ -178,6 +178,12 @@ internal sealed class SlackPass
         }
     }
 
+    internal void StopForTimeLimit()
+    {
+        Stopped = true;
+        Raise(SourceAccountErrors.SlackRateLimited, StopErrorRank);
+    }
+
     internal (IReadOnlyList<SlackCandidate> Selected, int SkippedFirstRun) Select()
     {
         var all = _candidates.Values.ToList();

@@ -42,7 +42,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// A mail account (<see cref="SourceAccountKinds.IsMailbox"/>) goes through the mail rules above; a Slack account
 /// (<see cref="SourceAccountKinds.IsSlack"/>) through <see cref="ChatAccountPass"/> with the same per-message rules
 /// (<see cref="MessageProcessor"/>); no account is ever handed to the reader of another kind, an account with an unknown pair of kinds
-/// is neither resolved nor read, and the stored-bulk re-check covers mail accounts only.
+/// is neither resolved nor read, and the stored-bulk re-check covers mail accounts only. Mail accounts are handled before all other
+/// accounts (each group in the stored order), so a slow chat source never delays mail; a chat account's reading is bounded by
+/// <see cref="SlackDefaults.AccountReadTimeLimit"/>.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
@@ -57,6 +59,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="llmFactory">Resolves the default LLM model once per pass</param>
 /// <param name="settings">Daily token budget and note language, read once per pass</param>
 /// <param name="logger">Logs failures without message content</param>
+/// <param name="timeProvider">Measures the time limit of a chat account's reading; the system clock when not given</param>
 public sealed class DistillPipeline(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -70,8 +73,12 @@ public sealed class DistillPipeline(
     IDistillClock clock,
     ILlmProviderFactory llmFactory,
     IDistillSettingsProvider settings,
-    ILogger<DistillPipeline> logger) : IDistillPipeline
+    ILogger<DistillPipeline> logger,
+    TimeProvider? timeProvider = null) : IDistillPipeline
 {
+    private const int MailFirst = 0;
+    private const int OthersAfterMail = 1;
+
     private MessageProcessor? _processor;
 
     private MessageProcessor Processor =>
@@ -80,7 +87,8 @@ public sealed class DistillPipeline(
     private ChatAccountPass? _chatPass;
 
     private ChatAccountPass ChatPass =>
-        _chatPass ??= new ChatAccountPass(accounts, messages, cursors, chatReader, credentials, Processor, clock, logger);
+        _chatPass ??= new ChatAccountPass(
+            accounts, messages, cursors, chatReader, credentials, Processor, clock, timeProvider ?? TimeProvider.System, logger);
 
     public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
     {
@@ -88,7 +96,8 @@ public sealed class DistillPipeline(
         var llm = await llmFactory.ResolveDefaultAsync(cancellationToken);
         var readAccounts = new List<(SourceAccount Account, long UidValidity)>();
 
-        foreach (var account in await accounts.ListEnabledAsync(cancellationToken))
+        var enabled = await accounts.ListEnabledAsync(cancellationToken);
+        foreach (var account in enabled.OrderBy(account => SourceAccountKinds.IsMailbox(account) ? MailFirst : OthersAfterMail))
         {
             try
             {

@@ -118,6 +118,27 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task Mail_accounts_are_read_before_chat_accounts_and_each_group_keeps_its_order()
+    {
+        await AddSecondSlackAccountAsync();
+        await using (var rename = TestDatabase.CreateContext())
+        {
+            (await rename.SourceAccounts.SingleAsync(account => account.Id == SlackAccount)).DisplayName = "A Slack";
+            (await rename.SourceAccounts.SingleAsync(account => account.Id == SecondSlackAccount)).DisplayName = "B Slack";
+            (await rename.SourceAccounts.SingleAsync(account => account.Id == MailAccount)).DisplayName = "Z Mail";
+            await rename.SaveChangesAsync();
+        }
+
+        var order = new List<Guid>();
+        _mailReader.ReadOrder = order;
+        _chatReader.ReadOrder = order;
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        order.ShouldBe([MailAccount, SlackAccount, SecondSlackAccount]);
+    }
+
+    [Test]
     public async Task Mail_and_slack_are_read_in_one_pass_and_a_failing_one_does_not_stop_the_other()
     {
         _mailReader.MessagesByAccount[MailAccount] = [MailMessage(10)];
