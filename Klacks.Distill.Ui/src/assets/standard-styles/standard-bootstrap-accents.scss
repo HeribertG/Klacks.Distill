@@ -27,6 +27,25 @@ $controlFocusRingWidth: 0.25rem;
   --bs-dropdown-link-active-bg: var(--bootstrapPrimaryColor);
 }
 
+.alert-warning {
+  --bs-alert-bg: var(--alertWarningBackground);
+  --bs-alert-color: var(--alertWarningText);
+  --bs-alert-border-color: var(--alertWarningBorder);
+  --bs-alert-link-color: var(--alertWarningText);
+}
+
+.alert-danger {
+  --bs-alert-bg: var(--alertDangerBackground);
+  --bs-alert-color: var(--alertDangerText);
+  --bs-alert-border-color: var(--alertDangerBorder);
+  --bs-alert-link-color: var(--alertDangerText);
+}
+
+.alert a:not(.btn) {
+  color: var(--bs-alert-link-color);
+  text-decoration: underline;
+}
+
 :root[data-theme="klacks"] .btn-primary {
   --bs-btn-bg: var(--primaryActionColor);
   --bs-btn-border-color: var(--primaryActionColor);
