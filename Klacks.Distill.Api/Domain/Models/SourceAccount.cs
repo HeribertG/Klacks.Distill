@@ -15,10 +15,11 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// Slack's team id and the owner's own user id. <see cref="ProcessingMode"/> is the stored choice; readers use
 /// <see cref="Services.SourceProcessingRules.EffectiveMode"/>. <see cref="NotifyPreviewEnabled"/> decides, for a notify-only account,
 /// whether its notes show a text preview (design Amendment A); it has no effect in <see cref="SourceProcessingMode.Distill"/>.
-/// A chat account's backlog (the messages from before it was first read): <see cref="ChatBacklogBoundaryUtc"/> is the start of its
-/// first pass attempt, set once and never moved (null: never attempted; always null for mail); <see cref="ChatBacklogTaken"/> counts
-/// the stored references of messages from before that boundary; <see cref="ChatBacklogClosedUtc"/> is set when every step of the
-/// reader has walked the backlog window once. The backlog is closed when that time is set or the count has reached its budget.
+/// A chat account's backlog (the messages from before it was connected): <see cref="ChatBacklogBoundaryUtc"/> is its creation time
+/// less a clock margin, written at its first pass attempt, set once and never moved (null: never attempted; always null for mail);
+/// <see cref="ChatBacklogTaken"/> counts the stored references of messages from before that boundary; <see cref="ChatBacklogClosedUtc"/>
+/// is set when every step of the reader has walked the backlog window once or seven days have passed since the boundary. The backlog
+/// is closed when that time is set, those seven days have passed or the count has reached its budget.
 /// </summary>
 public class SourceAccount
 {
