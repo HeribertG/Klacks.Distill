@@ -114,6 +114,17 @@ describe('SlackAddDialogComponent', () => {
       expect(scopes).toContain('stores it encrypted and never shows it again');
     });
 
+    it('goes one step only on a double click of "Next", so no step is skipped', async () => {
+      await open();
+      await answerManifest();
+
+      el<HTMLButtonElement>('#slack-add-next').click();
+      el<HTMLButtonElement>('#slack-add-next').click();
+      await settle(fixture);
+
+      expect(textOf(el('.step-count'))).toBe('Step 2 of 4');
+    });
+
     it('puts the dialog focus on the heading of the first step', async () => {
       await open();
       await answerManifest();
@@ -266,6 +277,18 @@ describe('SlackAddDialogComponent', () => {
       expect(textOf(el('.step-count'))).toBe('Step 3 of 4');
       expect(textOf(el('.modal-body'))).toContain('"Install to Workspace"');
       expect(textOf(el('.warning'))).toContain('Never switch on "Token Rotation"');
+    });
+
+    it('goes back one step only on a double click of "Back"', async () => {
+      await open();
+      await answerManifest();
+      await toStep(2);
+
+      el<HTMLButtonElement>('#slack-add-back').click();
+      el<HTMLButtonElement>('#slack-add-back').click();
+      await settle(fixture);
+
+      expect(textOf(el('.step-count'))).toBe('Step 2 of 4');
     });
 
     it('goes back to step 2', async () => {

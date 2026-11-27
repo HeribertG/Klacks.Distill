@@ -14,7 +14,8 @@
  * account gets the name that was sent; once the account exists the key signal is emptied again. Every refusal has its own sentence (SlackRefusalComponent). While the
  * key is checked the dialog cannot be closed; once the account exists, closing (also Esc) hands the result over. When the
  * session ends or the page behind the dialog ends, the dialog closes by itself. On every step change the focus moves to
- * the heading of the new step (on the key step into the key field, on the last step to "Fertig"). Open it with
+ * the heading of the new step (on the key step into the key field, on the last step to "Fertig"). "Weiter" and "Zurück"
+ * name the step they were shown for, so a second click before the new step is shown does not move again. Open it with
  * openGuardedDialog, the page's injector, a static backdrop, dismissWhenOwnerEnds false and canLeave = allowDismiss().
  * @param step - The step that is shown
  * @param displayName - The typed name of the account; empty = the name of the workspace
@@ -147,13 +148,14 @@ export class SlackAddDialogComponent {
     this.displayName.set(value);
   }
 
-  next(): void {
-    const index = NUMBERED_STEPS.indexOf(this.step());
+  next(from: SlackAddStep): void {
+    if (from !== this.step()) return;
+    const index = NUMBERED_STEPS.indexOf(from);
     if (index >= 0 && index < NUMBERED_STEPS.length - 1) this.step.set(NUMBERED_STEPS[index + 1]);
   }
 
-  back(): void {
-    if (this.flow.busy()) return;
+  back(from: SlackAddStep): void {
+    if (this.flow.busy() || from !== this.step()) return;
     this.token.set('');
     this.localErrorKey.set(null);
     this.flow.clearRefusal();

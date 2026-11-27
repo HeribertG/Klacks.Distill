@@ -155,14 +155,15 @@
 </div>
 
 <div class="modal-footer">
-  @switch (step()) {
+  @let shownStep = step();
+  @switch (shownStep) {
     @case ('about') {
       <button type="button" class="btn cancel-btn" id="slack-add-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
-      <button type="button" class="btn save-btn" id="slack-add-next" (click)="next()">{{ 'slack-add.next' | translate }}</button>
+      <button type="button" class="btn save-btn" id="slack-add-next" (click)="next(shownStep)">{{ 'slack-add.next' | translate }}</button>
     }
     @case ('token') {
       <button type="button" class="btn cancel-btn" id="slack-add-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
-      <button type="button" class="btn normal-btn" id="slack-add-back" [disabled]="busy()" (click)="back()">{{ 'slack-add.back' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="slack-add-back" [disabled]="busy()" (click)="back(shownStep)">{{ 'slack-add.back' | translate }}</button>
       <button type="submit" form="slack-add-token-form" class="btn save-btn" id="slack-add-save" [disabled]="busy()">
         {{ 'slack-add.token.submit' | translate }}
       </button>
@@ -172,8 +173,8 @@
     }
     @default {
       <button type="button" class="btn cancel-btn" id="slack-add-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
-      <button type="button" class="btn normal-btn" id="slack-add-back" (click)="back()">{{ 'slack-add.back' | translate }}</button>
-      <button type="button" class="btn save-btn" id="slack-add-next" (click)="next()">{{ 'slack-add.next' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="slack-add-back" (click)="back(shownStep)">{{ 'slack-add.back' | translate }}</button>
+      <button type="button" class="btn save-btn" id="slack-add-next" (click)="next(shownStep)">{{ 'slack-add.next' | translate }}</button>
     }
   }
 </div>
