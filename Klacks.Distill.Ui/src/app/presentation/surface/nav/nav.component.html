@@ -4,12 +4,13 @@
     [id]="'nav-' + item.id"
     [routerLink]="'/' + item.path"
     routerLinkActive="active"
+    #active="routerLinkActive"
     ariaCurrentWhenActive="page"
     [attr.aria-label]="item.labelKey | translate"
     [ngbTooltip]="item.labelKey | translate"
     placement="end"
   >
-    <fa-icon [icon]="item.icon" aria-hidden="true"></fa-icon>
+    <ng-container *ngComponentOutlet="item.icon; inputs: { selected: active.isActive }"></ng-container>
   </a>
 </ng-template>
 <nav class="nav-rail" [attr.aria-label]="'nav.label' | translate">

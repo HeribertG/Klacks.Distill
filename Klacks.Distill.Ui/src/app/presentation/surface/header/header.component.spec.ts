@@ -47,10 +47,13 @@ describe('HeaderComponent', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
-  it('shows the product name', () => {
+  it('shows the Distill logo instead of the name, named by the product name for screen readers', () => {
     const { host } = create();
 
-    expect(host.querySelector('.product-name')?.textContent).toBe('Klacks Distill');
+    const logo = host.querySelector('.product-logo');
+    expect(logo?.getAttribute('role')).toBe('img');
+    expect(logo?.getAttribute('aria-label')).toBe('Klacks Distill');
+    expect(logo?.querySelector('app-icon-logo svg')).not.toBeNull();
   });
 
   it('has no language, theme or password button: they live on the profile page; the sign-out stays', () => {

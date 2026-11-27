@@ -9,11 +9,10 @@
   box-sizing: border-box;
 }
 
-.product-name {
+.product-logo {
   grid-area: name;
-  font-size: var(--fontSizeTitle);
-  font-weight: 500;
-  color: var(--standartTextColor);
+  display: inline-flex;
+  align-items: center;
 }
 
 .header-search {

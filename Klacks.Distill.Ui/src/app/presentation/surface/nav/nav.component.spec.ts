@@ -2,18 +2,21 @@
 
 import { importProvidersFrom } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
-import { faInbox, faNoteSticky, faUser } from '@fortawesome/free-solid-svg-icons';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
+import { IconAddressBookComponent } from '../../icons/icon-address-book.component';
+import { IconClipboardListComponent } from '../../icons/icon-clipboard-list.component';
+import { IconUserComponent } from '../../icons/icon-user.component';
 import { NavItem } from './nav-item.interface';
 import { NavComponent } from './nav.component';
 
 const ITEMS: readonly NavItem[] = [
-  { id: 'notes', path: 'notes', labelKey: 'common.save', icon: faNoteSticky },
-  { id: 'mailboxes', path: 'mailboxes', labelKey: 'common.close', icon: faInbox },
+  { id: 'notes', path: 'notes', labelKey: 'common.save', icon: IconClipboardListComponent },
+  { id: 'mailboxes', path: 'mailboxes', labelKey: 'common.close', icon: IconAddressBookComponent },
 ];
-const BOTTOM_ITEMS: readonly NavItem[] = [{ id: 'profile', path: 'profile', labelKey: 'nav.profile', icon: faUser }];
+const BOTTOM_ITEMS: readonly NavItem[] = [{ id: 'profile', path: 'profile', labelKey: 'nav.profile', icon: IconUserComponent }];
 
 describe('NavComponent', () => {
   const create = (bottomItems?: readonly NavItem[]) => {
@@ -78,5 +81,25 @@ describe('NavComponent', () => {
     const main = Array.from(host.querySelectorAll('.nav-main a'));
     expect(main.map((link) => link.getAttribute('aria-current'))).toEqual([null, null]);
     expect(host.querySelector('.nav-bottom a')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows the icon of each page and selects only the icon of the open page, following the route', async () => {
+    const { fixture, host } = create(BOTTOM_ITEMS);
+    const selected = () =>
+      [IconClipboardListComponent, IconAddressBookComponent, IconUserComponent].map(
+        (icon) => (fixture.debugElement.query(By.directive(icon)).componentInstance as { selected: () => boolean }).selected(),
+      );
+
+    expect(host.querySelector('#nav-notes app-icon-clipboard-list svg')).not.toBeNull();
+    expect(host.querySelector('#nav-mailboxes app-icon-address-book svg')).not.toBeNull();
+    expect(host.querySelector('#nav-profile app-icon-user svg')).not.toBeNull();
+
+    await TestBed.inject(Router).navigateByUrl('/mailboxes');
+    fixture.detectChanges();
+    expect(selected()).toEqual([false, true, false]);
+
+    await TestBed.inject(Router).navigateByUrl('/profile');
+    fixture.detectChanges();
+    expect(selected()).toEqual([false, false, true]);
   });
 });

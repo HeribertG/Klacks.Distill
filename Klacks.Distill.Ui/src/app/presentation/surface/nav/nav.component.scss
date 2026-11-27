@@ -30,15 +30,15 @@
 }
 
 .nav-link-icon {
-  font-size: 1.5rem;
-  color: var(--standartTextColor);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
-.nav-link-icon.active,
 .nav-link-icon:hover {
-  background-color: var(--backgroundColorWorkplace);
+  opacity: 0.8;
 }
 
 .nav-link-icon:focus-visible {

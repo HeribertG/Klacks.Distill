@@ -1,5 +1,5 @@
 <header class="app-header" [class.app-header-with-search]="search()">
-  <span class="product-name">{{ 'app.name' | translate }}</span>
+  <span class="product-logo" role="img" [attr.aria-label]="'app.name' | translate"><app-icon-logo /></span>
   <div class="header-search">
     @for (config of searchOfPage(); track config.placeholderKey) {
       <div class="search-box" role="search" [attr.aria-label]="'header.search.label' | translate">
