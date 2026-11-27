@@ -2,7 +2,8 @@
 
 /**
  * Dialog to change what Distill does with the messages of a chat account: the processing mode and the preview switch, each
- * with one honest sentence (ProcessingModeChoiceComponent), preset to what the API reports, and the note that the change
+ * with one honest sentence (ProcessingModeChoiceComponent), preset to what the API reports (a mode this UI does not know
+ * starts on "Nur melden", the safe choice), and the note that the change
  * applies at once, also during a running pass, and that a message Distill noted without AI never goes to an AI later. When
  * this kind of account may not use AI, the mode is locked, the reason is said and only the preview switch can change.
  * Saving sends both values; when it worked, a toast says so and the dialog closes; a refusal is said in the dialog; when the
@@ -23,13 +24,14 @@ import { finalize } from 'rxjs';
 import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { ProcessingModeChange } from '../../../../application/mailboxes/processing-mode-change.interface';
-import { DISTILL_MODE } from '../../../../domain/constants/source-kinds.constants';
+import { DISTILL_MODE, NOTIFY_ONLY_MODE } from '../../../../domain/constants/source-kinds.constants';
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
 import { ToastService } from '../../../toast/toast.service';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { ProcessingModeTarget } from './processing-mode-target.interface';
 
 const DONE_KEY = 'processing-mode.done';
+const KNOWN_MODES: readonly SourceProcessingMode[] = [DISTILL_MODE, NOTIFY_ONLY_MODE];
 
 @Component({
   selector: 'app-processing-mode-dialog',
@@ -55,7 +57,7 @@ export class ProcessingModeDialogComponent {
 
   configure(target: ProcessingModeTarget): void {
     this.target.set(target);
-    this.mode.set(target.mode);
+    this.mode.set(KNOWN_MODES.includes(target.mode) ? target.mode : NOTIFY_ONLY_MODE);
     this.previewEnabled.set(target.notifyPreviewEnabled);
   }
 

@@ -405,4 +405,30 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(modalAccessibleName()).toBe('Remove the mailbox from Distill?');
     });
   });
+
+  describe('an account of a kind this UI does not know', () => {
+    const unknown = (): SourceAccountSummary =>
+      mail({ id: 'x-1', displayName: 'Neu', host: 'outlook.office365.com', kind: 'Teams' as SourceAccountSummary['kind'], authKind: 'Password' });
+
+    it('offers only the connection test and delete, and names its kind neutrally', async () => {
+      await open([unknown()]);
+
+      const row = rows()[0];
+      expect(actions(row)).toEqual(['test-button', 'delete-button']);
+      expect(textOf(cells(row)[2])).toBe('Unknown kind of account');
+    });
+
+    it('asks with a neutral text before it deletes, without a word about mail or Slack', async () => {
+      await open([unknown()]);
+
+      button(rows()[0], 'delete-button')?.click();
+      await renderAll(fixture);
+
+      const body = textOf(inModal('.modal-body'));
+      expect(modalAccessibleName()).toBe('Remove from Distill');
+      expect(body).toBe(
+        '"Neu" is removed from Distill, together with all notes and all other entries of this account. This cannot be undone in Distill. Distill deletes or changes nothing at the account itself.',
+      );
+    });
+  });
 });

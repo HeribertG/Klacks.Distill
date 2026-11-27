@@ -15,7 +15,8 @@
  * after a password change), "Modus ändern" (a dialog for the processing mode and the preview switch) and delete (its own
  * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
  * and never a password or Microsoft action; its name falls back to the workspace address, then to a placeholder (see
- * accountName). The add button first asks for the kind: a mailbox goes on to the mailbox dialog, Slack to the Slack
+ * accountName). An account of a kind this UI does not know (a newer API) is never taken for a mailbox: it shows a neutral
+ * kind, offers only the connection test and delete, and gets a neutral delete text. The add button first asks for the kind: a mailbox goes on to the mailbox dialog, Slack to the Slack
  * dialog (before the second dialog opens, the focus is put back on the add button, so closing it returns there), which
  * says in a toast that the account is connected and reads the list again.
  * Names, addresses, workspace and server names come from outside and are only shown as text. The state and the actions live in the
@@ -31,7 +32,7 @@ import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-p
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
-import { MICROSOFT_AUTH_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
+import { MAIL_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
@@ -62,6 +63,7 @@ const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
 const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
+const DELETE_UNKNOWN_MESSAGE_KEY = 'mailboxes.delete.message-unknown';
 const UNKNOWN_MODE_KEY = 'mailboxes.mode.unknown';
 const STALE_ERROR_KEY = 'mailboxes.stale-error';
 const SLACK_STALE_ERROR_KEY = 'mailboxes.stale-error-slack';
@@ -120,8 +122,12 @@ export class MailboxesComponent implements OnInit {
     return Object.hasOwn(PROCESSING_MODE_ROW_KEYS, mode) ? PROCESSING_MODE_ROW_KEYS[mode] : UNKNOWN_MODE_KEY;
   }
 
+  protected isMail(account: SourceAccountSummary): boolean {
+    return account.kind === MAIL_KIND;
+  }
+
   protected staleErrorKey(account: SourceAccountSummary): string {
-    return this.isSlack(account) ? SLACK_STALE_ERROR_KEY : STALE_ERROR_KEY;
+    return this.isMail(account) ? STALE_ERROR_KEY : SLACK_STALE_ERROR_KEY;
   }
 
   protected nameOf(account: SourceAccountSummary): string | null {
@@ -249,14 +255,17 @@ export class MailboxesComponent implements OnInit {
   }
 
   protected remove(account: SourceAccountSummary): void {
-    const slack = this.isSlack(account);
-    const titleKey = slack ? DELETE_SLACK_TITLE_KEY : DELETE_TITLE_KEY;
-    const messageKey = slack ? DELETE_SLACK_MESSAGE_KEY : DELETE_MESSAGE_KEY;
+    const [titleKey, messageKey] = this.deleteKeys(account);
     const name = this.shownName(account);
     this.confirm(titleKey, messageKey, DELETE_CONFIRM_KEY, name).then(
       () => this.delete(account, () => this.toast.showSuccess(this.translate.instant(DELETE_DONE_KEY, { name }))),
       () => undefined,
     );
+  }
+
+  private deleteKeys(account: SourceAccountSummary): readonly [string, string] {
+    if (this.isSlack(account)) return [DELETE_SLACK_TITLE_KEY, DELETE_SLACK_MESSAGE_KEY];
+    return this.isMail(account) ? [DELETE_TITLE_KEY, DELETE_MESSAGE_KEY] : [DELETE_CONFIRM_KEY, DELETE_UNKNOWN_MESSAGE_KEY];
   }
 
   protected switchToMicrosoft(account: SourceAccountSummary): void {

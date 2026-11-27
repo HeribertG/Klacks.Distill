@@ -3,3 +3,4 @@
 export const SLACK_KIND_KEY = 'mailboxes.kind.slack';
 export const MICROSOFT_SIGN_IN_KEY = 'mailboxes.sign-in.microsoft';
 export const PASSWORD_SIGN_IN_KEY = 'mailboxes.sign-in.password';
+export const UNKNOWN_KIND_KEY = 'mailboxes.kind.unknown';

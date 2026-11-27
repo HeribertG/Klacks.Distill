@@ -474,6 +474,12 @@ describe('RunComponent', () => {
       expect(text(mailboxRows()[3].querySelector('.state'))).toBe('Distill could not read this account at the last pass.');
     });
 
+    it('names the kind of an account this UI does not know neutrally', async () => {
+      await open(IDLE, [account({ id: 'x-1', displayName: 'Neu', kind: 'Teams' as SourceAccountSummary['kind'], authKind: 'MicrosoftOAuth' })]);
+
+      expect(mailboxRows().map((row) => cells(row))[0][1]).toBe('Unknown kind of account');
+    });
+
     it('lists a Slack account like a mailbox, in Slack words, and a warning without "without success"', async () => {
       await open(IDLE, [
         account({ id: 's-1', displayName: 'Team', kind: 'Slack', authKind: 'SlackUserToken', host: 'team.slack.com', userName: 'anna', folder: '', lastError: 'SlackRateLimited' }),

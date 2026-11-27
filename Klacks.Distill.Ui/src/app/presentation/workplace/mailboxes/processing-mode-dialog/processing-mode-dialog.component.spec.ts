@@ -71,6 +71,19 @@ describe('ProcessingModeDialogComponent', () => {
     expect(input('processing-mode-preview').checked).toBe(false);
   });
 
+  it.each(['Summarise', 'toString'])('starts on "Only notify" for a mode this UI does not know (%s)', async (mode) => {
+    await open({ ...TARGET, mode: mode as ProcessingModeTarget['mode'] });
+
+    expect(input('processing-mode-notify-only').checked).toBe(true);
+    expect(input('processing-mode-distill').checked).toBe(false);
+  });
+
+  it('starts on "Summarise with AI" for an account in that mode', async () => {
+    await open({ ...TARGET, mode: 'Distill' });
+
+    expect(input('processing-mode-distill').checked).toBe(true);
+  });
+
   it('has a status region and an alert region from the start', async () => {
     await open();
 

@@ -57,7 +57,7 @@
                     <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
                   }
                   <small class="server mode">{{ modeKey(row.account) | translate }}</small>
-                } @else if (!isMicrosoft(row.account)) {
+                } @else if (isMail(row.account) && !isMicrosoft(row.account)) {
                   <small class="server">{{ 'mailboxes.server' | translate: { host: row.account.host } }}</small>
                 }
               </td>
@@ -124,7 +124,7 @@
                   >
                     {{ 'mailboxes.action.mode' | translate }}
                   </button>
-                } @else if (isMicrosoft(row.account)) {
+                } @else if (isMail(row.account) && isMicrosoft(row.account)) {
                   <button
                     type="button"
                     class="btn btn-sm sign-in-button"
@@ -136,7 +136,7 @@
                   >
                     {{ 'mailboxes.action.sign-in-again' | translate }}
                   </button>
-                } @else if (onMicrosoftServer(row.account)) {
+                } @else if (isMail(row.account) && onMicrosoftServer(row.account)) {
                   <button
                     type="button"
                     class="btn btn-sm btn-warning switch-microsoft-button"
@@ -146,7 +146,7 @@
                   >
                     {{ 'mailboxes.action.switch-microsoft' | translate }}
                   </button>
-                } @else {
+                } @else if (isMail(row.account)) {
                   <button
                     type="button"
                     class="btn btn-sm normal-btn password-button"
