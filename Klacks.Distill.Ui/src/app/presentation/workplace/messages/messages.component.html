@@ -1,0 +1,173 @@
+<section class="messages-page" aria-labelledby="messages-title">
+  <h1 class="messages-title" id="messages-title">{{ 'messages.title' | translate }}</h1>
+  <p class="intro">{{ 'messages.intro' | translate }}</p>
+
+  <div class="status" role="status" aria-live="polite">
+    @if (loading()) {
+      {{ 'common.loading' | translate }}
+    }
+  </div>
+
+  <div class="standard-tabs-header">
+    <ul
+      ngbNav
+      #nav="ngbNav"
+      class="nav-tabs"
+      [activeId]="messages.activeTab()"
+      [keyboard]="'changeWithArrows'"
+      [animation]="false"
+      [attr.aria-label]="'messages.tabs.label' | translate"
+      (activeIdChange)="onTabChange($event)"
+    >
+      <li [ngbNavItem]="bulkTab">
+        <button type="button" ngbNavLink>{{ 'messages.tab.bulk' | translate }}</button>
+        <ng-template ngbNavContent>
+          <p class="tab-intro">{{ 'messages.bulk.intro' | translate }}</p>
+
+          <section class="legend" aria-labelledby="messages-legend-title">
+            <h2 class="legend-title" id="messages-legend-title">{{ 'messages.bulk.legend.title' | translate }}</h2>
+            <dl class="legend-list">
+              @for (state of legendStates; track state) {
+                <dt><span [class]="'state state-' + state">{{ stateKeys[state] | translate }}</span></dt>
+                <dd>{{ legendKeys[state] | translate }}</dd>
+              }
+            </dl>
+          </section>
+
+          <div class="form-check waiting-only">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              id="messages-waiting-only"
+              aria-describedby="messages-waiting-only-hint"
+              #waitingOnly
+              [checked]="messages.bulkQuery().waitingOnly"
+              (change)="messages.setWaitingOnly(waitingOnly.checked)"
+            />
+            <label class="form-check-label" for="messages-waiting-only">{{ 'messages.bulk.waiting-only' | translate }}</label>
+            <div class="form-text" id="messages-waiting-only-hint">{{ 'messages.bulk.waiting-only-hint' | translate }}</div>
+          </div>
+
+          @if (messages.bulk.errorKey(); as key) {
+            <div class="alert alert-danger error" role="alert">
+              <p class="error-text">{{ key | translate }}</p>
+              <button type="button" class="btn btn-sm normal-btn" (click)="messages.reload()">{{ 'messages.reload' | translate }}</button>
+            </div>
+          } @else if (messages.bulk.result(); as result) {
+            @if (result.totalCount === 0) {
+              @if (!messages.bulk.loading()) {
+                <div class="empty">
+                  <p>{{ (messages.bulkQuery().waitingOnly ? 'messages.bulk.empty-waiting' : 'messages.bulk.empty') | translate }}</p>
+                </div>
+              }
+            } @else {
+              <div class="table-wrap">
+                <table class="table messages-table">
+                  <caption class="visually-hidden">{{ 'messages.bulk.table' | translate }}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'messages.column.received' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.mailbox' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.sender' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.subject' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.state' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (item of result.items; track item.messageRefId) {
+                      <tr>
+                        <td class="received">{{ item.receivedUtc | timestamp: language() }}</td>
+                        <td class="mailbox">{{ item.sourceAccountName }}</td>
+                        <td class="sender">
+                          <span class="sender-name">{{ item.senderName || item.senderAddress }}</span>
+                          @if (item.senderName && item.senderName !== item.senderAddress) {
+                            <span class="sender-address">{{ item.senderAddress }}</span>
+                          }
+                        </td>
+                        <td class="subject">{{ item.subject || ('messages.no-subject' | translate) }}</td>
+                        <td><span [class]="'state state-' + stateOf(item)">{{ stateKeys[stateOf(item)] | translate }}</span></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+
+              @if (result.totalCount > messages.bulkQuery().pageSize) {
+                <app-simple-pagination
+                  [collectionSize]="result.totalCount"
+                  [pageSize]="messages.bulkQuery().pageSize"
+                  [page]="messages.bulkQuery().page"
+                  (pageChange)="messages.changeBulkPage($event)"
+                />
+              }
+            }
+          }
+        </ng-template>
+      </li>
+
+      <li [ngbNavItem]="failedTab">
+        <button type="button" ngbNavLink>{{ 'messages.tab.failed' | translate }}</button>
+        <ng-template ngbNavContent>
+          <p class="tab-intro">{{ 'messages.failed.intro' | translate }}</p>
+
+          @if (messages.failed.errorKey(); as key) {
+            <div class="alert alert-danger error" role="alert">
+              <p class="error-text">{{ key | translate }}</p>
+              <button type="button" class="btn btn-sm normal-btn" (click)="messages.reload()">{{ 'messages.reload' | translate }}</button>
+            </div>
+          } @else if (messages.failed.result(); as result) {
+            @if (result.totalCount === 0) {
+              @if (!messages.failed.loading()) {
+                <div class="empty">
+                  <p>{{ 'messages.failed.empty' | translate }}</p>
+                </div>
+              }
+            } @else {
+              <div class="table-wrap">
+                <table class="table messages-table">
+                  <caption class="visually-hidden">{{ 'messages.failed.table' | translate }}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'messages.column.received' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.mailbox' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.sender' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.subject' | translate }}</th>
+                      <th scope="col">{{ 'messages.column.attempts' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (item of result.items; track item.messageRefId) {
+                      <tr>
+                        <td class="received">{{ item.receivedUtc | timestamp: language() }}</td>
+                        <td class="mailbox">{{ item.sourceAccountName }}</td>
+                        <td class="sender">
+                          <span class="sender-name">{{ item.senderName || item.senderAddress }}</span>
+                          @if (item.senderName && item.senderName !== item.senderAddress) {
+                            <span class="sender-address">{{ item.senderAddress }}</span>
+                          }
+                        </td>
+                        <td class="subject">{{ item.subject || ('messages.no-subject' | translate) }}</td>
+                        <td class="attempts">{{ item.attempts }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+
+              @if (result.totalCount > pageSize) {
+                <app-simple-pagination
+                  [collectionSize]="result.totalCount"
+                  [pageSize]="pageSize"
+                  [page]="messages.failedPage()"
+                  (pageChange)="messages.changeFailedPage($event)"
+                />
+              }
+            }
+          }
+        </ng-template>
+      </li>
+    </ul>
+  </div>
+
+  <div class="standard-tab-body tab-body" [ngbNavOutlet]="nav"></div>
+</section>

@@ -29,6 +29,10 @@ export const routes: Routes = [
         path: AppPaths.NOTES,
         loadComponent: () => import('./presentation/workplace/notes/notes.component').then((m) => m.NotesComponent),
       },
+      {
+        path: AppPaths.MESSAGES,
+        loadComponent: () => import('./presentation/workplace/messages/messages.component').then((m) => m.MessagesComponent),
+      },
     ],
   },
   { path: '**', redirectTo: '' },
