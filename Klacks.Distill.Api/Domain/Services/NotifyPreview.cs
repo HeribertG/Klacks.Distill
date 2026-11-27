@@ -7,7 +7,9 @@ namespace Klacks.Distill.Api.Domain.Services;
 
 /// <summary>
 /// The preview of a message for a source without AI (design Amendment A): the start of the text, as a messenger shows it in its chat
-/// list. Every run of white space and control characters becomes one space, the result is trimmed and, when longer than
+/// list. Format characters are removed first like in a name (<see cref="TextSanitizer.RemoveFormatCharacters"/>: bidirectional
+/// controls, zero-width space, word joiner, byte order mark, tag characters; the zero-width non-joiner and joiner stay). Every run of
+/// white space and control characters (C0 and C1) becomes one space, the result is trimmed and, when longer than
 /// <see cref="FieldLimits.NotifyPreviewMaxLength"/>, cut at the last space within the last
 /// <see cref="FieldLimits.NotifyPreviewWordWindow"/> characters before the cut (or hard when there is none), never inside a surrogate
 /// pair, and ended with an ellipsis; the result including the ellipsis is never longer than the limit. Pure; no model is involved.
@@ -26,7 +28,7 @@ public static class NotifyPreview
         }
 
         var builder = new StringBuilder(text.Length);
-        foreach (var character in text)
+        foreach (var character in TextSanitizer.RemoveFormatCharacters(text))
         {
             if (char.IsWhiteSpace(character) || char.IsControl(character))
             {

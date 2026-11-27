@@ -73,6 +73,22 @@ public static class TextSanitizer
             return string.Empty;
         }
 
+        return Clean(RemoveFormatCharacters(text), maxLength, allowLineBreaks: false).Trim();
+    }
+
+    /// <summary>
+    /// Removes every format character (Unicode category Cf) except the zero-width non-joiner and joiner: the bidirectional controls,
+    /// the zero-width space, the word joiner, the byte order mark and the tag characters. The one routine behind
+    /// <see cref="CleanName"/> and <see cref="NotifyPreview.Build"/>.
+    /// </summary>
+    /// <param name="text">Untrusted text</param>
+    public static string RemoveFormatCharacters(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
         var builder = new StringBuilder(text.Length);
         foreach (var rune in text.EnumerateRunes())
         {
@@ -82,7 +98,7 @@ public static class TextSanitizer
             }
         }
 
-        return Clean(builder.ToString(), maxLength, allowLineBreaks: false).Trim();
+        return builder.ToString();
     }
 
     private static bool IsLineBreakLike(char character) =>

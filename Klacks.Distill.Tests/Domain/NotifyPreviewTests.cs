@@ -10,6 +10,23 @@ namespace Klacks.Distill.Tests.Domain;
 public class NotifyPreviewTests
 {
     private const string Ellipsis = "…";
+
+    [TestCase("abc‮def", "abcdef")]
+    [TestCase("a​b⁠c﻿d", "abcd")]
+    [TestCase("tag\U000E0041\U000E007Fend", "tagend")]
+    [TestCase("‪left‬ ⁦iso⁩", "left iso")]
+    public void Format_characters_are_removed_from_the_preview(string text, string expected)
+    {
+        NotifyPreview.Build(text).ShouldBe(expected);
+    }
+
+    [Test]
+    public void A_persian_word_keeps_its_zero_width_non_joiner_and_joiner()
+    {
+        const string Persian = "می‌خواهم ب‍ا";
+
+        NotifyPreview.Build(Persian).ShouldBe(Persian);
+    }
     private const char Emoji1 = '\uD83D';
     private const char Emoji2 = '\uDE00';
 
