@@ -57,7 +57,7 @@
             @if (result.totalCount === 0) {
               @if (!messages.bulk.loading()) {
                 <div class="empty">
-                  <p>{{ (messages.bulkQuery().waitingOnly ? 'messages.bulk.empty-waiting' : 'messages.bulk.empty') | translate }}</p>
+                  <p>{{ (messages.search() ? 'messages.empty-search' : messages.bulkQuery().waitingOnly ? 'messages.bulk.empty-waiting' : 'messages.bulk.empty') | translate }}</p>
                 </div>
               }
             } @else {
@@ -119,7 +119,7 @@
             @if (result.totalCount === 0) {
               @if (!messages.failed.loading()) {
                 <div class="empty">
-                  <p>{{ 'messages.failed.empty' | translate }}</p>
+                  <p>{{ (messages.search() ? 'messages.empty-search' : 'messages.failed.empty') | translate }}</p>
                 </div>
               }
             } @else {

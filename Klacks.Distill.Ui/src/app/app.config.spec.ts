@@ -8,6 +8,7 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { appConfig } from './app.config';
 import { routes } from './app.routes';
+import { HEADER_SEARCH_ROUTE_DATA, MESSAGES_HEADER_SEARCH, NOTES_HEADER_SEARCH } from './presentation/surface/header/header-search.constants';
 import { SessionService } from './application/session/session.service';
 import { setupRequiredGuard } from './application/session/setup-required.guard';
 import { signedInGuard } from './application/session/signed-in.guard';
@@ -60,4 +61,17 @@ describe('appConfig', () => {
     expect(byPath.get('')?.canActivate).toEqual([signedInGuard]);
     expect(byPath.get('')?.runGuardsAndResolvers).toBe('always');
   });
-});
+
+  it('offers the header search only on the notes and the messages page, and sign-in and setup have no shell and no search', () => {
+    const byPath = new Map(routes.map((route) => [route.path, route]));
+    const pages = byPath.get('')?.children ?? [];
+    const searchOf = (path: string) => pages.find((route) => route.path === path)?.data?.[HEADER_SEARCH_ROUTE_DATA];
+
+    expect(searchOf('notes')).toEqual(NOTES_HEADER_SEARCH);
+    expect(searchOf('messages')).toEqual(MESSAGES_HEADER_SEARCH);
+    expect(pages.filter((route) => route.data?.[HEADER_SEARCH_ROUTE_DATA]).map((route) => route.path)).toEqual(['notes', 'messages']);
+    for (const path of ['setup', 'login']) {
+      expect(byPath.get(path)?.component).toBeUndefined();
+      expect(byPath.get(path)?.data).toBeUndefined();
+    }
+  });});

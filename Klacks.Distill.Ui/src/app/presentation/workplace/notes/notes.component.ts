@@ -7,13 +7,18 @@
  * with the browser's local calendar day (CLOCK). State and requests live in the page service, which ends with the page.
  * A page change brings the top of the page into view, so the new page starts at its first note. When the list is empty
  * and nothing is filtered, the page reads the AI settings once and says in one line, with a link, when the default model
- * cannot write notes.
+ * cannot write notes. The search term comes from the query parameter "q" of the address (written by the header search):
+ * the page opens with it and asks again on page 1 when it changes; "reset filters" also removes it from the address.
  */
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, OnInit, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, OnInit, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
+import { map, skip } from 'rxjs';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { DEFAULT_NOTE_FILTER, NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
+import { SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -49,6 +54,9 @@ import {
 export class NotesComponent implements OnInit {
   protected readonly notes = inject(NotesPageService);
   private readonly readiness = inject(NoteWritingReadinessService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly notesPage = viewChild.required<ElementRef<HTMLElement>>('notesPage');
   protected readonly language = inject(LanguageService).language;
 
@@ -65,7 +73,9 @@ export class NotesComponent implements OnInit {
 
   protected readonly filtersActive = computed(() => {
     const filter = this.notes.filter();
-    return filter.minImportance !== null || filter.kind !== null || filter.accountId !== null || filter.hasDeadline !== null;
+    return (
+      filter.minImportance !== null || filter.kind !== null || filter.accountId !== null || filter.hasDeadline !== null || !!filter.search
+    );
   });
 
   constructor() {
@@ -76,7 +86,14 @@ export class NotesComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.notes.load();
+    this.notes.load(this.route.snapshot.queryParamMap.get(SEARCH_QUERY_PARAMETER) ?? '');
+    this.route.queryParamMap
+      .pipe(
+        map((params) => params.get(SEARCH_QUERY_PARAMETER) ?? ''),
+        skip(1),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((term) => this.notes.changeSearch(term));
   }
 
   protected deadlineState(deadline: string): DeadlineState {
@@ -115,6 +132,11 @@ export class NotesComponent implements OnInit {
   }
 
   protected resetFilters(): void {
-    this.notes.changeFilter({ minImportance: null, kind: null, accountId: null, hasDeadline: null });
+    this.notes.resetFilters();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { [SEARCH_QUERY_PARAMETER]: null },
+      queryParamsHandling: 'merge',
+    });
   }
 }

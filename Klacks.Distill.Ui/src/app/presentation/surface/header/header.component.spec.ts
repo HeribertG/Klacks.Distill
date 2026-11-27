@@ -2,7 +2,7 @@
 
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { importProvidersFrom } from '@angular/core';
+import { Component, importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -20,6 +20,9 @@ import { PreferenceStorageService } from '../../../infrastructure/storage/prefer
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../toast/toast.service';
 import { ChangePasswordDialogComponent } from '../change-password-dialog/change-password-dialog.component';
+import { WAIT } from '../../../application/polling/wait.token';
+import { ManualWait } from '../../../testing/manual-wait.testing';
+import { HEADER_SEARCH_ROUTE_DATA, MESSAGES_HEADER_SEARCH, NOTES_HEADER_SEARCH } from './header-search.constants';
 import { HeaderComponent } from './header.component';
 
 describe('HeaderComponent', () => {
@@ -323,5 +326,143 @@ describe('HeaderComponent with the real dialogs', () => {
       await renderAll(fixture);
       expect(modalIsOpen()).toBe(false);
     });
+  });
+});
+
+@Component({ selector: 'app-page-stub', template: '' })
+class PageStubComponent {}
+
+describe('HeaderComponent search', () => {
+  let fixture: ComponentFixture<HeaderComponent>;
+  let host: HTMLElement;
+  let router: Router;
+  let wait: ManualWait;
+
+  const create = async (url: string): Promise<void> => {
+    wait = new ManualWait();
+    TestBed.configureTestingModule({
+      imports: [HeaderComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: 'notes', component: PageStubComponent, data: { [HEADER_SEARCH_ROUTE_DATA]: NOTES_HEADER_SEARCH } },
+          { path: 'messages', component: PageStubComponent, data: { [HEADER_SEARCH_ROUTE_DATA]: MESSAGES_HEADER_SEARCH } },
+          { path: 'mailboxes', component: PageStubComponent },
+        ]),
+        englishTranslation(),
+        { provide: WAIT, useValue: wait.wait },
+      ],
+    });
+    useEnglish();
+    router = TestBed.inject(Router);
+    await router.navigateByUrl(url);
+    fixture = TestBed.createComponent(HeaderComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+
+  const navigate = async (url: string): Promise<void> => {
+    await router.navigateByUrl(url);
+    await settle(fixture);
+  };
+
+  const landmark = (): HTMLElement | null => host.querySelector('[role="search"]');
+  const input = (): HTMLInputElement => host.querySelector('#header-search') as HTMLInputElement;
+  const type = (text: string): void => {
+    input().value = text;
+    input().dispatchEvent(new Event('input'));
+  };
+  const pressEnter = async (): Promise<void> => {
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle(fixture);
+  };
+
+  afterEach(() => {
+    document.documentElement.removeAttribute('lang');
+  });
+
+  it('is hidden on a page without search data, so it is neither shown nor in the tab order', async () => {
+    await create('/mailboxes');
+
+    expect(landmark()).toBeNull();
+    expect(host.querySelector('input')).toBeNull();
+  });
+
+  it('searches the notes on the notes page, as a named search landmark', async () => {
+    await create('/notes');
+
+    expect(landmark()?.getAttribute('aria-label')).toBe('Search');
+    expect(input().placeholder).toBe('Search notes: sender, subject or text');
+    expect(input().getAttribute('aria-label')).toBe('Search notes: sender, subject or text');
+    expect(input().getAttribute('maxlength')).toBe('100');
+    expect(input().value).toBe('');
+  });
+
+  it('searches sender or subject on the messages page', async () => {
+    await create('/messages');
+
+    expect(input().placeholder).toBe('Search sender or subject');
+  });
+
+  it('shows the term of the address', async () => {
+    await create('/notes?q=anna');
+
+    expect(input().value).toBe('anna');
+  });
+
+  it('puts the trimmed term into the address after the debounce, and keeps the spaces typed so far', async () => {
+    await create('/notes');
+
+    type('anna ');
+    await settle(fixture);
+    expect(router.url).toBe('/notes');
+
+    wait.elapse();
+    await settle(fixture);
+
+    expect(router.url).toBe('/notes?q=anna');
+    expect(input().value).toBe('anna ');
+  });
+
+  it('puts the term into the address at once on Enter and removes it when the field is emptied', async () => {
+    await create('/messages?q=shop');
+
+    type('club');
+    await pressEnter();
+    expect(router.url).toBe('/messages?q=club');
+
+    type('   ');
+    await pressEnter();
+    expect(router.url).toBe('/messages');
+  });
+
+  it('replaces the history entry instead of adding one per search', async () => {
+    await create('/notes');
+    const navigate = vi.spyOn(router, 'navigate');
+
+    type('anna');
+    await pressEnter();
+
+    expect(navigate.mock.calls[0][1]).toMatchObject({ replaceUrl: true, queryParamsHandling: 'merge' });
+  });
+
+  it('follows the address when it changes from outside, and is cleared when another page opens', async () => {
+    await create('/notes?q=anna');
+
+    await navigate('/notes?q=bob');
+    expect(input().value).toBe('bob');
+
+    await navigate('/messages');
+    expect(input().value).toBe('');
+    expect(input().placeholder).toBe('Search sender or subject');
+
+    type('shop');
+    await pressEnter();
+    await navigate('/notes');
+    expect(input().value).toBe('');
+
+    await navigate('/mailboxes');
+    expect(landmark()).toBeNull();
   });
 });

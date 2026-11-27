@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
@@ -61,6 +62,7 @@ describe('MessagesComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         {
           provide: PreferenceStorageService,
           useValue: { read: (key: string) => (key === StorageKeys.LANGUAGE ? storedLanguage : null), write: vi.fn() },
@@ -477,5 +479,111 @@ describe('MessagesComponent', () => {
       await settle();
       expect(rows().length).toBe(1);
     });
+  });
+});
+
+describe('MessagesComponent with the search term of the address', () => {
+  let fixture: ComponentFixture<MessagesComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let router: Router;
+
+  const settle = async (): Promise<void> => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  const only = (url: string): TestRequest => {
+    const requests = http.match((candidate) => candidate.url === url);
+    expect(requests.length).toBe(1);
+    return requests[0];
+  };
+  const text = (element: Element | null): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const tabs = (): HTMLElement[] => Array.from(host.querySelectorAll('[role="tab"]'));
+
+  const open = async (url: string): Promise<TestRequest> => {
+    TestBed.configureTestingModule({
+      imports: [MessagesComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } },
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+      ],
+    });
+    TestBed.inject(TranslateService).use('en');
+    http = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    await router.navigateByUrl(url);
+    fixture = TestBed.createComponent(MessagesComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle();
+    return only('/api/messages/bulk');
+  };
+
+  const navigate = async (url: string): Promise<void> => {
+    await router.navigateByUrl(url);
+    await settle();
+  };
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+    document.documentElement.removeAttribute('lang');
+  });
+
+  it('asks once on open, with the term of the address', async () => {
+    const request = await open('/?q=shop');
+
+    expect(request.request.params.get('search')).toBe('shop');
+    request.flush(pageOf([bulk()]));
+  });
+
+  it('asks the shown list again on page 1 when the term changes, and keeps the term for the other tab', async () => {
+    (await open('/')).flush(pageOf([bulk()], 120));
+    await settle();
+
+    await navigate('/?q=shop');
+    const bulkRequest = only('/api/messages/bulk');
+    expect(bulkRequest.request.params.get('search')).toBe('shop');
+    expect(bulkRequest.request.params.get('page')).toBe('1');
+    bulkRequest.flush(pageOf([bulk()]));
+    await settle();
+
+    tabs()[1].click();
+    await settle();
+    const failedRequest = only('/api/messages/failed');
+    expect(failedRequest.request.params.get('search')).toBe('shop');
+    failedRequest.flush(pageOf([failed()]));
+  });
+
+  it('says that nothing matches the search in both lists', async () => {
+    (await open('/?q=nothing')).flush(pageOf([]));
+    await settle();
+
+    expect(text(host.querySelector('.empty'))).toBe('No message matches this search.');
+
+    tabs()[1].click();
+    await settle();
+    only('/api/messages/failed').flush(pageOf([]));
+    await settle();
+
+    expect(text(host.querySelector('.empty'))).toBe('No message matches this search.');
+  });
+
+  it('shows the newest answer when an older search answers late', async () => {
+    (await open('/')).flush(pageOf([bulk()]));
+    await navigate('/?q=sho');
+    const older = only('/api/messages/bulk');
+    await navigate('/?q=shop');
+    const newer = only('/api/messages/bulk');
+
+    newer.flush(pageOf([bulk({ subject: 'neu' })]));
+    await settle();
+
+    expect(older.cancelled).toBe(true);
+    expect(text(host.querySelector('td.subject'))).toBe('neu');
   });
 });

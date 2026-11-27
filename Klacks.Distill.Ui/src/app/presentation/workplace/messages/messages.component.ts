@@ -6,15 +6,20 @@
  * note. "Aufgegeben" lists the mail Distill tried several times and could not write a note for. Subjects and sender names
  * come from foreign mail and are shown as plain text only, never as HTML or as a link. State and requests live in the
  * page service, which ends with the page. A tab loads when it is shown, starting at page 1. A page change of either list
- * brings the top of the page into view.
+ * brings the top of the page into view. The search term comes from the query parameter "q" of the address (written by the
+ * header search) and applies to both lists: the page opens with it and asks the shown list again on page 1 when it changes.
  */
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnInit, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { NgbNavModule } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
+import { map, skip } from 'rxjs';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { MessagesPageService } from '../../../application/messages/messages-page.service';
 import { BULK_TAB, FAILED_TAB } from '../../../application/messages/messages-tab.constants';
 import { DEFAULT_PAGE_SIZE } from '../../../domain/constants/paging.constants';
+import { SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
 import { bulkStateOf } from '../../../domain/helpers/bulk-state.helper';
 import { BulkMessageItem } from '../../../domain/models/messages/bulk-message-item.interface';
 import { BulkState } from '../../../domain/models/messages/bulk-state.type';
@@ -33,6 +38,8 @@ import { BULK_LEGEND_KEYS, BULK_LEGEND_STATES, BULK_STATE_KEYS } from './bulk-st
 export class MessagesComponent implements OnInit {
   protected readonly messages = inject(MessagesPageService);
   protected readonly language = inject(LanguageService).language;
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly messagesPage = viewChild.required<ElementRef<HTMLElement>>('messagesPage');
 
   protected readonly pageSize = DEFAULT_PAGE_SIZE;
@@ -47,7 +54,14 @@ export class MessagesComponent implements OnInit {
   );
 
   ngOnInit(): void {
-    this.messages.loadBulk();
+    this.messages.load(this.route.snapshot.queryParamMap.get(SEARCH_QUERY_PARAMETER) ?? '');
+    this.route.queryParamMap
+      .pipe(
+        map((params) => params.get(SEARCH_QUERY_PARAMETER) ?? ''),
+        skip(1),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((term) => this.messages.changeSearch(term));
   }
 
   protected onTabChange(nextId: unknown): void {

@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -558,5 +558,123 @@ describe('NotesComponent', () => {
         delete (Element.prototype as Partial<Element>).scrollIntoView;
       }
     });
+  });
+});
+
+describe('NotesComponent with the search term of the address', () => {
+  let fixture: ComponentFixture<NotesComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let router: Router;
+
+  const settle = async (): Promise<void> => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  const notesRequests = (): TestRequest[] => http.match((candidate) => candidate.url === '/api/notes');
+  const notesRequest = (): TestRequest => {
+    const requests = notesRequests();
+    expect(requests.length).toBe(1);
+    return requests[0];
+  };
+  const text = (element: Element | null): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  const open = async (url: string): Promise<TestRequest> => {
+    TestBed.configureTestingModule({
+      imports: [NotesComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: CLOCK, useValue: () => TODAY_LOCAL_MS },
+        { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } },
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: DistillTranslateLoader } })),
+      ],
+    });
+    TestBed.inject(TranslateService).use('en');
+    http = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    await router.navigateByUrl(url);
+    fixture = TestBed.createComponent(NotesComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle();
+    http.expectOne('/api/source-accounts').flush([ACCOUNT]);
+    return notesRequest();
+  };
+
+  const navigate = async (url: string): Promise<void> => {
+    await router.navigateByUrl(url);
+    await settle();
+  };
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+    document.documentElement.removeAttribute('lang');
+  });
+
+  it('asks once on open, with the term of the address', async () => {
+    const request = await open('/?q=anna');
+
+    expect(request.request.params.get('search')).toBe('anna');
+    request.flush(pageOf([note()]));
+  });
+
+  it('asks without search when the address has no term', async () => {
+    const request = await open('/');
+
+    expect(request.request.params.has('search')).toBe(false);
+    request.flush(pageOf([note()]));
+  });
+
+  it('asks again on page 1 with the new term when the address changes, and keeps the chosen filters', async () => {
+    (await open('/')).flush(pageOf([note()], 120));
+    await settle();
+    (host.querySelector('#notes-filter-kind') as HTMLSelectElement).value = 'Reply';
+    host.querySelector('#notes-filter-kind')?.dispatchEvent(new Event('change'));
+    notesRequest().flush(pageOf([note()], 120));
+    await settle();
+
+    await navigate('/?q=offer');
+
+    const request = notesRequest();
+    expect(request.request.params.get('search')).toBe('offer');
+    expect(request.request.params.get('kind')).toBe('Reply');
+    expect(request.request.params.get('page')).toBe('1');
+    request.flush(pageOf([]));
+  });
+
+  it('says that no note matches, offers the reset as soon as a term is set, and the reset removes the term from the address', async () => {
+    (await open('/?q=nothing')).flush(pageOf([]));
+    await settle();
+
+    expect(text(host.querySelector('.empty'))).toContain('No note matches this selection.');
+    expect(host.querySelector('.filters .reset-filters')).not.toBeNull();
+
+    (host.querySelector('.filters .reset-filters') as HTMLButtonElement).click();
+    await settle();
+
+    expect(router.url).toBe('/');
+    const request = notesRequest();
+    expect(request.request.params.has('search')).toBe(false);
+    request.flush(pageOf([note()]));
+    await settle();
+    expect(host.querySelector('.filters .reset-filters')).toBeNull();
+  });
+
+  it('shows the newest answer when an older search answers late', async () => {
+    (await open('/')).flush(pageOf([note()]));
+    await navigate('/?q=ann');
+    const older = notesRequest();
+    await navigate('/?q=anna');
+    const newer = notesRequest();
+
+    newer.flush(pageOf([note({ topic: 'neu' })]));
+    await settle();
+
+    expect(older.cancelled).toBe(true);
+    expect(text(host.querySelector('.note-topic'))).toBe('neu');
   });
 });
