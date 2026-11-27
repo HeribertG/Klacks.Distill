@@ -28,6 +28,8 @@ public class SlackChatReaderTests
     private const string Self = "U0SELF01";
     private const string Anna = "U0ANNA01";
     private const string Bob = "U0BOBB01";
+    private const string Carl = "U0CARL01";
+    private const string Dora = "U0DORA01";
     private const string DirectChannel = "D0CONV01";
     private const string Channel = "C0CHAN01";
     private const string MentionQueryStart = "<@U0SELF01>";
@@ -992,6 +994,161 @@ public class SlackChatReaderTests
         result.Messages.Select(message => message.ExternalId).ShouldBe([$"{DirectChannel}:{Ts(3)}"]);
         _slack.RequestsFor(SlackApiMethods.ConversationsReplies).ShouldAllBe(request => request.Form["channel"] != "C0CHAN03");
     }
+
+    [Test]
+    public async Task With_the_switch_off_a_person_posting_through_an_app_after_the_lookup_cap_is_deferred_and_arrives_next_pass_as_the_person()
+    {
+        const string person = "U0PERS01";
+        const string appDirect = "D0PERS01";
+        var firstPartners = Partners("A", SlackDefaults.MaxNameLookupsPerPass);
+        Conversations([.. firstPartners.Select(partner => SlackJson.Im(partner.Channel, partner.User)), SlackJson.Im(appDirect, person)]);
+        foreach (var (channel, user) in firstPartners)
+        {
+            History(channel, Message(2, user, "hello"));
+        }
+
+        History(appDirect, Message(3, person, "sent through a workflow", botId: AppBot, botProfileName: "Workflow App"));
+        var cursors = firstPartners.Select((partner, index) => ConversationCursor(partner.Channel, 10, Now.AddMinutes(-100 + index)))
+            .Append(ConversationCursor(appDirect, 10, Now.AddMinutes(-1)))
+            .Append(MentionCursor(60))
+            .ToList();
+
+        var first = await FetchAsync(cursors, includeBots: false, closedBacklogMinutesAgo: 30);
+
+        first.Messages.ShouldNotContain(message => message.ExternalId == $"{appDirect}:{Ts(3)}");
+        first.Cursors.Single(cursor => cursor.ConversationId == appDirect).LastTs.ShouldBe(Ts(10));
+        var firstPassLookups = _slack.RequestsFor(SlackApiMethods.UsersInfo).Count;
+
+        var secondPartners = Partners("B", SlackDefaults.MaxNameLookupsPerPass);
+        Conversations([.. secondPartners.Select(partner => SlackJson.Im(partner.Channel, partner.User)), SlackJson.Im(appDirect, person)]);
+        foreach (var (channel, user) in secondPartners)
+        {
+            History(channel, Message(2, user, "hello"));
+        }
+
+        var secondCursors = first.Cursors
+            .Concat(secondPartners.Select((partner, index) => ConversationCursor(partner.Channel, 10, Now.AddMinutes(-100 + index))))
+            .ToList();
+        var second = await FetchAsync(secondCursors, includeBots: false, closedBacklogMinutesAgo: 30);
+
+        var delivered = second.Messages.Single(message => message.ExternalId == $"{appDirect}:{Ts(3)}");
+        delivered.IsFromBot.ShouldBeFalse();
+        delivered.SenderName.ShouldBe($"Name {person}");
+        delivered.SenderAddress.ShouldBe(person);
+        _slack.RequestsFor(SlackApiMethods.UsersInfo)[firstPassLookups].Form["user"].ShouldBe(person);
+        second.Cursors.Single(cursor => cursor.ConversationId == appDirect).LastTs.ShouldBe(Ts(3));
+    }
+
+    [Test]
+    public async Task With_the_switch_off_a_person_posting_through_an_app_in_a_group_a_thread_and_a_mention_is_looked_up_and_read_as_the_person()
+    {
+        ThroughAppInGroupThreadAndMention(out var thread);
+
+        var result = await FetchAsync([thread, MentionCursor(60)], includeBots: false);
+
+        result.Messages.Select(message => message.ExternalId).Order().ShouldBe(ThroughAppIds().Order());
+        result.Messages.ShouldAllBe(message => !message.IsFromBot && message.SenderName.StartsWith("Name "));
+    }
+
+    [Test]
+    public async Task With_the_switch_off_a_person_posting_through_an_app_whose_lookup_is_not_possible_is_deferred_in_a_group_a_thread_and_a_mention()
+    {
+        ThroughAppInGroupThreadAndMention(out var thread);
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.RateLimited(120));
+
+        var first = await FetchAsync([thread, MentionCursor(60)], includeBots: false);
+
+        first.Messages.ShouldBeEmpty();
+        first.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.Thread).LastTs.ShouldBe(Ts(20));
+        first.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.MentionSearch).LastTs.ShouldBe(Ts(60));
+        first.Cursors.Single(cursor => cursor.ConversationId == "G0GROUP1").LastTs.ShouldNotBe(Ts(4));
+
+        _slack.On(SlackApiMethods.UsersInfo, request => FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
+        var second = await FetchAsync(first.Cursors, includeBots: false);
+
+        second.Messages.Select(message => message.ExternalId).Order().ShouldBe(ThroughAppIds().Order());
+        second.Messages.ShouldAllBe(message => !message.IsFromBot);
+    }
+
+    [Test]
+    public async Task With_the_switch_off_a_failed_lookup_is_asked_again_in_the_next_pass_and_the_message_is_not_lost()
+    {
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.Error("fatal_error"));
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(2, Anna, "sent through a workflow", botId: AppBot, botProfileName: "Workflow App"));
+
+        var first = await FetchAsync([ConversationCursor(DirectChannel, 10), MentionCursor(60)], includeBots: false);
+
+        first.Messages.ShouldBeEmpty();
+        first.Cursors.Single(cursor => cursor.ConversationId == DirectChannel).LastTs.ShouldBe(Ts(10));
+        var asked = _slack.RequestsFor(SlackApiMethods.UsersInfo).Count;
+        _slack.On(SlackApiMethods.UsersInfo, request => FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
+
+        var second = await FetchAsync(first.Cursors, includeBots: false);
+
+        _slack.RequestsFor(SlackApiMethods.UsersInfo).Count.ShouldBeGreaterThan(asked);
+        var message = second.Messages.Single();
+        message.IsFromBot.ShouldBeFalse();
+        message.SenderName.ShouldBe($"Name {Anna}");
+    }
+
+    [Test]
+    public async Task With_the_switch_off_a_real_bot_user_is_skipped_and_its_cursor_moves_past_it()
+    {
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser));
+        History(AppDirectChannel, Message(2, AppUser, "build failed", botId: AppBot, botProfileName: "CI Bot"));
+
+        var result = await FetchAsync([ConversationCursor(AppDirectChannel, 10), MentionCursor(60)], includeBots: false);
+
+        result.Messages.ShouldBeEmpty();
+        result.Cursors.Single(cursor => cursor.ConversationId == AppDirectChannel).LastTs.ShouldBe(Ts(2));
+        _slack.RequestsFor(SlackApiMethods.UsersInfo).ShouldContain(request => request.Form["user"] == AppUser);
+    }
+
+    [Test]
+    public async Task With_the_switch_off_a_user_whose_lookup_keeps_failing_holds_its_message_back_for_three_passes_and_never_the_others()
+    {
+        const string gone = "U0GONE01";
+        const string goneDirect = "D0GONE01";
+        _slack.On(SlackApiMethods.UsersInfo, request => request.Form["user"] == gone
+            ? FakeSlackAnswer.Error("user_not_found")
+            : FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
+        Conversations(SlackJson.Im(goneDirect, gone), SlackJson.Im(DirectChannel, Anna));
+        History(goneDirect, Message(3, gone, "through an app", botId: AppBot, botProfileName: "Workflow App"));
+        History(DirectChannel, Message(2, Anna, "through an app too", botId: AppBot, botProfileName: "Workflow App"));
+        IReadOnlyList<ChatCursor> cursors =
+            [ConversationCursor(goneDirect, 10, Now.AddMinutes(-90)), ConversationCursor(DirectChannel, 10, Now.AddMinutes(-80)), MentionCursor(60)];
+
+        var delivered = new List<string>();
+        var goneCursors = new List<string?>();
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var result = await FetchAsync(cursors, includeBots: false);
+            delivered.AddRange(result.Messages.Select(message => message.ExternalId));
+            goneCursors.Add(result.Cursors.Single(cursor => cursor.ConversationId == goneDirect).LastTs);
+            cursors = result.Cursors;
+        }
+
+        delivered.ShouldBe([$"{DirectChannel}:{Ts(2)}"]);
+        goneCursors.ShouldBe([Ts(10), Ts(10), Ts(3)]);
+    }
+
+    private void ThroughAppInGroupThreadAndMention(out ChatCursor thread)
+    {
+        Conversations(SlackJson.Mpim("G0GROUP1"));
+        History("G0GROUP1", Message(4, Anna, "group through an app", botId: AppBot, botProfileName: "Workflow App"));
+        thread = ThreadCursor(Channel, threadMinutesAgo: 30, lastMinutesAgo: 20, followUntil: Now.AddDays(1));
+        Replies(Channel,
+            Message(30, Carl, "question", threadMinutesAgo: 30, replyCount: 1),
+            Message(10, Bob, "thread through an app", threadMinutesAgo: 30, botId: AppBot, botProfileName: "Workflow App"));
+        Search(mention: [SlackJson.Match("C0CHAN02", "general", Ts(5), Dora, "<@U0SELF01> mention through an app")]);
+        Replies("C0CHAN02", Message(5, Dora, "<@U0SELF01> mention through an app", botId: AppBot, botProfileName: "Workflow App"));
+    }
+
+    private static string[] ThroughAppIds() => [$"G0GROUP1:{Ts(4)}", $"{Channel}:{Ts(10)}", $"C0CHAN02:{Ts(5)}"];
+
+    private static List<(string Channel, string User)> Partners(string series, int count) =>
+        Enumerable.Range(0, count).Select(number => ($"D0{series}{number:D5}", $"U0{series}{number:D5}")).ToList();
 
     [Test]
     public async Task A_bot_whose_names_are_only_control_characters_gets_an_empty_sender_name_and_its_id_appears_nowhere_but_the_address()

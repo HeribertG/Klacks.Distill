@@ -11,7 +11,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// model calls are not counted); <see cref="MaxNameLookupsPerPass"/> bounds the <c>users.info</c> calls of one account in one pass.
 /// <see cref="FirstRunBacklogMessages"/> is the budget of messages from the <see cref="InitialBackfillDays"/> before an account's
 /// backlog boundary (the moment it was connected, less <see cref="BacklogBoundaryClockMarginSeconds"/> for a clock difference to the
-/// source) that may ever be captured for it; it is at most <see cref="MaxNewMessagesPerPass"/>.
+/// source) that may ever be captured for it; it is at most <see cref="MaxNewMessagesPerPass"/>. With the bot switch off, a message
+/// that carries a bot id and a user id whose <c>is_bot</c> is not known is held back until a lookup decides; after
+/// <see cref="MaxBotCheckFailures"/> passes in which that user's own lookup failed, the carried bot id decides.
 /// </summary>
 public static class SlackDefaults
 {
@@ -49,6 +51,7 @@ public static class SlackDefaults
     public const int MaxContextChars = 1500;
     public const int AccountReadTimeLimitSeconds = 120;
     public const int MaxNameLookupsPerPass = 30;
+    public const int MaxBotCheckFailures = 3;
 
     public static readonly TimeSpan AccountReadTimeLimit = TimeSpan.FromSeconds(AccountReadTimeLimitSeconds);
 }

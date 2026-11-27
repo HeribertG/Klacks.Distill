@@ -22,7 +22,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// that has one (backlog newest first, later ones oldest first inside a conversation; within a turn by the time of that candidate in
 /// the same direction, then by conversation id), so one busy conversation never keeps the others out; it moves every cursor over its unbroken run of handled items
 /// (decision D15): every backlog candidate counts as handled (taken or beyond the budget), a later one only when taken. An item put
-/// back with <see cref="Defer"/> (a mention beyond the per-pass call cap or after a stop) is not handled in this pass, so its cursor
+/// back with <see cref="Defer"/> (a mention beyond the per-pass call cap or after a stop, or, with the bot switch off, a message that
+/// carries a bot id from a user whose <c>is_bot</c> no lookup could give) is not handled in this pass, so its cursor
 /// stays in front of it and a later pass finds it again; a deferred backlog item counts as handled once the budget is used up.
 /// </summary>
 internal sealed class SlackPass
@@ -101,6 +102,12 @@ internal sealed class SlackPass
     internal int MalformedSkipped { get; set; }
 
     internal bool NamesUnavailable { get; set; }
+
+    internal HashSet<string> FailedLookups { get; } = new(StringComparer.Ordinal);
+
+    internal int HeldBack { get; set; }
+
+    internal int DecidedByBotId { get; set; }
 
     internal bool Stopped { get; private set; }
 

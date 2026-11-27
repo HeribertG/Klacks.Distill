@@ -64,5 +64,28 @@ public class SlackUserNameCacheTests
         cache.TryGet(Account, $"U{SlackDefaults.MaxCachedNames:D7}").ShouldBe(Person($"Name {SlackDefaults.MaxCachedNames}"));
     }
 
+    [Test]
+    public void Waiting_users_come_fewest_failures_first_and_leave_on_an_answer_too_many_failures_expiry_or_forget()
+    {
+        var time = new ManualTimeProvider(Start);
+        var cache = new SlackUserNameCache(time);
+        cache.HoldBack(Account, "U0FAIL01", lookupFailed: true).ShouldBe(1);
+        cache.HoldBack(Account, "U0CAPP01", lookupFailed: false).ShouldBe(0);
+        cache.HoldBack(Account, "U0DONE01", lookupFailed: false);
+        cache.HoldBack(Other, "U0OTHR01", lookupFailed: false);
+        for (var pass = 0; pass < SlackDefaults.MaxBotCheckFailures; pass++)
+        {
+            cache.HoldBack(Account, "U0GONE01", lookupFailed: true);
+        }
+
+        cache.Store(Account, "U0DONE01", Person("Done"));
+
+        cache.WaitingUsers(Account).ShouldBe(["U0CAPP01", "U0FAIL01"]);
+        cache.Forget(Other);
+        cache.WaitingUsers(Other).ShouldBeEmpty();
+        time.Advance(TimeSpan.FromHours(SlackDefaults.NameCacheHours + 1));
+        cache.WaitingUsers(Account).ShouldBeEmpty();
+    }
+
     private static SlackUserInfo Person(string name) => new(name, IsBot: false);
 }
