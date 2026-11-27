@@ -388,6 +388,7 @@
   "nav.profile": "Il mio profilo",
   "nav.run": "Recupero",
   "note-kind.notification": "Avviso",
+  "note-kind.other": "Altro",
   "note-kind.reply": "Risposta",
   "note-kind.request": "Richiesta",
   "notes.deadline": "Scadenza: {{date}}",

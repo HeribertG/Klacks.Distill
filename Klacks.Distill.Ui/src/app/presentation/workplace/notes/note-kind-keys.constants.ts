@@ -7,3 +7,5 @@ export const NOTE_KIND_KEYS: Readonly<Record<NoteKind, string>> = {
   Reply: 'note-kind.reply',
   Notification: 'note-kind.notification',
 };
+
+export const UNKNOWN_NOTE_KIND_KEY = 'note-kind.other';

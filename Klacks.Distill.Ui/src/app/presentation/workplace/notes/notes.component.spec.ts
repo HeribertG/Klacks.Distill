@@ -198,6 +198,12 @@ describe('NotesComponent', () => {
       expect(text(host.querySelector('.kind'))).toBe(german);
     });
 
+    it.each(['Invitation', 'toString', '__proto__'])('names a kind it does not know (%s) neutrally, never by the raw value', async (kind) => {
+      await open(pageOf([note({ kind: kind as NoteListItem['kind'] })]));
+
+      expect(text(host.querySelector('.kind'))).toBe('Other');
+    });
+
     it('shows the importance as text in every level, so it is not carried by colour alone', async () => {
       await open(pageOf([1, 2, 3, 4, 5].map((importance) => note({ messageRefId: `r${importance}`, importance }))));
 

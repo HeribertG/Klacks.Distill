@@ -44,7 +44,7 @@ import { SimplePaginationComponent } from '../../shared/simple-pagination/simple
 import { DEADLINE_KEYS } from './deadline-keys.constants';
 import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from './gist-display.constants';
 import { GistDisplay } from './gist-display.type';
-import { NOTE_KIND_KEYS } from './note-kind-keys.constants';
+import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constants';
 import {
   ANY_OPTION_VALUE,
   DEADLINE_NO_VALUE,
@@ -128,6 +128,10 @@ export class NotesComponent implements OnInit {
 
   protected isChat(note: NoteListItem): boolean {
     return isChatMessage(note.platform, note.chatContext);
+  }
+
+  protected kindKey(note: NoteListItem): string {
+    return Object.hasOwn(NOTE_KIND_KEYS, note.kind) ? NOTE_KIND_KEYS[note.kind] : UNKNOWN_NOTE_KIND_KEY;
   }
 
   protected gistDisplay(note: NoteListItem): GistDisplay {

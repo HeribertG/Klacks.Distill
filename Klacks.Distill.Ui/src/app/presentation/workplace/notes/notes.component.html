@@ -89,7 +89,7 @@
               <span [class]="'importance ' + importanceClass(note.importance)">
                 {{ 'notes.importance' | translate: { value: note.importance } }}
               </span>
-              <span class="kind">{{ kindKeys[note.kind] | translate }}</span>
+              <span class="kind">{{ kindKey(note) | translate }}</span>
               @if (note.withoutAi) {
                 <span class="without-ai" [title]="'notes.without-ai-hint' | translate">{{ 'notes.without-ai' | translate }}</span>
               }

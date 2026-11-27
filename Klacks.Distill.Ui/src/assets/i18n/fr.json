@@ -388,6 +388,7 @@
   "nav.profile": "Mon profil",
   "nav.run": "Relève",
   "note-kind.notification": "Notification",
+  "note-kind.other": "Autre",
   "note-kind.reply": "Réponse",
   "note-kind.request": "Demande",
   "notes.deadline": "Échéance : {{date}}",

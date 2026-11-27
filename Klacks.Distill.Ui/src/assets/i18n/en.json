@@ -388,6 +388,7 @@
   "nav.profile": "My Profile",
   "nav.run": "Pass",
   "note-kind.notification": "Notification",
+  "note-kind.other": "Other",
   "note-kind.reply": "Reply",
   "note-kind.request": "Request",
   "notes.deadline": "Deadline: {{date}}",
