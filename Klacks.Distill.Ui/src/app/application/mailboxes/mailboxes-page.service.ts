@@ -1,0 +1,181 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Data flow of the page "Postfächer": the list, a connection test per mailbox (with its result in plain words), delete and
+ * the password change of a password mailbox, which is followed by a connection test. A mailbox runs one action at a time
+ * (test, password change or delete); a second request for the same mailbox is ignored, so nothing is sent twice. Nothing
+ * here changes the mailbox on the mail server; delete removes only Distill's own rows. The new password only passes
+ * through changePassword into the request body and is never stored here. A 401 shows nothing (the sign-in page takes
+ * over). A 404 on any action puts one message on the page, which a reload of the list does not clear, and reads the list
+ * again. Provided by the page component, so everything ends with the page.
+ * @param accounts - Mailboxes as the API listed them last
+ * @param loading - True while the list is read
+ * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
+ * @param activity - Per mailbox id the action that runs on it at the moment (absent when none)
+ * @param results - Per mailbox id the result of its last connection test
+ * @param staleErrorIds - Ids of mailboxes whose test worked but whose list entry still shows the old error
+ * @param actionErrorKey - i18n key of the page message about a failed action; null when there is none
+ */
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, defer, EMPTY, finalize, map, Observable, of, switchMap, tap } from 'rxjs';
+import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { errorKeyFor } from '../../domain/helpers/error-key.helper';
+import { statusOf } from '../../domain/helpers/http-status.helper';
+import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
+import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
+import { LoadedResource } from '../shared/loaded-resource';
+import { MailboxActivity } from './mailbox-activity.type';
+import { MailboxPasswordChange } from './mailbox-password-change.interface';
+import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
+import { MailboxTestOutcome } from './mailbox-test-outcome.interface';
+import {
+  DELETE_ERROR_KEYS,
+  MAILBOX_GONE_KEY,
+  MAILBOX_PASSWORD_ERROR_KEYS,
+  RELOAD_AFTER_STATUSES,
+  TEST_ERROR_KEYS,
+} from './mailbox-text-keys.constants';
+
+const withoutId = <TValue>(record: Readonly<Record<string, TValue>>, id: string): Readonly<Record<string, TValue>> =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
+
+@Injectable()
+export class MailboxesPageService {
+  private readonly api = inject(DataSourceAccountsService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly awaitingListAfterTest = new Set<string>();
+
+  private readonly list = new LoadedResource<readonly SourceAccountSummary[]>(
+    () =>
+      this.api.list().pipe(
+        tap({
+          next: (accounts) => this.settleStaleErrors(accounts),
+          error: () => this.awaitingListAfterTest.clear(),
+        }),
+      ),
+    [],
+    this.destroyRef,
+  );
+
+  readonly accounts = this.list.value.asReadonly();
+  readonly loading = this.list.loading.asReadonly();
+  readonly loadErrorKey = this.list.errorKey.asReadonly();
+  readonly activity = signal<Readonly<Record<string, MailboxActivity>>>({});
+  readonly results = signal<Readonly<Record<string, MailboxTestOutcome>>>({});
+  readonly staleErrorIds = signal<ReadonlySet<string>>(new Set());
+  readonly actionErrorKey = signal<string | null>(null);
+
+  load(): void {
+    this.list.load();
+  }
+
+  test(id: string): void {
+    if (!this.begin(id, 'testing')) return;
+    this.runTest(id)
+      .pipe(
+        finalize(() => this.end(id)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  remove(id: string): Observable<boolean> {
+    return defer(() => {
+      if (!this.begin(id, 'deleting')) return EMPTY;
+      return this.api.remove(id).pipe(
+        map(() => true),
+        tap(() => {
+          this.forget(id);
+          this.list.load();
+        }),
+        catchError((error: unknown) => of(this.removeFailed(error))),
+        finalize(() => this.end(id)),
+      );
+    });
+  }
+
+  changePassword(id: string, password: string): Observable<MailboxPasswordChange> {
+    return defer(() => {
+      if (!this.begin(id, 'saving-password')) return EMPTY;
+      return this.api.changePassword(id, { password }).pipe(
+        switchMap(() => this.runTest(id)),
+        map((outcome): MailboxPasswordChange => ({ stored: true, errorKey: null, outcome })),
+        catchError((error: unknown) => of(this.passwordRefused(error))),
+        finalize(() => this.end(id)),
+      );
+    });
+  }
+
+  private begin(id: string, activity: MailboxActivity): boolean {
+    if (this.activity()[id] !== undefined) return false;
+    this.activity.update((current) => ({ ...current, [id]: activity }));
+    this.actionErrorKey.set(null);
+    this.forget(id);
+    return true;
+  }
+
+  private end(id: string): void {
+    this.activity.update((current) => withoutId(current, id));
+  }
+
+  private forget(id: string): void {
+    this.results.update((current) => withoutId(current, id));
+    this.staleErrorIds.update((ids) => new Set([...ids].filter((value) => value !== id)));
+  }
+
+  private runTest(id: string): Observable<MailboxTestOutcome | null> {
+    return this.api.test(id).pipe(
+      map((result) => this.accept(id, toOutcome(result))),
+      catchError((error: unknown) => of(this.testFailed(id, statusOf(error)))),
+    );
+  }
+
+  private accept(id: string, outcome: MailboxTestOutcome): MailboxTestOutcome {
+    this.results.update((current) => ({ ...current, [id]: outcome }));
+    if (outcome.ok) this.awaitingListAfterTest.add(id);
+    this.list.load();
+    return outcome;
+  }
+
+  private testFailed(id: string, status: number): MailboxTestOutcome | null {
+    if (status === HttpStatus.UNAUTHORIZED) return null;
+    const outcome = failureOutcome(errorKeyFor(status, TEST_ERROR_KEYS));
+    if (status === HttpStatus.NOT_FOUND) {
+      this.mailboxGone();
+      return outcome;
+    }
+    this.results.update((current) => ({ ...current, [id]: outcome }));
+    return outcome;
+  }
+
+  private removeFailed(error: unknown): boolean {
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) return false;
+    if (status === HttpStatus.NOT_FOUND) {
+      this.mailboxGone();
+      return false;
+    }
+    this.actionErrorKey.set(errorKeyFor(status, DELETE_ERROR_KEYS));
+    return false;
+  }
+
+  private passwordRefused(error: unknown): MailboxPasswordChange {
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) return { stored: false, errorKey: null, outcome: null };
+    if (RELOAD_AFTER_STATUSES.includes(status)) this.list.load();
+    if (status === HttpStatus.NOT_FOUND) this.actionErrorKey.set(MAILBOX_GONE_KEY);
+    return { stored: false, errorKey: errorKeyFor(status, MAILBOX_PASSWORD_ERROR_KEYS), outcome: null };
+  }
+
+  private mailboxGone(): void {
+    this.actionErrorKey.set(MAILBOX_GONE_KEY);
+    this.list.load();
+  }
+
+  private settleStaleErrors(accounts: readonly SourceAccountSummary[]): void {
+    const stale = [...this.awaitingListAfterTest].filter((id) => accounts.some((account) => account.id === id && account.lastError !== null));
+    this.awaitingListAfterTest.clear();
+    if (stale.length > 0) this.staleErrorIds.update((ids) => new Set([...ids, ...stale]));
+  }
+}

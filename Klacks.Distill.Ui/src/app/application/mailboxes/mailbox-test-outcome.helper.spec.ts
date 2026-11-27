@@ -1,0 +1,56 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { ConnectionTestKind } from '../../domain/models/mailboxes/connection-test-kind.type';
+import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
+import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
+
+const answer = (kind: string, overrides: Partial<ConnectionTestResult> = {}): ConnectionTestResult => ({
+  ok: false,
+  kind: kind as ConnectionTestKind,
+  messageCount: null,
+  ...overrides,
+});
+
+describe('toOutcome', () => {
+  it('turns a connected answer into the connected text with the number of mails', () => {
+    expect(toOutcome(answer('Connected', { ok: true, messageCount: 42 }))).toEqual({
+      key: 'connection-test.kind.connected',
+      ok: true,
+      messageCount: 42,
+    });
+  });
+
+  it('uses the text without a number when a connected answer carries none', () => {
+    expect(toOutcome(answer('Connected', { ok: true })).key).toBe('connection-test.kind.connected-no-count');
+  });
+
+  it.each([
+    ['AuthenticationFailed', 'connection-test.kind.authentication-failed'],
+    ['ServerUnreachable', 'connection-test.kind.server-unreachable'],
+    ['TlsFailed', 'connection-test.kind.tls-failed'],
+    ['FolderNotFound', 'connection-test.kind.folder-not-found'],
+    ['Failed', 'connection-test.kind.failed'],
+    ['SignInRequired', 'connection-test.kind.sign-in-required'],
+    ['SignInNotConfigured', 'connection-test.kind.sign-in-not-configured'],
+    ['SignInServiceUnreachable', 'connection-test.kind.sign-in-service-unreachable'],
+  ])('gives %s its own sentence and marks it as not working', (kind, key) => {
+    expect(toOutcome(answer(kind))).toEqual({ key, ok: false, messageCount: null });
+  });
+
+  it.each(['SomethingNew', 'constructor', 'toString', ''])(
+    'falls back to the general failure text for the unknown kind "%s" and never reports it as working',
+    (kind) => {
+      expect(toOutcome(answer(kind, { ok: true, messageCount: 3 }))).toEqual({
+        key: 'connection-test.kind.failed',
+        ok: false,
+        messageCount: null,
+      });
+    },
+  );
+});
+
+describe('failureOutcome', () => {
+  it('shows the given text as a failed check without a number', () => {
+    expect(failureOutcome('errors.unreachable')).toEqual({ key: 'errors.unreachable', ok: false, messageCount: null });
+  });
+});

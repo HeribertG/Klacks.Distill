@@ -3,6 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { DataSourceAccountsService } from './data-source-accounts.service';
 
@@ -39,5 +40,43 @@ describe('DataSourceAccountsService', () => {
     ]);
 
     expect(accounts?.map((account) => account.displayName)).toEqual(['Privat']);
+  });
+
+  it('tests the connection with POST /api/source-accounts/{id}/test and no body', () => {
+    let result: ConnectionTestResult | undefined;
+    service.test('a-1').subscribe((answer) => (result = answer));
+
+    const request = http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' });
+    expect(request.request.body).toBeNull();
+    request.flush({ ok: false, kind: 'TlsFailed', messageCount: null });
+
+    expect(result).toEqual({ ok: false, kind: 'TlsFailed', messageCount: null });
+  });
+
+  it('deletes with DELETE /api/source-accounts/{id}', () => {
+    let completed = false;
+    service.remove('a-1').subscribe({ complete: () => (completed = true) });
+
+    http.expectOne({ method: 'DELETE', url: '/api/source-accounts/a-1' }).flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(completed).toBe(true);
+  });
+
+  it('changes the password with PUT /api/source-accounts/{id}/password and the password as the only field', () => {
+    service.changePassword('a-1', { password: 'p w' }).subscribe();
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/password' });
+    expect(request.request.body).toEqual({ password: 'p w' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('encodes an id with a slash in every route, so it stays one path segment', () => {
+    service.test('a/b').subscribe();
+    service.remove('a/b').subscribe();
+    service.changePassword('a/b', { password: 'x' }).subscribe();
+
+    http.expectOne({ method: 'POST', url: '/api/source-accounts/a%2Fb/test' }).flush(null);
+    http.expectOne({ method: 'DELETE', url: '/api/source-accounts/a%2Fb' }).flush(null);
+    http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/password' }).flush(null);
   });
 });

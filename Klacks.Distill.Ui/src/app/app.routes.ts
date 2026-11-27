@@ -30,6 +30,10 @@ export const routes: Routes = [
         loadComponent: () => import('./presentation/workplace/notes/notes.component').then((m) => m.NotesComponent),
       },
       {
+        path: AppPaths.MAILBOXES,
+        loadComponent: () => import('./presentation/workplace/mailboxes/mailboxes.component').then((m) => m.MailboxesComponent),
+      },
+      {
         path: AppPaths.MESSAGES,
         loadComponent: () => import('./presentation/workplace/messages/messages.component').then((m) => m.MessagesComponent),
       },

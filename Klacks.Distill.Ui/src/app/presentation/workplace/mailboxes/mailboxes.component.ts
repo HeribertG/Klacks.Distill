@@ -1,0 +1,105 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The page "Postfächer": the mailboxes with their sign-in kind, last read time and state in plain words, a connection
+ * test per mailbox (the result stands in the row), the password change of a password mailbox (a dialog, followed by a
+ * connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens in the mailbox
+ * itself). Names, addresses and server names come from outside and are only shown as text. The state and the actions
+ * live in the page service, which ends with the page; the dialogs share it through the injector of this page.
+ */
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
+import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
+import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
+import { LanguageService } from '../../../application/preferences/language.service';
+import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
+import { ToastService } from '../../toast/toast.service';
+import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
+
+const DELETE_TITLE_KEY = 'mailboxes.delete.title';
+const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
+const DELETE_CONFIRM_KEY = 'mailboxes.delete.confirm';
+const DELETE_DONE_KEY = 'mailboxes.delete.done';
+const PASSWORD_DIALOG_TITLE_ID = 'mailbox-password-title';
+const CONFIRM_DIALOG_TITLE_ID = 'confirm-dialog-title';
+
+@Component({
+  selector: 'app-mailboxes',
+  imports: [TranslateModule, TimestampPipe],
+  providers: [MailboxesPageService],
+  templateUrl: './mailboxes.component.html',
+  styleUrl: './mailboxes.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class MailboxesComponent implements OnInit {
+  protected readonly page = inject(MailboxesPageService);
+  protected readonly language = inject(LanguageService).language;
+  private readonly modal = inject(NgbModal);
+  private readonly injector = inject(Injector);
+  private readonly translate = inject(TranslateService);
+  private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly rows = computed<readonly MailboxRow[]>(() =>
+    this.page.accounts().map((account) => ({ account, state: mailboxState(account) })),
+  );
+
+  ngOnInit(): void {
+    this.page.load();
+  }
+
+  protected isMicrosoft(account: SourceAccountSummary): boolean {
+    return account.authKind === 'MicrosoftOAuth';
+  }
+
+  protected isBusy(account: SourceAccountSummary): boolean {
+    return this.page.activity()[account.id] !== undefined;
+  }
+
+  protected isChecking(account: SourceAccountSummary): boolean {
+    const activity = this.page.activity()[account.id];
+    return activity === 'testing' || activity === 'saving-password';
+  }
+
+  protected test(account: SourceAccountSummary): void {
+    this.page.test(account.id);
+  }
+
+  protected changePassword(account: SourceAccountSummary): void {
+    const dialog = this.modal.open(MailboxPasswordDialogComponent, {
+      injector: this.injector,
+      ariaLabelledBy: PASSWORD_DIALOG_TITLE_ID,
+      beforeDismiss: () => !(dialog.componentInstance as MailboxPasswordDialogComponent).busy(),
+    });
+    (dialog.componentInstance as MailboxPasswordDialogComponent).configure({ accountId: account.id, displayName: account.displayName });
+  }
+
+  protected remove(account: SourceAccountSummary): void {
+    const dialog = this.modal.open(ConfirmDialogComponent, { ariaLabelledBy: CONFIRM_DIALOG_TITLE_ID });
+    (dialog.componentInstance as ConfirmDialogComponent).configure({
+      titleKey: DELETE_TITLE_KEY,
+      message: this.translate.instant(DELETE_MESSAGE_KEY, { name: account.displayName }),
+      confirmKey: DELETE_CONFIRM_KEY,
+    });
+    dialog.result.then(
+      () => this.delete(account),
+      () => undefined,
+    );
+  }
+
+  private delete(account: SourceAccountSummary): void {
+    this.page
+      .remove(account.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((removed) => {
+        if (removed) {
+          this.toast.showSuccess(this.translate.instant(DELETE_DONE_KEY, { name: account.displayName }));
+        }
+      });
+  }
+}

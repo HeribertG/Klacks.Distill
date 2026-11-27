@@ -1,0 +1,36 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { ConnectionTestKind } from '../../domain/models/mailboxes/connection-test-kind.type';
+
+export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> = {
+  Connected: 'connection-test.kind.connected',
+  AuthenticationFailed: 'connection-test.kind.authentication-failed',
+  ServerUnreachable: 'connection-test.kind.server-unreachable',
+  TlsFailed: 'connection-test.kind.tls-failed',
+  FolderNotFound: 'connection-test.kind.folder-not-found',
+  Failed: 'connection-test.kind.failed',
+  SignInRequired: 'connection-test.kind.sign-in-required',
+  SignInNotConfigured: 'connection-test.kind.sign-in-not-configured',
+  SignInServiceUnreachable: 'connection-test.kind.sign-in-service-unreachable',
+};
+
+export const CONNECTED_WITHOUT_COUNT_KEY = 'connection-test.kind.connected-no-count';
+export const UNKNOWN_KIND_KEY = 'connection-test.kind.failed';
+export const MAILBOX_GONE_KEY = 'mailboxes.error.gone';
+
+export const TEST_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
+};
+
+export const DELETE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
+};
+
+export const MAILBOX_PASSWORD_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'mailbox-password.error.invalid',
+  [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
+  [HttpStatus.CONFLICT]: 'mailbox-password.error.microsoft',
+};
+
+export const RELOAD_AFTER_STATUSES: readonly number[] = [HttpStatus.NOT_FOUND, HttpStatus.CONFLICT];

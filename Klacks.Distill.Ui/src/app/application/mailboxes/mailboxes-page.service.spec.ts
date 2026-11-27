@@ -1,0 +1,410 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
+import { MailboxPasswordChange } from './mailbox-password-change.interface';
+import { MailboxesPageService } from './mailboxes-page.service';
+
+const LIST = '/api/source-accounts';
+const TEST = '/api/source-accounts/a-1/test';
+const PASSWORD = '/api/source-accounts/a-1/password';
+const ACCOUNT = '/api/source-accounts/a-1';
+const NO_CONTENT = { status: 204, statusText: 'No Content' };
+const SECRET = 'hunter2-secret-password';
+
+const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
+  id: 'a-1',
+  displayName: 'Privat',
+  host: 'imap.example.org',
+  userName: 'ich@example.org',
+  folder: 'INBOX',
+  isEnabled: true,
+  lastSyncUtc: '2026-11-26T09:00:00Z',
+  lastError: null,
+  authKind: 'Password',
+  needsSignIn: false,
+  ...overrides,
+});
+
+describe('MailboxesPageService', () => {
+  let service: MailboxesPageService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), MailboxesPageService] });
+    service = TestBed.inject(MailboxesPageService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify({ ignoreCancelled: true }));
+
+  const one = (method: string, url: string): TestRequest => http.expectOne({ method, url });
+  const reload = (accounts: readonly SourceAccountSummary[] = [account()]): void => one('GET', LIST).flush(accounts);
+  const snapshot = (): string =>
+    JSON.stringify([
+      service.accounts(),
+      service.loading(),
+      service.loadErrorKey(),
+      service.activity(),
+      service.results(),
+      [...service.staleErrorIds()],
+      service.actionErrorKey(),
+    ]);
+
+  describe('the list', () => {
+    it('loads the mailboxes and says that it is loading until they arrive', () => {
+      service.load();
+      expect(service.loading()).toBe(true);
+
+      reload([account(), account({ id: 'a-2', displayName: 'Arbeit' })]);
+
+      expect(service.loading()).toBe(false);
+      expect(service.accounts().map((item) => item.displayName)).toEqual(['Privat', 'Arbeit']);
+      expect(service.loadErrorKey()).toBeNull();
+    });
+
+    it('says that Distill does not answer when the list cannot be loaded, and keeps the list it had', () => {
+      service.load();
+      reload();
+
+      service.load();
+      one('GET', LIST).error(new ProgressEvent('error'));
+
+      expect(service.loadErrorKey()).toBe('errors.unreachable');
+      expect(service.accounts().length).toBe(1);
+    });
+
+    it('does not let a slow older answer overwrite a newer one', () => {
+      service.load();
+      const older = one('GET', LIST);
+      service.load();
+      expect(older.cancelled).toBe(true);
+      one('GET', LIST).flush([account({ displayName: 'Neu' })]);
+
+      expect(service.accounts().map((item) => item.displayName)).toEqual(['Neu']);
+    });
+  });
+
+  describe('the connection test', () => {
+    it('marks the mailbox as busy until the answer is in and shows the answer in plain words', () => {
+      service.test('a-1');
+
+      expect(service.activity()['a-1']).toBe('testing');
+      one('POST', TEST).flush({ ok: false, kind: 'TlsFailed', messageCount: null });
+      reload();
+
+      expect(service.activity()['a-1']).toBeUndefined();
+      expect(service.results()['a-1']).toEqual({ key: 'connection-test.kind.tls-failed', ok: false, messageCount: null });
+    });
+
+    it('shows a connected mailbox with the number of mails and reads the list again', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 42 });
+      reload();
+
+      expect(service.results()['a-1']).toEqual({ key: 'connection-test.kind.connected', ok: true, messageCount: 42 });
+    });
+
+    it('starts only one test per mailbox, however often it is asked', () => {
+      service.test('a-1');
+      service.test('a-1');
+      service.test('a-1');
+
+      const requests = http.match({ method: 'POST', url: TEST });
+      expect(requests.length).toBe(1);
+      expect(service.activity()['a-1']).toBe('testing');
+      requests[0].flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+
+    it('lets two different mailboxes be tested at the same time', () => {
+      service.test('a-1');
+      service.test('a-2');
+
+      expect(service.activity()).toEqual({ 'a-1': 'testing', 'a-2': 'testing' });
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      one('POST', '/api/source-accounts/a-2/test').flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      http.match({ method: 'GET', url: LIST }).filter((request) => !request.cancelled).forEach((request) => request.flush([]));
+    });
+
+    it('forgets the old result as soon as a new test starts', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: false, kind: 'Failed', messageCount: null });
+      reload();
+      expect(service.results()['a-1']).toBeDefined();
+
+      service.test('a-1');
+      expect(service.results()['a-1']).toBeUndefined();
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+
+    it('shows the general failure text for a kind it does not know', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: false, kind: 'SomethingNew', messageCount: null });
+      reload();
+
+      expect(service.results()['a-1'].key).toBe('connection-test.kind.failed');
+    });
+
+    it('says that Distill does not answer when the test request fails, and does not read the list again', () => {
+      service.test('a-1');
+      one('POST', TEST).error(new ProgressEvent('error'));
+
+      expect(service.results()['a-1']).toEqual({ key: 'errors.unreachable', ok: false, messageCount: null });
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('answers a 404 with a page message that stays after the list is read again, and reads the list again', () => {
+      service.test('a-1');
+      one('POST', TEST).flush(null, { status: 404, statusText: 'Not Found' });
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+      reload([]);
+
+      expect(service.accounts()).toEqual([]);
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('shows nothing for a 401 (the sign-in page takes over)', () => {
+      service.test('a-1');
+      one('POST', TEST).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(service.results()['a-1']).toBeUndefined();
+      expect(service.actionErrorKey()).toBeNull();
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('names the generic text for any status nobody expects', () => {
+      service.test('a-1');
+      one('POST', TEST).flush(null, { status: 500, statusText: 'Server Error' });
+
+      expect(service.results()['a-1'].key).toBe('errors.generic');
+    });
+  });
+
+  describe('an error that is still in the list after a successful test', () => {
+    it('is reported when the list read after the test still shows the old error', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 5 });
+      reload([account({ lastError: 'AuthenticationException' })]);
+
+      expect([...service.staleErrorIds()]).toEqual(['a-1']);
+    });
+
+    it('is not reported when the list is clean', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 5 });
+      reload([account({ lastError: null })]);
+
+      expect([...service.staleErrorIds()]).toEqual([]);
+    });
+
+    it('is not reported after a test that failed', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      reload([account({ lastError: 'AuthenticationException' })]);
+
+      expect([...service.staleErrorIds()]).toEqual([]);
+    });
+
+    it('is not reported before the list read after the test has arrived', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 5 });
+
+      expect([...service.staleErrorIds()]).toEqual([]);
+      reload([account({ lastError: 'AuthenticationException' })]);
+    });
+
+    it('goes away when the next test starts', () => {
+      service.test('a-1');
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 5 });
+      reload([account({ lastError: 'AuthenticationException' })]);
+
+      service.test('a-1');
+      expect([...service.staleErrorIds()]).toEqual([]);
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 5 });
+      reload();
+    });
+  });
+
+  describe('delete', () => {
+    it('removes the mailbox, answers true and reads the list again', () => {
+      let answer: boolean | undefined;
+      service.remove('a-1').subscribe((removed) => (answer = removed));
+
+      expect(service.activity()['a-1']).toBe('deleting');
+      one('DELETE', ACCOUNT).flush(null, NO_CONTENT);
+      reload([]);
+
+      expect(answer).toBe(true);
+      expect(service.activity()['a-1']).toBeUndefined();
+      expect(service.accounts()).toEqual([]);
+      expect(service.actionErrorKey()).toBeNull();
+    });
+
+    it('answers false with the page message and reads the list again on a 404', () => {
+      let answer: boolean | undefined;
+      service.remove('a-1').subscribe((removed) => (answer = removed));
+      one('DELETE', ACCOUNT).flush(null, { status: 404, statusText: 'Not Found' });
+      reload([]);
+
+      expect(answer).toBe(false);
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('answers false with the generic text on any other failure and does not read the list again', () => {
+      let answer: boolean | undefined;
+      service.remove('a-1').subscribe((removed) => (answer = removed));
+      one('DELETE', ACCOUNT).flush(null, { status: 500, statusText: 'Server Error' });
+
+      expect(answer).toBe(false);
+      expect(service.actionErrorKey()).toBe('errors.generic');
+    });
+
+    it('says nothing for a 401', () => {
+      service.remove('a-1').subscribe();
+      one('DELETE', ACCOUNT).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(service.actionErrorKey()).toBeNull();
+    });
+
+    it('sends only one request however often it is asked while the first runs', () => {
+      service.remove('a-1').subscribe();
+      service.remove('a-1').subscribe();
+
+      expect(http.match({ method: 'DELETE', url: ACCOUNT }).length).toBe(1);
+    });
+
+    it('does not delete a mailbox that is being tested', () => {
+      service.test('a-1');
+      let emitted = false;
+      service.remove('a-1').subscribe(() => (emitted = true));
+
+      http.expectNone({ method: 'DELETE', url: ACCOUNT });
+      expect(emitted).toBe(false);
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+  });
+
+  describe('change the password', () => {
+    const change = (): { result: () => MailboxPasswordChange | undefined } => {
+      let result: MailboxPasswordChange | undefined;
+      service.changePassword('a-1', SECRET).subscribe((value) => (result = value));
+      return { result: () => result };
+    };
+
+    it('stores the password, then tests the connection, and answers with that test', () => {
+      const outcome = change();
+
+      expect(service.activity()['a-1']).toBe('saving-password');
+      const put = one('PUT', PASSWORD);
+      expect(put.request.body).toEqual({ password: SECRET });
+      http.expectNone({ method: 'POST', url: TEST });
+      put.flush(null, NO_CONTENT);
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 7 });
+      reload();
+
+      expect(outcome.result()).toEqual({
+        stored: true,
+        errorKey: null,
+        outcome: { key: 'connection-test.kind.connected', ok: true, messageCount: 7 },
+      });
+      expect(service.activity()['a-1']).toBeUndefined();
+      expect(service.results()['a-1'].ok).toBe(true);
+    });
+
+    it('says that the password is stored even though the test failed, and keeps the failed test as the result', () => {
+      const outcome = change();
+      one('PUT', PASSWORD).flush(null, NO_CONTENT);
+      one('POST', TEST).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      reload();
+
+      expect(outcome.result()).toEqual({
+        stored: true,
+        errorKey: null,
+        outcome: { key: 'connection-test.kind.authentication-failed', ok: false, messageCount: null },
+      });
+    });
+
+    it('says that the password is stored when only the test request fails', () => {
+      const outcome = change();
+      one('PUT', PASSWORD).flush(null, NO_CONTENT);
+      one('POST', TEST).error(new ProgressEvent('error'));
+
+      expect(outcome.result()?.stored).toBe(true);
+      expect(outcome.result()?.outcome?.key).toBe('errors.unreachable');
+    });
+
+    it('does not test a Microsoft mailbox (409), names the reason and reads the list again', () => {
+      const outcome = change();
+      one('PUT', PASSWORD).flush(null, { status: 409, statusText: 'Conflict' });
+      http.expectNone({ method: 'POST', url: TEST });
+      reload();
+
+      expect(outcome.result()).toEqual({ stored: false, errorKey: 'mailbox-password.error.microsoft', outcome: null });
+    });
+
+    it('names a password the API refuses (400)', () => {
+      const outcome = change();
+      one('PUT', PASSWORD).flush(null, { status: 400, statusText: 'Bad Request' });
+
+      expect(outcome.result()).toEqual({ stored: false, errorKey: 'mailbox-password.error.invalid', outcome: null });
+    });
+
+    it('names a mailbox that is gone (404), puts the message on the page and reads the list again', () => {
+      const outcome = change();
+      one('PUT', PASSWORD).flush(null, { status: 404, statusText: 'Not Found' });
+      reload([]);
+
+      expect(outcome.result()).toEqual({ stored: false, errorKey: 'mailboxes.error.gone', outcome: null });
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('says nothing for a 401', () => {
+      const outcome = change();
+      one('PUT', PASSWORD).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(outcome.result()).toEqual({ stored: false, errorKey: null, outcome: null });
+    });
+
+    it('does not start a second change or a test of the same mailbox while one runs', () => {
+      change();
+      let second = false;
+      service.changePassword('a-1', SECRET).subscribe(() => (second = true));
+      service.test('a-1');
+
+      expect(http.match({ method: 'PUT', url: PASSWORD }).length).toBe(1);
+      http.expectNone({ method: 'POST', url: TEST });
+      expect(second).toBe(false);
+    });
+
+    it('keeps the mailbox busy during the test that follows, so a click on the row cannot start a second test', () => {
+      change();
+      one('PUT', PASSWORD).flush(null, NO_CONTENT);
+      service.test('a-1');
+
+      expect(http.match({ method: 'POST', url: TEST }).length).toBe(1);
+    });
+
+    it('never keeps the password: it is in the request body only, not in any signal of the page', () => {
+      change();
+      expect(snapshot()).not.toContain(SECRET);
+      one('PUT', PASSWORD).flush(null, NO_CONTENT);
+      expect(snapshot()).not.toContain(SECRET);
+      one('POST', TEST).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      reload([account({ lastError: 'AuthenticationException' })]);
+
+      expect(snapshot()).not.toContain(SECRET);
+    });
+
+    it('never keeps the password after a refusal either', () => {
+      change();
+      one('PUT', PASSWORD).flush(null, { status: 400, statusText: 'Bad Request' });
+
+      expect(snapshot()).not.toContain(SECRET);
+    });
+  });
+});
