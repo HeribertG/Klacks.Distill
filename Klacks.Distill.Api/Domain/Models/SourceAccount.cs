@@ -7,9 +7,14 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
-/// A mailbox Distill reads. <see cref="ProtectedSecret"/> holds the encrypted password of a <see cref="SourceAuthKind.Password"/>
-/// account or the encrypted refresh token of a <see cref="SourceAuthKind.MicrosoftOAuth"/> account. <see cref="NeedsSignIn"/> is set
-/// when Microsoft rejected the refresh token; the account is then not read until a new sign-in.
+/// A source Distill reads: a mailbox or a Slack account. <see cref="ProtectedSecret"/> holds the encrypted password of a
+/// <see cref="SourceAuthKind.Password"/> account, the encrypted refresh token of a <see cref="SourceAuthKind.MicrosoftOAuth"/> account,
+/// or the encrypted user token of a <see cref="SourceAuthKind.SlackUserToken"/> account. <see cref="NeedsSignIn"/> is set when the
+/// provider rejected the stored secret; the account is then not read until it is renewed. For Slack, <see cref="Host"/> is the
+/// workspace domain for display only (never connected to), <see cref="UserName"/> the Slack user name, and the two external ids are
+/// Slack's team id and the owner's own user id. <see cref="ProcessingMode"/> is the stored choice; readers use
+/// <see cref="Services.SourceProcessingRules.EffectiveMode"/>. <see cref="NotifyPreviewEnabled"/> decides, for a notify-only account,
+/// whether its notes show a text preview (design Amendment A); it has no effect in <see cref="SourceProcessingMode.Distill"/>.
 /// </summary>
 public class SourceAccount
 {
@@ -52,4 +57,17 @@ public class SourceAccount
     public DateTime? LastSyncUtc { get; set; }
 
     public DateTime CreatedUtc { get; set; }
+
+    public SourceProcessingMode ProcessingMode { get; set; }
+
+    public bool NotifyPreviewEnabled { get; set; } = true;
+
+    [MaxLength(FieldLimits.ChatIdLength)]
+    public string? ExternalTeamId { get; set; }
+
+    [MaxLength(FieldLimits.ChatIdLength)]
+    public string? ExternalUserId { get; set; }
+
+    [MaxLength(FieldLimits.UrlLength)]
+    public string? SlackWorkspaceUrl { get; set; }
 }

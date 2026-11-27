@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +9,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 
 /// <summary>
 /// EF Core context of Klacks.Distill. Message bodies are never stored; a message is kept as a
-/// reference (sender, subject, time) plus the distilled note.
+/// reference (sender, subject, time) plus the distilled note. Slack positions live in <c>chat_cursor</c>; a Slack message is kept
+/// like a mail, as a reference plus its note.
 /// </summary>
 /// <param name="options">Provider and connection configuration</param>
 public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbContext(options)
@@ -18,6 +20,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
     public DbSet<MessageRef> MessageRefs => Set<MessageRef>();
 
     public DbSet<MessageNote> MessageNotes => Set<MessageNote>();
+
+    public DbSet<ChatCursor> ChatCursors => Set<ChatCursor>();
 
     public DbSet<LlmUsageDay> LlmUsageDays => Set<LlmUsageDay>();
 
@@ -31,7 +35,23 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<SourceAccount>(entity => entity.ToTable("source_account"));
+        modelBuilder.Entity<SourceAccount>(entity =>
+        {
+            entity.ToTable("source_account");
+            entity.HasIndex(account => new { account.Kind, account.ExternalTeamId, account.ExternalUserId })
+                .IsUnique()
+                .HasFilter($"\"kind\" = {(int)SourceKind.Slack}");
+        });
+
+        modelBuilder.Entity<ChatCursor>(entity =>
+        {
+            entity.ToTable("chat_cursor");
+            entity.HasIndex(cursor => new { cursor.SourceAccountId, cursor.CursorKind, cursor.ConversationId, cursor.ThreadTs }).IsUnique();
+            entity.HasOne<SourceAccount>()
+                .WithMany()
+                .HasForeignKey(cursor => cursor.SourceAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<MessageRef>(entity =>
         {

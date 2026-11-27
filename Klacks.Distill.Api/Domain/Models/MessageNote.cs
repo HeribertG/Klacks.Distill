@@ -6,6 +6,9 @@ using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Domain.Models;
 
+/// <summary>
+/// The distilled note of one message reference. <see cref="WithoutAi"/> marks a fixed-template note of a source or message without AI.
+/// </summary>
 public class MessageNote
 {
     public Guid Id { get; set; }
@@ -36,4 +39,6 @@ public class MessageNote
     public DateTime CreatedUtc { get; set; }
 
     public DateTime ExpiresUtc { get; set; }
+
+    public bool WithoutAi { get; set; }
 }

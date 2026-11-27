@@ -22,6 +22,66 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChatCursor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<string>("ConversationLabel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("conversation_label");
+
+                    b.Property<int>("CursorKind")
+                        .HasColumnType("integer")
+                        .HasColumnName("cursor_kind");
+
+                    b.Property<DateTime?>("FollowUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("follow_until_utc");
+
+                    b.Property<DateTime?>("LastActivityUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_utc");
+
+                    b.Property<DateTime?>("LastPolledUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_polled_utc");
+
+                    b.Property<string>("LastTs")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("last_ts");
+
+                    b.Property<Guid>("SourceAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_account_id");
+
+                    b.Property<string>("ThreadTs")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("thread_ts");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chat_cursor");
+
+                    b.HasIndex("SourceAccountId", "CursorKind", "ConversationId", "ThreadTs")
+                        .IsUnique()
+                        .HasDatabaseName("ix_chat_cursor_source_account_id_cursor_kind_conversation_id_t");
+
+                    b.ToTable("chat_cursor", (string)null);
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.DistillSetting", b =>
                 {
                     b.Property<int>("Id")
@@ -236,6 +296,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("topic");
 
+                    b.Property<bool>("WithoutAi")
+                        .HasColumnType("boolean")
+                        .HasColumnName("without_ai");
+
                     b.HasKey("Id")
                         .HasName("pk_message_note");
 
@@ -269,9 +333,22 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("bulk_promoted");
 
+                    b.Property<int?>("ChatContext")
+                        .HasColumnType("integer")
+                        .HasColumnName("chat_context");
+
+                    b.Property<string>("ChatThreadTs")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("chat_thread_ts");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_utc");
+
+                    b.Property<bool>("ExcludedFromAi")
+                        .HasColumnType("boolean")
+                        .HasColumnName("excluded_from_ai");
 
                     b.Property<string>("ExternalId")
                         .IsRequired()
@@ -379,6 +456,16 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("display_name");
 
+                    b.Property<string>("ExternalTeamId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("external_team_id");
+
+                    b.Property<string>("ExternalUserId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("external_user_id");
+
                     b.Property<string>("Folder")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -416,15 +503,28 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("needs_sign_in");
 
+                    b.Property<bool>("NotifyPreviewEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_preview_enabled");
+
                     b.Property<int>("Port")
                         .HasColumnType("integer")
                         .HasColumnName("port");
+
+                    b.Property<int>("ProcessingMode")
+                        .HasColumnType("integer")
+                        .HasColumnName("processing_mode");
 
                     b.Property<string>("ProtectedSecret")
                         .IsRequired()
                         .HasMaxLength(16000)
                         .HasColumnType("character varying(16000)")
                         .HasColumnName("protected_secret");
+
+                    b.Property<string>("SlackWorkspaceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("slack_workspace_url");
 
                     b.Property<long?>("UidValidity")
                         .HasColumnType("bigint")
@@ -443,7 +543,22 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_source_account");
 
+                    b.HasIndex("Kind", "ExternalTeamId", "ExternalUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_source_account_kind_external_team_id_external_user_id")
+                        .HasFilter("\"kind\" = 1");
+
                     b.ToTable("source_account", (string)null);
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChatCursor", b =>
+                {
+                    b.HasOne("Klacks.Distill.Api.Domain.Models.SourceAccount", null)
+                        .WithMany()
+                        .HasForeignKey("SourceAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_chat_cursor_source_account_source_account_id");
                 });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.MessageNote", b =>

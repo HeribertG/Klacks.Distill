@@ -7,4 +7,5 @@ public enum MessagePlatform
     Mail = 0,
     LinkedIn = 1,
     Reddit = 2,
+    Slack = 3,
 }

@@ -6,6 +6,12 @@ using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Domain.Models;
 
+/// <summary>
+/// A message Distill has seen: header data only, never the body. A chat message has a <see cref="ChatContext"/> and an external id
+/// built by <see cref="Services.ChatMessageId"/>. Invariant: a reference with <see cref="ExcludedFromAi"/> set, its note, its sender
+/// name and its conversation label never reach the distiller, the bulk checker, an embedding model, the command loop, the MCP
+/// server or any model-written digest. The flag is set at capture from the account's effective mode and never cleared.
+/// </summary>
 public class MessageRef
 {
     public Guid Id { get; set; }
@@ -39,4 +45,11 @@ public class MessageRef
     public bool BulkPromoted { get; set; }
 
     public DateTime CreatedUtc { get; set; }
+
+    public ChatContext? ChatContext { get; set; }
+
+    public bool ExcludedFromAi { get; set; }
+
+    [MaxLength(FieldLimits.ChatIdLength)]
+    public string? ChatThreadTs { get; set; }
 }

@@ -20,6 +20,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeBulkPreChecked = "20261126131358_AddNoteKind";
     private const string MigrationBeforeBulkCheckTries = "20261126165352_MicrosoftSignIn";
     private const string MigrationBeforeBulkPromoted = "20261126180524_BulkCheckTries";
+    private const string MigrationBeforeMessengerSources = "20261126231319_DistillSetting";
     private const string AccountId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private const string MessageId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 
@@ -90,6 +91,25 @@ public class MigrationDefaultsTests
 
         var promoted = await context.Database.SqlQueryRaw<bool>("SELECT bulk_promoted AS \"Value\" FROM message_ref").SingleAsync();
         promoted.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Rows_stored_before_the_messenger_columns_existed_are_mail_that_is_distilled_with_ai()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeMessengerSources);
+        await InsertOldRowsAsync(context);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        var mode = await context.Database.SqlQueryRaw<int>("SELECT processing_mode AS \"Value\" FROM source_account").SingleAsync();
+        mode.ShouldBe((int)SourceProcessingMode.Distill);
+        (await context.Database.SqlQueryRaw<bool>("SELECT external_team_id IS NULL AND external_user_id IS NULL AS \"Value\" FROM source_account").SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<bool>("SELECT chat_context IS NULL AND chat_thread_ts IS NULL AS \"Value\" FROM message_ref").SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<bool>("SELECT slack_workspace_url IS NULL AS \"Value\" FROM source_account").SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<bool>("SELECT excluded_from_ai AS \"Value\" FROM message_ref").SingleAsync()).ShouldBeFalse();
+        (await context.Database.SqlQueryRaw<bool>("SELECT without_ai AS \"Value\" FROM message_note").SingleAsync()).ShouldBeFalse();
+        (await context.Database.SqlQueryRaw<bool>("SELECT notify_preview_enabled AS \"Value\" FROM source_account").SingleAsync()).ShouldBeTrue();
     }
 
     private static async Task InsertOldRowsAsync(DbContext context, bool withNote = true)
