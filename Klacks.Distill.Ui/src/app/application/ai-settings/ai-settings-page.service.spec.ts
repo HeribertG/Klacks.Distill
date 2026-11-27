@@ -75,9 +75,19 @@ describe('AiSettingsPageService', () => {
     }
     request.flush(null, { status, statusText: 'x' });
   };
-  const result = (write: ReturnType<AiSettingsPageService['saveProvider']>): { key: string | null | undefined } => {
+  const result = (write: ReturnType<AiSettingsPageService['addModel']>): { key: string | null | undefined } => {
     const holder: { key: string | null | undefined } = { key: undefined };
     write.subscribe((key) => (holder.key = key));
+    return holder;
+  };
+  const outcomeOf = (
+    write: ReturnType<AiSettingsPageService['saveProvider']>,
+  ): { key: string | null | undefined; saved: boolean | undefined } => {
+    const holder: { key: string | null | undefined; saved: boolean | undefined } = { key: undefined, saved: undefined };
+    write.subscribe((outcome) => {
+      holder.key = outcome.errorKey;
+      holder.saved = outcome.saved;
+    });
     return holder;
   };
   const signalSnapshot = (): string =>
@@ -146,20 +156,21 @@ describe('AiSettingsPageService', () => {
   describe('saveProvider', () => {
     it('sends the typed key, and reloads the providers and the models on success', () => {
       loadAll();
-      const outcome = result(service.saveProvider(provider(), form({ apiKey: SECRET })));
+      const outcome = outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET })));
 
       const request = one('PUT', '/api/llm/providers/deepseek');
       expect(request.request.body).toEqual({ apiKey: SECRET, clearApiKey: false, isEnabled: true });
       request.flush(null, NO_CONTENT);
 
       expect(outcome.key).toBeNull();
+      expect(outcome.saved).toBe(true);
       one('GET', '/api/llm/providers').flush([provider()]);
       one('GET', '/api/llm/models').flush([model()]);
     });
 
     it('sends no apiKey when the field was left empty', () => {
       loadAll();
-      result(service.saveProvider(provider(), form()));
+      outcomeOf(service.saveProvider(provider(), form()));
 
       const request = one('PUT', '/api/llm/providers/deepseek');
       expect(Object.keys(request.request.body as object)).not.toContain('apiKey');
@@ -170,7 +181,7 @@ describe('AiSettingsPageService', () => {
 
     it('sends clearApiKey and no key, and an unchanged address is not sent', () => {
       loadAll();
-      result(service.saveProvider(provider(), form({ apiKey: SECRET, clearApiKey: true })));
+      outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET, clearApiKey: true })));
 
       const request = one('PUT', '/api/llm/providers/deepseek');
       expect(request.request.body).toEqual({ clearApiKey: true, isEnabled: true });
@@ -181,7 +192,7 @@ describe('AiSettingsPageService', () => {
 
     it('sends a changed address', () => {
       loadAll();
-      result(service.saveProvider(provider(), form({ baseUrl: 'https://proxy.example.org/v1/', apiKey: SECRET })));
+      outcomeOf(service.saveProvider(provider(), form({ baseUrl: 'https://proxy.example.org/v1/', apiKey: SECRET })));
 
       const request = one('PUT', '/api/llm/providers/deepseek');
       expect(request.request.body).toEqual({ apiKey: SECRET, clearApiKey: false, baseUrl: 'https://proxy.example.org/v1/', isEnabled: true });
@@ -197,21 +208,33 @@ describe('AiSettingsPageService', () => {
       [0, 'errors.unreachable'],
     ])('answers status %i with the key %s', (status, key) => {
       loadAll();
-      const outcome = result(service.saveProvider(provider(), form({ apiKey: SECRET })));
+      const outcome = outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET })));
 
       reply(one('PUT', '/api/llm/providers/deepseek'), status);
 
       expect(outcome.key).toBe(key);
+      expect(outcome.saved).toBe(false);
       settleReloads();
+    });
+
+    it('says neither "saved" nor an error text when the session ended (401), and reloads nothing', () => {
+      loadAll();
+      const outcome = outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET })));
+
+      reply(one('PUT', '/api/llm/providers/deepseek'), 401);
+
+      expect(outcome).toEqual({ key: null, saved: false });
+      http.expectNone('/api/llm/providers');
+      http.expectNone('/api/llm/models');
     });
 
     it('reloads the lists after a 404 (the text promises it) and not after a 400', () => {
       loadAll();
-      result(service.saveProvider(provider(), form()));
+      outcomeOf(service.saveProvider(provider(), form()));
       reply(one('PUT', '/api/llm/providers/deepseek'), 400);
       http.expectNone('/api/llm/providers');
 
-      result(service.saveProvider(provider(), form()));
+      outcomeOf(service.saveProvider(provider(), form()));
       reply(one('PUT', '/api/llm/providers/deepseek'), 404);
       one('GET', '/api/llm/providers').flush([]);
       one('GET', '/api/llm/models').flush([]);
@@ -219,14 +242,14 @@ describe('AiSettingsPageService', () => {
 
     it('never keeps the key in any signal, after success or failure', () => {
       loadAll();
-      result(service.saveProvider(provider(), form({ apiKey: SECRET })));
+      outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET })));
       expect(signalSnapshot()).not.toContain(SECRET);
       one('PUT', '/api/llm/providers/deepseek').flush(null, NO_CONTENT);
       http.match('/api/llm/providers').forEach((entry) => entry.flush([provider()]));
       http.match('/api/llm/models').forEach((entry) => entry.flush([model()]));
       expect(signalSnapshot()).not.toContain(SECRET);
 
-      const failed = result(service.saveProvider(provider(), form({ apiKey: SECRET })));
+      const failed = outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET })));
       reply(one('PUT', '/api/llm/providers/deepseek'), 400);
       settleReloads();
       expect(failed.key).not.toContain(SECRET);

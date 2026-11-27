@@ -4,15 +4,21 @@
  * Dialog to change one AI provider: key, address and the enabled switch. The key is write-only: the field is empty when
  * the dialog opens (the server never returns a stored key), is emptied before every request and stays empty after a
  * success, a failure or a cancel, and an empty field keeps the stored key. A changed scheme, server or port makes the
- * server delete the stored key; the dialog warns before that happens. Open it with NgbModal (with the injector of the
- * page, so it shares the page service) and call configure() on the instance.
+ * server delete the stored key; the dialog warns before that happens. The key is also emptied when the dialog is destroyed,
+ * which is what Esc and a click on the backdrop do. While the save runs, the dialog cannot be closed or sent again (cancel is
+ * off and the opener refuses a dismiss), and it is no longer busy when it closes itself. When the session ended (401) it
+ * closes without a text; when it is destroyed during the save, no toast follows. Open it with NgbModal (with the injector of
+ * the page, so it shares the page service, and a beforeDismiss that refuses while busy() is true unless the session has
+ * ended) and call configure() on the instance.
  * @param provider - The provider that is edited, set by configure()
  * @param apiKey - The text of the key field; never kept after a save
  * @param clearKey - "Delete the stored key" is checked (the key field is hidden then)
  * @param baseUrl - The text of the address field
  * @param isEnabled - The enabled switch
+ * @param busy - True while the save runs
  */
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -21,6 +27,7 @@ import {
   PROVIDER_ADDRESS_REQUIRED_KEY,
 } from '../../../../../application/ai-settings/ai-settings-error-keys.constants';
 import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
+import { ProviderSaveOutcome } from '../../../../../application/ai-settings/provider-save-outcome.interface';
 import { AiSettingsLimits } from '../../../../../domain/constants/ai-settings-limits.constants';
 import { endpointChanged, isAbsoluteHttpUrl } from '../../../../../domain/helpers/provider-address.helper';
 import { LlmProvider } from '../../../../../domain/models/llm/llm-provider.interface';
@@ -40,6 +47,7 @@ export class ProviderEditDialogComponent {
   private readonly page = inject(AiSettingsPageService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly activeModal = inject(NgbActiveModal);
 
@@ -65,6 +73,10 @@ export class ProviderEditDialogComponent {
       endpointChanged(provider.baseUrl, this.baseUrl())
     );
   });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.apiKey.set(''));
+  }
 
   configure(provider: LlmProvider): void {
     this.provider.set(provider);
@@ -101,17 +113,27 @@ export class ProviderEditDialogComponent {
     this.errorKey.set(null);
     this.page
       .saveProvider(provider, form)
-      .pipe(finalize(() => this.busy.set(false)))
-      .subscribe((key) => this.finish(key));
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe((outcome) => {
+        this.busy.set(false);
+        this.finish(outcome);
+      });
   }
 
-  private finish(errorKey: string | null): void {
-    if (errorKey === null) {
+  private finish(outcome: ProviderSaveOutcome): void {
+    if (outcome.saved) {
       this.toast.showSuccess(this.translate.instant(SAVED_KEY));
       this.activeModal.close(true);
       return;
     }
-    this.errorKey.set(errorKey);
+    if (outcome.errorKey === null) {
+      this.activeModal.dismiss();
+      return;
+    }
+    this.errorKey.set(outcome.errorKey);
   }
 
   private clientCheckKey(provider: LlmProvider): string | null {

@@ -3,7 +3,9 @@
 /**
  * Data flow of the page "KI-Einstellungen": the providers, the models and the general settings. Each list loads on its
  * own, so one failing list does not hide the others. Every write returns null when it worked, else the i18n key of the
- * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date).
+ * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date). Saving
+ * a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the sign-in page
+ * takes over and says nothing).
  * The API key typed for a provider only passes through saveProvider into the request body; it is never stored here.
  * Provided by the page component, so everything ends with the page.
  * @param providers - The AI providers, without keys (only whether a key is stored)
@@ -14,6 +16,7 @@
  */
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
+import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { providerUpdateRequest } from '../../domain/helpers/provider-update-request.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../../domain/helpers/http-status.helper';
@@ -34,6 +37,8 @@ import {
   SETTINGS_UPDATE_ERROR_KEYS,
 } from './ai-settings-error-keys.constants';
 import { LoadedResource } from '../shared/loaded-resource';
+import { ProviderSaveOutcome } from './provider-save-outcome.interface';
+import { WriteResult } from './write-result.interface';
 
 @Injectable()
 export class AiSettingsPageService {
@@ -59,11 +64,16 @@ export class AiSettingsPageService {
     this.settingsValue.load();
   }
 
-  saveProvider(provider: LlmProvider, form: ProviderForm): Observable<string | null> {
-    return this.write(
+  saveProvider(provider: LlmProvider, form: ProviderForm): Observable<ProviderSaveOutcome> {
+    return this.attempt(
       this.llm.updateProvider(provider.providerId, providerUpdateRequest(provider, form)),
       PROVIDER_UPDATE_ERROR_KEYS,
       () => this.reloadProvidersAndModels(),
+    ).pipe(
+      map(
+        (result): ProviderSaveOutcome =>
+          result.sessionEnded ? { saved: false, errorKey: null } : { saved: result.errorKey === null, errorKey: result.errorKey },
+      ),
     );
   }
 
@@ -93,15 +103,23 @@ export class AiSettingsPageService {
     errorKeys: Readonly<Partial<Record<number, string>>>,
     reload: () => void,
   ): Observable<string | null> {
+    return this.attempt(call, errorKeys, reload).pipe(map((result) => result.errorKey));
+  }
+
+  private attempt(
+    call: Observable<void>,
+    errorKeys: Readonly<Partial<Record<number, string>>>,
+    reload: () => void,
+  ): Observable<WriteResult> {
     return call.pipe(
       tap(() => reload()),
-      map((): string | null => null),
+      map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
         const status = statusOf(error);
         if (RELOAD_AFTER_STATUSES.includes(status)) {
           reload();
         }
-        return of(errorKeyFor(status, errorKeys));
+        return of<WriteResult>({ errorKey: errorKeyFor(status, errorKeys), sessionEnded: status === HttpStatus.UNAUTHORIZED });
       }),
     );
   }

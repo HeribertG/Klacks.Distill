@@ -25,9 +25,14 @@ describe('ProviderEditDialogComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+  let busyWhenLeaving: boolean | null;
 
   const open = async (provider: LlmProvider = providerOf()): Promise<void> => {
-    activeModal = { close: vi.fn(), dismiss: vi.fn() };
+    busyWhenLeaving = null;
+    const leave = (): void => {
+      busyWhenLeaving = fixture.componentInstance.busy();
+    };
+    activeModal = { close: vi.fn(leave), dismiss: vi.fn(leave) };
     TestBed.configureTestingModule({
       imports: [ProviderEditDialogComponent],
       providers: [
@@ -331,6 +336,81 @@ describe('ProviderEditDialogComponent', () => {
       expect(keyField().value).toBe('');
       expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
       http.expectNone('/api/llm/providers/deepseek');
+    });
+
+    it('cannot be cancelled while the save runs, so a cancel never pretends to stop it', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+      await submit();
+
+      expect(field<HTMLButtonElement>('provider-edit-cancel').disabled).toBe(true);
+      expect(field<HTMLButtonElement>('provider-edit-submit').disabled).toBe(true);
+      field<HTMLButtonElement>('provider-edit-cancel').click();
+      await settle(fixture);
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+      const request = updateRequest();
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+      expect(field<HTMLButtonElement>('provider-edit-cancel')?.disabled ?? false).toBe(false);
+    });
+
+    it('empties the key when the dialog is destroyed, which is what Esc and a click on the backdrop do', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+      expect(fixture.componentInstance.apiKey()).toBe(SECRET_KEY);
+
+      fixture.destroy();
+
+      expect(fixture.componentInstance.apiKey()).toBe('');
+    });
+  });
+
+  describe('the end of the save', () => {
+    it('is no longer busy when it closes after a saved key, so that the page can close it', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      await submit();
+      updateRequest().flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+    });
+
+    it('closes without a text of its own when the session ended during the save (401)', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      await submit();
+      updateRequest().flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(busyWhenLeaving).toBe(false);
+      expect(alertText()).toBe('');
+      expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+      expect(fixture.componentInstance.apiKey()).toBe('');
+    });
+
+    it('shows no "Saved" toast and does not close when the dialog was destroyed before the answer came', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+      await submit();
+      const request = updateRequest();
+
+      fixture.destroy();
+
+      expect(request.cancelled).toBe(true);
+      expect(activeModal.close).not.toHaveBeenCalled();
+      expect(TestBed.inject(ToastService).toasts()).toEqual([]);
     });
   });
 });

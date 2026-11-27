@@ -86,7 +86,7 @@
     </div>
   </div>
   <div class="modal-footer">
-    <button type="button" class="btn cancel-btn" id="provider-edit-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button type="button" class="btn cancel-btn" id="provider-edit-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
     <button type="submit" class="btn btn-primary save-btn" id="provider-edit-submit" [disabled]="busy()">
       {{ 'common.save' | translate }}
     </button>

@@ -1,12 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+import { provideRouter, Router } from '@angular/router';
+import { NgbConfig, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
+import { sessionExpiredInterceptor } from '../../../../application/session/session-expired.interceptor';
+import { SessionService } from '../../../../application/session/session.service';
 import { LlmProvider } from '../../../../domain/models/llm/llm-provider.interface';
-import { englishTranslation, providerOf, settle, textOf, useEnglish } from '../../../../testing/ai-settings.testing';
+import { englishTranslation, providerOf, SECRET_KEY, settle, textOf, typeInto, useEnglish } from '../../../../testing/ai-settings.testing';
+import { ToastService } from '../../../toast/toast.service';
 import { ProviderEditDialogComponent } from './provider-edit-dialog/provider-edit-dialog.component';
 import { ProvidersCardComponent } from './providers-card.component';
 
@@ -107,5 +112,118 @@ describe('ProvidersCardComponent', () => {
     await open([providerOf()]);
 
     expect((rows()[0].querySelector('button') as HTMLButtonElement).getAttribute('aria-label')).toBe('Edit provider "DeepSeek"');
+  });
+});
+
+describe('ProvidersCardComponent with the real edit dialog', () => {
+  let fixture: ComponentFixture<ProvidersCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let opened: ReturnType<typeof vi.spyOn>;
+
+  const withoutAnimation = (): NgbConfig => Object.assign(new NgbConfig(), { animation: false });
+  const open = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [ProvidersCardComponent],
+      providers: [
+        provideHttpClient(withInterceptors([sessionExpiredInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        AiSettingsPageService,
+        englishTranslation(),
+        { provide: NgbConfig, useFactory: withoutAnimation },
+      ],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    opened = vi.spyOn(TestBed.inject(NgbModal), 'open');
+    TestBed.inject(AiSettingsPageService).load();
+    http.expectOne('/api/llm/providers').flush([providerOf()]);
+    http.expectOne('/api/llm/models').flush([]);
+    http.expectOne('/api/settings').flush({ noteLanguage: 'de', dailyTokenBudget: 1, tokensUsedToday: 0 });
+    fixture = TestBed.createComponent(ProvidersCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+
+  const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  const render = async (): Promise<void> => {
+    TestBed.inject(ApplicationRef).tick();
+    await settle(fixture);
+    TestBed.inject(ApplicationRef).tick();
+  };
+  const inModal = <T extends HTMLElement>(selector: string): T => document.body.querySelector(selector) as T;
+  const modalOpen = (): boolean => document.body.querySelector('ngb-modal-window') !== null;
+  const dialog = (): ProviderEditDialogComponent => (opened.mock.results[0].value as NgbModalRef).componentInstance as ProviderEditDialogComponent;
+  const pressEscape = async (): Promise<void> => {
+    inModal('ngb-modal-window').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextFrame();
+    await render();
+  };
+  const openDialogAndType = async (): Promise<void> => {
+    (host.querySelector('tbody tr button') as HTMLButtonElement).click();
+    await render();
+    typeInto(inModal<HTMLInputElement>('#provider-edit-key'), SECRET_KEY);
+    await render();
+  };
+  const toastTexts = (): string[] => TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl);
+
+  afterEach(() => {
+    try {
+      TestBed.inject(NgbModal).dismissAll();
+      http.verify({ ignoreCancelled: true });
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('does not close with Esc while the save runs, and the save still ends as the owner saw it (saved, toast, closed)', async () => {
+    await open();
+    await openDialogAndType();
+    inModal<HTMLButtonElement>('#provider-edit-submit').click();
+    await render();
+    const request = http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' });
+
+    await pressEscape();
+
+    expect(modalOpen()).toBe(true);
+    expect(inModal<HTMLButtonElement>('#provider-edit-cancel').disabled).toBe(true);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    http.match('/api/llm/providers').forEach((entry) => entry.flush([providerOf()]));
+    http.match('/api/llm/models').forEach((entry) => entry.flush([]));
+    await render();
+    expect(modalOpen()).toBe(false);
+    expect(toastTexts()).toEqual(['Saved.']);
+  });
+
+  it('closes with Esc while nothing runs, and the typed key is gone from the field and the model', async () => {
+    await open();
+    await openDialogAndType();
+    const instance = dialog();
+    expect(instance.apiKey()).toBe(SECRET_KEY);
+
+    await pressEscape();
+
+    expect(modalOpen()).toBe(false);
+    expect(instance.apiKey()).toBe('');
+    expect(document.body.innerHTML).not.toContain(SECRET_KEY);
+    expect(toastTexts()).toEqual([]);
+  });
+
+  it('is closed by the session interceptor when the session ends during the save (401), with no toast and no key left', async () => {
+    await open();
+    await openDialogAndType();
+    const instance = dialog();
+    inModal<HTMLButtonElement>('#provider-edit-submit').click();
+    await render();
+
+    http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' }).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await render();
+
+    expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
+    expect(modalOpen()).toBe(false);
+    expect(toastTexts()).toEqual([]);
+    expect(instance.apiKey()).toBe('');
   });
 });
