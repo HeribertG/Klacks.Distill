@@ -25,8 +25,13 @@ describe('ProcessingModeChoiceComponent', () => {
 
     expect(textOf(host.querySelector('legend'))).toBe('What Distill does with the messages');
     expect(textOf(host.querySelector('label[for="test-distill"]'))).toBe('Summarise with AI');
-    expect(textOf(host.querySelector('#test-distill-hint'))).toContain('goes to the AI provider you chose in the AI settings, which writes the summary');
-    expect(textOf(host.querySelector('#test-distill-hint'))).toContain('Distill does not store the text of the message.');
+    const distillHint = textOf(host.querySelector('#test-distill-hint'));
+    expect(distillHint).toContain('The AI provider you chose in the AI settings gets the text of each message');
+    expect(distillHint).toContain('up to three earlier messages of the same conversation as context');
+    expect(distillHint).toContain('the display name of the sender');
+    expect(distillHint).toContain('the name of the conversation (channel or group)');
+    expect(distillHint).toContain("Slack's technical ids are not sent.");
+    expect(distillHint).toContain('Distill does not store the text of the message.');
     expect(textOf(host.querySelector('label[for="test-notify-only"]'))).toBe('Only notify');
     expect(textOf(host.querySelector('#test-notify-only-hint'))).toContain('Nothing goes to an AI provider.');
     expect(textOf(host.querySelector('#test-notify-only-hint'))).toContain('the first 280 characters');

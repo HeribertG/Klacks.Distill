@@ -105,6 +105,10 @@ describe('SlackAddDialogComponent', () => {
       expect(body).toContain('public and private channels you are a member of');
       expect(body).toContain('to find replies in threads');
       expect(body).toContain('someone there may have to approve the app first');
+      const scopes = textOf(el('.modal-body p.hint'));
+      expect(scopes).toContain('go further than what Distill reads in one point');
+      expect(scopes).toContain('public and private channels you are a member of');
+      expect(scopes).not.toContain('direct messages');
     });
 
     it('puts the dialog focus on the heading of the first step', async () => {
