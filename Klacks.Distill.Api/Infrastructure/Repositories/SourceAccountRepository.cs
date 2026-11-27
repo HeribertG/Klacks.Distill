@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -12,12 +13,15 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// Stores source accounts and their sync state. Every write commits immediately. A Slack account is added only once per workspace
-/// and Slack user; the unique index decides a race.
+/// and Slack user; the unique index decides a race; one without both ids or with another sign-in kind is refused before the database.
+/// A processing mode other than Distill is never stored for a mail account (mail offers no choice,
+/// <see cref="SourceProcessingRules.AllowsModeChoice"/>), and an undefined mode is never stored at all.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SourceAccountRepository(DistillDbContext context) : ISourceAccountRepository
 {
-    private const string NotSlackMessage = "Only a Slack account can be added as a Slack account.";
+    private const string NotSlackMessage = "Only a Slack account with a Slack user token can be added as a Slack account.";
+    private const string MissingSlackIdsMessage = "A Slack account needs both its team id and its user id.";
 
     public async Task AddAsync(SourceAccount account, CancellationToken cancellationToken)
     {
@@ -102,9 +106,14 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
 
     public async Task<bool> AddSlackAsync(SourceAccount account, CancellationToken cancellationToken)
     {
-        if (account.Kind != SourceKind.Slack)
+        if (!SourceAccountKinds.IsSlack(account))
         {
             throw new ArgumentException(NotSlackMessage, nameof(account));
+        }
+
+        if (string.IsNullOrWhiteSpace(account.ExternalTeamId) || string.IsNullOrWhiteSpace(account.ExternalUserId))
+        {
+            throw new ArgumentException(MissingSlackIdsMessage, nameof(account));
         }
 
         var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
@@ -150,8 +159,13 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     public async Task<bool> SaveProcessingModeAsync(
         Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken)
     {
+        if (!Enum.IsDefined(mode))
+        {
+            return false;
+        }
+
         var updated = await context.SourceAccounts
-            .Where(account => account.Id == accountId)
+            .Where(account => account.Id == accountId && (mode == SourceProcessingMode.Distill || account.Kind != SourceKind.Imap))
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(account => account.ProcessingMode, mode)

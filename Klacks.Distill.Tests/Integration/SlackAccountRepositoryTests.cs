@@ -125,6 +125,58 @@ public class SlackAccountRepositoryTests
         stored.NotifyPreviewEnabled.ShouldBeFalse();
     }
 
+    [Test]
+    public async Task A_mail_account_keeps_distill_whatever_mode_is_asked()
+    {
+        var mail = new SourceAccount
+        {
+            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.Password, DisplayName = "Mail", Host = "imap.test",
+            Port = 993, UseSsl = true, UserName = "user", ProtectedSecret = OldSecret, Folder = "INBOX", IsEnabled = true, CreatedUtc = Now,
+        };
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(mail);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var repository = new SourceAccountRepository(context);
+            (await repository.SaveProcessingModeAsync(mail.Id, SourceProcessingMode.NotifyOnly, false, CancellationToken.None)).ShouldBeFalse();
+            (await repository.SaveProcessingModeAsync(mail.Id, (SourceProcessingMode)7, false, CancellationToken.None)).ShouldBeFalse();
+        }
+
+        (await ReadAsync(mail.Id)).ProcessingMode.ShouldBe(SourceProcessingMode.Distill);
+    }
+
+    [TestCase("", UserId)]
+    [TestCase(TeamId, "")]
+    [TestCase(" ", UserId)]
+    [TestCase(null, UserId)]
+    [TestCase(TeamId, null)]
+    public async Task A_slack_account_without_both_ids_is_refused_before_it_reaches_the_database(string? teamId, string? userId)
+    {
+        var account = Slack(UserId);
+        account.ExternalTeamId = teamId;
+        account.ExternalUserId = userId;
+        await using var context = TestDatabase.CreateContext();
+
+        await Should.ThrowAsync<ArgumentException>(() => new SourceAccountRepository(context).AddSlackAsync(account, CancellationToken.None));
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_slack_account_with_another_sign_in_kind_is_refused()
+    {
+        var account = Slack(UserId);
+        account.AuthKind = SourceAuthKind.Password;
+        await using var context = TestDatabase.CreateContext();
+
+        await Should.ThrowAsync<ArgumentException>(() => new SourceAccountRepository(context).AddSlackAsync(account, CancellationToken.None));
+    }
+
     private static async Task<SourceAccount> SeedAsync()
     {
         var account = Slack(UserId);
