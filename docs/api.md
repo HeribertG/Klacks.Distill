@@ -45,12 +45,20 @@ Sign-in and password change share one brake: after 5 wrong passwords every attem
 | Method | Route | Request | Responses |
 |---|---|---|---|
 | GET | `/api/source-accounts` | – | 200 `[{ id, displayName, host, userName, folder, isEnabled, lastSyncUtc, lastError, authKind ("Password"\|"MicrosoftOAuth"), needsSignIn }]` |
+| POST | `/api/mailbox-settings/proposal` | `{ "address": string }` (the address exactly as typed: no space, no control or invisible character, exactly one `@`, at most 200 characters; trim it before sending) | 200 `MailboxProposal` (below); 400 not a usable address. Sends nothing anywhere. |
 | POST | `/api/source-accounts` | `{ displayName (≤200), host (≤255), port (1–65535), useSsl, userName (≤200), password (≤800) }` | 200 the new account id (JSON string); 400 |
 | POST | `/api/source-accounts/{id}/test` | – | 200 `{ ok, kind, messageCount }`, `kind` ∈ `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`, `SignInNotConfigured`, `SignInServiceUnreachable`; 404. Can take up to about 20 s. |
 | DELETE | `/api/source-accounts/{id}` | – | 204; 404. Removes account, references and notes in Distill only. |
 | POST | `/api/microsoft-sign-ins` | `{ displayName, mailboxAddress }` | 200 `{ signInId, userCode, verificationUri, expiresUtc, intervalSeconds }`; 400; 409 not configured; 412 app rejected; 422 address exists; 429 three pending; 502 Microsoft unavailable |
 | POST | `/api/microsoft-sign-ins/accounts/{accountId}` | – | renew: same as start; 400 not a Microsoft account; 404 |
 | POST | `/api/microsoft-sign-ins/{signInId}/complete` | – | 200 renewed / 201 created `{ accountId, renewed, mailboxVerified }`; 202 still waiting (call again after `intervalSeconds`); 404; 409 declined; 410 expired; 412; 422; 424 mailbox refused the login; 502 |
+
+`MailboxProposal`: `address` (as sent), `domain` (lower-case ASCII, international domain names converted), `kind` (`Microsoft` | `Imap`), `source` (`KnownProvider` | `Derived`), `providerName` (nullable), `host`, `port`, `useSsl` (all three null for `Microsoft`), `userName` (the address), `appPasswordLikely` (the provider usually wants an app password), `microsoftSignInConfigured`.
+
+- The proposal needs no network: it comes from the Microsoft consumer domain pattern of `scripts/smoke-setup.ps1`, then from the built-in provider table (`docs/mailbox-providers.md`, with source and date per entry), otherwise from the guess `imap.<domain>` on port 993 with TLS. `Derived` is a guess and must be shown as one; the user confirms or corrects it before any credential is sent to the host.
+- A company mailbox on Microsoft 365 and a Microsoft domain outside the pattern (for example `windowslive.com`) cannot be recognised from the address: the UI keeps a manual "Microsoft" choice that leads to the Microsoft sign-in.
+- The answer holds only a host name built from the validated domain. An address that is not a plain address (one `@`, a valid host name as domain, a top-level label with a letter, no white space, control or format character, at most 200 characters, a derived host of at most 253 characters) is answered with 400, and the address is never logged; only the outcome kind (`Microsoft`/`KnownProvider`, `Imap`/`Derived`, `Refused`) is.
+- Unicode letters that the IDNA rules map to ASCII (for example a full-width `g`) are mapped; the domain of the proposal is then the real domain, and `userName` keeps the address as typed.
 
 ## Page "Abgelegt und aufgegeben"
 

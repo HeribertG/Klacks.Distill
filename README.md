@@ -80,6 +80,7 @@ Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (A
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
 `SignInNotConfigured` oder `SignInServiceUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
 unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
+`POST /api/mailbox-settings/proposal` schlägt zu einer Mail-Adresse den Weg vor: Microsoft-Anmeldung (Outlook.com, Hotmail, Live, MSN), einen bekannten Anbieter aus einer eingebauten Liste (`docs/mailbox-providers.md`, mit Quelle und Datum je Eintrag) oder geraten `imap.<domain>` auf Port 993. Distill fragt dafür niemanden im Internet; ob ein Firmenpostfach bei Microsoft 365 liegt, sieht man der Adresse nicht an.
 `GET /api/notes` liefert die Notizen seitenweise (`items`, `totalCount`, `page`, `pageSize`; höchstens 100 je Seite), standardmässig die wichtigsten
 zuerst; Filter `minImportance`, `kind`, `accountId`, `hasDeadline`, Sortierung `sort=Received` für die neuesten zuerst.
 `GET /api/messages/bulk` listet die als Massenmail abgelegten Mails (neueste zuerst, seitenweise wie die Notizen, höchstens 100 je Seite; mit

@@ -1,0 +1,45 @@
+# Mailbox provider table
+
+The table in `Klacks.Distill.Api/Application/Constants/KnownMailProviders.cs` backs `POST /api/mailbox-settings/proposal`. Every entry was
+checked on **2026-11-27** against the provider's own current documentation (fetched page text). Distill makes no network request when it
+proposes a server: the table is the only source, and an address from a domain outside it gets the guess `imap.<domain>` on port 993, marked
+`source = Derived`.
+
+All entries use implicit TLS on port 993. `appPasswordLikely` is true when the provider's own page says to use an app password (or a separate
+password for mail programs) for the incoming IMAP login. Where it is false, the provider's page names the normal mailbox password; a provider
+may still demand an app password once two-factor authentication is on (noted below).
+
+| Provider | Domains in the table | IMAP host | `appPasswordLikely` | Sources (own documentation) |
+|---|---|---|---|---|
+| Gmail | `gmail.com`, `googlemail.com` | `imap.gmail.com` | true | Host, port and "implicit SSL/TLS": <https://developers.google.com/workspace/gmail/imap/imap-smtp>. App password for apps without "Sign in with Google" (needs 2-Step Verification; Google calls it unnecessary in most cases): <https://support.google.com/accounts/answer/185833>. `googlemail.com` is the same mailbox as `gmail.com`: <https://support.google.com/mail/answer/10313> |
+| Yahoo Mail | `yahoo.com`, `yahoo.co.uk`, `yahoo.fr` | `imap.mail.yahoo.com` | true | <https://help.yahoo.com/kb/SLN4075.html> (host, 993, SSL, app password as the password); the same page on Yahoo's UK, German and French help sites: <https://uk.help.yahoo.com/kb/SLN4075.html>, <https://de.hilfe.yahoo.com/kb/SLN4075.html>, <https://fr.aide.yahoo.com/kb/SLN4075.html>. Domain extensions named by Yahoo (`yahoo.co.uk`, `yahoo.fr`): <https://help.yahoo.com/kb/SLN2153.html> |
+| iCloud Mail | `icloud.com`, `me.com`, `mac.com` | `imap.mail.me.com` | true | <https://support.apple.com/en-us/102525> (host, 993, SSL, app-specific password); the three domains: <https://support.apple.com/en-us/118230> |
+| GMX | `gmx.net`, `gmx.de`, `gmx.ch`, `gmx.at` | `imap.gmx.net` | false | <https://hilfe.gmx.net/pop-imap/imap/imap-serverdaten.html> (host, 993, SSL). IMAP must first be switched on in the GMX settings (<https://hilfe.gmx.net/pop-imap/einschalten.html>). With two-factor authentication on, GMX wants an app password (<https://hilfe.gmx.net/sicherheit/2fa/anwendungsspezifisches-passwort.html>, seen only as a search result, not fetched). See "Weaker evidence" below for `gmx.ch` and `gmx.at` |
+| WEB.DE | `web.de` | `imap.web.de` | false | <https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html> (host, 993, SSL). IMAP must first be switched on in the WEB.DE settings |
+| Bluewin (Swisscom) | `bluewin.ch` | `imaps.bluewin.ch` | false | <https://www.swisscom.ch/en/residential/help/e-mail/setup.html> names `imaps.bluewin.ch (port 993)` and the separate e-mail password (not the Swisscom login). The page does not say "TLS" in words; 993 is the IANA port for IMAP over implicit TLS |
+| Telekom Mail | `t-online.de`, `magenta.de` | `secureimap.t-online.de` | true | <https://www.telekom.de/hilfe/apps-dienste/e-mail/posteingang-postausgang-server> (host, 993, "Sicherheit: SSL"; "Passwort für E-Mail-Programme" needed; both domains named) |
+| Posteo | `posteo.de`, `posteo.net`, `posteo.ch`, `posteo.at`, `posteo.eu`, `posteo.org`, `posteo.com`, `posteo.co.uk`, `posteo.uk` | `posteo.de` | true | <https://posteo.de/en/help/how-do-i-set-up-posteo-in-an-email-client-pop3-imap-and-smtp> (host `posteo.de`, 993 TLS, app password listed). The domain list is a selection of the domains in Posteo's own configuration file <https://autoconfig.posteo.de/mail/config-v1.1.xml> |
+| mailbox.org | `mailbox.org` | `imap.mailbox.org` | false | <https://kb.mailbox.org/en/private/e-mail/e-mail-configuration/> (host, 993, SSL/TLS, mailbox password); same host in <https://mailbox.org/mail/config-v1.1.xml> |
+
+## Removed because it could not be verified from the provider's own documentation
+
+| Provider / domain | Why it is not in the table |
+|---|---|
+| AOL Mail (`aol.com`) | `help.aol.com` renders its articles with JavaScript; the page text could not be fetched. Only search-engine summaries were seen, and AOL's own pages name a second host (`export.imap.aol.com`, for downloading). An `aol.com` address now gets the derived guess `imap.aol.com` |
+| `ymail.com` | No Yahoo help page found that names it |
+| `yahoo.de` | Yahoo's German help site shows the server, but no page names `yahoo.de` as an address domain. A `yahoo.de` address gets the derived guess `imap.yahoo.de` |
+| `myyahoo.com` | Named by Yahoo, but not part of the owner's list; not added |
+
+## Weaker evidence (kept, stated openly)
+
+- `gmx.ch` and `gmx.at`: the host `imap.gmx.net` is confirmed by GMX's own page for `gmx.net`. No GMX page names the Swiss and Austrian
+  domains. `hilfe.gmx.ch` and `hilfe.gmx.at` answer with a permanent redirect to `hilfe.gmx.net`, and Mozilla's public configuration database
+  (<https://live.mozillamessaging.com/autoconfig/v1.1/gmx.ch>, a secondary source) lists both domains under the same server.
+- Bluewin: see the table (TLS implied by port 993, not worded by Swisscom).
+
+## Known gaps of the Microsoft pattern
+
+The Microsoft consumer domain pattern is the one of `scripts/smoke-setup.ps1` (a test compares the two), not a list of every Microsoft
+domain. `windowslive.com`, for example, is a real Microsoft consumer domain that the pattern does not match; such an address gets the derived
+guess `imap.windowslive.com` (wrong) and the user picks "Microsoft" by hand. A company mailbox on Microsoft 365 cannot be recognised from the
+address at all.

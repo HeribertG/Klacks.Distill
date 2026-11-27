@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.ComponentModel.DataAnnotations;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
 
 namespace Klacks.Distill.Api.Application.Resources;
@@ -12,15 +13,13 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// </summary>
 public sealed class MicrosoftSignInInput
 {
-    private const string MailboxAddressPattern = @"^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+$";
-
     [Required]
     [MaxLength(FieldLimits.NameLength)]
     public string DisplayName { get; set; } = string.Empty;
 
     [Required]
     [EmailAddress]
-    [RegularExpression(MailboxAddressPattern)]
+    [RegularExpression(MailboxAddressRules.Pattern)]
     [MaxLength(FieldLimits.NameLength)]
     public string MailboxAddress { get; set; } = string.Empty;
 }
