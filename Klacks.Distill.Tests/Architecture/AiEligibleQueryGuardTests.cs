@@ -8,7 +8,10 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <summary>
 /// Every query over <c>MessageRefs</c> in Application and Infrastructure either applies <c>AiEligible()</c> or sits in a method on the
 /// allow-list below, which holds the methods that legitimately read every row (lists for the UI, dedup lookups, the chat re-read,
-/// inserts). A new query without either fails, so no later selection for a model can forget the AI exclusion silently.
+/// inserts). A new query without either fails, so no later selection for a model can forget the AI exclusion silently. The scan sees
+/// the DbSet <c>MessageRefs</c> and the generic <c>Set&lt;MessageRef&gt;()</c>; it cannot see a query that reaches references through
+/// a navigation property of another entity, so a second test forbids such a property in the domain models (none exists today). Not
+/// caught either: raw SQL against <c>message_ref</c>, which the code does not use outside tests and migrations.
 /// </summary>
 [TestFixture]
 public partial class AiEligibleQueryGuardTests
@@ -133,7 +136,38 @@ public partial class AiEligibleQueryGuardTests
     private static bool IsUnder(string root, string path, string folder) =>
         Path.GetRelativePath(root, path).StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-    [GeneratedRegex(@"(?<![\w<])MessageRefs\b(?!\s*=>\s*Set<)")]
+    [Test]
+    public void The_guard_reports_a_query_through_the_generic_set_without_the_filter()
+    {
+        const string source = """
+            public sealed class Digest(DistillDbContext context)
+            {
+                public Task<int> CountAsync(CancellationToken cancellationToken) =>
+                    context.Set<MessageRef>().CountAsync(cancellationToken);
+            }
+            """;
+
+        FindUnfilteredQueries("Digest", source).ShouldBe(["Digest.CountAsync"]);
+    }
+
+    [Test]
+    public void No_entity_reaches_message_references_through_a_navigation_property()
+    {
+        var navigations = typeof(Klacks.Distill.Api.Domain.Models.MessageRef).Assembly.GetTypes()
+            .Where(type => type.Namespace == typeof(Klacks.Distill.Api.Domain.Models.MessageRef).Namespace)
+            .SelectMany(type => type.GetProperties())
+            .Where(property => property.PropertyType == typeof(Klacks.Distill.Api.Domain.Models.MessageRef)
+                || property.PropertyType.GetInterfaces().Any(contract => contract.IsGenericType
+                    && contract.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+                    && contract.GetGenericArguments()[0] == typeof(Klacks.Distill.Api.Domain.Models.MessageRef)))
+            .Select(property => $"{property.DeclaringType!.Name}.{property.Name}")
+            .ToList();
+
+        navigations.ShouldBeEmpty(
+            "A navigation property to MessageRef would let a query reach references without AiEligible(), and this scan cannot see it.");
+    }
+
+    [GeneratedRegex(@"(?<![\w<])MessageRefs\b(?!\s*=>\s*Set<)|(?<!=>\s*)\bSet<MessageRef>\s*\(")]
     private static partial Regex MessageRefsUsage();
 
     [GeneratedRegex(
