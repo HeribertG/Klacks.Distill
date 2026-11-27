@@ -397,6 +397,24 @@ describe('SlackAddDialogComponent', () => {
       expect(activeModal.close).toHaveBeenCalledWith({ accountId: 's-1', displayName: 'Firma' });
     });
 
+    it('ignores a second send by the form (Enter) while the key is checked, also with a key typed again', async () => {
+      await open();
+      await toTokenStep();
+      await typeToken();
+      await save();
+
+      fixture.componentInstance.token.set('xapp-typed-again');
+      el<HTMLFormElement>('#slack-add-token-form').dispatchEvent(new Event('submit', { cancelable: true }));
+      await settle(fixture);
+
+      expect(alertText()).toBe('');
+      expect(fixture.componentInstance.busy()).toBe(true);
+      const requests = http.match({ method: 'POST', url: CREATE_URL });
+      expect(requests.length).toBe(1);
+      requests[0].flush(CREATED, { status: 201, statusText: 'Created' });
+      answerList();
+    });
+
     it('sends only one request when the button is pressed twice', async () => {
       await open();
       await toTokenStep();

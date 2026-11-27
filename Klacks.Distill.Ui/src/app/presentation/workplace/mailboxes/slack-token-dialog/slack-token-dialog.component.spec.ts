@@ -163,6 +163,23 @@ describe('SlackTokenDialogComponent', () => {
       expect(host.innerHTML).not.toContain('xoxp-typed-meanwhile');
     });
 
+    it('ignores a second send by the form (Enter) while the key is checked, also with a key typed again', async () => {
+      await open();
+      await typeToken();
+      await submit();
+
+      fixture.componentInstance.token.set('xapp-typed-again');
+      el<HTMLFormElement>('form').dispatchEvent(new Event('submit', { cancelable: true }));
+      await settle(fixture);
+
+      expect(alertText()).toBe('');
+      expect(fixture.componentInstance.busy()).toBe(true);
+      const requests = http.match({ method: 'PUT', url: PUT });
+      expect(requests.length).toBe(1);
+      requests[0].flush(null, NO_CONTENT);
+      answerList();
+    });
+
     it('sends only one request when the button is pressed twice', async () => {
       await open();
       await typeToken();
