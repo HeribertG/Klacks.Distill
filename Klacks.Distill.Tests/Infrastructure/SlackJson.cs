@@ -31,11 +31,12 @@ internal static class SlackJson
 
     internal static object Message(
         string ts, string? user, string text, string? threadTs = null, int? replyCount = null, string? subtype = null, string? botId = null,
-        string? fileMimeType = null) =>
+        string? fileMimeType = null, string? botProfileName = null, string? username = null) =>
         new Dictionary<string, object?>
         {
             ["type"] = "message", ["ts"] = ts, ["user"] = user, ["text"] = text, ["thread_ts"] = threadTs, ["reply_count"] = replyCount,
-            ["subtype"] = subtype, ["bot_id"] = botId,
+            ["subtype"] = subtype, ["bot_id"] = botId, ["username"] = username,
+            ["bot_profile"] = botProfileName is null ? null : new Dictionary<string, object?> { ["id"] = botId, ["name"] = botProfileName, ["app_id"] = "A0APP001" },
             ["files"] = fileMimeType is null ? null : new object[] { new Dictionary<string, object?> { ["mimetype"] = fileMimeType } },
         };
 
@@ -49,11 +50,11 @@ internal static class SlackJson
     internal static string Replies(params object[] messagesOldestFirst) =>
         Serialize(new Dictionary<string, object?> { ["ok"] = true, ["messages"] = messagesOldestFirst, ["has_more"] = false });
 
-    internal static object Match(string channelId, string channelName, string ts, string? user, string text) =>
+    internal static object Match(string channelId, string channelName, string ts, string? user, string text, string? username = null) =>
         new Dictionary<string, object?>
         {
             ["channel"] = new Dictionary<string, object?> { ["id"] = channelId, ["name"] = channelName }, ["ts"] = ts, ["user"] = user,
-            ["text"] = text,
+            ["text"] = text, ["username"] = username,
         };
 
     internal static string Search(int page, int pages, params object[] matchesNewestFirst) =>

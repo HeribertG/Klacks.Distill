@@ -109,5 +109,69 @@ public class ChatPipelineTextLeakTests
         logs.AllText.ShouldAllBe(line => !line.Contains(TextMarker) && !line.Contains(ContextMarker) && !line.Contains(Token));
     }
 
+    [TestCase(SourceProcessingMode.NotifyOnly)]
+    [TestCase(SourceProcessingMode.Distill)]
+    public async Task A_bot_without_a_usable_name_leaves_its_id_only_in_the_sender_address(SourceProcessingMode mode)
+    {
+        const string BotUser = "U0BOTUSR";
+        const string BotId = "B0CTRL01";
+        var protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
+        await using var context = TestDatabase.CreateContext();
+        context.SourceAccounts.Add(new SourceAccount
+        {
+            Id = SlackAccount, Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack",
+            Host = "example.slack.com", UseSsl = true, UserName = "me", ProtectedSecret = protector.Protect(Token), IsEnabled = true,
+            CreatedUtc = Now, ExternalTeamId = "T0TEAM01", ExternalUserId = Self, ProcessingMode = mode,
+        });
+        await context.SaveChangesAsync();
+
+        using var slack = new FakeSlackHttpHandler();
+        slack.OnJson(SlackApiMethods.UsersConversations, SlackJson.Conversations(null, SlackJson.Im(DirectChannel, BotUser)));
+        slack.OnJson(SlackApiMethods.SearchMessages, SlackJson.Search(1, 1));
+        slack.OnJson(SlackApiMethods.UsersInfo, SlackJson.User("\u0007", "\r\n", "​"));
+        slack.OnJson(SlackApiMethods.ConversationsReplies, SlackJson.Replies());
+        slack.OnJson(
+            SlackApiMethods.ConversationsHistory,
+            SlackJson.History(
+                null,
+                SlackJson.Message(Ts(2), null, "second alert", subtype: "bot_message", botId: BotId, botProfileName: "\u0007\r\n", username: "\t"),
+                SlackJson.Message(Ts(3), null, "first alert", subtype: "bot_message", botId: BotId, botProfileName: "\u0085")));
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(slack, disposeHandler: false));
+        var logs = new LogCapture();
+        var client = new SlackApiClient(factory, new ImmediateSlackRequestPacer(), new CapturingLogger<SlackApiClient>(logs));
+        var reader = new SlackChatReader(
+            client, new SlackUserNameCache(TimeProvider.System), new FixedClock(Now), new CapturingLogger<SlackChatReader>(logs));
+        var distiller = new FakeDistiller();
+        var pipeline = new DistillPipeline(
+            new SourceAccountRepository(context), new MessageRepository(context), new LlmUsageRepository(context), new FakeSourceReader(),
+            reader, new ChatCursorRepository(context), distiller, new FakeBulkChecker(),
+            new MailboxCredentialResolver(
+                new SourceAccountRepository(context), protector, Substitute.For<IMicrosoftTokenClient>(),
+                new InMemoryMicrosoftAccessTokenCache(TimeProvider.System), Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }),
+                new CapturingLogger<MailboxCredentialResolver>(logs)),
+            new FixedClock(Now), new FakeLlmProviderFactory(),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000)),
+            new CapturingLogger<DistillPipeline>(logs));
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var refs = await check.MessageRefs.AsNoTracking().ToListAsync();
+        refs.Count.ShouldBe(2);
+        refs.ShouldAllBe(message => message.SenderAddress == BotId && message.SenderName.Length == 0);
+        var shown = refs.Select(message => message.Subject)
+            .Concat(await check.MessageNotes.Select(note => note.Topic + " " + note.Gist + " " + note.Reason).ToListAsync())
+            .Concat(await check.ChatCursors.Select(cursor => cursor.ConversationLabel).ToListAsync())
+            .Concat(distiller.Messages.Select(ChatDistillerPrompt.UserText))
+            .ToList();
+        shown.ShouldNotBeEmpty();
+        shown.ShouldAllBe(text => !text.Contains(BotId) && !text.Contains(BotUser));
+        if (mode == SourceProcessingMode.Distill)
+        {
+            distiller.Messages.Count.ShouldBe(2);
+        }
+    }
+
     private static string Ts(int minutesAgo) => SlackTimestamp.FromUtc(Now.AddMinutes(-minutesAgo));
 }

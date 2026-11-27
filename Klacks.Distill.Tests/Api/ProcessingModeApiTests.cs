@@ -68,6 +68,55 @@ public class ProcessingModeApiTests
         stored.NotifyPreviewEnabled.ShouldBeFalse();
     }
 
+    [Test]
+    public async Task The_bot_switch_is_stored_listed_and_kept_when_it_is_left_out()
+    {
+        var slack = await SeedAsync(SourceKind.Slack);
+
+        (await Put(slack, "{\"mode\":\"Distill\",\"includeBotMessages\":false}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var listed = JsonDocument.Parse(await _client.GetStringAsync("/api/source-accounts")).RootElement.EnumerateArray().Single();
+        listed.GetProperty("includeBotMessages").GetBoolean().ShouldBeFalse();
+
+        (await Put(slack, "{\"mode\":\"NotifyOnly\",\"notifyPreviewEnabled\":false}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.SourceAccounts.SingleAsync()).IncludeBotMessages.ShouldBeFalse();
+        }
+
+        (await Put(slack, "{\"mode\":\"NotifyOnly\",\"includeBotMessages\":true}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var stored = await context.SourceAccounts.SingleAsync();
+            stored.IncludeBotMessages.ShouldBeTrue();
+            stored.NotifyPreviewEnabled.ShouldBeFalse();
+        }
+    }
+
+    [Test]
+    public async Task The_bot_switch_on_a_mail_account_is_a_conflict_that_changes_nothing()
+    {
+        var mail = await SeedAsync(SourceKind.Imap);
+
+        (await Put(mail, "{\"mode\":\"Distill\",\"includeBotMessages\":false}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        await using var context = TestDatabase.CreateContext();
+        (await context.SourceAccounts.SingleAsync()).IncludeBotMessages.ShouldBeTrue();
+    }
+
+    [TestCase("{\"mode\":\"Distill\",\"includeBotMessages\":\"" + HostileName + "\"}")]
+    [TestCase("{\"mode\":\"Distill\",\"includeBotMessages\":1}")]
+    public async Task A_malformed_bot_switch_is_a_bad_request_that_does_not_echo_the_input(string body)
+    {
+        var slack = await SeedAsync(SourceKind.Slack);
+
+        var response = await Put(slack, body);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain(HostileName);
+        await using var context = TestDatabase.CreateContext();
+        (await context.SourceAccounts.SingleAsync()).IncludeBotMessages.ShouldBeTrue();
+    }
+
     [TestCase("{\"mode\":\"" + HostileName + "\"}")]
     [TestCase("{\"mode\":7}")]
     [TestCase("{\"mode\":-1}")]

@@ -9,7 +9,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Stores the processing mode (and optionally the preview switch) of a chat account. The handler reads the account's kind itself,
+/// Stores the processing mode (and optionally the preview switch and the switch for messages from bots and apps) of a chat account;
+/// a switch left out keeps its stored value. The handler reads the account's kind itself,
 /// because the repository answers "not stored" alike for an unknown account and a refused mode: a mail account offers no choice, and
 /// <c>Distill</c> is refused for a kind whose terms forbid AI (<see cref="SourceProcessingRules"/>). The change applies from the
 /// next pass; stored references keep their AI flag. Nothing is logged.
@@ -33,7 +34,8 @@ public sealed class SetProcessingModeCommandHandler(ISourceAccountRepository rep
         }
 
         var saved = await repository.SaveProcessingModeAsync(
-            account.Id, request.Mode, request.NotifyPreviewEnabled ?? account.NotifyPreviewEnabled, cancellationToken);
+            account.Id, request.Mode, request.NotifyPreviewEnabled ?? account.NotifyPreviewEnabled,
+            request.IncludeBotMessages ?? account.IncludeBotMessages, cancellationToken);
         return saved ? SetProcessingModeResult.Changed : SetProcessingModeResult.UnknownAccount;
     }
 }

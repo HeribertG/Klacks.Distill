@@ -14,6 +14,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="ProcessingMode">The effective mode (<see cref="Domain.Services.SourceProcessingRules.EffectiveMode"/>), not the stored one</param>
 /// <param name="AiAllowed">Whether this kind may ever use AI</param>
 /// <param name="NotifyPreviewEnabled">Whether notify-only notes of this account show a text preview (only meaningful in NotifyOnly)</param>
+/// <param name="IncludeBotMessages">Whether messages that bots and apps address to the owner are read (only meaningful for a chat account)</param>
 public sealed record SourceAccountSummary(
     Guid Id,
     string DisplayName,
@@ -28,4 +29,5 @@ public sealed record SourceAccountSummary(
     SourceKind Kind,
     SourceProcessingMode ProcessingMode,
     bool AiAllowed,
-    bool NotifyPreviewEnabled);
+    bool NotifyPreviewEnabled,
+    bool IncludeBotMessages);

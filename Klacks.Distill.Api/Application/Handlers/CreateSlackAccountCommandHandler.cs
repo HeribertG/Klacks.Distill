@@ -66,6 +66,7 @@ public sealed class CreateSlackAccountCommandHandler(
             IsEnabled = true,
             ProcessingMode = Enum.IsDefined(request.Input.ProcessingMode) ? request.Input.ProcessingMode : SourceProcessingMode.NotifyOnly,
             NotifyPreviewEnabled = request.Input.NotifyPreviewEnabled,
+            IncludeBotMessages = request.Input.IncludeBotMessages,
             ExternalTeamId = identity.TeamId,
             ExternalUserId = identity.UserId,
             SlackWorkspaceUrl = SlackWorkspaceUrlRule.Normalize(identity.WorkspaceUrl),

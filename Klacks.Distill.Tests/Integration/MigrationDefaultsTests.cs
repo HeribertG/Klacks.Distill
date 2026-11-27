@@ -32,6 +32,7 @@ public class MigrationDefaultsTests
     private const string SecondSlackMessageId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
     private const string MigrationBeforeGistKind = "20261127142055_MessengerSourceModeConstraint";
     private const string MigrationBeforeChatBacklog = "20261127160130_NoteGistKind";
+    private const string MigrationBeforeChatBotMessages = "20261127175608_ChatBacklogBoundary";
 
     private DistillDbContext _context = null!;
 
@@ -245,6 +246,22 @@ public class MigrationDefaultsTests
             .SingleAsync()).ShouldBeTrue();
         (await context.Database.SqlQueryRaw<int>($"SELECT chat_backlog_taken AS \"Value\" FROM source_account WHERE id = '{SlackAccountId}'")
             .SingleAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Accounts_stored_before_the_bot_switch_existed_read_messages_from_bots_and_apps()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeChatBotMessages);
+        await InsertOldRowsAsync(context, withNote: false);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_team_id, external_user_id) " +
+            $"VALUES ('{SlackAccountId}', {(int)SourceKind.Slack}, {(int)SourceAuthKind.SlackUserToken}, 'S', 'example.slack.com', 0, true, 'anna', 'x', '', true, now(), 'T0TEAM01', 'U0SELF01')");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>("SELECT include_bot_messages AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([true, true]);
     }
 
     private static async Task InsertSlackRefAsync(DbContext context, string messageId, string ts, string receivedUtc)

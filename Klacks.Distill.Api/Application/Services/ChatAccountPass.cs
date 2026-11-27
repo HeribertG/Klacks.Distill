@@ -17,7 +17,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// was connected) is written in a write of its own, once, so no crash, time limit or refused token can move it; a backlog still open
 /// <see cref="SlackDefaults.BacklogOpenDays"/> after its boundary is closed by time in a write of its own before the read; while the backlog is open, the stored external ids handed to the reader
 /// reach back to the window before that boundary; after the cursors are stored, a read that walked the whole backlog window closes the
-/// backlog for good. A new reference of a backlog message is counted in the same transaction that stores it. Before each message the account's mode, preview switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
+/// backlog for good. A new reference of a backlog message is counted in the same transaction that stores it. Before each message the account's mode, preview switch, bot switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
 /// an account removed or disabled meanwhile stops here without an error and without writing cursors or state. Then at most 20 waiting
 /// chat messages are taken again, oldest first, not those handled in this pass, each decided with the account's fresh values before
 /// any model is involved: a flagged one, or any while the account is NotifyOnly, gets the template note without a call to the source

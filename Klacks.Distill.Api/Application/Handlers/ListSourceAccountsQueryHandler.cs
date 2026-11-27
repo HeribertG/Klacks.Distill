@@ -25,7 +25,8 @@ public sealed class ListSourceAccountsQueryHandler(ISourceAccountRepository repo
                 account.Kind,
                 SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode),
                 SourceProcessingRules.AllowsAi(account.Kind),
-                account.NotifyPreviewEnabled))
+                account.NotifyPreviewEnabled,
+                account.IncludeBotMessages))
             .ToList();
     }
 }

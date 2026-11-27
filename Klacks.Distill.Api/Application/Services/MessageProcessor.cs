@@ -25,8 +25,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// the excluded ids, so it refuses any that slipped through. A group message is captured with the group label of the note language as its subject (<see cref="ChatNoteTextSelector"/>);
 /// every other subject is stored as the reader gave it. The preview switch of the account is absolute: with it off, no template note
 /// carries message text, whatever mode the reference was captured or delivered in. Before each chat message (and, in the re-read,
-/// before each template note and each model call) the account's kind, mode, preview switch and enabled flag are read again by key and
-/// the fresh values decide; a chat account that is gone or disabled stops being handled in this pass, without an error. A message the
+/// before each template note and each model call) the account's kind, mode, preview switch, bot switch and enabled flag are read again
+/// by key and the fresh values decide; a chat account that is gone or disabled stops being handled in this pass, without an error. A new
+/// message from a bot or an app (<see cref="SourceMessage.IsFromBot"/>) of an account whose bot switch is off by now is passed over
+/// without a reference, like one the reader skipped; references stored earlier stay. A message the
 /// reader delivered in NotifyOnly mode is handled and flagged as notify-only even when the account is Distill again by now. It logs through the pipeline's logger so log lines
 /// keep their category and templates.
 /// </summary>
@@ -57,6 +59,11 @@ internal sealed class MessageProcessor(
         if (!await RefreshAsync(account, cancellationToken))
         {
             return MessageStep.AccountStopped;
+        }
+
+        if (message.IsFromBot && !account.IncludeBotMessages)
+        {
+            return MessageStep.Passed;
         }
 
         var readWithoutAi = readMode != SourceProcessingMode.Distill;
@@ -154,7 +161,7 @@ internal sealed class MessageProcessor(
     }
 
     /// <summary>
-    /// Reads kind, mode, preview switch and enabled flag of a chat account again by key and puts the fresh values on
+    /// Reads kind, mode, preview switch, bot switch and enabled flag of a chat account again by key and puts the fresh values on
     /// <paramref name="account"/>, so a change made while the pass runs takes effect for the next message. A mail account is not read
     /// again (its kind and mode cannot change).
     /// </summary>
@@ -175,6 +182,7 @@ internal sealed class MessageProcessor(
         account.Kind = state.Kind;
         account.ProcessingMode = state.ProcessingMode;
         account.NotifyPreviewEnabled = state.NotifyPreviewEnabled;
+        account.IncludeBotMessages = state.IncludeBotMessages;
         return true;
     }
 

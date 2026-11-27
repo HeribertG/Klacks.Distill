@@ -53,7 +53,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     [HttpPut("{id:guid}/processing-mode")]
     public async Task<IActionResult> SetProcessingMode(Guid id, [FromBody] ProcessingModeInput input, CancellationToken cancellationToken)
     {
-        var result = await mediator.Send(new SetProcessingModeCommand(id, input.Mode!.Value, input.NotifyPreviewEnabled), cancellationToken);
+        var result = await mediator.Send(new SetProcessingModeCommand(id, input.Mode!.Value, input.NotifyPreviewEnabled, input.IncludeBotMessages), cancellationToken);
         return result switch
         {
             SetProcessingModeResult.Changed => NoContent(),

@@ -82,12 +82,12 @@ public interface ISourceAccountRepository
         Guid accountId, string teamId, string userId, string protectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Stores the processing mode of an account and whether its notify-only notes show a text preview (design Amendment A).
-    /// Existing references keep their AI flag.
+    /// Stores the processing mode of an account, whether its notify-only notes show a text preview (design Amendment A) and whether
+    /// messages from bots and apps are read. Existing references keep their AI flag.
     /// </summary>
     /// <returns>False when no account has this id</returns>
     Task<bool> SaveProcessingModeAsync(
-        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken);
+        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, bool includeBotMessages, CancellationToken cancellationToken);
 
     /// <summary>
     /// Stores the backlog boundary of a chat account, and only while it has none: a boundary once written is never moved.

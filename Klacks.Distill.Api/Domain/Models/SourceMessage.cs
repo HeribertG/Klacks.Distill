@@ -11,7 +11,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <see cref="Context"/>; for a source without AI the reader gives at most the preview as <see cref="BodyText"/> and no context.
 /// <see cref="ContentLabel"/> is the label key (<c>preview.*</c>) of a chat message without text, in every mode, for a template note
 /// of a message that may not reach a model; it never goes into a prompt. <see cref="IsChatBacklog"/> marks a chat message from before
-/// its account's backlog boundary, whose new reference counts against the backlog budget. The string form shows external id, platform and chat context
+/// its account's backlog boundary, whose new reference counts against the backlog budget. <see cref="IsFromBot"/> marks a chat message a
+/// bot or an app sent (its sender name is the bot's name, its address the bot user's or the bot's id), which is handled only while its
+/// account still reads such messages. The string form shows external id, platform and chat context
 /// only, never a text or a name.
 /// </summary>
 public sealed record SourceMessage(
@@ -28,7 +30,8 @@ public sealed record SourceMessage(
     IReadOnlyList<ChatContextLine>? Context = null,
     string? ThreadTs = null,
     string? ContentLabel = null,
-    bool IsChatBacklog = false)
+    bool IsChatBacklog = false,
+    bool IsFromBot = false)
 {
     private bool PrintMembers(StringBuilder builder)
     {

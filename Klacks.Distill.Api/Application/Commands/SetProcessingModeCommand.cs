@@ -11,5 +11,7 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <param name="AccountId">The chat account</param>
 /// <param name="Mode">The new mode</param>
 /// <param name="NotifyPreviewEnabled">The new preview switch; null keeps the stored one</param>
-public sealed record SetProcessingModeCommand(Guid AccountId, SourceProcessingMode Mode, bool? NotifyPreviewEnabled)
+/// <param name="IncludeBotMessages">Whether messages from bots and apps are read; null keeps the stored switch</param>
+public sealed record SetProcessingModeCommand(
+    Guid AccountId, SourceProcessingMode Mode, bool? NotifyPreviewEnabled, bool? IncludeBotMessages = null)
     : IRequest<SetProcessingModeResult>;

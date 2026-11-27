@@ -807,7 +807,7 @@ public class ChatPipelineTests
     private static async Task SetModeAsync(SourceProcessingMode mode, bool previewEnabled)
     {
         await using var context = TestDatabase.CreateContext();
-        (await new SourceAccountRepository(context).SaveProcessingModeAsync(SlackAccount, mode, previewEnabled, CancellationToken.None))
+        (await new SourceAccountRepository(context).SaveProcessingModeAsync(SlackAccount, mode, previewEnabled, true, CancellationToken.None))
             .ShouldBeTrue();
     }
 

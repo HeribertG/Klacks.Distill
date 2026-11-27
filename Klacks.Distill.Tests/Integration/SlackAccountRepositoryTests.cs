@@ -114,13 +114,14 @@ public class SlackAccountRepositoryTests
         await using (var context = TestDatabase.CreateContext())
         {
             var repository = new SourceAccountRepository(context);
-            (await repository.SaveProcessingModeAsync(account.Id, SourceProcessingMode.NotifyOnly, false, CancellationToken.None)).ShouldBeTrue();
-            (await repository.SaveProcessingModeAsync(Guid.NewGuid(), SourceProcessingMode.NotifyOnly, false, CancellationToken.None)).ShouldBeFalse();
+            (await repository.SaveProcessingModeAsync(account.Id, SourceProcessingMode.NotifyOnly, false, false, CancellationToken.None)).ShouldBeTrue();
+            (await repository.SaveProcessingModeAsync(Guid.NewGuid(), SourceProcessingMode.NotifyOnly, false, false, CancellationToken.None)).ShouldBeFalse();
         }
 
         var stored = await ReadAsync(account.Id);
         stored.ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
         stored.NotifyPreviewEnabled.ShouldBeFalse();
+        stored.IncludeBotMessages.ShouldBeFalse();
     }
 
     [Test]
@@ -140,8 +141,8 @@ public class SlackAccountRepositoryTests
         await using (var context = TestDatabase.CreateContext())
         {
             var repository = new SourceAccountRepository(context);
-            (await repository.SaveProcessingModeAsync(mail.Id, SourceProcessingMode.NotifyOnly, false, CancellationToken.None)).ShouldBeFalse();
-            (await repository.SaveProcessingModeAsync(mail.Id, (SourceProcessingMode)7, false, CancellationToken.None)).ShouldBeFalse();
+            (await repository.SaveProcessingModeAsync(mail.Id, SourceProcessingMode.NotifyOnly, false, true, CancellationToken.None)).ShouldBeFalse();
+            (await repository.SaveProcessingModeAsync(mail.Id, (SourceProcessingMode)7, false, true, CancellationToken.None)).ShouldBeFalse();
         }
 
         (await ReadAsync(mail.Id)).ProcessingMode.ShouldBe(SourceProcessingMode.Distill);

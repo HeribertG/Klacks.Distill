@@ -35,7 +35,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     public Task<AccountProcessingState?> FindProcessingStateAsync(Guid accountId, CancellationToken cancellationToken) =>
         context.SourceAccounts
             .Where(account => account.Id == accountId)
-            .Select(account => new AccountProcessingState(account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, account.IsEnabled))
+            .Select(account => new AccountProcessingState(
+                account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, account.IsEnabled, account.IncludeBotMessages))
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<bool> RemoveAsync(Guid accountId, CancellationToken cancellationToken)
@@ -163,7 +164,7 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     }
 
     public async Task<bool> SaveProcessingModeAsync(
-        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken)
+        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, bool includeBotMessages, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(mode))
         {
@@ -175,7 +176,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(account => account.ProcessingMode, mode)
-                    .SetProperty(account => account.NotifyPreviewEnabled, notifyPreviewEnabled),
+                    .SetProperty(account => account.NotifyPreviewEnabled, notifyPreviewEnabled)
+                    .SetProperty(account => account.IncludeBotMessages, includeBotMessages),
                 cancellationToken);
         return updated > 0;
     }

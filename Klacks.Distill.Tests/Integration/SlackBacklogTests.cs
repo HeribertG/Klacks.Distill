@@ -295,6 +295,30 @@ public class SlackBacklogTests
     }
 
     [Test]
+    public async Task Bot_messages_from_before_the_boundary_use_the_backlog_budget_like_any_other_and_a_later_one_arrives()
+    {
+        const string Conversation = "D0APP001";
+        const string AppUser = "U0APPBOT";
+        const int OldBotMessages = SlackDefaults.FirstRunBacklogMessages + 10;
+        _directs.Add(Conversation);
+        _history[Conversation] = Enumerable.Range(1, OldBotMessages)
+            .Select(minutes => SlackJson.Message(Before(minutes), AppUser, "old alert", botId: "B0APP001", botProfileName: "CI Bot"))
+            .ToList();
+
+        await RunAsync();
+        _clock.UtcNow = Start.AddHours(1);
+        _history[Conversation].Add(SlackJson.Message(After(30), AppUser, "new alert", botId: "B0APP001", botProfileName: "CI Bot"));
+        await RunLaterPassesAsync();
+
+        var stored = await StoredExternalIdsAsync();
+        stored.Where(IsBacklog).ShouldBe(
+            Enumerable.Range(1, SlackDefaults.FirstRunBacklogMessages).Select(minutes => ChatMessageId.Build(Conversation, Before(minutes))),
+            ignoreOrder: true);
+        stored.Where(id => !IsBacklog(id)).ShouldBe([ChatMessageId.Build(Conversation, After(30))]);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
     public async Task A_first_pass_that_walks_the_whole_backlog_window_closes_the_backlog_so_a_conversation_found_later_brings_no_old_message()
     {
         const int OldMessages = 5;

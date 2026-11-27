@@ -31,7 +31,8 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
 
     public Task<AccountProcessingState?> FindProcessingStateAsync(Guid accountId, CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.TryGetValue(accountId, out var account)
-            ? new AccountProcessingState(account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, account.IsEnabled)
+            ? new AccountProcessingState(
+                account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, account.IsEnabled, account.IncludeBotMessages)
             : null);
 
     public Task<bool> RemoveAsync(Guid accountId, CancellationToken cancellationToken) => Task.FromResult(_accounts.Remove(accountId));
@@ -130,13 +131,14 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     }
 
     public Task<bool> SaveProcessingModeAsync(
-        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, CancellationToken cancellationToken)
+        Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, bool includeBotMessages, CancellationToken cancellationToken)
     {
         var found = _accounts.TryGetValue(accountId, out var account);
         if (found)
         {
             account!.ProcessingMode = mode;
             account.NotifyPreviewEnabled = notifyPreviewEnabled;
+            account.IncludeBotMessages = includeBotMessages;
         }
 
         Calls.Add($"SaveProcessingMode:{found}");

@@ -79,6 +79,7 @@ public class SlackAccountsApiTests
         listed.GetProperty("processingMode").GetString().ShouldBe("Distill");
         listed.GetProperty("aiAllowed").GetBoolean().ShouldBeTrue();
         listed.GetProperty("notifyPreviewEnabled").GetBoolean().ShouldBeTrue();
+        listed.GetProperty("includeBotMessages").GetBoolean().ShouldBeTrue();
         listed.GetProperty("host").GetString().ShouldBe("example.slack.com");
         listed.GetProperty("userName").GetString().ShouldBe("anna");
         listed.GetProperty("folder").GetString().ShouldBeEmpty();
@@ -139,6 +140,36 @@ public class SlackAccountsApiTests
         var stored = await context.SourceAccounts.SingleAsync();
         stored.ProcessingMode.ShouldBe(Klacks.Distill.Api.Domain.Enums.SourceProcessingMode.NotifyOnly);
         stored.NotifyPreviewEnabled.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_account_created_without_bot_messages_is_stored_and_listed_with_the_switch_off()
+    {
+        var response = await CreateAsync(new { userToken = Token, includeBotMessages = false });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var listed = JsonDocument.Parse(await _client.GetStringAsync(SourceAccountsPath)).RootElement.EnumerateArray().Single();
+        listed.GetProperty("includeBotMessages").GetBoolean().ShouldBeFalse();
+        await using var context = TestDatabase.CreateContext();
+        (await context.SourceAccounts.SingleAsync()).IncludeBotMessages.ShouldBeFalse();
+    }
+
+    [TestCase("\"Bogus-switch-marker\"")]
+    [TestCase("1")]
+    [TestCase("null")]
+    public async Task A_malformed_bot_switch_is_refused_without_echo_and_without_asking_slack(string value)
+    {
+        var body = $"{{\"userToken\":\"{Token}\",\"includeBotMessages\":{value}}}";
+        var checksBefore = _verifier.VerifiedTokens.Count;
+
+        var response = await _client.PostAsync(SlackAccountsPath, new StringContent(body, Encoding.UTF8, JsonMediaType));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var text = await response.Content.ReadAsStringAsync();
+        text.ShouldNotContain("Bogus");
+        text.ShouldNotContain(Token);
+        _verifier.VerifiedTokens.Count.ShouldBe(checksBefore);
+        (await CountAccountsAsync()).ShouldBe(0);
     }
 
     [Test]

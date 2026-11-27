@@ -87,6 +87,24 @@ public class ChatModeSwitchTests
     }
 
     [Test]
+    public async Task Bot_messages_switched_off_between_two_messages_keep_the_second_bot_message_out_and_people_still_arrive()
+    {
+        await SeedAsync(SourceProcessingMode.Distill, previewEnabled: true);
+        _chatReader.MessagesByAccount[SlackAccount] =
+        [
+            Chat(1, FirstText) with { IsFromBot = true, SenderName = "CI Bot", SenderAddress = "B0APP001" },
+            Chat(2, SecondText) with { IsFromBot = true, SenderName = "CI Bot", SenderAddress = "B0APP001" },
+            Chat(3, "from a person"),
+        ];
+
+        await RunAsync(() => SetModeAsync(SourceProcessingMode.Distill, previewEnabled: true, includeBotMessages: false));
+
+        _distiller.DistilledExternalIds.ShouldBe([ExternalId(1), ExternalId(3)]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.Select(message => message.ExternalId).ToListAsync()).ShouldBe([ExternalId(1), ExternalId(3)], ignoreOrder: true);
+    }
+
+    [Test]
     public async Task An_account_deleted_during_its_pass_stops_without_an_error_and_the_other_accounts_are_read()
     {
         await SeedAsync(SourceProcessingMode.Distill, previewEnabled: true);
@@ -146,10 +164,11 @@ public class ChatModeSwitchTests
         await context.SaveChangesAsync();
     }
 
-    private static async Task SetModeAsync(SourceProcessingMode mode, bool previewEnabled)
+    private static async Task SetModeAsync(SourceProcessingMode mode, bool previewEnabled, bool includeBotMessages = true)
     {
         await using var context = TestDatabase.CreateContext();
-        (await new SourceAccountRepository(context).SaveProcessingModeAsync(SlackAccount, mode, previewEnabled, CancellationToken.None))
+        (await new SourceAccountRepository(context).SaveProcessingModeAsync(
+                SlackAccount, mode, previewEnabled, includeBotMessages, CancellationToken.None))
             .ShouldBeTrue();
     }
 

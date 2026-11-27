@@ -23,7 +23,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// code or "other"; never the token, a body or a message text.
 /// The client is the trust boundary for Slack's data: a conversation id, channel id or timestamp outside Slack's alphabet drops its
 /// item, a thread timestamp that is not a timestamp drops its message, a malformed user id becomes null, a malformed bot id makes the
-/// message anonymous (never a person), a malformed partner id becomes null, and every name goes through
+/// message anonymous (never a person, and without its bot name), a malformed partner id becomes null, an empty user of a search match
+/// counts as no user, and every name (also the bot name a message carries: <c>bot_profile.name</c>, else <c>username</c>) goes through
 /// <see cref="TextSanitizer.CleanName"/> with its cap. Every dropped or neutralised item is counted on its page.
 /// </summary>
 /// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
@@ -177,7 +178,7 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
                 continue;
             }
 
-            var userId = ReadString(match, SlackApiConstants.UserProperty);
+            var userId = ReadString(match, SlackApiConstants.UserProperty) is { Length: > 0 } present ? present : null;
             if (userId is not null && !ChatMessageId.IsSlackId(userId))
             {
                 malformed++;
@@ -329,11 +330,13 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
 
             var userId = ReadString(message, SlackApiConstants.UserProperty);
             var botId = ReadString(message, SlackApiConstants.BotIdProperty);
+            var botName = BotNameOf(message);
             if ((userId is not null && !ChatMessageId.IsSlackId(userId)) || (botId is not null && !ChatMessageId.IsSlackId(botId)))
             {
                 malformed++;
                 userId = null;
                 botId = null;
+                botName = string.Empty;
             }
 
             messages.Add(new SlackMessage(
@@ -344,12 +347,22 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
                 botId,
                 threadTs,
                 ReadInt(message, SlackApiConstants.ReplyCountProperty) ?? 0,
-                ReadString(ArrayOf(message, SlackApiConstants.FilesProperty).FirstOrDefault(), SlackApiConstants.MimeTypeProperty)));
+                ReadString(ArrayOf(message, SlackApiConstants.FilesProperty).FirstOrDefault(), SlackApiConstants.MimeTypeProperty),
+                botName));
         }
 
         var next = ReadBool(root, SlackApiConstants.HasMoreProperty) ? NextCursorOf(root) : null;
         return SlackCallResult<SlackPage<SlackMessage>>.Ok(new SlackPage<SlackMessage>(messages, next, malformed));
     }
+
+    private static string BotNameOf(JsonElement message) =>
+        new[]
+            {
+                ReadString(Child(message, SlackApiConstants.BotProfileProperty), SlackApiConstants.NameProperty),
+                ReadString(message, SlackApiConstants.UsernameProperty),
+            }
+            .Select(candidate => TextSanitizer.CleanName(candidate, SlackDefaults.MaxNameChars))
+            .FirstOrDefault(candidate => candidate.Length > 0) ?? string.Empty;
 
     private static SlackCallKind KindOf(string? error) => error switch
     {

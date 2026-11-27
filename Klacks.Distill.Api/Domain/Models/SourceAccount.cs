@@ -15,6 +15,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// Slack's team id and the owner's own user id. <see cref="ProcessingMode"/> is the stored choice; readers use
 /// <see cref="Services.SourceProcessingRules.EffectiveMode"/>. <see cref="NotifyPreviewEnabled"/> decides, for a notify-only account,
 /// whether its notes show a text preview (design Amendment A); it has no effect in <see cref="SourceProcessingMode.Distill"/>.
+/// <see cref="IncludeBotMessages"/> decides, for a chat account, whether messages that bots and apps address to the owner are read
+/// like messages from people (default true); a mail account ignores it.
 /// A chat account's backlog (the messages from before it was connected): <see cref="ChatBacklogBoundaryUtc"/> is its creation time
 /// less a clock margin, written at its first pass attempt, set once and never moved (null: never attempted; always null for mail);
 /// <see cref="ChatBacklogTaken"/> counts the stored references of messages from before that boundary; <see cref="ChatBacklogClosedUtc"/>
@@ -66,6 +68,8 @@ public class SourceAccount
     public SourceProcessingMode ProcessingMode { get; set; }
 
     public bool NotifyPreviewEnabled { get; set; } = true;
+
+    public bool IncludeBotMessages { get; set; } = true;
 
     [MaxLength(FieldLimits.ChatIdLength)]
     public string? ExternalTeamId { get; set; }

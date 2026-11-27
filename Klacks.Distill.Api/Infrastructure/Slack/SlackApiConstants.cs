@@ -70,6 +70,8 @@ internal static class SlackApiConstants
     internal const string RealNameProperty = "real_name";
     internal const string FilesProperty = "files";
     internal const string MimeTypeProperty = "mimetype";
+    internal const string BotProfileProperty = "bot_profile";
+    internal const string UsernameProperty = "username";
 
     internal const string InvalidAuthError = "invalid_auth";
     internal const string TokenRevokedError = "token_revoked";
@@ -86,6 +88,7 @@ internal static class SlackApiConstants
 
     internal const string ThreadBroadcastSubtype = "thread_broadcast";
     internal const string FileShareSubtype = "file_share";
+    internal const string BotMessageSubtype = "bot_message";
 
     internal const string MentionQueryFormat = "<@{0}>";
     internal const string OwnMessagesQueryFormat = "from:<@{0}>";

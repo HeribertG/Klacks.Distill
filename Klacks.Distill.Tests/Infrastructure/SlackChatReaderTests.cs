@@ -3,6 +3,7 @@
 using System.Net;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -31,6 +32,13 @@ public class SlackChatReaderTests
     private const string Channel = "C0CHAN01";
     private const string MentionQueryStart = "<@U0SELF01>";
     private const string OwnQueryStart = "from:";
+    private const string AppUser = "U0APPBOT";
+    private const string AppBot = "B0APP001";
+    private const string AppDirectChannel = "D0APP001";
+    private const string HookUser = "U0HOOKUS";
+    private const string HookBot = "B0HOOK01";
+    private const string HookDirectChannel = "D0HOOK01";
+    private const string Slackbot = "USLACKBOT";
 
     private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Guid AccountId = Guid.Parse("22222222-2222-2222-2222-222222222222");
@@ -75,7 +83,7 @@ public class SlackChatReaderTests
             Message(5, null, "edited", subtype: "message_changed"));
         var conversation = ConversationCursor(DirectChannel, lastMinutesAgo: 10);
 
-        var result = await FetchAsync([conversation, MentionCursor(60)]);
+        var result = await FetchAsync([conversation, MentionCursor(60)], includeBots: false);
 
         result.Messages.Select(message => message.BodyText).ShouldBe(["first", "third " + TextMarker]);
         var first = result.Messages[0];
@@ -769,6 +777,189 @@ public class SlackChatReaderTests
         result.Messages.Count.ShouldBe(3 + 3 + 20);
     }
 
+    [Test]
+    public async Task A_direct_message_from_an_app_is_delivered_with_the_apps_name_as_sender()
+    {
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser), SlackJson.Im(HookDirectChannel, HookUser));
+        History(AppDirectChannel, Message(2, AppUser, "build failed", botId: AppBot, botProfileName: "CI\r\nBot"));
+        History(HookDirectChannel, Message(3, null, "deployed", subtype: "bot_message", botId: HookBot, username: "Deploy Hook"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var app = result.Messages.Single(message => message.ExternalId == $"{AppDirectChannel}:{Ts(2)}");
+        app.SenderName.ShouldBe("CI Bot");
+        app.SenderAddress.ShouldBe(AppUser);
+        app.ChatContext.ShouldBe(ChatContext.DirectMessage);
+        app.IsFromBot.ShouldBeTrue();
+        app.BodyText.ShouldBe("build failed");
+        var hook = result.Messages.Single(message => message.ExternalId == $"{HookDirectChannel}:{Ts(3)}");
+        hook.SenderName.ShouldBe("Deploy Hook");
+        hook.SenderAddress.ShouldBe(HookBot);
+        hook.IsFromBot.ShouldBeTrue();
+        _slack.RequestsFor(SlackApiMethods.UsersInfo).ShouldAllBe(request => request.Form["user"] != HookBot);
+    }
+
+    [Test]
+    public async Task A_bot_post_in_a_channel_that_does_not_mention_him_is_not_read()
+    {
+        Conversations();
+        History(Channel, Message(2, null, "nightly report", subtype: "bot_message", botId: HookBot, username: "Reporter"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        result.Messages.ShouldBeEmpty();
+        _slack.RequestsFor(SlackApiMethods.ConversationsHistory).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_bot_message_that_mentions_him_is_read_whether_or_not_the_search_match_carries_a_user()
+    {
+        Search(mention:
+        [
+            SlackJson.Match(Channel, "alerts", Ts(3), string.Empty, "<@U0SELF01> disk full", username: "Monitor"),
+            SlackJson.Match("C0CHAN02", "builds", Ts(2), AppUser, "<@U0SELF01> build failed"),
+        ]);
+        Replies(Channel, Message(3, null, "<@U0SELF01> disk full", subtype: "bot_message", botId: HookBot, username: "Monitor"));
+        Replies("C0CHAN02", Message(2, AppUser, "<@U0SELF01> build failed", botId: AppBot, botProfileName: "CI Bot"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        result.Messages.Select(message => (message.ExternalId, message.SenderName, message.SenderAddress, message.ChatContext)).ShouldBe(
+        [
+            ($"{Channel}:{Ts(3)}", "Monitor", HookBot, ChatContext.Mention),
+            ($"C0CHAN02:{Ts(2)}", "CI Bot", AppUser, ChatContext.Mention),
+        ]);
+        result.Messages.ShouldAllBe(message => message.IsFromBot);
+    }
+
+    [Test]
+    public async Task A_bot_reply_in_a_thread_he_follows_is_read_and_a_bot_parent_is_context_with_its_name()
+    {
+        var thread = ThreadCursor(Channel, threadMinutesAgo: 30, lastMinutesAgo: 20, followUntil: Now.AddDays(1));
+        Replies(Channel,
+            Message(30, null, "incident opened", threadMinutesAgo: 30, replyCount: 2, subtype: "bot_message", botId: HookBot, username: "Pager"),
+            Message(10, AppUser, "status: resolved", threadMinutesAgo: 30, botId: AppBot, botProfileName: "CI Bot"));
+
+        var result = await FetchAsync([thread, MentionCursor(60)]);
+
+        var reply = result.Messages.Single();
+        reply.ExternalId.ShouldBe($"{Channel}:{Ts(10)}");
+        reply.ChatContext.ShouldBe(ChatContext.ThreadReply);
+        reply.SenderName.ShouldBe("CI Bot");
+        reply.Context.ShouldBe([new ChatContextLine($"{Channel}:{Ts(30)}", "Pager", "incident opened")]);
+    }
+
+    [Test]
+    public async Task A_slackbot_reminder_in_his_slackbot_conversation_is_read()
+    {
+        Conversations(SlackJson.Im("D0SLACKB", Slackbot));
+        History("D0SLACKB", Message(2, Slackbot, "Reminder: pay the invoice."));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var reminder = result.Messages.Single();
+        reminder.BodyText.ShouldBe("Reminder: pay the invoice.");
+        reminder.SenderName.ShouldBe($"Name {Slackbot}");
+        reminder.SenderAddress.ShouldBe(Slackbot);
+    }
+
+    [Test]
+    public async Task A_message_an_app_posted_as_him_is_not_read_anywhere()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(2, Self, "sent through my tool", botId: AppBot, botProfileName: "My Tool"));
+        var thread = ThreadCursor(Channel, threadMinutesAgo: 30, lastMinutesAgo: 20, followUntil: Now.AddDays(1));
+        Replies(Channel,
+            Message(30, Anna, "question", threadMinutesAgo: 30, replyCount: 1),
+            Message(10, Self, "answer through my tool", threadMinutesAgo: 30, botId: AppBot, botProfileName: "My Tool"));
+        Search(mention: [SlackJson.Match("C0CHAN02", "general", Ts(4), Self, "<@U0SELF01> note to self")]);
+        Replies("C0CHAN02", Message(4, Self, "<@U0SELF01> note to self", botId: AppBot, botProfileName: "My Tool"));
+
+        var result = await FetchAsync([thread, MentionCursor(60)]);
+
+        result.Messages.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task With_the_switch_off_no_bot_message_is_read_and_messages_from_people_still_are()
+    {
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser), SlackJson.Im(DirectChannel, Anna));
+        History(AppDirectChannel, Message(2, AppUser, "build failed", botId: AppBot, botProfileName: "CI Bot"));
+        History(DirectChannel, Message(3, Anna, "hello"));
+        var thread = ThreadCursor(Channel, threadMinutesAgo: 30, lastMinutesAgo: 20, followUntil: Now.AddDays(1));
+        Replies(Channel,
+            Message(30, Anna, "question", threadMinutesAgo: 30, replyCount: 2),
+            Message(10, null, "automatic answer", threadMinutesAgo: 30, subtype: "bot_message", botId: HookBot, username: "Pager"));
+        Search(mention:
+        [
+            SlackJson.Match("C0CHAN02", "builds", Ts(5), AppUser, "<@U0SELF01> build failed"),
+            SlackJson.Match("C0CHAN03", "alerts", Ts(6), string.Empty, "<@U0SELF01> disk full", username: "Monitor"),
+        ]);
+        Replies("C0CHAN02", Message(5, AppUser, "<@U0SELF01> build failed", botId: AppBot, botProfileName: "CI Bot"));
+        Replies("C0CHAN03", Message(6, null, "<@U0SELF01> disk full", subtype: "bot_message", botId: HookBot, username: "Monitor"));
+
+        var result = await FetchAsync([thread, MentionCursor(60)], includeBots: false);
+
+        result.Messages.Select(message => message.ExternalId).ShouldBe([$"{DirectChannel}:{Ts(3)}"]);
+        _slack.RequestsFor(SlackApiMethods.ConversationsReplies).ShouldAllBe(request => request.Form["channel"] != "C0CHAN03");
+    }
+
+    [Test]
+    public async Task A_bot_whose_names_are_only_control_characters_gets_an_empty_sender_name_and_its_id_appears_nowhere_but_the_address()
+    {
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.Json(SlackJson.User("\u0007", "\r\n", "​")));
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser));
+        History(AppDirectChannel,
+            Message(3, null, "first alert", subtype: "bot_message", botId: HookBot, botProfileName: "\u0007\r\n​", username: "\u0000\t"),
+            Message(2, null, string.Empty, subtype: "bot_message", botId: HookBot, botProfileName: "\u0085", fileMimeType: "image/png"));
+
+        var distill = await FetchAsync([MentionCursor(60)]);
+        var notifyOnly = await FetchAsync([MentionCursor(60)], SourceProcessingMode.NotifyOnly);
+
+        var messages = distill.Messages.Concat(notifyOnly.Messages).ToList();
+        messages.Count.ShouldBe(4);
+        messages.ShouldAllBe(message => message.SenderName.Length == 0 && message.SenderAddress == HookBot);
+        _slack.RequestsFor(SlackApiMethods.UsersInfo).ShouldAllBe(request => request.Form["user"] != HookBot);
+        var shown = messages.Select(message => message.Subject)
+            .Concat(messages.Select(message => message.BodyText))
+            .Concat(messages.Select(message => message.ContentLabel ?? string.Empty))
+            .Concat(messages.SelectMany(message => message.Context!.Select(line => line.SenderName + line.Text)))
+            .Concat(distill.Messages.Select(ChatDistillerPrompt.UserText))
+            .Concat(distill.Cursors.Concat(notifyOnly.Cursors).Select(cursor => cursor.ConversationLabel))
+            .ToList();
+        shown.ShouldAllBe(text => !text.Contains(HookBot) && !text.Contains(AppUser));
+        distill.Messages.Select(ChatDistillerPrompt.UserText).ShouldAllBe(prompt => prompt.Contains("From: " + ChatDistillerPrompt.UnknownSender));
+    }
+
+    [Test]
+    public async Task A_stored_bot_message_is_found_again_with_its_name()
+    {
+        Replies(Channel,
+            Message(10, Anna, "parent", threadMinutesAgo: 10, replyCount: 1),
+            Message(3, null, "answer " + TextMarker, threadMinutesAgo: 10, subtype: "bot_message", botId: HookBot, username: "Pager"));
+        var stored = StoredRef($"{Channel}:{Ts(3)}", ChatContext.ThreadReply, "#general (Thread)");
+
+        var fetch = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), stored, NoIds, CancellationToken.None);
+
+        fetch.Status.ShouldBe(ChatStoredStatus.Found);
+        fetch.Message!.SenderName.ShouldBe("Pager");
+        fetch.Message.SenderAddress.ShouldBe(HookBot);
+        fetch.Message.IsFromBot.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_bot_message_from_before_the_backlog_boundary_is_backlog_like_any_other()
+    {
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser));
+        History(AppDirectChannel, Message(5, AppUser, "old alert", botId: AppBot, botProfileName: "CI Bot"));
+
+        var result = await FetchAsync([]);
+
+        var message = result.Messages.Single();
+        message.IsChatBacklog.ShouldBeTrue();
+        message.IsFromBot.ShouldBeTrue();
+    }
+
     private void OwnPostThread(string channel, int postMinutesAgo, params object[] repliesOldestFirst)
     {
         Search(own: [SlackJson.Match(channel, "random", Ts(postMinutesAgo), Self, "my post")]);
@@ -784,9 +975,9 @@ public class SlackChatReaderTests
 
     private Task<ChatFetchResult> FetchAsync(
         IReadOnlyList<ChatCursor> cursors, SourceProcessingMode mode = SourceProcessingMode.Distill, IReadOnlyCollection<string>? known = null,
-        bool previewEnabled = true, int? closedBacklogMinutesAgo = null)
+        bool previewEnabled = true, int? closedBacklogMinutesAgo = null, bool includeBots = true)
     {
-        var account = Account(previewEnabled);
+        var account = Account(previewEnabled, includeBots);
         if (closedBacklogMinutesAgo is { } minutesAgo)
         {
             account.ChatBacklogBoundaryUtc = Now.AddMinutes(-minutesAgo);
@@ -832,15 +1023,18 @@ public class SlackChatReaderTests
 
     private static object Message(
         int minutesAgo, string? user, string text, int? threadMinutesAgo = null, int? replyCount = null, string? subtype = null, string? botId = null,
-        string? fileMimeType = null) =>
-        SlackJson.Message(Ts(minutesAgo), user, text, threadMinutesAgo is { } thread ? Ts(thread) : null, replyCount, subtype, botId, fileMimeType);
+        string? fileMimeType = null, string? botProfileName = null, string? username = null) =>
+        SlackJson.Message(
+            Ts(minutesAgo), user, text, threadMinutesAgo is { } thread ? Ts(thread) : null, replyCount, subtype, botId, fileMimeType,
+            botProfileName, username);
 
     private static string Ts(int minutesAgo) => SlackTimestamp.FromUtc(Now.AddMinutes(-minutesAgo));
 
-    private static SourceAccount Account(bool previewEnabled = true) => new()
+    private static SourceAccount Account(bool previewEnabled = true, bool includeBots = true) => new()
     {
         Id = AccountId, Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack", Host = "example.slack.com",
         UserName = "me", IsEnabled = true, ExternalTeamId = "T0TEAM01", ExternalUserId = Self, NotifyPreviewEnabled = previewEnabled,
+        IncludeBotMessages = includeBots,
     };
 
     private static ChatCursor ConversationCursor(string conversationId, int lastMinutesAgo, DateTime? polledUtc = null) => new()

@@ -84,6 +84,8 @@ internal sealed class SlackPass
 
     internal bool WithPreview => Mode == SourceProcessingMode.NotifyOnly && Account.NotifyPreviewEnabled;
 
+    internal bool IncludeBots => Account.IncludeBotMessages;
+
     internal HashSet<string> DirectConversationIds { get; } = new(StringComparer.Ordinal);
 
     internal Dictionary<string, string> NamesOfThisPass { get; } = new(StringComparer.Ordinal);

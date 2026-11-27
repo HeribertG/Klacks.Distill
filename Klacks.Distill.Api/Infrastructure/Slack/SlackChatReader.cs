@@ -26,8 +26,15 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// name stays empty until a later pass finds it in the cache); a name that cannot be resolved (rate limit, refused
 /// lookup) stays empty, never the raw user id (the id travels only as the sender address), and a DM keeps its stored label. A
 /// conversation label that cannot be resolved (a DM partner without a name, a channel without a name) is empty, never a raw id; a
-/// group message leaves the reader without a label (the pass stores the group label of the note language). Skipped: edits and other subtypes except thread broadcasts
-/// and file shares, bot messages, his own messages, messages already stored, and messages whose user id or thread timestamp is not in
+/// group message leaves the reader without a label (the pass stores the group label of the note language). A message from a bot or an
+/// app (it carries a <c>bot_id</c> or the subtype <c>bot_message</c>) is read by the same rules as one from a person while the account's
+/// <see cref="SourceAccount.IncludeBotMessages"/> is on: in his direct and group conversations, as a mention (a search match without a
+/// user is taken only when the replies answer shows the bot message itself), as a reply in a thread he follows, and as a context line;
+/// its sender name is the name it carries (<c>bot_profile.name</c>, else <c>username</c>, cleaned by the client), only without one the
+/// cached <c>users.info</c> name of its user id, else empty; its address is its user id, else its bot id; it leaves the reader marked
+/// <see cref="SourceMessage.IsFromBot"/>. With the switch off no bot message is read, found as a mention or used as context.
+/// Skipped: edits and other subtypes except thread broadcasts, file shares and bot messages, messages without a user id or a bot id,
+/// his own messages (every message whose user id is his, also one an app posted with his token), messages already stored, and messages whose user id or thread timestamp is not in
 /// Slack's alphabet (the client drops or neutralises them and counts them on each page; the reader checks again as a second line and
 /// logs the total as a count). Every page walk stops at its page limit or when Slack repeats its page cursor. An account
 /// without a valid own user id is not read. The mode used is the stricter of the given mode and the account's effective mode; a stored
@@ -175,15 +182,13 @@ public sealed class SlackChatReader(
 
             var items = result.Value!.Items.Where(IsWellFormed).ToList();
             var index = IndexOf(items, ts);
-            if (index >= 0 && items[index].UserId is { Length: > 0 } userId)
+            if (index >= 0 && SenderIdOf(items[index]) is not null)
             {
                 var message = items[index];
                 var inThread = message.ThreadTs is not null && message.ThreadTs != message.Ts;
                 var context = messageRef.ChatContext ?? ChatContext.DirectMessage;
                 var earlier = inThread ? ThreadContext(pass, conversationId, items, index) : Earlier(pass, conversationId, items, index);
-                var candidate = new SlackCandidate(
-                    messageRef.ExternalId, conversationId, ts, userId, message.Text, context, ChatSubject.LabelOf(messageRef.Subject),
-                    inThread, earlier, message.FirstFileMimeType, inThread ? message.ThreadTs : null);
+                var candidate = Candidate(pass, conversationId, message, context, ChatSubject.LabelOf(messageRef.Subject), inThread, earlier);
                 var built = await ToSourceMessageAsync(pass, candidate, cancellationToken);
                 return new ChatStoredFetch(ChatStoredStatus.Found, built with { Subject = messageRef.Subject });
             }
@@ -355,7 +360,7 @@ public sealed class SlackChatReader(
                 thread.FollowUntilUtc = Later(thread.FollowUntilUtc, pass.NowUtc.AddDays(SlackDefaults.ThreadFollowDays));
             }
 
-            if (IsSkipped(message, pass.SelfUserId))
+            if (IsSkipped(message, pass))
             {
                 pass.Skip(cursor, message.Ts);
                 continue;
@@ -396,7 +401,8 @@ public sealed class SlackChatReader(
                 continue;
             }
 
-            if (pass.DirectConversationIds.Contains(match.ChannelId) || IsOwnOrAnonymous(match.UserId, pass) || pass.Known.Contains(externalId))
+            if (pass.DirectConversationIds.Contains(match.ChannelId) || IsOwn(match.UserId, pass) || (match.UserId is null && !pass.IncludeBots)
+                || pass.Known.Contains(externalId))
             {
                 pass.Skip(cursor, match.Ts);
                 continue;
@@ -442,9 +448,20 @@ public sealed class SlackChatReader(
             }
 
             var index = IndexOf(thread, match.Ts);
-            var target = index >= 0 && thread[index].UserId is { Length: > 0 }
-                ? thread[index]
-                : new SlackMessage(match.Ts, match.UserId, match.Text, null, null, null, 0, null);
+            var inAnswer = index >= 0 && SenderIdOf(thread[index]) is not null;
+            if (!inAnswer && match.UserId is null)
+            {
+                pass.Skip(cursor, match.Ts);
+                continue;
+            }
+
+            var target = inAnswer ? thread[index] : new SlackMessage(match.Ts, match.UserId, match.Text, null, null, null, 0, null);
+            if (IsOwn(target.UserId, pass) || (IsBot(target) && !pass.IncludeBots))
+            {
+                pass.Skip(cursor, match.Ts);
+                continue;
+            }
+
             var inThread = target.ThreadTs is { } threadTs && (threadTs != target.Ts || target.ReplyCount > 0);
             if (inThread)
             {
@@ -591,7 +608,7 @@ public sealed class SlackChatReader(
                     continue;
                 }
 
-                if (IsSkipped(message, pass.SelfUserId))
+                if (IsSkipped(message, pass))
                 {
                     pass.Skip(cursor, message.Ts);
                     continue;
@@ -651,7 +668,7 @@ public sealed class SlackChatReader(
 
     private async Task<SourceMessage> ToSourceMessageAsync(SlackPass pass, SlackCandidate candidate, CancellationToken cancellationToken)
     {
-        var sender = await NameOfAsync(pass, candidate.UserId, cancellationToken);
+        var sender = await SenderNameAsync(pass, candidate.IsBot, candidate.BotName, candidate.NameUserId, cancellationToken);
         var subject = candidate.Context switch
         {
             ChatContext.DirectMessage => candidate.Label.Length > 0 ? candidate.Label : sender,
@@ -663,16 +680,20 @@ public sealed class SlackChatReader(
         {
             foreach (var line in candidate.ContextMessages)
             {
-                var lineSender = await NameOfAsync(pass, line.UserId, cancellationToken);
+                var lineSender = await SenderNameAsync(pass, IsBot(line), line.BotName, line.UserId, cancellationToken);
                 context.Add(new ChatContextLine(ChatMessageId.Build(candidate.ConversationId, line.Ts), lineSender, Render(pass, line.Text)));
             }
         }
 
         return new SourceMessage(
-            ChatUid, candidate.ExternalId, sender, candidate.UserId, subject, SlackTimestamp.ToUtc(candidate.Ts),
+            ChatUid, candidate.ExternalId, sender, candidate.SenderId, subject, SlackTimestamp.ToUtc(candidate.Ts),
             BodyFor(pass, candidate), false, MessagePlatform.Slack, candidate.Context, context, candidate.ThreadTs,
-            ContentLabelFor(pass, candidate));
+            ContentLabelFor(pass, candidate), IsFromBot: candidate.IsBot);
     }
+
+    private Task<string> SenderNameAsync(
+        SlackPass pass, bool isBot, string botName, string? userId, CancellationToken cancellationToken) =>
+        isBot && botName.Length > 0 ? Task.FromResult(botName) : NameOfAsync(pass, userId, cancellationToken);
 
     private static string? ContentLabelFor(SlackPass pass, SlackCandidate candidate) =>
         (pass.WithText || pass.WithPreview) && NotifyPreview.Build(candidate.Text).Length == 0 ? LabelFor(candidate.FirstFileMimeType) : null;
@@ -782,14 +803,17 @@ public sealed class SlackChatReader(
             ChatMessageId.Build(conversationId, message.Ts),
             conversationId,
             message.Ts,
-            message.UserId!,
+            SenderIdOf(message)!,
             message.Text,
             context,
             label,
             inThread,
             pass.WithText ? earlier : [],
             message.FirstFileMimeType,
-            inThread ? message.ThreadTs : null);
+            inThread ? message.ThreadTs : null,
+            message.UserId,
+            IsBot(message),
+            message.BotName);
 
     private static IReadOnlyList<SlackMessage> Earlier(SlackPass pass, string conversationId, IReadOnlyList<SlackMessage> messages, int index) =>
         messages.Take(index).Where(message => IsContextMessage(pass, conversationId, message)).TakeLast(SlackDefaults.MaxContextLines).ToList();
@@ -823,19 +847,25 @@ public sealed class SlackChatReader(
     private static string ChannelLabel(SlackSearchMatch match) => ChatSubject.Channel(CleanName(match.ChannelName));
 
     private static bool IsContextMessage(SlackPass pass, string conversationId, SlackMessage message) =>
-        !string.IsNullOrEmpty(message.UserId)
-        && message.BotId is null
+        SenderIdOf(message) is not null
+        && (!IsBot(message) || pass.IncludeBots)
         && !pass.AiExcluded.Contains(ChatMessageId.Build(conversationId, message.Ts));
 
-    private static bool IsSkipped(SlackMessage message, string selfUserId) =>
-        (message.Subtype is not null
-            && message.Subtype is not (SlackApiConstants.ThreadBroadcastSubtype or SlackApiConstants.FileShareSubtype))
-        || message.BotId is not null
-        || string.IsNullOrEmpty(message.UserId)
-        || string.Equals(message.UserId, selfUserId, StringComparison.Ordinal);
+    private static bool IsSkipped(SlackMessage message, SlackPass pass) =>
+        IsOwn(message.UserId, pass)
+        || SenderIdOf(message) is null
+        || (IsBot(message) && !pass.IncludeBots)
+        || (message.Subtype is not null
+            && message.Subtype is not (SlackApiConstants.ThreadBroadcastSubtype or SlackApiConstants.FileShareSubtype
+                or SlackApiConstants.BotMessageSubtype));
 
-    private static bool IsOwnOrAnonymous(string? userId, SlackPass pass) =>
-        string.IsNullOrEmpty(userId) || string.Equals(userId, pass.SelfUserId, StringComparison.Ordinal);
+    private static bool IsBot(SlackMessage message) =>
+        message.BotId is not null || message.Subtype == SlackApiConstants.BotMessageSubtype;
+
+    private static string? SenderIdOf(SlackMessage message) =>
+        message.UserId is { Length: > 0 } userId ? userId : IsBot(message) ? message.BotId : null;
+
+    private static bool IsOwn(string? userId, SlackPass pass) => string.Equals(userId, pass.SelfUserId, StringComparison.Ordinal);
 
     private static int IndexOf(IReadOnlyList<SlackMessage> messages, string ts)
     {
