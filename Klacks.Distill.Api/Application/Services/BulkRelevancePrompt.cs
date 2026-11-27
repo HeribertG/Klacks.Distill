@@ -25,10 +25,10 @@ internal static class BulkRelevancePrompt
         """;
 
     internal static string UserText(SourceMessage message) => $"""
-        <message>
-        From: {PromptFields.Header(message.SenderName, FieldLimits.NameLength)} <{PromptFields.Header(message.SenderAddress, FieldLimits.HostLength)}>
-        Subject: {PromptFields.Header(message.Subject, FieldLimits.SubjectLength)}
-        Platform: {message.Platform}
+        {PromptFields.BlockStart}
+        {PromptFields.FromLabel} {PromptFields.Header(message.SenderName, FieldLimits.NameLength)} <{PromptFields.Header(message.SenderAddress, FieldLimits.HostLength)}>
+        {PromptFields.SubjectLabel} {PromptFields.Header(message.Subject, FieldLimits.SubjectLength)}
+        {PromptFields.PlatformLabel} {message.Platform}
         {PromptFields.BlockEnd}
         """;
 }
