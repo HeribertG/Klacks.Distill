@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -13,7 +14,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// <summary>
 /// The only way Distill talks to Slack: six read methods (<see cref="SlackApiMethods.ReadMethods"/>), each a POST to the fixed API host
 /// with the user token in the <c>Authorization</c> header and the arguments as a form, never in the address. Any other method is
-/// refused before anything is sent. Every call waits for its turn (<see cref="ISlackRequestPacer"/>). Slack's answer becomes a
+/// refused before anything is sent; a token that is not a well-formed user token (<see cref="SlackTokenRules.IsUserToken"/>) is never
+/// sent and ends like a refused token. Every call waits for its turn (<see cref="ISlackRequestPacer"/>). Slack's answer becomes a
 /// <see cref="SlackCallKind"/>: <c>ok</c>, rate limited (HTTP 429 or <c>ratelimited</c>; a <c>Retry-After</c> of at most 30 seconds
 /// is waited for once and the call repeated), sign-in required, missing scope, search unavailable, conversation gone, or failed (any
 /// other error, another HTTP status, a network failure, a timeout or an unreadable answer). A failure is a result, never an exception;
@@ -193,6 +195,14 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
         if (!SlackApiMethods.ReadMethods.Contains(method))
         {
             throw new InvalidOperationException(NotAllowedMessage);
+        }
+
+        if (!SlackTokenRules.IsUserToken(token))
+        {
+            logger.LogWarning(
+                "Slack method {SlackMethod} for source account {AccountId} was not sent: the stored token is not a user token",
+                method, accountId);
+            return SlackReply.Failure(SlackCallKind.SignInRequired, null, SlackApiConstants.InvalidAuthError);
         }
 
         var reply = await SendOnceAsync(accountId, token, method, arguments, cancellationToken);

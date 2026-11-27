@@ -265,6 +265,24 @@ public class SlackApiClientTests
         _pacer.Turns.ShouldBeEmpty();
     }
 
+    [TestCase("xoxp-1111-2222-malformed-marker-3c4d\r\nX-Injected: 1")]
+    [TestCase("xoxp-1111-2222-malformed-marker-3c4d\u0007")]
+    [TestCase("xoxp-1111-2222-malformed\tmarker-3c4d")]
+    [TestCase("")]
+    public async Task A_malformed_token_is_refused_like_invalid_auth_without_a_request_or_an_exception(string token)
+    {
+        _slack.OnJson(SlackApiMethods.AuthTest, SlackJson.AuthTest(TeamId, "Example", UserId, "anna", "https://example.slack.com/"));
+
+        var result = await CreateClient().AuthTestAsync(AccountId, token, CancellationToken.None);
+
+        result.Kind.ShouldBe(SlackCallKind.SignInRequired);
+        _slack.Requests.ShouldBeEmpty();
+        _pacer.Turns.ShouldBeEmpty();
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldNotContain("malformed");
+        logged.ShouldNotContain("marker-3c4d");
+    }
+
     [Test]
     public async Task An_unknown_error_is_logged_as_other_and_the_log_shows_neither_token_nor_text()
     {
