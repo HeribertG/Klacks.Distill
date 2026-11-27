@@ -25,6 +25,7 @@ export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestK
 
 export const CONNECTED_WITHOUT_COUNT_KEY = 'connection-test.kind.connected-no-count';
 export const UNKNOWN_KIND_KEY = 'connection-test.kind.failed';
+export const UNKNOWN_ACCOUNT_KIND_KEY = 'connection-test.kind.unknown-account';
 export const MAILBOX_GONE_KEY = 'mailboxes.error.gone';
 
 export const TEST_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {

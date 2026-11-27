@@ -4,7 +4,8 @@
  * Turns a connection test answer, or the failure of the test request, into what the page shows. A kind this UI does not
  * know gets the general failure text and never counts as working. For a Slack account the answers that read differently in
  * Slack get Slack sentences: connected (without a mail count), a refused key, and a failure that can also mean a key of
- * another workspace. The Microsoft sentence for "SignInRequired" is never shown for Slack.
+ * another workspace. The Microsoft sentence for "SignInRequired" is never shown for Slack. An account of a kind this UI does
+ * not know gets one neutral sentence, never a mail sentence, and never counts as working.
  * @param result - Answer of POST /api/source-accounts/{id}/test
  * @param kind - Kind of the tested account; mail when not given
  * @param key - i18n key of a failed test request
@@ -12,7 +13,13 @@
 import { MAIL_KIND, SLACK_KIND } from '../../domain/constants/source-kinds.constants';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
-import { CONNECTED_WITHOUT_COUNT_KEY, CONNECTION_TEST_KEYS, SLACK_CONNECTION_TEST_KEYS, UNKNOWN_KIND_KEY } from './mailbox-text-keys.constants';
+import {
+  CONNECTED_WITHOUT_COUNT_KEY,
+  CONNECTION_TEST_KEYS,
+  SLACK_CONNECTION_TEST_KEYS,
+  UNKNOWN_ACCOUNT_KIND_KEY,
+  UNKNOWN_KIND_KEY,
+} from './mailbox-text-keys.constants';
 import { MailboxTestOutcome } from './mailbox-test-outcome.interface';
 
 export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_KIND): MailboxTestOutcome {
@@ -22,6 +29,9 @@ export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_
   if (kind === SLACK_KIND) {
     const slackKey = Object.hasOwn(SLACK_CONNECTION_TEST_KEYS, result.kind) ? SLACK_CONNECTION_TEST_KEYS[result.kind] : undefined;
     return { key: slackKey ?? CONNECTION_TEST_KEYS[result.kind], ok: result.ok, messageCount: result.messageCount };
+  }
+  if (kind !== MAIL_KIND) {
+    return failureOutcome(UNKNOWN_ACCOUNT_KIND_KEY);
   }
   const key = result.kind === 'Connected' && result.messageCount === null ? CONNECTED_WITHOUT_COUNT_KEY : CONNECTION_TEST_KEYS[result.kind];
   return { key, ok: result.ok, messageCount: result.messageCount };

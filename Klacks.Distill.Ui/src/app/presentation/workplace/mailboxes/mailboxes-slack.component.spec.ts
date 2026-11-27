@@ -116,12 +116,11 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(rows()[0].querySelector('.workspace')).toBeNull();
     });
 
-    it('names the row by its workspace address when the display name is empty or the raw team id', async () => {
-      await open([slack({ displayName: '' }), slack({ id: 's-2', displayName: 'T0123ABCD', host: 'other.slack.com' })]);
+    it('names the row by its workspace address when the display name is empty, and keeps a name in the shape of a team id when an address is there', async () => {
+      await open([slack({ displayName: '' }), slack({ id: 's-2', displayName: 'TESTKONTO1', host: 'other.slack.com' })]);
 
       expect(textOf(cells(rows()[0])[0])).toBe('team-muster.slack.com');
-      expect(textOf(cells(rows()[1])[0])).toBe('other.slack.com');
-      expect(host.textContent).not.toContain('T0123ABCD');
+      expect(textOf(cells(rows()[1])[0])).toBe('TESTKONTO1');
     });
 
     it('says "Slack workspace" when neither a name nor a workspace address is there, also in the labels of its buttons', async () => {
@@ -225,7 +224,7 @@ describe('MailboxesComponent: Slack accounts', () => {
     });
 
     it('names an account without a usable name by its workspace address or "Slack workspace", never by its raw team id', async () => {
-      await open([slack({ displayName: 'T0123ABCD' }), slack({ id: 's-2', displayName: '', host: '' })]);
+      await open([slack({ displayName: '' }), slack({ id: 's-2', displayName: 'T0123ABCD', host: '' })]);
 
       expect(button(rows()[0], 'renew-token-button')?.getAttribute('aria-label')).toBe('Renew the key of "team-muster.slack.com"');
       expect(button(rows()[1], 'renew-token-button')?.getAttribute('aria-label')).toBe('Renew the key of "Slack workspace"');
@@ -370,15 +369,14 @@ describe('MailboxesComponent: Slack accounts', () => {
       expect(textOf(cells(rows()[0])[2])).toContain('Mode: only notify');
     });
 
-    it('names an account without a usable name by its workspace address, never by its raw team id', async () => {
-      await open([slack({ displayName: 'T0123ABCD' })]);
+    it('names an account without a name by its workspace address', async () => {
+      await open([slack({ displayName: '' })]);
 
       expect(button(rows()[0], 'mode-button')?.getAttribute('aria-label')).toBe('Change the mode of "team-muster.slack.com"');
       button(rows()[0], 'mode-button')?.click();
       await renderAll(fixture);
 
       expect(modalAccessibleName()).toBe('Mode of "team-muster.slack.com"');
-      expect(document.body.textContent).not.toContain('T0123ABCD');
     });
   });
 

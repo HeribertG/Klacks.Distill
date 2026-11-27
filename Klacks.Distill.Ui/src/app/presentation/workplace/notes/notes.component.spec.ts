@@ -365,7 +365,7 @@ describe('NotesComponent', () => {
     });
 
     it('never shows the raw team id of an account without a name, in the note and in the account filter', async () => {
-      const unnamed: SourceAccountSummary = { ...SLACK_ACCOUNT, displayName: 'T0123ABCD' };
+      const unnamed: SourceAccountSummary = { ...SLACK_ACCOUNT, displayName: '' };
       await open(pageOf([chat({ sourceAccountName: 'T0123ABCD' })]), [ACCOUNT, unnamed]);
 
       expect(text(articles()[0])).toContain('Account: team-muster.slack.com');

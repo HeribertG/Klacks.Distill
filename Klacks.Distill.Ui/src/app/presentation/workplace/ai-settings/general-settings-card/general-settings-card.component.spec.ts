@@ -99,7 +99,8 @@ describe('GeneralSettingsCardComponent', () => {
       const hint = textOf(host.querySelector('#general-budget-hint'));
       expect(budget().getAttribute('aria-describedby')).toContain('general-budget-hint');
       expect(hint).toContain('The number 0 means: Distill makes no AI call at all');
-      expect(hint).toContain('every mail waits');
+      expect(hint).toContain('mails and Slack messages in the mode "Summarise with AI" count together');
+      expect(hint).toContain('all these messages wait; notes without AI (Slack accounts in the mode "Only notify") are still written');
       expect(hint).toContain('There is no "unlimited"; use the maximum 100,000,000');
       expect(hint).toContain('the field must not be empty');
     });
@@ -107,7 +108,7 @@ describe('GeneralSettingsCardComponent', () => {
     it('explains the language and what the note language does', async () => {
       await open();
 
-      expect(textOf(host.querySelector('#general-language-hint'))).toContain('whatever the language of the mail');
+      expect(textOf(host.querySelector('#general-language-hint'))).toContain('whatever the language of the mail or Slack message');
     });
 
     it('shows no form while the settings are not loaded', async () => {

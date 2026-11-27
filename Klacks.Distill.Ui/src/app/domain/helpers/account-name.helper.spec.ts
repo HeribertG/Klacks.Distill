@@ -40,12 +40,17 @@ describe('accountName', () => {
     expect(accountName(slack())).toBe('Team Muster');
   });
 
-  it.each(['', '   ', 'T0123ABCD'])('takes the workspace address when the display name is %j', (displayName) => {
+  it.each(['', '   '])('takes the workspace address when the display name is %j', (displayName) => {
     expect(accountName(slack({ displayName }))).toBe('team-muster.slack.com');
+  });
+
+  it.each(['T0123ABCD', 'TESTKONTO1'])('shows the name %s in the shape of a team id when a workspace address is there', (displayName) => {
+    expect(accountName(slack({ displayName, host: 'team.slack.com' }))).toBe(displayName);
   });
 
   it('has no name when neither a usable display name nor a workspace address is there', () => {
     expect(accountName(slack({ displayName: 'T0123ABCD', host: '' }))).toBeNull();
+    expect(accountName(slack({ displayName: 'TESTKONTO1', host: ' ' }))).toBeNull();
     expect(accountName(slack({ displayName: ' ', host: '  ' }))).toBeNull();
   });
 
@@ -60,20 +65,28 @@ describe('slackAccountName', () => {
     expect(slackAccountName('  Team Muster ', 'team-muster.slack.com')).toBe('Team Muster');
   });
 
-  it.each(['', '  ', 'T0123ABCD'])('takes the workspace address when the name is %j', (name) => {
+  it.each(['', '  '])('takes the workspace address when the name is %j', (name) => {
     expect(slackAccountName(name, ' team-muster.slack.com ')).toBe('team-muster.slack.com');
   });
 
-  it('has no name when neither is usable', () => {
+  it('treats a name in the shape of a team id as the raw id only while the workspace address is empty', () => {
     expect(slackAccountName('T0123ABCD', '')).toBeNull();
+    expect(slackAccountName('TESTKONTO1', '')).toBeNull();
+    expect(slackAccountName('TESTKONTO1', 'team.slack.com')).toBe('TESTKONTO1');
+    expect(slackAccountName('T0123ABCD', 'team.slack.com')).toBe('T0123ABCD');
+  });
+
+  it('has no name when both are empty', () => {
+    expect(slackAccountName('', ' ')).toBeNull();
   });
 });
 
 describe('listedAccountName', () => {
-  const ACCOUNTS = [slack({ displayName: 'T0123ABCD' }), slack({ id: 'm-1', kind: 'Imap', authKind: 'Password', displayName: 'Privat' })];
+  const ACCOUNTS = [slack({ displayName: 'T0123ABCD', host: '' }), slack({ id: 'm-1', kind: 'Imap', authKind: 'Password', displayName: 'Privat' })];
 
   it('names a listed account by the rule of accountName', () => {
-    expect(listedAccountName(ACCOUNTS, 's-1', 'T0123ABCD', true)).toBe('team-muster.slack.com');
+    expect(listedAccountName(ACCOUNTS, 's-1', 'T0123ABCD', true)).toBeNull();
+    expect(listedAccountName([slack({ displayName: 'TESTKONTO1' })], 's-1', 'TESTKONTO1', true)).toBe('TESTKONTO1');
     expect(listedAccountName(ACCOUNTS, 'm-1', 'Alter Name', false)).toBe('Privat');
   });
 

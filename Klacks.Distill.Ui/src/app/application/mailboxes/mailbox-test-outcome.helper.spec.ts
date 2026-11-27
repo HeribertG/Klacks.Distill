@@ -2,6 +2,7 @@
 
 import { ConnectionTestKind } from '../../domain/models/mailboxes/connection-test-kind.type';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
+import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
 
 const answer = (kind: string, overrides: Partial<ConnectionTestResult> = {}): ConnectionTestResult => ({
@@ -84,4 +85,17 @@ describe('toOutcome for a Slack account', () => {
     expect(toOutcome(answer('SignInRequired'), 'Imap').key).toBe('connection-test.kind.sign-in-required');
     expect(toOutcome(answer('Connected', { ok: true }), 'Imap').key).toBe('connection-test.kind.connected-no-count');
   });
+});
+
+describe('toOutcome for an account of a kind this UI does not know', () => {
+  it.each(['Connected', 'AuthenticationFailed', 'SignInRequired', 'Failed', 'SlackMissingScope'])(
+    'gives the answer %s the neutral sentence, never a mail sentence, and never reports it as working',
+    (kind) => {
+      expect(toOutcome(answer(kind, { ok: kind === 'Connected', messageCount: 3 }), 'Telegram' as SourceKind)).toEqual({
+        key: 'connection-test.kind.unknown-account',
+        ok: false,
+        messageCount: null,
+      });
+    },
+  );
 });

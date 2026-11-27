@@ -513,7 +513,7 @@ describe('RunComponent', () => {
 
     it('never shows the raw team id of a Slack account: its workspace address, or the word for it', async () => {
       await open(IDLE, [
-        account({ id: 's-1', displayName: 'T0123ABCD', kind: 'Slack', authKind: 'SlackUserToken', host: 'team-muster.slack.com' }),
+        account({ id: 's-1', displayName: '', kind: 'Slack', authKind: 'SlackUserToken', host: 'team-muster.slack.com' }),
         account({ id: 's-2', displayName: 'T0999ABCDE', kind: 'Slack', authKind: 'SlackUserToken', host: '' }),
       ]);
 

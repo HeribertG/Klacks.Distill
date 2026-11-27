@@ -631,7 +631,7 @@ describe('SlackAddDialogComponent', () => {
       expect(textOf(el('.done-domain'))).toBe('Workspace address: team-muster.slack.com');
       expect(textOf(el('.done-mode'))).toBe('Distill summarises the messages of this account with AI.');
       expect(textOf(el('.modal-body'))).toContain(
-        'After connecting, Distill fetches at most 50 messages from the 7 days before, newest first; it does not fetch older messages from that time later. Everything that arrives new from connecting on, Distill reads in full.',
+        'Distill fetches at most 50 messages from the 7 days before connecting: the newest from the conversations and mentions it reaches first. It does not fetch the rest of that week. What arrives new from connecting on, Distill reads continuously, at most 50 messages per pass: direct messages, group messages, mentions and replies in threads it follows.',
       );
       expect(textOf(el('.modal-body'))).not.toContain('next pass');
       expect(el('.step-count')).toBeNull();
@@ -658,12 +658,11 @@ describe('SlackAddDialogComponent', () => {
       expect(activeModal.close).toHaveBeenCalledWith({ accountId: 's-1', displayName: 'Firma' });
     });
 
-    it('names the workspace by its address when Slack gave no name or only the raw team id', async () => {
-      await connect('', { ...CREATED, workspaceName: 'T0123ABCD' });
+    it('names the workspace by its address when Slack gave no name', async () => {
+      await connect('', { ...CREATED, workspaceName: '' });
       answerList();
 
       expect(textOf(el('.modal-body'))).toContain('Connected with "team-muster.slack.com" as "anna".');
-      expect(textOf(el('.modal-body'))).not.toContain('T0123ABCD');
       await click('#slack-add-finish');
       expect(activeModal.close).toHaveBeenCalledWith({ accountId: 's-1', displayName: 'team-muster.slack.com' });
     });

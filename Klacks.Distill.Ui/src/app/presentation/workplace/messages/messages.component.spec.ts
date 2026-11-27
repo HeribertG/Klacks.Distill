@@ -489,7 +489,7 @@ describe('MessagesComponent', () => {
   describe('chat messages', () => {
     const SLACK_ACCOUNT: SourceAccountSummary = {
       id: 's-1',
-      displayName: 'T0123ABCD',
+      displayName: '',
       host: 'team-muster.slack.com',
       userName: 'anna',
       folder: '',

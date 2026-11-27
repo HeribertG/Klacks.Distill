@@ -2,14 +2,16 @@
 
 /**
  * The name an account row shows. A mail account keeps its display name exactly. A Slack account shows its display name
- * (the workspace name by default) unless it is empty or only Slack's raw team id (the API's last fallback when Slack gave
- * neither name nor domain), then its workspace address, and null when that is empty too (the page shows a placeholder).
- * slackAccountName applies the same rule to a name and a workspace address that do not come from the list (the answer of
- * a create). isSlackTeamId tells whether a text has the shape of a Slack team id: "T" followed by 8 to 11 upper-case
- * letters or digits with at least one digit among them (9 to 12 characters in all), so a name such as "TECHNOLOGY" stays a
- * name. listedAccountName names the account of a list row (a note, a stored or given-up message): by the rule
- * of accountName when the account is in the account list, otherwise by the account name of the row, except that a chat
- * row whose name is only a raw team id has no name.
+ * (the workspace name by default) unless it is empty, then its workspace address, and null when that is empty too (the page
+ * shows a placeholder). The API falls back to Slack's raw team id only when Slack gave neither a workspace name nor a
+ * domain, and the workspace address is that domain, so a display name in the shape of a team id counts as the raw id only
+ * while the workspace address is empty; with an address it is a name the user chose (for example "TESTKONTO1") and is
+ * shown. slackAccountName applies the same rule to a name and a workspace address that do not come from the list (the
+ * answer of a create). isSlackTeamId tells whether a text has the shape of a Slack team id: "T" followed by 8 to 11
+ * upper-case letters or digits with at least one digit among them (9 to 12 characters in all). listedAccountName names the
+ * account of a list row (a note, a stored or given-up message): by the rule of accountName when the account is in the
+ * account list, otherwise by the account name of the row, except that a chat row whose name has the shape of a team id has
+ * no name (the row carries no workspace address, so the shape alone decides there).
  * @param account - The account as the API listed it
  * @param accounts - The accounts as the API listed them; empty when they could not be read
  * @param accountId - The account id of the row
@@ -45,7 +47,7 @@ export function listedAccountName(
 
 export function slackAccountName(displayName: string, workspaceAddress: string): string | null {
   const name = displayName.trim();
-  if (name !== '' && !isSlackTeamId(name)) return name;
   const workspace = workspaceAddress.trim();
+  if (name !== '' && (workspace !== '' || !isSlackTeamId(name))) return name;
   return workspace !== '' ? workspace : null;
 }
