@@ -3,7 +3,7 @@
 import { importProvidersFrom } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { faInbox, faNoteSticky } from '@fortawesome/free-solid-svg-icons';
+import { faInbox, faNoteSticky, faUser } from '@fortawesome/free-solid-svg-icons';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { NavItem } from './nav-item.interface';
@@ -13,15 +13,17 @@ const ITEMS: readonly NavItem[] = [
   { id: 'notes', path: 'notes', labelKey: 'common.save', icon: faNoteSticky },
   { id: 'mailboxes', path: 'mailboxes', labelKey: 'common.close', icon: faInbox },
 ];
+const BOTTOM_ITEMS: readonly NavItem[] = [{ id: 'profile', path: 'profile', labelKey: 'nav.profile', icon: faUser }];
 
 describe('NavComponent', () => {
-  const create = () => {
+  const create = (bottomItems?: readonly NavItem[]) => {
     TestBed.configureTestingModule({
       imports: [NavComponent],
       providers: [
         provideRouter([
           { path: 'notes', children: [] },
           { path: 'mailboxes', children: [] },
+          { path: 'profile', children: [] },
         ]),
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
@@ -29,6 +31,7 @@ describe('NavComponent', () => {
     TestBed.inject(TranslateService).use('en');
     const fixture = TestBed.createComponent(NavComponent);
     fixture.componentRef.setInput('items', ITEMS);
+    if (bottomItems) fixture.componentRef.setInput('bottomItems', bottomItems);
     fixture.detectChanges();
     return { fixture, host: fixture.nativeElement as HTMLElement };
   };
@@ -37,13 +40,24 @@ describe('NavComponent', () => {
     document.querySelectorAll('ngb-tooltip-window').forEach((element) => element.remove());
   });
 
-  it('renders one link per item with the translated label as accessible name', () => {
+  it('renders one link per item with the translated label as accessible name, and an empty bottom group by default', () => {
     const { host } = create();
 
-    const links = Array.from(host.querySelectorAll('a'));
+    const links = Array.from(host.querySelectorAll('.nav-main a'));
     expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(['Save', 'Close']);
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/notes', '/mailboxes']);
+    expect(host.querySelectorAll('.nav-bottom a').length).toBe(0);
     expect(host.querySelector('nav')?.getAttribute('aria-label')).toBe('Main navigation');
+  });
+
+  it('puts the bottom items into their own group after the pages, at the foot of the rail', () => {
+    const { host } = create(BOTTOM_ITEMS);
+
+    const bottom = Array.from(host.querySelectorAll<HTMLAnchorElement>('nav > .nav-bottom a'));
+    expect(bottom.map((link) => link.getAttribute('href'))).toEqual(['/profile']);
+    expect(bottom[0].id).toBe('nav-profile');
+    expect(bottom[0].getAttribute('aria-label')).toBe('My Profile');
+    expect(Array.from(host.querySelector('nav')?.children ?? []).map((group) => group.className)).toEqual(['nav-main', 'nav-bottom']);
   });
 
   it('shows the translated label as tooltip', () => {
@@ -55,14 +69,14 @@ describe('NavComponent', () => {
     expect(document.querySelector('ngb-tooltip-window')?.textContent).toContain('Save');
   });
 
-  it('marks the link of the current page with aria-current', async () => {
-    const { fixture, host } = create();
+  it('marks the link of the current page with aria-current, also in the bottom group', async () => {
+    const { fixture, host } = create(BOTTOM_ITEMS);
 
-    await TestBed.inject(Router).navigateByUrl('/notes');
+    await TestBed.inject(Router).navigateByUrl('/profile');
     fixture.detectChanges();
 
-    const links = Array.from(host.querySelectorAll('a'));
-    expect(links[0].getAttribute('aria-current')).toBe('page');
-    expect(links[1].getAttribute('aria-current')).toBeNull();
+    const main = Array.from(host.querySelectorAll('.nav-main a'));
+    expect(main.map((link) => link.getAttribute('aria-current'))).toEqual([null, null]);
+    expect(host.querySelector('.nav-bottom a')?.getAttribute('aria-current')).toBe('page');
   });
 });

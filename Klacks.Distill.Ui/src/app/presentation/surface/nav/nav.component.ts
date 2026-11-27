@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Icon rail with one link per page. The label of each link is its accessible name and its tooltip.
+ * Icon rail with one link per page and a bottom group at the foot of the rail (the profile, placed like the bottom cell of
+ * the sister product's rail). The label of each link is its accessible name and its tooltip.
  * @param items - The pages to link to, in display order
+ * @param bottomItems - The links of the bottom group, in display order
  */
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
@@ -20,4 +22,5 @@ import { NavItem } from './nav-item.interface';
 })
 export class NavComponent {
   readonly items = input.required<readonly NavItem[]>();
+  readonly bottomItems = input<readonly NavItem[]>([]);
 }
