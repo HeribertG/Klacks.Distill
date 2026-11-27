@@ -67,7 +67,7 @@ public class SettingsApiTests
     }
 
     [Test]
-    public async Task Stored_settings_are_shown_and_used_by_the_next_pass()
+    public async Task Stored_settings_are_shown_and_resolved_as_the_effective_settings_of_the_next_pass()
     {
         (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget })).StatusCode
             .ShouldBe(HttpStatusCode.NoContent);
