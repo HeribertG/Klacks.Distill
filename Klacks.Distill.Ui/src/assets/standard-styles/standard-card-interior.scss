@@ -1,0 +1,86 @@
+@use "../../assets/standard-styles/colors.scss";
+
+.header-container {
+  display: flex;
+  flex-flow: row;
+}
+
+.container-header {
+  padding-top: 25px;
+  padding-inline-start: 30px;
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  color: var(--colorHeadline);
+  height: 50px;
+}
+
+.container-subline {
+  margin-top: 4px;
+  margin-bottom: -8px;
+  margin-inline-start: 30px;
+  font-size: var(--fontSizeSmall);
+  font-weight: 600;
+  color: var(--colorSubHeadline);
+}
+
+.container-subline-borderless {
+  font-size: var(--fontSizeSmall);
+  font-weight: 600;
+  color: var(--colorSubHeadline);
+}
+
+.settings-hint {
+  font-size: var(--fontSizeLabel);
+  font-weight: 500;
+  color: var(--colorLabel);
+  line-height: 1.5;
+}
+
+.hint-text {
+  &:is(p) {
+    margin-inline-start: 30px;
+    padding-inline-end: 40px;
+    max-width: 880px;
+    font-style: italic;
+    opacity: 0.85;
+  }
+
+  &:is(small) {
+    display: block;
+    margin-top: 4px;
+  }
+}
+
+.status-text-success {
+  color: var(--standartGreenColor);
+}
+
+.status-text-error {
+  color: var(--standartRedColor);
+}
+
+.container-line {
+  margin-top: 25px;
+  border-top: 1px solid var(--colorLine);
+}
+
+.container-card {
+  display: inline;
+  flex-direction: column;
+}
+
+.first {
+  padding-top: 10px;
+  margin-inline-start: 30px;
+  padding-inline-end: 40px;
+}
+
+button {
+  -moz-appearance: none;
+  -webkit-appearance: none;
+}
+
+span[type="button"] {
+  -moz-appearance: none;
+  -webkit-appearance: none;
+}
