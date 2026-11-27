@@ -2,7 +2,9 @@
 
 /**
  * The page "Abruf": starts a pass in the background, says in plain words whether a pass is running, what the last pass did
- * (each counter that is not zero with one sentence, zeros folded away) and, per account (mailbox or chat account), the last sync and the last error; a warning is not shown as a failed attempt.
+ * (each counter that is not zero with one sentence, zeros folded away) and, per account (mailbox or chat account), its name,
+ * its kind, the last sync and the last error; a warning is not shown as a failed attempt. An account is named by the rule of
+ * accountName, so a raw Slack team id is never shown.
  * The status text is a live region; real errors are in an alert region. The state and the polling live in the page
  * service, which ends with the page. The page reads the AI settings once and says in one line, with a link, when the
  * default model cannot write notes.
@@ -15,14 +17,24 @@ import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/
 import { LanguageService } from '../../../application/preferences/language.service';
 import { RunPageService } from '../../../application/run/run-page.service';
 import { COUNTER_EXPLAIN_KEYS, COUNTER_KEYS, NO_RESULT_KEY, OUTCOME_KEYS, RESULT_KEYS } from '../../../application/run/run-text-keys.constants';
+import { SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
+import { accountName } from '../../../domain/helpers/account-name.helper';
 import { groupCounters } from '../../../domain/helpers/counter-groups.helper';
 import { durationSeconds, formatDuration } from '../../../domain/helpers/duration-format.helper';
+import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
+import { SourceAuthKind } from '../../../domain/models/mailboxes/source-auth-kind.type';
 import { CounterGroups } from '../../../domain/models/pipeline/counter-groups.interface';
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { TimeOfDayPipe } from '../../shared/pipes/time-of-day.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { RefreshButtonComponent } from '../../shared/refresh-button/refresh-button.component';
+
+const SLACK_UNNAMED_KEY = 'mailboxes.slack-unnamed';
+const SLACK_KIND_KEY = 'mailboxes.kind.slack';
+const MICROSOFT_SIGN_IN_KEY = 'mailboxes.sign-in.microsoft';
+const PASSWORD_SIGN_IN_KEY = 'mailboxes.sign-in.password';
+const MICROSOFT_AUTH_KIND: SourceAuthKind = 'MicrosoftOAuth';
 
 @Component({
   selector: 'app-run',
@@ -42,6 +54,7 @@ export class RunComponent implements OnInit {
   protected readonly counterKeys = COUNTER_KEYS;
   protected readonly explainKeys = COUNTER_EXPLAIN_KEYS;
   protected readonly noResultKey = NO_RESULT_KEY;
+  protected readonly unnamedKey = SLACK_UNNAMED_KEY;
 
   protected readonly lastPass = computed<PipelineLastPass | null>(() => this.run.status()?.lastPass ?? null);
 
@@ -68,5 +81,14 @@ export class RunComponent implements OnInit {
   ngOnInit(): void {
     this.run.load();
     this.readiness.check();
+  }
+
+  protected nameOf(account: SourceAccountSummary): string | null {
+    return accountName(account);
+  }
+
+  protected kindKey(account: SourceAccountSummary): string {
+    if (account.kind === SLACK_KIND) return SLACK_KIND_KEY;
+    return account.authKind === MICROSOFT_AUTH_KIND ? MICROSOFT_SIGN_IN_KEY : PASSWORD_SIGN_IN_KEY;
   }
 }

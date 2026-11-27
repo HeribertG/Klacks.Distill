@@ -223,7 +223,7 @@ describe('RunComponent', () => {
 
     it('shows the automatic interval', async () => {
       await open({ ...IDLE, pollIntervalMinutes: 7 });
-      expect(text(host.querySelector('.automatic'))).toBe('Distill reads the mailboxes automatically every 7 minutes.');
+      expect(text(host.querySelector('.automatic'))).toBe('Distill reads the accounts automatically every 7 minutes.');
     });
 
     it('says that automatic passes are off', async () => {
@@ -331,7 +331,7 @@ describe('RunComponent', () => {
       await settle();
 
       expect(text(statusRegion())).toContain('There is no result for this pass.');
-      expect(text(statusRegion())).toContain('under the mailboxes');
+      expect(text(statusRegion())).toContain('under the accounts');
       expect(text(statusRegion())).not.toContain('The pass is finished.');
       http.expectOne(ACCOUNTS_URL).flush([]);
     });
@@ -409,11 +409,28 @@ describe('RunComponent', () => {
       expect(Array.from(zero.querySelectorAll('li')).map((item) => text(item))).toContain('Given up');
     });
 
+    it('explains the notes made without AI in one sentence, right after the summarised ones', async () => {
+      await open({ ...IDLE, lastPass: lastPass({ counters: { ...ZEROS, fetched: 5, distilled: 2, notified: 3 } }) });
+
+      const items = counterItems().map((item) => text(item));
+      expect(items).toHaveLength(3);
+      expect(items[2]).toContain('3');
+      expect(items[2]).toContain('Reported without AI');
+      expect(items[2]).toContain('because their account is set to "Only notify" or they arrived in that mode');
+      expect(items[2]).not.toContain('fixed notice');
+    });
+
+    it('says that a pass reads chat accounts too', async () => {
+      await open(IDLE);
+
+      expect(text(host.querySelector('.intro'))).toContain('all enabled mailboxes and chat accounts');
+    });
+
     it('says that nothing happened when every counter is zero', async () => {
       await open({ ...IDLE, lastPass: lastPass() });
 
       expect(counterItems()).toHaveLength(0);
-      expect(text(host.querySelector('.last-pass'))).toContain('Distill read or processed no mail in this pass');
+      expect(text(host.querySelector('.last-pass'))).toContain('Distill read or processed no message in this pass');
     });
 
     it('explains why there are no counters for a pass that did not run to the end', async () => {
@@ -445,12 +462,13 @@ describe('RunComponent', () => {
       ]);
 
       const rows = mailboxRows().map((row) => cells(row));
-      expect(rows[0]).toEqual(['Privat', formatTimestamp('2026-11-26T09:00:00Z', 'en'), 'OK']);
-      expect(rows[1]).toEqual(['Arbeit', 'never', 'not read yet']);
-      expect(rows[3][1]).toBe(`${formatTimestamp('2026-11-26T09:00:00Z', 'en')}, without success`);
-      expect(rows[2][2]).toBe('New sign-in needed');
-      expect(rows[3][2]).toBe('Distill could not read this account at the last pass. Error type (for support): ImapProtocolException');
-      expect(rows[4][2]).toBe('Microsoft could not be reached at the last pass');
+      expect(rows[0]).toEqual(['Privat', 'Mail with password', formatTimestamp('2026-11-26T09:00:00Z', 'en'), 'OK']);
+      expect(rows[1]).toEqual(['Arbeit', 'Mail with password', 'never', 'not read yet']);
+      expect(rows[2][1]).toBe('Mail with Microsoft');
+      expect(rows[3][2]).toBe(`${formatTimestamp('2026-11-26T09:00:00Z', 'en')}, without success`);
+      expect(rows[2][3]).toBe('New sign-in needed');
+      expect(rows[3][3]).toBe('Distill could not read this account at the last pass. Error type (for support): ImapProtocolException');
+      expect(rows[4][3]).toBe('Microsoft could not be reached at the last pass');
       const small = mailboxRows()[3].querySelector('small.error-detail') as HTMLElement;
       expect(text(small)).toBe('Error type (for support): ImapProtocolException');
       expect(text(mailboxRows()[3].querySelector('.state'))).toBe('Distill could not read this account at the last pass.');
@@ -464,9 +482,29 @@ describe('RunComponent', () => {
 
       const rows = mailboxRows().map((row) => cells(row));
       expect(rows[0][0]).toBe('Team');
-      expect(rows[0][1]).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
-      expect(rows[0][2]).toContain('At the last pass Slack slowed Distill down, or reading this account took too long.');
-      expect(rows[1][2]).toBe('Needs reconnecting: renew the key');
+      expect(rows[0][1]).toBe('Slack');
+      expect(rows[0][2]).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
+      expect(rows[0][3]).toContain('At the last pass Slack slowed Distill down, or reading this account took too long.');
+      expect(rows[1][3]).toBe('Needs reconnecting: renew the key');
+    });
+
+    it('never shows the raw team id of a Slack account: its workspace address, or the word for it', async () => {
+      await open(IDLE, [
+        account({ id: 's-1', displayName: 'T0123ABCD', kind: 'Slack', authKind: 'SlackUserToken', host: 'team-muster.slack.com' }),
+        account({ id: 's-2', displayName: 'T0999ABCDE', kind: 'Slack', authKind: 'SlackUserToken', host: '' }),
+      ]);
+
+      const rows = mailboxRows().map((row) => cells(row));
+      expect(rows[0][0]).toBe('team-muster.slack.com');
+      expect(rows[1][0]).toBe('Slack workspace');
+      expect(text(host.querySelector('.mailboxes'))).not.toMatch(/T0123ABCD|T0999ABCDE/);
+    });
+
+    it('names the column of the kind like the accounts page', async () => {
+      await open(IDLE, [account()]);
+
+      const headers = Array.from(host.querySelectorAll('.mailboxes-table thead th')).map((header) => text(header));
+      expect(headers).toEqual(['Name', 'Kind and sign-in', 'Last attempt', 'State']);
     });
 
     it('says plainly that no mailbox is set up', async () => {
@@ -482,7 +520,7 @@ describe('RunComponent', () => {
       http.expectOne(ACCOUNTS_URL).flush([account({ lastSyncUtc: '2026-11-26T10:02:10Z' })]);
       await settle();
 
-      expect(cells(mailboxRows()[0])[1]).toBe(formatTimestamp('2026-11-26T10:02:10Z', 'en'));
+      expect(cells(mailboxRows()[0])[2]).toBe(formatTimestamp('2026-11-26T10:02:10Z', 'en'));
     });
 
     it('names a failed mailbox list in an alert and lets the reader try again', async () => {

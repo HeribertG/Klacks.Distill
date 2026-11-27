@@ -151,6 +151,7 @@
           <thead>
             <tr>
               <th scope="col">{{ 'mailboxes.column.name' | translate }}</th>
+              <th scope="col">{{ 'mailboxes.column.sign-in' | translate }}</th>
               <th scope="col">{{ 'mailboxes.column.last-sync' | translate }}</th>
               <th scope="col">{{ 'mailboxes.column.state' | translate }}</th>
             </tr>
@@ -158,7 +159,8 @@
           <tbody>
             @for (row of mailboxRows(); track row.account.id) {
               <tr>
-                <td class="name">{{ row.account.displayName }}</td>
+                <td class="name">{{ nameOf(row.account) ?? (unnamedKey | translate) }}</td>
+                <td class="kind">{{ kindKey(row.account) | translate }}</td>
                 <td class="last-sync">
                   @if (row.account.lastSyncUtc; as lastSync) {
                     @if (row.lastAttemptFailed) {
