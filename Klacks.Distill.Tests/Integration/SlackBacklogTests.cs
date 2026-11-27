@@ -434,6 +434,69 @@ public class SlackBacklogTests
     }
 
     [Test]
+    public async Task After_the_migration_a_conversation_whose_cursor_still_waits_at_the_old_first_run_start_brings_no_old_week_but_its_new_messages()
+    {
+        const string Conversation = "D0CONV01";
+        const int OldMinutes = 3 * 24 * 60;
+        const int TakenBeforeTheMigration = 3;
+        var account = await _context.SourceAccounts.SingleAsync(stored => stored.Id == SlackAccount);
+        account.ChatBacklogBoundaryUtc = Start;
+        account.ChatBacklogClosedUtc = Start.AddDays(1);
+        account.ChatBacklogTaken = TakenBeforeTheMigration;
+        _context.ChatCursors.Add(new ChatCursor
+        {
+            Id = Guid.NewGuid(), SourceAccountId = SlackAccount, CursorKind = ChatCursorKind.Conversation, ConversationId = Conversation,
+            ThreadTs = string.Empty, ConversationLabel = "Anna",
+            LastTs = SlackTimestamp.FromUtc(Connected.AddDays(-SlackDefaults.InitialBackfillDays)),
+        });
+        await _context.SaveChangesAsync();
+        _directs.Add(Conversation);
+        _history[Conversation] = [SlackJson.Message(After(60), Anna, "since connecting"), SlackJson.Message(Before(OldMinutes), Anna, "old week")];
+        _clock.UtcNow = Start.AddDays(1);
+
+        await RunAsync();
+
+        _slack.RequestsFor(SlackApiMethods.ConversationsHistory).Single(request => request.Form["channel"] == Conversation)
+            .Form["oldest"].ShouldBe(SlackTimestamp.FromUtc(Start));
+        (await StoredExternalIdsAsync()).ShouldBe([ChatMessageId.Build(Conversation, After(60))]);
+        (await AccountAsync()).ChatBacklogTaken.ShouldBe(TakenBeforeTheMigration);
+    }
+
+    [Test]
+    public async Task A_stored_thread_cursor_before_the_boundary_is_moved_up_to_it_when_the_backlog_closes_by_time()
+    {
+        const string Channel = "C0THREAD1";
+        const int ParentMinutes = 120;
+        const int OldReplyMinutes = 30;
+        const int CursorMinutes = 60;
+        const int FollowDaysLeft = 3;
+        var closing = Start.AddDays(SlackDefaults.BacklogOpenDays);
+        var parentTs = Before(ParentMinutes);
+        var newReply = SlackTimestamp.FromUtc(closing.AddHours(-1));
+        _context.ChatCursors.Add(new ChatCursor
+        {
+            Id = Guid.NewGuid(), SourceAccountId = SlackAccount, CursorKind = ChatCursorKind.Thread, ConversationId = Channel,
+            ThreadTs = parentTs, ConversationLabel = "#general", LastTs = Before(CursorMinutes), FollowUntilUtc = closing.AddDays(FollowDaysLeft),
+        });
+        await _context.SaveChangesAsync();
+        _replies[Channel] =
+        [
+            SlackJson.Message(parentTs, Self, "my question", parentTs, 2),
+            SlackJson.Message(Before(OldReplyMinutes), Bob, "old reply", parentTs),
+            SlackJson.Message(newReply, Bob, "new reply", parentTs),
+        ];
+        _clock.UtcNow = closing;
+
+        await RunAsync();
+
+        (await AccountAsync()).ChatBacklogClosedUtc.ShouldBe(closing);
+        _slack.RequestsFor(SlackApiMethods.ConversationsReplies).Single(request => request.Form["channel"] == Channel)
+            .Form["oldest"].ShouldBe(SlackTimestamp.FromUtc(Start));
+        (await StoredExternalIdsAsync()).ShouldBe([ChatMessageId.Build(Channel, newReply)]);
+        (await _context.ChatCursors.AsNoTracking().SingleAsync(cursor => cursor.CursorKind == ChatCursorKind.Thread)).LastTs.ShouldBe(newReply);
+    }
+
+    [Test]
     public async Task A_backlog_count_that_fails_leaves_no_reference_and_no_tracked_row_and_the_next_pass_stores_the_message_once()
     {
         const string Conversation = "D0CONV01";
