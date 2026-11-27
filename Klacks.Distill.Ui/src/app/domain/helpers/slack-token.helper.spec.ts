@@ -14,6 +14,18 @@ describe('slackTokenErrorKey', () => {
     },
   );
 
+  it.each([
+    ['a space', 'xoxp-1111 2222'],
+    ['a tab', 'xoxp-1111\t2222'],
+    ['a line break', 'xoxp-1111\n2222'],
+    ['a no-break space', 'xoxp-1111 2222'],
+    ['a control character', 'xoxp-1111\u00002222'],
+    ['a zero-width space', 'xoxp-1111​2222'],
+    ['a letter outside ASCII', 'xoxp-1111ä2222'],
+  ])('refuses a user token with %s inside before anything is sent', (_label, value) => {
+    expect(slackTokenErrorKey(value)).toBe('slack-token.error.hidden-characters');
+  });
+
   it.each(['xoxp-1111-2222-3333-abc', '  xoxp-1111-2222-3333-abc  '])('accepts the user token %j, also with spaces at its ends', (value) => {
     expect(slackTokenErrorKey(value)).toBeNull();
   });

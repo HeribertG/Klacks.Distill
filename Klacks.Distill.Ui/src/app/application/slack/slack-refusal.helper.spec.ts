@@ -61,6 +61,25 @@ describe('slackRefusal', () => {
     },
   );
 
+  it.each([
+    ['1', 1],
+    ['3600', 3600],
+  ])('keeps a wait of %s seconds, the range the API documents', (value, seconds) => {
+    expect(slackRefusal(refused(429, null, { 'Retry-After': value }), KEYS)).toEqual({
+      key: 'slack-token.error.rate-limited-wait',
+      missingScopes: [],
+      retryAfterSeconds: seconds,
+    });
+  });
+
+  it.each([
+    ['3601 seconds', '3601'],
+    ['10^9 seconds', '1000000000'],
+    ['a number of 400 digits', '9'.repeat(400)],
+  ])('says "later" for a 429 with a wait of %s, beyond what the API sends', (_label, value) => {
+    expect(slackRefusal(refused(429, null, { 'Retry-After': value }), KEYS)).toEqual({ key: 'slack-token.error.rate-limited', missingScopes: [], retryAfterSeconds: null });
+  });
+
   it('takes the key of the call for a documented status', () => {
     expect(slackRefusal(refused(422), KEYS)).toEqual({ key: 'test.duplicate', missingScopes: [], retryAfterSeconds: null });
   });

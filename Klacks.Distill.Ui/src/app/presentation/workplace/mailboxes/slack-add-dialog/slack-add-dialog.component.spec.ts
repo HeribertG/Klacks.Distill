@@ -340,6 +340,19 @@ describe('SlackAddDialogComponent', () => {
       expect(fixture.componentInstance.token()).toBe('');
     });
 
+    it('never sends a key with a space inside, says to copy it again and never repeats it', async () => {
+      await open();
+      await toTokenStep();
+      await typeToken('xoxp-1111-2222 3333-secret');
+
+      await save();
+
+      http.expectNone({ method: 'POST', url: CREATE_URL });
+      expect(alertText()).toBe('The key contains spaces, line breaks or invisible characters. Copy it again from Slack.');
+      expect(alertText()).not.toContain('3333-secret');
+      expect(fixture.componentInstance.token()).toBe('');
+    });
+
     it('empties the field before the answer, says that it checks, and sends name, key, mode and preview switch', async () => {
       await open();
       await toTokenStep();

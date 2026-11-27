@@ -547,6 +547,7 @@
   "slack-add.token.where": "Chez Slack, dans les paramètres de l'app, ouvrez à gauche « OAuth & Permissions ». Vous y trouvez la clé qui commence par « xoxp- » (« User OAuth Token »). Copiez-la et collez-la ici.",
   "slack-token.done": "La nouvelle clé pour « {{name}} » est enregistrée. Distill vérifie maintenant la connexion.",
   "slack-token.error.empty": "Collez la clé.",
+  "slack-token.error.hidden-characters": "La clé contient des espaces, des sauts de ligne ou des caractères invisibles. Copiez-la à nouveau depuis Slack.",
   "slack-token.error.invalid": "Ce n'est pas une clé valide. Copiez-la à nouveau en entier, sans espace ni saut de ligne ; elle commence par xoxp-.",
   "slack-token.error.missing-scopes": "Il manque ces autorisations à l'app : {{scopes}}. Vérifiez que vous avez collé sans modification le texte pour Slack dans l'app, réinstallez l'app chez Slack (« Reinstall to Workspace »), puis copiez à nouveau la clé.",
   "slack-token.error.missing-scopes-unnamed": "Il manque à l'app des autorisations dont Distill a besoin. Le mieux est de recréer l'app avec le texte actuel pour Slack : « Ajouter un compte », « Slack », étape 2. Installez-la ensuite et copiez sa clé.",

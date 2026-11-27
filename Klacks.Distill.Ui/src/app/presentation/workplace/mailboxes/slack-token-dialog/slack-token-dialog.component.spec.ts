@@ -125,6 +125,20 @@ describe('SlackTokenDialogComponent', () => {
     });
   });
 
+  describe('a key with hidden characters', () => {
+    it('is never sent, says to copy it again, never repeats it, and the field is emptied', async () => {
+      await open();
+      await typeToken('xoxp-1111-2222\t3333-secret');
+
+      await submit();
+
+      http.expectNone({ method: 'PUT', url: PUT });
+      expect(alertText()).toBe('The key contains spaces, line breaks or invisible characters. Copy it again from Slack.');
+      expect(alertText()).not.toContain('3333-secret');
+      expect(fixture.componentInstance.token()).toBe('');
+    });
+  });
+
   describe('saving', () => {
     it('empties the field before the answer, says that it checks, cannot be left, and sends the trimmed key as the only field', async () => {
       await open();

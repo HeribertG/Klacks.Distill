@@ -547,6 +547,7 @@
   "slack-add.token.where": "At Slack, in the app's settings, open \"OAuth & Permissions\" on the left. There you find the key that starts with \"xoxp-\" (\"User OAuth Token\"). Copy it and paste it here.",
   "slack-token.done": "The new key for \"{{name}}\" is stored. Distill is now checking the connection.",
   "slack-token.error.empty": "Paste the key.",
+  "slack-token.error.hidden-characters": "The key contains spaces, line breaks or invisible characters. Copy it again from Slack.",
   "slack-token.error.invalid": "This is not a valid key. Copy it again in full, without spaces or line breaks; it starts with xoxp-.",
   "slack-token.error.missing-scopes": "The app is missing these permissions: {{scopes}}. Check that you pasted the text for Slack into the app unchanged, install the app again at Slack (\"Reinstall to Workspace\") and then copy the key again.",
   "slack-token.error.missing-scopes-unnamed": "The app is missing permissions Distill needs. Best create the app again with the current text for Slack: \"Add account\", \"Slack\", step 2. Then install it and copy its key.",
