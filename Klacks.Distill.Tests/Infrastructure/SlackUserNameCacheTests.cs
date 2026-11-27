@@ -18,7 +18,7 @@ public class SlackUserNameCacheTests
     {
         var time = new ManualTimeProvider(Start);
         var cache = new SlackUserNameCache(time);
-        cache.Store(Account, "U0ANNA01", "Anna");
+        cache.Store(Account, "U0ANNA01", Person("Anna"));
 
         time.Advance(TimeSpan.FromHours(SlackDefaults.NameCacheHours + 1));
 
@@ -30,13 +30,22 @@ public class SlackUserNameCacheTests
     public void Forgetting_an_account_drops_only_its_names()
     {
         var cache = new SlackUserNameCache(new ManualTimeProvider(Start));
-        cache.Store(Account, "U0ANNA01", "Anna");
-        cache.Store(Other, "U0BOBB01", "Bob");
+        cache.Store(Account, "U0ANNA01", Person("Anna"));
+        cache.Store(Other, "U0BOBB01", Person("Bob"));
 
         cache.Forget(Account);
 
         cache.TryGet(Account, "U0ANNA01").ShouldBeNull();
-        cache.TryGet(Other, "U0BOBB01").ShouldBe("Bob");
+        cache.TryGet(Other, "U0BOBB01").ShouldBe(Person("Bob"));
+    }
+
+    [Test]
+    public void A_cached_bot_user_stays_a_bot_user()
+    {
+        var cache = new SlackUserNameCache(new ManualTimeProvider(Start));
+        cache.Store(Account, "U0APPBOT", new SlackUserInfo("CI Bot", IsBot: true));
+
+        cache.TryGet(Account, "U0APPBOT").ShouldBe(new SlackUserInfo("CI Bot", IsBot: true));
     }
 
     [Test]
@@ -46,12 +55,14 @@ public class SlackUserNameCacheTests
         var cache = new SlackUserNameCache(time);
         for (var number = 0; number < SlackDefaults.MaxCachedNames + 1; number++)
         {
-            cache.Store(Account, $"U{number:D7}", $"Name {number}");
+            cache.Store(Account, $"U{number:D7}", Person($"Name {number}"));
             time.Advance(TimeSpan.FromSeconds(1));
         }
 
         cache.Count.ShouldBeLessThanOrEqualTo(SlackDefaults.MaxCachedNames);
         cache.TryGet(Account, "U0000000").ShouldBeNull();
-        cache.TryGet(Account, $"U{SlackDefaults.MaxCachedNames:D7}").ShouldBe($"Name {SlackDefaults.MaxCachedNames}");
+        cache.TryGet(Account, $"U{SlackDefaults.MaxCachedNames:D7}").ShouldBe(Person($"Name {SlackDefaults.MaxCachedNames}"));
     }
+
+    private static SlackUserInfo Person(string name) => new(name, IsBot: false);
 }

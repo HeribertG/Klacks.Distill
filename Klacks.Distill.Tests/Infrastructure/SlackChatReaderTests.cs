@@ -34,6 +34,7 @@ public class SlackChatReaderTests
     private const string OwnQueryStart = "from:";
     private const string AppUser = "U0APPBOT";
     private const string AppBot = "B0APP001";
+    private const string AppUserName = "CI Bot";
     private const string AppDirectChannel = "D0APP001";
     private const string HookUser = "U0HOOKUS";
     private const string HookBot = "B0HOOK01";
@@ -60,7 +61,9 @@ public class SlackChatReaderTests
         _logs = new LogCapture();
         _slack.OnJson(SlackApiMethods.UsersConversations, SlackJson.Conversations(null));
         _slack.OnJson(SlackApiMethods.SearchMessages, SlackJson.Search(1, 1));
-        _slack.On(SlackApiMethods.UsersInfo, request => FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
+        _slack.On(SlackApiMethods.UsersInfo, request => FakeSlackAnswer.Json(request.Form["user"] == AppUser
+            ? SlackJson.User(null, AppUserName, "cibot", isBot: true)
+            : SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
         _slack.On(SlackApiMethods.ConversationsHistory, request =>
             _histories.TryGetValue(request.Form["channel"], out var answer) ? answer(request) : FakeSlackAnswer.Json(SlackJson.History(null)));
         _slack.On(SlackApiMethods.ConversationsReplies, request =>
@@ -797,6 +800,60 @@ public class SlackChatReaderTests
         hook.SenderAddress.ShouldBe(HookBot);
         hook.IsFromBot.ShouldBeTrue();
         _slack.RequestsFor(SlackApiMethods.UsersInfo).ShouldAllBe(request => request.Form["user"] != HookBot);
+    }
+
+    [Test]
+    public async Task A_person_posting_through_an_app_is_named_and_counted_as_the_person_from_users_info()
+    {
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(2, Anna, "sent through a workflow", botId: AppBot, botProfileName: "Workflow App", username: "Boss"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var message = result.Messages.Single();
+        message.SenderName.ShouldBe($"Name {Anna}");
+        message.SenderAddress.ShouldBe(Anna);
+        message.IsFromBot.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_app_message_whose_user_is_a_bot_user_takes_the_bot_users_name_and_counts_as_a_bot()
+    {
+        Conversations(SlackJson.Im(AppDirectChannel, AppUser));
+        History(AppDirectChannel, Message(2, AppUser, "build failed", botId: AppBot, botProfileName: "Anna Example"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var message = result.Messages.Single();
+        message.SenderName.ShouldBe(AppUserName);
+        message.IsFromBot.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Without_a_users_info_answer_an_app_message_keeps_its_carried_name_and_counts_as_a_bot()
+    {
+        _slack.On(SlackApiMethods.UsersInfo, _ => FakeSlackAnswer.RateLimited(120));
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        History(DirectChannel, Message(2, Anna, "sent through a workflow", botId: AppBot, botProfileName: "Workflow App"));
+
+        var result = await FetchAsync([MentionCursor(60)]);
+
+        var message = result.Messages.Single();
+        message.SenderName.ShouldBe("Workflow App");
+        message.IsFromBot.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_mention_known_only_from_search_is_marked_as_from_a_bot_when_users_info_says_its_user_is_a_bot()
+    {
+        Search(mention: [SlackJson.Match("C0CHAN02", "builds", Ts(5), AppUser, "<@U0SELF01> build failed")]);
+        Replies("C0CHAN02", Message(50, Anna, "an answer that does not show the mention"));
+
+        var result = await FetchAsync([MentionCursor(60)], includeBots: false);
+
+        var mention = result.Messages.Single();
+        mention.IsFromBot.ShouldBeTrue();
+        mention.SenderName.ShouldBe(AppUserName);
     }
 
     [Test]

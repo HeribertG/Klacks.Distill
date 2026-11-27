@@ -90,7 +90,7 @@ internal sealed class SlackPass
 
     internal HashSet<string> DirectConversationIds { get; } = new(StringComparer.Ordinal);
 
-    internal Dictionary<string, string> NamesOfThisPass { get; } = new(StringComparer.Ordinal);
+    internal Dictionary<string, SlackUserInfo?> UsersOfThisPass { get; } = new(StringComparer.Ordinal);
 
     internal int ConversationCalls { get; set; }
 

@@ -203,11 +203,18 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
     public async Task<SlackCallResult<string>> UserDisplayNameAsync(
         Guid accountId, string token, string userId, CancellationToken cancellationToken)
     {
+        var info = await UserInfoAsync(accountId, token, userId, cancellationToken);
+        return info.IsOk ? SlackCallResult<string>.Ok(info.Value.Name) : SlackCallResult<string>.Fail(info.Kind, info.RetryAfterSeconds);
+    }
+
+    public async Task<SlackCallResult<SlackUserInfo>> UserInfoAsync(
+        Guid accountId, string token, string userId, CancellationToken cancellationToken)
+    {
         var arguments = new Dictionary<string, string> { [SlackApiConstants.UserField] = userId };
         using var reply = await CallAsync(accountId, token, SlackApiMethods.UsersInfo, arguments, cancellationToken);
         if (reply.Body is null)
         {
-            return SlackCallResult<string>.Fail(reply.Kind, reply.RetryAfterSeconds);
+            return SlackCallResult<SlackUserInfo>.Fail(reply.Kind, reply.RetryAfterSeconds);
         }
 
         var user = Child(reply.Body.RootElement, SlackApiConstants.UserProperty);
@@ -221,7 +228,7 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
             }
             .Select(candidate => TextSanitizer.CleanName(candidate, SlackDefaults.MaxNameChars))
             .FirstOrDefault(candidate => candidate.Length > 0);
-        return SlackCallResult<string>.Ok(name ?? string.Empty);
+        return SlackCallResult<SlackUserInfo>.Ok(new SlackUserInfo(name ?? string.Empty, ReadBool(user, SlackApiConstants.IsBotProperty)));
     }
 
     internal async Task<SlackReply> CallAsync(

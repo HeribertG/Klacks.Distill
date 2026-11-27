@@ -67,13 +67,13 @@ internal static class SlackJson
             },
         });
 
-    internal static string User(string? displayName, string? realName, string name) =>
+    internal static string User(string? displayName, string? realName, string name, bool isBot = false) =>
         Serialize(new Dictionary<string, object?>
         {
             ["ok"] = true,
             ["user"] = new Dictionary<string, object?>
             {
-                ["name"] = name, ["real_name"] = realName,
+                ["name"] = name, ["real_name"] = realName, ["is_bot"] = isBot,
                 ["profile"] = new Dictionary<string, object?> { ["display_name"] = displayName, ["real_name"] = realName },
             },
         });

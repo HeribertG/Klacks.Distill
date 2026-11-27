@@ -68,6 +68,7 @@ internal static class SlackApiConstants
     internal const string ProfileProperty = "profile";
     internal const string DisplayNameProperty = "display_name";
     internal const string RealNameProperty = "real_name";
+    internal const string IsBotProperty = "is_bot";
     internal const string FilesProperty = "files";
     internal const string MimeTypeProperty = "mimetype";
     internal const string BotProfileProperty = "bot_profile";

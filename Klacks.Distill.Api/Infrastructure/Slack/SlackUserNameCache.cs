@@ -7,58 +7,59 @@ using Klacks.Distill.Api.Application.Interfaces;
 namespace Klacks.Distill.Api.Infrastructure.Slack;
 
 /// <summary>
-/// Display names of Slack users per account, in memory for 24 hours, so a name costs one <c>users.info</c> call a day. Registered as a
-/// singleton; names are display data, never logged. An expired entry is removed when it is read; deleting an account drops its names
-/// (<see cref="Forget"/>); at most <see cref="SlackDefaults.MaxCachedNames"/> entries are kept, the oldest dropped first.
+/// What <c>users.info</c> said about Slack users per account (display name and whether the user is a bot user), in memory for 24
+/// hours, so a user costs one call a day. Registered as a singleton; names are display data, never logged. An expired entry is
+/// removed when it is read; deleting an account drops its entries (<see cref="Forget"/>); at most
+/// <see cref="SlackDefaults.MaxCachedNames"/> entries are kept, the oldest dropped first.
 /// </summary>
 /// <param name="timeProvider">Measures the lifetime of an entry</param>
 public sealed class SlackUserNameCache(TimeProvider timeProvider) : IChatNameCache
 {
-    private readonly ConcurrentDictionary<(Guid AccountId, string UserId), (string Name, DateTimeOffset ExpiresAt)> _names = new();
+    private readonly ConcurrentDictionary<(Guid AccountId, string UserId), (SlackUserInfo User, DateTimeOffset ExpiresAt)> _users = new();
     private readonly Lock _trimGate = new();
 
-    internal int Count => _names.Count;
+    internal int Count => _users.Count;
 
-    public string? TryGet(Guid accountId, string userId)
+    public SlackUserInfo? TryGet(Guid accountId, string userId)
     {
         var key = (accountId, userId);
-        if (!_names.TryGetValue(key, out var entry))
+        if (!_users.TryGetValue(key, out var entry))
         {
             return null;
         }
 
         if (entry.ExpiresAt > timeProvider.GetUtcNow())
         {
-            return entry.Name;
+            return entry.User;
         }
 
-        _names.TryRemove(new KeyValuePair<(Guid, string), (string, DateTimeOffset)>(key, entry));
+        _users.TryRemove(new KeyValuePair<(Guid, string), (SlackUserInfo, DateTimeOffset)>(key, entry));
         return null;
     }
 
-    public void Store(Guid accountId, string userId, string name)
+    public void Store(Guid accountId, string userId, SlackUserInfo user)
     {
-        _names[(accountId, userId)] = (name, timeProvider.GetUtcNow().AddHours(SlackDefaults.NameCacheHours));
-        if (_names.Count <= SlackDefaults.MaxCachedNames)
+        _users[(accountId, userId)] = (user, timeProvider.GetUtcNow().AddHours(SlackDefaults.NameCacheHours));
+        if (_users.Count <= SlackDefaults.MaxCachedNames)
         {
             return;
         }
 
         lock (_trimGate)
         {
-            var excess = _names.Count - SlackDefaults.MaxCachedNames;
-            foreach (var oldest in _names.OrderBy(pair => pair.Value.ExpiresAt).Take(Math.Max(0, excess)).ToList())
+            var excess = _users.Count - SlackDefaults.MaxCachedNames;
+            foreach (var oldest in _users.OrderBy(pair => pair.Value.ExpiresAt).Take(Math.Max(0, excess)).ToList())
             {
-                _names.TryRemove(oldest);
+                _users.TryRemove(oldest);
             }
         }
     }
 
     public void Forget(Guid accountId)
     {
-        foreach (var key in _names.Keys.Where(key => key.AccountId == accountId).ToList())
+        foreach (var key in _users.Keys.Where(key => key.AccountId == accountId).ToList())
         {
-            _names.TryRemove(key, out _);
+            _users.TryRemove(key, out _);
         }
     }
 }
