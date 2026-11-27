@@ -42,7 +42,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// A mail account (<see cref="SourceAccountKinds.IsMailbox"/>) goes through the mail rules above; a Slack account
 /// (<see cref="SourceAccountKinds.IsSlack"/>) through <see cref="ChatAccountPass"/> with the same per-message rules
 /// (<see cref="MessageProcessor"/>); no account is ever handed to the reader of another kind, an account with an unknown pair of kinds
-/// is neither resolved nor read, and the stored-bulk re-check covers mail accounts only. Mail accounts are handled before all other
+/// is neither resolved nor read (its last error becomes <see cref="SourceAccountErrors.UnsupportedSourceKind"/>), and the stored-bulk re-check covers mail accounts only. Mail accounts are handled before all other
 /// accounts (each group in the stored order), so a slow chat source never delays mail; a chat account's reading is bounded by
 /// <see cref="SlackDefaults.AccountReadTimeLimit"/>.
 /// </summary>
@@ -111,6 +111,13 @@ public sealed class DistillPipeline(
                 else if (SourceAccountKinds.IsSlack(account))
                 {
                     await ChatPass.ProcessAsync(account, llm, counters, cancellationToken);
+                }
+                else
+                {
+                    logger.LogWarning("Source account {AccountId} has a kind no pass reads; it was not read", account.Id);
+                    await accounts.SaveSyncStateAsync(
+                        account.Id, account.UidValidity, account.LastSeenUid, SourceAccountErrors.UnsupportedSourceKind, clock.UtcNow,
+                        cancellationToken);
                 }
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

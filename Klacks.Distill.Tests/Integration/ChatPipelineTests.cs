@@ -116,6 +116,8 @@ public class ChatPipelineTests
         _mailReader.ReadAccountIds.ShouldBeEmpty();
         _chatReader.ReadAccountIds.ShouldBeEmpty();
         await credentials.DidNotReceiveWithAnyArgs().ResolveAsync(default!, default);
+        await accounts.Received(1).SaveSyncStateAsync(
+            account.Id, account.UidValidity, account.LastSeenUid, SourceAccountErrors.UnsupportedSourceKind, Now, Arg.Any<CancellationToken>());
     }
 
     [Test]
