@@ -1,0 +1,336 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
+import { LlmProvider } from '../../../../../domain/models/llm/llm-provider.interface';
+import {
+  englishTranslation,
+  providerOf,
+  SECRET_KEY,
+  settle,
+  textOf,
+  typeInto,
+  useEnglish,
+} from '../../../../../testing/ai-settings.testing';
+import { ToastService } from '../../../../toast/toast.service';
+import { ProviderEditDialogComponent } from './provider-edit-dialog.component';
+
+const NO_CONTENT = { status: 204, statusText: 'No Content' };
+
+describe('ProviderEditDialogComponent', () => {
+  let fixture: ComponentFixture<ProviderEditDialogComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+
+  const open = async (provider: LlmProvider = providerOf()): Promise<void> => {
+    activeModal = { close: vi.fn(), dismiss: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [ProviderEditDialogComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        AiSettingsPageService,
+        { provide: NgbActiveModal, useValue: activeModal },
+        englishTranslation(),
+      ],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ProviderEditDialogComponent);
+    fixture.componentInstance.configure(provider);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+
+  const field = <T extends HTMLElement>(id: string): T => host.querySelector(`#${id}`) as T;
+  const keyField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-key');
+  const addressField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-address');
+  const submit = async (): Promise<void> => {
+    field<HTMLButtonElement>('provider-edit-submit').click();
+    await settle(fixture);
+  };
+  const updateRequest = (): TestRequest => http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' });
+  const flushReloads = (): void => {
+    http.match('/api/llm/providers').forEach((request) => request.flush([]));
+    http.match('/api/llm/models').forEach((request) => request.flush([]));
+  };
+  const alertText = (): string => textOf(host.querySelector('[role="alert"]'));
+
+  afterEach(() => http.verify());
+
+  describe('opening', () => {
+    it('names the provider in the title', async () => {
+      await open();
+
+      expect(textOf(host.querySelector('.modal-title'))).toBe('Edit provider "DeepSeek"');
+    });
+
+    it('opens with an empty key field although a key is stored, and explains that an empty field keeps it', async () => {
+      await open(providerOf({ hasApiKey: true }));
+
+      expect(keyField().value).toBe('');
+      expect(textOf(host)).toContain('Leave empty = keep the stored key');
+      expect(textOf(host)).toContain('never shows a stored key again');
+    });
+
+    it('makes the key field a password field that browsers do not fill in or offer to save', async () => {
+      await open();
+
+      expect(keyField().type).toBe('password');
+      expect(keyField().getAttribute('autocomplete')).toBe('new-password');
+      expect(keyField().getAttribute('name')).toBe('api-key');
+      expect(keyField().getAttribute('maxlength')).toBe('800');
+    });
+
+    it('prefills the address and the enabled switch from the provider', async () => {
+      await open(providerOf({ baseUrl: 'https://api.deepseek.com/v1/', isEnabled: false }));
+
+      expect(addressField().value).toBe('https://api.deepseek.com/v1/');
+      expect(addressField().getAttribute('maxlength')).toBe('500');
+      expect(field<HTMLInputElement>('provider-edit-enabled').checked).toBe(false);
+    });
+
+    it('offers "delete the stored key" only when a key is stored', async () => {
+      await open(providerOf({ hasApiKey: false }));
+      expect(field('provider-edit-clear')).toBeNull();
+    });
+
+    it('hides the key field while "delete the stored key" is checked', async () => {
+      await open(providerOf({ hasApiKey: true }));
+
+      field<HTMLInputElement>('provider-edit-clear').click();
+      await settle(fixture);
+
+      expect(keyField()).toBeNull();
+    });
+  });
+
+  describe('warning about the address', () => {
+    it('is not shown before the address is changed', async () => {
+      await open();
+      expect(host.querySelector('.address-warning')).toBeNull();
+    });
+
+    it('is shown, and says that the stored key is deleted, when the server is changed', async () => {
+      await open();
+
+      typeInto(addressField(), 'https://proxy.example.org/v1/');
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('.address-warning'))).toContain('Distill then deletes the stored key');
+    });
+
+    it('is not shown when only the path changes', async () => {
+      await open();
+
+      typeInto(addressField(), 'https://api.deepseek.com/v2/');
+      await settle(fixture);
+
+      expect(host.querySelector('.address-warning')).toBeNull();
+    });
+
+    it('is not shown when a new key is typed together with the new address', async () => {
+      await open();
+
+      typeInto(addressField(), 'https://proxy.example.org/v1/');
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      expect(host.querySelector('.address-warning')).toBeNull();
+    });
+
+    it('is not shown when no key is stored (nothing to lose)', async () => {
+      await open(providerOf({ hasApiKey: false }));
+
+      typeInto(addressField(), 'https://proxy.example.org/v1/');
+      await settle(fixture);
+
+      expect(host.querySelector('.address-warning')).toBeNull();
+    });
+  });
+
+  describe('saving', () => {
+    it('sends no apiKey when the key field was left empty, shows a toast and closes', async () => {
+      await open();
+
+      await submit();
+      const request = updateRequest();
+      expect(Object.keys(request.request.body as object)).not.toContain('apiKey');
+      expect(request.request.body).toEqual({ clearApiKey: false, isEnabled: true });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl)).toEqual(['Saved.']);
+    });
+
+    it('sends the typed key, and the field and the model are empty after the save', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+      expect(fixture.componentInstance.apiKey()).toBe(SECRET_KEY);
+
+      await submit();
+      expect(fixture.componentInstance.apiKey()).toBe('');
+      const request = updateRequest();
+      expect(request.request.body).toEqual({ apiKey: SECRET_KEY, clearApiKey: false, isEnabled: true });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+
+      expect(keyField().value).toBe('');
+      expect(fixture.componentInstance.apiKey()).toBe('');
+      expect(textOf(host)).not.toContain(SECRET_KEY);
+    });
+
+    it('empties the key field and the model when the save fails, names the failure and keeps the dialog open', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      await submit();
+      updateRequest().flush(null, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(keyField().value).toBe('');
+      expect(fixture.componentInstance.apiKey()).toBe('');
+      expect(alertText()).toContain('does not accept these details');
+      expect(alertText()).toContain('Enter the key again');
+      expect(textOf(host)).not.toContain(SECRET_KEY);
+      expect(activeModal.close).not.toHaveBeenCalled();
+      expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+    });
+
+    it('does not tell to enter the key again when no key was typed', async () => {
+      await open();
+
+      await submit();
+      updateRequest().flush(null, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(alertText()).not.toContain('Enter the key again');
+    });
+
+    it('sends clearApiKey and no key when "delete the stored key" is checked', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      field<HTMLInputElement>('provider-edit-clear').click();
+      await settle(fixture);
+      expect(fixture.componentInstance.apiKey()).toBe('');
+
+      await submit();
+      const request = updateRequest();
+      expect(request.request.body).toEqual({ clearApiKey: true, isEnabled: true });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('sends the changed address and the typed key in one request', async () => {
+      await open();
+      typeInto(addressField(), ' https://proxy.example.org/v1/ ');
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      await submit();
+      const request = updateRequest();
+      expect(request.request.body).toEqual({
+        apiKey: SECRET_KEY,
+        clearApiKey: false,
+        baseUrl: 'https://proxy.example.org/v1/',
+        isEnabled: true,
+      });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('sends the enabled switch', async () => {
+      await open();
+      field<HTMLInputElement>('provider-edit-enabled').click();
+      await settle(fixture);
+
+      await submit();
+      const request = updateRequest();
+      expect((request.request.body as { isEnabled: boolean }).isEnabled).toBe(false);
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('sends only one request when the button is pressed twice', async () => {
+      await open();
+
+      await submit();
+      await submit();
+
+      const requests = http.match({ method: 'PUT', url: '/api/llm/providers/deepseek' });
+      expect(requests.length).toBe(1);
+      expect(field<HTMLButtonElement>('provider-edit-submit').disabled).toBe(true);
+      requests[0].flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('says that the provider is gone on a 404 and reloads the lists', async () => {
+      await open();
+
+      await submit();
+      updateRequest().flush(null, { status: 404, statusText: 'Not Found' });
+      await settle(fixture);
+
+      expect(alertText()).toContain('no longer exists');
+      flushReloads();
+    });
+
+    it('says that Distill does not answer when the API is unreachable', async () => {
+      await open();
+
+      await submit();
+      updateRequest().error(new ProgressEvent('error'));
+      await settle(fixture);
+
+      expect(alertText()).toContain('Distill does not answer');
+    });
+  });
+
+  describe('checks before sending', () => {
+    it('refuses an address that is no web address and sends nothing', async () => {
+      await open();
+      typeInto(addressField(), 'api.example.org');
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toContain('complete web address');
+    });
+
+    it('asks for an address when the provider has none stored and none is typed', async () => {
+      await open(providerOf({ baseUrl: null }));
+      expect(textOf(host)).toContain('No address is entered for this provider yet');
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toContain('Enter the address of the provider');
+    });
+  });
+
+  describe('cancelling', () => {
+    it('empties the key and dismisses the dialog', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      field<HTMLButtonElement>('provider-edit-cancel').click();
+      await settle(fixture);
+
+      expect(fixture.componentInstance.apiKey()).toBe('');
+      expect(keyField().value).toBe('');
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      http.expectNone('/api/llm/providers/deepseek');
+    });
+  });
+});

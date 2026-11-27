@@ -1,0 +1,75 @@
+.card-section {
+  margin-bottom: 32px;
+}
+
+.card-title {
+  margin: 0 0 8px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.privacy {
+  margin: 0 0 12px;
+  color: var(--colorLabel);
+}
+
+.empty {
+  padding: 24px;
+  border: 1px dashed var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+  color: var(--colorLabel);
+
+  p {
+    margin: 0;
+  }
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+}
+
+.providers-table {
+  margin: 0;
+  color: var(--standartTextColor);
+
+  th {
+    font-size: var(--fontSizeLabel);
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--colorLabel);
+  }
+
+  td {
+    vertical-align: middle;
+  }
+
+  .address {
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    text-align: end;
+    white-space: nowrap;
+  }
+}
+
+.key-state {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 12px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.key-missing {
+  background-color: var(--alertWarningBackground);
+  border-color: var(--alertWarningBorder);
+  color: var(--alertWarningText);
+}

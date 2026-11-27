@@ -1,0 +1,44 @@
+.card-section {
+  margin-bottom: 32px;
+}
+
+.card-title {
+  margin: 0 0 8px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.general-form {
+  max-width: 720px;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.language-input {
+  max-width: 200px;
+}
+
+.budget-input {
+  max-width: 260px;
+}
+
+.zero-warning {
+  margin-top: 8px;
+}
+
+.used-today {
+  margin: 0 0 16px;
+  color: var(--colorLabel);
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

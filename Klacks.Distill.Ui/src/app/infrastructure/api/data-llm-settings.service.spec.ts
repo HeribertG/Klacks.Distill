@@ -1,0 +1,84 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { LlmModel } from '../../domain/models/llm/llm-model.interface';
+import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { DataLlmSettingsService } from './data-llm-settings.service';
+
+describe('DataLlmSettingsService', () => {
+  let service: DataLlmSettingsService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    service = TestBed.inject(DataLlmSettingsService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('lists the providers with GET /api/llm/providers', () => {
+    let providers: readonly LlmProvider[] | undefined;
+    service.providers().subscribe((list) => (providers = list));
+
+    http.expectOne({ method: 'GET', url: '/api/llm/providers' }).flush([
+      { providerId: 'deepseek', providerName: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1/', requiresApiKey: true, hasApiKey: false, isEnabled: false },
+    ]);
+
+    expect(providers?.map((provider) => provider.providerId)).toEqual(['deepseek']);
+  });
+
+  it('updates a provider with PUT /api/llm/providers/{id} and exactly the given body', () => {
+    service.updateProvider('deepseek', { apiKey: 'sk-test', clearApiKey: false, isEnabled: true }).subscribe();
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' });
+    expect(request.request.body).toEqual({ apiKey: 'sk-test', clearApiKey: false, isEnabled: true });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('puts the provider id into the path as one encoded segment', () => {
+    service.updateProvider('a/b c', { clearApiKey: false, isEnabled: true }).subscribe();
+
+    http.expectOne({ method: 'PUT', url: '/api/llm/providers/a%2Fb%20c' }).flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('lists the models with GET /api/llm/models', () => {
+    let models: readonly LlmModel[] | undefined;
+    service.models().subscribe((list) => (models = list));
+
+    http.expectOne({ method: 'GET', url: '/api/llm/models' }).flush([
+      { modelId: 'chat', modelName: 'Chat', apiModelId: 'deepseek-chat', providerId: 'deepseek', isEnabled: true, isDefault: true },
+    ]);
+
+    expect(models?.[0].isDefault).toBe(true);
+  });
+
+  it('adds a model with POST /api/llm/models', () => {
+    const body = { modelId: 'meta-llama-3', modelName: 'Llama', apiModelId: 'meta/llama-3', providerId: 'ollama' };
+    service.addModel(body).subscribe();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/llm/models' });
+    expect(request.request.body).toEqual(body);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('chooses the default model with PUT /api/llm/models/{id}/default', () => {
+    service.setDefaultModel('chat').subscribe();
+
+    http.expectOne({ method: 'PUT', url: '/api/llm/models/chat/default' }).flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('deletes a model with DELETE /api/llm/models/{id}', () => {
+    service.deleteModel('chat').subscribe();
+
+    http.expectOne({ method: 'DELETE', url: '/api/llm/models/chat' }).flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('encodes a model id as one path segment', () => {
+    service.deleteModel('a b%').subscribe();
+
+    http.expectOne({ method: 'DELETE', url: '/api/llm/models/a%20b%25' }).flush(null, { status: 204, statusText: 'No Content' });
+  });
+});

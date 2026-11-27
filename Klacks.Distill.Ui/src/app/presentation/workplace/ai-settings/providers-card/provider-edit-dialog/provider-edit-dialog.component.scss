@@ -1,0 +1,12 @@
+.field {
+  margin-bottom: 16px;
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

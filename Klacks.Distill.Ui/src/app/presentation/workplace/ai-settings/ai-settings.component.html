@@ -1,0 +1,21 @@
+<section class="ai-settings-page" aria-labelledby="ai-settings-title">
+  <h1 class="ai-settings-title" id="ai-settings-title">{{ 'ai-settings.title' | translate }}</h1>
+  <p class="intro">{{ 'ai-settings.intro' | translate }}</p>
+
+  <div class="status" role="status" aria-live="polite">
+    @if (page.loading()) {
+      {{ 'common.loading' | translate }}
+    }
+  </div>
+
+  @if (page.loadErrorKey(); as key) {
+    <div class="alert alert-danger load-error" role="alert">
+      <p class="error-text">{{ key | translate }}</p>
+      <button type="button" class="btn btn-sm normal-btn" (click)="page.load()">{{ 'ai-settings.reload' | translate }}</button>
+    </div>
+  }
+
+  <app-providers-card />
+  <app-models-card />
+  <app-general-settings-card />
+</section>

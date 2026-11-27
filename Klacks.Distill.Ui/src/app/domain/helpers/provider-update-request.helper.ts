@@ -1,0 +1,22 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Builds the body of the provider update from the dialog form. The apiKey property exists only when a key was typed and
+ * "delete the stored key" is off; the address is sent only when it differs from the stored one.
+ * @param provider - The provider as the API listed it
+ * @param form - The entries of the dialog
+ */
+import { LlmProvider } from '../models/llm/llm-provider.interface';
+import { ProviderForm } from '../models/llm/provider-form.interface';
+import { UpdateLlmProviderRequest } from '../models/llm/update-llm-provider-request.interface';
+
+export function providerUpdateRequest(provider: LlmProvider, form: ProviderForm): UpdateLlmProviderRequest {
+  const apiKey = form.apiKey.trim();
+  const baseUrl = form.baseUrl.trim();
+  return {
+    ...(apiKey !== '' && !form.clearApiKey ? { apiKey } : {}),
+    clearApiKey: form.clearApiKey,
+    ...(baseUrl !== '' && baseUrl !== (provider.baseUrl ?? '') ? { baseUrl } : {}),
+    isEnabled: form.isEnabled,
+  };
+}

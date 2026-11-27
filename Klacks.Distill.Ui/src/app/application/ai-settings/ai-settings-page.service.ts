@@ -1,0 +1,108 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Data flow of the page "KI-Einstellungen": the providers, the models and the general settings. Each list loads on its
+ * own, so one failing list does not hide the others. Every write returns null when it worked, else the i18n key of the
+ * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date).
+ * The API key typed for a provider only passes through saveProvider into the request body; it is never stored here.
+ * Provided by the page component, so everything ends with the page.
+ * @param providers - The AI providers, without keys (only whether a key is stored)
+ * @param models - The configured models
+ * @param settings - The effective settings with today's token use; null before the first answer
+ * @param loading - True while any of the three lists loads
+ * @param loadErrorKey - i18n key of the first list that failed to load; null when none failed
+ */
+import { computed, DestroyRef, inject, Injectable } from '@angular/core';
+import { catchError, map, Observable, of, tap } from 'rxjs';
+import { providerUpdateRequest } from '../../domain/helpers/provider-update-request.helper';
+import { errorKeyFor } from '../../domain/helpers/error-key.helper';
+import { statusOf } from '../../domain/helpers/http-status.helper';
+import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
+import { LlmModel } from '../../domain/models/llm/llm-model.interface';
+import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
+import { DistillSettings } from '../../domain/models/settings/distill-settings.interface';
+import { UpdateDistillSettingsRequest } from '../../domain/models/settings/update-distill-settings-request.interface';
+import { DataLlmSettingsService } from '../../infrastructure/api/data-llm-settings.service';
+import { DataSettingsService } from '../../infrastructure/api/data-settings.service';
+import {
+  MODEL_ADD_ERROR_KEYS,
+  MODEL_DEFAULT_ERROR_KEYS,
+  MODEL_DELETE_ERROR_KEYS,
+  PROVIDER_UPDATE_ERROR_KEYS,
+  RELOAD_AFTER_STATUSES,
+  SETTINGS_UPDATE_ERROR_KEYS,
+} from './ai-settings-error-keys.constants';
+import { LoadedResource } from './loaded-resource';
+
+@Injectable()
+export class AiSettingsPageService {
+  private readonly llm = inject(DataLlmSettingsService);
+  private readonly settingsApi = inject(DataSettingsService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly providerList = new LoadedResource<readonly LlmProvider[]>(() => this.llm.providers(), [], this.destroyRef);
+  private readonly modelList = new LoadedResource<readonly LlmModel[]>(() => this.llm.models(), [], this.destroyRef);
+  private readonly settingsValue = new LoadedResource<DistillSettings | null>(() => this.settingsApi.get(), null, this.destroyRef);
+
+  readonly providers = this.providerList.value.asReadonly();
+  readonly models = this.modelList.value.asReadonly();
+  readonly settings = this.settingsValue.value.asReadonly();
+  readonly loading = computed(() => this.providerList.loading() || this.modelList.loading() || this.settingsValue.loading());
+  readonly loadErrorKey = computed(
+    () => this.providerList.errorKey() ?? this.modelList.errorKey() ?? this.settingsValue.errorKey(),
+  );
+
+  load(): void {
+    this.providerList.load();
+    this.modelList.load();
+    this.settingsValue.load();
+  }
+
+  saveProvider(provider: LlmProvider, form: ProviderForm): Observable<string | null> {
+    return this.write(
+      this.llm.updateProvider(provider.providerId, providerUpdateRequest(provider, form)),
+      PROVIDER_UPDATE_ERROR_KEYS,
+      () => this.reloadProvidersAndModels(),
+    );
+  }
+
+  addModel(request: AddLlmModelRequest): Observable<string | null> {
+    return this.write(this.llm.addModel(request), MODEL_ADD_ERROR_KEYS, () => this.modelList.load());
+  }
+
+  setDefaultModel(modelId: string): Observable<string | null> {
+    return this.write(this.llm.setDefaultModel(modelId), MODEL_DEFAULT_ERROR_KEYS, () => this.modelList.load());
+  }
+
+  deleteModel(modelId: string): Observable<string | null> {
+    return this.write(this.llm.deleteModel(modelId), MODEL_DELETE_ERROR_KEYS, () => this.modelList.load());
+  }
+
+  saveSettings(request: UpdateDistillSettingsRequest): Observable<string | null> {
+    return this.write(this.settingsApi.update(request), SETTINGS_UPDATE_ERROR_KEYS, () => this.settingsValue.load());
+  }
+
+  private reloadProvidersAndModels(): void {
+    this.providerList.load();
+    this.modelList.load();
+  }
+
+  private write(
+    call: Observable<void>,
+    errorKeys: Readonly<Partial<Record<number, string>>>,
+    reload: () => void,
+  ): Observable<string | null> {
+    return call.pipe(
+      tap(() => reload()),
+      map((): string | null => null),
+      catchError((error: unknown) => {
+        const status = statusOf(error);
+        if (RELOAD_AFTER_STATUSES.includes(status)) {
+          reload();
+        }
+        return of(errorKeyFor(status, errorKeys));
+      }),
+    );
+  }
+}

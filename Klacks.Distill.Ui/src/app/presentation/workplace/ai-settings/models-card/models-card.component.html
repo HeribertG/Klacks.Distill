@@ -1,0 +1,83 @@
+<section class="card-section" aria-labelledby="models-title">
+  <div class="card-head">
+    <h2 class="card-title" id="models-title">{{ 'ai-settings.model.title' | translate }}</h2>
+    <button
+      type="button"
+      class="btn btn-sm normal-btn add-model"
+      [disabled]="page.providers().length === 0"
+      (click)="add()"
+    >
+      {{ 'ai-settings.model.add' | translate }}
+    </button>
+  </div>
+
+  <div class="action-error" role="alert" aria-live="assertive">
+    @if (actionErrorKey(); as key) {
+      <div class="alert alert-danger">{{ key | translate }}</div>
+    }
+  </div>
+
+  @if (page.models().length === 0) {
+    @if (!page.loading() && page.loadErrorKey() === null) {
+      <div class="empty">
+        <p>{{ 'ai-settings.model.empty' | translate }}</p>
+      </div>
+    }
+  } @else {
+    @if (!hasDefault()) {
+      <div class="alert alert-warning no-default" role="status">{{ 'ai-settings.model.no-default' | translate }}</div>
+    }
+    <div class="table-wrap">
+      <table class="table models-table">
+        <caption class="visually-hidden">{{ 'ai-settings.model.title' | translate }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'ai-settings.model.column.name' | translate }}</th>
+            <th scope="col">{{ 'ai-settings.model.column.api-id' | translate }}</th>
+            <th scope="col">{{ 'ai-settings.model.column.provider' | translate }}</th>
+            <th scope="col">{{ 'ai-settings.model.column.default' | translate }}</th>
+            <th scope="col">{{ 'ai-settings.model.column.enabled' | translate }}</th>
+            <th scope="col"><span class="visually-hidden"></span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (model of page.models(); track model.modelId) {
+            <tr>
+              <td class="name">{{ model.modelName }}</td>
+              <td class="api-id">{{ model.apiModelId }}</td>
+              <td>{{ providerName(model.providerId) }}</td>
+              <td>
+                @if (model.isDefault) {
+                  <span class="default-badge">{{ 'ai-settings.model.default-badge' | translate }}</span>
+                }
+              </td>
+              <td>{{ (model.isEnabled ? 'common.yes' : 'common.no') | translate }}</td>
+              <td class="actions">
+                @if (!model.isDefault) {
+                  <button
+                    type="button"
+                    class="btn btn-sm normal-btn"
+                    [disabled]="busyModelId() !== null"
+                    [attr.aria-label]="'ai-settings.model.make-default-label' | translate: { name: model.modelName }"
+                    (click)="makeDefault(model)"
+                  >
+                    {{ 'ai-settings.model.make-default' | translate }}
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="btn btn-sm normal-btn"
+                  [disabled]="busyModelId() !== null"
+                  [attr.aria-label]="'ai-settings.model.delete-label' | translate: { name: model.modelName }"
+                  (click)="remove(model)"
+                >
+                  {{ 'ai-settings.model.delete' | translate }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

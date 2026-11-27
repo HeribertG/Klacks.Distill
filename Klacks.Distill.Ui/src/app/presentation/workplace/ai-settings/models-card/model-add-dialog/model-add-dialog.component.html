@@ -1,0 +1,90 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="model-add-title">{{ 'ai-settings.model.add-title' | translate }}</h2>
+  </div>
+  <div class="modal-body">
+    <p class="fields-explained">{{ 'ai-settings.model.fields-explained' | translate }}</p>
+
+    @if (providers().length === 0) {
+      <p class="no-provider">{{ 'ai-settings.model.no-provider' | translate }}</p>
+    }
+
+    <div class="field">
+      <label class="form-label" for="model-add-provider">{{ 'ai-settings.model.field.provider' | translate }}</label>
+      <select
+        class="form-select"
+        id="model-add-provider"
+        #providerSelect
+        (change)="providerChoice.set(providerSelect.value)"
+      >
+        @for (provider of providers(); track provider.providerId) {
+          <option [value]="provider.providerId" [selected]="provider.providerId === providerId()">{{ provider.providerName }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="model-add-api-id">{{ 'ai-settings.model.field.api-id' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="model-add-api-id"
+        name="model-api-id"
+        autocomplete="off"
+        spellcheck="false"
+        #apiId
+        [value]="apiModelId()"
+        [attr.maxlength]="apiIdMaxLength"
+        aria-describedby="model-add-api-id-hint model-add-error"
+        (input)="apiModelId.set(apiId.value)"
+      />
+      <div class="form-text" id="model-add-api-id-hint">{{ 'ai-settings.model.field.api-id-hint' | translate }}</div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="model-add-name">{{ 'ai-settings.model.field.name' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="model-add-name"
+        name="model-name"
+        autocomplete="off"
+        #nameInput
+        [value]="modelName()"
+        [attr.maxlength]="nameMaxLength"
+        aria-describedby="model-add-error"
+        (input)="modelName.set(nameInput.value)"
+      />
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="model-add-id">{{ 'ai-settings.model.field.id' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="model-add-id"
+        name="model-id"
+        autocomplete="off"
+        spellcheck="false"
+        #idInput
+        [value]="modelId()"
+        [attr.maxlength]="idMaxLength"
+        aria-describedby="model-add-id-hint model-add-error"
+        (input)="typedModelId.set(idInput.value)"
+      />
+      <div class="form-text" id="model-add-id-hint">{{ 'ai-settings.model.field.id-hint' | translate }}</div>
+    </div>
+
+    <div class="field-error" id="model-add-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        {{ key | translate }}
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="model-add-cancel" (click)="activeModal.dismiss()">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" class="btn btn-primary save-btn" id="model-add-submit" [disabled]="busy() || providers().length === 0">
+      {{ 'common.save' | translate }}
+    </button>
+  </div>
+</form>

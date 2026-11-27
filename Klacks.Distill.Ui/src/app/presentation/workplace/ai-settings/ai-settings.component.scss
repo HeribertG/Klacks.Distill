@@ -1,0 +1,31 @@
+.ai-settings-page {
+  max-width: 1100px;
+}
+
+.ai-settings-title {
+  margin: 0 0 8px;
+  font-size: var(--fontSizeHeadline);
+  font-weight: 600;
+  color: var(--colorWorkplaceHeadline);
+}
+
+.intro {
+  margin: 0 0 12px;
+  color: var(--colorLabel);
+}
+
+.status {
+  min-height: 1.5em;
+  margin-bottom: 8px;
+  color: var(--colorInactive);
+}
+
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  .error-text {
+    margin: 0;
+  }
+}

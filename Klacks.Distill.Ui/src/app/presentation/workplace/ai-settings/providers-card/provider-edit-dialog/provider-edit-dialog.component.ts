@@ -1,0 +1,124 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Dialog to change one AI provider: key, address and the enabled switch. The key is write-only: the field is empty when
+ * the dialog opens (the server never returns a stored key), is emptied before every request and stays empty after a
+ * success, a failure or a cancel, and an empty field keeps the stored key. A changed scheme, server or port makes the
+ * server delete the stored key; the dialog warns before that happens. Open it with NgbModal (with the injector of the
+ * page, so it shares the page service) and call configure() on the instance.
+ * @param provider - The provider that is edited, set by configure()
+ * @param apiKey - The text of the key field; never kept after a save
+ * @param clearKey - "Delete the stored key" is checked (the key field is hidden then)
+ * @param baseUrl - The text of the address field
+ * @param isEnabled - The enabled switch
+ */
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { finalize } from 'rxjs';
+import {
+  PROVIDER_ADDRESS_INVALID_KEY,
+  PROVIDER_ADDRESS_REQUIRED_KEY,
+} from '../../../../../application/ai-settings/ai-settings-error-keys.constants';
+import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
+import { AiSettingsLimits } from '../../../../../domain/constants/ai-settings-limits.constants';
+import { endpointChanged, isAbsoluteHttpUrl } from '../../../../../domain/helpers/provider-address.helper';
+import { LlmProvider } from '../../../../../domain/models/llm/llm-provider.interface';
+import { PasswordInputComponent } from '../../../../shared/password-input/password-input.component';
+import { ToastService } from '../../../../toast/toast.service';
+
+const SAVED_KEY = 'common.saved';
+
+@Component({
+  selector: 'app-provider-edit-dialog',
+  imports: [TranslateModule, PasswordInputComponent],
+  templateUrl: './provider-edit-dialog.component.html',
+  styleUrl: './provider-edit-dialog.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ProviderEditDialogComponent {
+  private readonly page = inject(AiSettingsPageService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+
+  readonly activeModal = inject(NgbActiveModal);
+
+  readonly keyMaxLength = AiSettingsLimits.API_KEY_MAX_LENGTH;
+  readonly addressMaxLength = AiSettingsLimits.BASE_URL_MAX_LENGTH;
+
+  readonly provider = signal<LlmProvider | null>(null);
+  readonly apiKey = signal('');
+  readonly clearKey = signal(false);
+  readonly baseUrl = signal('');
+  readonly isEnabled = signal(true);
+  readonly busy = signal(false);
+  readonly errorKey = signal<string | null>(null);
+  readonly keyEmptied = signal(false);
+
+  readonly showAddressWarning = computed(() => {
+    const provider = this.provider();
+    return (
+      provider !== null &&
+      provider.hasApiKey &&
+      !this.clearKey() &&
+      this.apiKey().trim() === '' &&
+      endpointChanged(provider.baseUrl, this.baseUrl())
+    );
+  });
+
+  configure(provider: LlmProvider): void {
+    this.provider.set(provider);
+    this.baseUrl.set(provider.baseUrl ?? '');
+    this.isEnabled.set(provider.isEnabled);
+  }
+
+  toggleClearKey(checked: boolean): void {
+    this.clearKey.set(checked);
+    if (checked) {
+      this.apiKey.set('');
+    }
+  }
+
+  cancel(): void {
+    this.apiKey.set('');
+    this.activeModal.dismiss();
+  }
+
+  submit(event: Event): void {
+    event.preventDefault();
+    const provider = this.provider();
+    if (this.busy() || provider === null) return;
+    const clientKey = this.clientCheckKey(provider);
+    if (clientKey !== null) {
+      this.errorKey.set(clientKey);
+      this.keyEmptied.set(false);
+      return;
+    }
+    const form = { apiKey: this.apiKey(), clearApiKey: this.clearKey(), baseUrl: this.baseUrl(), isEnabled: this.isEnabled() };
+    this.keyEmptied.set(form.apiKey.trim() !== '');
+    this.apiKey.set('');
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.page
+      .saveProvider(provider, form)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe((key) => this.finish(key));
+  }
+
+  private finish(errorKey: string | null): void {
+    if (errorKey === null) {
+      this.toast.showSuccess(this.translate.instant(SAVED_KEY));
+      this.activeModal.close(true);
+      return;
+    }
+    this.errorKey.set(errorKey);
+  }
+
+  private clientCheckKey(provider: LlmProvider): string | null {
+    const address = this.baseUrl().trim();
+    if (address === '') {
+      return provider.baseUrl === null ? PROVIDER_ADDRESS_REQUIRED_KEY : null;
+    }
+    return isAbsoluteHttpUrl(address) ? null : PROVIDER_ADDRESS_INVALID_KEY;
+  }
+}

@@ -1,0 +1,94 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="provider-edit-title">
+      {{ 'ai-settings.provider.edit-title' | translate: { name: provider()?.providerName } }}
+    </h2>
+  </div>
+  <div class="modal-body">
+    <div class="form-check field">
+      <input
+        class="form-check-input"
+        type="checkbox"
+        id="provider-edit-enabled"
+        #enabled
+        [checked]="isEnabled()"
+        (change)="isEnabled.set(enabled.checked)"
+      />
+      <label class="form-check-label" for="provider-edit-enabled">{{ 'ai-settings.provider.enabled' | translate }}</label>
+    </div>
+
+    @if (!clearKey()) {
+      <div class="field">
+        <label class="form-label" for="provider-edit-key">{{ 'ai-settings.provider.key' | translate }}</label>
+        <app-password-input
+          inputId="provider-edit-key"
+          name="api-key"
+          autocomplete="new-password"
+          [maxLength]="keyMaxLength"
+          describedBy="provider-edit-key-hint provider-edit-error"
+          [(value)]="apiKey"
+        />
+        <div class="form-text" id="provider-edit-key-hint">{{ 'ai-settings.provider.key-hint' | translate }}</div>
+      </div>
+    }
+
+    @if (provider()?.hasApiKey) {
+      <div class="form-check field">
+        <input
+          class="form-check-input"
+          type="checkbox"
+          id="provider-edit-clear"
+          #clear
+          [checked]="clearKey()"
+          (change)="toggleClearKey(clear.checked)"
+        />
+        <label class="form-check-label" for="provider-edit-clear">{{ 'ai-settings.provider.clear-key' | translate }}</label>
+      </div>
+    }
+
+    <div class="field">
+      <label class="form-label" for="provider-edit-address">{{ 'ai-settings.provider.address' | translate }}</label>
+      <input
+        class="form-control"
+        type="url"
+        id="provider-edit-address"
+        name="provider-address"
+        autocomplete="off"
+        spellcheck="false"
+        #address
+        [value]="baseUrl()"
+        [attr.maxlength]="addressMaxLength"
+        aria-describedby="provider-edit-address-hint"
+        (input)="baseUrl.set(address.value)"
+      />
+      <div class="form-text" id="provider-edit-address-hint">
+        @if (provider()?.baseUrl === null) {
+          {{ 'ai-settings.provider.address-required-hint' | translate }}
+        } @else {
+          {{ 'ai-settings.provider.address-hint' | translate }}
+        }
+      </div>
+    </div>
+
+    @if (showAddressWarning()) {
+      <div class="alert alert-warning address-warning" role="status">
+        {{ 'ai-settings.provider.address-change-warning' | translate }}
+      </div>
+    }
+
+    <div class="field-error" id="provider-edit-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+        @if (keyEmptied()) {
+          <p class="error-text">{{ 'ai-settings.provider.key-retype' | translate }}</p>
+        }
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="provider-edit-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" class="btn btn-primary save-btn" id="provider-edit-submit" [disabled]="busy()">
+      {{ 'common.save' | translate }}
+    </button>
+  </div>
+</form>

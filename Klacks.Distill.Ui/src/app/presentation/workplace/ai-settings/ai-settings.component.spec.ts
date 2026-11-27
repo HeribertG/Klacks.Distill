@@ -1,0 +1,87 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { englishTranslation, modelOf, providerOf, settingsOf, settle, textOf, useEnglish } from '../../../testing/ai-settings.testing';
+import { AiSettingsComponent } from './ai-settings.component';
+
+describe('AiSettingsComponent', () => {
+  let fixture: ComponentFixture<AiSettingsComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+
+  const create = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [AiSettingsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AiSettingsComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+  };
+
+  const answer = async (failing: 'providers' | 'models' | 'settings' | null = null): Promise<void> => {
+    const reply = (url: string, body: object, key: string): void => {
+      const request = http.expectOne(url);
+      if (failing === key) {
+        request.flush(null, { status: 500, statusText: 'Server Error' });
+      } else {
+        request.flush(body);
+      }
+    };
+    reply('/api/llm/providers', [providerOf()], 'providers');
+    reply('/api/llm/models', [modelOf({ isDefault: true })], 'models');
+    reply('/api/settings', settingsOf(), 'settings');
+    await settle(fixture);
+  };
+
+  afterEach(() => http.verify());
+
+  it('has the title and tells that the chosen provider receives the text of the mails', async () => {
+    await create();
+    await answer();
+
+    expect(textOf(host.querySelector('h1'))).toBe('AI settings');
+    expect(textOf(host.querySelector('.intro'))).toContain('The chosen provider receives the text of your mails');
+  });
+
+  it('loads providers, models and settings when it opens, and shows the three cards with their data', async () => {
+    await create();
+    expect(textOf(host.querySelector('.status'))).toBe('Loading …');
+
+    await answer();
+
+    expect(textOf(host.querySelector('.status'))).toBe('');
+    expect(textOf(host.querySelector('app-providers-card tbody'))).toContain('DeepSeek');
+    expect(textOf(host.querySelector('app-models-card tbody'))).toContain('deepseek-chat');
+    expect((host.querySelector('app-general-settings-card #general-budget') as HTMLInputElement).value).toBe('250000');
+  });
+
+  it('shows the lists that loaded and names the one that failed, with a way to load again', async () => {
+    await create();
+    await answer('models');
+
+    expect(textOf(host.querySelector('.load-error'))).toContain('That did not work');
+    expect(textOf(host.querySelector('app-providers-card tbody'))).toContain('DeepSeek');
+
+    (host.querySelector('.load-error button') as HTMLButtonElement).click();
+    await settle(fixture);
+    await answer();
+
+    expect(host.querySelector('.load-error')).toBeNull();
+    expect(textOf(host.querySelector('app-models-card tbody'))).toContain('deepseek-chat');
+  });
+
+  it('says that Distill does not answer when the API is unreachable', async () => {
+    await create();
+    http.expectOne('/api/llm/providers').error(new ProgressEvent('error'));
+    http.expectOne('/api/llm/models').flush([]);
+    http.expectOne('/api/settings').flush(settingsOf());
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('.load-error'))).toContain('Distill does not answer');
+  });
+});

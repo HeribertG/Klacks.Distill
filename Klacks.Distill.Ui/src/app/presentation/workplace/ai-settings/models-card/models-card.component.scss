@@ -1,0 +1,79 @@
+.card-section {
+  margin-bottom: 32px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.card-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.action-error {
+  min-height: 0;
+}
+
+.empty {
+  padding: 24px;
+  border: 1px dashed var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+  color: var(--colorLabel);
+
+  p {
+    margin: 0;
+  }
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+}
+
+.models-table {
+  margin: 0;
+  color: var(--standartTextColor);
+
+  th {
+    font-size: var(--fontSizeLabel);
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--colorLabel);
+  }
+
+  td {
+    vertical-align: middle;
+  }
+
+  .api-id {
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    white-space: nowrap;
+  }
+}
+
+.default-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 12px;
+  background-color: var(--alertNeutralBackground);
+  color: var(--alertNeutralText);
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+}

@@ -1,0 +1,43 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * HTTP client of the AI providers and models: list, update a provider (the key is write-only: it goes to the server and
+ * never comes back), add a model, choose the default model, delete a model.
+ */
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { ApiRoutes, llmModelDefaultUrl, llmModelUrl, llmProviderUrl } from '../../domain/constants/api-routes.constants';
+import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
+import { LlmModel } from '../../domain/models/llm/llm-model.interface';
+import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { UpdateLlmProviderRequest } from '../../domain/models/llm/update-llm-provider-request.interface';
+
+@Injectable({ providedIn: 'root' })
+export class DataLlmSettingsService {
+  private readonly http = inject(HttpClient);
+
+  providers(): Observable<readonly LlmProvider[]> {
+    return this.http.get<readonly LlmProvider[]>(ApiRoutes.LLM_PROVIDERS);
+  }
+
+  updateProvider(providerId: string, body: UpdateLlmProviderRequest): Observable<void> {
+    return this.http.put<void>(llmProviderUrl(providerId), body);
+  }
+
+  models(): Observable<readonly LlmModel[]> {
+    return this.http.get<readonly LlmModel[]>(ApiRoutes.LLM_MODELS);
+  }
+
+  addModel(body: AddLlmModelRequest): Observable<void> {
+    return this.http.post<void>(ApiRoutes.LLM_MODELS, body);
+  }
+
+  setDefaultModel(modelId: string): Observable<void> {
+    return this.http.put<void>(llmModelDefaultUrl(modelId), null);
+  }
+
+  deleteModel(modelId: string): Observable<void> {
+    return this.http.delete<void>(llmModelUrl(modelId));
+  }
+}

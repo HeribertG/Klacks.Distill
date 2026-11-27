@@ -33,6 +33,10 @@ export const routes: Routes = [
         path: AppPaths.MESSAGES,
         loadComponent: () => import('./presentation/workplace/messages/messages.component').then((m) => m.MessagesComponent),
       },
+      {
+        path: AppPaths.AI_SETTINGS,
+        loadComponent: () => import('./presentation/workplace/ai-settings/ai-settings.component').then((m) => m.AiSettingsComponent),
+      },
     ],
   },
   { path: '**', redirectTo: '' },
