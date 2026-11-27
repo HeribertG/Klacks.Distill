@@ -10,8 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// covers <c>&lt;@…&gt;</c>, <c>&lt;#…&gt;</c>, <c>&lt;!…&gt;</c> and closing tags of a prompt block), or with a word shaped like a
 /// Slack id (an upper-case <c>U</c>, <c>W</c>, <c>B</c>, <c>C</c>, <c>D</c>, <c>G</c> or <c>T</c>, then at least six upper-case letters
 /// or digits with at least one digit), counts as no name and is never rendered. The id part is kept broad on purpose, although it
-/// also blanks app names such as <c>BUILD2024</c>: Slack documents its ids as opaque, without a fixed length (up to 11 characters in
-/// 2020, possibly longer), so no narrower shape is safe. A person's name is not checked by this rule.
+/// also blanks app names such as <c>BUILD2024</c>: Slack documents its ids as opaque, without a fixed length (Slack's changelog of March 2020:
+/// up to 11 characters, possibly longer), so no narrower shape is safe. A person's name is not checked by this rule.
 /// </summary>
 internal static partial class SlackBotNameRule
 {
