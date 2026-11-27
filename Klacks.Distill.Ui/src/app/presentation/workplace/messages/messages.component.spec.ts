@@ -534,7 +534,9 @@ describe('MessagesComponent', () => {
 
       await openFailedTab(pageOf([failed()]));
 
-      expect(text(host.querySelector('.tab-intro'))).toContain('A Slack message lands here when Distill could not read it again after three attempts');
+      expect(text(host.querySelector('.tab-intro'))).toContain(
+        'A Slack message lands here when, after three attempts, Distill could not write a note for it or could not read it again, or at once when it no longer exists in Slack.',
+      );
     });
 
     it('keeps the column "Subject" when only mails were given up', async () => {

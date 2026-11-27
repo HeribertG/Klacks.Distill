@@ -292,11 +292,12 @@ auch während eines Abrufs, der gerade läuft.
 
 **In den Notizen** steht bei einer Slack-Nachricht die Art des Gesprächs (Direktnachricht, Gruppennachricht, Antwort im Thread, Erwähnung)
 und sein Name statt eines Betreffs. «Im Original öffnen» öffnet die Nachricht in Slack in einem neuen Tab; Distill zeigt den Knopf nur für
-eine https-Adresse unter `slack.com`. Eine Slack-Nachricht, die Distill nach drei Versuchen nicht noch einmal lesen konnte, steht unter
-«Abgelegt und aufgegeben», «Aufgegeben»; in Slack bleibt sie, wie sie ist.
+eine https-Adresse unter `slack.com`. Eine Slack-Nachricht steht unter «Abgelegt und aufgegeben», «Aufgegeben», wenn Distill nach drei
+Versuchen keine Notiz zu ihr schreiben oder sie nicht noch einmal lesen konnte (die drei Versuche gelten für jede Art von Konto), oder
+sofort, wenn es sie in Slack nicht mehr gibt. In Slack ändert Distill nichts.
 
-**Schlüssel erneuern.** Nimmt Slack den Schlüssel nicht mehr an (App entfernt, Schlüssel zurückgezogen), steht beim Konto «Neu verbinden
-nötig: Schlüssel erneuern». Klick beim Konto «Schlüssel erneuern», öffne bei Slack auf https://api.slack.com/apps deine App «Distill (nur
+**Schlüssel erneuern.** Nimmt Slack den Schlüssel nicht mehr an (App entfernt, Schlüssel zurückgezogen), steht beim Konto (auf den Seiten
+«Konten» und «Abruf»), dass es neu verbunden werden muss. Klick beim Konto «Schlüssel erneuern», öffne bei Slack auf https://api.slack.com/apps deine App «Distill (nur
 lesen)», links «OAuth & Permissions», und kopiere den «User OAuth Token». Hast du die App in Slack entfernt, leg sie zuerst wieder an und
 installiere sie (Schritte 2 und 3 oben). Der neue Schlüssel muss zum selben Arbeitsbereich und zu dir gehören; einen anderen lehnt Distill
 ab und ändert nichts. Notizen und Lesestand bleiben erhalten.

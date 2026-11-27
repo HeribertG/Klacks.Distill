@@ -114,6 +114,8 @@ describe('MailboxesComponent', () => {
 
       expect(textOf(host.querySelector('h1'))).toBe('Accounts');
       expect(textOf(host.querySelector('.intro'))).toContain('only reads these mailboxes');
+      expect(textOf(host.querySelector('.intro'))).toContain('It never sends anything in these accounts and changes nothing there');
+      expect(textOf(host.querySelector('.intro'))).toContain('The text of the messages can go to the AI provider');
       expect(host.querySelector('.page-alert')?.getAttribute('role')).toBe('alert');
       expect(pageAlert()).toBe('');
     });

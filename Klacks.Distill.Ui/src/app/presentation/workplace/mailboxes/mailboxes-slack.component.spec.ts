@@ -153,7 +153,24 @@ describe('MailboxesComponent: Slack accounts', () => {
       answerList([slack()]);
       await settle(fixture);
 
-      expect(textOf(rows()[0].querySelector('[role="status"]'))).toBe('Connected. Distill can read what is addressed to you in Slack.');
+      expect(textOf(rows()[0].querySelector('[role="status"]'))).toBe(
+        'Connected. The key is valid, belongs to this workspace and to you, and the app has the permissions it needs.',
+      );
+    });
+
+    it('says where the current text for Slack is when the app lacks a permission, and that the key is renewed on the page "Accounts"', async () => {
+      await open([slack({ lastError: 'SlackMissingScope' })]);
+
+      const state = textOf(cells(rows()[0])[4]);
+      expect(state).toContain('"Add account", "Slack", step 2');
+      expect(state).toContain('"Renew key" on the page "Accounts"');
+      expect(state).not.toContain('Install the app again and renew the key.');
+    });
+
+    it('says on the row of a refused key that it is renewed on the page "Accounts"', async () => {
+      await open([slack({ lastError: 'SignInRequired' })]);
+
+      expect(textOf(cells(rows()[0])[4])).toBe('Slack no longer accepts the key. Renew it on the page "Accounts" with "Renew key".');
     });
 
     it('shows names and the workspace address from outside as plain text', async () => {
@@ -245,7 +262,9 @@ describe('MailboxesComponent: Slack accounts', () => {
 
       expect(modalIsOpen()).toBe(false);
       expect(textOf(cells(rows()[0])[4])).toContain('OK');
-      expect(textOf(rows()[0].querySelector('[role="status"]'))).toBe('Connected. Distill can read what is addressed to you in Slack.');
+      expect(textOf(rows()[0].querySelector('[role="status"]'))).toBe(
+        'Connected. The key is valid, belongs to this workspace and to you, and the app has the permissions it needs.',
+      );
       expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
     });
 

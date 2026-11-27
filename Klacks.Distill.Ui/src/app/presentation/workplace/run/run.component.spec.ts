@@ -491,7 +491,7 @@ describe('RunComponent', () => {
       expect(rows[0][1]).toBe('Slack');
       expect(rows[0][2]).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
       expect(rows[0][3]).toContain('At the last pass Slack slowed Distill down, or reading this account took too long.');
-      expect(rows[1][3]).toBe('Needs reconnecting: renew the key');
+      expect(rows[1][3]).toBe('Needs reconnecting: "Renew key" on the page "Accounts"');
     });
 
     it('never shows the raw team id of a Slack account: its workspace address, or the word for it', async () => {
