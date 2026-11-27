@@ -15,7 +15,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// no deadline, kind Notification, importance by context, language "und". The texts follow the note language
 /// (<see cref="ChatNoteTextSelector"/>: German, English, French, Italian, English for every other one). A reference without a sender
 /// name (the name could not be resolved) gets the "someone" wording, one without a conversation label the "a conversation" wording;
-/// the sender's address (a raw platform id) is never shown. No model is involved.
+/// the sender's address (a raw platform id) is never shown. A reference from a bot or an app (<see cref="MessageRef.SenderIsBot"/>)
+/// gets the app wording in topic and gist ("new message from the app …", "the app … wrote", "an app" without a name), so a bot named
+/// like a person never reads like one. No model is involved.
 /// </summary>
 internal static class NotifyOnlyNoteFactory
 {
@@ -23,14 +25,27 @@ internal static class NotifyOnlyNoteFactory
     {
         var texts = ChatNoteTextSelector.For(noteLanguage);
         var known = !string.IsNullOrWhiteSpace(messageRef.SenderName);
-        var sender = known ? messageRef.SenderName : texts.Someone;
+        var fromApp = messageRef.SenderIsBot;
+        var sender = (known, fromApp) switch
+        {
+            (true, true) => Format(texts.AppSender, messageRef.SenderName, string.Empty),
+            (true, false) => messageRef.SenderName,
+            (false, true) => texts.SomeApp,
+            _ => texts.Someone,
+        };
         var label = ChatSubject.LabelOf(messageRef.Subject);
         if (string.IsNullOrWhiteSpace(label))
         {
             label = texts.AConversation;
         }
 
-        var topic = known ? Format(texts.Topic, sender, label) : texts.TopicWithoutSender;
+        var topic = (known, fromApp) switch
+        {
+            (true, true) => Format(texts.TopicFromApp, messageRef.SenderName, label),
+            (true, false) => Format(texts.Topic, sender, label),
+            (false, true) => texts.TopicFromUnnamedApp,
+            _ => texts.TopicWithoutSender,
+        };
         var gist = preview is not null && !string.IsNullOrWhiteSpace(preview.Text)
             ? preview
             : new NoteGist(Format(GistTemplate(messageRef.ChatContext, texts), sender, label), NoteGistKind.Template);

@@ -127,6 +127,41 @@ public class NotifyOnlyNoteFactoryTests
         note.Gist.ShouldBe(expectedGist);
     }
 
+    [TestCase("de", "Neue Nachricht von der App Anna", "Die App Anna hat dir direkt geschrieben.")]
+    [TestCase("en", "New message from the app Anna", "The app Anna wrote to you directly.")]
+    [TestCase("fr", "L'application Anna vous a envoyé un message", "L'application Anna vous a écrit directement.")]
+    [TestCase("it", "Nuovo messaggio dall'app Anna", "L'app Anna ti ha scritto direttamente.")]
+    public void A_message_from_an_app_named_like_a_person_says_that_the_sender_is_an_app(
+        string language, string expectedTopic, string expectedGist)
+    {
+        var note = NotifyOnlyNoteFactory.Create(FromApp(Ref(ChatContext.DirectMessage, "Anna", "Anna")), language, preview: null).Note;
+
+        note.Topic.ShouldBe(expectedTopic);
+        note.Gist.ShouldBe(expectedGist);
+    }
+
+    [TestCase("de", "Neue Nachricht von einer App", "Eine App hat dich in #alerts erwähnt.")]
+    [TestCase("en", "New message from an app", "An app mentioned you in #alerts.")]
+    [TestCase("fr", "Une application vous a envoyé un message", "Une application a mentionné votre nom dans #alerts.")]
+    [TestCase("it", "Nuovo messaggio da un'app", "Un'app ti ha menzionato in #alerts.")]
+    public void A_message_from_an_app_without_a_name_says_that_an_app_sent_it(string language, string expectedTopic, string expectedGist)
+    {
+        var note = NotifyOnlyNoteFactory.Create(FromApp(Ref(ChatContext.Mention, "#alerts", string.Empty)), language, preview: null).Note;
+
+        note.Topic.ShouldBe(expectedTopic);
+        note.Gist.ShouldBe(expectedGist);
+    }
+
+    [Test]
+    public void A_preview_of_an_app_message_keeps_the_app_in_the_topic()
+    {
+        var created = NotifyOnlyNoteFactory.Create(
+            FromApp(Ref(ChatContext.DirectMessage, "CI Bot", "CI Bot")), "de", new NoteGist("Build failed", NoteGistKind.Preview));
+
+        created.Note.Topic.ShouldBe("Neue Nachricht von der App CI Bot");
+        created.Note.Gist.ShouldBe("Build failed");
+    }
+
     [TestCase("de", "Gruppennachricht")]
     [TestCase("de-AT", "Gruppennachricht")]
     [TestCase("en", "Group message")]
@@ -136,6 +171,12 @@ public class NotifyOnlyNoteFactoryTests
     public void The_group_message_label_follows_the_note_language(string language, string expected)
     {
         ChatNoteTextSelector.For(language).GroupMessageLabel.ShouldBe(expected);
+    }
+
+    private static MessageRef FromApp(MessageRef messageRef)
+    {
+        messageRef.SenderIsBot = true;
+        return messageRef;
     }
 
     private static MessageRef Ref(ChatContext? context, string subject, string senderName) => new()

@@ -7,8 +7,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// "vous") and Italian (a person is addressed with "tu"); English serves every other note language. Placeholders: <c>{0}</c> the
 /// sender's name, <c>{1}</c> the conversation label. When the sender's name is not known, the "someone" word stands at the start of
 /// the gist sentence and the topic has no sender; when the conversation label is empty, the "a conversation" wording fills
-/// <c>{1}</c>. The sentences keep the sender as their subject, so no language needs elision before a name. When the account shows a
-/// preview (design Amendment A), the preview replaces the gist sentence.
+/// <c>{1}</c>. The sentences keep the sender as their subject, so no language needs elision before a name. When a bot or an app sent
+/// the message, the topic says so and the sender of the gist sentence is "the app …" (or "an app" without a name), because an app
+/// chooses its name freely. When the account shows a preview (design Amendment A), the preview replaces the gist sentence.
 /// </summary>
 public static class NotifyOnlyNoteTexts
 {
@@ -55,6 +56,26 @@ public static class NotifyOnlyNoteTexts
     public const string ThreadItalian = "{0} ha risposto in un thread in {1}.";
     public const string MentionItalian = "{0} ti ha menzionato in {1}.";
     public const string OtherItalian = "{0} ti ha scritto.";
+
+    public const string TopicFromAppGerman = "Neue Nachricht von der App {0}";
+    public const string TopicFromAppEnglish = "New message from the app {0}";
+    public const string TopicFromAppFrench = "L'application {0} vous a envoyé un message";
+    public const string TopicFromAppItalian = "Nuovo messaggio dall'app {0}";
+
+    public const string TopicFromUnnamedAppGerman = "Neue Nachricht von einer App";
+    public const string TopicFromUnnamedAppEnglish = "New message from an app";
+    public const string TopicFromUnnamedAppFrench = "Une application vous a envoyé un message";
+    public const string TopicFromUnnamedAppItalian = "Nuovo messaggio da un'app";
+
+    public const string AppSenderGerman = "Die App {0}";
+    public const string AppSenderEnglish = "The app {0}";
+    public const string AppSenderFrench = "L'application {0}";
+    public const string AppSenderItalian = "L'app {0}";
+
+    public const string SomeAppGerman = "Eine App";
+    public const string SomeAppEnglish = "An app";
+    public const string SomeAppFrench = "Une application";
+    public const string SomeAppItalian = "Un'app";
 
     public const string ReasonGerman = "Feste Regel: Quelle ohne KI, Wichtigkeit nach Art der Nachricht.";
     public const string ReasonEnglish = "Fixed rule: source without AI, importance by kind of message.";

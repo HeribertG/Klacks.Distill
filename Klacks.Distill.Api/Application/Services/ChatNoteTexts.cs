@@ -17,6 +17,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="Other">Gist sentence of any other message</param>
 /// <param name="Reason">Reason of the note</param>
 /// <param name="GroupMessageLabel">Conversation label stored as the subject of a group message</param>
+/// <param name="TopicFromApp">Topic of a message from a bot or an app, its name as <c>{0}</c></param>
+/// <param name="TopicFromUnnamedApp">Topic of a message from a bot or an app whose name is not known</param>
+/// <param name="AppSender">Stands for a bot or an app as the sender of a gist sentence, its name as <c>{0}</c></param>
+/// <param name="SomeApp">Stands for a bot or an app whose name is not known</param>
 internal sealed record ChatNoteTexts(
     string Topic,
     string TopicWithoutSender,
@@ -28,4 +32,8 @@ internal sealed record ChatNoteTexts(
     string Mention,
     string Other,
     string Reason,
-    string GroupMessageLabel);
+    string GroupMessageLabel,
+    string TopicFromApp,
+    string TopicFromUnnamedApp,
+    string AppSender,
+    string SomeApp);
