@@ -14,6 +14,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="Group">Gist sentence of a group message</param>
 /// <param name="Thread">Gist sentence of a thread reply, label as <c>{1}</c></param>
 /// <param name="Mention">Gist sentence of a mention, label as <c>{1}</c></param>
+/// <param name="Reply">Gist sentence of a reply to the owner's message in a group (Telegram), label as <c>{1}</c></param>
 /// <param name="Other">Gist sentence of any other message</param>
 /// <param name="Reason">Reason of the note</param>
 /// <param name="GroupMessageLabel">Conversation label stored as the subject of a group message</param>
@@ -30,6 +31,7 @@ internal sealed record ChatNoteTexts(
     string Group,
     string Thread,
     string Mention,
+    string Reply,
     string Other,
     string Reason,
     string GroupMessageLabel,

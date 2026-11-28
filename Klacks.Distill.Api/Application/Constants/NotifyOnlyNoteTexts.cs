@@ -37,24 +37,28 @@ public static class NotifyOnlyNoteTexts
     public const string GroupGerman = "{0} hat dir in der Gruppe geschrieben.";
     public const string ThreadGerman = "{0} hat dir im Thread in {1} geschrieben.";
     public const string MentionGerman = "{0} hat dich in {1} erwähnt.";
+    public const string ReplyGerman = "{0} hat in {1} auf deine Nachricht geantwortet.";
     public const string OtherGerman = "{0} hat dir geschrieben.";
 
     public const string DirectEnglish = "{0} wrote to you directly.";
     public const string GroupEnglish = "{0} wrote to you in the group.";
     public const string ThreadEnglish = "{0} replied in a thread in {1}.";
     public const string MentionEnglish = "{0} mentioned you in {1}.";
+    public const string ReplyEnglish = "{0} replied to your message in {1}.";
     public const string OtherEnglish = "{0} wrote to you.";
 
     public const string DirectFrench = "{0} vous a écrit directement.";
     public const string GroupFrench = "{0} vous a écrit dans le groupe.";
     public const string ThreadFrench = "{0} a répondu à un fil de discussion dans {1}.";
     public const string MentionFrench = "{0} a mentionné votre nom dans {1}.";
+    public const string ReplyFrench = "{0} a répondu à votre message dans {1}.";
     public const string OtherFrench = "{0} vous a écrit.";
 
     public const string DirectItalian = "{0} ti ha scritto direttamente.";
     public const string GroupItalian = "{0} ti ha scritto nel gruppo.";
     public const string ThreadItalian = "{0} ha risposto in un thread in {1}.";
     public const string MentionItalian = "{0} ti ha menzionato in {1}.";
+    public const string ReplyItalian = "{0} ha risposto al tuo messaggio in {1}.";
     public const string OtherItalian = "{0} ti ha scritto.";
 
     public const string TopicFromAppGerman = "Neue Nachricht von der App {0}";

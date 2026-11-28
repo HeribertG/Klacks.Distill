@@ -67,6 +67,7 @@ internal static class NotifyOnlyNoteFactory
         ChatContext.GroupMessage => texts.Group,
         ChatContext.ThreadReply => texts.Thread,
         ChatContext.Mention => texts.Mention,
+        ChatContext.Reply => texts.Reply,
         _ => texts.Other,
     };
 

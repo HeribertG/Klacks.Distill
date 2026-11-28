@@ -53,6 +53,7 @@ builder.Services.AddSingleton<SlackUserNameCache>();
 builder.Services.AddSingleton<IChatNameCache>(provider => provider.GetRequiredService<SlackUserNameCache>());
 builder.Services.AddSingleton<IChatSourceReader, SlackChatReader>();
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
+builder.Services.AddSingleton<INoteLinkBuilder, TelegramNoteLinkBuilder>();
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();

@@ -58,6 +58,34 @@ public class NoteOpenLinkApiTests
         OpenUrlOf(items, slack.Id).GetString().ShouldBe("https://example.slack.com/archives/D0CONV01/p1764230500000200");
     }
 
+    [Test]
+    public async Task A_telegram_supergroup_note_links_to_the_message_and_a_private_chat_note_has_no_link()
+    {
+        var supergroup = TelegramAccount("111111");
+        var privateChat = TelegramAccount("222222");
+        await SeedAsync(
+            (supergroup, TelegramRef(supergroup.Id, "s1234567890:88", ChatContext.Mention)),
+            (privateChat, TelegramRef(privateChat.Id, "u123456789:4521", ChatContext.DirectMessage)));
+
+        var items = await ListAsync();
+
+        OpenUrlOf(items, supergroup.Id).GetString().ShouldBe("https://t.me/c/1234567890/88");
+        OpenUrlOf(items, privateChat.Id).ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    private static SourceAccount TelegramAccount(string telegramUserId) => new()
+    {
+        Id = Guid.NewGuid(), Kind = SourceKind.Telegram, AuthKind = SourceAuthKind.TelegramSession, DisplayName = "Telegram",
+        Host = string.Empty, UserName = "Anna (…42)", ProtectedSecret = "x", IsEnabled = true, CreatedUtc = Now,
+        ProcessingMode = SourceProcessingMode.NotifyOnly, ExternalUserId = telegramUserId, TelegramApiId = 12345,
+    };
+
+    private static MessageRef TelegramRef(Guid accountId, string externalId, ChatContext context) => new()
+    {
+        Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = externalId, ReceivedUtc = Now, State = ProcessingState.Distilled,
+        CreatedUtc = Now, ChatContext = context, Platform = MessagePlatform.Telegram, ExcludedFromAi = true,
+    };
+
     private static async Task<List<JsonElement>> ListAsync()
     {
         using var factory = new DistillApiFactory();
