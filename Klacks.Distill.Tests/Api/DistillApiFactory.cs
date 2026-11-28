@@ -48,6 +48,12 @@ internal sealed class DistillApiFactory(
 
     internal LogCapture Logs { get; } = new();
 
+    /// <summary>
+    /// The application's own database option registrations (from <c>Program</c>), removed from the container in favour of the test
+    /// database and kept here, so a test can inspect what the application configures without ever connecting with it.
+    /// </summary>
+    internal IReadOnlyList<ServiceDescriptor> ApplicationDatabaseConfigurations { get; private set; } = [];
+
     internal static DistillApiFactory StartOnKestrel(Action<IServiceCollection>? overrides = null, string? uiRootPath = null)
     {
         var factory = new DistillApiFactory(overrides, uiRootPath: uiRootPath);
@@ -120,6 +126,9 @@ internal sealed class DistillApiFactory(
             }
 
             services.RemoveAll<DbContextOptions<DistillDbContext>>();
+            ApplicationDatabaseConfigurations = services
+                .Where(descriptor => descriptor.ServiceType == typeof(IDbContextOptionsConfiguration<DistillDbContext>))
+                .ToList();
             services.RemoveAll<IDbContextOptionsConfiguration<DistillDbContext>>();
             services.AddDbContext<DistillDbContext>(options => TestDatabase.Configure(options));
 
