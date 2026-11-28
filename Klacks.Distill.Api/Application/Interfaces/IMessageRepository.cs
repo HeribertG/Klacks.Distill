@@ -32,7 +32,7 @@ public interface IMessageRepository
     void DiscardUnsavedChanges();
 
     /// <summary>
-    /// Lists one page of notes with the header data of their messages, filtered and ordered as the filter says.
+    /// Lists one page of notes with the header data of their messages, filtered and ordered as the filter says, in the filter's state tab (Open by default); each item carries its computed state and reason.
     /// </summary>
     Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken);
 

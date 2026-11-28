@@ -2,28 +2,18 @@
 
 using System.ComponentModel.DataAnnotations;
 using Klacks.Distill.Api.Application.Constants;
-using Klacks.Distill.Api.Application.Validation;
 using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
-/// Query of the notes list. Every filter is optional; <see cref="Sort"/> Importance orders by importance, then newest received. <see cref="Search"/> keeps only notes whose title, summary, expected action, sender, subject or mailbox name contains every word.
+/// Query of the notes list: the shared filters of <see cref="NoteSelection"/>, the state tab (<see cref="State"/>, Open by
+/// default), the order (<see cref="Sort"/> Importance: importance, then newest received) and the page.
 /// </summary>
-public sealed class NoteListFilter
+public sealed class NoteListFilter : NoteSelection
 {
-    [Range(DistillerDefaults.MinImportance, DistillerDefaults.MaxImportance)]
-    public int? MinImportance { get; set; }
-
-    [EnumDataType(typeof(NoteKind))]
-    public NoteKind? Kind { get; set; }
-
-    public Guid? AccountId { get; set; }
-
-    public bool? HasDeadline { get; set; }
-
-    [SearchText]
-    public string? Search { get; set; }
+    [EnumDataType(typeof(NoteStateFilter))]
+    public NoteStateFilter State { get; set; } = NoteStateFilter.Open;
 
     [EnumDataType(typeof(NoteSort))]
     public NoteSort Sort { get; set; } = NoteSort.Importance;

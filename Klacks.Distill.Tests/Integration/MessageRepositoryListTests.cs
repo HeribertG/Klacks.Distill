@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -125,6 +126,33 @@ public class MessageRepositoryListTests
 
         page.Items.Select(item => item.Subject).ShouldBe(["New", "Middle"]);
         page.TotalCount.ShouldBe(3);
+    }
+
+    [Test]
+    public async Task By_default_only_open_notes_are_listed_and_a_done_one_only_in_its_tab()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.MessageNotes.Where(note => note.Importance == LowImportance)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(note => note.DoneUtc, Start));
+        }
+
+        var open = await ListAsync(new NoteListFilter());
+
+        open.Items.Select(note => note.Subject).ShouldNotContain("P1 low");
+        open.TotalCount.ShouldBe(TotalNotes - 1);
+        (await ListAsync(new NoteListFilter { State = NoteStateFilter.Done })).Items.Select(note => note.Subject).ShouldBe(["P1 low"]);
+        (await ListAsync(new NoteListFilter { State = NoteStateFilter.All })).TotalCount.ShouldBe(TotalNotes);
+    }
+
+    [Test]
+    public async Task Received_before_keeps_only_notes_received_strictly_before_the_instant_whatever_its_offset()
+    {
+        var cut = new DateTimeOffset(Start.AddHours(3)).ToOffset(TimeSpan.FromHours(1));
+
+        var page = await ListAsync(new NoteListFilter { ReceivedBefore = cut, Sort = NoteSort.Received });
+
+        page.Items.Select(note => note.Subject).ShouldBe(["P2 high", "P1 low"]);
     }
 
     private static async Task<PagedList<NoteListItem>> ListAsync(NoteListFilter filter)

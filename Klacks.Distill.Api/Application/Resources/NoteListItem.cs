@@ -24,4 +24,10 @@ public sealed record NoteListItem(
     ChatContext? ChatContext = null,
     bool WithoutAi = false,
     string? OpenUrl = null,
-    bool SenderIsBot = false);
+    bool SenderIsBot = false,
+    NoteState State = NoteState.Open,
+    NoteStateReason? StateReason = null,
+    DateTime? DoneUtc = null,
+    DateTime? KeptOpenUtc = null,
+    SourceReadState SourceReadState = SourceReadState.Unknown,
+    DateTime? SourceReadUtc = null);

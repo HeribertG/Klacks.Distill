@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -84,61 +85,35 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
 
     public async Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken)
     {
-        var rows = from note in context.MessageNotes.AsNoTracking()
-                   join message in context.MessageRefs.AsNoTracking() on note.MessageRefId equals message.Id
-                   join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
-                   select new { note, message, account };
-
-        if (filter.MinImportance is { } minImportance)
-        {
-            rows = rows.Where(row => row.note.Importance >= minImportance);
-        }
-
-        if (filter.Kind is { } kind)
-        {
-            rows = rows.Where(row => row.note.Kind == kind);
-        }
-
-        if (filter.AccountId is { } accountId)
-        {
-            rows = rows.Where(row => row.account.Id == accountId);
-        }
-
-        if (filter.HasDeadline is { } hasDeadline)
-        {
-            rows = hasDeadline ? rows.Where(row => row.note.Deadline != null) : rows.Where(row => row.note.Deadline == null);
-        }
-
-        foreach (var term in SearchTerms.Split(filter.Search))
-        {
-            var pattern = LikePattern.Contains(term);
-            rows = rows.Where(row =>
-                EF.Functions.ILike(row.note.Topic, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.note.Gist, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.note.ExpectedAction!, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.message.SenderName, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.message.SenderAddress, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.message.Subject, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.account.DisplayName, pattern, LikePattern.EscapeCharacter));
-        }
-
+        var rows = NoteRowQuery.InState(NoteRowQuery.Filtered(context, filter), filter.State);
         var total = await rows.CountAsync(cancellationToken);
         var ordered = filter.Sort == NoteSort.Received
-            ? rows.OrderByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id)
-            : rows.OrderByDescending(row => row.note.Importance).ThenByDescending(row => row.message.ReceivedUtc).ThenBy(row => row.message.Id);
+            ? rows.OrderByDescending(row => row.Message.ReceivedUtc).ThenBy(row => row.Message.Id)
+            : rows.OrderByDescending(row => row.Note.Importance).ThenByDescending(row => row.Message.ReceivedUtc).ThenBy(row => row.Message.Id);
 
-        var items = await ordered
+        var page = await ordered
             .Skip((filter.Page - ListPaging.FirstPage) * filter.PageSize)
             .Take(filter.PageSize)
-            .Select(row => new NoteListItem(
-                row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
-                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.note.Topic, row.note.Gist,
-                row.note.ExpectedAction, row.note.Deadline, row.note.Importance, row.note.Kind, row.note.Reason,
-                row.note.GistKind, row.message.ChatContext, row.note.WithoutAi, null, row.message.SenderIsBot))
+            .Select(row => new
+            {
+                Item = new NoteListItem(
+                    row.Message.Id, row.Account.Id, row.Account.DisplayName, row.Message.Platform, row.Message.SenderName,
+                    row.Message.SenderAddress, row.Message.Subject, row.Message.ReceivedUtc, row.Note.Topic, row.Note.Gist,
+                    row.Note.ExpectedAction, row.Note.Deadline, row.Note.Importance, row.Note.Kind, row.Note.Reason,
+                    row.Note.GistKind, row.Message.ChatContext, row.Note.WithoutAi, null, row.Message.SenderIsBot,
+                    NoteState.Open, null, row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Note.SourceReadUtc),
+                Facts = new NoteStateFacts(
+                    row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Account.StepBackWhenRead,
+                    row.Note.ExpectedAction, row.Note.Deadline),
+            })
             .ToListAsync(cancellationToken);
 
+        var items = page.Select(row => WithState(row.Item, NoteStateRule.Evaluate(row.Facts))).ToList();
         return new PagedList<NoteListItem>(items, total, filter.Page, filter.PageSize);
     }
+
+    private static NoteListItem WithState(NoteListItem item, NoteStateVerdict verdict) =>
+        item with { State = verdict.State, StateReason = verdict.Reason };
 
     public async Task<PagedList<FailedMessageItem>> ListFailedAsync(FailedListFilter filter, CancellationToken cancellationToken)
     {

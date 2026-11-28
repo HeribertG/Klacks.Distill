@@ -25,7 +25,6 @@ public partial class AiEligibleQueryGuardTests
         ["MessageRepository.FindRefAsync"] = "dedup lookup of one reference by account and external id",
         ["MessageRepository.AddRefAsync"] = "insert, not a selection",
         ["MessageRepository.AddChatBacklogRefAsync"] = "insert with the backlog count of its account, not a selection",
-        ["MessageRepository.ListNotesAsync"] = "note list for the UI",
         ["MessageRepository.ListFailedAsync"] = "failed list for the UI",
         ["MessageRepository.ListBulkAsync"] = "bulk list for the UI",
         ["MessageRepository.ListPendingChatAsync"] = "chat re-read; excluded rows get a template note without any model",
@@ -34,6 +33,8 @@ public partial class AiEligibleQueryGuardTests
             "selects the excluded rows on purpose and returns their external ids only, so they can be kept out of model requests",
         ["MessageRepository.ListLinkSourcesAsync"] =
             "open links of the note list for the UI: display only, never model-facing; excluded rows need their link as well",
+        ["NoteRowQuery.All"] =
+            "the note join of the UI list, its counts and the owner's own done and kept-open facts: display only, never model-facing",
     };
 
     [Test]

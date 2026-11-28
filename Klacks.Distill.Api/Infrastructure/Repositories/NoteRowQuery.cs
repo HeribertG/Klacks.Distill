@@ -1,0 +1,98 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Linq.Expressions;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Klacks.Distill.Api.Infrastructure.Repositories;
+
+/// <summary>
+/// The one query of notes for the UI. <see cref="All"/> joins every note with its message reference and account. <see cref="Filtered"/>
+/// narrows it by the list filters, <see cref="InState"/> by the computed state. The three state predicates are the SQL mirror of
+/// <see cref="Domain.Services.NoteStateRule"/>; each is written out on its own, so that a slip in one is not hidden by the others, and
+/// <c>NoteStateSqlAgreementTests</c> pins all three to the rule. Display and the owner's own facts only: nothing selected here ever
+/// reaches a model.
+/// </summary>
+internal static class NoteRowQuery
+{
+    private static readonly Expression<Func<NoteRow, bool>> IsDone = row => row.Note.DoneUtc != null;
+
+    private static readonly Expression<Func<NoteRow, bool>> IsSteppedBack = row =>
+        row.Note.DoneUtc == null
+        && row.Note.KeptOpenUtc == null
+        && row.Account.StepBackWhenRead
+        && (row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
+        && row.Note.ExpectedAction == null
+        && row.Note.Deadline == null;
+
+    private static readonly Expression<Func<NoteRow, bool>> IsOpen = row =>
+        row.Note.DoneUtc == null
+        && (row.Note.KeptOpenUtc != null
+            || !row.Account.StepBackWhenRead
+            || (row.Note.SourceReadState != SourceReadState.Read && row.Note.SourceReadState != SourceReadState.Gone)
+            || row.Note.ExpectedAction != null
+            || row.Note.Deadline != null);
+
+    internal static IQueryable<NoteRow> All(DistillDbContext context) =>
+        from note in context.MessageNotes.AsNoTracking()
+        join message in context.MessageRefs.AsNoTracking() on note.MessageRefId equals message.Id
+        join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
+        select new NoteRow { Note = note, Message = message, Account = account };
+
+    internal static IQueryable<NoteRow> Filtered(DistillDbContext context, NoteSelection selection)
+    {
+        var rows = All(context);
+        if (selection.MinImportance is { } minImportance)
+        {
+            rows = rows.Where(row => row.Note.Importance >= minImportance);
+        }
+
+        if (selection.Kind is { } kind)
+        {
+            rows = rows.Where(row => row.Note.Kind == kind);
+        }
+
+        if (selection.AccountId is { } accountId)
+        {
+            rows = rows.Where(row => row.Account.Id == accountId);
+        }
+
+        if (selection.HasDeadline is { } hasDeadline)
+        {
+            rows = hasDeadline ? rows.Where(row => row.Note.Deadline != null) : rows.Where(row => row.Note.Deadline == null);
+        }
+
+        if (selection.ReceivedBefore is { } receivedBefore)
+        {
+            var beforeUtc = receivedBefore.UtcDateTime;
+            rows = rows.Where(row => row.Message.ReceivedUtc < beforeUtc);
+        }
+
+        foreach (var term in SearchTerms.Split(selection.Search))
+        {
+            var pattern = LikePattern.Contains(term);
+            rows = rows.Where(row =>
+                EF.Functions.ILike(row.Note.Topic, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Note.Gist, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Note.ExpectedAction!, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Message.SenderName, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Message.SenderAddress, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Message.Subject, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Account.DisplayName, pattern, LikePattern.EscapeCharacter));
+        }
+
+        return rows;
+    }
+
+    internal static IQueryable<NoteRow> InState(IQueryable<NoteRow> rows, NoteStateFilter state) => state switch
+    {
+        NoteStateFilter.Open => rows.Where(IsOpen),
+        NoteStateFilter.SteppedBack => rows.Where(IsSteppedBack),
+        NoteStateFilter.Done => rows.Where(IsDone),
+        NoteStateFilter.All => rows,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, null),
+    };
+}
