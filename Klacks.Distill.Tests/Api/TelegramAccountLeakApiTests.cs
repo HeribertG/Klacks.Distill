@@ -19,7 +19,7 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// Runs the connection test (a Telegram error with its own text, then a success whose user carries the full phone number, then a lost
 /// session) and the removal of a Telegram account (a log-out that fails with its own text) through the real wrapper over a scripted
-/// client, and scans every response (headers and body), every log line with its exception text and every exception message for the
+/// client, and scans every response (headers, content headers and body), every log line with its exception text and every exception message for the
 /// api_hash, the session bytes, the phone number and Telegram's error texts.
 /// </summary>
 [TestFixture]
@@ -142,6 +142,6 @@ public class TelegramAccountLeakApiTests
     }
 
     private static async Task<string> Collect(HttpResponseMessage response) =>
-        string.Join("\n", response.Headers.Select(header => $"{header.Key}: {string.Join(",", header.Value)}"))
+        string.Join("\n", response.Headers.Concat(response.Content.Headers).Select(header => $"{header.Key}: {string.Join(",", header.Value)}"))
         + "\n" + await response.Content.ReadAsStringAsync();
 }

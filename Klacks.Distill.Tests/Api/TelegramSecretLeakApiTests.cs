@@ -9,7 +9,9 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Telegram;
 using Klacks.Distill.Tests.Integration;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.EntityFrameworkCore;
@@ -24,8 +26,10 @@ namespace Klacks.Distill.Tests.Api;
 /// Runs full sign-ins through every Telegram route (success with the two-step password, three wrong codes, a wrong password, expiry,
 /// cancel, a duplicate account, a renewal by another Telegram user, a parallel renewal refused with 409, a renewal whose old session is
 /// logged out and one whose old-session log-out fails, a sign-in whose session may remain, the periodic sweep of an abandoned sign-in,
-/// a refused and a malformed start) and scans every response (headers
-/// and body), every log line with its exception text, every exception message and the string form of every sign-in object for the
+/// a refused and a malformed start) over the fake Telegram, and once the sign-in routes through the real wrapper over a scripted client
+/// (a wrong code, the password step, a password that cannot be computed, a created account, a resend and a failing resend, a failing
+/// code request with its own error text, a renewal with the old session logged out, a cancel), and scans every response (headers,
+/// content headers and body), every log line with its exception text, every exception message and the string form of every sign-in object for the
 /// api_hash, the phone number (as typed, normalised and as bare digits), the login codes, the two-step passwords, Telegram's code hash
 /// and the session bytes (the first, now replaced, session and both renewed ones). The signed-in user's first name may appear only in the account list's user name, the other user's never.
 /// The stored secret must not show the api_hash or the session in clear. The sign-in state header holds only one of its two fixed values.
@@ -54,6 +58,12 @@ public class TelegramSecretLeakApiTests
     private const string OtherFirstName = "Othername-marker-2b9e";
     private const long OtherUserId = 5555;
     private const string AspNetCoreCategory = "Microsoft.AspNetCore";
+    private const string ResentCodeHash = "phone-code-hash-marker-9e0f";
+    private const string SendCodeErrorMarker = "TELEGRAM_SEND_CODE_ERROR_MARKER_6a3d";
+    private const string ResendErrorMarker = "TELEGRAM_RESEND_ERROR_MARKER_1c7b";
+    private const int BadRequest = 400;
+    private const int Unauthorized = 401;
+    private const int NoNumber = -1;
     private static readonly byte[] Session = [201, 202, 203, 204, 205, 206, 207, 208];
     private static readonly byte[] RenewedSession = [211, 212, 213, 214, 215, 216, 217, 218];
     private static readonly byte[] ThirdSession = [221, 222, 223, 224, 225, 226, 227, 228];
@@ -210,6 +220,113 @@ public class TelegramSecretLeakApiTests
         stored.UserName.ShouldBe($"{FirstName} (…87)");
     }
 
+    [Test]
+    public async Task No_secret_or_telegram_error_text_leaves_the_sign_in_routes_through_the_real_wrapper()
+    {
+        var time = new AdjustableTimeProvider(new DateTimeOffset(2026, 11, 28, 8, 0, 0, TimeSpan.Zero));
+        var self = new TL.User { id = FakeTelegram.SelfUserId, first_name = FirstName, phone = PhoneDigits, access_hash = 1 };
+        var script = new TelegramScript()
+            .Answer<TL.Methods.Auth_SendCode>(_ => SentCode(CodeHash))
+            .Answer<TL.Methods.Auth_SendCode>(_ => SentCode(CodeHash))
+            .Answer<TL.Methods.Auth_SendCode>(_ => SentCode(CodeHash))
+            .Fail<TL.Methods.Auth_SendCode>(new TL.RpcException(BadRequest, SendCodeErrorMarker, NoNumber))
+            .Answer<TL.Methods.Auth_SendCode>(_ => SentCode(CodeHash))
+            .Answer<TL.Methods.Auth_ResendCode>(_ => SentCode(ResentCodeHash))
+            .Fail<TL.Methods.Auth_ResendCode>(new TL.RpcException(BadRequest, ResendErrorMarker, NoNumber))
+            .Fail<TL.Methods.Auth_SignIn>(new TL.RpcException(BadRequest, "PHONE_CODE_INVALID", NoNumber))
+            .Fail<TL.Methods.Auth_SignIn>(new TL.RpcException(Unauthorized, "SESSION_PASSWORD_NEEDED", NoNumber))
+            .Answer<TL.Methods.Auth_SignIn>(_ => new TL.Auth_Authorization { user = self })
+            .Answer<TL.Methods.Account_GetPassword>(_ => new TL.Account_Password())
+            .Answer<TL.Methods.Users_GetUsers>(_ => new TL.UserBase[] { self })
+            .Answer<TL.Methods.Auth_LogOut>(_ => new TL.Auth_LoggedOut());
+        using var factory = new DistillApiFactory(services =>
+        {
+            services.RemoveAll<ITelegramConnectionFactory>();
+            services.AddSingleton<ITelegramConnectionFactory>(provider =>
+                new ScriptedTelegramConnectionFactory(script, provider.GetRequiredService<ILogger<WTelegramConnection>>()));
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(time);
+            services.AddLogging(logging =>
+            {
+                logging.SetMinimumLevel(LogLevel.Trace);
+                foreach (var category in TraceCategories)
+                {
+                    logging.AddFilter(category, LogLevel.Trace);
+                }
+            });
+        });
+        using var client = await factory.CreateSignedInClientAsync();
+        var responses = new List<string>();
+
+        var withPassword = await StartAsync(client, responses);
+        var wrongCode = await client.PostAsJsonAsync($"{Path}/{withPassword}/code", new { code = WrongCodeOne });
+        var passwordNeeded = await client.PostAsJsonAsync($"{Path}/{withPassword}/code", new { code = PasswordCode });
+        var passwordFailed = await client.PostAsJsonAsync($"{Path}/{withPassword}/password", new { password = RightPassword });
+        var direct = await StartAsync(client, responses);
+        var created = await client.PostAsJsonAsync($"{Path}/{direct}/code", new { code = DirectCode });
+        var resent = await StartAsync(client, responses);
+        time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        var resendDone = await client.PostAsync($"{Path}/{resent}/code/resend", null);
+        time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        var resendFailed = await client.PostAsync($"{Path}/{resent}/code/resend", null);
+        var startFailed = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = Phone });
+        var createdText = await Collect(created);
+        var accountId = JsonDocument.Parse(createdText[createdText.IndexOf('{')..]).RootElement.GetProperty("accountId").GetGuid();
+        var firstSession = StoredSession(factory, accountId);
+        var renewal = await RenewAsync(client, accountId, responses);
+        var renewed = await client.PostAsJsonAsync($"{Path}/{renewal}/code", new { code = DirectCode });
+        var cancelled = await StartAsync(client, responses);
+        var cancel = await client.PostAsync($"{Path}/{cancelled}/cancel", null);
+
+        wrongCode.StatusCode.ShouldBe(System.Net.HttpStatusCode.UnprocessableEntity);
+        passwordNeeded.StatusCode.ShouldBe(System.Net.HttpStatusCode.Accepted);
+        passwordFailed.StatusCode.ShouldBe(System.Net.HttpStatusCode.BadGateway);
+        created.StatusCode.ShouldBe(System.Net.HttpStatusCode.Created);
+        resendDone.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
+        resendFailed.StatusCode.ShouldBe(System.Net.HttpStatusCode.BadGateway);
+        startFailed.StatusCode.ShouldBe(System.Net.HttpStatusCode.BadGateway);
+        renewed.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
+        renewed.Headers.GetValues(RemoteLogoutHeader).Single().ShouldBe("done");
+        cancel.StatusCode.ShouldBe(System.Net.HttpStatusCode.NoContent);
+        foreach (var response in new[] { wrongCode, passwordNeeded, passwordFailed, resendDone, resendFailed, startFailed, renewed, cancel })
+        {
+            responses.Add(await Collect(response));
+        }
+
+        responses.Add(createdText);
+        script.Sent.OfType<TL.Methods.Auth_SendCode>().ShouldAllBe(request => request.api_hash == ApiHash && request.phone_number == NormalizedPhone);
+        script.Sent.OfType<TL.Methods.Auth_SignIn>().Select(request => request.phone_code)
+            .ShouldBe([WrongCodeOne, PasswordCode, DirectCode, DirectCode]);
+        script.Sent.ShouldContain(request => request is TL.Methods.Account_GetPassword);
+        var renewedSession = StoredSession(factory, accountId);
+        renewedSession.ShouldNotBe(firstSession);
+        var secrets = new[]
+        {
+            ("Telegram api_hash", ApiHash), ("Telegram library session", firstSession),
+            ("Telegram library session without padding", firstSession.TrimEnd('=')),
+            ("Telegram renewed library session", renewedSession.TrimEnd('=')),
+            ("Telegram phone number as typed", Phone), ("Telegram phone number normalised", NormalizedPhone),
+            ("Telegram phone digits", PhoneDigits), ("Telegram local phone digits", PhoneLocalDigits),
+            ("Telegram wrong code", WrongCodeOne), ("Telegram code", PasswordCode), ("Telegram direct code", DirectCode),
+            ("Telegram two-step password", RightPassword), ("Telegram code hash", CodeHash), ("Telegram resent code hash", ResentCodeHash),
+            ("Telegram error text of the code request", SendCodeErrorMarker), ("Telegram error text of the resend", ResendErrorMarker),
+        };
+        SecretLeakScan.FindLeak([.. secrets, ("Telegram first name", FirstName)], [], [.. responses, .. factory.Logs.Exceptions], factory.Logs.Entries)
+            .ShouldBeNull();
+        factory.Logs.Entries.ShouldContain(entry => entry.Category.Contains(nameof(WTelegramConnection), StringComparison.Ordinal));
+    }
+
+    private static TL.Auth_SentCode SentCode(string codeHash) => new() { phone_code_hash = codeHash, type = new TL.Auth_SentCodeTypeApp() };
+
+    private static string StoredSession(DistillApiFactory factory, Guid accountId)
+    {
+        using var context = TestDatabase.CreateContext();
+        var stored = context.SourceAccounts.AsNoTracking().Single(account => account.Id == accountId);
+        TelegramStoredSecret.TryParse(factory.Services.GetRequiredService<ISecretProtector>().Unprotect(stored.ProtectedSecret), out var secret)
+            .ShouldBeTrue();
+        return Convert.ToBase64String(secret!.Session);
+    }
+
     private static async Task<Guid> StartAsync(HttpClient client, List<string> responses)
     {
         var started = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = Phone });
@@ -247,6 +364,6 @@ public class TelegramSecretLeakApiTests
     }
 
     private static async Task<string> Collect(HttpResponseMessage response) =>
-        string.Join("\n", response.Headers.Select(header => $"{header.Key}: {string.Join(",", header.Value)}"))
+        string.Join("\n", response.Headers.Concat(response.Content.Headers).Select(header => $"{header.Key}: {string.Join(",", header.Value)}"))
         + "\n" + await response.Content.ReadAsStringAsync();
 }
