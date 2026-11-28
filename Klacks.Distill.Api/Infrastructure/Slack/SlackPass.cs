@@ -259,20 +259,8 @@ internal sealed class SlackPass
             .All(cursor => cursor.LastPolledUtc is not null)
         && CursorsOf(ChatCursorKind.Thread).All(cursor => cursor.LastPolledUtc is not null);
 
-    private static IEnumerable<SlackCandidate> InTurns(IEnumerable<SlackCandidate> candidates, bool newestFirst)
-    {
-        var ranked = candidates
-            .GroupBy(candidate => candidate.ConversationId, StringComparer.Ordinal)
-            .SelectMany(conversation => (newestFirst
-                    ? conversation.OrderByDescending(candidate => candidate.Ts, SlackTimestamp.Comparer)
-                    : conversation.OrderBy(candidate => candidate.Ts, SlackTimestamp.Comparer))
-                .Select((candidate, turn) => (Candidate: candidate, Turn: turn)))
-            .OrderBy(item => item.Turn);
-        var byTime = newestFirst
-            ? ranked.ThenByDescending(item => item.Candidate.Ts, SlackTimestamp.Comparer)
-            : ranked.ThenBy(item => item.Candidate.Ts, SlackTimestamp.Comparer);
-        return byTime.ThenBy(item => item.Candidate.ConversationId, StringComparer.Ordinal).Select(item => item.Candidate);
-    }
+    private static IEnumerable<SlackCandidate> InTurns(IEnumerable<SlackCandidate> candidates, bool newestFirst) =>
+        ChatTurns.InTurns(candidates, candidate => candidate.ConversationId, candidate => candidate.Ts, SlackTimestamp.Comparer, newestFirst);
 
     private string? NotBeforeWindow(string? ts) =>
         ts is not null && SlackTimestamp.Compare(ts, WindowStartTs) < 0 ? WindowStartTs : ts;
