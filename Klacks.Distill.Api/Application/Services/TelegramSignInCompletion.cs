@@ -30,7 +30,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// itself is conditional on the secret re-read under the lock. Only after that write succeeded, and still under the same lock (so no
 /// pass or test uses either session meanwhile), the session it replaced is ended once, best effort, through
 /// <see cref="TelegramAccountSession.LogOutReplacedSessionAsync"/> (purpose Removal, at most
-/// <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>); its result is reported with the renewal and never fails it.
+/// <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>); its result is reported with the renewal and never fails it. The sign-in's own
+/// connection (which holds the new session) is disposed before the lock is released, so a waiting pass never uses the new session while
+/// that connection is still open.
 /// Every way out after Telegram authorized the session that does not store it (no session bytes, a value over the limit, a Telegram
 /// failure, a timeout, a refusal, an unexpected exception) tries to log the new session out first. That log-out is best effort,
 /// bounded by <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>: it counts as confirmed only when Telegram ended the session or
@@ -212,6 +214,7 @@ public sealed class TelegramSignInCompletion(
 
         logger.LogInformation("Telegram session of source account {AccountId} was renewed", accountId);
         var remoteLogout = await LogOutReplacedSessionAsync(account);
+        await EndAsync(pending);
         return new SubmitTelegramSignInOutcome(
             SubmitTelegramSignInResult.Renewed, new TelegramSignInCompleted(accountId, true, account.DisplayName), RemoteLogout: remoteLogout);
     }

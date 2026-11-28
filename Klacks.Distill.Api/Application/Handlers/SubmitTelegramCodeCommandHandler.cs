@@ -72,6 +72,12 @@ public sealed class SubmitTelegramCodeCommandHandler(
                 logger.LogWarning("Telegram sign-in {SignInId}: the code was not accepted ({Kind})", pending.Id, exception.Kind);
                 return await FailureAsync(pending, exception);
             }
+            catch (TelegramCallUnsettledException)
+            {
+                logger.LogWarning("Telegram sign-in {SignInId}: the code call did not settle; its session may remain", pending.Id);
+                await completion.AbandonAsync(pending);
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.SessionMayRemain);
+            }
             catch (OperationCanceledException)
             {
                 logger.LogWarning("Telegram sign-in {SignInId}: the code call timed out; its session is ended", pending.Id);

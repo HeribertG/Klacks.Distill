@@ -16,7 +16,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read. Nothing is sent to Telegram before the body is
 /// valid. A 422 carries only <c>{ "kind": … }</c> of Distill's own refusal kinds; no answer carries Telegram's text, the code, the
 /// password, the api_hash or the phone number. A Retry-After is at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds;
-/// a 429 with a Retry-After has no body, unless the wait is longer than that cap: then its body is <c>{ "kind": "TryMuchLater" }</c>,
+/// a 429 has no body, unless the wait is longer than that cap: then its body is <c>{ "kind": "TryMuchLater" }</c>,
 /// so the client does not offer an automatic retry. A 502 has no body, except when the sign-in ended after Telegram may have
 /// authorized its session and Distill could neither store it nor confirm its log-out: then <c>{ "kind": "SessionMayRemain" }</c>
 /// (the user should look in Telegram under Settings › Devices for the Distill device and end it there). A renewal's 200 carries
@@ -96,7 +96,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     {
         StartTelegramSignInResult.Started => Ok(outcome.Started),
         StartTelegramSignInResult.Completed => Submitted(outcome.Completion!),
-        StartTelegramSignInResult.TooManyPending => StatusCode(StatusCodes.Status429TooManyRequests),
+        StartTelegramSignInResult.TooManyPending => TooManyRequests(null),
         StartTelegramSignInResult.AlreadyRenewing => EmptyConflict(),
         StartTelegramSignInResult.UnknownAccount => NotFound(),
         StartTelegramSignInResult.NotTelegramAccount or StartTelegramSignInResult.InvalidName => BadRequest(),

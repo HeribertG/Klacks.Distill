@@ -289,6 +289,7 @@ public class TelegramSignInApiTests
 
         third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         third.Headers.Contains("Retry-After").ShouldBeFalse();
+        (await third.Content.ReadAsStringAsync()).ShouldBeEmpty();
         _world.Requests.Count.ShouldBe(TelegramDefaults.MaxPendingSignIns);
     }
 

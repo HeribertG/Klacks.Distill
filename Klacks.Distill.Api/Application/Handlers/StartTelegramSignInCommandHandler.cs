@@ -151,6 +151,12 @@ public sealed class StartTelegramSignInCommandHandler(
             var outcome = Failure(exception);
             return outcome.Result == StartTelegramSignInResult.TelegramUnavailable ? await AbandonAsync(pending) : outcome;
         }
+        catch (TelegramCallUnsettledException)
+        {
+            logger.LogWarning("Telegram sign-in could not be started: the code request did not settle; its session may remain");
+            await completion.AbandonAsync(pending);
+            return new StartTelegramSignInOutcome(StartTelegramSignInResult.SessionMayRemain);
+        }
         catch (OperationCanceledException)
         {
             logger.LogWarning("Telegram sign-in could not be started: the code request timed out");

@@ -50,7 +50,7 @@ public class TelegramSignInHandlerTests
     private MovableClock _clock = null!;
     private ManualTimeProvider _time = null!;
     private MailboxCreationLock _creationLock = null!;
-    private TelegramSessionLock _lock = null!;
+    private ITelegramSessionLock _lock = null!;
 
     [SetUp]
     public void SetUp()
@@ -479,7 +479,7 @@ public class TelegramSignInHandlerTests
 
         _time.Advance(TimeSpan.FromSeconds(TelegramSignInRules.InFlightSettleSeconds));
 
-        (await submit).Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        (await submit).Result.ShouldBe(SubmitTelegramSignInResult.SessionMayRemain);
         _world.LoggedOutPacingKeys.ShouldBe([signInId]);
         _world.OpenConnections.ShouldBe(0);
         hold.SetResult();
@@ -920,6 +920,42 @@ public class TelegramSignInHandlerTests
         hold.SetResult();
         (await submit).RemoteLogout.ShouldBe(RemoteLogoutResult.Done);
         (await waiting).Dispose();
+    }
+
+    [Test]
+    public async Task The_connection_with_the_new_session_is_disposed_before_the_account_lock_is_released()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        var events = new List<string>();
+        _lock = new RecordingTelegramSessionLock(events);
+        _world.WhenDisposed = key => events.Add(key.ToString());
+
+        (await SubmitCodeAsync(renewal, Code)).Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+
+        events.ShouldBe(
+            [RecordingTelegramSessionLock.Acquired, accountId.ToString(), renewal.ToString(), RecordingTelegramSessionLock.Released]);
+    }
+
+    [Test]
+    public async Task The_renewal_takes_the_account_lock_before_it_writes()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        var before = _accounts.Read(accountId).ProtectedSecret;
+        var held = await _lock.AcquireAsync(accountId, CancellationToken.None);
+        _accounts.Calls.Clear();
+
+        var submit = SubmitCodeAsync(renewal, Code);
+
+        submit.IsCompleted.ShouldBeFalse();
+        _accounts.Read(accountId).ProtectedSecret.ShouldBe(before);
+        _accounts.Calls.ShouldBeEmpty();
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
+        held.Dispose();
+        (await submit).Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        _accounts.Read(accountId).ProtectedSecret.ShouldNotBe(before);
     }
 
     [Test]

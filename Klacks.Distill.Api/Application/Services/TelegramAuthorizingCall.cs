@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Exceptions;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -10,7 +11,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <see cref="TelegramSignInRules.CallTimeoutSeconds"/> the wait gives up; it then waits up to
 /// <see cref="TelegramSignInRules.InFlightSettleSeconds"/> more for the request to settle (whatever its result), so that a log-out sent
 /// next is not sent ahead of a sign-in still under way, and reports the timeout as <see cref="OperationCanceledException"/>. A request
-/// that has not settled by then may still authorize the session after the log-out (best effort only); its later failure is observed.
+/// that has not settled by then is reported as <see cref="TelegramCallUnsettledException"/>: it may still authorize the session after
+/// the log-out, so the caller must answer that a session may remain whatever the log-out returns; its later failure is observed.
 /// </summary>
 public static class TelegramAuthorizingCall
 {
@@ -26,8 +28,13 @@ public static class TelegramAuthorizingCall
         {
             await ((Task)call).WaitAsync(TimeSpan.FromSeconds(TelegramSignInRules.InFlightSettleSeconds), timeProvider)
                 .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            _ = call.ContinueWith(
-                static abandoned => abandoned.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            if (!call.IsCompleted)
+            {
+                _ = call.ContinueWith(
+                    static abandoned => abandoned.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                throw new TelegramCallUnsettledException();
+            }
+
             throw new OperationCanceledException();
         }
     }

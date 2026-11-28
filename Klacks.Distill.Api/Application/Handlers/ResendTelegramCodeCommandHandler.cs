@@ -84,6 +84,12 @@ public sealed class ResendTelegramCodeCommandHandler(
                 ? new ResendTelegramCodeOutcome(ResendTelegramCodeResult.RateLimited, exception.RetryAfterSeconds)
                 : new ResendTelegramCodeOutcome(ResendTelegramCodeResult.TelegramUnavailable);
         }
+        catch (TelegramCallUnsettledException)
+        {
+            logger.LogWarning("Telegram sign-in {SignInId}: the resend did not settle; its session may remain", pending.Id);
+            await completion.AbandonAsync(pending);
+            return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.SessionMayRemain);
+        }
         catch (OperationCanceledException)
         {
             logger.LogWarning("Telegram sign-in {SignInId}: the resend timed out; its session is ended", pending.Id);

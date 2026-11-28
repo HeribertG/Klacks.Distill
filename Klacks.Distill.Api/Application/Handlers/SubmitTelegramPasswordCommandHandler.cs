@@ -69,6 +69,12 @@ public sealed class SubmitTelegramPasswordCommandHandler(
                 logger.LogWarning("Telegram sign-in {SignInId}: the password was not accepted ({Kind})", pending.Id, exception.Kind);
                 return await FailureAsync(pending, exception);
             }
+            catch (TelegramCallUnsettledException)
+            {
+                logger.LogWarning("Telegram sign-in {SignInId}: the password call did not settle; its session may remain", pending.Id);
+                await completion.AbandonAsync(pending);
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.SessionMayRemain);
+            }
             catch (OperationCanceledException)
             {
                 logger.LogWarning("Telegram sign-in {SignInId}: the password call timed out; its session is ended", pending.Id);
