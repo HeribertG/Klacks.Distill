@@ -5,6 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Klacks.Distill.Tests.Integration;
 
+/// <summary>
+/// The database of the integration tests (<c>distill_test</c> only; the guard refuses any other name). A reset migrates it once per run,
+/// takes away the refusing trigger of <see cref="UsageTableRefusal"/> in case a killed run left it behind, and empties the tables.
+/// </summary>
 internal static class TestDatabase
 {
     private const string ConnectionVariable = "DISTILL_TEST_DB";
@@ -33,6 +37,7 @@ internal static class TestDatabase
     {
         await using var context = CreateContext();
         await EnsureMigratedAsync(context);
+        await UsageTableRefusal.AcceptWritesAsync();
 
         await context.Database.ExecuteSqlRawAsync(
             "TRUNCATE chat_cursor, message_note,message_ref, source_account, llm_usage_day, llm_model_setting, llm_provider_setting, distill_setting CASCADE");
