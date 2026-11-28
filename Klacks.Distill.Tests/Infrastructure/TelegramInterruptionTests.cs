@@ -170,6 +170,39 @@ public class TelegramInterruptionTests
     }
 
     [Test]
+    public async Task A_cursor_never_passes_a_mention_the_pass_did_not_take()
+    {
+        var team = _world.AddGroup(TelegramPeerKind.Supergroup, 4000, "Team");
+        _world.AddUser(2002, "Cora");
+        for (var id = 1; id <= 60; id++)
+        {
+            team.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(10).AddSeconds(id), 2002, "@owner", MentionsSelf: true, FoundByMentionSearch: true));
+        }
+
+        team.Messages.Add(new FakeTelegramMessage(61, Connected.AddMinutes(20), 2002, "chatter"));
+
+        var first = await _harness.PassAsync();
+
+        first.Messages.Count.ShouldBe(TelegramDefaults.MaxNewMessagesPerPass);
+        _harness.CursorOf("s4000")!.LastTs.ShouldBe("50");
+        await DrainAsync();
+        _harness.Delivered.Select(Id).ShouldBe(Enumerable.Range(1, 60));
+        _harness.CursorOf("s4000")!.LastTs.ShouldBe("61");
+    }
+
+    [Test]
+    public async Task Stored_messages_in_front_of_a_cursor_take_no_place_in_a_pass()
+    {
+        AddChat(2000, "Anna", 1, 100);
+        _harness.Known.UnionWith(Enumerable.Range(1, 40).Select(id => $"u2000:{id}"));
+
+        var result = await _harness.PassAsync();
+
+        result.Messages.Select(Id).ShouldBe(Enumerable.Range(41, TelegramDefaults.MaxNewMessagesPerPass));
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("90");
+    }
+
+    [Test]
     public async Task A_group_he_left_drops_its_cursor_and_the_pass_goes_on()
     {
         var team = _world.AddGroup(TelegramPeerKind.Supergroup, 4000, "Team");
