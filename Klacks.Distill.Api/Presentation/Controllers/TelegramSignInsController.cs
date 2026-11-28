@@ -38,6 +38,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     /// <response code="200">Code sent for the renewal; same body as a start.</response>
     /// <response code="400">Malformed body, or the account is not a Telegram account.</response>
     /// <response code="404">No account has this id.</response>
+    /// <response code="409">A sign-in for this account is already waiting; nothing was sent to Telegram.</response>
     [HttpPost("accounts/{accountId:guid}")]
     public async Task<IActionResult> Renew(Guid accountId, [FromBody] TelegramRenewSignInInput input, CancellationToken cancellationToken) =>
         Started(await mediator.Send(new StartTelegramSignInCommand(null, accountId, input.PhoneNumber), cancellationToken));
@@ -88,6 +89,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         StartTelegramSignInResult.Started => Ok(outcome.Started),
         StartTelegramSignInResult.Completed => Submitted(outcome.Completion!),
         StartTelegramSignInResult.TooManyPending => StatusCode(StatusCodes.Status429TooManyRequests),
+        StartTelegramSignInResult.AlreadyRenewing => EmptyConflict(),
         StartTelegramSignInResult.UnknownAccount => NotFound(),
         StartTelegramSignInResult.NotTelegramAccount or StartTelegramSignInResult.InvalidName => BadRequest(),
         StartTelegramSignInResult.Refused => UnprocessableEntity(new TelegramSignInRefused(outcome.Refusal!.Value)),
@@ -109,6 +111,12 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         SubmitTelegramSignInResult.TelegramUnavailable => StatusCode(StatusCodes.Status502BadGateway),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
     };
+
+    private EmptyResult EmptyConflict()
+    {
+        Response.StatusCode = StatusCodes.Status409Conflict;
+        return new EmptyResult();
+    }
 
     private StatusCodeResult TooManyRequests(int? retryAfterSeconds)
     {

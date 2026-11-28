@@ -19,7 +19,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Starts a Telegram sign-in (design 4.2). A given name that is empty after <see cref="AccountDisplayNameRule"/> is refused first; then
 /// the clock is read (an invalid time zone fails before anything is sent), the api_id and api_hash are taken from the input or, for a
 /// renewal, from the stored account (an unknown account, one that is not Telegram, or a stored secret that cannot be read stop here),
-/// and a place in the store is reserved (two waiting at most) before Telegram is asked. The new sign-in is held from then on under its
+/// and a place in the store is reserved (two waiting at most, and none while the same account already has a sign-in reserved or waiting:
+/// then the start is refused as already renewing) before Telegram is asked; a failure before the sign-in is held gives the place back.
+/// The new sign-in is held from then on under its
 /// own gate, so every way out ends it through <see cref="TelegramSignInCompletion"/>: the code request is bounded by
 /// <see cref="TelegramSignInRules.CallTimeoutSeconds"/>, never by the request (only connecting is). A connection that fails or is
 /// cut off ends it without a log-out (nothing was sent yet); a refusal or a flood wait of the code request ends it (nothing was
@@ -61,10 +63,14 @@ public sealed class StartTelegramSignInCommandHandler(
             return failure!;
         }
 
-        if (!store.TryReserve(now))
+        var reservation = store.TryReserve(now, request.AccountId);
+        if (reservation != TelegramSignInReservation.Reserved)
         {
-            logger.LogWarning("Telegram sign-in did not start: {Result}", StartTelegramSignInResult.TooManyPending);
-            return new StartTelegramSignInOutcome(StartTelegramSignInResult.TooManyPending);
+            var refused = reservation == TelegramSignInReservation.AccountBusy
+                ? StartTelegramSignInResult.AlreadyRenewing
+                : StartTelegramSignInResult.TooManyPending;
+            logger.LogWarning("Telegram sign-in did not start: {Result}", refused);
+            return new StartTelegramSignInOutcome(refused);
         }
 
         var signInId = Guid.NewGuid();
@@ -94,7 +100,7 @@ public sealed class StartTelegramSignInCommandHandler(
         {
             if (!added)
             {
-                store.ReleaseReservation();
+                store.ReleaseReservation(request.AccountId);
             }
         }
 

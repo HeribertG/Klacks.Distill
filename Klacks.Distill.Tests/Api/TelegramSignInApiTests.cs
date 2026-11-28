@@ -302,6 +302,24 @@ public class TelegramSignInApiTests
     }
 
     [Test]
+    public async Task A_second_renewal_while_one_waits_is_a_409_with_an_empty_body_and_nothing_is_sent()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var created = await client.PostAsJsonAsync($"{Path}/{await StartAsync(client)}/code", new { code = "12345" });
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        (await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" })).StatusCode
+            .ShouldBe(HttpStatusCode.OK);
+        _world.Requests.Clear();
+
+        var second = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
+
+        second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await second.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Renewal_of_an_unknown_or_a_non_telegram_account_starts_nothing()
     {
         using var factory = CreateFactory();

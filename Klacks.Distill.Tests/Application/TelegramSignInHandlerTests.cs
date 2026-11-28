@@ -122,8 +122,8 @@ public class TelegramSignInHandlerTests
         _world.OpenConnections.ShouldBe(0);
         _world.LogOuts.ShouldBe(0);
         _world.DisposeCalls.Values.ShouldBe([1]);
-        _store.TryReserve(Now).ShouldBeTrue();
-        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
     }
 
     [Test]
@@ -150,8 +150,8 @@ public class TelegramSignInHandlerTests
         outcome.Result.ShouldBe(StartTelegramSignInResult.TelegramUnavailable);
         _world.LogOuts.ShouldBe(1);
         _world.OpenConnections.ShouldBe(0);
-        _store.TryReserve(Now).ShouldBeTrue();
-        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
     }
 
     [Test]
@@ -163,8 +163,8 @@ public class TelegramSignInHandlerTests
         _world.DisposeCalls.Values.ShouldBe([1]);
         _world.LogOuts.ShouldBe(0);
         _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
-        _store.TryReserve(Now).ShouldBeTrue();
-        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
     }
 
     [Test]
@@ -191,8 +191,8 @@ public class TelegramSignInHandlerTests
 
         _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
         _world.DisposeCalls.Values.ShouldBe([1]);
-        _store.TryReserve(Now).ShouldBeTrue();
-        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
     }
 
     [Test]
@@ -270,8 +270,8 @@ public class TelegramSignInHandlerTests
         _world.CallCount(FakeTelegramConnection.GetSelf).ShouldBe(1);
         _world.OpenConnections.ShouldBe(0);
         _world.DisposeCalls.Values.ShouldBe([1]);
-        _store.TryReserve(Now).ShouldBeTrue();
-        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
     }
 
     [Test]
@@ -346,8 +346,8 @@ public class TelegramSignInHandlerTests
 
         outcome.Result.ShouldBe(StartTelegramSignInResult.InvalidName);
         _world.Requests.ShouldBeEmpty();
-        _store.TryReserve(Now).ShouldBeTrue();
-        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        _store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
     }
 
     [Test]
@@ -679,6 +679,24 @@ public class TelegramSignInHandlerTests
         secret!.Session.ShouldBe(new byte[] { 1, 1, 1 });
         _world.LogOuts.ShouldBe(0);
         _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_second_renewal_of_an_account_with_a_waiting_sign_in_is_refused_without_asking_telegram()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var first = await RenewAsync(accountId);
+        _world.Calls.Clear();
+        _world.Requests.Clear();
+
+        var second = await RenewAsync(accountId);
+
+        first.Result.ShouldBe(StartTelegramSignInResult.Started);
+        second.Result.ShouldBe(StartTelegramSignInResult.AlreadyRenewing);
+        _world.Calls.ShouldBeEmpty();
+        _world.Requests.ShouldBeEmpty();
+        _store.Find(first.Started!.SignInId).ShouldNotBeNull();
+        (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.Started);
     }
 
     [Test]

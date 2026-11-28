@@ -13,4 +13,5 @@ public enum StartTelegramSignInResult
     TelegramUnavailable = 6,
     InvalidName = 7,
     Completed = 8,
+    AlreadyRenewing = 9,
 }

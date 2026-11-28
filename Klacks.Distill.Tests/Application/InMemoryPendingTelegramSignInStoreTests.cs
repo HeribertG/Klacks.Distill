@@ -20,13 +20,34 @@ public class InMemoryPendingTelegramSignInStoreTests
     {
         var store = new InMemoryPendingTelegramSignInStore();
 
-        store.TryReserve(Now).ShouldBeTrue();
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
         store.AddReserved(Pending(new FakeTelegram(), Now.AddMinutes(10)));
-        store.TryReserve(Now).ShouldBeTrue();
-        store.TryReserve(Now).ShouldBeFalse();
-        store.ReleaseReservation();
-        store.TryReserve(Now).ShouldBeTrue();
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Full);
+        store.ReleaseReservation(null);
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
         TelegramDefaults.MaxPendingSignIns.ShouldBe(2);
+    }
+
+    [Test]
+    public void An_account_with_a_reserved_or_waiting_sign_in_gets_no_second_place_until_it_ended()
+    {
+        var store = new InMemoryPendingTelegramSignInStore();
+        var accountId = Guid.NewGuid();
+
+        store.TryReserve(Now, accountId).ShouldBe(TelegramSignInReservation.Reserved);
+        store.TryReserve(Now, accountId).ShouldBe(TelegramSignInReservation.AccountBusy);
+        var renewal = Pending(new FakeTelegram(), Now.AddMinutes(10), accountId);
+        store.AddReserved(renewal);
+        store.TryReserve(Now, accountId).ShouldBe(TelegramSignInReservation.AccountBusy);
+        store.TryReserve(Now, Guid.NewGuid()).ShouldBe(TelegramSignInReservation.Reserved);
+        store.ReleaseReservation(null);
+
+        store.Remove(renewal.Id);
+
+        store.TryReserve(Now, accountId).ShouldBe(TelegramSignInReservation.Reserved);
+        store.ReleaseReservation(accountId);
+        store.TryReserve(Now, accountId).ShouldBe(TelegramSignInReservation.Reserved);
     }
 
     [Test]
@@ -36,10 +57,10 @@ public class InMemoryPendingTelegramSignInStoreTests
         var store = new InMemoryPendingTelegramSignInStore();
         var expired = Pending(world, Now.AddMinutes(-1));
         await expired.Connection.ConnectAsync(CancellationToken.None);
-        store.TryReserve(Now.AddMinutes(-20)).ShouldBeTrue();
+        store.TryReserve(Now.AddMinutes(-20), null).ShouldBe(TelegramSignInReservation.Reserved);
         store.AddReserved(expired);
 
-        store.TryReserve(Now).ShouldBeTrue();
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
 
         store.Find(expired.Id).ShouldBeNull();
         world.OpenConnections.ShouldBe(0);
@@ -54,11 +75,11 @@ public class InMemoryPendingTelegramSignInStoreTests
         var store = new InMemoryPendingTelegramSignInStore();
         var running = Pending(world, Now.AddMinutes(-1));
         await running.Connection.ConnectAsync(CancellationToken.None);
-        store.TryReserve(Now.AddMinutes(-20));
+        store.TryReserve(Now.AddMinutes(-20), null);
         store.AddReserved(running);
         await running.Gate.WaitAsync();
 
-        store.TryReserve(Now).ShouldBeTrue();
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
 
         store.Find(running.Id).ShouldBe(running);
         world.OpenConnections.ShouldBe(1);
@@ -70,7 +91,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     {
         var store = new InMemoryPendingTelegramSignInStore();
         var pending = Pending(new FakeTelegram(), Now.AddMinutes(10));
-        store.TryReserve(Now);
+        store.TryReserve(Now, null);
         store.AddReserved(pending);
 
         store.Remove(pending.Id).ShouldBe(pending);
@@ -87,7 +108,7 @@ public class InMemoryPendingTelegramSignInStoreTests
         foreach (var pending in new[] { first, second })
         {
             await pending.Connection.ConnectAsync(CancellationToken.None);
-            store.TryReserve(Now);
+            store.TryReserve(Now, null);
             store.AddReserved(pending);
         }
 
@@ -105,7 +126,7 @@ public class InMemoryPendingTelegramSignInStoreTests
         var store = new InMemoryPendingTelegramSignInStore();
         var pending = Pending(world, Now.AddMinutes(10));
         await pending.Connection.ConnectAsync(CancellationToken.None);
-        store.TryReserve(Now);
+        store.TryReserve(Now, null);
         store.AddReserved(pending);
 
         store.Dispose();
@@ -113,7 +134,7 @@ public class InMemoryPendingTelegramSignInStoreTests
         world.OpenConnections.ShouldBe(0);
     }
 
-    private static PendingTelegramSignIn Pending(FakeTelegram world, DateTime expiresUtc)
+    private static PendingTelegramSignIn Pending(FakeTelegram world, DateTime expiresUtc, Guid? accountId = null)
     {
         var id = Guid.NewGuid();
         return new PendingTelegramSignIn
@@ -122,6 +143,7 @@ public class InMemoryPendingTelegramSignInStoreTests
             Connection = new FakeTelegramConnectionFactory(world).Create(
                 new TelegramConnectionRequest(id, 1, "h", null, TelegramConnectionPurpose.SignIn, false, 0)),
             ExpiresUtc = expiresUtc,
+            AccountId = accountId,
         };
     }
 }
