@@ -32,30 +32,26 @@
         @for (note of result.items; track note.messageRefId) {
           <article class="note-card">
             <header class="note-head">
-              <div class="note-head-top">
-                @let accountName = noteAccountName(note) | shownAccountName;
-                <span class="mailbox" [title]="'notes.mailbox' | translate: { name: accountName }">
-                  <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="16" />
-                  <span class="visually-hidden">{{ 'notes.mailbox' | translate: { name: accountName } }}</span>
-                  <span class="mailbox-name" aria-hidden="true">{{ accountName }}</span>
+              @let accountName = noteAccountName(note) | shownAccountName;
+              <div class="note-head-main">
+                <span class="note-account-icon" [title]="'notes.mailbox' | translate: { name: accountName }">
+                  <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="accountIconSize" />
                 </span>
-                <span class="head-end">
-                  @let receivedFull = note.receivedUtc | timestamp: language();
-                  <time class="received" [attr.datetime]="note.receivedUtc" [title]="'notes.received' | translate: { date: receivedFull }">
-                    <span class="visually-hidden">{{ 'notes.received' | translate: { date: receivedFull } }}</span>
-                    <span class="received-short" aria-hidden="true">{{ note.receivedUtc | shortTimestamp: language() : now }}</span>
-                  </time>
-                  @if (openLink(note); as link) {
-                    <a
-                      class="btn btn-sm normal-btn open-original-link"
-                      [href]="link"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      [attr.aria-label]="openLabelKey(note) | translate: { topic: note.topic }"
-                      >{{ 'notes.open-original' | translate }}</a
-                    >
-                  }
-                </span>
+                <div class="note-head-text">
+                  <h2 class="note-title">{{ note.topic }}</h2>
+                  <div class="note-meta">
+                    <span class="mailbox">
+                      <span class="visually-hidden">{{ 'notes.mailbox' | translate: { name: accountName } }}</span>
+                      <span class="mailbox-name" aria-hidden="true">{{ accountName }}</span>
+                    </span>
+                    <span class="meta-separator" aria-hidden="true">·</span>
+                    @let receivedFull = note.receivedUtc | timestamp: language();
+                    <time class="received" [attr.datetime]="note.receivedUtc" [title]="'notes.received' | translate: { date: receivedFull }">
+                      <span class="visually-hidden">{{ 'notes.received' | translate: { date: receivedFull } }}</span>
+                      <span class="received-short" aria-hidden="true">{{ note.receivedUtc | shortTimestamp: language() : now }}</span>
+                    </time>
+                  </div>
+                </div>
               </div>
               <div class="note-badges">
                 <span [class]="'importance ' + importanceClass(note.importance)">
@@ -74,7 +70,6 @@
               </div>
             </header>
 
-            <h2 class="note-topic">{{ note.topic }}</h2>
             @switch (gistDisplay(note)) {
               @case ('label') {
                 <p class="gist gist-label">{{ contentLabelKey(note) | translate }}</p>
@@ -119,6 +114,21 @@
               <summary>{{ 'notes.reason' | translate }}</summary>
               <p>{{ note.reason }}</p>
             </details>
+
+            @if (openLink(note); as link) {
+              <div class="note-foot">
+                <a
+                  class="btn btn-primary open-original-link"
+                  [href]="link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [title]="openTextKey(note) | translate"
+                  [attr.aria-label]="openLabelKey(note) | translate: { topic: note.topic }"
+                >
+                  <app-icon-open-external />
+                </a>
+              </div>
+            }
           </article>
         }
       </div>

@@ -1,14 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The notes page: the distilled notes as cards (importance with a text, kind, sender, gist, what is expected, deadline,
- * the reason for the rating) with filters for importance, kind, account and deadline, an order and paging. A chat note
+ * The notes page: the distilled notes as cards. A card's header starts with the account's icon in a large size, beside it
+ * the topic as the title (larger than every text in the body), below it the account name and the short received time, then
+ * importance, kind, "without AI" and deadline; the body holds sender, gist, what is expected and the reason for the rating;
+ * the open link is an icon-only primary button at the bottom right (commands are icons; its name and tooltip say where it
+ * opens). The page offers filters for importance, kind, account and deadline, an order and paging. A chat note
  * names who wrote ("someone" when the name is empty, never the raw user id) and the kind of conversation with its label
  * ("a conversation" when it is empty), is marked "without AI" when a fixed rule made it, and shows its gist by the kind
  * the API gives (gistKind): a summary as it is, the start of the other person's message as a labelled quotation in the
  * quotation marks of the language, Distill's own sentence as a labelled notice without quotation marks, and a label value
  * of a message without text as its translated label (one of the eight known values, otherwise the label "other", never the
- * raw value). A kind this UI does not know is shown like a summary. It offers "open the original" in a new tab only for an address that passes the check of its platform
+ * raw value). A kind this UI does not know is shown like a summary. It offers "open in Slack/Telegram" in a new tab only for an address that passes the check of its platform
  * (safeTelegramOpenUrl for a Telegram note, which accepts only the supergroup message link https://t.me/c/<digits>/<digits>;
  * safeSlackOpenUrl for every other note), bound as the check returns it. Its label names the platform. An account name that is only a raw Slack team id is never shown (see accountName). Every text of a
  * note is shown as plain text, never as HTML. A past deadline says "overdue" and today's says "today" in words, compared
@@ -58,6 +61,7 @@ import { DeadlineState } from '../../../domain/models/notes/deadline-state.type'
 import { NoteFilterChange } from '../../../domain/models/notes/note-filter-selection.type';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
+import { IconOpenExternalComponent } from '../../icons/icon-open-external.component';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
@@ -74,6 +78,9 @@ import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constant
 
 const OPEN_IN_SLACK_LABEL_KEY = 'notes.open-original-label';
 const OPEN_IN_TELEGRAM_LABEL_KEY = 'notes.open-original-label-telegram';
+const NOTE_ACCOUNT_ICON_SIZE = 32;
+const OPEN_IN_SLACK_TEXT_KEY = 'notes.open-in-slack';
+const OPEN_IN_TELEGRAM_TEXT_KEY = 'notes.open-in-telegram';
 
 @Component({
   selector: 'app-notes',
@@ -88,6 +95,7 @@ const OPEN_IN_TELEGRAM_LABEL_KEY = 'notes.open-original-label-telegram';
     ShownAccountNamePipe,
     NotesFilterMenuComponent,
     AccountIconComponent,
+    IconOpenExternalComponent,
   ],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
@@ -107,6 +115,7 @@ export class NotesComponent implements OnInit {
 
   private readonly clock = inject(CLOCK);
   protected readonly now = this.clock();
+  protected readonly accountIconSize = NOTE_ACCOUNT_ICON_SIZE;
   protected readonly deadlineKeys = DEADLINE_KEYS;
 
   protected readonly filtersActive = computed(() => hasActiveNoteFilter(this.notes.filter()));
@@ -162,6 +171,10 @@ export class NotesComponent implements OnInit {
 
   protected openLabelKey(note: NoteListItem): string {
     return note.platform === TELEGRAM_PLATFORM ? OPEN_IN_TELEGRAM_LABEL_KEY : OPEN_IN_SLACK_LABEL_KEY;
+  }
+
+  protected openTextKey(note: NoteListItem): string {
+    return note.platform === TELEGRAM_PLATFORM ? OPEN_IN_TELEGRAM_TEXT_KEY : OPEN_IN_SLACK_TEXT_KEY;
   }
 
   protected noteAccountName(note: NoteListItem): string | null {

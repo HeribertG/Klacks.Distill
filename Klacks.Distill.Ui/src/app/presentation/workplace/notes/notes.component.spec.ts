@@ -330,7 +330,7 @@ describe('NotesComponent', () => {
 
         const head = articles()[0].querySelector('header.note-head') as HTMLElement;
         expect(text(head.querySelector('.mailbox-name'))).toBe('Privat');
-        expect(head.querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+        expect(head.querySelector('.note-account-icon svg')?.getAttribute('data-icon')).toBe('mail-envelope');
         expect(text(head.querySelector('.received-short'))).toBe('11/26, 08:30 AM');
         expect(head.querySelector('.received')?.getAttribute('title')).toMatch(/^Received: Nov 26, 2026/);
         expect(head.querySelector('.received')?.getAttribute('datetime')).toBe('2026-11-26T08:30:00Z');
@@ -447,17 +447,22 @@ describe('NotesComponent', () => {
       expect(articles()[0].querySelector('.gist-source')).toBeNull();
     });
 
-    it('shows the icon of the account next to its name, the default of its kind when the account has none', async () => {
+    it('shows the icon of the account in a large size before the title, the default of its kind when the account has none', async () => {
       await open(pageOf([chat({ messageRefId: 'r-1' }), note({ messageRefId: 'r-2' })]), [ACCOUNT, { ...SLACK_ACCOUNT, iconKey: 'network-community' }]);
 
-      expect(articles()[0].querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('network-community');
-      expect(articles()[1].querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+      expect(articles()[0].querySelector('.note-head-main > .note-account-icon svg')?.getAttribute('data-icon')).toBe('network-community');
+      expect(articles()[1].querySelector('.note-account-icon svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+      expect(articles()[0].querySelector('.note-account-icon svg')?.getAttribute('width')).toBe('32');
+      expect(articles()[0].querySelector('.note-head-main > .note-account-icon + .note-head-text > h2.note-title')).not.toBeNull();
     });
 
-    it('puts the open link into the header and the "App" badge next to the sender', async () => {
+    it('puts the open link as a primary button at the foot of the card, the topic as the title of the header and the "App" badge next to the sender', async () => {
       await open(pageOf([chat({ senderIsBot: true, senderName: 'Jira', openUrl: SLACK_LINK })]));
 
-      expect(articles()[0].querySelector('header.note-head a.open-original-link')).not.toBeNull();
+      expect(articles()[0].querySelector('header.note-head a.open-original-link')).toBeNull();
+      expect(articles()[0].querySelector('.note-foot a.btn-primary.open-original-link')).not.toBeNull();
+      expect(articles()[0].lastElementChild?.classList.contains('note-foot')).toBe(true);
+      expect(text(articles()[0].querySelector('header.note-head h2.note-title'))).toBe(chat().topic);
       expect(articles()[0].querySelector('.meta .app-badge')).not.toBeNull();
       expect(articles()[0].querySelector('header.note-head .app-badge')).toBeNull();
     });
@@ -584,14 +589,16 @@ describe('NotesComponent', () => {
       expect(text(articles()[1].querySelector('.gist-source'))).toBe('Hinweis von Distill');
     });
 
-    it('offers "Open the original" for a Slack address, in a new tab without opener and referrer', async () => {
+    it('offers "Open in Slack" for a Slack address, in a new tab without opener and referrer', async () => {
       await open(pageOf([chat({ openUrl: SLACK_LINK })]));
 
       const link = articles()[0].querySelector('a.open-original-link') as HTMLAnchorElement;
       expect(link.getAttribute('href')).toBe(SLACK_LINK);
       expect(link.getAttribute('target')).toBe('_blank');
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-      expect(text(link)).toBe('Open the original');
+      expect(text(link)).toBe('');
+      expect(link.getAttribute('title')).toBe('Open in Slack');
+      expect(link.querySelector('app-icon-open-external svg')).not.toBeNull();
       expect(link.getAttribute('aria-label')).toBe('Open "Offerte bis Dezember" in Slack (new tab)');
     });
 
@@ -651,7 +658,7 @@ describe('NotesComponent', () => {
       expect(text(article)).toContain('Direktnachricht: ein Gespräch');
       expect(text(article.querySelector('.without-ai'))).toBe('ohne KI');
       expect(text(article.querySelector('.gist'))).toBe('Eine Sprachnachricht');
-      expect(text(article.querySelector('a.open-original-link'))).toBe('Im Original öffnen');
+      expect(article.querySelector('a.open-original-link')?.getAttribute('title')).toBe('In Slack öffnen');
     });
 
     const telegramChat = (overrides: Partial<NoteListItem> = {}): NoteListItem =>
@@ -665,10 +672,11 @@ describe('NotesComponent', () => {
       expect(article).not.toContain('u123456789');
     });
 
-    it('offers "Open the original" for a Telegram supergroup message, labelled for Telegram', async () => {
+    it('offers "Open in Telegram" for a Telegram supergroup message, labelled for Telegram', async () => {
       await open(pageOf([telegramChat({ chatContext: 'Mention', subject: 'Team Chat', openUrl: 'https://t.me/c/1234567890/88' })]));
 
-      const link = articles()[0].querySelector('header.note-head .head-end a.open-original-link') as HTMLAnchorElement;
+      const link = articles()[0].querySelector('.note-foot a.open-original-link') as HTMLAnchorElement;
+      expect(link.getAttribute('title')).toBe('Open in Telegram');
       expect(link.getAttribute('href')).toBe('https://t.me/c/1234567890/88');
       expect(link.getAttribute('target')).toBe('_blank');
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');
@@ -1177,6 +1185,6 @@ describe('NotesComponent with the search term of the address', () => {
     await settle();
 
     expect(older.cancelled).toBe(true);
-    expect(text(host.querySelector('.note-topic'))).toBe('neu');
+    expect(text(host.querySelector('.note-title'))).toBe('neu');
   });
 });
