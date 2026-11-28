@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Asks Telegram for a new code of a waiting sign-in in the code phase, not before <see cref="TelegramDefaults.CodeResendAfterSeconds"/>
 /// after the last one (then too early, with the seconds left). An unknown, ended or expired sign-in is unknown; one in the password
-/// phase is the wrong phase (nothing sent, the sign-in stays). The new code hash replaces the old one. A flood wait is rate-limited and the sign-in stays until it expires. Any other
+/// phase is the wrong phase (nothing sent, the sign-in stays). The new code hash replaces the old one. A flood wait is rate-limited,
+/// closes the process-wide <see cref="ITelegramSignInFloodGate"/>, and the sign-in stays until it expires. Any other
 /// Telegram failure, a call that times out (awaited through <see cref="TelegramAuthorizingCall"/>) and an answer that unexpectedly
 /// authorizes the session end the sign-in after a log-out of the new session, as the start does (Telegram may have authorized the
 /// session before the failure; unavailable, and when that log-out is not confirmed: the session may remain): a resend never creates
@@ -22,12 +23,14 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Ends a sign-in after a log-out</param>
+/// <param name="signInFloodGate">Closed by a flood answer</param>
 /// <param name="clock">The resend spacing</param>
 /// <param name="timeProvider">Drives the bounds of the resend call</param>
 /// <param name="logger">Logs kinds only</param>
 public sealed class ResendTelegramCodeCommandHandler(
     IPendingTelegramSignInStore store,
     TelegramSignInCompletion completion,
+    ITelegramSignInFloodGate signInFloodGate,
     IDistillClock clock,
     TimeProvider timeProvider,
     ILogger<ResendTelegramCodeCommandHandler> logger) : IRequestHandler<ResendTelegramCodeCommand, ResendTelegramCodeOutcome>
@@ -89,6 +92,7 @@ public sealed class ResendTelegramCodeCommandHandler(
         catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.FloodWait)
         {
             logger.LogWarning("Telegram sign-in {SignInId}: no new code ({Kind})", pending.Id, exception.Kind);
+            signInFloodGate.Close(clock.UtcNow, exception.RetryAfterSeconds);
             return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.RateLimited, exception.RetryAfterSeconds);
         }
         catch (TelegramCallException exception)

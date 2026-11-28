@@ -63,6 +63,7 @@ builder.Services.AddSingleton(provider => new TelegramCallPacer(
     provider.GetRequiredService<TimeProvider>(), TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds)));
 builder.Services.AddSingleton<ITelegramSessionLock, TelegramSessionLock>();
 builder.Services.AddSingleton<ITelegramFloodGate, TelegramFloodGate>();
+builder.Services.AddSingleton<ITelegramSignInFloodGate, TelegramSignInFloodGate>();
 builder.Services.AddSingleton<ITelegramConnectionFactory, WTelegramConnectionFactory>();
 builder.Services.AddSingleton<IPendingTelegramSignInStore, InMemoryPendingTelegramSignInStore>();
 builder.Services.AddHostedService<TelegramSignInSweeper>();

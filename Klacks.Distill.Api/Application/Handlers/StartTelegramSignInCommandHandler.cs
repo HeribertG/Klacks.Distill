@@ -19,7 +19,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Starts a Telegram sign-in (design 4.2). A given name that is empty after <see cref="AccountDisplayNameRule"/> is refused first; then
 /// the clock is read (an invalid time zone fails before anything is sent), the api_id and api_hash are taken from the input or, for a
 /// renewal, from the stored account (an unknown account, one that is not Telegram, or a stored secret that cannot be read stop here),
-/// and a place in the store is reserved (two waiting at most, and none while the same account already has a sign-in reserved or waiting:
+/// then, while a flood wait Telegram answered to any sign-in call still runs (<see cref="ITelegramSignInFloodGate"/>), the start is
+/// rate-limited with the seconds left and nothing is reserved or sent; otherwise a place in the store is reserved (two waiting at most, and none while the same account already has a sign-in reserved or waiting:
 /// then the start is refused as already renewing) before Telegram is asked; a failure before the sign-in is held gives the place back.
 /// The new sign-in is held from then on under its
 /// own gate, so every way out ends it through <see cref="TelegramSignInCompletion"/>: the code request is awaited through
@@ -35,6 +36,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="store">Holds the waiting sign-in</param>
 /// <param name="completion">Completes an already authorized sign-in and ends a failed one</param>
 /// <param name="protector">Decrypts the stored api_hash of an account to renew</param>
+/// <param name="signInFloodGate">Refuses a start while a flood wait of a sign-in runs; a flood answer closes it</param>
 /// <param name="clock">Expiry and code time</param>
 /// <param name="timeProvider">Drives the bounds of the code request</param>
 /// <param name="logger">Logs the result kind</param>
@@ -44,6 +46,7 @@ public sealed class StartTelegramSignInCommandHandler(
     IPendingTelegramSignInStore store,
     TelegramSignInCompletion completion,
     ISecretProtector protector,
+    ITelegramSignInFloodGate signInFloodGate,
     IDistillClock clock,
     TimeProvider timeProvider,
     ILogger<StartTelegramSignInCommandHandler> logger) : IRequestHandler<StartTelegramSignInCommand, StartTelegramSignInOutcome>
@@ -63,6 +66,13 @@ public sealed class StartTelegramSignInCommandHandler(
         if (credentials is not { } found)
         {
             return failure!;
+        }
+
+        if (signInFloodGate.ClosedUntil(now) is { } closedUntil)
+        {
+            logger.LogWarning("Telegram sign-in did not start: {Result} (a flood wait of a sign-in still runs)", StartTelegramSignInResult.RateLimited);
+            return new StartTelegramSignInOutcome(
+                StartTelegramSignInResult.RateLimited, RetryAfterSeconds: (int)Math.Ceiling((closedUntil - now).TotalSeconds));
         }
 
         var reservation = store.TryReserve(now, request.AccountId);
@@ -136,6 +146,7 @@ public sealed class StartTelegramSignInCommandHandler(
         catch (TelegramCallException exception)
         {
             logger.LogWarning("Telegram sign-in could not connect: {Kind}", exception.Kind);
+            CloseFloodGateOn(exception);
             return Failure(exception);
         }
 
@@ -148,6 +159,7 @@ public sealed class StartTelegramSignInCommandHandler(
         catch (TelegramCallException exception)
         {
             logger.LogWarning("Telegram sign-in could not be started: {Kind}", exception.Kind);
+            CloseFloodGateOn(exception);
             var outcome = Failure(exception);
             return outcome.Result == StartTelegramSignInResult.TelegramUnavailable ? await AbandonAsync(pending) : outcome;
         }
@@ -215,6 +227,14 @@ public sealed class StartTelegramSignInCommandHandler(
         {
             logger.LogWarning("The stored secret of source account {AccountId} cannot be decrypted", accountId);
             return (null, Refused(TelegramSignInRefusal.ApiCredentialsInvalid));
+        }
+    }
+
+    private void CloseFloodGateOn(TelegramCallException exception)
+    {
+        if (exception.Kind == TelegramErrorKind.FloodWait)
+        {
+            signInFloodGate.Close(clock.UtcNow, exception.RetryAfterSeconds);
         }
     }
 

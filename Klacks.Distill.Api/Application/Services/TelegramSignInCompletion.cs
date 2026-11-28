@@ -47,7 +47,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// after the completion read them would otherwise be lost; newer bytes replace the stored ones through the conditional rotation write
 /// (<see cref="ISourceAccountRepository.SaveRotatedSecretAsync"/>: the secret only, conditional on the secret this completion stored, so
 /// a pass that rotated the session meanwhile wins, and a "needs sign-in" flag or a last error a pass or a test set after the lock was
-/// released stays). Log lines carry ids and kinds only.
+/// released stays). A flood wait Telegram answers while completing (reading the own user, or the log-out of the new session) closes
+/// the process-wide sign-in flood gate (<see cref="ITelegramSignInFloodGate"/>). Log lines carry ids and kinds only.
 /// </summary>
 /// <param name="accounts">Reads, adds and renews the account</param>
 /// <param name="store">Ends the sign-in</param>
@@ -56,6 +57,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="creationLock">Serialises the duplicate check and the insert with every other account creation</param>
 /// <param name="sessionLock">One user of an account's session at a time; held across the renewal</param>
 /// <param name="accountSession">Ends the session a renewal replaced</param>
+/// <param name="signInFloodGate">Closed by a flood answer while completing</param>
 /// <param name="timeProvider">Drives the bounds of the Telegram calls</param>
 /// <param name="logger">Logs results by kind</param>
 public sealed class TelegramSignInCompletion(
@@ -66,6 +68,7 @@ public sealed class TelegramSignInCompletion(
     IMailboxCreationLock creationLock,
     ITelegramSessionLock sessionLock,
     TelegramAccountSession accountSession,
+    ITelegramSignInFloodGate signInFloodGate,
     TimeProvider timeProvider,
     ILogger<TelegramSignInCompletion> logger)
 {
@@ -138,6 +141,11 @@ public sealed class TelegramSignInCompletion(
         catch (TelegramCallException exception)
         {
             logger.LogWarning("Telegram sign-in {SignInId} could not be completed ({Kind}); its session is ended", pending.Id, exception.Kind);
+            if (exception.Kind == TelegramErrorKind.FloodWait)
+            {
+                signInFloodGate.Close(clock.UtcNow, exception.RetryAfterSeconds);
+            }
+
             return (await EndUnstoredAsync(pending, exception.Kind == TelegramErrorKind.FloodWait
                 ? new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.RateLimited, RetryAfterSeconds: exception.RetryAfterSeconds)
                 : Unavailable), null);
@@ -331,6 +339,12 @@ public sealed class TelegramSignInCompletion(
         {
             logger.LogInformation("The new Telegram session of sign-in {SignInId} was not signed in; nothing to log out", pending.Id);
             return true;
+        }
+        catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.FloodWait)
+        {
+            logger.LogWarning("The new Telegram session of sign-in {SignInId} could not be logged out ({Kind}); it may remain", pending.Id, exception.Kind);
+            signInFloodGate.Close(clock.UtcNow, exception.RetryAfterSeconds);
+            return false;
         }
         catch (Exception exception)
         {

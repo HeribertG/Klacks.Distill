@@ -15,7 +15,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Sends the two-step password of a waiting Telegram sign-in that is in the password phase (otherwise: the wrong phase, nothing sent),
 /// one step at a time per sign-in. The clock is read first; one past its lifetime ends as expired without asking Telegram. The password
 /// call is awaited through <see cref="TelegramAuthorizingCall"/>, not with the request. A wrong password counts a try (the
-/// <see cref="TelegramDefaults.MaxPasswordTries"/>th ends the sign-in, and no later password reaches Telegram); a flood wait ends it;
+/// <see cref="TelegramDefaults.MaxPasswordTries"/>th ends the sign-in, and no later password reaches Telegram); a flood wait ends it
+/// and closes the process-wide <see cref="ITelegramSignInFloodGate"/>;
 /// a timeout or any other failure end it after a log-out of the new session (when that log-out is not confirmed: the session may
 /// remain); signed in, <see cref="TelegramSignInCompletion"/>
 /// finishes it. The password goes straight to the SRP check and is kept nowhere. Every outcome carries the sign-in's state as the store
@@ -23,12 +24,14 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Finishes or ends a sign-in</param>
+/// <param name="signInFloodGate">Closed by a flood answer</param>
 /// <param name="clock">Expiry check</param>
 /// <param name="timeProvider">Drives the bounds of the password call</param>
 /// <param name="logger">Logs kinds only</param>
 public sealed class SubmitTelegramPasswordCommandHandler(
     IPendingTelegramSignInStore store,
     TelegramSignInCompletion completion,
+    ITelegramSignInFloodGate signInFloodGate,
     IDistillClock clock,
     TimeProvider timeProvider,
     ILogger<SubmitTelegramPasswordCommandHandler> logger) : IRequestHandler<SubmitTelegramPasswordCommand, SubmitTelegramSignInOutcome>
@@ -106,6 +109,7 @@ public sealed class SubmitTelegramPasswordCommandHandler(
 
                 return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.Refused, Refusal: TelegramSignInRefusal.PasswordInvalid);
             case TelegramErrorKind.FloodWait:
+                signInFloodGate.Close(clock.UtcNow, exception.RetryAfterSeconds);
                 await completion.EndAsync(pending);
                 return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.RateLimited, RetryAfterSeconds: exception.RetryAfterSeconds);
             default:

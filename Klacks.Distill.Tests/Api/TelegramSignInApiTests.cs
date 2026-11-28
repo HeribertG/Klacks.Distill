@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.EntityFrameworkCore;
@@ -266,6 +267,39 @@ public class TelegramSignInApiTests
         response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         response.Headers.GetValues("Retry-After").Single().ShouldBe("3600");
         (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"TryMuchLater\"}");
+    }
+
+    [Test]
+    public async Task After_a_flood_wait_on_a_code_both_start_routes_answer_429_without_asking_telegram_until_it_passed()
+    {
+        const int longWaitSeconds = 7200;
+        const int elapsedSeconds = 60;
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var created = await client.PostAsJsonAsync($"{Path}/{await StartAsync(client)}/code", new { code = "12345" });
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        var flooded = await StartAsync(client);
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.FloodWait, longWaitSeconds);
+        (await client.PostAsJsonAsync($"{Path}/{flooded}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        _time.Advance(TimeSpan.FromSeconds(elapsedSeconds));
+        var callsBefore = _world.Calls.Count;
+
+        var start = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+        var renewal = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
+
+        foreach (var response in new[] { start, renewal })
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+            response.Headers.GetValues("Retry-After").Single().ShouldBe(
+                SecretRequestLimits.MaxRetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"TryMuchLater\"}");
+            response.Headers.Contains(SignInHeader).ShouldBeFalse();
+        }
+
+        _world.Calls.Count.ShouldBe(callsBefore);
+        _time.Advance(TimeSpan.FromSeconds(longWaitSeconds - elapsedSeconds));
+        (await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [TestCase(120)]
