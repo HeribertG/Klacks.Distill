@@ -197,11 +197,12 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .ToListAsync(cancellationToken);
 
     public Task<List<MessageRef>> ListPendingChatAsync(
-        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, int take, CancellationToken cancellationToken) =>
+        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, DateTime floorUtc, int take, CancellationToken cancellationToken) =>
         context.MessageRefs
             .Where(message => message.SourceAccountId == accountId
                 && message.ChatContext != null
                 && message.State == ProcessingState.Pending
+                && message.ReceivedUtc > floorUtc
                 && !excludedExternalIds.Contains(message.ExternalId))
             .OrderBy(message => message.ReceivedUtc)
             .ThenBy(message => message.Id)

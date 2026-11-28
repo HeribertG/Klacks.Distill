@@ -51,6 +51,7 @@ public class RetentionFloorProcessorTests
     private FakeSourceReader _mailReader = null!;
     private DataProtectionSecretProtector _protector = null!;
     private MovableClock _clock = null!;
+    private FakeDistiller _distiller = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -60,6 +61,7 @@ public class RetentionFloorProcessorTests
         _mailReader = new FakeSourceReader();
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _clock = new MovableClock(Now);
+        _distiller = new FakeDistiller();
     }
 
     [Test]
@@ -131,7 +133,7 @@ public class RetentionFloorProcessorTests
     }
 
     [Test]
-    public async Task A_stored_pending_chat_reference_older_than_the_floor_is_left_for_the_re_read()
+    public async Task A_stored_pending_chat_reference_older_than_the_floor_that_is_delivered_again_stays_pending_without_a_note()
     {
         await AddSlackAccountAsync();
         var stored = new MessageRef
@@ -156,6 +158,63 @@ public class RetentionFloorProcessorTests
         after.State.ShouldBe(ProcessingState.Pending);
         after.Attempts.ShouldBe(stored.Attempts);
         (await check.MessageNotes.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_pending_chat_reference_older_than_the_floor_that_is_not_delivered_again_is_never_re_read()
+    {
+        await AddSlackAccountAsync();
+        var old = await SeedPendingAsync(SlackAccount, SlackId(Old), MessagePlatform.Slack, Old);
+        var young = await SeedPendingAsync(SlackAccount, SlackId(Young), MessagePlatform.Slack, Young);
+        _chatReader.MessagesByAccount[SlackAccount] = [];
+        _chatReader.StoredMessages[old.ExternalId] = SlackMessage(Old);
+        _chatReader.StoredMessages[young.ExternalId] = SlackMessage(Young);
+
+        var result = await RunPassAsync();
+
+        _chatReader.StoredFetches.ShouldBe([young.ExternalId]);
+        _distiller.DistilledExternalIds.ShouldBe([young.ExternalId]);
+        result.Distilled.ShouldBe(1);
+        result.Notified.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        var oldAfter = await check.MessageRefs.AsNoTracking().SingleAsync(message => message.Id == old.Id);
+        oldAfter.State.ShouldBe(ProcessingState.Pending);
+        oldAfter.Attempts.ShouldBe(old.Attempts);
+        (await check.MessageNotes.CountAsync(note => note.MessageRefId == old.Id)).ShouldBe(0);
+        (await check.MessageNotes.CountAsync(note => note.MessageRefId == young.Id)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_pending_notify_only_chat_reference_older_than_the_floor_gets_no_template_note()
+    {
+        await AddTelegramAccountAsync();
+        var old = await SeedPendingAsync(TelegramAccount, TelegramMessageId.Build(TelegramPeer, 1), MessagePlatform.Telegram, Old);
+        var young = await SeedPendingAsync(TelegramAccount, TelegramMessageId.Build(TelegramPeer, 2), MessagePlatform.Telegram, Young);
+        _chatReader.MessagesByAccount[TelegramAccount] = [];
+
+        var result = await RunPassAsync();
+
+        result.Notified.ShouldBe(1);
+        _chatReader.StoredFetches.ShouldBeEmpty();
+        _distiller.DistilledExternalIds.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.AsNoTracking().SingleAsync(message => message.Id == old.Id)).State.ShouldBe(ProcessingState.Pending);
+        (await check.MessageNotes.CountAsync(note => note.MessageRefId == old.Id)).ShouldBe(0);
+        (await check.MessageNotes.CountAsync(note => note.MessageRefId == young.Id)).ShouldBe(1);
+    }
+
+    private static async Task<MessageRef> SeedPendingAsync(Guid accountId, string externalId, MessagePlatform platform, DateTime receivedUtc)
+    {
+        var stored = new MessageRef
+        {
+            Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = externalId, Platform = platform, SenderName = "Anna",
+            SenderAddress = AnnaId, Subject = "Anna", ReceivedUtc = receivedUtc, State = ProcessingState.Pending, Attempts = 1,
+            CreatedUtc = receivedUtc, ChatContext = ChatContext.DirectMessage, ExcludedFromAi = platform == MessagePlatform.Telegram,
+        };
+        await using var seed = TestDatabase.CreateContext();
+        seed.MessageRefs.Add(stored);
+        await seed.SaveChangesAsync();
+        return stored;
     }
 
     private static string SlackId(DateTime receivedUtc) => ChatMessageId.Build(Conversation, SlackTimestamp.FromUtc(receivedUtc));
@@ -205,7 +264,7 @@ public class RetentionFloorProcessorTests
         var accounts = new SourceAccountRepository(context);
         var pipeline = new DistillPipeline(
             accounts, new MessageRepository(context), new LlmUsageRepository(context), _mailReader, _chatReader,
-            new ChatCursorRepository(context), new FakeDistiller(), new FakeBulkChecker(),
+            new ChatCursorRepository(context), _distiller, new FakeBulkChecker(),
             new MailboxCredentialResolver(
                 accounts, _protector, Substitute.For<IMicrosoftTokenClient>(), new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
                 Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }), NullLogger<MailboxCredentialResolver>.Instance),

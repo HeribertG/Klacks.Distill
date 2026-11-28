@@ -51,8 +51,8 @@ internal sealed class KnownSinceRecordingMessageRepository(IMessageRepository in
         inner.ListUncheckedBulkAsync(accountId, maxTries, excludedIds, take, cancellationToken);
 
     public Task<List<MessageRef>> ListPendingChatAsync(
-        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, int take, CancellationToken cancellationToken) =>
-        inner.ListPendingChatAsync(accountId, excludedExternalIds, take, cancellationToken);
+        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, DateTime floorUtc, int take, CancellationToken cancellationToken) =>
+        inner.ListPendingChatAsync(accountId, excludedExternalIds, floorUtc, take, cancellationToken);
 
     public async Task<HashSet<string>> ListAiExcludedExternalIdsAsync(
         Guid accountId, IReadOnlyCollection<string>? amongExternalIds, CancellationToken cancellationToken)

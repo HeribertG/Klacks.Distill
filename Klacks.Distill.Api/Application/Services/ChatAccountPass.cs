@@ -25,7 +25,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// returned nothing: a removed account has no row the cursors could belong to, and a disabled one keeps its stored error). The stored
 /// external ids handed to the reader are chosen by received time, which is kind-neutral: a stored message older than that window that is
 /// delivered again is found by its external id and gets no second reference or note. Then at most 20 waiting
-/// chat messages are taken again, oldest first, not those handled in this pass, each decided with the account's fresh values before
+/// chat messages are taken again, oldest first, not those handled in this pass and none received at or before the retention floor
+/// (<see cref="RetentionFloor"/>: such a reference gets no note, is left unchanged for the purge and takes no slot), each decided with the account's fresh values before
 /// any model is involved: a flagged one, or any while the account is NotifyOnly, gets the template note without a call to the source
 /// and without a preview (decision D12); only the others are fetched again, only while the source is usable
 /// (<see cref="ChatReadErrors.LeavesSourceUsable"/>, one rule for every chat reader) and an LLM call is
@@ -141,7 +142,8 @@ internal sealed class ChatAccountPass(
         SourceAccount account, MailboxCredential credential, string usedSecret, ConfiguredLlm? llm, List<string> handled,
         IReadOnlySet<string> aiExcluded, bool sourceUsable, PipelineCounters counters, ReadBudget budget, CancellationToken cancellationToken)
     {
-        var waiting = await messages.ListPendingChatAsync(account.Id, handled, SlackDefaults.MaxRereadsPerPass, cancellationToken);
+        var floorUtc = RetentionFloor.Of(clock.UtcNow, PipelineDefaults.NoteRetentionDays);
+        var waiting = await messages.ListPendingChatAsync(account.Id, handled, floorUtc, SlackDefaults.MaxRereadsPerPass, cancellationToken);
         var distilling = sourceUsable;
         string? error = null;
         foreach (var messageRef in waiting)

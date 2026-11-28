@@ -83,8 +83,8 @@ internal sealed class FailOnceMessageRepository(
         inner.ListNotesAsync(filter, cancellationToken);
 
     public Task<List<MessageRef>> ListPendingChatAsync(
-        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, int take, CancellationToken cancellationToken) =>
-        inner.ListPendingChatAsync(accountId, excludedExternalIds, take, cancellationToken);
+        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, DateTime floorUtc, int take, CancellationToken cancellationToken) =>
+        inner.ListPendingChatAsync(accountId, excludedExternalIds, floorUtc, take, cancellationToken);
 
     public Task<HashSet<string>> ListExternalIdsSinceAsync(Guid accountId, DateTime receivedSinceUtc, CancellationToken cancellationToken) =>
         inner.ListExternalIdsSinceAsync(accountId, receivedSinceUtc, cancellationToken);

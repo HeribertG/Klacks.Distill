@@ -64,14 +64,16 @@ public interface IMessageRepository
     /// <summary>
     /// Returns tracked chat references of one account that wait to become a note (state pending), oldest received first, flagged
     /// ones included. References whose external id is in <paramref name="excludedExternalIds"/> (handled in the current pass) are left
-    /// out before the limit.
+    /// out before the limit, and so are references received at or before <paramref name="floorUtc"/> (the retention floor: such a
+    /// message is never taken, so it waits for the purge and uses no slot of the limit).
     /// </summary>
     /// <param name="accountId">The account whose references are wanted</param>
     /// <param name="excludedExternalIds">External ids handled in this pass</param>
+    /// <param name="floorUtc">The retention floor of this pass (<see cref="Domain.Services.RetentionFloor.Of"/>)</param>
     /// <param name="take">Maximum number of entries</param>
     /// <param name="cancellationToken">Cancels the query</param>
     Task<List<MessageRef>> ListPendingChatAsync(
-        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, int take, CancellationToken cancellationToken);
+        Guid accountId, IReadOnlyCollection<string> excludedExternalIds, DateTime floorUtc, int take, CancellationToken cancellationToken);
 
     /// <summary>
     /// Returns the external ids of the references of one account received at or after the given time, in any state.

@@ -44,7 +44,7 @@ public class MessageRepositoryChatTests
 
         await using var context = TestDatabase.CreateContext();
         var repository = new MessageRepository(context);
-        var pending = await repository.ListPendingChatAsync(SlackA, ["D0A:1.000003"], Take, CancellationToken.None);
+        var pending = await repository.ListPendingChatAsync(SlackA, ["D0A:1.000003"], Now.AddDays(-1), Take, CancellationToken.None);
 
         pending.Select(message => message.ExternalId).ShouldBe(["D0A:1.000001", "D0A:1.000002", "D0A:1.000004"]);
         pending[1].ExcludedFromAi.ShouldBeTrue();
@@ -53,6 +53,22 @@ public class MessageRepositoryChatTests
         await repository.SaveStateAsync(pending[0], null, CancellationToken.None);
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.SingleAsync(message => message.ExternalId == "D0A:1.000001")).Attempts.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Pending_chat_references_at_or_before_the_floor_are_not_listed_and_take_no_slot()
+    {
+        var floor = Now.AddDays(-PipelineDefaults.NoteRetentionDays);
+        await SeedAsync(
+            Ref(SlackA, "D0A:1.000001", floor.AddDays(-2), ProcessingState.Pending, ChatContext.DirectMessage),
+            Ref(SlackA, "D0A:1.000002", floor.AddDays(-1), ProcessingState.Pending, ChatContext.Mention, excludedFromAi: true),
+            Ref(SlackA, "D0A:1.000003", floor, ProcessingState.Pending, ChatContext.ThreadReply),
+            Ref(SlackA, "D0A:1.000004", floor.AddSeconds(1), ProcessingState.Pending, ChatContext.DirectMessage));
+
+        await using var context = TestDatabase.CreateContext();
+        var pending = await new MessageRepository(context).ListPendingChatAsync(SlackA, [], floor, Take, CancellationToken.None);
+
+        pending.Select(message => message.ExternalId).ShouldBe(["D0A:1.000004"]);
     }
 
     [Test]
