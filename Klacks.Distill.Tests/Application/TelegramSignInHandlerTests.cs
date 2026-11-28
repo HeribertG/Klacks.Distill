@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
@@ -19,6 +20,7 @@ using Klacks.Distill.Tests.Integration;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -308,6 +310,7 @@ public class TelegramSignInHandlerTests
         var outcome = await SubmitCodeAsync(started.Started!.SignInId, Code);
 
         outcome.Result.ShouldBe(SubmitTelegramSignInResult.Created);
+        outcome.RemoteLogout.ShouldBe(RemoteLogoutResult.NotNeeded);
         outcome.Completed!.Renewed.ShouldBeFalse();
         var account = _accounts.Read(outcome.Completed.AccountId);
         account.Kind.ShouldBe(SourceKind.Telegram);
@@ -845,6 +848,7 @@ public class TelegramSignInHandlerTests
         var outcome = await SubmitCodeAsync(renewal.Started!.SignInId, Code);
 
         outcome.Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        outcome.RemoteLogout.ShouldBe(RemoteLogoutResult.Failed);
         outcome.Completed!.Renewed.ShouldBeTrue();
         outcome.Completed.AccountId.ShouldBe(accountId);
         _world.Requests.Single().ApiId.ShouldBe(12345);
@@ -874,6 +878,65 @@ public class TelegramSignInHandlerTests
         _world.Requests.ShouldBeEmpty();
         _store.Find(first.Started!.SignInId).ShouldNotBeNull();
         (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.Started);
+    }
+
+    [Test]
+    public async Task A_renewal_of_a_healthy_account_logs_the_old_session_out_once_and_never_the_new_one()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        _world.Requests.Clear();
+
+        var outcome = await SubmitCodeAsync(renewal, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        outcome.RemoteLogout.ShouldBe(RemoteLogoutResult.Done);
+        var removal = _world.Requests.Single();
+        removal.Purpose.ShouldBe(TelegramConnectionPurpose.Removal);
+        removal.Session.ShouldBe(SessionBytes);
+        removal.PacingKey.ShouldBe(accountId);
+        _world.LoggedOutPacingKeys.ShouldBe([accountId]);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_old_session_is_logged_out_after_the_new_one_is_stored_and_the_account_lock_is_held_across_both()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        var hold = new TaskCompletionSource();
+        _world.HoldLogOut = hold.Task;
+
+        var submit = SubmitCodeAsync(renewal, Code);
+
+        submit.IsCompleted.ShouldBeFalse();
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(1);
+        TelegramStoredSecret.TryParse(_protector.Unprotect(_accounts.Read(accountId).ProtectedSecret), out var stored).ShouldBeTrue();
+        stored!.Session.ShouldBe(new byte[] { 1, 1, 1 });
+        var waiting = _lock.AcquireAsync(accountId, CancellationToken.None);
+        waiting.IsCompleted.ShouldBeFalse();
+        hold.SetResult();
+        (await submit).RemoteLogout.ShouldBe(RemoteLogoutResult.Done);
+        (await waiting).Dispose();
+    }
+
+    [Test]
+    public async Task A_failed_log_out_of_the_old_session_is_reported_and_the_renewal_still_stands()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        _world.LogOutFailure = new TelegramCallException(TelegramErrorKind.Unreachable);
+
+        var outcome = await SubmitCodeAsync(renewal, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        outcome.RemoteLogout.ShouldBe(RemoteLogoutResult.Failed);
+        TelegramStoredSecret.TryParse(_protector.Unprotect(_accounts.Read(accountId).ProtectedSecret), out var stored).ShouldBeTrue();
+        stored!.Session.ShouldBe(new byte[] { 1, 1, 1 });
+        _world.OpenConnections.ShouldBe(0);
     }
 
     [Test]
@@ -1067,7 +1130,15 @@ public class TelegramSignInHandlerTests
             NullLogger<StartTelegramSignInCommandHandler>.Instance);
 
     private TelegramSignInCompletion Completion() =>
-        new(_accounts, _store, _protector, _clock, _creationLock, _lock, _time, NullLogger<TelegramSignInCompletion>.Instance);
+        new(_accounts, _store, _protector, _clock, _creationLock, _lock, AccountSession(), _time, NullLogger<TelegramSignInCompletion>.Instance);
+
+    private TelegramAccountSession AccountSession()
+    {
+        var resolver = new MailboxCredentialResolver(
+            _accounts, _protector, Substitute.For<IMicrosoftTokenClient>(), Substitute.For<IMicrosoftAccessTokenCache>(),
+            Options.Create(new MicrosoftSignInOptions()), NullLogger<MailboxCredentialResolver>.Instance);
+        return TelegramAccountSessions.Create(_world, _accounts, resolver, _protector, _lock);
+    }
 
     private async Task<Guid> AddRenewalBypassingTheStoreCheckAsync(Guid accountId, PendingTelegramSignIn twin)
     {

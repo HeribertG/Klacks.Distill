@@ -340,11 +340,32 @@ public class TelegramSignInApiTests
         var renewed = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
 
         renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        renewed.Headers.GetValues("X-Distill-Remote-Logout").Single().ShouldBe("done");
         var body = JsonDocument.Parse(await renewed.Content.ReadAsStringAsync()).RootElement;
         body.GetProperty("renewed").GetBoolean().ShouldBeTrue();
         body.GetProperty("accountId").GetGuid().ShouldBe(accountId);
+        _world.LoggedOutPacingKeys.ShouldBe([accountId]);
         await using var context = TestDatabase.CreateContext();
         (await context.SourceAccounts.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_renewal_whose_old_session_cannot_be_ended_is_still_a_200_with_the_failed_header()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var created = await client.PostAsJsonAsync($"{Path}/{await StartAsync(client)}/code", new { code = "12345" });
+        created.Headers.Contains("X-Distill-Remote-Logout").ShouldBeFalse();
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        var started = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
+        var signInId = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+        _world.LogOutFailure = new TelegramCallException(TelegramErrorKind.Unreachable);
+
+        var renewed = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        renewed.Headers.GetValues("X-Distill-Remote-Logout").Single().ShouldBe("failed");
+        JsonDocument.Parse(await renewed.Content.ReadAsStringAsync()).RootElement.GetProperty("renewed").GetBoolean().ShouldBeTrue();
     }
 
     [Test]

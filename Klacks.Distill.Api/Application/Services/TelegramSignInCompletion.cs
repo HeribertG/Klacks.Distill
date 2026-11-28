@@ -27,7 +27,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// account still holds the authorization this sign-in set out to replace, that is the protected secret read at the start or a rotation
 /// of it (same authorization id; a pass may rotate the old session while the user types the code). When another sign-in renewed the
 /// account meanwhile, nothing is written, the new session is logged out and the sign-in ends as <c>RenewalSuperseded</c>. The write
-/// itself is conditional on the secret re-read under the lock.
+/// itself is conditional on the secret re-read under the lock. Only after that write succeeded, and still under the same lock (so no
+/// pass or test uses either session meanwhile), the session it replaced is ended once, best effort, through
+/// <see cref="TelegramAccountSession.LogOutReplacedSessionAsync"/> (purpose Removal, at most
+/// <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>); its result is reported with the renewal and never fails it.
 /// Every way out after Telegram authorized the session that does not store it (no session bytes, a value over the limit, a Telegram
 /// failure, a timeout, a refusal, an unexpected exception) tries to log the new session out first. That log-out is best effort,
 /// bounded by <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>: it counts as confirmed only when Telegram ended the session or
@@ -47,6 +50,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="clock">Creation time</param>
 /// <param name="creationLock">Serialises the duplicate check and the insert with every other account creation</param>
 /// <param name="sessionLock">One user of an account's session at a time; held across the renewal</param>
+/// <param name="accountSession">Ends the session a renewal replaced</param>
 /// <param name="timeProvider">Drives the bounds of the Telegram calls</param>
 /// <param name="logger">Logs results by kind</param>
 public sealed class TelegramSignInCompletion(
@@ -56,6 +60,7 @@ public sealed class TelegramSignInCompletion(
     IDistillClock clock,
     IMailboxCreationLock creationLock,
     ITelegramSessionLock sessionLock,
+    TelegramAccountSession accountSession,
     TimeProvider timeProvider,
     ILogger<TelegramSignInCompletion> logger)
 {
@@ -206,8 +211,25 @@ public sealed class TelegramSignInCompletion(
         }
 
         logger.LogInformation("Telegram session of source account {AccountId} was renewed", accountId);
+        var remoteLogout = await LogOutReplacedSessionAsync(account);
         return new SubmitTelegramSignInOutcome(
-            SubmitTelegramSignInResult.Renewed, new TelegramSignInCompleted(accountId, true, account.DisplayName));
+            SubmitTelegramSignInResult.Renewed, new TelegramSignInCompleted(accountId, true, account.DisplayName), RemoteLogout: remoteLogout);
+    }
+
+    private async Task<RemoteLogoutResult> LogOutReplacedSessionAsync(SourceAccount replaced)
+    {
+        try
+        {
+            return await accountSession.LogOutReplacedSessionAsync(replaced);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                "The replaced Telegram session of source account {AccountId} could not be ended ({ExceptionType})",
+                replaced.Id,
+                exception.GetType().Name);
+            return RemoteLogoutResult.Failed;
+        }
     }
 
     private bool StillHoldsTheReplacedAuthorization(PendingTelegramSignIn pending, SourceAccount account)

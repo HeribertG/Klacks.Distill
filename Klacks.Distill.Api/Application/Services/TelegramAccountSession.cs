@@ -22,7 +22,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>; an account that needs a new sign-in or has no readable session is not
 /// contacted) and then removes the rows while still holding the lock, so no waiting pass connects with the ended session. Only the
 /// wait for the lock follows the caller's token: once the lock is held, the log-out is bounded by its own time limit and the rows are
-/// removed whatever happened, so a dropped request never leaves an account behind whose session was already ended. A session the
+/// removed whatever happened, so a dropped request never leaves an account behind whose session was already ended. A renewal ends the
+/// session it replaced the same way (<see cref="LogOutReplacedSessionAsync"/>, under the lock the renewal holds). A session the
 /// library rotated during the test is kept by <see cref="TelegramSessionKeeper"/>, read after the connection is disposed. Log lines
 /// carry the account id and kinds only.
 /// </summary>
@@ -118,13 +119,23 @@ public sealed class TelegramAccountSession(
         return new DeleteSourceAccountOutcome(removed, removed ? remoteLogout : RemoteLogoutResult.NotNeeded);
     }
 
+    /// <summary>
+    /// Ends the session a renewal has just replaced, once, best effort, in the same way as the removal ends a session. The caller
+    /// holds the account's session lock across its renewal write and this call, and passes the account as it read it under that lock
+    /// before the write (the old secret and the old "needs sign-in" flag). A flagged account or an unreadable old secret is not
+    /// contacted and reports Failed: a flag may also come from bytes the library could not load, so Distill cannot know that the old
+    /// session is gone.
+    /// </summary>
+    /// <param name="replaced">The account with the replaced secret</param>
+    public Task<RemoteLogoutResult> LogOutReplacedSessionAsync(SourceAccount replaced) => LogOutAsync(replaced);
+
     private async Task<RemoteLogoutResult> LogOutAsync(SourceAccount account)
     {
         var resolution = await credentials.ResolveAsync(account, CancellationToken.None);
         if (resolution.Credential is not { } credential || !TelegramStoredSecret.TryParse(credential.Secret, out var secret)
             || account.TelegramApiId is not { } apiId)
         {
-            logger.LogWarning("Source account {AccountId} has no usable Telegram session to end before its removal", account.Id);
+            logger.LogWarning("Source account {AccountId} has no usable Telegram session to end", account.Id);
             return RemoteLogoutResult.Failed;
         }
 
@@ -135,24 +146,23 @@ public sealed class TelegramAccountSession(
         {
             await connection.ConnectAsync(timeout.Token);
             await connection.LogOutAsync(timeout.Token);
-            logger.LogInformation("Telegram session of source account {AccountId} was ended before its removal", account.Id);
+            logger.LogInformation("Telegram session of source account {AccountId} was ended", account.Id);
             return RemoteLogoutResult.Done;
         }
         catch (TelegramCallException exception)
         {
-            logger.LogWarning(
-                "Telegram session of source account {AccountId} could not be ended before its removal: {Kind}", account.Id, exception.Kind);
+            logger.LogWarning("Telegram session of source account {AccountId} could not be ended: {Kind}", account.Id, exception.Kind);
             return RemoteLogoutResult.Failed;
         }
         catch (OperationCanceledException)
         {
-            logger.LogWarning("Telegram session of source account {AccountId} could not be ended in time before its removal", account.Id);
+            logger.LogWarning("Telegram session of source account {AccountId} could not be ended in time", account.Id);
             return RemoteLogoutResult.Failed;
         }
         catch (Exception exception)
         {
             logger.LogWarning(
-                "Telegram session of source account {AccountId} could not be ended before its removal ({ExceptionType})",
+                "Telegram session of source account {AccountId} could not be ended ({ExceptionType})",
                 account.Id,
                 exception.GetType().Name);
             return RemoteLogoutResult.Failed;

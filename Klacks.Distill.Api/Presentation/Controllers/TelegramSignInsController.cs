@@ -19,7 +19,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// a 429 with a Retry-After has no body, unless the wait is longer than that cap: then its body is <c>{ "kind": "TryMuchLater" }</c>,
 /// so the client does not offer an automatic retry. A 502 has no body, except when the sign-in ended after Telegram may have
 /// authorized its session and Distill could neither store it nor confirm its log-out: then <c>{ "kind": "SessionMayRemain" }</c>
-/// (the user should look in Telegram under Settings › Devices for the Distill device and end it there).
+/// (the user should look in Telegram under Settings › Devices for the Distill device and end it there). A renewal's 200 carries
+/// <c>X-Distill-Remote-Logout: done | failed</c> (<see cref="RemoteLogoutHeaders"/>), like the removal of an account; a first sign-in
+/// has no such header.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
 [ApiController]
@@ -48,7 +50,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         Started(await mediator.Send(new StartTelegramSignInCommand(null, accountId, input.PhoneNumber), cancellationToken));
 
     /// <response code="201">New account. Body: <c>accountId</c>, <c>renewed</c> (false), <c>displayName</c>.</response>
-    /// <response code="200">Renewed. Same body, <c>renewed</c> true.</response>
+    /// <response code="200">Renewed. Same body, <c>renewed</c> true; header <c>X-Distill-Remote-Logout: done | failed</c> says whether the
+    /// replaced session was ended at Telegram (a failure there does not undo the renewal).</response>
     /// <response code="202">The two-step password is needed next. Body: <c>{ "next": "Password" }</c>.</response>
     /// <response code="409">The sign-in waits for the password.</response>
     /// <response code="410">The code or the sign-in expired; it ended.</response>
@@ -107,7 +110,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     private IActionResult Submitted(SubmitTelegramSignInOutcome outcome) => outcome.Result switch
     {
         SubmitTelegramSignInResult.Created => StatusCode(StatusCodes.Status201Created, outcome.Completed),
-        SubmitTelegramSignInResult.Renewed => Ok(outcome.Completed),
+        SubmitTelegramSignInResult.Renewed => Renewed(outcome),
         SubmitTelegramSignInResult.PasswordRequired => StatusCode(StatusCodes.Status202Accepted, new TelegramSignInNext(TelegramSignInNext.Password)),
         SubmitTelegramSignInResult.Refused => UnprocessableEntity(new TelegramSignInRefused(outcome.Refusal!.Value)),
         SubmitTelegramSignInResult.Expired => StatusCode(StatusCodes.Status410Gone),
@@ -118,6 +121,17 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         SubmitTelegramSignInResult.SessionMayRemain => SessionMayRemain(),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
     };
+
+    private OkObjectResult Renewed(SubmitTelegramSignInOutcome outcome)
+    {
+        if (outcome.RemoteLogout != RemoteLogoutResult.NotNeeded)
+        {
+            Response.Headers[RemoteLogoutHeaders.HeaderName] =
+                outcome.RemoteLogout == RemoteLogoutResult.Done ? RemoteLogoutHeaders.Done : RemoteLogoutHeaders.Failed;
+        }
+
+        return Ok(outcome.Completed);
+    }
 
     private EmptyResult EmptyConflict()
     {
