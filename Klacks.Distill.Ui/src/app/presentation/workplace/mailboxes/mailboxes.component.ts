@@ -10,6 +10,11 @@
  * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
+ * A Telegram account shows its shortened user name, "Telegram", that it runs only notifying without AI (fixed) and, when that switch is off, that it reads
+ * no messages from bots and apps. It offers the connection test, "Neu anmelden" (highlighted when Telegram no longer accepts the
+ * sign-in; the Telegram dialog at the phone number), "Modus ändern" (preview and bot switch only), "Anpassen" and delete. Delete
+ * has its own text: Distill also ends its own Telegram sign-in. When that log-out failed, the page says where to end the device
+ * in Telegram. The add button offers Telegram as a third kind.
  * A Slack account shows its workspace address, its processing mode ("unknown" for a mode this UI does not know) and, only
  * when that switch is off, that it reads no messages from bots and apps; it offers the connection test, "Schlüssel erneuern"
  * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
@@ -34,7 +39,7 @@ import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-p
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
-import { MAIL_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
+import { MAIL_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
@@ -63,12 +68,18 @@ import { PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
 import { SlackAddDialogComponent } from './slack-add-dialog/slack-add-dialog.component';
 import { SlackAddResult } from './slack-add-dialog/slack-add-result.interface';
 import { SlackTokenDialogComponent } from './slack-token-dialog/slack-token-dialog.component';
+import { TelegramSignInDialogComponent } from './telegram-sign-in-dialog/telegram-sign-in-dialog.component';
+import { TelegramSignInDialogRequest } from './telegram-sign-in-dialog/telegram-sign-in-dialog-request.type';
+import { TelegramSignInDialogResult } from './telegram-sign-in-dialog/telegram-sign-in-dialog-result.interface';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
 const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
+const DELETE_TELEGRAM_TITLE_KEY = 'mailboxes.delete.title-telegram';
+const DELETE_TELEGRAM_MESSAGE_KEY = 'mailboxes.delete.message-telegram';
 const DELETE_UNKNOWN_MESSAGE_KEY = 'mailboxes.delete.message-unknown';
+const TELEGRAM_MODE_KEY = 'mailboxes.mode.telegram';
 const UNKNOWN_MODE_KEY = 'mailboxes.mode.unknown';
 const STALE_ERROR_KEY = 'mailboxes.stale-error';
 const SLACK_STALE_ERROR_KEY = 'mailboxes.stale-error-slack';
@@ -89,7 +100,11 @@ const SLACK_TOKEN_DIALOG_TITLE_ID = 'slack-token-title';
 const PROCESSING_MODE_DIALOG_TITLE_ID = 'processing-mode-title';
 const APPEARANCE_DIALOG_TITLE_ID = 'account-appearance-title';
 const SLACK_ADDED_KEY = 'slack-add.added';
+const TELEGRAM_DIALOG_TITLE_ID = 'telegram-sign-in-title';
+const TELEGRAM_ADDED_KEY = 'telegram-sign-in.added';
+const TELEGRAM_RENEWED_KEY = 'telegram-sign-in.renewed';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
+const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
 const LARGE_DIALOG = 'lg';
 
 @Component({
@@ -123,7 +138,16 @@ export class MailboxesComponent implements OnInit {
     return account.kind === SLACK_KIND;
   }
 
+  protected isTelegram(account: SourceAccountSummary): boolean {
+    return account.kind === TELEGRAM_KIND;
+  }
+
+  protected isChat(account: SourceAccountSummary): boolean {
+    return this.isSlack(account) || this.isTelegram(account);
+  }
+
   protected modeKey(account: SourceAccountSummary): string {
+    if (this.isTelegram(account)) return TELEGRAM_MODE_KEY;
     const mode = account.processingMode;
     return Object.hasOwn(PROCESSING_MODE_ROW_KEYS, mode) ? PROCESSING_MODE_ROW_KEYS[mode] : UNKNOWN_MODE_KEY;
   }
@@ -174,9 +198,38 @@ export class MailboxesComponent implements OnInit {
     this.addButton().nativeElement.focus();
     if (choice === SLACK_CHOICE) {
       this.addSlack();
+    } else if (choice === TELEGRAM_CHOICE) {
+      this.openTelegram({ mode: 'new' });
     } else {
       this.addMailbox();
     }
+  }
+
+  protected signInAgainTelegram(account: SourceAccountSummary): void {
+    this.page.clearActionError();
+    this.openTelegram({ mode: 'renew', accountId: account.id, displayName: this.shownName(account) });
+  }
+
+  private openTelegram(request: TelegramSignInDialogRequest): void {
+    const dialog = openGuardedDialog(this.modal, TelegramSignInDialogComponent, {
+      injector: this.injector,
+      titleId: TELEGRAM_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (signIn) => signIn.allowDismiss(),
+      configure: (signIn) => signIn.configure(request),
+    });
+    dialog.result.then(
+      (result: TelegramSignInDialogResult) => this.afterTelegram(result),
+      () => this.reloadUnlessSignedOut(),
+    );
+  }
+
+  private afterTelegram(result: TelegramSignInDialogResult): void {
+    const key = result.renewed ? TELEGRAM_RENEWED_KEY : TELEGRAM_ADDED_KEY;
+    this.toast.showSuccess(this.translate.instant(key, { name: shownAccountName(result.displayName, this.translate) }));
+    if (!this.page.gone()) this.page.load();
   }
 
   private addSlack(): void {
@@ -289,6 +342,7 @@ export class MailboxesComponent implements OnInit {
 
   private deleteKeys(account: SourceAccountSummary): readonly [string, string] {
     if (this.isSlack(account)) return [DELETE_SLACK_TITLE_KEY, DELETE_SLACK_MESSAGE_KEY];
+    if (this.isTelegram(account)) return [DELETE_TELEGRAM_TITLE_KEY, DELETE_TELEGRAM_MESSAGE_KEY];
     return this.isMail(account) ? [DELETE_TITLE_KEY, DELETE_MESSAGE_KEY] : [DELETE_CONFIRM_KEY, DELETE_UNKNOWN_MESSAGE_KEY];
   }
 

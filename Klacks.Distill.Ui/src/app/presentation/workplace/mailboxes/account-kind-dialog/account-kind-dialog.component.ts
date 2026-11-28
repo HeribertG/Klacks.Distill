@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Small dialog that asks what is to be added: a mailbox (the mailbox dialog follows) or a Slack account (the Slack dialog
- * follows), each with one plain sentence. It closes with the choice and is dismissed on cancel, Esc or a click on the
+ * Small dialog that asks what is to be added: a mailbox (the mailbox dialog follows), a Slack account (the Slack dialog
+ * follows) or a Telegram account (the Telegram dialog follows), each with one plain sentence. It closes with the choice and is dismissed on cancel, Esc or a click on the
  * backdrop. Open it with openGuardedDialog and the page's injector.
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
@@ -12,6 +12,7 @@ import { AccountKindChoice } from './account-kind-choice.type';
 
 const MAIL_CHOICE: AccountKindChoice = 'mail';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
+const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
 
 @Component({
   selector: 'app-account-kind-dialog',
@@ -29,5 +30,9 @@ export class AccountKindDialogComponent {
 
   chooseSlack(): void {
     this.activeModal.close(SLACK_CHOICE);
+  }
+
+  chooseTelegram(): void {
+    this.activeModal.close(TELEGRAM_CHOICE);
   }
 }

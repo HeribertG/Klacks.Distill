@@ -11,6 +11,12 @@
     }
   </div>
 
+  <div class="page-notice" role="status" aria-live="polite">
+    @if (page.noticeKey(); as key) {
+      <div class="alert alert-warning">{{ key | translate }}</div>
+    }
+  </div>
+
   <div class="list-status" role="status" aria-live="polite">
     @if (page.loading() && rows().length === 0) {
       {{ 'common.loading' | translate }}
@@ -52,8 +58,8 @@
               <td class="address">{{ row.account.userName }}</td>
               <td class="sign-in">
                 {{ kindKey(row.account) | translate }}
-                @if (isSlack(row.account)) {
-                  @if (row.account.host) {
+                @if (isChat(row.account)) {
+                  @if (isSlack(row.account) && row.account.host) {
                     <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
                   }
                   <small class="server mode">{{ modeKey(row.account) | translate }}</small>
@@ -117,6 +123,27 @@
                     (click)="renewToken(row.account)"
                   >
                     {{ 'mailboxes.action.renew-token' | translate }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm normal-btn mode-button"
+                    [disabled]="isBusy(row.account)"
+                    [attr.aria-label]="'mailboxes.action.mode-label' | translate: { name: name }"
+                    (click)="changeMode(row.account)"
+                  >
+                    {{ 'mailboxes.action.mode' | translate }}
+                  </button>
+                } @else if (isTelegram(row.account)) {
+                  <button
+                    type="button"
+                    class="btn btn-sm telegram-sign-in-button"
+                    [class.normal-btn]="!row.account.needsSignIn"
+                    [class.btn-warning]="row.account.needsSignIn"
+                    [disabled]="isBusy(row.account)"
+                    [attr.aria-label]="'mailboxes.action.sign-in-again-telegram-label' | translate: { name: name }"
+                    (click)="signInAgainTelegram(row.account)"
+                  >
+                    {{ 'mailboxes.action.sign-in-again' | translate }}
                   </button>
                   <button
                     type="button"

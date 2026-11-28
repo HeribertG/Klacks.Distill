@@ -115,8 +115,11 @@ describe('MailboxesComponent', () => {
 
       expect(textOf(host.querySelector('h1'))).toBe('Accounts');
       expect(textOf(host.querySelector('.intro'))).toContain('only reads these mailboxes');
-      expect(textOf(host.querySelector('.intro'))).toContain('It never sends anything in these accounts and changes nothing there');
-      expect(textOf(host.querySelector('.intro'))).toContain('The text of the messages can go to the AI provider');
+      expect(textOf(host.querySelector('.intro'))).toContain('It never sends a message there and changes nothing there');
+      expect(textOf(host.querySelector('.intro'))).toContain('The one exception is Telegram');
+      expect(textOf(host.querySelector('.intro'))).toContain('asks Telegram to end that sign-in');
+      expect(textOf(host.querySelector('.intro'))).toContain('For mail and Slack the text of the messages can go to the AI provider');
+      expect(textOf(host.querySelector('.intro'))).toContain('Telegram messages never go to an AI.');
       expect(host.querySelector('.page-alert')?.getAttribute('role')).toBe('alert');
       expect(pageAlert()).toBe('');
     });
