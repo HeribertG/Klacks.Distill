@@ -102,7 +102,8 @@ internal sealed class TelegramPass
     internal DateTime FirstReadBeforeUtc { get; }
 
     /// <summary>
-    /// How many messages before the boundary the first read of a private chat asks for: the backlog budget left when the pass started
+    /// How many messages before <see cref="FirstReadBeforeUtc"/> (the boundary, or the retention floor when that is later) the first read
+    /// of a private chat asks for: the backlog budget left when the pass started
     /// (the same for every chat, so the selection takes them in turns), or one message while no budget is left (only to place the
     /// cursor).
     /// </summary>

@@ -350,13 +350,14 @@ public sealed class TelegramChatReader(
     }
 
     /// <summary>
-    /// The first-read cursor: the highest returned slot dated before the boundary; when Telegram returned slots but none of them is dated
-    /// before it (only slots after the boundary or without a date), just below the lowest returned one, so the forward walk starts there
-    /// and never crawls the history from its start.
+    /// The first-read cursor: the highest returned slot dated before <paramref name="firstReadBeforeUtc"/>
+    /// (<see cref="TelegramPass.FirstReadBeforeUtc"/>: the boundary, or the retention floor when that is later); when Telegram returned
+    /// slots but none of them is dated before it (only later slots or slots without a date), just below the lowest returned one, so the
+    /// forward walk starts there and never crawls the history from its start.
     /// </summary>
-    private static int FirstReadCursorOf(TelegramMessagePage backlog, DateTime boundaryUtc)
+    private static int FirstReadCursorOf(TelegramMessagePage backlog, DateTime firstReadBeforeUtc)
     {
-        var dated = backlog.HighestIdDatedBefore(boundaryUtc);
+        var dated = backlog.HighestIdDatedBefore(firstReadBeforeUtc);
         return dated == 0 && backlog.ReturnedCount > 0 && backlog.LowestReturnedId > 0 ? backlog.LowestReturnedId - 1 : dated;
     }
 
