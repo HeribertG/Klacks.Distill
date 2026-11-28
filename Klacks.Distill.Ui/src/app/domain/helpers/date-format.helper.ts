@@ -8,6 +8,8 @@
  * @param language - UI language (de or en)
  * @param timeZone - IANA time zone to show a timestamp in; the browser's time zone when omitted
  * @param nowMs - The current time (ms since 1970); the short form names the year only when it differs from this one
+ * @param date - An already parsed time, shown as the time of day (formatTimeOfDate)
+ * @param dayKey - A local calendar day as yyyy-MM-dd, shown as day and month only (formatDayMonth)
  */
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP_WITHOUT_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
@@ -45,7 +47,11 @@ export function formatShortTimestamp(value: string | null, language: string, now
 
 export function formatTime(value: string | null, language: string, timeZone?: string): string {
   const date = parseTimestamp(value);
-  return date ? new Intl.DateTimeFormat(language, { timeStyle: 'short', timeZone }).format(date) : '';
+  return date ? formatTimeOfDate(date, language, timeZone) : '';
+}
+
+export function formatTimeOfDate(date: Date, language: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(language, { timeStyle: 'short', timeZone }).format(date);
 }
 
 export function formatCalendarDate(value: string | null, language: string): string {
@@ -54,4 +60,12 @@ export function formatCalendarDate(value: string | null, language: string): stri
   return Number.isNaN(date.getTime())
     ? ''
     : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: UTC_ZONE }).format(date);
+}
+
+export function formatDayMonth(dayKey: string, language: string): string {
+  if (!CALENDAR_DATE.test(dayKey)) return '';
+  const date = new Date(`${dayKey}${UTC_MIDNIGHT_SUFFIX}`);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : new Intl.DateTimeFormat(language, { day: '2-digit', month: '2-digit', timeZone: UTC_ZONE }).format(date);
 }

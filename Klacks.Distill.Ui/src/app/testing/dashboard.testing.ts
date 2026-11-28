@@ -21,6 +21,7 @@ export const BULK_URL = '/api/messages/bulk';
 export const FAILED_URL = '/api/messages/failed';
 export const SETTINGS_URL = '/api/settings';
 export const STATUS_URL = '/api/pipeline/status';
+export const START_URL = '/api/pipeline/start';
 export const PROVIDERS_URL = '/api/llm/providers';
 export const MODELS_URL = '/api/llm/models';
 

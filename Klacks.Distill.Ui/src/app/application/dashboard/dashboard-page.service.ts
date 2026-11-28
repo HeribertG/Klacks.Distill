@@ -6,7 +6,8 @@
  * place that counts notes), the accounts, the queue (totals of the waiting bulk mail and of the given-up messages) and the
  * general settings with today's token use; the readiness of the default model is read once. The pipeline status is read on
  * open and then every 30 seconds while the page lives; when a pass has finished since the last read (another finishedUtc),
- * the other tiles are read again once. A 401 ends the polling (the sign-in page takes over). The "seen until" mark comes
+ * the other tiles are read again once. runNow starts a pass in the background and then reads the status at once (a 409, a
+ * pass already runs, is no error). A 401 ends the polling (the sign-in page takes over). The "seen until" mark comes
  * from the browser (the last 24 hours without one) and moves only through markSeen, never by opening or reloading the page.
  * Provided by the page component, so data, polling and open reads end with the page. Read-only signals only.
  * @param seenMark - Since when notes count as new, and whether that is a remembered mark or the 24-hour fallback
@@ -16,18 +17,28 @@
  * @param status - The pipeline status of the last good read; null before it
  * @param statusErrorKey - i18n key of the error of the last status read; null when it worked or the session ended
  * @param nextPass - When the next automatic pass is about due (ms since 1970); null when unknown or off
+ * @param newNotes - The new notes among the newest page (one rule of "new" for the counts below); null before the answer
+ * @param importance - The new notes split into high, middle and low importance; null before the answer
+ * @param newPerAccount - The number of new notes per account id; empty before the answer
+ * @param dailyCounts - The notes per local day of the last 14 days, null for a day the page says nothing about
+ * @param starting - True while the request "read now" (runNow) is open
+ * @param runErrorKey - i18n key of the error of the last runNow; null when it worked, a pass already ran or the session ended
  */
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin, map, Subject, Subscription, switchMap } from 'rxjs';
+import { finalize, forkJoin, map, Subject, Subscription, switchMap } from 'rxjs';
 import { DASHBOARD_COUNT_PAGE_SIZE } from '../../domain/constants/dashboard.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { FIRST_PAGE } from '../../domain/constants/paging.constants';
 import { DASHBOARD_STATUS_POLL_INTERVAL_MS } from '../../domain/constants/polling.constants';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
+import { countNotesPerDay } from '../../domain/helpers/daily-note-counts.helper';
 import { countDeadlines } from '../../domain/helpers/deadline-counts.helper';
-import { summarizeNewNotes } from '../../domain/helpers/new-notes.helper';
+import { errorKeyFor } from '../../domain/helpers/error-key.helper';
+import { distributeByImportance } from '../../domain/helpers/importance-distribution.helper';
+import { newNotesOf, summarizeNewNotes } from '../../domain/helpers/new-notes.helper';
 import { nextPassMs } from '../../domain/helpers/next-pass.helper';
+import { countNotesPerAccount } from '../../domain/helpers/notes-per-account.helper';
 import { seenMarkOf, toSeenUntilTimestamp } from '../../domain/helpers/seen-mark.helper';
 import { QueueCounts } from '../../domain/models/dashboard/queue-counts.interface';
 import { SeenMark } from '../../domain/models/dashboard/seen-mark.interface';
@@ -45,6 +56,7 @@ import { PreferenceStorageService } from '../../infrastructure/storage/preferenc
 import { NoteWritingReadinessService } from '../ai-settings/note-writing-readiness.service';
 import { CLOCK } from '../polling/clock.token';
 import { WAIT } from '../polling/wait.token';
+import { statusOf } from '../shared/http-status.helper';
 import { errorKeyOfLoad, toLoadAnswer } from '../shared/load-answer.helper';
 import { LoadAnswer } from '../shared/load-answer.type';
 import { LoadedResource } from '../shared/loaded-resource';
@@ -72,11 +84,15 @@ export class DashboardPageService {
   private readonly nowState = signal(this.clock());
   private readonly statusState = signal<PipelineStatus | null>(null);
   private readonly statusError = signal<string | null>(null);
+  private readonly startingState = signal(false);
+  private readonly runError = signal<string | null>(null);
 
   readonly seenMark = this.mark.asReadonly();
   readonly now = this.nowState.asReadonly();
   readonly status = this.statusState.asReadonly();
   readonly statusErrorKey = this.statusError.asReadonly();
+  readonly starting = this.startingState.asReadonly();
+  readonly runErrorKey = this.runError.asReadonly();
 
   readonly newestNotes = new LoadedResource<PagedList<NoteListItem> | null>(
     () => this.notesApi.list(NEWEST_NOTES_FILTER),
@@ -102,7 +118,21 @@ export class DashboardPageService {
 
   readonly newSummary = computed(() => {
     const page = this.newestNotes.value();
-    return page === null ? null : summarizeNewNotes(page, this.mark().sinceMs);
+    const fresh = this.newNotes();
+    return page === null || fresh === null ? null : summarizeNewNotes(page, fresh);
+  });
+  readonly newNotes = computed(() => {
+    const page = this.newestNotes.value();
+    return page === null ? null : newNotesOf(page, this.mark().sinceMs);
+  });
+  readonly importance = computed(() => {
+    const notes = this.newNotes();
+    return notes === null ? null : distributeByImportance(notes);
+  });
+  readonly newPerAccount = computed(() => countNotesPerAccount(this.newNotes() ?? []));
+  readonly dailyCounts = computed(() => {
+    const page = this.newestNotes.value();
+    return page === null ? null : countNotesPerDay(page, this.now());
   });
   readonly deadlineCounts = computed(() => {
     const page = this.deadlineNotes.value();
@@ -139,10 +169,35 @@ export class DashboardPageService {
     this.statusReads.next();
   }
 
+  runNow(): void {
+    if (this.startingState() || this.statusState()?.running) return;
+    this.startingState.set(true);
+    this.runError.set(null);
+    this.pipelineApi
+      .start()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.startingState.set(false)),
+      )
+      .subscribe({
+        next: () => this.reloadStatus(),
+        error: (error: unknown) => this.onStartFailed(statusOf(error)),
+      });
+  }
+
   markSeen(): void {
     const nowMs = this.clock();
     this.storage.write(StorageKeys.NOTES_SEEN_UNTIL, toSeenUntilTimestamp(nowMs));
     this.mark.set({ sinceMs: nowMs, remembered: true });
+  }
+
+  private onStartFailed(status: number): void {
+    if (status === HttpStatus.CONFLICT) {
+      this.reloadStatus();
+      return;
+    }
+    if (status === HttpStatus.UNAUTHORIZED) return;
+    this.runError.set(errorKeyFor(status, {}));
   }
 
   private loadTiles(): void {

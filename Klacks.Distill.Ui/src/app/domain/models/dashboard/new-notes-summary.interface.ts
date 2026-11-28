@@ -5,6 +5,5 @@ import { NoteListItem } from '../notes/note-list-item.interface';
 export interface NewNotesSummary {
   readonly count: number;
   readonly more: boolean;
-  readonly highCount: number;
   readonly top: readonly NoteListItem[];
 }

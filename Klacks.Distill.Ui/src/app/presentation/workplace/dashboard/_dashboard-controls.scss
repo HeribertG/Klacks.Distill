@@ -1,0 +1,35 @@
+// The round icon button of the dashboard (commands are icons with a tooltip, never text buttons). Mixin only.
+
+$icon-button-size: 34px;
+
+@mixin icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $icon-button-size;
+  height: $icon-button-size;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--colorInactive);
+  font-size: 1rem;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--backgroundColorHover);
+    color: var(--colorHeadline);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}

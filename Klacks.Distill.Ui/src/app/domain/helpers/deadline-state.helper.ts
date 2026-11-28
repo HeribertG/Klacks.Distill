@@ -7,17 +7,12 @@
  * @param nowMs - The current time in milliseconds since 1970
  */
 import { DeadlineState } from '../models/notes/deadline-state.type';
+import { localDayKey } from './local-day.helper';
 
 const ISO_DATE_LENGTH = 10;
-const MONTH_OFFSET = 1;
-const TWO_DIGITS = 2;
-const PAD = '0';
-
-const pad = (value: number): string => String(value).padStart(TWO_DIGITS, PAD);
 
 export function deadlineState(deadline: string, nowMs: number): DeadlineState {
-  const now = new Date(nowMs);
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + MONTH_OFFSET)}-${pad(now.getDate())}`;
+  const today = localDayKey(nowMs);
   const day = deadline.slice(0, ISO_DATE_LENGTH);
   if (day < today) return 'overdue';
   return day === today ? 'today' : 'later';

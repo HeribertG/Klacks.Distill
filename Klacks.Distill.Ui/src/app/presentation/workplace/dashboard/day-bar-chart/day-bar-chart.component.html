@@ -1,0 +1,62 @@
+<svg class="day-chart" [attr.viewBox]="viewBox" aria-hidden="true" focusable="false">
+  <line
+    class="baseline"
+    [attr.x1]="geometry.plotLeft"
+    [attr.y1]="geometry.baseline"
+    [attr.x2]="geometry.plotRight"
+    [attr.y2]="geometry.baseline"
+  />
+  @for (bar of bars(); track bar.dayKey) {
+    @let date = bar.today ? ('dashboard.chart.today' | translate) : bar.dateLabel;
+    @if (bar.count === null) {
+      <rect class="bar-unknown" [attr.x]="bar.x" [attr.y]="bar.topY" [attr.width]="bar.width" [attr.height]="bar.height" [attr.rx]="geometry.cornerRadius">
+        <title>{{ bar.titleKey | translate: { date: date } }}</title>
+      </rect>
+    } @else if (bar.count === 0) {
+      <rect
+        class="bar-empty"
+        [class.today]="bar.today"
+        [attr.x]="bar.x"
+        [attr.y]="bar.topY"
+        [attr.width]="bar.width"
+        [attr.height]="bar.height"
+      >
+        <title>{{ bar.titleKey | translate: { date: date } }}</title>
+      </rect>
+    } @else {
+      <path class="bar" [class.today]="bar.today" [attr.d]="bar.path">
+        <title>{{ bar.titleKey | translate: { date: date, count: bar.count } }}</title>
+      </path>
+    }
+    @if (bar.today && bar.count !== null) {
+      <text class="bar-value" text-anchor="middle" [attr.x]="bar.centreX" [attr.y]="bar.topY - geometry.valueGap">{{ bar.count }}</text>
+    }
+    @if (bar.axisLabel) {
+      <text class="axis-label" text-anchor="middle" [attr.x]="bar.centreX" [attr.y]="geometry.axisLabelY">{{ date }}</text>
+    }
+  }
+</svg>
+
+<table class="visually-hidden">
+  <caption>{{ 'dashboard.chart.title' | translate }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ 'dashboard.chart.day' | translate }}</th>
+      <th scope="col">{{ 'dashboard.chart.notes' | translate }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (bar of bars(); track bar.dayKey) {
+      <tr>
+        <th scope="row">{{ bar.today ? ('dashboard.chart.today' | translate) : bar.dateLabel }}</th>
+        <td>
+          @if (bar.count === null) {
+            {{ 'dashboard.chart.unknown' | translate }}
+          } @else {
+            {{ bar.count }}
+          }
+        </td>
+      </tr>
+    }
+  </tbody>
+</table>

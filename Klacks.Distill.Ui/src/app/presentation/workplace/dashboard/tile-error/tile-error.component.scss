@@ -1,0 +1,17 @@
+@use "../dashboard-controls" as controls;
+
+.tile-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--alertDangerText);
+}
+
+.error-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.icon-btn {
+  @include controls.icon-button;
+}

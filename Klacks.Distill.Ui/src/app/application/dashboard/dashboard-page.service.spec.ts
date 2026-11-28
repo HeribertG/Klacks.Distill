@@ -16,6 +16,7 @@ import {
   newestRequest,
   pagedOf,
   SETTINGS_URL,
+  START_URL,
   STATUS_URL,
 } from '../../testing/dashboard.testing';
 import { ManualWait } from '../../testing/manual-wait.testing';
@@ -281,6 +282,90 @@ describe('DashboardPageService', () => {
       TestBed.resetTestingModule();
 
       expect(wait.pendingCount).toBe(0);
+    });
+  });
+  describe('the counts of the new notes', () => {
+    it('splits the new notes by importance, counts them per account and counts the notes per day', () => {
+      const service = open();
+      answerTiles(http, {
+        newest: pagedOf([
+          dashboardNote('a', '2026-11-28T11:00:00Z', { importance: 5, sourceAccountId: 'x' }),
+          dashboardNote('b', '2026-11-28T10:00:00Z', { importance: 3, sourceAccountId: 'x' }),
+          dashboardNote('c', '2026-11-27T13:00:00Z', { importance: 1, sourceAccountId: 'y' }),
+          dashboardNote('old', '2026-11-20T10:00:00Z', { importance: 5, sourceAccountId: 'y' }),
+        ]),
+      });
+      http.expectOne(STATUS_URL).flush(dashboardStatus());
+
+      expect(service.importance()).toEqual({ high: 1, mid: 1, low: 1 });
+      expect(service.newPerAccount().get('x')).toBe(2);
+      expect(service.newPerAccount().get('y')).toBe(1);
+      expect(service.dailyCounts()?.length).toBe(14);
+      expect(service.dailyCounts()?.reduce((sum, day) => sum + (day.count ?? 0), 0)).toBe(4);
+    });
+
+    it('has no counts before the answer', () => {
+      const service = open();
+
+      expect(service.importance()).toBeNull();
+      expect(service.dailyCounts()).toBeNull();
+      expect(service.newPerAccount().size).toBe(0);
+      answerTiles(http);
+      http.expectOne(STATUS_URL).flush(dashboardStatus());
+    });
+  });
+
+  describe('read now', () => {
+    const opened = (): DashboardPageService => {
+      const service = open();
+      answerTiles(http);
+      http.expectOne(STATUS_URL).flush(dashboardStatus());
+      return service;
+    };
+
+    it('starts a pass and then reads the status at once', () => {
+      const service = opened();
+
+      service.runNow();
+      expect(service.starting()).toBe(true);
+      http.expectOne({ method: 'POST', url: START_URL }).flush(null, { status: 202, statusText: 'Accepted' });
+      http.expectOne(STATUS_URL).flush(dashboardStatus({ running: true }));
+
+      expect(service.starting()).toBe(false);
+      expect(service.runErrorKey()).toBeNull();
+      expect(service.status()?.running).toBe(true);
+    });
+
+    it('sends no second start while one is open or a pass runs', () => {
+      const service = opened();
+
+      service.runNow();
+      service.runNow();
+      http.expectOne({ method: 'POST', url: START_URL }).flush(null, { status: 202, statusText: 'Accepted' });
+      http.expectOne(STATUS_URL).flush(dashboardStatus({ running: true }));
+
+      service.runNow();
+      http.expectNone(START_URL);
+    });
+
+    it('takes a 409 (a pass already runs) as no error and reads the status', () => {
+      const service = opened();
+
+      service.runNow();
+      http.expectOne(START_URL).flush(null, { status: 409, statusText: 'Conflict' });
+      http.expectOne(STATUS_URL).flush(dashboardStatus({ running: true }));
+
+      expect(service.runErrorKey()).toBeNull();
+    });
+
+    it('keeps the error of a failed start for the run tile', () => {
+      const service = opened();
+
+      service.runNow();
+      http.expectOne(START_URL).flush(null, { status: 500, statusText: 'Server Error' });
+
+      expect(service.runErrorKey()).toBe('errors.generic');
+      expect(service.starting()).toBe(false);
     });
   });
 });

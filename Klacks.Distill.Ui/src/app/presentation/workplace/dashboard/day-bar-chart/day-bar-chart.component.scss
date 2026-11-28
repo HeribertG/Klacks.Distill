@@ -1,0 +1,47 @@
+:host {
+  display: block;
+}
+
+.day-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.baseline {
+  stroke: var(--colorLine);
+}
+
+.bar {
+  fill: var(--colorInfo);
+
+  &.today {
+    fill: var(--accentColor);
+  }
+}
+
+.bar-empty {
+  fill: var(--colorInactive);
+
+  &.today {
+    fill: var(--accentColor);
+  }
+}
+
+.bar-unknown {
+  fill: none;
+  stroke: var(--colorInactive);
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+
+.axis-label {
+  font-size: 11px;
+  fill: var(--colorInactive);
+}
+
+.bar-value {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--colorHeadline);
+}

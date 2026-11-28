@@ -1,26 +1,59 @@
 @use "../page";
+@use "dashboard-controls" as controls;
 
-$tile-gap: 16px;
-$tile-min-width: 300px;
-$tile-padding-block: 16px;
+$grid-gap: 16px;
+$hero-min-width: 240px;
+$wide-min-width: 460px;
+$tile-padding-block: 18px;
 $tile-padding-inline: 20px;
+$hero-icon-size: 52px;
+$account-logo-size: 72px;
+$account-tile-width: 96px;
+$dot-size: 12px;
+$importance-dot-size: 22px;
+$account-dot-size: 18px;
+$stack-height: 22px;
+
+.dashboard-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+}
 
 .dashboard-title {
-  margin: 0 0 16px;
+  margin: 0;
   @include page.page-title;
 }
 
-// As many columns as fit, each at least $tile-min-width wide; "Neu" spans the whole row; one column on a phone.
-.tile-grid {
+.icon-btn {
+  @include controls.icon-button;
+}
+
+.run-now {
+  margin-inline-start: auto;
+}
+
+// As many columns as fit; one column on a phone.
+.hero-grid,
+.wide-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, $tile-min-width), 1fr));
-  gap: $tile-gap;
+  gap: $grid-gap;
+  margin-bottom: $grid-gap;
+}
+
+.hero-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, $hero-min-width), 1fr));
+}
+
+.wide-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, $wide-min-width), 1fr));
 }
 
 .tile {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   padding: $tile-padding-block $tile-padding-inline;
   border: 1px solid var(--cardBorderColor);
@@ -29,22 +62,23 @@ $tile-padding-inline: 20px;
   color: var(--standartTextColor);
 }
 
-.tile-new {
-  grid-column: 1 / -1;
-}
-
 .tile-title {
-  margin: 0 0 4px;
-  padding-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--colorLine);
   font-size: var(--fontSizeCardHeader);
   font-weight: 600;
+  color: var(--colorLabel);
 
   a {
-    color: var(--colorHeadline);
+    color: var(--colorLabel);
     text-decoration: none;
 
     &:hover {
+      color: var(--colorHeadline);
       text-decoration: underline;
     }
 
@@ -55,54 +89,207 @@ $tile-padding-inline: 20px;
   }
 }
 
-.tile-sub,
-.tile-note,
-.tile-status {
+.tile-status,
+.tile-note {
   margin: 0;
   font-size: var(--fontSizeLabel);
   color: var(--colorInactive);
 }
 
-.tile-figure {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.tile-line,
 .tile-empty {
   margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.tile-empty {
   color: var(--colorLabel);
 }
 
-.attention {
-  color: var(--alertDangerText);
-  font-weight: 600;
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
 }
 
-.tile-error {
-  @include page.inline-error;
+.hero-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $hero-icon-size;
+  height: $hero-icon-size;
+  border-radius: 50%;
+  font-size: 1.6rem;
+
+  &.tone-info {
+    background-color: color-mix(in srgb, var(--colorInfo) 18%, transparent);
+    color: var(--colorInfo);
+  }
+
+  &.tone-warning {
+    background-color: color-mix(in srgb, var(--colorWarning) 16%, transparent);
+    color: var(--colorWarning);
+  }
+}
+
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hero-number {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--colorHeadline);
+}
+
+.hero-sub {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.calm {
+  .hero-icon {
+    background-color: transparent;
+    color: var(--colorInactive);
+  }
+
+  .hero-number {
+    color: var(--colorInactive);
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pill-danger {
+  background-color: var(--alertDangerBackground);
   color: var(--alertDangerText);
+}
+
+a.pill:hover {
+  text-decoration: underline;
+}
+
+a.pill:focus-visible {
+  outline: 2px solid var(--colorFocus);
+  outline-offset: 2px;
 }
 
 .tile-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 4px;
 }
 
-.top-notes,
-.account-list {
+.dot {
+  display: inline-block;
+  flex: none;
+  width: $dot-size;
+  height: $dot-size;
+  border-radius: 50%;
+}
+
+.dot-ok {
+  background-color: var(--accentColor);
+}
+
+.dot-warning {
+  background-color: var(--colorWarning);
+}
+
+.dot-danger {
+  background-color: var(--standartRedColor);
+}
+
+.dot-off {
+  background-color: var(--colorInactive);
+}
+
+.run-error {
+  margin: 0;
+  color: var(--alertDangerText);
+}
+
+.stack {
+  display: flex;
+  gap: 2px;
+  height: $stack-height;
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.stack-part {
+  flex-basis: 0;
+  height: 100%;
+}
+
+.level-high {
+  background-color: var(--standartRedColor);
+}
+
+.level-mid {
+  background-color: var(--colorWarning);
+}
+
+.level-low {
+  background-color: var(--colorInactive);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+
+  strong {
+    color: var(--colorHeadline);
+  }
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sub-title {
+  margin: 12px 0 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.top-notes {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 4px 0 0;
+  gap: 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -110,13 +297,85 @@ $tile-padding-inline: 20px;
 .top-note {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
-  color: var(--standartTextColor);
+  padding: 6px 4px 6px 10px;
+  border-radius: 4px;
+  background-color: var(--backgroundColorSubCards);
+}
+
+.importance-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $importance-dot-size;
+  height: $importance-dot-size;
+  border: 2px solid;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+
+  &.importance-high {
+    border-color: var(--standartRedColor);
+    background-color: var(--alertDangerBackground);
+    color: var(--alertDangerText);
+  }
+
+  &.importance-mid {
+    border-color: var(--colorWarning);
+    background-color: var(--alertWarningBackground);
+    color: var(--alertWarningText);
+  }
+
+  &.importance-low {
+    border-color: var(--colorInactive);
+    background-color: var(--alertNeutralBackground);
+    color: var(--alertNeutralText);
+  }
+}
+
+.mini-account {
+  display: inline-flex;
+  flex: none;
+}
+
+.top-topic {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-time {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--colorInactive);
+}
+
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax($account-tile-width, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+  border-radius: 6px;
+  color: var(--colorLabel);
   text-decoration: none;
 
-  &:hover .top-topic {
-    text-decoration: underline;
+  &:hover {
+    background-color: var(--backgroundColorHover);
+    color: var(--colorHeadline);
   }
 
   &:focus-visible {
@@ -125,63 +384,76 @@ $tile-padding-inline: 20px;
   }
 }
 
-.top-topic {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.importance {
-  flex: none;
-  padding: 2px 10px;
-  border: 1px solid var(--cardBorderColor);
+.account-logo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $account-logo-size;
+  height: $account-logo-size;
   border-radius: 12px;
-  font-size: var(--fontSizeLabel);
-  font-weight: 600;
-  white-space: nowrap;
+  background-color: var(--backgroundColorSubCards);
+
+  .dot {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: $account-dot-size;
+    height: $account-dot-size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid;
+    box-shadow: 0 0 0 2px var(--backgroundColorCard);
+    font-size: 0.55rem;
+
+    &.dot-ok {
+      border-color: var(--accentColor);
+      background-color: var(--alertSuccessBackground);
+      color: var(--alertSuccessText);
+    }
+
+    &.dot-warning {
+      border-color: var(--colorWarning);
+      background-color: var(--alertWarningBackground);
+      color: var(--alertWarningText);
+    }
+
+    &.dot-danger {
+      border-color: var(--standartRedColor);
+      background-color: var(--alertDangerBackground);
+      color: var(--alertDangerText);
+    }
+
+    &.dot-off {
+      border-color: var(--colorInactive);
+      background-color: var(--alertNeutralBackground);
+      color: var(--alertNeutralText);
+    }
+  }
 }
 
-.importance-high {
-  background-color: var(--alertDangerBackground);
-  border-color: var(--alertDangerBorder);
-  color: var(--alertDangerText);
-}
-
-.importance-mid {
-  background-color: var(--alertWarningBackground);
-  border-color: var(--alertWarningBorder);
-  color: var(--alertWarningText);
-}
-
-.importance-low {
-  background-color: var(--alertNeutralBackground);
-  color: var(--alertNeutralText);
-}
-
-.account-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.account-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.account-count {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background-color: var(--colorInfo);
+  color: var(--onAccent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
 }
 
 .account-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.account-read,
-.account-state {
-  font-size: var(--fontSizeLabel);
-  color: var(--colorLabel);
-  overflow-wrap: anywhere;
-}
-
-.account-state.attention {
-  color: var(--alertDangerText);
+  max-width: $account-tile-width;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

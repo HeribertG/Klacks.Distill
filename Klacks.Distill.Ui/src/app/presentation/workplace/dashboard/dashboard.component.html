@@ -1,7 +1,19 @@
 <section class="dashboard-page" aria-labelledby="dashboard-title">
-  <h1 class="dashboard-title" id="dashboard-title">{{ 'dashboard.title' | translate }}</h1>
+  <div class="dashboard-head">
+    <h1 class="dashboard-title" id="dashboard-title">{{ 'dashboard.title' | translate }}</h1>
+    <button
+      type="button"
+      class="icon-btn run-now"
+      [disabled]="runDisabled()"
+      [attr.title]="'dashboard.run.now' | translate"
+      [attr.aria-label]="'dashboard.run.now' | translate"
+      (click)="page.runNow()"
+    >
+      <fa-icon [icon]="icons.refresh" />
+    </button>
+  </div>
 
-  <div class="tile-grid">
+  <div class="hero-grid">
     <section class="tile tile-new" aria-labelledby="dashboard-new-title">
       <h2 class="tile-title" id="dashboard-new-title">
         <a [routerLink]="links.notes" [queryParams]="newNotesQuery">{{ 'dashboard.new.title' | translate }}</a>
@@ -11,45 +23,48 @@
           {{ 'common.loading' | translate }}
         }
       </p>
-      <p class="tile-sub mark-since">
-        @if (page.seenMark().remembered) {
-          {{ 'dashboard.new.since' | translate: { date: (markUtc() | shortTimestamp: language() : page.now()) } }}
-        } @else {
-          {{ 'dashboard.new.last-day' | translate }}
-        }
-      </p>
       @if (page.newestNotes.errorKey(); as key) {
-        <div class="tile-error" role="status">
-          <p class="error-text">{{ key | translate }}</p>
-          <button type="button" class="btn btn-sm normal-btn" (click)="page.loadNoteCounts()">{{ 'dashboard.reload' | translate }}</button>
-        </div>
+        <app-tile-error [errorKey]="key" (retry)="page.loadNoteCounts()" />
       } @else if (page.newSummary(); as summary) {
+        <div class="hero" [class.calm]="summary.count === 0">
+          <span class="hero-icon tone-info" aria-hidden="true"><fa-icon [icon]="icons.notes" /></span>
+          <div class="hero-text">
+            <p class="hero-number new-count">
+              {{ summary.more ? ('dashboard.new.more' | translate: { count: count(summary.count) }) : count(summary.count) }}
+            </p>
+            <p class="hero-sub mark-since">
+              @if (page.seenMark().remembered) {
+                {{ 'dashboard.new.since' | translate: { date: (markUtc() | shortTimestamp: language() : page.now()) } }}
+              } @else {
+                {{ 'dashboard.new.last-day' | translate }}
+              }
+            </p>
+          </div>
+        </div>
         @if (summary.count === 0) {
           <p class="tile-empty">{{ 'dashboard.new.none' | translate }}</p>
         } @else {
-          <p class="tile-figure new-count">
-            {{ (summary.more ? 'dashboard.new.more' : 'dashboard.new.count') | translate: { count: count(summary.count) } }}
-          </p>
-          <p class="tile-line new-high">
-            {{ (summary.more ? 'dashboard.new.high-at-least' : 'dashboard.new.high') | translate: { count: count(summary.highCount), from: highFrom } }}
-          </p>
-          <ul class="top-notes" [attr.aria-label]="'dashboard.new.top' | translate">
-            @for (note of summary.top; track note.messageRefId) {
-              <li>
-                <a class="top-note" [routerLink]="links.notes" [queryParams]="newNotesQuery">
-                  <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="16" />
-                  <span class="visually-hidden">{{ noteAccountName(note) | shownAccountName }}:</span>
-                  <span class="top-topic">{{ note.topic }}</span>
-                  <span [class]="'importance ' + importanceClass(note.importance)">{{ 'notes.importance' | translate: { value: note.importance } }}</span>
-                </a>
-              </li>
-            }
-          </ul>
+          <div class="tile-actions">
+            <button
+              type="button"
+              class="icon-btn open-new"
+              [attr.title]="'dashboard.new.open' | translate"
+              [attr.aria-label]="'dashboard.new.open' | translate"
+              (click)="openNewNotes()"
+            >
+              <fa-icon [icon]="icons.view" />
+            </button>
+            <button
+              type="button"
+              class="icon-btn mark-seen"
+              [attr.title]="'dashboard.new.mark-seen' | translate"
+              [attr.aria-label]="'dashboard.new.mark-seen' | translate"
+              (click)="page.markSeen()"
+            >
+              <fa-icon [icon]="icons.seen" />
+            </button>
+          </div>
         }
-        <div class="tile-actions">
-          <button type="button" class="btn save-btn open-new" (click)="openNewNotes()">{{ 'dashboard.new.open' | translate }}</button>
-          <button type="button" class="btn normal-btn mark-seen" (click)="page.markSeen()">{{ 'dashboard.new.mark-seen' | translate }}</button>
-        </div>
       }
     </section>
 
@@ -63,107 +78,26 @@
         }
       </p>
       @if (page.deadlineNotes.errorKey(); as key) {
-        <div class="tile-error" role="status">
-          <p class="error-text">{{ key | translate }}</p>
-          <button type="button" class="btn btn-sm normal-btn" (click)="page.loadNoteCounts()">{{ 'dashboard.reload' | translate }}</button>
-        </div>
+        <app-tile-error [errorKey]="key" (retry)="page.loadNoteCounts()" />
       } @else if (page.deadlineCounts(); as counts) {
-        <p class="tile-line deadline-overdue" [class.attention]="counts.overdue > 0">
-          {{ 'dashboard.deadlines.overdue' | translate: { count: count(counts.overdue) } }}
-        </p>
-        <p class="tile-line deadline-today">{{ 'dashboard.deadlines.today' | translate: { count: count(counts.today) } }}</p>
+        <div class="hero" [class.calm]="counts.overdue + counts.today === 0">
+          <span class="hero-icon tone-warning" aria-hidden="true"><fa-icon [icon]="icons.deadlines" /></span>
+          <div class="hero-text">
+            <p class="hero-number deadline-due">{{ count(counts.overdue + counts.today) }}</p>
+            <p class="hero-sub">
+              <span>{{ 'dashboard.deadlines.due' | translate }}</span>
+              @if (counts.overdue > 0) {
+                <span class="pill pill-danger deadline-overdue">
+                  <fa-icon [icon]="icons.warning" aria-hidden="true" />
+                  {{ 'dashboard.deadlines.overdue' | translate: { count: count(counts.overdue) } }}
+                </span>
+              }
+            </p>
+          </div>
+        </div>
         @if (counts.partial) {
           <p class="tile-note">{{ 'dashboard.deadlines.partial' | translate: { count: count(page.deadlineNotes.value()?.items?.length ?? 0) } }}</p>
         }
-      }
-    </section>
-
-    <section class="tile tile-run" aria-labelledby="dashboard-run-title">
-      <h2 class="tile-title" id="dashboard-run-title">
-        <a [routerLink]="links.run">{{ 'dashboard.run.title' | translate }}</a>
-      </h2>
-      <p class="tile-status" role="status" aria-live="polite">
-        @if (page.statusErrorKey() === null && page.status() === null) {
-          {{ 'common.loading' | translate }}
-        }
-      </p>
-      @if (page.statusErrorKey(); as key) {
-        <div class="tile-error" role="status">
-          <p class="error-text">{{ key | translate }}</p>
-          <button type="button" class="btn btn-sm normal-btn" (click)="page.reloadStatus()">{{ 'dashboard.reload' | translate }}</button>
-        </div>
-      } @else if (page.status(); as status) {
-        @if (status.running) {
-          <p class="tile-line run-running">
-            @if (status.runningSinceUtc; as since) {
-              {{ 'run.status.running' | translate: { time: (since | timeOfDay: language()) } }}
-            } @else {
-              {{ 'run.status.running-no-time' | translate }}
-            }
-          </p>
-        }
-        @if (lastPass(); as pass) {
-          <p class="tile-line run-last">
-            {{ 'dashboard.run.last' | translate: { time: (pass.finishedUtc | shortTimestamp: language() : page.now()), outcome: (outcomeKey(pass) | translate) } }}
-          </p>
-          @if (pass.counters; as counters) {
-            <p class="tile-line run-counts">
-              {{ 'dashboard.run.counts' | translate: { fetched: count(counters.fetched), notes: count(notesMade(counters)) } }}
-            </p>
-          }
-        } @else {
-          <p class="tile-line run-none">{{ 'dashboard.run.none' | translate }}</p>
-        }
-        <p class="tile-note run-next">
-          @if (!status.pollingEnabled) {
-            {{ 'dashboard.run.off' | translate }}
-          } @else if (nextPassUtc(); as next) {
-            {{ 'dashboard.run.next' | translate: { time: (next | shortTimestamp: language() : page.now()) } }}
-          } @else if (lastPass() !== null) {
-            {{ 'dashboard.run.next-soon' | translate }}
-          } @else {
-            {{ 'dashboard.run.every' | translate: { minutes: status.pollIntervalMinutes } }}
-          }
-        </p>
-      }
-    </section>
-
-    <section class="tile tile-accounts" aria-labelledby="dashboard-accounts-title">
-      <h2 class="tile-title" id="dashboard-accounts-title">
-        <a [routerLink]="links.accounts">{{ 'dashboard.accounts.title' | translate }}</a>
-      </h2>
-      <p class="tile-status" role="status" aria-live="polite">
-        @if (page.accounts.errorKey() === null && !page.accounts.answered()) {
-          {{ 'common.loading' | translate }}
-        }
-      </p>
-      @if (page.accounts.errorKey(); as key) {
-        <div class="tile-error" role="status">
-          <p class="error-text">{{ key | translate }}</p>
-          <button type="button" class="btn btn-sm normal-btn" (click)="page.accounts.load()">{{ 'dashboard.reload' | translate }}</button>
-        </div>
-      } @else if (page.accounts.answered() && page.accounts.value().length === 0) {
-        <p class="tile-empty">{{ 'dashboard.accounts.empty' | translate }}</p>
-      } @else if (page.accounts.answered()) {
-        <ul class="account-list">
-          @for (account of page.accounts.value(); track account.id) {
-            @let state = stateOf(account);
-            <li class="account-row">
-              <app-account-icon [iconKey]="account.iconKey" [kind]="account.kind" [size]="16" />
-              <span class="account-text">
-                <span class="account-name">{{ nameOf(account) | shownAccountName }}</span>
-                <span class="account-read">
-                  @if (account.lastSyncUtc; as lastSync) {
-                    {{ 'dashboard.accounts.last-read' | translate: { time: (lastSync | shortTimestamp: language() : page.now()) } }}
-                  } @else {
-                    {{ 'dashboard.accounts.never-read' | translate }}
-                  }
-                </span>
-                <span class="account-state" [class.attention]="state.needsAttention">{{ state.key | translate }}</span>
-              </span>
-            </li>
-          }
-        </ul>
       }
     </section>
 
@@ -177,13 +111,23 @@
         }
       </p>
       @if (page.queue.errorKey(); as key) {
-        <div class="tile-error" role="status">
-          <p class="error-text">{{ key | translate }}</p>
-          <button type="button" class="btn btn-sm normal-btn" (click)="page.queue.load()">{{ 'dashboard.reload' | translate }}</button>
-        </div>
+        <app-tile-error [errorKey]="key" (retry)="page.queue.load()" />
       } @else if (page.queue.value(); as queue) {
-        <p class="tile-line queue-waiting">{{ 'dashboard.queue.waiting' | translate: { count: count(queue.waiting) } }}</p>
-        <p class="tile-line queue-failed">{{ 'dashboard.queue.failed' | translate: { count: count(queue.failed) } }}</p>
+        <div class="hero" [class.calm]="queue.waiting === 0">
+          <span class="hero-icon tone-info" aria-hidden="true"><fa-icon [icon]="icons.queue" /></span>
+          <div class="hero-text">
+            <p class="hero-number queue-waiting">{{ count(queue.waiting) }}</p>
+            <p class="hero-sub">
+              <span>{{ 'dashboard.queue.waiting' | translate }}</span>
+              @if (queue.failed > 0) {
+                <a class="pill pill-danger queue-failed" [routerLink]="links.messages">
+                  <fa-icon [icon]="icons.warning" aria-hidden="true" />
+                  {{ 'dashboard.queue.failed' | translate: { count: count(queue.failed) } }}
+                </a>
+              }
+            </p>
+          </div>
+        </div>
       }
     </section>
 
@@ -197,23 +141,200 @@
         }
       </p>
       @if (page.settings.errorKey(); as key) {
-        <div class="tile-error" role="status">
-          <p class="error-text">{{ key | translate }}</p>
-          <button type="button" class="btn btn-sm normal-btn" (click)="page.settings.load()">{{ 'dashboard.reload' | translate }}</button>
+        <app-tile-error [errorKey]="key" (retry)="page.settings.load()" />
+      } @else if (aiRing(); as ring) {
+        <div class="hero">
+          <app-ring-gauge
+            [fraction]="ring.fraction"
+            [tone]="ring.tone"
+            [value]="ring.valueKey | translate: ring.params"
+            [description]="ring.descriptionKey | translate: ring.params"
+          />
+          @if (page.settings.value(); as settings) {
+            @if (settings.dailyTokenBudget > 0) {
+              <p class="hero-sub ai-used">
+                {{ 'dashboard.ai.used' | translate: { used: count(settings.tokensUsedToday), budget: count(settings.dailyTokenBudget) } }}
+              </p>
+            }
+          }
         </div>
-      } @else if (page.settings.value(); as settings) {
-        @if (settings.dailyTokenBudget === 0) {
-          <p class="tile-line ai-off">{{ 'dashboard.ai.off' | translate }}</p>
-        } @else {
-          <p class="tile-line ai-used">
-            {{ 'dashboard.ai.used' | translate: { used: count(settings.tokensUsedToday), budget: count(settings.dailyTokenBudget) } }}
-          </p>
-        }
       }
       @if (readiness.ready()) {
         <p class="tile-note ai-ready">{{ 'dashboard.ai.ready' | translate }}</p>
       }
       <app-note-writing-hint />
     </section>
+
+    <section class="tile tile-run" aria-labelledby="dashboard-run-title">
+      <h2 class="tile-title" id="dashboard-run-title">
+        <a [routerLink]="links.run">{{ 'dashboard.run.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.statusErrorKey() === null && page.status() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.statusErrorKey(); as key) {
+        <app-tile-error [errorKey]="key" (retry)="page.reloadStatus()" />
+      } @else if (runRing(); as ring) {
+        <div class="hero">
+          <app-ring-gauge
+            [fraction]="ring.fraction"
+            [tone]="ring.tone"
+            [value]="ring.valueKey | translate: ring.params"
+            [label]="ring.labelKey === null ? null : (ring.labelKey | translate)"
+            [description]="ring.descriptionKey | translate: ring.params"
+          />
+          <div class="hero-text">
+            @if (lastPass(); as pass) {
+              <p class="hero-sub run-outcome">
+                <span [class]="passDotClass(pass)" aria-hidden="true"></span>
+                {{ outcomeKey(pass) | translate }}
+              </p>
+              <p class="tile-note run-last">
+                {{ 'dashboard.run.last' | translate: { time: (pass.finishedUtc | shortTimestamp: language() : page.now()) } }}
+              </p>
+            } @else {
+              <p class="hero-sub run-none">{{ 'dashboard.run.none' | translate }}</p>
+            }
+          </div>
+        </div>
+      }
+      @if (page.runErrorKey(); as key) {
+        <p class="run-error" role="status">{{ key | translate }}</p>
+      }
+    </section>
   </div>
+
+  <div class="wide-grid">
+    <section class="tile tile-chart" aria-labelledby="dashboard-chart-title">
+      <h2 class="tile-title" id="dashboard-chart-title">
+        <fa-icon [icon]="icons.chart" aria-hidden="true" />
+        <a [routerLink]="links.notes" [queryParams]="newNotesQuery">{{ 'dashboard.chart.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.newestNotes.errorKey() === null && page.dailyCounts() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.newestNotes.errorKey(); as key) {
+        <app-tile-error [errorKey]="key" (retry)="page.loadNoteCounts()" />
+      } @else if (page.dailyCounts(); as days) {
+        <app-day-bar-chart [days]="days" [todayKey]="todayKey()" [language]="language()" />
+        @if (chartPartial()) {
+          <p class="tile-note chart-partial">
+            {{ 'dashboard.chart.partial' | translate: { count: count(page.newestNotes.value()?.items?.length ?? 0) } }}
+          </p>
+        }
+      }
+    </section>
+
+    <section class="tile tile-importance" aria-labelledby="dashboard-importance-title">
+      <h2 class="tile-title" id="dashboard-importance-title">
+        <fa-icon [icon]="icons.importance" aria-hidden="true" />
+        <a [routerLink]="links.notes" [queryParams]="newNotesQuery">{{ 'dashboard.importance.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.newestNotes.errorKey() === null && page.importance() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.newestNotes.errorKey(); as key) {
+        <app-tile-error [errorKey]="key" (retry)="page.loadNoteCounts()" />
+      } @else if (page.importance(); as importance) {
+        @if (importanceTotal() === 0) {
+          <p class="tile-empty">{{ 'dashboard.new.none' | translate }}</p>
+        } @else {
+          <div
+            class="stack"
+            role="img"
+            [attr.aria-label]="'dashboard.importance.bar' | translate: { high: importance.high, mid: importance.mid, low: importance.low }"
+          >
+            @for (item of importanceLevels; track item.level) {
+              @if (importance[item.level] > 0) {
+                <span [class]="'stack-part level-' + item.level" [style.flex-grow]="importance[item.level]"></span>
+              }
+            }
+          </div>
+          <ul class="legend">
+            @for (item of importanceLevels; track item.level) {
+              <li [class]="'legend-item legend-' + item.level">
+                <span [class]="'legend-dot level-' + item.level" aria-hidden="true"></span>
+                {{ item.key | translate }}
+                <strong>{{ count(importance[item.level]) }}</strong>
+              </li>
+            }
+          </ul>
+          @if (page.newSummary(); as summary) {
+            @if (summary.more) {
+              <p class="tile-note importance-partial">
+                {{ 'dashboard.chart.partial' | translate: { count: count(page.newestNotes.value()?.items?.length ?? 0) } }}
+              </p>
+            }
+            <h3 class="sub-title">{{ 'dashboard.importance.top' | translate }}</h3>
+            <ul class="top-notes">
+              @for (note of summary.top; track note.messageRefId) {
+                <li class="top-note">
+                  <span [class]="'importance-dot ' + importanceClass(note.importance)" aria-hidden="true">{{ note.importance }}</span>
+                  <span class="mini-account">
+                    <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="iconSizes.topNoteAccount" />
+                  </span>
+                  <span class="visually-hidden top-account">{{ noteAccountName(note) | shownAccountName }}:</span>
+                  <span class="top-topic">{{ note.topic }}</span>
+                  <span class="visually-hidden top-importance">, {{ 'notes.importance' | translate: { value: note.importance } }}</span>
+                  <span class="top-time">{{ noteTime(note) }}</span>
+                  <a
+                    class="icon-btn top-open"
+                    [routerLink]="links.notes"
+                    [queryParams]="newNotesQuery"
+                    [attr.title]="'dashboard.importance.open' | translate: { topic: note.topic }"
+                    [attr.aria-label]="'dashboard.importance.open' | translate: { topic: note.topic }"
+                  >
+                    <fa-icon [icon]="icons.open" />
+                  </a>
+                </li>
+              }
+            </ul>
+          }
+        }
+      }
+    </section>
+  </div>
+
+  <section class="tile tile-accounts" aria-labelledby="dashboard-accounts-title">
+    <h2 class="tile-title" id="dashboard-accounts-title">
+      <fa-icon [icon]="icons.accounts" aria-hidden="true" />
+      <a [routerLink]="links.accounts">{{ 'dashboard.accounts.title' | translate }}</a>
+    </h2>
+    <p class="tile-status" role="status" aria-live="polite">
+      @if (page.accounts.errorKey() === null && !page.accounts.answered()) {
+        {{ 'common.loading' | translate }}
+      }
+    </p>
+    @if (page.accounts.errorKey(); as key) {
+      <app-tile-error [errorKey]="key" (retry)="page.accounts.load()" />
+    } @else if (page.accounts.answered() && page.accounts.value().length === 0) {
+      <p class="tile-empty">{{ 'dashboard.accounts.empty' | translate }}</p>
+    } @else if (page.accounts.answered()) {
+      <ul class="account-grid">
+        @for (account of page.accounts.value(); track account.id) {
+          @let newCount = newCountOf(account);
+          @let name = nameOf(account) | shownAccountName;
+          @let label = accountLabelKey(account) | translate: { name: name, state: (stateKey(account) | translate), count: count(newCount) };
+          <li>
+            <a class="account-tile" [routerLink]="links.accounts" [attr.title]="label" [attr.aria-label]="label">
+              <span class="account-logo">
+                <app-account-icon [iconKey]="account.iconKey" [kind]="account.kind" [size]="iconSizes.accountTile" />
+                @if (newCount > 0) {
+                  <span class="account-count" aria-hidden="true">{{ count(newCount) }}</span>
+                }
+                <span [class]="accountDotClass(account)" aria-hidden="true"><fa-icon [icon]="accountDotIcon(account)" /></span>
+              </span>
+              <span class="account-name" aria-hidden="true">{{ name }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  </section>
 </section>

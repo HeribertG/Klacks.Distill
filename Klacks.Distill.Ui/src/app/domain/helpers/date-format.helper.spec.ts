@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { formatCalendarDate, formatShortTimestamp, formatTime, formatTimestamp } from './date-format.helper';
+import { formatCalendarDate, formatDayMonth, formatShortTimestamp, formatTime, formatTimestamp } from './date-format.helper';
 
 const LOS_ANGELES = 'America/Los_Angeles';
 const AUCKLAND = 'Pacific/Auckland';
@@ -99,5 +99,23 @@ describe('formatShortTimestamp', () => {
   it('gives an empty text for a missing or broken timestamp', () => {
     expect(formatShortTimestamp(null, 'de', now)).toBe('');
     expect(formatShortTimestamp('kaputt', 'de', now)).toBe('');
+  });
+});
+
+describe('formatDayMonth', () => {
+  it('shows day and month of a calendar day key in the language, never shifted by the time zone', () => {
+    const previous = process.env['TZ'];
+    process.env['TZ'] = LOS_ANGELES;
+    try {
+      expect(formatDayMonth('2026-11-27', 'de')).toBe('27.11.');
+      expect(formatDayMonth('2026-11-27', 'en')).toBe('11/27');
+    } finally {
+      if (previous === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = previous;
+    }
+  });
+
+  it('gives an empty text for a value that is not a day key', () => {
+    expect(formatDayMonth('27.11.2026', 'de')).toBe('');
   });
 });

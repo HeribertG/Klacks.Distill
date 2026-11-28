@@ -1,0 +1,70 @@
+$ring-size: 96px;
+
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+.ring-gauge {
+  position: relative;
+  width: $ring-size;
+  height: $ring-size;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.track {
+  stroke: var(--colorLine);
+}
+
+.tone-info .arc {
+  stroke: var(--colorInfo);
+}
+
+.tone-ok .arc {
+  stroke: var(--accentColor);
+}
+
+.tone-warning .arc {
+  stroke: var(--colorWarning);
+}
+
+.tone-danger .arc {
+  stroke: var(--standartRedColor);
+}
+
+.tone-off .arc {
+  stroke: var(--colorInactive);
+}
+
+.ring-centre {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.ring-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--colorHeadline);
+}
+
+.tone-off .ring-value {
+  font-size: 0.95rem;
+  color: var(--colorInactive);
+}
+
+.ring-label {
+  max-width: 70px;
+  font-size: 0.7rem;
+  color: var(--colorLabel);
+}
