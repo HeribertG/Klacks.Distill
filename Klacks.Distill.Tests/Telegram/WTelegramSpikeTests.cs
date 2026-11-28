@@ -70,6 +70,12 @@ public class WTelegramSpikeTests
         "Auth_SendCode", "Auth_ResendCode", "Auth_SignIn", "Account_GetPassword", "Auth_CheckPassword", "Auth_LogOut",
     ];
 
+    private static readonly Type[] DistillConstructedTlTypes =
+    [
+        typeof(InputPeerUser), typeof(InputPeerChat), typeof(InputPeerChannel), typeof(InputUserSelf), typeof(InputMessagesFilterMyMentions),
+        typeof(CodeSettings),
+    ];
+
     private static readonly string[] SocketTypeNames = ["System.Net.Sockets.TcpClient", "System.Net.Sockets.Socket"];
 
     private static readonly string[] HttpTypeNames = ["System.Net.Http.HttpClient", "System.Net.Http.SocketsHttpHandler", "System.Net.Http.HttpClientHandler"];
@@ -467,6 +473,7 @@ public class WTelegramSpikeTests
     internal static IEnumerable<string> DistillEntryNodes() =>
         DistillClientEntryPoints.Select(method => IlRequestScanner.Node(typeof(Client), method))
             .Concat(DistillGeneratedHelpers.Select(method => IlRequestScanner.Node(typeof(SchemaExtensions), method)))
+            .Concat(DistillConstructedTlTypes.Select(type => IlRequestScanner.Node(type, ConstructorName)))
             .Append(IlRequestScanner.Node(typeof(Helpers), "set_Log"));
 
     private static string[] SessionFiles() =>

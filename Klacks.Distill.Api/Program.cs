@@ -60,6 +60,7 @@ builder.Services.AddSingleton(provider => new TelegramCallPacer(
     provider.GetRequiredService<TimeProvider>(), TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds)));
 builder.Services.AddSingleton<ITelegramSessionLock, TelegramSessionLock>();
 builder.Services.AddSingleton<ITelegramFloodGate, TelegramFloodGate>();
+builder.Services.AddSingleton<ITelegramConnectionFactory, WTelegramConnectionFactory>();
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();

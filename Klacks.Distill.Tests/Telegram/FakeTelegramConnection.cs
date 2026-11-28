@@ -1,0 +1,169 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+
+namespace Klacks.Distill.Tests.Telegram;
+
+/// <summary>
+/// A Telegram connection over the in-memory <see cref="FakeTelegram"/>. It never reaches the network. It applies the preview rule of
+/// the real mapper (<see cref="NotifyPreview.Build"/> only when the request allows previews) and counts open connections, so a test can
+/// prove that one session is never used twice at the same time.
+/// </summary>
+internal sealed class FakeTelegramConnection : ITelegramConnection
+{
+    internal const string Connect = "connect";
+    internal const string Dialogs = "dialogs";
+    internal const string Pinned = "pinned";
+    internal const string Probe = "probe";
+    internal const string History = "history";
+    internal const string Search = "search";
+    internal const string GetSelf = "self";
+    internal const string SendCode = "sendCode";
+    internal const string ResendCode = "resendCode";
+    internal const string SignIn = "signIn";
+    internal const string Password = "password";
+    internal const string LogOut = "logOut";
+
+    private readonly FakeTelegram _world;
+    private readonly TelegramConnectionRequest _request;
+    private bool _open;
+
+    internal FakeTelegramConnection(FakeTelegram world, TelegramConnectionRequest request)
+    {
+        _world = world;
+        _request = request;
+    }
+
+    public byte[]? LatestSession { get; private set; }
+
+    public Task ConnectAsync(CancellationToken cancellationToken)
+    {
+        _world.Record(Connect, string.Empty, cancellationToken);
+        _open = true;
+        _world.OpenConnections++;
+        _world.MaxOpenConnections = Math.Max(_world.MaxOpenConnections, _world.OpenConnections);
+        LatestSession = _world.SessionAfterConnect?.ToArray();
+        return Task.CompletedTask;
+    }
+
+    public Task<TelegramSentCode> SendCodeAsync(string phoneNumber, CancellationToken cancellationToken)
+    {
+        _world.Record(SendCode, string.Empty, cancellationToken);
+        return Task.FromResult(_world.SendCode(phoneNumber));
+    }
+
+    public Task<TelegramSentCode> ResendCodeAsync(string phoneNumber, string phoneCodeHash, CancellationToken cancellationToken)
+    {
+        _world.Record(ResendCode, string.Empty, cancellationToken);
+        return Task.FromResult(_world.SendCode(phoneNumber));
+    }
+
+    public Task<TelegramAuthorizationStep> SignInAsync(string phoneNumber, string phoneCodeHash, string code, CancellationToken cancellationToken)
+    {
+        _world.Record(SignIn, string.Empty, cancellationToken);
+        return Task.FromResult(_world.SignIn(code));
+    }
+
+    public Task<TelegramAuthorizationStep> CheckPasswordAsync(string password, CancellationToken cancellationToken)
+    {
+        _world.Record(Password, string.Empty, cancellationToken);
+        return Task.FromResult(_world.CheckPassword(password));
+    }
+
+    public Task<TelegramSelf> GetSelfAsync(CancellationToken cancellationToken)
+    {
+        _world.Record(GetSelf, string.Empty, cancellationToken);
+        return Task.FromResult(_world.Self);
+    }
+
+    public Task<TelegramDialogPage> GetDialogsAsync(TelegramDialogOffset? offset, CancellationToken cancellationToken)
+    {
+        _world.Record(Dialogs, string.Empty, cancellationToken);
+        var ordered = MainList().Where(chat => !chat.IsPinned)
+            .OrderByDescending(chat => chat.TopUtc).ThenByDescending(chat => chat.TopId).ThenBy(chat => chat.Peer.Kind).ThenBy(chat => chat.Peer.Id)
+            .ToList();
+        var start = offset is null ? 0 : ordered.FindIndex(chat => chat.Peer == offset.Peer) + 1;
+        var page = ordered.Skip(start).Take(TelegramDefaults.DialogPageSize).ToList();
+        var last = page.LastOrDefault();
+        var next = start + page.Count < ordered.Count && last is not null ? new TelegramDialogOffset(last.TopUtc, last.TopId, last.Peer) : null;
+        return Task.FromResult(PageOf(page, next));
+    }
+
+    public Task<TelegramDialogPage> GetPinnedDialogsAsync(CancellationToken cancellationToken)
+    {
+        _world.Record(Pinned, string.Empty, cancellationToken);
+        return Task.FromResult(PageOf(MainList().Where(chat => chat.IsPinned).ToList(), null));
+    }
+
+    public Task<int> GetLastIdBeforeAsync(TelegramPeer peer, DateTime beforeUtc, CancellationToken cancellationToken)
+    {
+        _world.Record(Probe, peer.Key, cancellationToken);
+        var chat = _world.Chats[peer.Key];
+        return Task.FromResult(chat.Messages.Where(message => message.DateUtc < beforeUtc).Select(message => message.Id).DefaultIfEmpty(0).Max());
+    }
+
+    public Task<TelegramMessagePage> GetHistoryAfterAsync(TelegramPeer peer, int afterId, CancellationToken cancellationToken)
+    {
+        _world.Record(History, peer.Key, cancellationToken);
+        var messages = _world.Chats[peer.Key].Messages.Where(message => message.Id > afterId)
+            .OrderBy(message => message.Id).Take(TelegramDefaults.HistoryPageSize).ToList();
+        return Task.FromResult(PageOf(messages));
+    }
+
+    public Task<TelegramMessagePage> SearchMentionsAsync(
+        TelegramPeer peer, int afterId, int belowId, DateTime? sinceUtc, CancellationToken cancellationToken)
+    {
+        _world.Record(Search, peer.Key, cancellationToken);
+        var messages = _world.Chats[peer.Key].Messages
+            .Where(message => message.FoundByMentionSearch && message.Id > afterId && (belowId == 0 || message.Id < belowId)
+                && (sinceUtc is null || message.DateUtc >= sinceUtc))
+            .OrderByDescending(message => message.Id).Take(TelegramDefaults.HistoryPageSize).ToList();
+        return Task.FromResult(PageOf(messages));
+    }
+
+    public Task LogOutAsync(CancellationToken cancellationToken)
+    {
+        _world.Record(LogOut, string.Empty, cancellationToken);
+        if (_world.LogOutFailure is { } failure)
+        {
+            throw failure;
+        }
+
+        _world.LogOuts++;
+        return Task.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (_open)
+        {
+            _open = false;
+            _world.OpenConnections--;
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private IEnumerable<FakeTelegramChat> MainList() =>
+        _world.Chats.Values.Where(chat => chat.Messages.Count > 0);
+
+    private TelegramDialogPage PageOf(IReadOnlyList<FakeTelegramChat> chats, TelegramDialogOffset? next) =>
+        new(
+            chats.Select(chat => new TelegramDialog(chat.Peer, chat.TopId, chat.TopUtc, chat.FolderId, 0, chat.IsPinned)).ToList(),
+            new Dictionary<long, TelegramUserInfo>(_world.Users),
+            chats.Where(chat => chat.Peer.Kind != TelegramPeerKind.User && chat.Peer.Kind != TelegramPeerKind.Channel)
+                .ToDictionary(chat => chat.Peer.Key, chat => new TelegramChatInfo(chat.Peer.Key, chat.Title, false), StringComparer.Ordinal),
+            next);
+
+    private TelegramMessagePage PageOf(IReadOnlyList<FakeTelegramMessage> messages) =>
+        new(
+            messages.Select(message => new TelegramMessageInfo(
+                message.Id, message.DateUtc, message.SenderUserId, message.Outgoing, message.IsService, message.MentionsSelf, message.IsReply,
+                _request.WithPreview ? NotifyPreview.Build(message.Text) : string.Empty,
+                NotifyPreview.Build(message.Text).Length == 0 ? message.ContentLabel : null)).ToList(),
+            new Dictionary<long, TelegramUserInfo>(_world.Users));
+}

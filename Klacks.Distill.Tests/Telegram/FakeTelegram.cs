@@ -1,0 +1,103 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Tests.Telegram;
+
+/// <summary>
+/// The world behind <see cref="FakeTelegramConnection"/>: chats, users, the sign-in answers, failures to inject, and a log of every
+/// call (name and peer key). It follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
+/// <see cref="TelegramDefaults.DialogPageSize"/>, the history "newer than" a cursor as the next page oldest first, the probe as the
+/// newest id before a date, the mention search newest first below an id and above a cursor. A channel is keyed <c>c</c> + id here
+/// only, because a channel has no peer key in Distill.
+/// </summary>
+internal sealed class FakeTelegram
+{
+    internal const long SelfUserId = 1000;
+    internal const string ChannelKeyPrefix = "c";
+
+    internal Dictionary<string, FakeTelegramChat> Chats { get; } = new(StringComparer.Ordinal);
+
+    internal Dictionary<long, TelegramUserInfo> Users { get; } = new() { [SelfUserId] = new TelegramUserInfo(SelfUserId, "Owner", false, true) };
+
+    internal List<string> Calls { get; } = [];
+
+    internal List<TelegramConnectionRequest> Requests { get; } = [];
+
+    internal Dictionary<string, Queue<TelegramCallException>> Failures { get; } = new(StringComparer.Ordinal);
+
+    internal Func<string, bool>? CancelWhen { get; set; }
+
+    internal byte[]? SessionAfterConnect { get; set; }
+
+    internal int LogOuts { get; set; }
+
+    internal TelegramCallException? LogOutFailure { get; set; }
+
+    internal TelegramSelf Self { get; set; } = new(SelfUserId, "Owner", "42");
+
+    internal Func<string, TelegramSentCode> SendCode { get; set; } = _ => new TelegramSentCode("hash-1", TelegramCodeDelivery.App, false);
+
+    internal Func<string, TelegramAuthorizationStep> SignIn { get; set; } = _ => TelegramAuthorizationStep.Authorized;
+
+    internal Func<string, TelegramAuthorizationStep> CheckPassword { get; set; } = _ => TelegramAuthorizationStep.Authorized;
+
+    internal int OpenConnections { get; set; }
+
+    internal int MaxOpenConnections { get; set; }
+
+    internal FakeTelegramChat AddPrivate(long userId, string name, bool isBot = false)
+    {
+        Users[userId] = new TelegramUserInfo(userId, name, isBot, userId == SelfUserId);
+        var chat = new FakeTelegramChat(new TelegramPeer(TelegramPeerKind.User, userId, userId + 1));
+        Chats[chat.Peer.Key] = chat;
+        return chat;
+    }
+
+    internal FakeTelegramChat AddGroup(TelegramPeerKind kind, long id, string title)
+    {
+        var chat = new FakeTelegramChat(new TelegramPeer(kind, id, id + 1), title);
+        Chats[KeyOf(chat.Peer)] = chat;
+        return chat;
+    }
+
+    internal void AddUser(long userId, string name, bool isBot = false) => Users[userId] = new TelegramUserInfo(userId, name, isBot, false);
+
+    internal void FailNext(string call, TelegramCallException exception)
+    {
+        if (!Failures.TryGetValue(call, out var queue))
+        {
+            queue = new Queue<TelegramCallException>();
+            Failures[call] = queue;
+        }
+
+        queue.Enqueue(exception);
+    }
+
+    internal int CallCount(string call) => Calls.Count(entry => entry.StartsWith(call, StringComparison.Ordinal));
+
+    internal static string KeyOf(TelegramPeer peer) => peer.Kind == TelegramPeerKind.Channel ? ChannelKeyPrefix + peer.Id : peer.Key;
+
+    internal void Record(string call, string peerKey, CancellationToken cancellationToken)
+    {
+        Calls.Add(peerKey.Length == 0 ? call : $"{call}:{peerKey}");
+        if (CancelWhen?.Invoke(call) == true)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Failures.TryGetValue(call, out var queue) && queue.Count > 0)
+        {
+            throw queue.Dequeue();
+        }
+
+        if (Chats.TryGetValue(peerKey, out var chat) && chat.Gone)
+        {
+            throw new TelegramCallException(TelegramErrorKind.PeerGone);
+        }
+    }
+}

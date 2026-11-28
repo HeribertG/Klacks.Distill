@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Slack;
@@ -124,6 +125,8 @@ internal sealed class DistillApiFactory(
 
             services.AddHttpClient(SlackApiConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(SlackUnreachableInTests)));
+            services.RemoveAll<ITelegramConnectionFactory>();
+            services.AddSingleton<ITelegramConnectionFactory, UnreachableTelegramConnectionFactory>();
             overrides?.Invoke(services);
         });
     }

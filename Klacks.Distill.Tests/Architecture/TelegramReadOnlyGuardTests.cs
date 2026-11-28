@@ -10,7 +10,8 @@ namespace Klacks.Distill.Tests.Architecture;
 /// every generated helper called is a read helper of the allow-list; no read, send, download or update helper is named anywhere;
 /// <c>.Invoke(</c> appears only in the read-only client; the text field of a message is read only by the mapper; the log-out helper is
 /// called in exactly one place; nothing derives from the read-only client or from the library's client except the read-only client;
-/// nobody sets a proxy or a socket factory.
+/// nothing but the read-only client calls the library's own connect, and the wrapper connects only through the read-only connect
+/// (Amendment D item 3); nobody sets a proxy or a socket factory.
 /// </summary>
 [TestFixture]
 public partial class TelegramReadOnlyGuardTests
@@ -91,12 +92,36 @@ public partial class TelegramReadOnlyGuardTests
     }
 
     [Test]
-    [Ignore("Task 4 adds the one caller")]
     public void The_log_out_is_called_in_exactly_one_place()
     {
         var callers = Files().Where(file => LogOutCall().IsMatch(file.Text)).Select(file => Path.GetFileName(file.Relative)).ToList();
 
         callers.ShouldBe([ConnectionFile]);
+    }
+
+    [Test]
+    public void Nothing_calls_the_library_connect_and_the_wrapper_connects_only_through_the_read_only_client()
+    {
+        var offenders = Files().Where(file => Path.GetFileName(file.Relative) != ClientFile && LibraryConnectCall().IsMatch(file.Text))
+            .Select(file => file.Relative)
+            .ToList();
+        var wrapper = Files().Single(file => Path.GetFileName(file.Relative) == ConnectionFile);
+
+        offenders.ShouldBeEmpty();
+        ReadOnlyConnectCall().Matches(wrapper.Text).Count.ShouldBe(1);
+    }
+
+    [TestCase("await client.ConnectAsync();", true)]
+    [TestCase("await Client.ConnectAsync( );", true)]
+    [TestCase("await _client.ConnectAsync(true);", true)]
+    [TestCase("await base.ConnectAsync(quickResume: false);", true)]
+    [TestCase("await ConnectAsync();", true)]
+    [TestCase("await connection.ConnectAsync(cancellationToken);", false)]
+    [TestCase("public Task ConnectAsync(CancellationToken cancellationToken) =>", false)]
+    [TestCase("await _client.ConnectReadOnlyAsync();", false)]
+    public void The_connect_check_tells_the_library_connect_from_the_connection_connect(string source, bool libraryCall)
+    {
+        LibraryConnectCall().IsMatch(source).ShouldBe(libraryCall);
     }
 
     [Test]
@@ -170,6 +195,12 @@ public partial class TelegramReadOnlyGuardTests
 
     [GeneratedRegex(@"\bAuth_LogOut\s*\(")]
     private static partial Regex LogOutCall();
+
+    [GeneratedRegex(@"\bbase\.ConnectAsync\s*\(|\bConnectAsync\s*\(\s*(?:\)|true\b|false\b|quickResume\b)")]
+    private static partial Regex LibraryConnectCall();
+
+    [GeneratedRegex(@"\.ConnectReadOnlyAsync\s*\(\s*\)")]
+    private static partial Regex ReadOnlyConnectCall();
 
     [GeneratedRegex(@"[Cc]onnection\.LogOutAsync\s*\(")]
     private static partial Regex LogOutAsyncCall();
