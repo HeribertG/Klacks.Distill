@@ -711,6 +711,93 @@ describe('TelegramSignInDialogComponent', () => {
     });
   });
 
+  describe('fields in error', () => {
+    const invalid = (selector: string): string | null => el(selector).getAttribute('aria-invalid');
+
+    it('marks only the api_id while its error is shown, then only the api_hash', async () => {
+      await openNew();
+      await click('#telegram-sign-in-understood');
+      await click('#telegram-sign-in-next');
+      await click('#telegram-sign-in-next');
+      expect(invalid('#telegram-sign-in-api-id')).toBeNull();
+      expect(invalid('#telegram-sign-in-api-hash')).toBeNull();
+
+      await type('#telegram-sign-in-api-id', '12a');
+      await type('#telegram-sign-in-api-hash', HASH);
+      await click('#telegram-sign-in-next');
+      expect(invalid('#telegram-sign-in-api-id')).toBe('true');
+      expect(invalid('#telegram-sign-in-api-hash')).toBeNull();
+
+      await type('#telegram-sign-in-api-id', '2040');
+      await type('#telegram-sign-in-api-hash', 'abc');
+      await click('#telegram-sign-in-next');
+      expect(invalid('#telegram-sign-in-api-id')).toBeNull();
+      expect(invalid('#telegram-sign-in-api-hash')).toBe('true');
+    });
+
+    it('marks the phone field for a number the browser refuses and for a number Telegram refuses', async () => {
+      await toPhone();
+      expect(invalid('#telegram-sign-in-phone')).toBeNull();
+      await type('#telegram-sign-in-phone', '079 123 45 67');
+      await click('#telegram-sign-in-request-code');
+      expect(invalid('#telegram-sign-in-phone')).toBe('true');
+
+      await type('#telegram-sign-in-phone', PHONE_TYPED);
+      await click('#telegram-sign-in-request-code');
+      await answer(http.expectOne({ method: 'POST', url: START_URL }), { kind: 'PhoneNumberInvalid' }, 422);
+      expect(errorText()).not.toBe('');
+      expect(invalid('#telegram-sign-in-phone')).toBe('true');
+    });
+
+    it('marks the code field after a wrong code and after an empty one, and not before', async () => {
+      await toCode();
+      expect(invalid('#telegram-sign-in-code')).toBeNull();
+      await type('#telegram-sign-in-code', '   ');
+      await click('#telegram-sign-in-submit-code');
+      expect(invalid('#telegram-sign-in-code')).toBe('true');
+
+      await answer(await sendCode(), { kind: 'CodeInvalid' }, 422, WAITING);
+      expect(invalid('#telegram-sign-in-code')).toBe('true');
+    });
+
+    it('marks the password field after a wrong password, and not before', async () => {
+      await toCode();
+      await answer(await sendCode(), { next: 'Password' }, 202, WAITING);
+      expect(invalid('#telegram-sign-in-password')).toBeNull();
+      await type('#telegram-sign-in-password', PASSWORD);
+      await click('#telegram-sign-in-submit-password');
+      await answer(http.expectOne(PASSWORD_URL), { kind: 'PasswordInvalid' }, 422, WAITING);
+
+      expect(invalid('#telegram-sign-in-password')).toBe('true');
+    });
+
+    it('marks no code field for a problem that is not about the code', async () => {
+      await toCode();
+      now += 60_000;
+      wait.elapse();
+      await settle(fixture);
+      await click('#telegram-sign-in-resend');
+      await answer(http.expectOne(RESEND_URL), { kind: 'NoFurtherDelivery' }, 409, WAITING);
+
+      expect(errorText()).toContain('The code you already received stays valid');
+      expect(invalid('#telegram-sign-in-code')).toBeNull();
+    });
+  });
+
+  describe('the delivery of the code', () => {
+    it.each([
+      ['App', 'The code comes to your Telegram app'],
+      ['Sms', 'This time the code comes by SMS.'],
+      ['Call', 'This time Telegram sends the code another way'],
+    ])('names the delivery %s', async (delivery, sentence) => {
+      await toPhone();
+      (await requestCode()).flush({ ...STARTED, codeDelivery: delivery });
+      await settle(fixture);
+
+      expect(textOf(el('#telegram-sign-in-code-delivery'))).toContain(sentence);
+    });
+  });
+
   describe('closing', () => {
     it('cancels a waiting sign-in on cancel', async () => {
       await toCode();

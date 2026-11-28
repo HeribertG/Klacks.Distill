@@ -7,7 +7,9 @@
  * The resend wait and whether a sign-in has ended come from the API's answers (resendAfterSeconds, X-Distill-Sign-In), never from
  * a value of this file. A waiting sign-in lives 600 seconds; an expiry more than one minute beyond that is refused as a clock
  * problem. A Retry-After or a resendAfterSeconds is used only up to 3600 seconds, the cap of the API. MY_TELEGRAM_URL is the
- * fixed page where the user gets his own api_id and api_hash. TICK_MILLISECONDS is the step of the countdown.
+ * fixed page where the user gets his own api_id and api_hash. TICK_MILLISECONDS is the step of the countdown. CODE_DELIVERY_APP
+ * and CODE_DELIVERY_SMS are the two codeDelivery values of a started sign-in that have a text of their own; any other value
+ * gets the general "another way" text.
  */
 export const TelegramConstants = {
   MY_TELEGRAM_URL: 'https://my.telegram.org',
@@ -26,4 +28,6 @@ export const TelegramConstants = {
   RETRY_AFTER_MIN_SECONDS: 1,
   WAIT_MAX_SECONDS: 3600,
   TICK_MILLISECONDS: 1000,
+  CODE_DELIVERY_APP: 'App',
+  CODE_DELIVERY_SMS: 'Sms',
 } as const;

@@ -32,7 +32,8 @@
  * Then it closes with the result, or cancels the waiting sign-in and is dismissed. When the session ends (401) it closes by
  * itself. When the page behind it ends it closes like a click on Cancel. On every step change the focus moves to the heading or
  * to the field of the new step; when a problem appears and no request is open (a refusal that keeps the screen), it moves to the
- * first field of the shown screen, because the field was disabled while the request ran. "Weiter" and "Zurück" name the step they were shown for, so a second click before the new step
+ * first field of the shown screen, because the field was disabled while the request ran. A field whose error is shown (a check of
+ * the browser or a refusal that is about that field) carries aria-invalid and the invalid style. "Weiter" and "Zurück" name the step they were shown for, so a second click before the new step
  * is shown does not move again. Open it with openGuardedDialog, the page's injector, a static backdrop, dismissWhenOwnerEnds
  * false and canLeave = allowDismiss(), then configure() it.
  * @param request - New account, or renewal with the account id and the shown name; set by configure()
@@ -73,10 +74,14 @@ import { formatDuration } from '../../../../domain/helpers/duration-format.helpe
 import {
   normalizedTelegramCode,
   normalizedTelegramPhone,
+  TELEGRAM_API_HASH_INVALID_KEY,
+  TELEGRAM_API_ID_INVALID_KEY,
+  TELEGRAM_PASSWORD_EMPTY_KEY,
   telegramApiHashErrorKey,
   telegramApiIdErrorKey,
   telegramPasswordErrorKey,
 } from '../../../../domain/helpers/telegram-sign-in-input.helper';
+import { TelegramRefusalKind } from '../../../../domain/models/telegram/telegram-refusal-kind.type';
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
 import { TimeOfDayPipe } from '../../../shared/pipes/time-of-day.pipe';
 import { TelegramDialogStep } from './telegram-dialog-step.type';
@@ -104,8 +109,8 @@ const BUSY_KEYS: Readonly<Record<BusyAction, string>> = {
   password: 'telegram-sign-in.password.checking',
 };
 const DELIVERY_KEYS: Readonly<Record<string, string>> = {
-  App: 'telegram-sign-in.code.delivery-app',
-  Sms: 'telegram-sign-in.code.delivery-sms',
+  [TelegramConstants.CODE_DELIVERY_APP]: 'telegram-sign-in.code.delivery-app',
+  [TelegramConstants.CODE_DELIVERY_SMS]: 'telegram-sign-in.code.delivery-sms',
 };
 const OTHER_DELIVERY_KEY = 'telegram-sign-in.code.delivery-other';
 const RESENT_DELIVERY_KEY = 'telegram-sign-in.code.delivery-resent';
@@ -196,6 +201,11 @@ export class TelegramSignInDialogComponent {
     return { wait: seconds === null ? NO_WAIT : formatDuration(seconds, this.language()) };
   });
   readonly canRestart = computed(() => this.signIn.phase() === 'unclear');
+  readonly apiIdInvalid = computed(() => this.errorShownFor([TELEGRAM_API_ID_INVALID_KEY], ['ApiCredentialsInvalid', 'ApiIdPublished']));
+  readonly apiHashInvalid = computed(() => this.errorShownFor([TELEGRAM_API_HASH_INVALID_KEY], ['ApiCredentialsInvalid']));
+  readonly phoneInvalid = computed(() => this.errorShownFor([PHONE_INVALID_KEY], ['PhoneNumberInvalid']));
+  readonly codeInvalid = computed(() => this.errorShownFor([CODE_INVALID_FORMAT_KEY], ['CodeInvalid']));
+  readonly passwordInvalid = computed(() => this.errorShownFor([TELEGRAM_PASSWORD_EMPTY_KEY], ['PasswordInvalid']));
 
   constructor() {
     effect(() => {
@@ -345,6 +355,13 @@ export class TelegramSignInDialogComponent {
 
   finish(): void {
     this.leave();
+  }
+
+  private errorShownFor(localKeys: readonly string[], refusals: readonly TelegramRefusalKind[]): boolean {
+    const local = this.localErrorKey();
+    if (local !== null && localKeys.includes(local)) return true;
+    const refusal = this.signIn.problem()?.refusal ?? null;
+    return refusal !== null && refusals.includes(refusal);
   }
 
   private restartStep(returnTo: TelegramReturnStep): TelegramDialogStep {
