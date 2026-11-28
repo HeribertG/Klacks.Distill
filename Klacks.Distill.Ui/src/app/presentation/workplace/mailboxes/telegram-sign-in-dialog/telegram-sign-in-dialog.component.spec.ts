@@ -460,7 +460,7 @@ describe('TelegramSignInDialogComponent', () => {
       expectNoCancelEvenAfterDestroy();
     });
 
-    it('closes with the result and cancels nothing when Esc is pressed on the done screen', async () => {
+    it('closes with the result and cancels nothing when the done screen is left through allowDismiss', async () => {
       await toCode();
       await answer(await sendCode(), CREATED, 201, ENDED);
 
@@ -807,7 +807,7 @@ describe('TelegramSignInDialogComponent', () => {
       await expectExactlyOneCancel();
     });
 
-    it('cancels through Esc too (allowDismiss)', async () => {
+    it('allows being left through allowDismiss on the code screen and cancels the waiting sign-in once (the Esc key itself is pressed in the modal specs at the end of this file)', async () => {
       await toCode();
 
       expect(fixture.componentInstance.allowDismiss()).toBe(true);
@@ -829,7 +829,7 @@ describe('TelegramSignInDialogComponent', () => {
       await expectExactlyOneCancel();
     });
 
-    it('refuses Esc while the start request is open, then cancels the sign-in it started', async () => {
+    it('refuses to be left through allowDismiss while the start request is open, then cancels the sign-in it started', async () => {
       await toPhone();
       const request = await requestCode();
 
@@ -955,7 +955,7 @@ describe('TelegramSignInDialogComponent', () => {
       await expectExactlyOneCancel();
     });
 
-    it('sends exactly one cancel when Esc is pressed on the unclear screen', async () => {
+    it('sends exactly one cancel when the unclear screen is left through allowDismiss', async () => {
       await toCode();
       (await sendCode()).error(new ProgressEvent('error'));
       await settle(fixture);
@@ -1014,33 +1014,99 @@ describe('TelegramSignInDialogComponent', () => {
   });
 
   describe('secrets', () => {
-    it('never puts the api_hash, the number, the code or the password into storage, a log, a URL or the page', async () => {
+    it('never puts the api_hash, the number, the code or the password into storage, a log, a URL or the markup or text of the page, on the screen where it was typed', async () => {
       const stored = vi.spyOn(Storage.prototype, 'setItem');
       const logged = [vi.spyOn(console, 'log'), vi.spyOn(console, 'info'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'error'), vi.spyOn(console, 'debug')];
+      const secrets = [HASH, PHONE_SENT, PHONE_TYPED, CODE, PASSWORD];
+      const expectPageWithoutSecrets = (screen: string): void => {
+        const markup = host.innerHTML;
+        const shown = textOf(host);
+        for (const secret of secrets) {
+          expect(markup, `markup of the ${screen} screen`).not.toContain(secret);
+          expect(shown, `text of the ${screen} screen`).not.toContain(secret);
+        }
+      };
 
-      await toCode();
-      const codeRequest = await sendCode();
+      await openNew();
+      await click('#telegram-sign-in-understood');
+      await click('#telegram-sign-in-next');
+      await click('#telegram-sign-in-next');
+      await type('#telegram-sign-in-api-id', '2040');
+      await type('#telegram-sign-in-api-hash', HASH);
+      await type('#telegram-sign-in-name', 'Mein Telegram');
+      expect(el<HTMLInputElement>('#telegram-sign-in-api-hash').value).toBe(HASH);
+      expectPageWithoutSecrets('entry');
+
+      await click('#telegram-sign-in-next');
+      await type('#telegram-sign-in-phone', PHONE_TYPED);
+      expect(el<HTMLInputElement>('#telegram-sign-in-phone').value).toBe(PHONE_TYPED);
+      expectPageWithoutSecrets('phone');
+
+      await click('#telegram-sign-in-request-code');
+      http.expectOne({ method: 'POST', url: START_URL }).flush(STARTED);
+      await settle(fixture);
+      await type('#telegram-sign-in-code', CODE);
+      expect(el<HTMLInputElement>('#telegram-sign-in-code').value).toBe(CODE);
+      expectPageWithoutSecrets('code');
+
+      await click('#telegram-sign-in-submit-code');
+      const codeRequest = http.expectOne({ method: 'POST', url: CODE_URL });
       await answer(codeRequest, { next: 'Password' }, 202, WAITING);
       await type('#telegram-sign-in-password', PASSWORD);
+      expect(el<HTMLInputElement>('#telegram-sign-in-password').value).toBe(PASSWORD);
+      expectPageWithoutSecrets('password');
+
       await click('#telegram-sign-in-submit-password');
       await answer(http.expectOne(PASSWORD_URL), { kind: 'PasswordInvalid' }, 422, WAITING);
+      expectPageWithoutSecrets('wrong password');
 
-      const secrets = [HASH, PHONE_SENT, PHONE_TYPED, CODE, PASSWORD];
       const calls = [...stored.mock.calls, ...logged.flatMap((spy) => spy.mock.calls)].map((call) => JSON.stringify(call));
       for (const secret of secrets) {
         expect(calls.join('\n')).not.toContain(secret);
-        expect(host.innerHTML).not.toContain(secret);
       }
       expect(codeRequest.request.urlWithParams).not.toContain(CODE);
     });
 
-    it('empties every secret field when the dialog closes', async () => {
-      await toCode();
-      await click('#telegram-sign-in-cancel');
-      http.expectOne(CANCEL_URL).flush(null, NO_CONTENT);
+    describe('when the dialog closes', () => {
+      const secretsOf = (): string[] => {
+        const dialog = fixture.componentInstance;
+        return [dialog.apiHash(), dialog.phone(), dialog.code(), dialog.password()];
+      };
 
-      const dialog = fixture.componentInstance;
-      expect([dialog.apiHash(), dialog.phone(), dialog.code(), dialog.password()]).toEqual(['', '', '', '']);
+      it('empties the api_hash and the number when it is closed from the phone screen, where the api_hash is still set', async () => {
+        await toPhone();
+        await type('#telegram-sign-in-phone', PHONE_TYPED);
+        expect(secretsOf()).toEqual([HASH, PHONE_TYPED, '', '']);
+
+        await click('#telegram-sign-in-cancel');
+
+        expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+        expect(secretsOf()).toEqual(['', '', '', '']);
+        http.expectNone(START_URL);
+      });
+
+      it('empties a code that is typed but not sent when it is closed from the code screen', async () => {
+        await toCode();
+        await type('#telegram-sign-in-code', CODE);
+        expect(secretsOf()).toEqual(['', PHONE_TYPED, CODE, '']);
+
+        await click('#telegram-sign-in-cancel');
+        http.expectOne(CANCEL_URL).flush(null, NO_CONTENT);
+
+        expect(secretsOf()).toEqual(['', '', '', '']);
+      });
+
+      it('empties a password that is typed but not sent when it is closed from the password screen', async () => {
+        await toCode();
+        await answer(await sendCode(), { next: 'Password' }, 202, WAITING);
+        await type('#telegram-sign-in-password', PASSWORD);
+        expect(secretsOf()).toEqual(['', PHONE_TYPED, '', PASSWORD]);
+
+        await click('#telegram-sign-in-cancel');
+        http.expectOne(CANCEL_URL).flush(null, NO_CONTENT);
+
+        expect(secretsOf()).toEqual(['', '', '', '']);
+      });
     });
   });
 
@@ -1149,7 +1215,30 @@ describe('TelegramSignInDialogComponent in a real dialog', () => {
     http.expectNone(CANCEL_URL);
   });
 
-  it('puts the focus into the phone field when a renewal opens', async () => {
+  it('ends a waiting sign-in exactly once when a real Escape key is pressed on the code screen, and closes the dialog', async () => {
+    await open({ mode: 'new' });
+    await clickInModal('#telegram-sign-in-understood');
+    await clickInModal('#telegram-sign-in-next');
+    await clickInModal('#telegram-sign-in-next');
+    await typeInModal('#telegram-sign-in-api-id', '2040');
+    await typeInModal('#telegram-sign-in-api-hash', HASH);
+    await clickInModal('#telegram-sign-in-next');
+    await typeInModal('#telegram-sign-in-phone', PHONE_TYPED);
+    await clickInModal('#telegram-sign-in-request-code');
+    http.expectOne({ method: 'POST', url: START_URL }).flush(STARTED);
+    await renderAll(fixture);
+    expect(inModal('#telegram-sign-in-code')).not.toBeNull();
+    http.expectNone(CANCEL_URL);
+
+    await pressEscapeInModal(fixture);
+
+    http.expectOne({ method: 'POST', url: CANCEL_URL }).flush(null, NO_CONTENT);
+    await renderAll(fixture);
+    expect(modalIsOpen()).toBe(false);
+    http.expectNone(CANCEL_URL);
+  });
+
+  it('has the phone field focused when a renewal opens, by the dialog service and not by the focus code of the component', async () => {
     await open({ mode: 'renew', accountId: 'a-9', displayName: 'Privat' });
     await nextFrame();
     await renderAll(fixture);
