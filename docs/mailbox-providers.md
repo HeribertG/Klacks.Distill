@@ -43,3 +43,24 @@ The Microsoft consumer domain pattern is the one of `scripts/smoke-setup.ps1` (a
 domain. `windowslive.com`, for example, is a real Microsoft consumer domain that the pattern does not match; such an address gets the derived
 guess `imap.windowslive.com` (wrong) and the user picks "Microsoft" by hand. A company mailbox on Microsoft 365 cannot be recognised from the
 address at all.
+
+## Webmail start pages (open links)
+
+The table in `Klacks.Distill.Api/Application/Constants/KnownWebmails.cs` gives a mail note an open link of kind `Mailbox`: the provider's webmail
+start page, **never a single message**. None of these providers documents a link to one message (research of 2026-11-27,
+`docs/superpowers/specs/2026-11-27-klacks-distill-open-in-source-research.md` in the parent repository, section 3; absence of documentation is not proof
+that no such link exists). The link applies to a password mailbox only. An entry needs both its address domain and its IMAP server from the table
+above, because `gmx.net` and `gmx.ch` share `imap.gmx.net` but have different webmail pages. The host of every start page must also be in the
+allow-list `MailOpenLinkAllowList`; a test fails when a table entry is missing there.
+
+| Domain | IMAP server | Start page | Source |
+|---|---|---|---|
+| `gmx.net` | `imap.gmx.net` | `https://www.gmx.net/mail/` | footer link "E-Mail" on https://www.gmx.net/ (fetched 2026-11-27) |
+| `gmx.ch` | `imap.gmx.net` | `https://www.gmx.ch/mail/` | header link "E-Mail" on https://www.gmx.ch/ (fetched 2026-11-27) |
+| `web.de` | `imap.web.de` | `https://web.de/email/` | link "E-Mail & Cloud" on https://web.de/ (fetched 2026-11-27; a product page, not a login form) |
+| `icloud.com`, `me.com`, `mac.com` | `imap.mail.me.com` | `https://www.icloud.com/mail` | Apple iCloud User Guide: "Go to icloud.com/mail and sign in to your Apple Account." (search result, 2026-11-27) |
+
+Not in the table (no link): `gmx.de` and `gmx.at` (no page of GMX names their webmail address), Yahoo (only secondary sources), Bluewin,
+Telekom, Posteo, mailbox.org, Hostpoint and every other provider. Gmail is not in this table: a mailbox on `imap.gmail.com` gets the Gmail search
+link or the Gmail start page (`docs/api.md`, "Open links of mail notes"). A Microsoft mailbox gets no webmail start page; its link comes from the
+open links in Outlook.

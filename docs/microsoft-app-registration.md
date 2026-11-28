@@ -26,12 +26,14 @@ einem Passwort. Dafür muss bei Microsoft einmalig eine Anwendung registriert se
 öffentlicher Client und meldet sich per Gerätecode an (Distill zeigt dir einen kurzen Code, den du auf einer Seite von Microsoft
 eingibst).
 
-**[geprüft]** Distill verlangt genau diese Berechtigungen: `https://outlook.office.com/IMAP.AccessAsUser.All` (IMAP-Zugriff auf das
+**[geprüft]** Für das Lesen des Postfachs verlangt Distill genau diese Berechtigungen: `https://outlook.office.com/IMAP.AccessAsUser.All` (IMAP-Zugriff auf das
 Postfach) und `offline_access` (damit Microsoft einen Erneuerungs-Token ausgibt, mit dem Distill nicht jedes Mal neu fragen muss).
 Quelle: [Authenticate an IMAP, POP or SMTP connection using OAuth](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth)
 (Stand 2021-09-21; die Seite wurde laut Seitenkopf zuletzt 2025-10-17 aktualisiert). Dort steht: Die Anmeldung per OAuth2 für IMAP, POP
 und SMTP gilt "for both Microsoft 365 ... and Outlook.com users", die Scope-Angabe muss die Outlook-Adresse enthalten, und als Ablauf ist
 ausdrücklich auch der Gerätecode ("OAuth2 device authorization grant flow") genannt.
+
+Nur wenn du «Öffnen in Outlook einrichten» wählst, kommt eine dritte Berechtigung dazu: `Mail.ReadBasic` von Microsoft Graph (Abschnitt «Öffnen in Outlook» unten).
 
 **[geprüft]** Die IMAP-Angaben für Outlook.com: Server `outlook.office365.com`, Port 993, Verschlüsselung SSL/TLS, Anmeldeart
 "OAuth2/Modern Auth"; die Seite sagt wörtlich "Outlook.com requires the use of Modern Auth / OAuth2". Quelle:
@@ -52,6 +54,47 @@ ausdrücklich auch der Gerätecode ("OAuth2 device authorization grant flow") ge
 - Was Microsoft von Distill erfährt: dass eine Anwendung mit dieser Anwendungs-ID im Namen deines Kontos angemeldet ist, und
   wann sie sich anmeldet, ihren Token erneuert und auf das Postfach zugreift. Mail-Texte schickt Distill nicht an Microsoft; sie gehen nur an
   den KI-Anbieter, den du gewählt hast.
+
+## Öffnen in Outlook (zusätzliche Berechtigung `Mail.ReadBasic`, freiwillig)
+
+- **Wozu.** Der Öffnen-Knopf einer Mail-Notiz soll die Mail direkt in Outlook im Web zeigen. Dafür muss Distill die Web-Adresse genau dieser
+  Mail bei Microsoft erfragen; aus den IMAP-Daten allein lässt sie sich nicht bauen. Im Plan heisst die Einrichtung «Öffnen in Outlook einrichten»; die
+  Oberfläche dafür ist beim Schreiben dieses Abschnitts noch nicht gebaut, die Namen können sich ändern.
+- **[geprüft]** Microsofts Beschreibung der Berechtigung: Anzeigename «Read user basic mail», Beschreibung «Allows the app to read email in the signed-in
+  user's mailbox except body, previewBody, attachments and any extended properties.», Administratorzustimmung nötig: «No»; sie steht auch für persönliche
+  Konten zur Zustimmung bereit. Quelle:
+  [Microsoft Graph permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference) (Stand 2026-09-14, gelesen 2026-11-28).
+  Auf Deutsch: Die Berechtigung erlaubt das Lesen der Angaben deiner Mails (zum Beispiel Absender, Betreff, Datum), nicht aber den Text, die Vorschau
+  und die Anhänge. Sie erlaubt damit mehr, als Distill tut (siehe nächster Punkt); wie bei IMAP ist das, was Distill abfragt, ein Versprechen des
+  Programms: Der Graph-Client sendet nur die eine unten genannte Abfrage und lehnt jede andere Anfrage vor dem Senden ab.
+- **Was Distill damit tut.** Nur wenn du den Knopf einer Notiz drückst: eine einzige Abfrage «welche Web-Adresse hat die Mail mit dieser Kennung (Message-ID)?»
+  (`GET /me/messages` mit `$select=id,webLink`), höchstens 20 pro Minute und Postfach. Distill fragt kein weiteres Feld ab, schreibt nichts ins Postfach und speichert die Adresse nicht.
+  Gespeichert wird seit dieser Stufe nur die Kennung (Message-ID) jeder neuen Mail, eine Kopfzeile wie der Betreff; bei Mails von vor dieser Stufe fehlt sie.
+  Microsofts Dokumentation sagt, dass die Abfrage alle Ordner des Postfachs umfasst (**[geprüft]** «including the Deleted Items and Clutter folders»,
+  [List messages](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0)); dass eine später in einen anderen Ordner verschobene Mail
+  gefunden wird, folgt daraus, ist aber **nicht getestet**.
+- **Gelesen-Zustand: nicht belegt.** Microsofts Dokumentation sagt nicht, dass die Abfrage die Mail ungelesen lässt. Das wird im beaufsichtigten ersten Durchlauf
+  am echten Postfach des Besitzers vor der Freigabe geprüft; bis dahin wird es nicht behauptet. Dass das Öffnen der Adresse in Outlook im Web die Mail dort als gelesen
+  markieren kann, ist Verhalten von Outlook; Distill markiert nichts.
+- **Kein zweites Konto.** Distill speichert weiterhin genau einen Erneuerungs-Token pro Postfach; nach der Zustimmung dient er für beide Zwecke (**[geprüft]**
+  «Refresh tokens are valid for all permissions that your client has already received consent for»,
+  [Authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow);
+  **[am echten Konto gesehen, 2026-11-27]** an einem persönlichen Konto diente der neue Erneuerungs-Token danach für Graph und für IMAP). Das Postfach wird während
+  der Einrichtung weiter gelesen. Distill ersetzt den gespeicherten Token erst, wenn die neue Anmeldung bewiesen hat, dass sie dieses Postfach bedient.
+- **Eigene Anmeldung.** Die Erlaubnis wird in einer eigenen Gerätecode-Anmeldung erteilt, nicht zusammen mit dem Postfach: Mit beiden Berechtigungen in
+  einer Anfrage ist die Anmeldung eines persönlichen Kontos am 2026-11-27 gescheitert (**[am echten Konto gesehen, 2026-11-27]**, ein Versuch, nicht wiederholt).
+  Mit nur `Mail.ReadBasic` ging sie durch (**[am echten Konto gesehen, 2026-11-27]**, ein Konto; die IMAP-Zustimmung war am selben Tag schon erteilt).
+  **Nicht getestet:** ob der schon gespeicherte, nur für IMAP ausgestellte Token ohne neue Anmeldung für Graph taugt; darum verlangt Distill die eigene Anmeldung.
+- **Sicherung.** Distill speichert die neue Anmeldung erst, wenn sie beim Mailserver von Microsoft für genau dieses Postfach funktioniert hat. Hast du dich mit
+  einem anderen Konto angemeldet, ändert sich nichts. Braucht das Postfach selbst eine neue Anmeldung («Neu anmelden»), startet die Einrichtung gar nicht.
+- **Stolperstein.** Zeigt die Seite von Microsoft beim ersten Durchgang «invalid_request … 'redirect_uri'», lass den Dialog in Distill offen, öffne die
+  Seite noch einmal und gib denselben Code noch einmal ein (bei zwei Gerätecodes so gesehen, Ursache unbekannt, siehe «Gut zu wissen»).
+- **Zurückziehen.** Ziehst du die Zustimmung bei Microsoft zurück, merkt Distill das bei der nächsten Abfrage und setzt den Zustand «neu einrichten nötig»; das Postfach
+  wird weiter gelesen.
+- **Firmen- und Schulkonten (Microsoft 365).** Microsoft verlangt für `Mail.ReadBasic` keine Administratorzustimmung (siehe oben); eine Firma kann aber
+  Zustimmungen für nicht verifizierte Anwendungen sperren. Dann braucht es die IT. **Nicht getestet.**
+- **Unter «API-Berechtigungen» im Portal** muss nichts eingetragen werden (wie bei der IMAP-Berechtigung: Anforderung bei der Anmeldung). **[laut Plan, im
+  ersten Durchlauf zu prüfen]**; für Firmen- und Schulkonten ebenfalls **nicht getestet**.
 
 ## Ich habe nur ein persönliches Microsoft-Konto (Hotmail, Outlook.com) und kein Azure-Konto
 
@@ -391,6 +434,9 @@ Tenant-Adresse" oben. Erlaubt sind für den Tenant nur Buchstaben, Ziffern, Punk
 9. Wo genau entzieht man Distill den Zugriff im persönlichen Konto? Und: Widerruft eine Passwortänderung auch einen per Gerätecode ausgestellten Token?
 10. Ist der Eintrag unter "API-Berechtigungen" für ein **Firmen- oder Schulkonto** (Microsoft 365) nötig? Und: Gibt es bei Microsoft 365 Sperren durch die IT
     (Zustimmung, IMAP)? Beides wurde nicht ausprobiert.
+11. Öffnen in Outlook mit einem Firmen- oder Schulkonto (`Mail.ReadBasic`, Host `outlook.office.com`/`outlook.office365.com`): nicht getestet.
+12. Lässt die Abfrage der Web-Adresse die Mail ungelesen? Microsoft sagt dazu nichts; Prüfung im beaufsichtigten ersten Durchlauf am echten Postfach, vor der Freigabe.
+13. Findet die Abfrage eine Mail, die nach dem Abruf in einen anderen Ordner verschoben wurde? Aus der Dokumentation zu erwarten, nicht getestet.
 
 **Durch den Durchlauf vom 2026-11-27 geklärt (nur für den gesehenen Fall, ein persönliches Konto in einem alten Verzeichnis):**
 
