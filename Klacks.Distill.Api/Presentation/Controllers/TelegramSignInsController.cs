@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// valid. A 422 carries only <c>{ "kind": … }</c> of Distill's own refusal kinds; no answer carries Telegram's text, the code, the
 /// password, the api_hash or the phone number. A Retry-After is at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds;
 /// a 429 has no body, unless the wait is longer than that cap: then its body is <c>{ "kind": "TryMuchLater" }</c>,
-/// so the client does not offer an automatic retry. A 502 has no body, except when the sign-in ended after Telegram may have
+/// so the client does not offer an automatic retry; a start's 429 because two sign-ins already wait has the body
+/// <c>{ "kind": "TooManyWaiting" }</c> and no Retry-After. A 502 has no body, except when the sign-in ended after Telegram may have
 /// authorized its session and Distill could neither store it nor confirm its log-out: then <c>{ "kind": "SessionMayRemain" }</c>
 /// (the user should look in Telegram under Settings › Devices for the Distill device and end it there). A renewal's 200 carries
 /// <c>X-Distill-Remote-Logout: done | failed</c> (<see cref="RemoteLogoutHeaders"/>), like the removal of an account; a first sign-in
@@ -38,7 +39,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     /// <response code="400">Malformed body, an unknown icon key, or a given name that is empty after cleaning; nothing was sent to Telegram.</response>
     /// <response code="422">Body <c>{ kind }</c>: ApiCredentialsInvalid, ApiIdPublished, PhoneNumberInvalid, PhoneNumberBanned, NotRegistered,
     /// EmailLoginRequired (and AccountAlreadyExists when Telegram signed the session in without a code).</response>
-    /// <response code="429">Two sign-ins are already waiting, or Telegram asked to wait (header Retry-After).</response>
+    /// <response code="429">Two sign-ins are already waiting (body <c>{ "kind": "TooManyWaiting" }</c>, no Retry-After), or Telegram asked
+    /// to wait (header Retry-After).</response>
     /// <response code="502">Telegram could not be reached or failed.</response>
     [HttpPost]
     public async Task<IActionResult> Start([FromBody] TelegramSignInInput input, CancellationToken cancellationToken) =>
@@ -104,7 +106,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     {
         StartTelegramSignInResult.Started => Ok(outcome.Started),
         StartTelegramSignInResult.Completed => Submitted(outcome.Completion!),
-        StartTelegramSignInResult.TooManyPending => TooManyRequests(null),
+        StartTelegramSignInResult.TooManyPending =>
+            StatusCode(StatusCodes.Status429TooManyRequests, new TelegramSignInRefused(TelegramSignInRefusal.TooManyWaiting)),
         StartTelegramSignInResult.AlreadyRenewing => EmptyConflict(),
         StartTelegramSignInResult.UnknownAccount => NotFound(),
         StartTelegramSignInResult.NotTelegramAccount or StartTelegramSignInResult.InvalidName => BadRequest(),

@@ -294,8 +294,27 @@ public class TelegramSignInApiTests
 
         third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         third.Headers.Contains("Retry-After").ShouldBeFalse();
-        (await third.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        (await third.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"TooManyWaiting\"}");
         _world.Requests.Count.ShouldBe(TelegramDefaults.MaxPendingSignIns);
+    }
+
+    [Test]
+    public async Task A_renewal_while_two_sign_ins_wait_is_a_429_with_its_kind_and_without_retry_after()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var created = await client.PostAsJsonAsync($"{Path}/{await StartAsync(client)}/code", new { code = "12345" });
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        await StartAsync(client);
+        await StartAsync(client);
+        _world.Requests.Clear();
+
+        var renewal = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
+
+        renewal.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        renewal.Headers.Contains("Retry-After").ShouldBeFalse();
+        (await renewal.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"TooManyWaiting\"}");
+        _world.Requests.ShouldBeEmpty();
     }
 
     [Test]
