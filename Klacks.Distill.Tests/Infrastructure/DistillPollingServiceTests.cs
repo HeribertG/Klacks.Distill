@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Models;
@@ -60,6 +61,19 @@ public class DistillPollingServiceTests
         line.ShouldContain("bulk recheck promoted 12");
         line.ShouldContain("bulk recheck given up 13");
         line.ShouldContain("bulk recheck gone 14");
+    }
+
+    [Test]
+    public async Task The_pass_result_line_names_the_cause_of_a_closed_model_gate()
+    {
+        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(
+            new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ModelGateCause: ModelGateCauses.UsageNotRecordable));
+        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
+
+        await NewService().RunPassAsync(CancellationToken.None);
+
+        _logs.Messages.Single(message => message.StartsWith("Pipeline pass:", StringComparison.Ordinal))
+            .ShouldContain($"model gate {ModelGateCauses.UsageNotRecordable}");
     }
 
     [Test]

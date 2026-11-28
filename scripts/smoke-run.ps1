@@ -163,7 +163,10 @@ foreach ($entry in $counterExplanations) {
 if ($result.fetched -ge $maxMessagesPerAccount) {
     Write-Host ("Hinweis: Pro Postfach liest ein Lauf höchstens {0} Mails. Liegt in einem Postfach mehr, holt ein weiterer Lauf den Rest." -f $maxMessagesPerAccount) -ForegroundColor Yellow
 }
-if ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
+if ($result.modelGateCause -eq 'UsageNotRecordable') {
+    Write-Host 'Hinweis: Die Token-Nutzung ließ sich mehrmals nicht in der Datenbank speichern; Distill macht deshalb keine KI-Aufrufe mehr, die Mails warten. Sorge dafür, dass die Datenbank wieder schreibt (Speicherplatz, Rechte, Verbindung); der nächste Lauf prüft das selbst und macht dann weiter.' -ForegroundColor Yellow
+}
+elseif ($result.skippedNoLlm -gt 0 -or $result.llmUnavailable -gt 0) {
     Write-Host 'Hinweis: Mails warteten auf den KI-Anbieter. Prüfe Schlüssel, Modell-ID und Guthaben beim Anbieter, dann starte den Lauf noch einmal.' -ForegroundColor Yellow
 }
 
