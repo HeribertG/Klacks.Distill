@@ -1,0 +1,48 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Api.Domain.Services;
+
+/// <summary>
+/// The one rule for the state of a note (design D3, owner decision of 2026-11-28). Done wins. A note kept open stays open. A note read
+/// or gone in its source steps back when its account's switch is on, unless it is held by an expected action or a deadline (reading
+/// is not doing). Everything else is open. "Held" is literal: any expected action that is not null holds the note, also white space,
+/// so the SQL mirror in <c>NoteRowQuery</c> can say exactly the same; <c>NoteStateSqlAgreementTests</c> pins both to one table.
+/// </summary>
+public static class NoteStateRule
+{
+    public static NoteStateVerdict Evaluate(NoteStateFacts facts)
+    {
+        if (facts.DoneUtc is not null)
+        {
+            return new NoteStateVerdict(NoteState.Done, NoteStateReason.DoneByYou);
+        }
+
+        if (facts.KeptOpenUtc is not null)
+        {
+            return new NoteStateVerdict(NoteState.Open, NoteStateReason.KeptOpenByYou);
+        }
+
+        var readThere = facts.StepBackWhenRead && (facts.SourceReadState is SourceReadState.Read or SourceReadState.Gone);
+        if (!readThere)
+        {
+            return new NoteStateVerdict(NoteState.Open, null);
+        }
+
+        if (facts.ExpectedAction is not null)
+        {
+            return new NoteStateVerdict(NoteState.Open, NoteStateReason.HeldByAction);
+        }
+
+        if (facts.Deadline is not null)
+        {
+            return new NoteStateVerdict(NoteState.Open, NoteStateReason.HeldByDeadline);
+        }
+
+        return new NoteStateVerdict(
+            NoteState.SteppedBack,
+            facts.SourceReadState == SourceReadState.Gone ? NoteStateReason.GoneFromInbox : NoteStateReason.ReadInSource);
+    }
+}
