@@ -267,8 +267,9 @@ public sealed class DistillPipeline(
     /// old mailbox position, its type name as the last error and the stored count untouched. Below
     /// <see cref="PipelineDefaults.MaxFailedPassesPerMail"/> the count is written and nothing is skipped: the caller rethrows, so the pass
     /// ends as before with the old mailbox position. At that number the mail is recorded as failed with
-    /// <see cref="MessageFailureReason.SkippedAfterFailedPasses"/> (a reference without text, with the mail's header data when the
-    /// database takes them, otherwise bare; listed under the failed messages) and the caller moves past it. The dividing line: only this method counts, and it counts
+    /// <see cref="MessageFailureReason.SkippedAfterFailedPasses"/> (a reference without text: a new one with the mail's header
+    /// data, or bare when that write fails for any reason; a pending one captured earlier keeps the header data of its capture; listed
+    /// under the failed messages) and the caller moves past it. The dividing line: only this method counts, and it counts
     /// only through its own database write; a failure before a mail is identified (the credential, the IMAP server, listing the
     /// accounts) never gets here, and when the write of the count or of the failed reference itself fails, that exception leaves instead,
     /// so nothing is counted and nothing is skipped. A database that refuses every write therefore never skips a mail.
