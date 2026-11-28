@@ -23,6 +23,15 @@ public class TelegramMessageIdTests
         Should.Throw<ArgumentOutOfRangeException>(() => TelegramMessageId.PeerKey(TelegramPeerKind.Channel, 5));
     }
 
+    [TestCase(TelegramPeerKind.User, 0L)]
+    [TestCase(TelegramPeerKind.BasicGroup, -42L)]
+    [TestCase(TelegramPeerKind.Supergroup, -1001234567890L)]
+    [TestCase(TelegramPeerKind.Supergroup, long.MinValue)]
+    public void A_zero_or_negative_id_has_no_peer_key(TelegramPeerKind kind, long id)
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => TelegramMessageId.PeerKey(kind, id));
+    }
+
     [Test]
     public void An_external_id_round_trips()
     {

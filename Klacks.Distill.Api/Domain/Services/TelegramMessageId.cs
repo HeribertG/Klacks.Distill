@@ -9,7 +9,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// The one place that builds and reads the external id of a Telegram message: a peer key (<c>u</c> + user id for a private chat,
 /// <c>g</c> + chat id for a basic group, <c>s</c> + channel id for a supergroup; the ids of users, chats and channels overlap, so the
 /// letter keeps them apart), a colon, and the message id. Ids are positive decimal numbers without sign, spaces or leading zeros;
-/// a channel has no key because channels are never read. An edited message keeps its id and therefore its external id.
+/// a channel has no key because channels are never read. <see cref="PeerKey"/> refuses a zero or negative id, so the marked
+/// <c>-100…</c> form of a supergroup id can never become a key. An edited message keeps its id and therefore its external id.
 /// </summary>
 public static class TelegramMessageId
 {
@@ -24,6 +25,8 @@ public static class TelegramMessageId
 
     public static string PeerKey(TelegramPeerKind kind, long peerId) => kind switch
     {
+        _ when peerId <= 0 => throw new ArgumentOutOfRangeException(
+            nameof(peerId), "A peer key takes Telegram's bare positive id, never zero or a marked negative id."),
         TelegramPeerKind.User => UserPrefix + Decimal(peerId),
         TelegramPeerKind.BasicGroup => BasicGroupPrefix + Decimal(peerId),
         TelegramPeerKind.Supergroup => SupergroupPrefix + Decimal(peerId),
