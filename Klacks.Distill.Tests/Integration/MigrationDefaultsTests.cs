@@ -390,6 +390,7 @@ public class MigrationDefaultsTests
     {
         var context = _context;
         await context.GetService<IMigrator>().MigrateAsync(TelegramSourceMigration);
+        (await FailingMailColumnsAsync(context)).ShouldBe(0);
         await InsertOldRowsAsync(context);
         var accountsBefore = await RowsAsync(context, AccountRowsQuery);
 
@@ -402,10 +403,13 @@ public class MigrationDefaultsTests
         await context.GetService<IMigrator>().MigrateAsync(TelegramSourceMigration);
 
         (await RowsAsync(context, AccountRowsQuery)).ShouldBe(accountsBefore);
-        (await context.Database.SqlQueryRaw<int>(
-                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'source_account' AND column_name LIKE 'failing_mail%'")
-            .SingleAsync()).ShouldBe(0);
+        (await FailingMailColumnsAsync(context)).ShouldBe(0);
     }
+
+    private static Task<int> FailingMailColumnsAsync(DbContext context) =>
+        context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'source_account' AND column_name LIKE 'failing_mail%'")
+            .SingleAsync();
 
     [Test]
     public async Task Going_back_before_the_telegram_migration_removes_every_telegram_row_and_keeps_mail_and_slack()
