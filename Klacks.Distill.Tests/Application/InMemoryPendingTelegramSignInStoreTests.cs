@@ -20,7 +20,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     [Test]
     public void At_most_two_sign_ins_wait_and_a_reservation_counts()
     {
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
 
         store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
         store.AddReserved(Pending(new FakeTelegram(), Now.AddMinutes(10)));
@@ -34,7 +34,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     [Test]
     public void An_account_with_a_reserved_or_waiting_sign_in_gets_no_second_place_until_it_ended()
     {
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var accountId = Guid.NewGuid();
 
         store.TryReserve(Now, accountId).ShouldBe(TelegramSignInReservation.Reserved);
@@ -56,7 +56,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task An_expired_sign_in_is_dropped_and_its_connection_disposed_when_a_place_is_reserved()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var expired = Pending(world, Now.AddMinutes(-1));
         await expired.Connection.ConnectAsync(CancellationToken.None);
         store.TryReserve(Now.AddMinutes(-20), null).ShouldBe(TelegramSignInReservation.Reserved);
@@ -74,7 +74,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task An_expired_sign_in_whose_step_is_running_is_left_to_that_step()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var running = Pending(world, Now.AddMinutes(-1));
         await running.Connection.ConnectAsync(CancellationToken.None);
         store.TryReserve(Now.AddMinutes(-20), null);
@@ -92,7 +92,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task Looking_up_a_sign_in_sweeps_every_expired_one_and_reports_the_requested_one_as_expired()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var expired = Pending(world, Now.AddMinutes(-1));
         var otherExpired = Pending(world, Now.AddMinutes(-2));
         var live = Pending(world, Now.AddMinutes(10));
@@ -120,7 +120,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task Looking_up_an_expired_sign_in_whose_step_is_running_returns_it_untouched()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var running = Pending(world, Now.AddMinutes(-1));
         await running.Connection.ConnectAsync(CancellationToken.None);
         store.TryReserve(Now.AddMinutes(-20), null);
@@ -137,7 +137,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task The_sweep_disposes_every_expired_sign_in_and_skips_one_whose_step_is_running()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var expired = Pending(world, Now.AddMinutes(-1));
         var running = Pending(world, Now.AddMinutes(-1));
         foreach (var pending in new[] { expired, running })
@@ -160,7 +160,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     [Test]
     public void Remove_returns_the_sign_in_once()
     {
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var pending = Pending(new FakeTelegram(), Now.AddMinutes(10));
         store.TryReserve(Now, null);
         store.AddReserved(pending);
@@ -173,7 +173,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task Disposing_the_store_at_shutdown_disposes_every_held_connection()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var first = Pending(world, Now.AddMinutes(10));
         var second = Pending(world, Now.AddMinutes(10));
         foreach (var pending in new[] { first, second })
@@ -194,7 +194,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task Disposing_the_store_synchronously_disposes_every_held_connection_too()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, NewPacer());
         var pending = Pending(world, Now.AddMinutes(10));
         await pending.Connection.ConnectAsync(CancellationToken.None);
         store.TryReserve(Now, null);
@@ -209,7 +209,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     public async Task Shutdown_waits_for_a_running_step_so_that_the_step_logs_out_and_ends_its_sign_in_itself()
     {
         var world = new FakeTelegram();
-        var store = new InMemoryPendingTelegramSignInStore(new ManualTimeProvider(Start));
+        var store = new InMemoryPendingTelegramSignInStore(new ManualTimeProvider(Start), NewPacer());
         var running = Pending(world, Now.AddMinutes(10));
         await running.Connection.ConnectAsync(CancellationToken.None);
         store.TryReserve(Now, null);
@@ -235,7 +235,7 @@ public class InMemoryPendingTelegramSignInStoreTests
     {
         var world = new FakeTelegram();
         var time = new ManualTimeProvider(Start);
-        var store = new InMemoryPendingTelegramSignInStore(time);
+        var store = new InMemoryPendingTelegramSignInStore(time, NewPacer());
         var running = Pending(world, Now.AddMinutes(10));
         var idle = Pending(world, Now.AddMinutes(10));
         foreach (var pending in new[] { running, idle })
@@ -255,6 +255,80 @@ public class InMemoryPendingTelegramSignInStoreTests
         world.DisposeCalls.ShouldNotContainKey(running.Id);
         store.Remove(running.Id).ShouldBe(running);
     }
+
+    [Test]
+    public async Task Removing_a_sign_in_forgets_its_pacing_entry()
+    {
+        var (store, pacer, pending) = await PacedAsync(Now.AddMinutes(10));
+
+        store.Remove(pending.Id).ShouldBe(pending);
+
+        pacer.WaitTurnAsync(pending.Id, CancellationToken.None).IsCompleted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_sweep_forgets_the_pacing_entry_of_every_sign_in_it_ends()
+    {
+        var (store, pacer, pending) = await PacedAsync(Now.AddMinutes(-1));
+
+        await store.SweepExpiredAsync(Now);
+
+        pacer.WaitTurnAsync(pending.Id, CancellationToken.None).IsCompleted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_sweeping_lookup_forgets_the_pacing_entry_of_every_sign_in_it_ends()
+    {
+        var (store, pacer, pending) = await PacedAsync(Now.AddMinutes(-1));
+
+        store.Find(pending.Id, Now, out var expired).ShouldBeNull();
+
+        expired.ShouldBeTrue();
+        pacer.WaitTurnAsync(pending.Id, CancellationToken.None).IsCompleted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_sweeping_reservation_forgets_the_pacing_entry_of_every_sign_in_it_ends()
+    {
+        var (store, pacer, pending) = await PacedAsync(Now.AddMinutes(-1));
+
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+
+        pacer.WaitTurnAsync(pending.Id, CancellationToken.None).IsCompleted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Shutdown_forgets_the_pacing_entry_of_every_sign_in_it_ends()
+    {
+        var (store, pacer, pending) = await PacedAsync(Now.AddMinutes(10));
+
+        await store.DisposeAsync();
+
+        pacer.WaitTurnAsync(pending.Id, CancellationToken.None).IsCompleted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_sign_in_that_still_waits_keeps_its_pacing_entry()
+    {
+        var (_, pacer, pending) = await PacedAsync(Now.AddMinutes(10));
+
+        pacer.WaitTurnAsync(pending.Id, CancellationToken.None).IsCompleted.ShouldBeFalse();
+    }
+
+    private static async Task<(InMemoryPendingTelegramSignInStore Store, TelegramCallPacer Pacer, PendingTelegramSignIn Pending)> PacedAsync(
+        DateTime expiresUtc)
+    {
+        var pacer = new TelegramCallPacer(new ManualTimeProvider(Start), TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds));
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System, pacer);
+        var pending = Pending(new FakeTelegram(), expiresUtc);
+        store.TryReserve(Now.AddMinutes(-20), null).ShouldBe(TelegramSignInReservation.Reserved);
+        store.AddReserved(pending);
+        await pacer.WaitTurnAsync(pending.Id, CancellationToken.None);
+        return (store, pacer, pending);
+    }
+
+    private static TelegramCallPacer NewPacer() =>
+        new(TimeProvider.System, TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds));
 
     private static PendingTelegramSignIn Pending(FakeTelegram world, DateTime expiresUtc, Guid? accountId = null)
     {

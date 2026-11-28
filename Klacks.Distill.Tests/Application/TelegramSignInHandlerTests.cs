@@ -59,7 +59,8 @@ public class TelegramSignInHandlerTests
         _world = new FakeTelegram { SessionAfterConnect = SessionBytes };
         _accounts = new InMemorySourceAccountRepository(conditionalWrites: true);
         _time = new ManualTimeProvider(new DateTimeOffset(Now));
-        _store = new InMemoryPendingTelegramSignInStore(_time);
+        _store = new InMemoryPendingTelegramSignInStore(
+            _time, new TelegramCallPacer(_time, TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds)));
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _clock = new MovableClock(Now);
         _creationLock = new MailboxCreationLock();

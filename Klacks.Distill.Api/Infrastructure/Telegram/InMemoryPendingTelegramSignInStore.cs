@@ -15,10 +15,12 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// Disposed by the container when the application stops: every sign-in still held is ended and its connection disposed under its
 /// gate, waiting at most <see cref="TelegramSignInRules.ShutdownStepWaitSeconds"/> (on <paramref name="timeProvider"/>) for a running
 /// step, so that step keeps its own log-out attempt; a step still running after that bound is left in the store and ends its sign-in
-/// itself.
+/// itself. Every way a sign-in leaves the store (removed by its step or by cancel, swept, ended at shutdown) also drops its entry in
+/// the <see cref="TelegramCallPacer"/>, so the pacer keeps no entry per ended sign-in.
 /// </summary>
 /// <param name="timeProvider">Drives the bound of the shutdown wait</param>
-public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider)
+/// <param name="pacer">Spaces the calls of a sign-in by its id</param>
+public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider, TelegramCallPacer pacer)
     : IPendingTelegramSignInStore, IAsyncDisposable, IDisposable
 {
     private readonly Lock _gate = new();
@@ -117,10 +119,18 @@ public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider
 
     public PendingTelegramSignIn? Remove(Guid signInId)
     {
+        PendingTelegramSignIn? removed;
         lock (_gate)
         {
-            return _signIns.Remove(signInId, out var removed) ? removed : null;
+            removed = _signIns.Remove(signInId, out var found) ? found : null;
         }
+
+        if (removed is not null)
+        {
+            pacer.Forget(signInId);
+        }
+
+        return removed;
     }
 
     public async ValueTask DisposeAsync()
@@ -171,6 +181,7 @@ public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider
             if (entry.Gate.Wait(0))
             {
                 _signIns.Remove(entry.Id);
+                pacer.Forget(entry.Id);
                 expired.Add(entry);
             }
         }

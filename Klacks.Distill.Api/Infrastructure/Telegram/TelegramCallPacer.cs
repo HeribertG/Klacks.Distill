@@ -30,4 +30,15 @@ public sealed class TelegramCallPacer(TimeProvider time, TimeSpan spacing)
             await Task.Delay(wait, time, cancellationToken);
         }
     }
+
+    /// <summary>
+    /// Drops the entry of a key that makes no more calls (a sign-in that ended), so the pacer does not keep one entry per sign-in.
+    /// </summary>
+    public void Forget(Guid key)
+    {
+        lock (_gate)
+        {
+            _nextAllowed.Remove(key);
+        }
+    }
 }

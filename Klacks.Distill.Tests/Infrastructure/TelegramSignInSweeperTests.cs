@@ -28,7 +28,8 @@ public class TelegramSignInSweeperTests
     {
         var world = new FakeTelegram();
         var time = new ManualTimeProvider(Start);
-        await using var store = new InMemoryPendingTelegramSignInStore(time);
+        await using var store = new InMemoryPendingTelegramSignInStore(
+            time, new TelegramCallPacer(time, TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds)));
         var abandoned = await AddAsync(store, world, Start.UtcDateTime.AddSeconds(TelegramSignInRules.ExpirySweepIntervalSeconds - 1));
         using var sweeper = new TelegramSignInSweeper(store, time, NullLogger<TelegramSignInSweeper>.Instance);
         await sweeper.StartAsync(CancellationToken.None);
@@ -69,7 +70,8 @@ public class TelegramSignInSweeperTests
     {
         var world = new FakeTelegram();
         var time = new ManualTimeProvider(Start);
-        await using var store = new InMemoryPendingTelegramSignInStore(time);
+        await using var store = new InMemoryPendingTelegramSignInStore(
+            time, new TelegramCallPacer(time, TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds)));
         var live = await AddAsync(store, world, Start.UtcDateTime.AddSeconds(TelegramDefaults.SignInLifetimeSeconds));
         using var sweeper = new TelegramSignInSweeper(store, time, NullLogger<TelegramSignInSweeper>.Instance);
         await sweeper.StartAsync(CancellationToken.None);
