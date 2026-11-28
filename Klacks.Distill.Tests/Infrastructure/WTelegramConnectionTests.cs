@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Concurrent;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
@@ -76,31 +77,40 @@ public class WTelegramConnectionTests
     }
 
     [Test]
-    public async Task The_probe_asks_for_one_message_sent_before_the_window()
+    public async Task The_history_before_a_date_asks_for_the_newest_messages_sent_before_it_and_comes_back_newest_first()
     {
-        var start = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        const int limit = 37;
+        var boundary = new DateTime(2026, 11, 27, 7, 58, 0, DateTimeKind.Utc);
         var script = Script().Answer<TL.Methods.Messages_GetHistory>(_ => new Messages_Messages
         {
-            messages = [Text(5)], users = [], chats = [],
+            messages = [Text(5), new MessageEmpty { id = 9 }, Text(7)], users = [], chats = [],
         });
         await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
 
-        (await connection.GetLastIdBeforeAsync(AnnaPeer, start, CancellationToken.None)).ShouldBe(5);
+        var page = await connection.GetHistoryBeforeAsync(AnnaPeer, boundary, limit, CancellationToken.None);
 
         var sent = script.Sent.OfType<TL.Methods.Messages_GetHistory>().Single();
-        sent.offset_date.ShouldBe(start);
-        sent.limit.ShouldBe(1);
+        sent.offset_date.ShouldBe(boundary);
+        sent.limit.ShouldBe(limit);
         sent.add_offset.ShouldBe(0);
         sent.offset_id.ShouldBe(0);
+        sent.min_id.ShouldBe(0);
+        sent.max_id.ShouldBe(0);
+        page.Messages.Select(message => message.Id).ShouldBe([7, 5]);
+        page.HighestReturnedId.ShouldBe(9);
     }
 
     [Test]
-    public async Task The_probe_of_a_chat_without_older_messages_is_zero()
+    public async Task The_history_before_a_date_of_a_chat_without_older_messages_is_empty()
     {
         var script = Script().Answer<TL.Methods.Messages_GetHistory>(_ => new Messages_Messages { messages = [], users = [], chats = [] });
         await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
 
-        (await connection.GetLastIdBeforeAsync(AnnaPeer, Sent, CancellationToken.None)).ShouldBe(0);
+        var page = await connection.GetHistoryBeforeAsync(AnnaPeer, Sent, TelegramDefaults.ProbeLimit, CancellationToken.None);
+
+        page.Messages.ShouldBeEmpty();
+        page.ReturnedCount.ShouldBe(0);
+        page.HighestReturnedId.ShouldBe(0);
     }
 
     [Test]
@@ -334,7 +344,7 @@ public class WTelegramConnectionTests
         await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
 
         await connection.GetHistoryAfterAsync(AnnaPeer, 1, CancellationToken.None);
-        await connection.GetLastIdBeforeAsync(AnnaPeer, Sent, CancellationToken.None);
+        await connection.GetHistoryBeforeAsync(AnnaPeer, Sent, TelegramDefaults.HistoryPageSize, CancellationToken.None);
         await connection.SearchMentionsAsync(Supergroup, 0, 0, null, CancellationToken.None);
         await connection.GetDialogsAsync(null, CancellationToken.None);
         await connection.GetPinnedDialogsAsync(CancellationToken.None);

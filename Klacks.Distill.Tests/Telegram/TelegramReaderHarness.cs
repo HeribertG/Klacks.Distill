@@ -84,7 +84,10 @@ internal sealed class TelegramReaderHarness
 
     internal List<SourceMessage> Returned { get; } = [];
 
-    internal async Task<ChatFetchResult> PassAsync(CancellationToken cancellationToken = default)
+    /// <param name="cancellationToken">The pass's token (a cancelled one is the chat pass's time limit)</param>
+    /// <param name="storeCursors">False for a chat pass that stopped after the references were stored and before the cursors were
+    /// (a crash): the messages count as stored, the cursors and the closing of the backlog do not</param>
+    internal async Task<ChatFetchResult> PassAsync(CancellationToken cancellationToken = default, bool storeCursors = true)
     {
         if (Account.ChatBacklogBoundaryUtc is null)
         {
@@ -116,6 +119,11 @@ internal sealed class TelegramReaderHarness
             {
                 Account.ChatBacklogTaken++;
             }
+        }
+
+        if (!storeCursors)
+        {
+            return result;
         }
 
         Cursors = result.Cursors.Select(Copy).ToList();

@@ -23,7 +23,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     internal const string Connect = "connect";
     internal const string Dialogs = "dialogs";
     internal const string Pinned = "pinned";
-    internal const string Probe = "probe";
+    internal const string Backlog = "backlog";
     internal const string History = "history";
     internal const string Search = "search";
     internal const string GetSelf = "self";
@@ -129,12 +129,14 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         return PageOf(MainList().Where(chat => chat.IsPinned).ToList(), null, true);
     }
 
-    public async Task<int> GetLastIdBeforeAsync(TelegramPeer peer, DateTime beforeUtc, CancellationToken cancellationToken)
+    public async Task<TelegramMessagePage> GetHistoryBeforeAsync(
+        TelegramPeer peer, DateTime beforeUtc, int limit, CancellationToken cancellationToken)
     {
         await PaceAsync(cancellationToken);
-        Record(Probe, peer.Key, cancellationToken);
-        var chat = _world.Chats[peer.Key];
-        return chat.Messages.Where(message => message.DateUtc < beforeUtc).Select(message => message.Id).DefaultIfEmpty(0).Max();
+        Record(Backlog, peer.Key, cancellationToken);
+        var messages = _world.Chats[peer.Key].Messages.Where(message => message.DateUtc < beforeUtc)
+            .OrderByDescending(message => message.Id).Take(limit).ToList();
+        return PageOf(Backlog, peer.Key, messages);
     }
 
     public async Task<TelegramMessagePage> GetHistoryAfterAsync(TelegramPeer peer, int afterId, CancellationToken cancellationToken)
@@ -143,7 +145,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         Record(History, peer.Key, cancellationToken);
         var messages = _world.Chats[peer.Key].Messages.Where(message => message.Id > afterId)
             .OrderBy(message => message.Id).Take(TelegramDefaults.HistoryPageSize).ToList();
-        return PageOf(messages);
+        return PageOf(History, peer.Key, messages);
     }
 
     public async Task<TelegramMessagePage> SearchMentionsAsync(
@@ -155,7 +157,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
             .Where(message => message.FoundByMentionSearch && message.Id > afterId && (belowId == 0 || message.Id < belowId)
                 && (sinceUtc is null || message.DateUtc >= sinceUtc))
             .OrderByDescending(message => message.Id).Take(TelegramDefaults.HistoryPageSize).ToList();
-        return PageOf(messages);
+        return PageOf(Search, peer.Key, messages);
     }
 
     public async Task LogOutAsync(CancellationToken cancellationToken)
@@ -214,6 +216,12 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
                 .ToDictionary(chat => chat.Peer.Key, chat => new TelegramChatInfo(chat.Peer.Key, chat.Title, false), StringComparer.Ordinal),
             next,
             reachedEnd);
+
+    private TelegramMessagePage PageOf(string call, string peerKey, IReadOnlyList<FakeTelegramMessage> messages)
+    {
+        _world.Fetched.AddRange(messages.Select(message => new FakeTelegramFetch(call, peerKey, message.Id, message.DateUtc)));
+        return PageOf(messages);
+    }
 
     private TelegramMessagePage PageOf(IReadOnlyList<FakeTelegramMessage> messages) =>
         new(

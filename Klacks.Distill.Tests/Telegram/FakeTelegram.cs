@@ -12,9 +12,10 @@ namespace Klacks.Distill.Tests.Telegram;
 /// The world behind <see cref="FakeTelegramConnection"/>: chats, users, the sign-in answers, failures to inject (the next call of a
 /// kind, or its n-th call counted over all connections: <see cref="FailOn"/>), a chat list whose pages name no chat to continue after
 /// (<see cref="ChatListWithoutOffsets"/>), an optional <see cref="Pacer"/> every chat-list, history and search call waits for (as in
-/// the real wrapper), and a log of every call (name and peer key). It follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
-/// <see cref="TelegramDefaults.DialogPageSize"/>, the history "newer than" a cursor as the next page oldest first, the probe as the
-/// newest id before a date, the mention search newest first below an id and above a cursor. A channel is keyed <c>c</c> + id here
+/// the real wrapper), a log of every call (name and peer key) and of every message a call handed out (<see cref="Fetched"/>). It
+/// follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
+/// <see cref="TelegramDefaults.DialogPageSize"/>, the history "newer than" a cursor as the next page oldest first, the history before a
+/// date as the newest messages sent strictly before it, newest first, the mention search newest first below an id and above a cursor. A channel is keyed <c>c</c> + id here
 /// only, because a channel has no peer key in Distill.
 /// </summary>
 internal sealed class FakeTelegram
@@ -27,6 +28,8 @@ internal sealed class FakeTelegram
     internal Dictionary<long, TelegramUserInfo> Users { get; } = new() { [SelfUserId] = new TelegramUserInfo(SelfUserId, "Owner", false, true) };
 
     internal List<string> Calls { get; } = [];
+
+    internal List<FakeTelegramFetch> Fetched { get; } = [];
 
     internal List<TelegramConnectionRequest> Requests { get; } = [];
 

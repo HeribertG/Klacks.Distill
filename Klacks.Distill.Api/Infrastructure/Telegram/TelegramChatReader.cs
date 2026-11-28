@@ -13,7 +13,10 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 
 /// <summary>
 /// Reads what is addressed to the owner in one Telegram account, read-only and only without AI (owner decisions 1 to 4; reading steps
-/// of plan 1g1, Task 7): private chats forward from their cursors, mentions of him and replies to him in groups and supergroups by
+/// of plan 1g1, Task 7): private chats forward from their cursors (the first read of a private chat, without a cursor yet, takes in
+/// one history call the newest messages sent before the backlog boundary, as many as the backlog budget left when the pass started, or
+/// one while none is left, and starts the cursor at the newest message before the boundary, so the forward reading begins at the
+/// boundary and nothing before it is ever fetched again), mentions of him and replies to him in groups and supergroups by
 /// Telegram's mention filter (only such a result can be a reply), never channels, archived chats, Saved Messages, Telegram's service
 /// account, his own or service messages; bots like people while the account reads bot messages. A closed flood gate is answered at
 /// once, before the session lock and without a connection. Otherwise the account's session lock is taken first; then the account is
@@ -296,8 +299,13 @@ public sealed class TelegramChatReader(
             }
 
             pages++;
-            var startId = await connection.GetLastIdBeforeAsync(dialog.Peer, pass.WindowStartUtc, cancellationToken);
-            cursor = pass.CreateCursor(entry.Key, entry.Label, startId);
+            var backlog = await connection.GetHistoryBeforeAsync(dialog.Peer, pass.BoundaryUtc, pass.BacklogFetchLimit, cancellationToken);
+            pass.AddUsers(backlog.Users);
+            cursor = pass.CreateCursor(entry.Key, entry.Label, backlog.HighestReturnedId);
+            foreach (var message in backlog.Messages)
+            {
+                Handle(pass, cursor, entry, message, ChatContext.DirectMessage);
+            }
         }
 
         cursor.LastPolledUtc = pass.NowUtc;

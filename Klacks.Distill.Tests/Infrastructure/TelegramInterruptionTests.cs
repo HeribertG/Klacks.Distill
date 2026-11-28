@@ -126,7 +126,7 @@ public class TelegramInterruptionTests
 
         (_world.CallCount(FakeTelegramConnection.Dialogs) + _world.CallCount(FakeTelegramConnection.Pinned))
             .ShouldBeLessThanOrEqualTo(TelegramDefaults.MaxDialogPages + TelegramDefaults.PinnedDialogCalls);
-        (_world.CallCount(FakeTelegramConnection.Probe) + _world.CallCount(FakeTelegramConnection.History) + _world.CallCount(FakeTelegramConnection.Search))
+        (_world.CallCount(FakeTelegramConnection.Backlog) + _world.CallCount(FakeTelegramConnection.History) + _world.CallCount(FakeTelegramConnection.Search))
             .ShouldBeLessThanOrEqualTo(TelegramDefaults.MaxPeerCallsPerPass);
     }
 
@@ -178,6 +178,78 @@ public class TelegramInterruptionTests
         _harness.Delivered.Count(message => message.ExternalId.StartsWith("u2001:", StringComparison.Ordinal)).ShouldBe(5);
         _harness.Delivered.Count(message => message.IsChatBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
         _harness.Account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task A_first_read_takes_the_newest_backlog_of_a_busy_chat_in_turns_with_another_chat_and_never_fetches_it_again()
+    {
+        const int backlogMessages = 2500;
+        var boundary = ChatBacklog.BoundaryFor(Connected);
+        var anna = _world.AddPrivate(2000, "Anna");
+        for (var id = 1; id <= backlogMessages; id++)
+        {
+            anna.Messages.Add(new FakeTelegramMessage(id, boundary.AddMinutes(-4 * (backlogMessages + 1 - id)), 2000, "before"));
+        }
+
+        anna.Messages.Add(new FakeTelegramMessage(backlogMessages + 1, Connected.AddMinutes(10), 2000, "after connecting"));
+        _world.AddPrivate(2001, "Bert").Messages.Add(new FakeTelegramMessage(1, boundary.AddDays(-1), 2001, "a day before"));
+
+        var first = await _harness.PassAsync();
+
+        first.Messages.ShouldAllBe(message => message.IsChatBacklog);
+        first.Messages.Count.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        first.Messages.ShouldContain(message => message.ExternalId == "u2001:1");
+        first.Messages.Where(message => message.ExternalId.StartsWith("u2000:", StringComparison.Ordinal)).Select(Id).Order()
+            .ShouldBe(Enumerable.Range(backlogMessages + 2 - SlackDefaults.FirstRunBacklogMessages, SlackDefaults.FirstRunBacklogMessages - 1));
+        _world.CallCount(FakeTelegramConnection.Backlog).ShouldBe(2);
+        _world.Fetched.Count(fetch => fetch.PeerKey == "u2000" && fetch.DateUtc < boundary).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _harness.Account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        var fetchedInFirstPass = _world.Fetched.Count;
+
+        var second = await _harness.PassAsync();
+
+        second.Messages.Select(message => message.ExternalId).ShouldBe([$"u2000:{backlogMessages + 1}"]);
+        await DrainAsync();
+        _world.Fetched.Skip(fetchedInFirstPass).ShouldNotContain(fetch => fetch.DateUtc < boundary);
+        _harness.Account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        ShouldHaveNoDuplicate();
+    }
+
+    [Test]
+    public async Task A_first_pass_cut_by_the_time_limit_never_spends_the_backlog_budget_twice()
+    {
+        var boundary = ChatBacklog.BoundaryFor(Connected);
+        AddBacklogChat(2000, "Anna", 120, boundary, newestMinutesBefore: 1);
+        AddBacklogChat(2001, "Bert", 5, boundary, newestMinutesBefore: 60);
+        var backlogCalls = 0;
+        _world.CancelWhen = call => call == FakeTelegramConnection.Backlog && ++backlogCalls == 2;
+
+        var cut = await _harness.PassAsync();
+
+        cut.LastError.ShouldBe(SourceAccountErrors.TelegramTimeLimit);
+        cut.Messages.Count.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _world.CancelWhen = null;
+        await DrainAsync();
+        _harness.Delivered.Count(message => message.IsChatBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _harness.Account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        ShouldHaveNoDuplicate();
+    }
+
+    [Test]
+    public async Task A_first_pass_that_stopped_before_its_cursors_were_stored_never_spends_the_backlog_budget_twice()
+    {
+        var boundary = ChatBacklog.BoundaryFor(Connected);
+        AddBacklogChat(2000, "Anna", 120, boundary, newestMinutesBefore: 1);
+        AddBacklogChat(2001, "Bert", 5, boundary, newestMinutesBefore: 60);
+
+        var first = await _harness.PassAsync(storeCursors: false);
+
+        first.Messages.Count.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _harness.Cursors.ShouldBeEmpty();
+        await DrainAsync();
+        _harness.Delivered.Count(message => message.IsChatBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _harness.Account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("120");
     }
 
     [Test]
@@ -610,6 +682,17 @@ public class TelegramInterruptionTests
         for (var id = firstId; id <= lastId; id++)
         {
             chat.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(minutesAfterConnecting).AddSeconds(id), userId, $"m{id}"));
+        }
+
+        return chat;
+    }
+
+    private FakeTelegramChat AddBacklogChat(long userId, string name, int count, DateTime boundary, int newestMinutesBefore)
+    {
+        var chat = _world.AddPrivate(userId, name);
+        for (var id = 1; id <= count; id++)
+        {
+            chat.Messages.Add(new FakeTelegramMessage(id, boundary.AddMinutes(-newestMinutesBefore - (count - id)), userId, "before"));
         }
 
         return chat;

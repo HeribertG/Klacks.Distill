@@ -38,9 +38,11 @@ public interface ITelegramConnection : IAsyncDisposable
     Task<TelegramDialogPage> GetPinnedDialogsAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// The id of the newest message of the chat sent before <paramref name="beforeUtc"/>, or 0 when there is none.
+    /// At most <paramref name="limit"/> of the newest messages of the chat sent before <paramref name="beforeUtc"/>, newest first
+    /// (Telegram's date offset), with what Telegram returned (<see cref="TelegramMessagePage.HighestReturnedId"/> is then the newest
+    /// message before that date, 0 when there is none).
     /// </summary>
-    Task<int> GetLastIdBeforeAsync(TelegramPeer peer, DateTime beforeUtc, CancellationToken cancellationToken);
+    Task<TelegramMessagePage> GetHistoryBeforeAsync(TelegramPeer peer, DateTime beforeUtc, int limit, CancellationToken cancellationToken);
 
     /// <summary>
     /// At most one page of the messages of the chat with an id above <paramref name="afterId"/>, oldest first, directly above it.

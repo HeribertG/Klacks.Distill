@@ -90,6 +90,13 @@ internal sealed class TelegramPass
 
     internal DateTime WindowStartUtc { get; }
 
+    /// <summary>
+    /// How many messages before the boundary the first read of a private chat asks for: the backlog budget left when the pass started
+    /// (the same for every chat, so the selection takes them in turns), or one message while no budget is left (only to place the
+    /// cursor).
+    /// </summary>
+    internal int BacklogFetchLimit => BacklogBudget > 0 ? BacklogBudget : TelegramDefaults.ProbeLimit;
+
     internal ChatCursor DialogList { get; }
 
     internal Dictionary<long, TelegramUserInfo> Users { get; } = [];

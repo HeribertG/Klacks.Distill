@@ -26,8 +26,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// (the library's defaults are <c>int.MaxValue</c>). A message page also carries how many message slots Telegram returned and their
 /// lowest and highest ids, before mapping and filtering, so the reader decides "end reached" on what Telegram returned, not on what
 /// could be mapped. The documented call forms: history "newer than" a cursor (<c>offset_id</c> =
-/// cursor + 1, <c>add_offset</c> = −page, <c>limit</c> = page, <c>min_id</c> = cursor; core.telegram.org/api/offsets), the probe "sent
-/// before a date" (<c>offset_date</c>, <c>limit</c> 1), the mention search with <c>inputMessagesFilterMyMentions</c> and an empty query,
+/// cursor + 1, <c>add_offset</c> = −page, <c>limit</c> = page, <c>min_id</c> = cursor; core.telegram.org/api/offsets), the history
+/// "sent before a date" (<c>offset_date</c> = the date, <c>limit</c> = what the caller asks for; "results are ordered by date
+/// (descending)", so these are the newest messages before it), the mention search with <c>inputMessagesFilterMyMentions</c> and an empty query,
 /// the chat list of folder 0 without pinned chats (a page is the end of the list only when Telegram answers with the whole list or a
 /// short slice; the next page starts after the last chat of the page Distill can address), the pinned chats of folder 0, the own user
 /// by an explicit <c>inputUserSelf</c>. The
@@ -188,7 +189,8 @@ public sealed class WTelegramConnection : ITelegramConnection
             : PageOf(result.dialogs, result.messages, result.users, result.chats, pinned: true, mayHaveMore: false);
     }
 
-    public async Task<int> GetLastIdBeforeAsync(TelegramPeer peer, DateTime beforeUtc, CancellationToken cancellationToken)
+    public async Task<TelegramMessagePage> GetHistoryBeforeAsync(
+        TelegramPeer peer, DateTime beforeUtc, int limit, CancellationToken cancellationToken)
     {
         var result = await CallAsync(
             () => Client.Messages_GetHistory(
@@ -196,13 +198,14 @@ public sealed class WTelegramConnection : ITelegramConnection
                 offset_id: NoOffset,
                 offset_date: beforeUtc,
                 add_offset: NoOffset,
-                limit: TelegramDefaults.ProbeLimit,
+                limit: limit,
                 max_id: NoOffset,
                 min_id: NoOffset,
                 hash: NoHash),
             paced: true,
             cancellationToken);
-        return MessagesAndUsersOf(result).Messages.Select(IdOf).Where(id => id > 0).DefaultIfEmpty(NoOffset).Max();
+        var page = MessagePageOf(result);
+        return page with { Messages = page.Messages.OrderByDescending(message => message.Id).ToList() };
     }
 
     public async Task<TelegramMessagePage> GetHistoryAfterAsync(TelegramPeer peer, int afterId, CancellationToken cancellationToken)

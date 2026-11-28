@@ -137,8 +137,9 @@ public class TelegramChatReaderTests
         first.Messages.ShouldNotContain(message => message.ExternalId == "u2000:1");
         first.Messages.ShouldNotContain(message => message.ExternalId == "u2000:11");
         first.Messages.ShouldContain(message => message.ExternalId == "u2000:61");
-        first.SkippedFirstRun.ShouldBe(60 - SlackDefaults.FirstRunBacklogMessages);
-        _world.CallCount(FakeTelegramConnection.Probe).ShouldBe(1);
+        first.SkippedFirstRun.ShouldBe(0);
+        _world.CallCount(FakeTelegramConnection.Backlog).ShouldBe(1);
+        _world.Fetched.ShouldNotContain(fetch => fetch.Id <= 11);
 
         var second = await _harness.PassAsync();
 
