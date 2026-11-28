@@ -59,7 +59,7 @@ public class InternetMessageIdRuleTests
     }
 
     [Test]
-    public void An_over_long_header_is_dropped_without_reading_all_of_it()
+    public void A_very_long_header_is_dropped()
     {
         InternetMessageIdRule.Normalize(new string('a', 100_000) + "@b").ShouldBeNull();
     }
