@@ -22,9 +22,10 @@ public class DeleteSourceAccountCommandHandlerTests
         var repository = Substitute.For<ISourceAccountRepository>();
         repository.RemoveAsync(id, Arg.Any<CancellationToken>()).Returns(removed);
         var tokenCache = Substitute.For<IMicrosoftAccessTokenCache>();
+        var graphTokens = Substitute.For<IMicrosoftGraphTokenCache>();
         var names = Substitute.For<IChatNameCache>();
         var world = new FakeTelegram();
-        var handler = Handler(repository, tokenCache, names, world);
+        var handler = Handler(repository, tokenCache, graphTokens, names, world);
 
         var result = await handler.Handle(new DeleteSourceAccountCommand(id), CancellationToken.None);
 
@@ -32,6 +33,7 @@ public class DeleteSourceAccountCommandHandlerTests
         result.RemoteLogout.ShouldBe(RemoteLogoutResult.NotNeeded);
         await repository.Received(1).RemoveAsync(id, Arg.Any<CancellationToken>());
         tokenCache.Received(1).Forget(id);
+        graphTokens.Received(1).Forget(id);
         names.Received(1).Forget(id);
         world.Requests.ShouldBeEmpty();
     }
@@ -47,7 +49,9 @@ public class DeleteSourceAccountCommandHandlerTests
         repository.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(account);
         repository.RemoveAsync(account.Id, Arg.Any<CancellationToken>()).Returns(true);
         var world = new FakeTelegram();
-        var handler = Handler(repository, Substitute.For<IMicrosoftAccessTokenCache>(), Substitute.For<IChatNameCache>(), world);
+        var handler = Handler(
+            repository, Substitute.For<IMicrosoftAccessTokenCache>(), Substitute.For<IMicrosoftGraphTokenCache>(),
+            Substitute.For<IChatNameCache>(), world);
 
         var result = await handler.Handle(new DeleteSourceAccountCommand(account.Id), CancellationToken.None);
 
@@ -58,9 +62,10 @@ public class DeleteSourceAccountCommandHandlerTests
     }
 
     private static DeleteSourceAccountCommandHandler Handler(
-        ISourceAccountRepository repository, IMicrosoftAccessTokenCache tokenCache, IChatNameCache names, FakeTelegram world) =>
+        ISourceAccountRepository repository, IMicrosoftAccessTokenCache tokenCache, IMicrosoftGraphTokenCache graphTokens,
+        IChatNameCache names, FakeTelegram world) =>
         new(
-            repository, tokenCache, names,
+            repository, tokenCache, graphTokens, names,
             TelegramAccountSessions.Create(
                 world, repository, Substitute.For<IMailboxCredentialResolver>(), Substitute.For<ISecretProtector>()));
 }

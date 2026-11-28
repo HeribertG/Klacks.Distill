@@ -11,18 +11,23 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Removes an account with its message references, notes and chat positions from Distill's own storage, and drops its access token and
-/// its cached chat names from memory. Nothing happens on a mail server or in Slack. A Telegram account first ends its own Telegram
+/// Removes an account with its message references, notes and chat positions from Distill's own storage, and drops its access token,
+/// its Graph token and its cached chat names from memory. Nothing happens on a mail server or in Slack. A Telegram account first ends its own Telegram
 /// session under its session lock (best effort, bounded; design 7.4, <see cref="TelegramAccountSession"/>): a stolen copy of the old
 /// session is then useless and the device leaves the user's list; the rows are removed whether that worked or not, and the outcome
 /// says which.
 /// </summary>
 /// <param name="repository">Finds and removes the account</param>
 /// <param name="tokenCache">Drops a cached Microsoft access token of the account</param>
+/// <param name="graphTokens">Drops a cached Graph token of the account</param>
 /// <param name="names">Drops the cached chat display names of the account</param>
 /// <param name="telegram">Ends a Telegram account's session and removes the account</param>
 public sealed class DeleteSourceAccountCommandHandler(
-    ISourceAccountRepository repository, IMicrosoftAccessTokenCache tokenCache, IChatNameCache names, TelegramAccountSession telegram)
+    ISourceAccountRepository repository,
+    IMicrosoftAccessTokenCache tokenCache,
+    IMicrosoftGraphTokenCache graphTokens,
+    IChatNameCache names,
+    TelegramAccountSession telegram)
     : IRequestHandler<DeleteSourceAccountCommand, DeleteSourceAccountOutcome>
 {
     public async Task<DeleteSourceAccountOutcome> Handle(DeleteSourceAccountCommand request, CancellationToken cancellationToken)
@@ -33,6 +38,7 @@ public sealed class DeleteSourceAccountCommandHandler(
             : new DeleteSourceAccountOutcome(
                 await repository.RemoveAsync(request.AccountId, cancellationToken), RemoteLogoutResult.NotNeeded);
         tokenCache.Forget(request.AccountId);
+        graphTokens.Forget(request.AccountId);
         names.Forget(request.AccountId);
         return outcome;
     }

@@ -30,6 +30,7 @@ public class MicrosoftTokenClientTests
     private const string DeviceCodeEndpoint = "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode";
     private const string TokenEndpoint = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
     private const string ImapScopes = "https://outlook.office.com/IMAP.AccessAsUser.All offline_access";
+    private const string GraphScopes = "https://graph.microsoft.com/Mail.ReadBasic offline_access";
     private const string DeviceCodeGrant = "urn:ietf:params:oauth:grant-type:device_code";
     private const string RefreshGrant = "refresh_token";
     private const string AnswerWithoutAccessToken = """{"token_type":"Bearer"}""";
@@ -240,6 +241,57 @@ public class MicrosoftTokenClientTests
         result.Kind.ShouldBe(expected);
         result.Tokens.ShouldBeNull();
         LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task Start_for_open_links_posts_only_the_graph_scope()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, DeviceCodeAnswer);
+
+        var start = await CreateClient(handler).StartOpenLinkDeviceCodeAsync(CancellationToken.None);
+
+        start.Kind.ShouldBe(MicrosoftDeviceCodeStartKind.Started);
+        handler.Uris.Single().AbsoluteUri.ShouldBe(DeviceCodeEndpoint);
+        var form = Form(handler.Bodies.Single());
+        form.Keys.ShouldBe(["client_id", "scope"], ignoreOrder: true);
+        form["scope"].ShouldBe(GraphScopes);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_graph_refresh_posts_the_refresh_token_with_only_the_graph_scope()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.OK, TokenAnswer(RotatedRefreshToken));
+
+        var result = await CreateClient(handler).RefreshForGraphAsync(RefreshToken, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenRefreshKind.Refreshed);
+        result.Tokens!.RefreshToken.ShouldBe(RotatedRefreshToken);
+        handler.Uris.Single().AbsoluteUri.ShouldBe(TokenEndpoint);
+        var form = Form(handler.Bodies.Single());
+        form["grant_type"].ShouldBe(RefreshGrant);
+        form["refresh_token"].ShouldBe(RefreshToken);
+        form["scope"].ShouldBe(GraphScopes);
+        LogShowsNoSecret();
+    }
+
+    [TestCase("invalid_grant")]
+    [TestCase("interaction_required")]
+    [TestCase("consent_required")]
+    public async Task A_graph_refresh_microsoft_no_longer_accepts_is_rejected(string error)
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, ErrorAnswer(error));
+
+        (await CreateClient(handler).RefreshForGraphAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Rejected);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_mailbox_refresh_answered_consent_required_stays_a_failure_as_before()
+    {
+        var handler = new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, ErrorAnswer("consent_required"));
+
+        (await CreateClient(handler).RefreshAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Failed);
     }
 
     [Test]

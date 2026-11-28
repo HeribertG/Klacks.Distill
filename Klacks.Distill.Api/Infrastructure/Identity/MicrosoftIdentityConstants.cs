@@ -14,6 +14,7 @@ internal static class MicrosoftIdentityConstants
     internal const string DeviceCodePathFormat = "/{0}/oauth2/v2.0/devicecode";
     internal const string TokenPathFormat = "/{0}/oauth2/v2.0/token";
     internal const string Scopes = "https://outlook.office.com/IMAP.AccessAsUser.All offline_access";
+    internal const string GraphScopes = "https://graph.microsoft.com/Mail.ReadBasic offline_access";
     internal const int DefaultIntervalSeconds = 5;
 
     internal const string ClientIdField = "client_id";
@@ -39,10 +40,13 @@ internal static class MicrosoftIdentityConstants
     internal const string ExpiredTokenError = "expired_token";
     internal const string InvalidGrantError = "invalid_grant";
     internal const string InteractionRequiredError = "interaction_required";
+    internal const string ConsentRequiredError = "consent_required";
     internal const string InvalidClientError = "invalid_client";
     internal const string UnauthorizedClientError = "unauthorized_client";
 
     internal const string StartOperation = "DeviceCodeStart";
     internal const string PollOperation = "DeviceCodePoll";
     internal const string RefreshOperation = "Refresh";
+    internal const string OpenLinkStartOperation = "OpenLinkDeviceCodeStart";
+    internal const string GraphRefreshOperation = "GraphRefresh";
 }

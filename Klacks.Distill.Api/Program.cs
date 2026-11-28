@@ -76,6 +76,7 @@ builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestS
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();
 builder.Services.AddSingleton<IPendingSignInStore, InMemoryPendingSignInStore>();
 builder.Services.AddSingleton<IMicrosoftAccessTokenCache, InMemoryMicrosoftAccessTokenCache>();
+builder.Services.AddSingleton<IMicrosoftGraphTokenCache, InMemoryMicrosoftGraphTokenCache>();
 builder.Services.AddSingleton<IMailboxCreationLock, MailboxCreationLock>();
 builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
 builder.Services.AddScoped<LlmProviderPresetSeeder>();
@@ -91,6 +92,7 @@ builder.Services.Configure<DistillOptions>(builder.Configuration.GetSection(Dist
 builder.Services.AddSingleton<IDistillClock, DistillClock>();
 builder.Services.AddScoped<ISourceAccountRepository, SourceAccountRepository>();
 builder.Services.AddScoped<IMailboxCredentialResolver, MailboxCredentialResolver>();
+builder.Services.AddScoped<IMicrosoftGraphTokenResolver, MicrosoftGraphTokenResolver>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<INoteStateRepository, NoteStateRepository>();
 builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();

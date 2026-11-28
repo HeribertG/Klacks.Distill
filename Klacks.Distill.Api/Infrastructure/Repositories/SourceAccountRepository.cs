@@ -128,6 +128,35 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         return updated > 0;
     }
 
+    public async Task<bool> SaveOpenLinkSignInAsync(
+        Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId
+                && account.Kind == SourceKind.Imap
+                && account.AuthKind == SourceAuthKind.MicrosoftOAuth
+                && account.ProtectedSecret == usedProtectedSecret)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.MailOpenLinkState, MailOpenLinkState.Enabled),
+                cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task<bool> MarkOpenLinksNeedRenewalAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId
+                && account.AuthKind == SourceAuthKind.MicrosoftOAuth
+                && account.MailOpenLinkState == MailOpenLinkState.Enabled
+                && account.ProtectedSecret == usedProtectedSecret)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(account => account.MailOpenLinkState, MailOpenLinkState.NeedsRenewal),
+                cancellationToken);
+        return updated > 0;
+    }
+
     public async Task<bool> AddSlackAsync(SourceAccount account, CancellationToken cancellationToken)
     {
         if (!SourceAccountKinds.IsSlack(account))

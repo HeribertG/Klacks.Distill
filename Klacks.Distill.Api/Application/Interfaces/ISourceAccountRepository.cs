@@ -73,6 +73,21 @@ public interface ISourceAccountRepository
     Task<bool> MarkNeedsSignInAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Stores the refresh token of a proven open-link sign-in of a Microsoft mailbox and enables its open links, and only while the
+    /// stored secret is still the one read before. Flag, last error and mailbox position stay as they are.
+    /// </summary>
+    /// <param name="usedProtectedSecret">The stored secret read inside the account's refresh lock</param>
+    /// <returns>False when the account is gone, is not a Microsoft mailbox, or its secret changed; nothing is written then</returns>
+    Task<bool> SaveOpenLinkSignInAsync(Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks the open links of a Microsoft mailbox as needing a new setup, only while they are enabled and the stored secret is the one
+    /// Microsoft refused for Graph. Never touches "needs sign-in": the mailbox is still read.
+    /// </summary>
+    /// <returns>False when nothing matched; nothing is written then</returns>
+    Task<bool> MarkOpenLinksNeedRenewalAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Inserts a Slack account unless a Slack account for the same workspace (team id) and Slack user exists. The unique index on
     /// kind, team id and user id decides a race: the loser gets false and nothing is written.
     /// </summary>

@@ -127,6 +127,32 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(matches);
     }
 
+    public Task<bool> SaveOpenLinkSignInAsync(
+        Guid accountId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var matches = Matches(accountId, usedProtectedSecret, out var account) && account!.AuthKind == SourceAuthKind.MicrosoftOAuth;
+        if (matches)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.MailOpenLinkState = MailOpenLinkState.Enabled;
+        }
+
+        Calls.Add($"SaveOpenLinkSignIn:{matches}");
+        return Task.FromResult(matches);
+    }
+
+    public Task<bool> MarkOpenLinksNeedRenewalAsync(Guid accountId, string usedProtectedSecret, CancellationToken cancellationToken)
+    {
+        var matches = Matches(accountId, usedProtectedSecret, out var account) && account!.MailOpenLinkState == MailOpenLinkState.Enabled;
+        if (matches)
+        {
+            account!.MailOpenLinkState = MailOpenLinkState.NeedsRenewal;
+        }
+
+        Calls.Add($"MarkOpenLinksNeedRenewal:{matches}");
+        return Task.FromResult(matches);
+    }
+
     public Task<bool> AddSlackAsync(SourceAccount account, CancellationToken cancellationToken)
     {
         var exists = _accounts.Values.Any(stored => stored.Kind == SourceKind.Slack
@@ -274,6 +300,6 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         ChatBacklogBoundaryUtc = account.ChatBacklogBoundaryUtc, ChatBacklogTaken = account.ChatBacklogTaken,
         ChatBacklogClosedUtc = account.ChatBacklogClosedUtc, IncludeBotMessages = account.IncludeBotMessages,
         TelegramApiId = account.TelegramApiId, FailingMailExternalId = account.FailingMailExternalId,
-        FailingMailPasses = account.FailingMailPasses,
+        FailingMailPasses = account.FailingMailPasses, MailOpenLinkState = account.MailOpenLinkState,
     };
 }

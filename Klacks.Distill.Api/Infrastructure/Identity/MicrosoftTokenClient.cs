@@ -19,7 +19,10 @@ namespace Klacks.Distill.Api.Infrastructure.Identity;
 /// application itself may come as 401); every other status, a network failure, a timeout or an unreadable answer is a failure (a poll
 /// reports it as unavailable, not as final). <c>invalid_client</c> and <c>unauthorized_client</c> (400 or 401) mean Microsoft rejected
 /// the configured application: start and poll report it as client rejected (final), a refresh as a failure that does not ask for a new
-/// sign-in. Any other 401 is no usable answer. Log lines carry the operation, the HTTP status, the exception type or the result kind;
+/// sign-in. Any other 401 is no usable answer. The scope is one of two fixed constants (the Outlook IMAP scope or the Graph
+/// <c>Mail.ReadBasic</c> scope), never free text. For the Graph refresh only, <c>consent_required</c> also counts as rejected (the
+/// optional consent is missing or withdrawn); the mailbox refresh keeps its mapping. Log lines carry the operation, the HTTP status,
+/// the exception type or the result kind;
 /// never a body, a code, a token or Microsoft's error text.
 /// </summary>
 /// <param name="httpClientFactory">Creates the named client without redirects and with a timeout</param>
@@ -30,7 +33,23 @@ public sealed class MicrosoftTokenClient(
     IOptions<MicrosoftSignInOptions> options,
     ILogger<MicrosoftTokenClient> logger) : IMicrosoftTokenClient
 {
-    public async Task<MicrosoftDeviceCodeStart> StartDeviceCodeAsync(CancellationToken cancellationToken)
+    public Task<MicrosoftDeviceCodeStart> StartDeviceCodeAsync(CancellationToken cancellationToken) =>
+        StartAsync(MicrosoftIdentityConstants.Scopes, MicrosoftIdentityConstants.StartOperation, cancellationToken);
+
+    public Task<MicrosoftDeviceCodeStart> StartOpenLinkDeviceCodeAsync(CancellationToken cancellationToken) =>
+        StartAsync(MicrosoftIdentityConstants.GraphScopes, MicrosoftIdentityConstants.OpenLinkStartOperation, cancellationToken);
+
+    public Task<MicrosoftTokenRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken) =>
+        RefreshWithAsync(
+            refreshToken, MicrosoftIdentityConstants.Scopes, MicrosoftIdentityConstants.RefreshOperation, consentMissingIsRejection: false,
+            cancellationToken);
+
+    public Task<MicrosoftTokenRefreshResult> RefreshForGraphAsync(string refreshToken, CancellationToken cancellationToken) =>
+        RefreshWithAsync(
+            refreshToken, MicrosoftIdentityConstants.GraphScopes, MicrosoftIdentityConstants.GraphRefreshOperation,
+            consentMissingIsRejection: true, cancellationToken);
+
+    private async Task<MicrosoftDeviceCodeStart> StartAsync(string scopes, string operation, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         if (!settings.IsConfigured)
@@ -43,9 +62,9 @@ public sealed class MicrosoftTokenClient(
             new Dictionary<string, string>
             {
                 [MicrosoftIdentityConstants.ClientIdField] = settings.ClientId,
-                [MicrosoftIdentityConstants.ScopeField] = MicrosoftIdentityConstants.Scopes,
+                [MicrosoftIdentityConstants.ScopeField] = scopes,
             },
-            MicrosoftIdentityConstants.StartOperation,
+            operation,
             cancellationToken);
         if (reply is null)
         {
@@ -56,8 +75,7 @@ public sealed class MicrosoftTokenClient(
         {
             var kind = IsClientRejected(reply) ? MicrosoftDeviceCodeStartKind.ClientRejected : MicrosoftDeviceCodeStartKind.Unavailable;
             logger.LogWarning(
-                "Microsoft sign-in request {Operation} was refused with status {StatusCode}: {Kind}",
-                MicrosoftIdentityConstants.StartOperation, (int)reply.StatusCode, kind);
+                "Microsoft sign-in request {Operation} was refused with status {StatusCode}: {Kind}", operation, (int)reply.StatusCode, kind);
             return MicrosoftDeviceCodeStart.Of(kind);
         }
 
@@ -71,7 +89,7 @@ public sealed class MicrosoftTokenClient(
             MicrosoftIdentityConstants.DefaultIntervalSeconds);
         if (string.IsNullOrEmpty(deviceCode) || string.IsNullOrEmpty(userCode) || expiresIn is not > 0 || !IsHttps(verificationUri))
         {
-            logger.LogWarning("Microsoft sign-in request {Operation} gave an unusable answer", MicrosoftIdentityConstants.StartOperation);
+            logger.LogWarning("Microsoft sign-in request {Operation} gave an unusable answer", operation);
             return MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable);
         }
 
@@ -106,7 +124,8 @@ public sealed class MicrosoftTokenClient(
         return result;
     }
 
-    public async Task<MicrosoftTokenRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    private async Task<MicrosoftTokenRefreshResult> RefreshWithAsync(
+        string refreshToken, string scopes, string operation, bool consentMissingIsRejection, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         if (!settings.IsConfigured)
@@ -121,15 +140,16 @@ public sealed class MicrosoftTokenClient(
                 [MicrosoftIdentityConstants.GrantTypeField] = MicrosoftIdentityConstants.RefreshTokenGrantType,
                 [MicrosoftIdentityConstants.ClientIdField] = settings.ClientId,
                 [MicrosoftIdentityConstants.RefreshTokenField] = refreshToken,
-                [MicrosoftIdentityConstants.ScopeField] = MicrosoftIdentityConstants.Scopes,
+                [MicrosoftIdentityConstants.ScopeField] = scopes,
             },
-            MicrosoftIdentityConstants.RefreshOperation,
+            operation,
             cancellationToken);
-        var result = reply is null ? MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed) : ToRefreshResult(reply);
+        var result = reply is null
+            ? MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed)
+            : ToRefreshResult(reply, consentMissingIsRejection);
         if (result.Kind != MicrosoftTokenRefreshKind.Refreshed)
         {
-            logger.LogWarning(
-                "Microsoft sign-in request {Operation} ended: {Kind}", MicrosoftIdentityConstants.RefreshOperation, result.Kind);
+            logger.LogWarning("Microsoft sign-in request {Operation} ended: {Kind}", operation, result.Kind);
         }
 
         return result;
@@ -163,7 +183,7 @@ public sealed class MicrosoftTokenClient(
         });
     }
 
-    private static MicrosoftTokenRefreshResult ToRefreshResult(Reply reply)
+    private static MicrosoftTokenRefreshResult ToRefreshResult(Reply reply, bool consentMissingIsRejection)
     {
         if (reply.StatusCode == HttpStatusCode.OK)
         {
@@ -181,6 +201,7 @@ public sealed class MicrosoftTokenClient(
         return MicrosoftTokenRefreshResult.Of(ReadString(reply.Body.RootElement, MicrosoftIdentityConstants.ErrorProperty) switch
         {
             MicrosoftIdentityConstants.InvalidGrantError or MicrosoftIdentityConstants.InteractionRequiredError => MicrosoftTokenRefreshKind.Rejected,
+            MicrosoftIdentityConstants.ConsentRequiredError when consentMissingIsRejection => MicrosoftTokenRefreshKind.Rejected,
             _ => MicrosoftTokenRefreshKind.Failed,
         });
     }

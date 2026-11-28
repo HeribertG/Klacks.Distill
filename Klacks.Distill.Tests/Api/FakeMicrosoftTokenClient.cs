@@ -7,8 +7,8 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// Stands in for Microsoft: returns the configured device code, the queued poll answers (pending when the queue is empty) and the
-/// configured refresh answer, and records what it was asked.
+/// Stands in for Microsoft: returns the configured device code (for the mailbox and for the open links), the queued poll answers
+/// (pending when the queue is empty) and the configured mailbox and Graph refresh answers, and records what it was asked.
 /// </summary>
 internal sealed class FakeMicrosoftTokenClient : IMicrosoftTokenClient
 {
@@ -25,6 +25,12 @@ internal sealed class FakeMicrosoftTokenClient : IMicrosoftTokenClient
     internal List<string> PolledDeviceCodes { get; } = [];
 
     internal List<string> RefreshedTokens { get; } = [];
+
+    internal MicrosoftTokenRefreshResult GraphRefreshResult { get; set; } = MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed);
+
+    internal int OpenLinkStartCount { get; private set; }
+
+    internal List<string> GraphRefreshedTokens { get; } = [];
 
     public Task<MicrosoftDeviceCodeStart> StartDeviceCodeAsync(CancellationToken cancellationToken)
     {
@@ -48,5 +54,19 @@ internal sealed class FakeMicrosoftTokenClient : IMicrosoftTokenClient
     {
         RefreshedTokens.Add(refreshToken);
         return Task.FromResult(RefreshResult);
+    }
+
+    public Task<MicrosoftDeviceCodeStart> StartOpenLinkDeviceCodeAsync(CancellationToken cancellationToken)
+    {
+        OpenLinkStartCount++;
+        return Task.FromResult(DeviceCode is null
+            ? MicrosoftDeviceCodeStart.Of(MicrosoftDeviceCodeStartKind.Unavailable)
+            : MicrosoftDeviceCodeStart.Started(DeviceCode));
+    }
+
+    public Task<MicrosoftTokenRefreshResult> RefreshForGraphAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        GraphRefreshedTokens.Add(refreshToken);
+        return Task.FromResult(GraphRefreshResult);
     }
 }
