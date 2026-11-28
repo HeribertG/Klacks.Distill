@@ -14,11 +14,11 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Asks Telegram for a new code of a waiting sign-in in the code phase, not before <see cref="TelegramDefaults.CodeResendAfterSeconds"/>
 /// after the last one (then too early, with the seconds left). An unknown, ended, expired sign-in or one in the password phase is
-/// unknown. The new code hash replaces the old one. A flood wait is rate-limited and another Telegram failure is unavailable; the
-/// sign-in stays in both cases until it expires. A call that times out (awaited through <see cref="TelegramAuthorizingCall"/>) or an
-/// answer that unexpectedly authorizes the session ends the sign-in after a log-out of the new session (unavailable; when that log-out
-/// is not confirmed: the session may remain): a resend never creates an account. Every outcome carries the sign-in's state as the store
-/// holds it after the step.
+/// unknown. The new code hash replaces the old one. A flood wait is rate-limited and the sign-in stays until it expires. Any other
+/// Telegram failure, a call that times out (awaited through <see cref="TelegramAuthorizingCall"/>) and an answer that unexpectedly
+/// authorizes the session end the sign-in after a log-out of the new session, as the start does (Telegram may have authorized the
+/// session before the failure; unavailable, and when that log-out is not confirmed: the session may remain): a resend never creates
+/// an account. Every outcome carries the sign-in's state as the store holds it after the step.
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Ends a sign-in after a log-out</param>
@@ -81,12 +81,15 @@ public sealed class ResendTelegramCodeCommandHandler(
             pending.CodeSentUtc = now;
             return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.Resent);
         }
-        catch (TelegramCallException exception)
+        catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.FloodWait)
         {
             logger.LogWarning("Telegram sign-in {SignInId}: no new code ({Kind})", pending.Id, exception.Kind);
-            return exception.Kind == TelegramErrorKind.FloodWait
-                ? new ResendTelegramCodeOutcome(ResendTelegramCodeResult.RateLimited, exception.RetryAfterSeconds)
-                : new ResendTelegramCodeOutcome(ResendTelegramCodeResult.TelegramUnavailable);
+            return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.RateLimited, exception.RetryAfterSeconds);
+        }
+        catch (TelegramCallException exception)
+        {
+            logger.LogWarning("Telegram sign-in {SignInId}: no new code ({Kind}); its session is ended", pending.Id, exception.Kind);
+            return await AbandonAsync(pending);
         }
         catch (TelegramCallUnsettledException)
         {

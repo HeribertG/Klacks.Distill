@@ -1076,6 +1076,40 @@ public class TelegramSignInHandlerTests
         _world.OpenConnections.ShouldBe(0);
     }
 
+    [TestCase(TelegramErrorKind.Unreachable)]
+    [TestCase(TelegramErrorKind.Other)]
+    [TestCase(TelegramErrorKind.CodeExpired)]
+    [TestCase(TelegramErrorKind.SignInFailed)]
+    public async Task A_telegram_failure_on_a_resend_ends_the_sign_in_after_a_log_out(TelegramErrorKind kind)
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(kind));
+
+        var outcome = await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+
+        outcome.Result.ShouldBe(ResendTelegramCodeResult.TelegramUnavailable);
+        outcome.State.ShouldBe(TelegramSignInState.Ended);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _store.Find(signInId).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_telegram_failure_on_a_resend_whose_log_out_fails_says_that_the_session_may_remain()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(TelegramErrorKind.Unreachable));
+        _world.LogOutFailure = new TelegramCallException(TelegramErrorKind.Unreachable);
+
+        var outcome = await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+
+        outcome.Result.ShouldBe(ResendTelegramCodeResult.SessionMayRemain);
+        outcome.State.ShouldBe(TelegramSignInState.Ended);
+        _store.Find(signInId).ShouldBeNull();
+    }
+
     [Test]
     public async Task A_flood_wait_on_a_resend_keeps_the_sign_in()
     {

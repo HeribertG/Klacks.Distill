@@ -623,7 +623,7 @@ public class TelegramSignInApiTests
     }
 
     [Test]
-    public async Task A_502_on_resend_says_waiting_when_the_sign_in_stays()
+    public async Task A_502_on_resend_after_a_telegram_failure_ends_the_sign_in_after_a_log_out_and_says_ended()
     {
         using var factory = CreateFactory();
         using var client = await factory.CreateSignedInClientAsync();
@@ -634,8 +634,27 @@ public class TelegramSignInApiTests
         var response = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
-        SignInState(response).ShouldBe(Waiting);
-        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+        SignInState(response).ShouldBe(Ended);
+        (await response.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task A_502_on_resend_whose_log_out_is_not_confirmed_says_that_a_session_may_remain_and_ended()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(TelegramErrorKind.Other));
+        _world.LogOutFailure = new TelegramCallException(TelegramErrorKind.Unreachable);
+
+        var response = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        SignInState(response).ShouldBe(Ended);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"SessionMayRemain\"}");
     }
 
     [Test]

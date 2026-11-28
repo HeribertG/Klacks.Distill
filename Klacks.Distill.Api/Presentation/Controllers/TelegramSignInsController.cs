@@ -67,8 +67,9 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
 
     /// <response code="200">A new code was sent. Body: <c>resendAfterSeconds</c>, the wait before the next one may be asked for.</response>
     /// <response code="404">Unknown, ended or expired sign-in, or one that waits for the password.</response>
-    /// <response code="429">Too early (header Retry-After with the seconds left) or Telegram asked to wait.</response>
-    /// <response code="502">Telegram could not be reached or failed.</response>
+    /// <response code="429">Too early (header Retry-After with the seconds left) or Telegram asked to wait; the sign-in stays.</response>
+    /// <response code="502">Telegram could not be reached or failed; the sign-in always ended (its new session was logged out, or the
+    /// body is <c>{ "kind": "SessionMayRemain" }</c>).</response>
     [HttpPost("{signInId:guid}/code/resend")]
     public async Task<IActionResult> Resend(Guid signInId, CancellationToken cancellationToken)
     {
