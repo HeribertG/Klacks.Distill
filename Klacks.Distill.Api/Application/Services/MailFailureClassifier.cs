@@ -22,9 +22,18 @@ namespace Klacks.Distill.Api.Application.Services;
 /// The repositories that write while a mail is processed (message references and notes, token usage) wrap every refusal in one of
 /// these two, so this layer needs no database library type; an EF Core refusal that reached this classifier unwrapped would count.
 /// Every other exception (a platform mismatch, an argument, format or invalid-operation exception raised for this mail) counts.
+/// An <see cref="AggregateException"/> is walked into every one of its inner exceptions, not only the first: each inner exception
+/// continues the chain above the aggregate (the exceptions that wrap it) and is judged by the line above, and the aggregate counts when
+/// any one of them counts; it does not count only when all of them are known infrastructure failures (one failure about the mail is
+/// enough to blame the mail, as it would be alone). An aggregate without inner exceptions is judged like any other exception. Walking
+/// stops at <see cref="MaxExceptionDepth"/> exceptions from the outermost one down, and after <see cref="MaxExceptionsWalked"/>
+/// exceptions in all: what lies beyond counts nothing, the doubtful side, as above.
 /// </summary>
 public static class MailFailureClassifier
 {
+    public const int MaxExceptionDepth = 32;
+    public const int MaxExceptionsWalked = 256;
+
     private const int SqlStateClassLength = 2;
     private const string DataExceptionClass = "22";
     private const string IntegrityConstraintViolationClass = "23";
@@ -33,12 +42,40 @@ public static class MailFailureClassifier
     /// <returns>True when the failure counts against the mail</returns>
     public static bool CountsAgainstMail(Exception failure)
     {
-        var chain = new List<Exception>();
-        for (Exception? current = failure; current is not null; current = current.InnerException)
+        var walked = 0;
+        return PathCounts(failure, [], ref walked);
+    }
+
+    private static bool PathCounts(Exception start, IReadOnlyList<Exception> above, ref int walked)
+    {
+        var chain = new List<Exception>(above);
+        for (Exception? current = start; current is not null; current = current.InnerException)
         {
+            if (chain.Count >= MaxExceptionDepth || ++walked > MaxExceptionsWalked)
+            {
+                return false;
+            }
+
             chain.Add(current);
+            if (current is AggregateException { InnerExceptions.Count: > 0 } aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions)
+                {
+                    if (PathCounts(inner, chain, ref walked))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
 
+        return ChainCounts(chain);
+    }
+
+    private static bool ChainCounts(List<Exception> chain)
+    {
         if (chain.OfType<DbException>().FirstOrDefault() is { } database)
         {
             return database.SqlState is { Length: >= SqlStateClassLength } state

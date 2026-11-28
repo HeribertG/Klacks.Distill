@@ -15,7 +15,10 @@ namespace Klacks.Distill.Tests.Application;
 /// The table of Amendment U, I-2: which failure raised while one mail is processed counts against that mail. A database error of
 /// PostgreSQL class 22 (data) or 23 (constraint) counts, read from <see cref="System.Data.Common.DbException.SqlState"/> also through
 /// inner exceptions; every other database error, a database refusal without a PostgreSQL error inside, an HTTP, socket, I/O or timeout
-/// failure and a cancellation do not; any other exception counts.
+/// failure and a cancellation do not; any other exception counts. An aggregate counts when any one of its inner exceptions, walked
+/// the same way, counts (so it does not count only when all of them are infrastructure failures); a failure deeper than
+/// <see cref="MailFailureClassifier.MaxExceptionDepth"/> or beyond <see cref="MailFailureClassifier.MaxExceptionsWalked"/> walked
+/// exceptions does not count.
 /// </summary>
 [TestFixture]
 public class MailFailureClassifierTests
@@ -64,6 +67,36 @@ public class MailFailureClassifierTests
         yield return Case("cancellation", new OperationCanceledException(), false);
         yield return Case("task cancellation", new TaskCanceledException(), false);
         yield return Case("invalid operation around an io failure", new InvalidOperationException("x", new IOException()), false);
+        yield return Case("aggregate, infrastructure first and a format failure second",
+            new AggregateException(new IOException(), new FormatException()), true);
+        yield return Case("aggregate, a format failure first and infrastructure second",
+            new AggregateException(new FormatException(), new IOException()), true);
+        yield return Case("aggregate of infrastructure failures only", new AggregateException(new IOException(), new HttpRequestException()), false);
+        yield return Case("aggregate, a deadlock first and a constraint violation second",
+            new AggregateException(Stored(Postgres("40P01")), Stored(Postgres("23505"))), true);
+        yield return Case("aggregate of a deadlock and a disk-full refusal", new AggregateException(Stored(Postgres("40P01")), Usage(Postgres("53100"))), false);
+        yield return Case("aggregate nested in an aggregate, the counting failure inside",
+            new AggregateException(new IOException(), new AggregateException(new TimeoutException(), new ArgumentException())), true);
+        yield return Case("storage exception around an aggregate with a format failure",
+            new MessageStorageException(new AggregateException(new FormatException())), false);
+        yield return Case("aggregate without inner exceptions", new AggregateException(), true);
+        yield return Case("a format failure within the depth limit",
+            Nested(MailFailureClassifier.MaxExceptionDepth - 1, new FormatException()), true);
+        yield return Case("a format failure below the depth limit", Nested(MailFailureClassifier.MaxExceptionDepth, new FormatException()), false);
+        yield return Case("an aggregate too wide to walk", new AggregateException(
+            Enumerable.Range(0, MailFailureClassifier.MaxExceptionsWalked).Select(_ => (Exception)new IOException())
+                .Append(new FormatException())), false);
+    }
+
+    private static Exception Nested(int wrappers, Exception innermost)
+    {
+        var current = innermost;
+        for (var wrapper = 0; wrapper < wrappers; wrapper++)
+        {
+            current = new InvalidOperationException("x", current);
+        }
+
+        return current;
     }
 
     [TestCaseSource(nameof(Cases))]
