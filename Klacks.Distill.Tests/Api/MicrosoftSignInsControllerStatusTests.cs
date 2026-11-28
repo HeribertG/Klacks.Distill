@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -53,6 +54,7 @@ public class MicrosoftSignInsControllerStatusTests
             [StartMicrosoftSignInResult.AccountAlreadyExists] = Unprocessable,
             [StartMicrosoftSignInResult.ClientRejected] = PreconditionFailed,
             [StartMicrosoftSignInResult.InvalidName] = BadRequest,
+            [StartMicrosoftSignInResult.MailboxNeedsSignIn] = FailedDependency,
         };
         var actual = new Dictionary<StartMicrosoftSignInResult, int>();
 
@@ -71,7 +73,7 @@ public class MicrosoftSignInsControllerStatusTests
     }
 
     [Test]
-    public async Task Every_complete_result_has_its_own_status_code_except_the_two_kinds_of_not_found()
+    public async Task Every_complete_result_has_its_own_status_code_except_the_two_kinds_of_not_found_and_of_unprocessable()
     {
         var expected = new Dictionary<CompleteMicrosoftSignInResult, int>
         {
@@ -85,6 +87,7 @@ public class MicrosoftSignInsControllerStatusTests
             [CompleteMicrosoftSignInResult.MailboxRefusedLogin] = FailedDependency,
             [CompleteMicrosoftSignInResult.AccountAlreadyExists] = Unprocessable,
             [CompleteMicrosoftSignInResult.ClientRejected] = PreconditionFailed,
+            [CompleteMicrosoftSignInResult.OpenLinksNotVerified] = Unprocessable,
         };
         var actual = new Dictionary<CompleteMicrosoftSignInResult, int>();
 
@@ -97,7 +100,52 @@ public class MicrosoftSignInsControllerStatusTests
         }
 
         actual.ShouldBe(expected, ignoreOrder: true);
-        actual.Values.Distinct().Count().ShouldBe(actual.Count - 1);
+        actual.Values.Distinct().Count().ShouldBe(actual.Count - 2);
+    }
+
+    [Test]
+    public async Task The_two_unprocessable_complete_answers_are_told_apart_by_their_body()
+    {
+        _mediator.Send(Arg.Any<IRequest<CompleteMicrosoftSignInOutcome>>(), Arg.Any<CancellationToken>())
+            .Returns(new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.OpenLinksNotVerified, null));
+        var notVerified = await _controller.Complete(Guid.NewGuid(), CancellationToken.None);
+        _mediator.Send(Arg.Any<IRequest<CompleteMicrosoftSignInOutcome>>(), Arg.Any<CancellationToken>())
+            .Returns(new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.AccountAlreadyExists, null));
+        var exists = await _controller.Complete(Guid.NewGuid(), CancellationToken.None);
+
+        notVerified.ShouldBeOfType<UnprocessableEntityObjectResult>().Value
+            .ShouldBe(new MicrosoftSignInRefused(CompleteMicrosoftSignInResult.OpenLinksNotVerified));
+        exists.ShouldBeOfType<UnprocessableEntityResult>();
+    }
+
+    [Test]
+    public async Task The_open_link_start_route_asks_for_an_open_link_sign_in_of_that_account()
+    {
+        var accountId = Guid.NewGuid();
+        _mediator.Send(Arg.Any<IRequest<StartMicrosoftSignInOutcome>>(), Arg.Any<CancellationToken>())
+            .Returns(new StartMicrosoftSignInOutcome(StartMicrosoftSignInResult.Started, Started));
+
+        var answer = await _controller.StartOpenLinks(accountId, CancellationToken.None);
+
+        StatusOf(answer).ShouldBe(Ok);
+        await _mediator.Received(1).Send(
+            Arg.Is<IRequest<StartMicrosoftSignInOutcome>>(request => request.Equals(
+                new StartMicrosoftSignInCommand(null, accountId, MicrosoftSignInPurpose.OpenLinks))),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_completed_open_link_sign_in_says_so_in_its_body()
+    {
+        var accountId = Guid.NewGuid();
+        _mediator.Send(Arg.Any<IRequest<CompleteMicrosoftSignInOutcome>>(), Arg.Any<CancellationToken>())
+            .Returns(new CompleteMicrosoftSignInOutcome(
+                CompleteMicrosoftSignInResult.Completed, accountId, Renewed: true, MailboxVerified: true, OpenLinksEnabled: true));
+
+        var answer = await _controller.Complete(Guid.NewGuid(), CancellationToken.None);
+
+        answer.ShouldBeOfType<ObjectResult>().Value.ShouldBe(new MicrosoftSignInCompleted(accountId, true, true, true));
+        StatusOf(answer).ShouldBe(Ok);
     }
 
     [Test]

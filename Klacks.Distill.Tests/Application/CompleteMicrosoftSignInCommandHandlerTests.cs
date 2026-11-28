@@ -44,6 +44,8 @@ public class CompleteMicrosoftSignInCommandHandlerTests
     private InMemoryMicrosoftAccessTokenCache _tokenCache = null!;
     private IDistillClock _clock = null!;
     private LogCapture _logs = null!;
+    private IOpenLinkConsentCompleter _openLinkConsent = null!;
+    private InMemoryMicrosoftGraphTokenCache _graphTokens = null!;
     private CompleteMicrosoftSignInCommandHandler _handler = null!;
 
     [SetUp]
@@ -61,9 +63,11 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         _clock = Substitute.For<IDistillClock>();
         _clock.UtcNow.Returns(Now.AddSeconds(IntervalSeconds));
         _logs = new LogCapture();
+        _openLinkConsent = Substitute.For<IOpenLinkConsentCompleter>();
+        _graphTokens = new InMemoryMicrosoftGraphTokenCache(new AdjustableTimeProvider(new DateTimeOffset(Now)));
         _handler = new CompleteMicrosoftSignInCommandHandler(
             _repository, _tokenClient, _store, _protector, _tokenCache, _tester, new MailboxCreationLock(), _clock,
-            new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(_logs));
+            new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(_logs), _graphTokens, _openLinkConsent);
     }
 
     [Test]
@@ -466,6 +470,79 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         outcomes.Count(outcome => outcome.Result == CompleteMicrosoftSignInResult.AccountAlreadyExists).ShouldBe(1);
         accounts.Count.ShouldBe(1);
         _tokenCache.LockCount.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_open_link_sign_in_goes_to_the_consent_completer_and_never_to_the_mailbox_store()
+    {
+        var accountId = Guid.NewGuid();
+        var signIn = HoldOpenLinks(accountId);
+        var tokens = new MicrosoftTokens(AccessToken, RefreshToken, TokenLifetimeSeconds);
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(tokens));
+        _openLinkConsent.CompleteAsync(Arg.Any<PendingMicrosoftSignIn>(), Arg.Any<MicrosoftTokens>())
+            .Returns(new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Completed, accountId, true, true, true));
+
+        await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        await _openLinkConsent.Received(1).CompleteAsync(
+            Arg.Is<PendingMicrosoftSignIn>(held => held.Id == signIn.Id && held.Purpose == MicrosoftSignInPurpose.OpenLinks),
+            Arg.Is<MicrosoftTokens>(issued => issued.RefreshToken == RefreshToken && issued.AccessToken == AccessToken));
+        await _tester.DidNotReceiveWithAnyArgs().TestAsync(default!, default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task A_mailbox_sign_in_never_reaches_the_consent_completer()
+    {
+        var signIn = Hold(Guid.NewGuid());
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken, TokenLifetimeSeconds)));
+        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        await _openLinkConsent.DidNotReceiveWithAnyArgs().CompleteAsync(default!, default!);
+        await _repository.Received(1).SaveRenewedSignInAsync(signIn.AccountId!.Value, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_renewed_mailbox_sign_in_drops_the_cached_graph_token()
+    {
+        var accountId = Guid.NewGuid();
+        var signIn = Hold(accountId);
+        _graphTokens.Store(accountId, "graph-token-marker", TokenLifetimeSeconds, "graph-source-marker");
+        PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken, TokenLifetimeSeconds)));
+        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        _graphTokens.TryGet(accountId).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_expired_open_link_sign_in_ends_and_changes_nothing()
+    {
+        var signIn = HoldOpenLinks(Guid.NewGuid());
+        _clock.UtcNow.Returns(Now.AddSeconds(LifetimeSeconds));
+
+        var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Expired);
+        _store.Find(signIn.Id).ShouldBeNull();
+        await _openLinkConsent.DidNotReceiveWithAnyArgs().CompleteAsync(default!, default!);
+        await _tokenClient.DidNotReceiveWithAnyArgs().PollDeviceCodeAsync(default!, default);
+    }
+
+    private PendingMicrosoftSignIn HoldOpenLinks(Guid accountId)
+    {
+        var signIn = new PendingMicrosoftSignIn
+        {
+            Id = Guid.NewGuid(), DeviceCode = DeviceCode, DisplayName = DisplayName, MailboxAddress = MailboxAddress, AccountId = accountId,
+            Purpose = MicrosoftSignInPurpose.OpenLinks, ExpiresUtc = Now.AddSeconds(LifetimeSeconds), IntervalSeconds = IntervalSeconds,
+            NextPollUtc = Now.AddSeconds(IntervalSeconds),
+        };
+        _store.TryAdd(signIn, Now).ShouldBeTrue();
+        return signIn;
     }
 
     private PendingMicrosoftSignIn Hold(Guid? accountId)

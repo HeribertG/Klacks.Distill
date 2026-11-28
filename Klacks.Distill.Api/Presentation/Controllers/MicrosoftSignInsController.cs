@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// Microsoft sign-in by device code: start for a new account, start to renew the sign-in of an existing Microsoft account, and
-/// complete. Start answers the user code and Microsoft's page, never the device code. Complete asks Microsoft at most once per call
+/// Microsoft sign-in by device code: start for a new account, start to renew the sign-in of an existing Microsoft account, start the
+/// setup of the open links in Outlook of an existing Microsoft account, and complete. Start answers the user code and Microsoft's page, never the device code. Complete asks Microsoft at most once per call
 /// and answers 202 while the user has not finished; the caller calls again after the interval. When Microsoft issued the tokens,
 /// the login is tried once at the Microsoft mail server before anything is saved. No response carries a code or a token except the
 /// start response, which carries the user code and the verification address. Failures carry only the status code (ASP.NET Core problem
@@ -57,12 +57,30 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
         StartAsync(new StartMicrosoftSignInCommand(null, accountId), cancellationToken);
 
     /// <summary>
+    /// Starts the sign-in that sets up the open links in Outlook for an existing Microsoft mailbox: a device code for the delegated
+    /// Graph permission <c>Mail.ReadBasic</c> only. No body. The mailbox is not signed in again and keeps being read. Complete it with
+    /// the complete route; it stores nothing before the new sign-in has proven that it serves this mailbox.
+    /// </summary>
+    /// <response code="200">Started. Same body as for a new account.</response>
+    /// <response code="400">The account is not a Microsoft account.</response>
+    /// <response code="404">No account has this id (also when the id is not a guid).</response>
+    /// <response code="409">The Microsoft sign-in is not configured (no valid client id).</response>
+    /// <response code="412">Microsoft rejected the configured application (wrong client id or app registration); nothing was started.</response>
+    /// <response code="424">The mailbox needs a new Microsoft sign-in first ("Neu anmelden"); nothing was sent to Microsoft.</response>
+    /// <response code="429">Three sign-ins are already waiting.</response>
+    /// <response code="502">Microsoft refused the request for another reason or could not be reached.</response>
+    [HttpPost("accounts/{accountId:guid}/open-links")]
+    public Task<IActionResult> StartOpenLinks(Guid accountId, CancellationToken cancellationToken) =>
+        StartAsync(new StartMicrosoftSignInCommand(null, accountId, MicrosoftSignInPurpose.OpenLinks), cancellationToken);
+
+    /// <summary>
     /// Asks Microsoft once whether the user finished the sign-in. A call before the interval has passed is answered 202 without
     /// asking Microsoft. After tokens were issued the new access token is tried once at the Microsoft mail server (read-only); a
     /// rejected login saves and creates nothing, any other failure of that check saves the sign-in and reports it unverified.
     /// </summary>
-    /// <response code="200">The sign-in of an existing account was renewed. Body: <c>accountId</c>, <c>renewed</c> (true),
-    /// <c>mailboxVerified</c> (false when the mail server could not be checked and the sign-in was saved unchecked).</response>
+    /// <response code="200">The sign-in of an existing account was renewed, or its open links were set up. Body: <c>accountId</c>,
+    /// <c>renewed</c> (true), <c>mailboxVerified</c> (false when the mail server could not be checked and the sign-in was saved
+    /// unchecked; always true for open links), <c>openLinksEnabled</c> (true only when the sign-in set up the open links).</response>
     /// <response code="201">A new account was created. Same body, <c>renewed</c> is false.</response>
     /// <response code="202">Still waiting (the user has not finished, the interval has not passed, or Microsoft did not give a usable
     /// answer); empty body. The sign-in stays alive; call again after the interval.</response>
@@ -71,7 +89,9 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// <response code="409">The user declined the sign-in on Microsoft's page. It ended; start again.</response>
     /// <response code="410">The code expired. It ended; start again.</response>
     /// <response code="422">A new account was refused because an account for this mailbox exists already (another sign-in finished
-    /// first). The sign-in ended; nothing was saved.</response>
+    /// first). The sign-in ended; nothing was saved. Empty body. Or, for an open-link sign-in, body <c>{ "kind": "OpenLinksNotVerified" }</c>:
+    /// the new sign-in could not be proven to serve this mailbox (no IMAP token from it, or the mail server could not be checked);
+    /// it ended and nothing changed.</response>
     /// <response code="424">Microsoft's sign-in worked but the mailbox refused the login with it: the wrong Microsoft account was
     /// signed in, or IMAP is switched off for the mailbox. The sign-in ended; nothing was saved or changed.</response>
     /// <response code="412">Microsoft rejected the configured application (wrong client id or app registration). It ended;
@@ -92,6 +112,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
             CompleteMicrosoftSignInResult.MailboxRefusedLogin => StatusCode(StatusCodes.Status424FailedDependency),
             CompleteMicrosoftSignInResult.Failed => StatusCode(StatusCodes.Status502BadGateway),
             CompleteMicrosoftSignInResult.ClientRejected => StatusCode(StatusCodes.Status412PreconditionFailed),
+            CompleteMicrosoftSignInResult.OpenLinksNotVerified => UnprocessableEntity(new MicrosoftSignInRefused(outcome.Result)),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
     }
@@ -110,13 +131,14 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
             StartMicrosoftSignInResult.MicrosoftUnavailable => StatusCode(StatusCodes.Status502BadGateway),
             StartMicrosoftSignInResult.ClientRejected => StatusCode(StatusCodes.Status412PreconditionFailed),
             StartMicrosoftSignInResult.InvalidName => BadRequest(),
+            StartMicrosoftSignInResult.MailboxNeedsSignIn => StatusCode(StatusCodes.Status424FailedDependency),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
     }
 
     private ObjectResult Completed(CompleteMicrosoftSignInOutcome outcome)
     {
-        var body = new MicrosoftSignInCompleted(outcome.AccountId!.Value, outcome.Renewed, outcome.MailboxVerified);
+        var body = new MicrosoftSignInCompleted(outcome.AccountId!.Value, outcome.Renewed, outcome.MailboxVerified, outcome.OpenLinksEnabled);
         return StatusCode(outcome.Renewed ? StatusCodes.Status200OK : StatusCodes.Status201Created, body);
     }
 }

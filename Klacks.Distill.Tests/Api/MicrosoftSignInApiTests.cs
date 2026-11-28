@@ -49,7 +49,7 @@ public class MicrosoftSignInApiTests
 
     private static readonly DateTimeOffset Start = new(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
     private static readonly string[] StartProperties = ["signInId", "userCode", "verificationUri", "expiresUtc", "intervalSeconds"];
-    private static readonly string[] CompletedProperties = ["accountId", "renewed", "mailboxVerified"];
+    private static readonly string[] CompletedProperties = ["accountId", "renewed", "mailboxVerified", "openLinksEnabled"];
 
     private FakeMicrosoftTokenClient _tokens = null!;
     private FakeSourceConnectionTester _tester = null!;
@@ -233,6 +233,7 @@ public class MicrosoftSignInApiTests
         completed.EnumerateObject().Select(property => property.Name).ShouldBe(CompletedProperties, ignoreOrder: true);
         completed.GetProperty("renewed").GetBoolean().ShouldBeFalse();
         completed.GetProperty("mailboxVerified").GetBoolean().ShouldBeTrue();
+        completed.GetProperty("openLinksEnabled").GetBoolean().ShouldBeFalse();
         again.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         _tokens.PolledDeviceCodes.ShouldBe([DeviceCodeValue, DeviceCodeValue]);
 

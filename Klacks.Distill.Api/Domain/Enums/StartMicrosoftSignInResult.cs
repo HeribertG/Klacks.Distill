@@ -13,4 +13,5 @@ public enum StartMicrosoftSignInResult
     AccountAlreadyExists = 6,
     ClientRejected = 7,
     InvalidName = 8,
+    MailboxNeedsSignIn = 9,
 }

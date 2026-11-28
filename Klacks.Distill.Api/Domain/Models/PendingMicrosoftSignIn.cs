@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
+
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
@@ -7,6 +9,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// refers to the sign-in by <see cref="Id"/>. A class, not a record, so that its text form never shows the device code.
 /// <see cref="AccountId"/> is the account whose sign-in is renewed, or null for a new account. <see cref="IconKey"/> is the icon
 /// chosen at the start for a new account (null for none or for a renewal); it goes to the account that completion creates.
+/// <see cref="Purpose"/> says whether it signs in the mailbox or sets up the open links; an open-link sign-in always has an
+/// <see cref="AccountId"/>.
 /// </summary>
 public sealed class PendingMicrosoftSignIn
 {
@@ -21,6 +25,8 @@ public sealed class PendingMicrosoftSignIn
     public Guid? AccountId { get; init; }
 
     public string? IconKey { get; init; }
+
+    public MicrosoftSignInPurpose Purpose { get; init; }
 
     public DateTime ExpiresUtc { get; init; }
 

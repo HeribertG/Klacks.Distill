@@ -42,7 +42,7 @@ public class LocalApiTests
         ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked", "promoted", "chatContext"];
 
     private static readonly string[] AccountProperties =
-        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn", "kind", "processingMode", "aiAllowed", "notifyPreviewEnabled", "includeBotMessages", "iconKey"];
+        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn", "kind", "processingMode", "aiAllowed", "notifyPreviewEnabled", "includeBotMessages", "iconKey", "mailOpenLinkState"];
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -163,6 +163,7 @@ public class LocalApiTests
         accounts.Single().EnumerateObject().Select(property => property.Name).ShouldBe(AccountProperties, ignoreOrder: true);
         accounts.Single().GetProperty("authKind").GetString().ShouldBe("Password");
         accounts.Single().GetProperty("needsSignIn").GetBoolean().ShouldBeFalse();
+        accounts.Single().GetProperty("mailOpenLinkState").GetString().ShouldBe("NotSetUp");
         foreach (var provider in providers)
         {
             provider.EnumerateObject().Select(property => property.Name).ShouldBe(ProviderProperties, ignoreOrder: true);

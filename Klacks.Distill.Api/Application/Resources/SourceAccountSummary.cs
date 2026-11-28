@@ -16,6 +16,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="NotifyPreviewEnabled">Whether notify-only notes of this account show a text preview (only meaningful in NotifyOnly)</param>
 /// <param name="IncludeBotMessages">Whether messages that bots and apps address to the owner are read (only meaningful for a chat account)</param>
 /// <param name="IconKey">The chosen icon, or null for the default of the kind (drawn by the UI); a stored key that is no longer allowed is null</param>
+/// <param name="MailOpenLinkState">Whether the open links in Outlook are set up (Microsoft mailboxes; NotSetUp for every other account)</param>
 public sealed record SourceAccountSummary(
     Guid Id,
     string DisplayName,
@@ -32,4 +33,5 @@ public sealed record SourceAccountSummary(
     bool AiAllowed,
     bool NotifyPreviewEnabled,
     bool IncludeBotMessages,
-    string? IconKey);
+    string? IconKey,
+    MailOpenLinkState MailOpenLinkState = MailOpenLinkState.NotSetUp);

@@ -80,6 +80,7 @@ public class InvalidTimeZoneApiTests
         var microsoft = new { displayName = "Outlook", mailboxAddress = "someone@outlook.com" };
         (await client.PostAsJsonAsync(MicrosoftSignInsPath, microsoft)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync($"{MicrosoftSignInsPath}/accounts/{Guid.NewGuid()}", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync($"{MicrosoftSignInsPath}/accounts/{Guid.NewGuid()}/open-links", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync($"{MicrosoftSignInsPath}/{Guid.NewGuid()}/complete", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsJsonAsync("/api/slack-accounts", new { userToken = "xoxp-1111-2222-time-zone-test" })).StatusCode
             .ShouldBe(HttpStatusCode.InternalServerError);

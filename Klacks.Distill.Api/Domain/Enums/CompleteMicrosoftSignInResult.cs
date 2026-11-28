@@ -14,4 +14,5 @@ public enum CompleteMicrosoftSignInResult
     MailboxRefusedLogin = 7,
     AccountAlreadyExists = 8,
     ClientRejected = 9,
+    OpenLinksNotVerified = 10,
 }

@@ -97,6 +97,7 @@ builder.Services.AddSingleton<IDistillClock, DistillClock>();
 builder.Services.AddScoped<ISourceAccountRepository, SourceAccountRepository>();
 builder.Services.AddScoped<IMailboxCredentialResolver, MailboxCredentialResolver>();
 builder.Services.AddScoped<IMicrosoftGraphTokenResolver, MicrosoftGraphTokenResolver>();
+builder.Services.AddScoped<IOpenLinkConsentCompleter, OpenLinkConsentCompleter>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<INoteStateRepository, NoteStateRepository>();
 builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();

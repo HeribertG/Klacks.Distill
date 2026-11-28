@@ -284,6 +284,72 @@ public class StartMicrosoftSignInCommandHandlerTests
         _store.TryReserve(Now).ShouldBeTrue();
     }
 
+    [Test]
+    public async Task An_open_link_sign_in_asks_only_for_the_graph_scope_and_is_held_with_its_purpose()
+    {
+        var account = StoredAccount(SourceAuthKind.MicrosoftOAuth);
+        _tokenClient.StartOpenLinkDeviceCodeAsync(Arg.Any<CancellationToken>())
+            .Returns(MicrosoftDeviceCodeStart.Started(new MicrosoftDeviceCode(DeviceCode, UserCode, VerificationUri, ExpiresInSeconds, IntervalSeconds)));
+
+        var outcome = await CreateHandler().Handle(
+            new StartMicrosoftSignInCommand(null, account.Id, MicrosoftSignInPurpose.OpenLinks), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.Started);
+        await _tokenClient.Received(1).StartOpenLinkDeviceCodeAsync(Arg.Any<CancellationToken>());
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+        var held = _store.Find(outcome.Started!.SignInId);
+        held.ShouldNotBeNull();
+        held.Purpose.ShouldBe(MicrosoftSignInPurpose.OpenLinks);
+        held.AccountId.ShouldBe(account.Id);
+        LogShowsNoSecret();
+    }
+
+    [Test]
+    public async Task A_mailbox_renewal_is_held_with_the_mailbox_purpose_and_never_asks_for_the_graph_scope()
+    {
+        var account = StoredAccount(SourceAuthKind.MicrosoftOAuth);
+
+        var outcome = await CreateHandler().Handle(new StartMicrosoftSignInCommand(null, account.Id), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.Started);
+        _store.Find(outcome.Started!.SignInId).ShouldNotBeNull().Purpose.ShouldBe(MicrosoftSignInPurpose.Mailbox);
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartOpenLinkDeviceCodeAsync(default);
+    }
+
+    [Test]
+    public async Task An_open_link_sign_in_for_a_mailbox_that_needs_a_new_sign_in_is_refused_before_microsoft()
+    {
+        var account = StoredAccount(SourceAuthKind.MicrosoftOAuth);
+        account.NeedsSignIn = true;
+
+        var outcome = await CreateHandler().Handle(
+            new StartMicrosoftSignInCommand(null, account.Id, MicrosoftSignInPurpose.OpenLinks), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartMicrosoftSignInResult.MailboxNeedsSignIn);
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartOpenLinkDeviceCodeAsync(default);
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+    }
+
+    [Test]
+    public async Task An_open_link_sign_in_for_a_password_mailbox_is_refused()
+    {
+        var account = StoredAccount(SourceAuthKind.Password);
+
+        (await CreateHandler().Handle(new StartMicrosoftSignInCommand(null, account.Id, MicrosoftSignInPurpose.OpenLinks), CancellationToken.None))
+            .Result.ShouldBe(StartMicrosoftSignInResult.NotMicrosoftAccount);
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartOpenLinkDeviceCodeAsync(default);
+    }
+
+    [Test]
+    public async Task An_open_link_sign_in_without_an_account_is_a_programming_error()
+    {
+        await Should.ThrowAsync<ArgumentException>(() => CreateHandler().Handle(
+            new StartMicrosoftSignInCommand(
+                new MicrosoftSignInInput { DisplayName = DisplayName, MailboxAddress = MailboxAddress }, null, MicrosoftSignInPurpose.OpenLinks),
+            CancellationToken.None));
+        await _tokenClient.DidNotReceiveWithAnyArgs().StartOpenLinkDeviceCodeAsync(default);
+    }
+
     private StartMicrosoftSignInCommandHandler CreateHandler(string clientId = ClientId) => new(
         _repository,
         _tokenClient,

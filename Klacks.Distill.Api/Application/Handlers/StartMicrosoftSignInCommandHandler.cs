@@ -22,7 +22,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// server, user name compared without case) is refused before Microsoft is asked. When Microsoft rejects the configured application
 /// itself, the result says so, apart from an outage. A place in the store is reserved before Microsoft is asked, so a full store
 /// refuses without a device code request; the place is given back when Microsoft gives no codes, on an error or on cancellation. The interval is at least one second and the lifetime at most fifteen minutes,
-/// whatever Microsoft answers.
+/// whatever Microsoft answers. An open-link sign-in (<see cref="MicrosoftSignInPurpose.OpenLinks"/>) asks Microsoft only for the Graph
+/// scope and is refused before Microsoft is asked while the mailbox needs a new sign-in.
 /// </summary>
 /// <param name="repository">Finds the account whose sign-in is renewed and the accounts that already read the mailbox</param>
 /// <param name="tokenClient">Asks Microsoft for the codes</param>
@@ -66,11 +67,21 @@ public sealed class StartMicrosoftSignInCommandHandler(
                 return NotStarted(StartMicrosoftSignInResult.NotMicrosoftAccount);
             }
 
+            if (request.Purpose == MicrosoftSignInPurpose.OpenLinks && account.NeedsSignIn)
+            {
+                return NotStarted(StartMicrosoftSignInResult.MailboxNeedsSignIn);
+            }
+
             displayName = account.DisplayName;
             mailboxAddress = account.UserName;
         }
         else if (request.Input is { } input)
         {
+            if (request.Purpose == MicrosoftSignInPurpose.OpenLinks)
+            {
+                throw new ArgumentException("An open-link sign-in needs an account id.", nameof(request));
+            }
+
             displayName = AccountDisplayNameRule.Normalize(input.DisplayName);
             mailboxAddress = input.MailboxAddress.Trim();
             iconKey = input.IconKey;
@@ -93,7 +104,9 @@ public sealed class StartMicrosoftSignInCommandHandler(
         var filled = false;
         try
         {
-            var start = await tokenClient.StartDeviceCodeAsync(cancellationToken);
+            var start = request.Purpose == MicrosoftSignInPurpose.OpenLinks
+                ? await tokenClient.StartOpenLinkDeviceCodeAsync(cancellationToken)
+                : await tokenClient.StartDeviceCodeAsync(cancellationToken);
             if (start.Codes is not { } codes)
             {
                 return NotStarted(start.Kind == MicrosoftDeviceCodeStartKind.ClientRejected
@@ -101,7 +114,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
                     : StartMicrosoftSignInResult.MicrosoftUnavailable);
             }
 
-            var signIn = NewSignIn(codes, displayName, mailboxAddress, request.AccountId, iconKey);
+            var signIn = NewSignIn(codes, displayName, mailboxAddress, request.AccountId, iconKey, request.Purpose);
             pendingSignIns.AddReserved(signIn);
             filled = true;
             return new StartMicrosoftSignInOutcome(
@@ -118,7 +131,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
     }
 
     private PendingMicrosoftSignIn NewSignIn(
-        MicrosoftDeviceCode codes, string displayName, string mailboxAddress, Guid? accountId, string? iconKey)
+        MicrosoftDeviceCode codes, string displayName, string mailboxAddress, Guid? accountId, string? iconKey, MicrosoftSignInPurpose purpose)
     {
         var now = clock.UtcNow;
         var interval = Math.Max(MicrosoftMailboxDefaults.MinIntervalSeconds, codes.IntervalSeconds);
@@ -130,6 +143,7 @@ public sealed class StartMicrosoftSignInCommandHandler(
             MailboxAddress = mailboxAddress,
             AccountId = accountId,
             IconKey = iconKey,
+            Purpose = purpose,
             ExpiresUtc = now.AddSeconds(Math.Min(codes.ExpiresInSeconds, MicrosoftMailboxDefaults.MaxSignInLifetimeSeconds)),
             IntervalSeconds = interval,
             NextPollUtc = now.AddSeconds(interval),

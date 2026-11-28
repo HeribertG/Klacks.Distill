@@ -26,7 +26,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// code only once, so an answer with the tokens that a dropped connection discarded would lose the sign-in. The poll stays bounded by
 /// the timeout of the HTTP client, the mail server check by its own timeout. The access token of the sign-in itself is not kept. Declined, expired and failed sign-ins end and are forgotten, also one whose application Microsoft rejected; a
 /// poll that got no usable answer from Microsoft does not end the sign-in, it is asked again after the interval. Log lines carry the
-/// result kind and the account id, never a code, a token or a mailbox address.
+/// result kind and the account id, never a code, a token or a mailbox address. A renewal also drops the cached Graph token of the
+/// account (its open-link state stays: the consent stays at Microsoft). An open-link sign-in is handed to
+/// <see cref="IOpenLinkConsentCompleter"/> once Microsoft issued the tokens; everything before (expiry, interval, poll, decline) is the same.
 /// </summary>
 /// <param name="repository">Stores the new account or the renewed sign-in</param>
 /// <param name="tokenClient">Polls Microsoft's token endpoint</param>
@@ -37,6 +39,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="creationLock">Serialises the duplicate check and the insert of a new account, shared with password mailboxes</param>
 /// <param name="clock">Decides whether the code expired and whether the interval passed</param>
 /// <param name="logger">Logs the end of a sign-in by result kind and account id</param>
+/// <param name="graphTokens">Drops the cached Graph token of a renewed account</param>
+/// <param name="openLinkConsent">Ends an open-link sign-in</param>
 public sealed class CompleteMicrosoftSignInCommandHandler(
     ISourceAccountRepository repository,
     IMicrosoftTokenClient tokenClient,
@@ -46,7 +50,9 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
     ISourceConnectionTester mailboxTester,
     IMailboxCreationLock creationLock,
     IDistillClock clock,
-    ILogger<CompleteMicrosoftSignInCommandHandler> logger)
+    ILogger<CompleteMicrosoftSignInCommandHandler> logger,
+    IMicrosoftGraphTokenCache graphTokens,
+    IOpenLinkConsentCompleter openLinkConsent)
     : IRequestHandler<CompleteMicrosoftSignInCommand, CompleteMicrosoftSignInOutcome>
 {
     public async Task<CompleteMicrosoftSignInOutcome> Handle(CompleteMicrosoftSignInCommand request, CancellationToken cancellationToken)
@@ -78,7 +84,9 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
                 pendingSignIns.SlowDown(signIn.Id);
                 return new CompleteMicrosoftSignInOutcome(CompleteMicrosoftSignInResult.Pending, null);
             case MicrosoftTokenPollKind.Succeeded when !string.IsNullOrEmpty(poll.Tokens?.RefreshToken):
-                return await StoreAsync(signIn, poll.Tokens, now);
+                return signIn.Purpose == MicrosoftSignInPurpose.OpenLinks
+                    ? await openLinkConsent.CompleteAsync(signIn, poll.Tokens)
+                    : await StoreAsync(signIn, poll.Tokens, now);
             case MicrosoftTokenPollKind.Declined:
                 return End(signIn, CompleteMicrosoftSignInResult.Declined);
             case MicrosoftTokenPollKind.Expired:
@@ -121,6 +129,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
         {
             renewed = await repository.SaveRenewedSignInAsync(accountId, protectedSecret, CancellationToken.None);
             tokenCache.Forget(accountId);
+            graphTokens.Forget(accountId);
         }
 
         if (!renewed)

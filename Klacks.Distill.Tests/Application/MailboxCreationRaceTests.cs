@@ -129,7 +129,8 @@ public class MailboxCreationRaceTests
             .Returns(SourceConnectionTestResult.Connected(MessageCount));
         return new CompleteMicrosoftSignInCommandHandler(
             _repository, tokenClient, store, _protector, new InMemoryMicrosoftAccessTokenCache(TimeProvider.System), tester, _creationLock, _clock,
-            new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(new LogCapture()));
+            new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(new LogCapture()),
+            new InMemoryMicrosoftGraphTokenCache(TimeProvider.System), Substitute.For<IOpenLinkConsentCompleter>());
     }
 
     private static (InMemoryPendingSignInStore Store, List<Guid> Ids) NewStoreWithSignIns(int count)

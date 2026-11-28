@@ -39,4 +39,34 @@ public class ListSourceAccountsQueryHandlerTests
         slackSummary.Folder.ShouldBeEmpty();
         slackSummary.NotifyPreviewEnabled.ShouldBeFalse();
     }
+
+    [Test]
+    public async Task The_open_link_state_is_listed_for_a_microsoft_mailbox_only()
+    {
+        var repository = new InMemorySourceAccountRepository(conditionalWrites: true);
+        var microsoft = new SourceAccount
+        {
+            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.MicrosoftOAuth, DisplayName = "Hotmail",
+            Folder = "INBOX", MailOpenLinkState = MailOpenLinkState.Enabled,
+        };
+        var renewal = new SourceAccount
+        {
+            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.MicrosoftOAuth, DisplayName = "Work",
+            Folder = "INBOX", MailOpenLinkState = MailOpenLinkState.NeedsRenewal,
+        };
+        var password = new SourceAccount
+        {
+            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.Password, DisplayName = "Other",
+            Folder = "INBOX", MailOpenLinkState = MailOpenLinkState.Enabled,
+        };
+        await repository.AddAsync(microsoft, CancellationToken.None);
+        await repository.AddAsync(renewal, CancellationToken.None);
+        await repository.AddAsync(password, CancellationToken.None);
+
+        var summaries = await new ListSourceAccountsQueryHandler(repository).Handle(new ListSourceAccountsQuery(), CancellationToken.None);
+
+        summaries.Single(summary => summary.Id == microsoft.Id).MailOpenLinkState.ShouldBe(MailOpenLinkState.Enabled);
+        summaries.Single(summary => summary.Id == renewal.Id).MailOpenLinkState.ShouldBe(MailOpenLinkState.NeedsRenewal);
+        summaries.Single(summary => summary.Id == password.Id).MailOpenLinkState.ShouldBe(MailOpenLinkState.NotSetUp);
+    }
 }

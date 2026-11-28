@@ -180,7 +180,8 @@ public class MicrosoftSignInRenewalRaceTests
         clock.UtcNow.Returns(Now);
         var handler = new CompleteMicrosoftSignInCommandHandler(
             repository, _tokenClient, _store, _protector, _cache, mailServer ?? MailServer(), new MailboxCreationLock(), clock,
-            new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(new LogCapture()));
+            new CapturingLogger<CompleteMicrosoftSignInCommandHandler>(new LogCapture()),
+            new InMemoryMicrosoftGraphTokenCache(TimeProvider.System), Substitute.For<IOpenLinkConsentCompleter>());
         return handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
     }
 
