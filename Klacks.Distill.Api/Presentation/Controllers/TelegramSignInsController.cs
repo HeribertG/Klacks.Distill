@@ -33,9 +33,10 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
 public sealed class TelegramSignInsController(IMediator mediator) : ControllerBase
 {
-    /// <response code="200">Code sent. Body: <c>signInId</c>, <c>codeDelivery</c>, <c>expiresUtc</c>, <c>resendAfterSeconds</c>. (Also 200 with the body of a
-    /// renewal when Telegram signed the session in without a code; the body tells the two apart.)</response>
-    /// <response code="201">Telegram signed the session in without a code and the account was created (body as for the code).</response>
+    /// <response code="200">Code sent. Body: <c>signInId</c>, <c>codeDelivery</c>, <c>expiresUtc</c>, <c>resendAfterSeconds</c>. This route
+    /// never answers 200 for a session Telegram signed in without a code: only the renewal route does.</response>
+    /// <response code="201">Telegram signed the session in without a code and the account was created (body as for the code); when a
+    /// Distill account of that Telegram user exists already, the same shortcut answers 422 <c>AccountAlreadyExists</c> instead.</response>
     /// <response code="400">Malformed body, an unknown icon key, or a given name that is empty after cleaning; nothing was sent to Telegram.</response>
     /// <response code="422">Body <c>{ kind }</c>: ApiCredentialsInvalid, ApiIdPublished, PhoneNumberInvalid, PhoneNumberBanned, NotRegistered,
     /// EmailLoginRequired (and AccountAlreadyExists when Telegram signed the session in without a code).</response>
@@ -47,7 +48,9 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     public async Task<IActionResult> Start([FromBody] TelegramSignInInput input, CancellationToken cancellationToken) =>
         Started(await mediator.Send(new StartTelegramSignInCommand(input, null, input.PhoneNumber), cancellationToken));
 
-    /// <response code="200">Code sent for the renewal; same body as a start.</response>
+    /// <response code="200">Code sent for the renewal; same body as a start. Also 200 with the renewal's body
+    /// (<c>accountId</c>, <c>renewed</c> true, <c>displayName</c>) and <c>X-Distill-Remote-Logout</c> when Telegram signed the session in
+    /// without a code; the body tells the two apart.</response>
     /// <response code="400">Malformed body, or the account is not a Telegram account.</response>
     /// <response code="404">No account has this id.</response>
     /// <response code="409">A sign-in for this account is already waiting; nothing was sent to Telegram.</response>
