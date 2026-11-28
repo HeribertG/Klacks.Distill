@@ -2,22 +2,27 @@
 
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Klacks.Distill.Api.Application.Commands;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// No record of the application or domain layer or of the Telegram infrastructure prints a secret: for every record with a string
-/// property whose name ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber or PhoneCodeHash
-/// (directly, or on a class or record it holds), the generated <c>ToString()</c> must not
-/// contain the property's value. A record that carries a secret overrides <c>PrintMembers</c> and leaves the secret out.
+/// No record of the application or domain layer or of the Telegram infrastructure prints a secret: for every record with a public
+/// string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name ends in
+/// Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber or PhoneCodeHash (directly, or on a class or
+/// record it holds), the generated <c>ToString()</c> must not contain a string member's value, and must not print a <c>byte[]</c>
+/// member at all (a record prints an array only by its type name, so the bytes themselves can never be matched; any printed form of
+/// the member is refused). A record that carries a secret overrides <c>PrintMembers</c> and leaves the secret out.
 /// </summary>
 [TestFixture]
 public class SecretToStringGuardTests
 {
     private const string Marker = "secret-value-marker-7f3e";
     private const string CloneMethodName = "<Clone>$";
+    private const string BackingFieldFormat = "<{0}>k__BackingField";
+    private const string PrintedMemberFormat = "{0} = ";
 
     private static readonly string[] SecretSuffixes =
         ["Password", "Token", "Secret", "ApiKey", "Code", "ApiHash", "Session", "SessionBase64", "PhoneNumber", "PhoneCodeHash"];
@@ -34,7 +39,7 @@ public class SecretToStringGuardTests
             .ToList();
 
         var offenders = records
-            .Where(type => SecretProperties(type).Any() || HeldSecretHolders(type).Any())
+            .Where(type => SecretMembers(type).Any() || HeldSecretHolders(type).Any())
             .Where(type => PrintsSecret(type))
             .Select(type => type.FullName)
             .ToList();
@@ -46,42 +51,119 @@ public class SecretToStringGuardTests
     [Test]
     public void The_guard_sees_the_commands_that_carry_a_secret()
     {
-        SecretProperties(typeof(RenewSlackTokenCommand)).Select(property => property.Name).ShouldBe(["UserToken"]);
-        SecretProperties(typeof(ChangeSourceAccountPasswordCommand)).Select(property => property.Name).ShouldBe(["Password"]);
+        SecretMembers(typeof(RenewSlackTokenCommand)).Select(member => member.Name).ShouldBe(["UserToken"]);
+        SecretMembers(typeof(ChangeSourceAccountPasswordCommand)).Select(member => member.Name).ShouldBe(["Password"]);
+    }
+
+    [TestCase(typeof(PrintedByteSession), true)]
+    [TestCase(typeof(PrintedByteSessionField), true)]
+    [TestCase(typeof(PrintedGetOnlyApiHash), true)]
+    [TestCase(typeof(PrintedInitOnlyPhoneNumber), true)]
+    [TestCase(typeof(HolderOfGetOnlySecret), true)]
+    [TestCase(typeof(HiddenByteSession), false)]
+    [TestCase(typeof(HiddenGetOnlyApiHash), false)]
+    public void The_guard_catches_each_shape_of_a_printed_secret(Type sample, bool printed)
+    {
+        (SecretMembers(sample).Any() || HeldSecretHolders(sample).Any()).ShouldBeTrue();
+        PrintsSecret(sample).ShouldBe(printed);
     }
 
     private static bool PrintsSecret(Type type)
     {
         var instance = RuntimeHelpers.GetUninitializedObject(type);
-        FillSecrets(instance);
+        var printedArrays = FillSecrets(instance).ToList();
         foreach (var holder in HeldSecretHolders(type))
         {
-            var held = RuntimeHelpers.GetUninitializedObject(holder.PropertyType);
-            FillSecrets(held);
-            holder.SetValue(instance, held);
+            var held = RuntimeHelpers.GetUninitializedObject(holder.Type);
+            printedArrays.AddRange(FillSecrets(held));
+            holder.Set(instance, held);
         }
 
-        return instance.ToString()?.Contains(Marker, StringComparison.Ordinal) == true;
+        var text = instance.ToString() ?? string.Empty;
+        return text.Contains(Marker, StringComparison.Ordinal)
+            || printedArrays.Any(name => text.Contains(string.Format(PrintedMemberFormat, name), StringComparison.Ordinal));
     }
 
-    private static void FillSecrets(object instance)
+    private static IEnumerable<string> FillSecrets(object instance)
     {
-        foreach (var property in SecretProperties(instance.GetType()))
+        foreach (var member in SecretMembers(instance.GetType()))
         {
-            property.SetValue(instance, Marker);
+            if (member.Type == typeof(string))
+            {
+                member.Set(instance, Marker);
+            }
+            else
+            {
+                member.Set(instance, Encoding.UTF8.GetBytes(Marker));
+                yield return member.Name;
+            }
         }
     }
 
-    private static IEnumerable<PropertyInfo> SecretProperties(Type type) =>
-        type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .Where(property => property.PropertyType == typeof(string) && property.CanWrite
-                && SecretSuffixes.Any(suffix => property.Name.EndsWith(suffix, StringComparison.Ordinal)));
+    private static IEnumerable<WritableMember> SecretMembers(Type type) =>
+        Members(type).Where(member => (member.Type == typeof(string) || member.Type == typeof(byte[]))
+            && SecretSuffixes.Any(suffix => member.Name.EndsWith(suffix, StringComparison.Ordinal)));
 
-    private static IEnumerable<PropertyInfo> HeldSecretHolders(Type type) =>
-        type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .Where(property => property.CanWrite && property.PropertyType.IsClass && property.PropertyType != typeof(string)
-                && !property.PropertyType.ContainsGenericParameters && SecretProperties(property.PropertyType).Any());
+    private static IEnumerable<WritableMember> HeldSecretHolders(Type type) =>
+        Members(type).Where(member => member.Type.IsClass && member.Type != typeof(string) && member.Type != typeof(byte[])
+            && !member.Type.ContainsGenericParameters && SecretMembers(member.Type).Any());
+
+    private static IEnumerable<WritableMember> Members(Type type)
+    {
+        foreach (var property in type.GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (property.CanWrite)
+            {
+                yield return new WritableMember(property.Name, property.PropertyType, property.SetValue);
+            }
+            else if (type.GetField(string.Format(BackingFieldFormat, property.Name), BindingFlags.Instance | BindingFlags.NonPublic) is { } backing)
+            {
+                yield return new WritableMember(property.Name, property.PropertyType, backing.SetValue);
+            }
+        }
+
+        foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
+        {
+            yield return new WritableMember(field.Name, field.FieldType, field.SetValue);
+        }
+    }
 
     private static bool IsRecord(Type type) =>
         type.IsClass && type.GetMethod(CloneMethodName, BindingFlags.Instance | BindingFlags.Public) is not null;
+
+    private sealed record WritableMember(string Name, Type Type, Action<object?, object?> Set);
+
+    private sealed record PrintedByteSession(byte[] Session);
+
+    private sealed record PrintedByteSessionField
+    {
+        public byte[] RawSession = [];
+    }
+
+    private sealed record PrintedGetOnlyApiHash
+    {
+        public string ApiHash { get; } = string.Empty;
+    }
+
+    private sealed record PrintedInitOnlyPhoneNumber
+    {
+        public string PhoneNumber { get; init; } = string.Empty;
+    }
+
+    private sealed record HolderOfGetOnlySecret
+    {
+        public PrintedGetOnlyApiHash Held { get; } = new();
+    }
+
+    private sealed record HiddenByteSession(byte[] Session)
+    {
+        private bool PrintMembers(StringBuilder builder) => false;
+    }
+
+    private sealed record HiddenGetOnlyApiHash
+    {
+        public string ApiHash { get; } = string.Empty;
+
+        private bool PrintMembers(StringBuilder builder) => false;
+    }
 }
