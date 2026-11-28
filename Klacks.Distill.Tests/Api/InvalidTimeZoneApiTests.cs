@@ -104,8 +104,12 @@ public class InvalidTimeZoneApiTests
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.PutAsJsonAsync($"{SourceAccountsPath}/{Guid.NewGuid()}/icon", new { iconKey = "mail-at" }))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PutAsync($"/api/notes/{Guid.NewGuid()}/done", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/done")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PutAsync($"/api/notes/{Guid.NewGuid()}/kept-open", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/kept-open")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-        foreach (var path in new[] { "/api/session", "/api/notes", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
+        foreach (var path in new[] { "/api/session", "/api/notes", "/api/notes/counts", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
         {
             (await client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.OK, path);
         }

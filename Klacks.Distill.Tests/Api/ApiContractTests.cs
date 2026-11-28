@@ -128,6 +128,9 @@ public class ApiContractTests
     [TestCase("POST", NotesPath)]
     [TestCase("PUT", "/api/session")]
     [TestCase("PATCH", "/api/settings")]
+    [TestCase("GET", "/api/notes/11111111-1111-1111-1111-111111111111/done")]
+    [TestCase("POST", "/api/notes/11111111-1111-1111-1111-111111111111/kept-open")]
+    [TestCase("POST", "/api/notes/counts")]
     public async Task A_wrong_method_on_a_known_route_is_404_when_signed_in_and_401_otherwise_never_405(string method, string path)
     {
         var signedIn = await _client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));

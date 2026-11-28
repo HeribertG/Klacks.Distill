@@ -101,6 +101,16 @@ public class NoteStateSqlAgreementTests
         }
     }
 
+    [Test]
+    public async Task The_counts_are_the_tab_sizes_of_the_state_table()
+    {
+        await using var context = TestDatabase.CreateContext();
+
+        var counts = await new NoteStateRepository(context).CountByStateAsync(new NoteSelection(), CancellationToken.None);
+
+        counts.ShouldBe(new NoteStateCounts(OpenCombinations, SteppedBackCombinations, DoneCombinations));
+    }
+
     [TestCase(NoteStateFilter.Open)]
     [TestCase(NoteStateFilter.SteppedBack)]
     public void The_open_and_stepped_back_filters_are_a_where_clause_on_every_fact_column(NoteStateFilter state)
