@@ -12,7 +12,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// sender (the <c>from_id</c> user; without one, the account itself for his own message, else the partner of a private chat; nobody
 /// for a message sent as a channel or a channel post), whether it is his own (<c>out</c>) or a service message, whether a
 /// <c>messageEntityMentionName</c> entity names him (decided from the entity type and its user id, never from the text and never
-/// from the server's <c>mentioned</c> flag, which a reply sets too), whether it replies to a message (a <c>messageReplyHeader</c>),
+/// from the server's <c>mentioned</c> flag, which a reply sets too), whether it replies to a message (a <c>messageReplyHeader</c>;
+/// inside a forum topic every message carries one that points at the topic, so there only a header that also names the topic's top
+/// message, <c>reply_to_top_id</c>, is a reply to another message),
 /// and of the text only the shared preview (<see cref="NotifyPreview.Build"/>, Amendment A) when <paramref name="withPreview"/> is
 /// set. A message whose preview would be empty gets the label key of its media in every mode (photo, voice, video, sticker, file,
 /// poll, location, other; the vocabulary of <see cref="NotifyPreviewLabels"/> shared with Slack). Everything else (forward origin,
@@ -43,7 +45,7 @@ internal static class TelegramMessageMapper
             outgoing,
             false,
             mentionsSelf,
-            text.reply_to is MessageReplyHeader,
+            RepliesToAMessage(text.reply_to),
             withPreview ? preview : string.Empty,
             preview.Length == 0 ? LabelOf(text.media) : null);
     }
@@ -62,6 +64,10 @@ internal static class TelegramMessageMapper
             string.Empty,
             null);
     }
+
+    private static bool RepliesToAMessage(MessageReplyHeaderBase? header) =>
+        header is MessageReplyHeader reply
+        && (!reply.flags.HasFlag(MessageReplyHeader.Flags.forum_topic) || reply.flags.HasFlag(MessageReplyHeader.Flags.has_reply_to_top_id));
 
     private static long? SenderOf(Peer? from, Peer? peer, bool outgoing, long selfUserId)
     {

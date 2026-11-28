@@ -22,6 +22,7 @@ public class TelegramMessageMapperTests
     private const long Self = 1000;
     private const long Anna = 2000;
     private const long Group = 44;
+    private const int TopicTopId = 2;
     private const string Marker = "other-field-marker-5d0e";
     private static readonly DateTime Sent = new(2026, 11, 27, 9, 30, 0, DateTimeKind.Utc);
 
@@ -164,6 +165,50 @@ public class TelegramMessageMapperTests
         info.IsReply.ShouldBeTrue();
         info.MentionsSelf.ShouldBeFalse();
         info.Preview.ShouldBe("yes");
+    }
+
+    [Test]
+    public void A_plain_message_in_a_forum_topic_is_no_reply()
+    {
+        var inTopic = Text("topic chatter", fromId: Anna, peerUser: null);
+        inTopic.reply_to = new MessageReplyHeader
+        {
+            flags = MessageReplyHeader.Flags.forum_topic | MessageReplyHeader.Flags.has_reply_to_msg_id, reply_to_msg_id = TopicTopId,
+        };
+
+        TelegramMessageMapper.ToInfo(inTopic, Self, true)!.IsReply.ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_message_in_a_forum_topic_that_replies_to_another_message_is_a_reply()
+    {
+        var reply = Text("yes", fromId: Anna, peerUser: null);
+        reply.reply_to = new MessageReplyHeader
+        {
+            flags = MessageReplyHeader.Flags.forum_topic | MessageReplyHeader.Flags.has_reply_to_msg_id
+                | MessageReplyHeader.Flags.has_reply_to_top_id,
+            reply_to_msg_id = 3,
+            reply_to_top_id = TopicTopId,
+        };
+
+        TelegramMessageMapper.ToInfo(reply, Self, true)!.IsReply.ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_message_in_a_forum_topic_that_mentions_him_by_username_is_neither_a_reply_nor_a_named_mention()
+    {
+        var mention = Text("@owner look", fromId: Anna, peerUser: null);
+        mention.entities = [new MessageEntityMention { offset = 0, length = 6 }];
+        mention.flags |= Message.Flags.mentioned;
+        mention.reply_to = new MessageReplyHeader
+        {
+            flags = MessageReplyHeader.Flags.forum_topic | MessageReplyHeader.Flags.has_reply_to_msg_id, reply_to_msg_id = TopicTopId,
+        };
+
+        var info = TelegramMessageMapper.ToInfo(mention, Self, true)!;
+
+        info.IsReply.ShouldBeFalse();
+        info.MentionsSelf.ShouldBeFalse();
     }
 
     private static IEnumerable<TestCaseData> MediaLabels()
