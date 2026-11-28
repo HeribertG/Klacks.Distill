@@ -712,6 +712,24 @@ public class TelegramSignInApiTests
     }
 
     [Test]
+    public async Task A_resend_without_a_further_delivery_is_a_409_that_keeps_the_sign_in_and_its_code()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(TelegramErrorKind.NoFurtherDelivery));
+
+        var response = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        SignInState(response).ShouldBe(Waiting);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"NoFurtherDelivery\"}");
+        _world.LoggedOutPacingKeys.ShouldBeEmpty();
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Test]
     public async Task A_502_on_resend_says_ended_when_the_resend_ended_the_sign_in()
     {
         using var factory = CreateFactory();

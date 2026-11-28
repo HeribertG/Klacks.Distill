@@ -44,6 +44,7 @@ public class TelegramRpcErrorsTests
     [TestCase(400, "CHANNEL_INVALID", -1, TelegramErrorKind.PeerGone, null)]
     [TestCase(500, "AUTH_RESTART", -1, TelegramErrorKind.SignInFailed, null)]
     [TestCase(400, "SIGN_IN_FAILED", -1, TelegramErrorKind.SignInFailed, null)]
+    [TestCase(400, "SEND_CODE_UNAVAILABLE", -1, TelegramErrorKind.NoFurtherDelivery, null)]
     [TestCase(500, "INTERNAL", -1, TelegramErrorKind.Unreachable, null)]
     [TestCase(-503, "Timeout", -1, TelegramErrorKind.Unreachable, null)]
     [TestCase(400, "SOMETHING_NEW", -1, TelegramErrorKind.Other, null)]

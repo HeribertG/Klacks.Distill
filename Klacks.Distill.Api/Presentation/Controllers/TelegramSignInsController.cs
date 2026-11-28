@@ -68,7 +68,9 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
 
     /// <response code="200">A new code was sent. Body: <c>resendAfterSeconds</c>, the wait before the next one may be asked for.</response>
     /// <response code="404">Unknown, ended or expired sign-in.</response>
-    /// <response code="409">The sign-in waits for the password; nothing was sent to Telegram and it stays.</response>
+    /// <response code="409">The sign-in waits for the password; nothing was sent to Telegram and it stays. Or, with the body
+    /// <c>{ "kind": "NoFurtherDelivery" }</c>: Telegram has no further way to deliver a code; the sign-in stays and the code already
+    /// sent stays valid.</response>
     /// <response code="429">Too early (header Retry-After with the seconds left) or Telegram asked to wait; the sign-in stays.</response>
     /// <response code="502">Telegram could not be reached or failed; the sign-in always ended (its new session was logged out, or the
     /// body is <c>{ "kind": "SessionMayRemain" }</c>).</response>
@@ -89,6 +91,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
             ResendTelegramCodeResult.TelegramUnavailable => EmptyBadGateway(),
             ResendTelegramCodeResult.SessionMayRemain => SessionMayRemain(),
             ResendTelegramCodeResult.WrongPhase => Conflict(),
+            ResendTelegramCodeResult.NoFurtherDelivery =>
+                StatusCode(StatusCodes.Status409Conflict, new TelegramSignInRefused(TelegramSignInRefusal.NoFurtherDelivery)),
             _ => throw new ArgumentOutOfRangeException(nameof(signInId), outcome.Result, null),
         };
     }

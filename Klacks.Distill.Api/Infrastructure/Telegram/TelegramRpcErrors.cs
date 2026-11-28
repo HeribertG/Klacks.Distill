@@ -34,6 +34,7 @@ public static class TelegramRpcErrors
         ["PHONE_CODE_INVALID"] = TelegramErrorKind.CodeInvalid,
         ["PHONE_CODE_EMPTY"] = TelegramErrorKind.CodeInvalid,
         ["PHONE_CODE_EXPIRED"] = TelegramErrorKind.CodeExpired,
+        ["SEND_CODE_UNAVAILABLE"] = TelegramErrorKind.NoFurtherDelivery,
         ["SESSION_PASSWORD_NEEDED"] = TelegramErrorKind.PasswordNeeded,
         ["PASSWORD_HASH_INVALID"] = TelegramErrorKind.PasswordInvalid,
         ["AUTH_KEY_UNREGISTERED"] = TelegramErrorKind.SignInRequired,

@@ -1380,6 +1380,22 @@ public class TelegramSignInHandlerTests
     }
 
     [Test]
+    public async Task A_resend_without_a_further_delivery_keeps_the_sign_in_and_its_code_and_logs_nothing_out()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(TelegramErrorKind.NoFurtherDelivery));
+
+        var outcome = await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+
+        outcome.Result.ShouldBe(ResendTelegramCodeResult.NoFurtherDelivery);
+        outcome.State.ShouldBe(TelegramSignInState.Waiting);
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
+        _store.Find(signInId)!.PhoneCodeHash.ShouldBe("hash-1");
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.Created);
+    }
+
+    [Test]
     public async Task A_flood_wait_on_a_resend_keeps_the_sign_in()
     {
         var signInId = (await StartAsync()).Started!.SignInId;

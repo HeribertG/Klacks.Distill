@@ -9,6 +9,8 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// body of a 502 that ended a sign-in whose session Telegram may have authorized and that Distill could neither store nor confirm as
 /// logged out (the user should look under Settings › Devices in Telegram). <see cref="RenewalSuperseded"/> (422) ends a renewal whose
 /// account was renewed by another sign-in meanwhile: nothing was changed and the new session was logged out.
+/// <see cref="NoFurtherDelivery"/> is the body of a resend's 409 when Telegram has no further way to deliver a code: the sign-in stays
+/// and the code already sent stays valid.
 /// </summary>
 public enum TelegramSignInRefusal
 {
@@ -26,4 +28,5 @@ public enum TelegramSignInRefusal
     SessionMayRemain = 11,
     RenewalSuperseded = 12,
     TooManyWaiting = 13,
+    NoFurtherDelivery = 14,
 }

@@ -4,7 +4,8 @@ namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
 /// Distill's own name for what went wrong in a Telegram call (decision D28). Telegram's error text is mapped to one of these and
-/// never kept; only the name of the kind is logged.
+/// never kept; only the name of the kind is logged. <see cref="NoFurtherDelivery"/>: Telegram has no further way to deliver a code
+/// (every delivery type of this sign-in is used up); the code already sent stays valid.
 /// </summary>
 public enum TelegramErrorKind
 {
@@ -24,4 +25,5 @@ public enum TelegramErrorKind
     PasswordInvalid = 13,
     SignInFailed = 14,
     Other = 15,
+    NoFurtherDelivery = 16,
 }
