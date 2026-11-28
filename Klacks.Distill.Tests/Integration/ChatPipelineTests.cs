@@ -37,6 +37,7 @@ public class ChatPipelineTests
     private const int Budget = 1000;
     private const string SlackToken = "xoxp-1111-2222-token-marker-5f6a";
     private const string SecondSlackToken = "xoxp-3333-4444-token-marker-9c1d";
+    private const string RenewedSlackToken = "xoxp-5555-6666-token-marker-2e8b";
     private const string Conversation = "D0CONV01";
     private const string AnnaId = "U0ANNA01";
     private const string TsPrefix = "1795766400.00000";
@@ -555,6 +556,43 @@ public class ChatPipelineTests
 
         _chatReader.ReadAccountIds.ShouldBe([SlackAccount]);
         (await ReadAccountAsync(SlackAccount)).LastError.ShouldBe(SourceAccountErrors.SignInRequired);
+    }
+
+    [Test]
+    public async Task A_refused_token_after_which_a_renewal_landed_leaves_no_stale_sign_in_error()
+    {
+        _chatReader.SignInRequiredAccounts.Add(SlackAccount);
+        _chatReader.DuringFetch = async accountId =>
+        {
+            await using var other = TestDatabase.CreateContext();
+            (await new SourceAccountRepository(other).SaveRenewedSlackTokenAsync(
+                accountId, "T0TEAM01", "U0SELF01", _protector.Protect(RenewedSlackToken), CancellationToken.None)).ShouldBeTrue();
+        };
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        var account = await ReadAccountAsync(SlackAccount);
+        account.NeedsSignIn.ShouldBeFalse();
+        account.LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_refused_token_during_the_re_read_after_which_a_renewal_landed_leaves_no_stale_sign_in_error()
+    {
+        var waiting = await SeedPendingChatRefAsync(1);
+        _chatReader.StoredStatuses[waiting.ExternalId] = ChatStoredStatus.SignInRequired;
+        _chatReader.DuringFetch = async accountId =>
+        {
+            await using var other = TestDatabase.CreateContext();
+            (await new SourceAccountRepository(other).SaveRenewedSlackTokenAsync(
+                accountId, "T0TEAM01", "U0SELF01", _protector.Protect(RenewedSlackToken), CancellationToken.None)).ShouldBeTrue();
+        };
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        var account = await ReadAccountAsync(SlackAccount);
+        account.NeedsSignIn.ShouldBeFalse();
+        account.LastError.ShouldBeNull();
     }
 
     [Test]

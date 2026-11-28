@@ -33,7 +33,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// own (not a rate limit, not a refused token) uses one attempt (after the last it is failed and listed as such) and the re-read goes on
 /// with the next one; a rate limit or the time limit ends the model part of the re-read. Finally the last sync time and the last error are written. A
 /// refused token marks the account as needing a new sign-in (conditional on the secret the pass started with, like a revoked Microsoft
-/// sign-in) and stores nothing else. The pass makes no call to the source of its own: everything goes through the reader. Log lines
+/// sign-in) and stores nothing else; <c>SignInRequired</c> is written as the last error only when that flag was really set, so a renewal
+/// that landed meanwhile leaves no stale error. The pass makes no call to the source of its own: everything goes through the reader. Log lines
 /// carry the account id and kinds only.
 /// </summary>
 /// <param name="accounts">Sync state and the "needs a new token" flag</param>
@@ -90,8 +91,11 @@ internal sealed class ChatAccountPass(
         cancellationToken.ThrowIfCancellationRequested();
         if (fetch.SignInRequired)
         {
-            await MarkNeedsNewTokenAsync(account, cancellationToken);
-            await SaveStateAsync(account, SourceAccountErrors.SignInRequired, cancellationToken);
+            if (await MarkNeedsNewTokenAsync(account, cancellationToken))
+            {
+                await SaveStateAsync(account, SourceAccountErrors.SignInRequired, cancellationToken);
+            }
+
             return;
         }
 
@@ -200,8 +204,11 @@ internal sealed class ChatAccountPass(
                     await processor.RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
                     break;
                 case ChatStoredStatus.SignInRequired:
-                    await MarkNeedsNewTokenAsync(account, cancellationToken);
-                    error = SourceAccountErrors.SignInRequired;
+                    if (await MarkNeedsNewTokenAsync(account, cancellationToken))
+                    {
+                        error = SourceAccountErrors.SignInRequired;
+                    }
+
                     distilling = false;
                     break;
                 default:
@@ -271,12 +278,15 @@ internal sealed class ChatAccountPass(
     private void LogStopped(SourceAccount account) =>
         logger.LogInformation("Source account {AccountId} was removed or disabled during its pass; its handling stopped", account.Id);
 
-    private async Task MarkNeedsNewTokenAsync(SourceAccount account, CancellationToken cancellationToken)
+    private async Task<bool> MarkNeedsNewTokenAsync(SourceAccount account, CancellationToken cancellationToken)
     {
-        if (await accounts.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, cancellationToken))
+        if (!await accounts.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, cancellationToken))
         {
-            logger.LogWarning("Source account {AccountId} needs a new token", account.Id);
+            return false;
         }
+
+        logger.LogWarning("Source account {AccountId} needs a new token", account.Id);
+        return true;
     }
 
     private Task SaveStateAsync(SourceAccount account, string? error, CancellationToken cancellationToken) =>
