@@ -4,6 +4,7 @@ using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
@@ -17,6 +18,7 @@ using Klacks.Distill.Tests.Integration;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -163,6 +165,21 @@ public class TelegramSignInHandlerTests
         _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
         _store.TryReserve(Now).ShouldBeTrue();
         _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_connection_that_cannot_be_built_frees_its_reserved_place()
+    {
+        var connections = Substitute.For<ITelegramConnectionFactory>();
+        connections.Create(Arg.Any<TelegramConnectionRequest>()).Returns(_ => throw new InvalidOperationException());
+
+        for (var attempt = 0; attempt < TelegramDefaults.MaxPendingSignIns; attempt++)
+        {
+            await Should.ThrowAsync<InvalidOperationException>(
+                () => StartHandler(connections).Handle(new StartTelegramSignInCommand(Input(), null, Phone), CancellationToken.None));
+        }
+
+        (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.Started);
     }
 
     [Test]
@@ -779,8 +796,8 @@ public class TelegramSignInHandlerTests
     private ResendTelegramCodeCommandHandler ResendHandler() =>
         new(_store, Completion(), _clock, NullLogger<ResendTelegramCodeCommandHandler>.Instance);
 
-    private StartTelegramSignInCommandHandler StartHandler() =>
-        new(_accounts, new FakeTelegramConnectionFactory(_world), _store, Completion(), _protector, _clock,
+    private StartTelegramSignInCommandHandler StartHandler(ITelegramConnectionFactory? connections = null) =>
+        new(_accounts, connections ?? new FakeTelegramConnectionFactory(_world), _store, Completion(), _protector, _clock,
             NullLogger<StartTelegramSignInCommandHandler>.Instance);
 
     private TelegramSignInCompletion Completion() =>

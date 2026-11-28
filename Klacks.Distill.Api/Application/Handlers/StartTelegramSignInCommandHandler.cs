@@ -68,22 +68,36 @@ public sealed class StartTelegramSignInCommandHandler(
         }
 
         var signInId = Guid.NewGuid();
-        var pending = new PendingTelegramSignIn
+        PendingTelegramSignIn pending;
+        var added = false;
+        try
         {
-            Id = signInId,
-            Connection = connections.Create(new TelegramConnectionRequest(
-                signInId, found.ApiId, found.ApiHash, null, TelegramConnectionPurpose.SignIn, withPreview: false, selfUserId: 0)),
-            ApiId = found.ApiId,
-            ApiHash = found.ApiHash,
-            PhoneNumber = TelegramSignInRules.NormalizePhoneNumber(request.PhoneNumber),
-            DisplayName = displayName.Length > 0 ? displayName : TelegramDefaults.DefaultDisplayName,
-            IconKey = request.AccountId is null ? request.Input?.IconKey : null,
-            AccountId = request.AccountId,
-            ExpiresUtc = now.AddSeconds(TelegramDefaults.SignInLifetimeSeconds),
-            CodeSentUtc = now,
-            Phase = TelegramSignInPhase.CodeRequired,
-        };
-        store.AddReserved(pending);
+            pending = new PendingTelegramSignIn
+            {
+                Id = signInId,
+                Connection = connections.Create(new TelegramConnectionRequest(
+                    signInId, found.ApiId, found.ApiHash, null, TelegramConnectionPurpose.SignIn, withPreview: false, selfUserId: 0)),
+                ApiId = found.ApiId,
+                ApiHash = found.ApiHash,
+                PhoneNumber = TelegramSignInRules.NormalizePhoneNumber(request.PhoneNumber),
+                DisplayName = displayName.Length > 0 ? displayName : TelegramDefaults.DefaultDisplayName,
+                IconKey = request.AccountId is null ? request.Input?.IconKey : null,
+                AccountId = request.AccountId,
+                ExpiresUtc = now.AddSeconds(TelegramDefaults.SignInLifetimeSeconds),
+                CodeSentUtc = now,
+                Phase = TelegramSignInPhase.CodeRequired,
+            };
+            store.AddReserved(pending);
+            added = true;
+        }
+        finally
+        {
+            if (!added)
+            {
+                store.ReleaseReservation();
+            }
+        }
+
         await pending.Gate.WaitAsync(CancellationToken.None);
         var kept = false;
         try
