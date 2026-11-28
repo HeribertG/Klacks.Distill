@@ -15,8 +15,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// Reads what is addressed to the owner in one Telegram account, read-only and only without AI (owner decisions 1 to 4; reading steps
 /// of plan 1g1, Task 7): private chats forward from their cursors (the first read of a private chat, without a cursor yet, takes in
 /// one history call the newest messages sent before the backlog boundary, as many as the backlog budget left when the pass started, or
-/// one while none is left, and starts the cursor at the newest message before the boundary, so the forward reading begins at the
-/// boundary and nothing before it is ever fetched again), mentions of him and replies to him in groups and supergroups by
+/// one while none is left, and starts the cursor at the highest returned slot dated before the boundary, so the forward reading begins
+/// at the boundary and nothing before it is ever fetched again; a slot dated at or after the boundary is left to the forward walk,
+/// never handled by the backlog call), mentions of him and replies to him in groups and supergroups by
 /// Telegram's mention filter (only such a result can be a reply), never channels, archived chats, Saved Messages, Telegram's service
 /// account, his own or service messages; bots like people while the account reads bot messages. A closed flood gate is answered at
 /// once, before the session lock and without a connection. Otherwise the account's session lock is taken first; then the account is
@@ -311,8 +312,8 @@ public sealed class TelegramChatReader(
             pages++;
             var backlog = await connection.GetHistoryBeforeAsync(dialog.Peer, pass.BoundaryUtc, pass.BacklogFetchLimit, cancellationToken);
             pass.AddUsers(backlog.Users);
-            cursor = pass.CreateCursor(entry.Key, entry.Label, backlog.HighestReturnedId);
-            foreach (var message in backlog.Messages)
+            cursor = pass.CreateCursor(entry.Key, entry.Label, backlog.HighestIdDatedBefore(pass.BoundaryUtc));
+            foreach (var message in backlog.Messages.Where(message => pass.IsBacklog(message.DateUtc)))
             {
                 Handle(pass, cursor, entry, message, ChatContext.DirectMessage);
             }

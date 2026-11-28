@@ -392,7 +392,10 @@ public sealed class WTelegramConnection : ITelegramConnection
             messages.Length,
             returnedIds.DefaultIfEmpty(NoOffset).Min(),
             returnedIds.DefaultIfEmpty(NoOffset).Max(),
-            totalCount);
+            totalCount,
+            messages.Where(message => IdOf(message) > NoOffset)
+                .Select(message => new TelegramMessageSlot(IdOf(message), TelegramTlMapper.Utc(DateOf(message))))
+                .ToList());
     }
 
     private static (MessageBase[] Messages, Dictionary<long, User>? Users) MessagesAndUsersOf(Messages_MessagesBase? result) => result switch

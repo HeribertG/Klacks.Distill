@@ -163,6 +163,30 @@ public class TelegramChatReaderTests
     }
 
     [Test]
+    public async Task A_first_read_slot_dated_after_the_boundary_is_left_to_the_forward_walk_and_never_lost()
+    {
+        const int overreachSeconds = 60;
+        var boundary = ChatBacklog.BoundaryFor(Connected);
+        _world.BacklogOverreachSeconds = overreachSeconds;
+        var anna = _world.AddPrivate(2000, "Anna");
+        var bert = _world.AddPrivate(2001, "Bert");
+        for (var id = 1; id <= SlackDefaults.FirstRunBacklogMessages; id++)
+        {
+            anna.Messages.Add(Msg(id, -60 * 24 * 3 + id, 2000, "anna backlog"));
+            bert.Messages.Add(Msg(id, -60 * 24 * 3 + id, 2001, "bert backlog"));
+        }
+
+        var lateId = SlackDefaults.FirstRunBacklogMessages + 1;
+        anna.Messages.Add(new FakeTelegramMessage(lateId, boundary.AddSeconds(overreachSeconds / 2), 2000, "after the boundary"));
+
+        await _harness.PassAsync();
+        await _harness.PassAsync();
+
+        _harness.Delivered.Count(message => message.ExternalId == $"u2000:{lateId}").ShouldBe(1);
+        _harness.Delivered.Single(message => message.ExternalId == $"u2000:{lateId}").IsChatBacklog.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task An_empty_forward_page_moves_the_cursor_to_the_top_message()
     {
         var anna = _world.AddPrivate(2000, "Anna");

@@ -138,7 +138,8 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     {
         await PaceAsync(cancellationToken);
         Record(Backlog, peer.Key, cancellationToken);
-        var messages = _world.Chats[peer.Key].Messages.Where(message => message.DateUtc < beforeUtc)
+        var reachUtc = beforeUtc.AddSeconds(_world.BacklogOverreachSeconds);
+        var messages = _world.Chats[peer.Key].Messages.Where(message => message.DateUtc < reachUtc)
             .OrderByDescending(message => message.Id).Take(limit).ToList();
         return PageOf(Backlog, peer.Key, messages);
     }
@@ -236,7 +237,8 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
             messages.Count,
             messages.Select(message => message.Id).DefaultIfEmpty(0).Min(),
             messages.Select(message => message.Id).DefaultIfEmpty(0).Max(),
-            totalCount ?? messages.Count);
+            totalCount ?? messages.Count,
+            messages.Select(message => new TelegramMessageSlot(message.Id, message.DateUtc)).ToList());
     }
 
     private TelegramMessageInfo? InfoOf(FakeTelegramMessage message) =>

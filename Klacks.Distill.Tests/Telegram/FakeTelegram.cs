@@ -17,7 +17,8 @@ namespace Klacks.Distill.Tests.Telegram;
 /// newest first in pages of <see cref="TelegramDefaults.DialogPageSize"/>, paged as Telegram pages it (assumed): strictly after the
 /// offset's top date, then its top id, then its chat, by the real top date even where the list shows none, and from the top again for
 /// an offset date of 0; the next page starts after the last chat of a page that shows a date, as the real wrapper does, the history "newer than" a cursor as the next page oldest first, the history before a
-/// date as the newest messages sent strictly before it, newest first, the mention search newest first below an id and above a cursor,
+/// date as the newest messages sent strictly before it, newest first (or, to test a reader that must not trust that, also up to
+/// <see cref="BacklogOverreachSeconds"/> after it), the mention search newest first below an id and above a cursor,
 /// with a total count of every match above the cursor (assumed: Telegram's count honours <c>min_id</c> and <c>min_date</c>). A channel is keyed <c>c</c> + id here
 /// only, because a channel has no peer key in Distill.
 /// </summary>
@@ -49,6 +50,8 @@ internal sealed class FakeTelegram
     internal Func<string, bool>? CancelWhen { get; set; }
 
     internal bool ChatListWithoutOffsets { get; set; }
+
+    internal int BacklogOverreachSeconds { get; set; }
 
     internal byte[]? SessionAfterConnect { get; set; }
 
