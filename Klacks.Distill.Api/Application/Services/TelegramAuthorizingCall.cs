@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// started without a token, so the task awaited here is the library's own request, which cannot be cancelled. After
 /// <see cref="TelegramSignInRules.CallTimeoutSeconds"/> the wait gives up; it then waits up to
 /// <see cref="TelegramSignInRules.InFlightSettleSeconds"/> more for the request to settle (whatever its result), so that a log-out sent
-/// next is not sent ahead of a sign-in still under way, and reports the timeout as <see cref="OperationCanceledException"/>. A request
+/// next is not sent ahead of a sign-in still under way. A request that succeeded within that wait is taken as its real result (the
+/// sign-in goes on); one that failed within it is reported as the timeout, <see cref="OperationCanceledException"/>. A request
 /// that has not settled by then is reported as <see cref="TelegramCallUnsettledException"/>: it may still authorize the session after
 /// the log-out, so the caller must answer that a session may remain whatever the log-out returns; its later failure is observed.
 /// </summary>
@@ -33,6 +34,11 @@ public static class TelegramAuthorizingCall
                 _ = call.ContinueWith(
                     static abandoned => abandoned.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
                 throw new TelegramCallUnsettledException();
+            }
+
+            if (call.IsCompletedSuccessfully)
+            {
+                return call.Result;
             }
 
             throw new OperationCanceledException();
