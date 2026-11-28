@@ -27,6 +27,18 @@ export const SLACK_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
 export const WARNING_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   SlackRateLimited: 'last-error.slack-rate-limited',
   SlackSearchUnavailable: 'last-error.slack-search-unavailable',
+  TelegramFloodWait: 'last-error.telegram-flood-wait',
+  TelegramTimeLimit: 'last-error.telegram-time-limit',
+  TelegramListIncomplete: 'last-error.telegram-list-incomplete',
+  MailSkippedAfterFailedPasses: 'last-error.mail-skipped-after-failed-passes',
 };
 
 export const SLACK_NEEDS_TOKEN_KEY = 'mailboxes.state.slack-needs-token';
+
+export const TELEGRAM_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  SignInRequired: 'last-error.telegram-sign-in-required',
+  TelegramUnreachable: 'last-error.telegram-unreachable',
+  TelegramMethodRefused: 'last-error.telegram-method-refused',
+};
+
+export const TELEGRAM_NEEDS_SIGN_IN_KEY = 'mailboxes.state.telegram-needs-sign-in';

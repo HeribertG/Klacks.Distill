@@ -4,19 +4,23 @@
  * Turns a connection test answer, or the failure of the test request, into what the page shows. A kind this UI does not
  * know gets the general failure text and never counts as working. For a Slack account the answers that read differently in
  * Slack get Slack sentences: connected (without a mail count), a refused key, and a failure that can also mean a key of
- * another workspace. The Microsoft sentence for "SignInRequired" is never shown for Slack. An account of a kind this UI does
- * not know gets one neutral sentence, never a mail sentence, and never counts as working.
+ * another workspace. The Microsoft sentence for "SignInRequired" is never shown for Slack. A Telegram account gets its own
+ * sentences for its five answers (connected without a count, failed, sign-in required, flood wait, unreachable); any other
+ * known kind is the Telegram failure, and only "Connected" counts as working. An account of a kind this UI does not know gets
+ * one neutral sentence, never a mail sentence, and never counts as working.
  * @param result - Answer of POST /api/source-accounts/{id}/test
  * @param kind - Kind of the tested account; mail when not given
  * @param key - i18n key of a failed test request
  */
-import { MAIL_KIND, SLACK_KIND } from '../../domain/constants/source-kinds.constants';
+import { MAIL_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import {
   CONNECTED_WITHOUT_COUNT_KEY,
   CONNECTION_TEST_KEYS,
   SLACK_CONNECTION_TEST_KEYS,
+  TELEGRAM_CONNECTION_TEST_KEYS,
+  TELEGRAM_TEST_FALLBACK_KEY,
   UNKNOWN_ACCOUNT_KIND_KEY,
   UNKNOWN_KIND_KEY,
 } from './mailbox-text-keys.constants';
@@ -29,6 +33,11 @@ export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_
   if (kind === SLACK_KIND) {
     const slackKey = Object.hasOwn(SLACK_CONNECTION_TEST_KEYS, result.kind) ? SLACK_CONNECTION_TEST_KEYS[result.kind] : undefined;
     return { key: slackKey ?? CONNECTION_TEST_KEYS[result.kind], ok: result.ok, messageCount: result.messageCount };
+  }
+  if (kind === TELEGRAM_KIND) {
+    const telegramKey = Object.hasOwn(TELEGRAM_CONNECTION_TEST_KEYS, result.kind) ? TELEGRAM_CONNECTION_TEST_KEYS[result.kind] : undefined;
+    if (telegramKey === undefined) return failureOutcome(TELEGRAM_TEST_FALLBACK_KEY);
+    return { key: telegramKey, ok: result.ok && result.kind === 'Connected', messageCount: null };
   }
   if (kind !== MAIL_KIND) {
     return failureOutcome(UNKNOWN_ACCOUNT_KIND_KEY);

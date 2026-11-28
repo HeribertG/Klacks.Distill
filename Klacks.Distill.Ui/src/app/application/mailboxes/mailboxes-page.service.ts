@@ -16,7 +16,9 @@
  * as the one action of the account, read the list again after success, after a 404 (which also
  * puts the gone message on the page) and after a 409, and give no text for a 401. testAfterKeyRenewal is the test the page
  * runs after a stored Slack key; when it fails, the account is listed in keyStoredIds until its next action, so the row can
- * say that the key is stored although the check failed.
+ * say that the key is stored although the check failed. A Telegram account whose removal could not end Distill's own
+ * Telegram session (header 'failed') leaves a notice on the page (noticeKey) that says where to end it; the next action,
+ * also clearActionError, removes it.
  * @param accounts - Mailboxes as the API listed them last
  * @param loading - True while the list is read
  * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
@@ -26,6 +28,7 @@
  *   Slack warning does not count, see lastAttemptFailed)
  * @param keyStoredIds - Ids of Slack accounts whose new key is stored but whose check right after it failed
  * @param actionErrorKey - i18n key of the page message about a failed action; null when there is none
+ * @param noticeKey - i18n key of a notice after a finished action; null when there is none
  * @param gone - True once the page has ended; dialogs that share this service use it to close themselves
  */
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
@@ -58,6 +61,7 @@ import {
   DELETE_ERROR_KEYS,
   MAILBOX_GONE_KEY,
   MAILBOX_PASSWORD_ERROR_KEYS,
+  REMOTE_LOGOUT_FAILED_KEY,
   SWITCH_CHECK_FAILED_KEY,
   SWITCH_NOT_READY_KEY,
   TEST_ERROR_KEYS,
@@ -94,10 +98,12 @@ export class MailboxesPageService {
   private readonly staleErrorIdsState = signal<ReadonlySet<string>>(new Set());
   private readonly keyStoredIdsState = signal<ReadonlySet<string>>(new Set());
   private readonly actionErrorKeyState = signal<string | null>(null);
+  private readonly noticeKeyState = signal<string | null>(null);
   readonly results = this.resultsState.asReadonly();
   readonly staleErrorIds = this.staleErrorIdsState.asReadonly();
   readonly keyStoredIds = this.keyStoredIdsState.asReadonly();
   readonly actionErrorKey = this.actionErrorKeyState.asReadonly();
+  readonly noticeKey = this.noticeKeyState.asReadonly();
   readonly gone = this.pageEnded.asReadonly();
 
   constructor() {
@@ -110,6 +116,7 @@ export class MailboxesPageService {
 
   clearActionError(): void {
     this.actionErrorKeyState.set(null);
+    this.noticeKeyState.set(null);
   }
 
   microsoftSignInReady(address: string): Observable<boolean> {
@@ -151,11 +158,12 @@ export class MailboxesPageService {
     return defer(() => {
       if (!this.begin(id, 'deleting')) return EMPTY;
       return this.api.remove(id).pipe(
-        map(() => true),
-        tap(() => {
+        tap((remoteLogout) => {
           this.forget(id);
+          if (remoteLogout === 'failed') this.noticeKeyState.set(REMOTE_LOGOUT_FAILED_KEY);
           this.list.load();
         }),
+        map(() => true),
         catchError((error: unknown) => of(this.removeFailed(error))),
         finalize(() => this.end(id)),
       );
@@ -217,6 +225,7 @@ export class MailboxesPageService {
     if (this.activity()[id] !== undefined) return false;
     this.activity.update((current) => ({ ...current, [id]: activity }));
     this.actionErrorKeyState.set(null);
+    this.noticeKeyState.set(null);
     this.forget(id);
     return true;
   }

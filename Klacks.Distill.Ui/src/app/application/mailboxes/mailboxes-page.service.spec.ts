@@ -342,6 +342,46 @@ describe('MailboxesPageService', () => {
       expect(service.actionErrorKey()).toBeNull();
     });
 
+    it('puts the Devices notice on the page when Distill could not end its Telegram session, until the next action', () => {
+      service.remove('a-1').subscribe();
+      one('DELETE', ACCOUNT).flush(null, { ...NO_CONTENT, headers: { 'X-Distill-Remote-Logout': 'failed' } });
+      reload([]);
+
+      expect(service.noticeKey()).toBe('mailboxes.delete.remote-logout-failed');
+      expect(service.actionErrorKey()).toBeNull();
+
+      service.clearActionError();
+      expect(service.noticeKey()).toBeNull();
+    });
+
+    it.each([['done'], [null]])('puts no notice on the page for the header %j', (header) => {
+      service.remove('a-1').subscribe();
+      const headers: Record<string, string> = header === null ? {} : { 'X-Distill-Remote-Logout': header };
+      one('DELETE', ACCOUNT).flush(null, { ...NO_CONTENT, headers });
+      reload([]);
+
+      expect(service.noticeKey()).toBeNull();
+    });
+
+    it('clears an old notice when the next action begins', () => {
+      service.remove('a-1').subscribe();
+      one('DELETE', ACCOUNT).flush(null, { ...NO_CONTENT, headers: { 'X-Distill-Remote-Logout': 'failed' } });
+      reload([account({ id: 'a-2' })]);
+
+      service.test('a-2');
+      expect(service.noticeKey()).toBeNull();
+      one('POST', '/api/source-accounts/a-2/test').flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload([account({ id: 'a-2' })]);
+    });
+
+    it('puts no notice on the page when the removal itself fails', () => {
+      service.remove('a-1').subscribe();
+      one('DELETE', ACCOUNT).flush(null, { status: 500, statusText: 'Server Error', headers: { 'X-Distill-Remote-Logout': 'failed' } });
+
+      expect(service.noticeKey()).toBeNull();
+      expect(service.actionErrorKey()).toBe('errors.generic');
+    });
+
     it('sends only one request however often it is asked while the first runs', () => {
       service.remove('a-1').subscribe();
       service.remove('a-1').subscribe();

@@ -29,6 +29,10 @@ describe('accountKindKey', () => {
     expect(accountKindKey(account({ kind: 'Slack', authKind: 'SlackUserToken' }))).toBe('mailboxes.kind.slack');
   });
 
+  it('names a Telegram account', () => {
+    expect(accountKindKey(account({ kind: 'Telegram', authKind: 'TelegramSession' }))).toBe('mailboxes.kind.telegram');
+  });
+
   it.each(['Teams', 'toString', ''])('names a kind it does not know (%j) neutrally, whatever its sign-in', (kind) => {
     expect(accountKindKey(account({ kind: kind as SourceAccountSummary['kind'], authKind: 'MicrosoftOAuth' }))).toBe('mailboxes.kind.unknown');
     expect(accountKindKey(account({ kind: kind as SourceAccountSummary['kind'] }))).toBe('mailboxes.kind.unknown');

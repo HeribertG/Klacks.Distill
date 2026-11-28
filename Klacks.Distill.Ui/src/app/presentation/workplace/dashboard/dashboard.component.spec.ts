@@ -280,7 +280,15 @@ describe('DashboardComponent', () => {
           dashboardAccount({ id: 'sign', displayName: 'Work', authKind: 'MicrosoftOAuth', needsSignIn: true }),
           dashboardAccount({ id: 'err', displayName: 'Club', lastError: 'AuthenticationException' }),
           dashboardAccount({ id: 'off', displayName: 'Old', isEnabled: false, lastSyncUtc: null }),
-          dashboardAccount({ id: 'tg', displayName: 'Telegram', kind: 'Telegram' as never, lastError: 'TelegramFloodWait' }),
+          dashboardAccount({
+            id: 'tg',
+            displayName: 'Telegram',
+            kind: 'Telegram',
+            authKind: 'TelegramSession',
+            aiAllowed: false,
+            processingMode: 'NotifyOnly',
+            lastError: 'TelegramFloodWait',
+          }),
         ],
       });
 
@@ -291,14 +299,45 @@ describe('DashboardComponent', () => {
         'New sign-in needed',
         'At the last pass the sign-in at the mail server did not work. Check the password (many providers need an app password) and the encryption.',
         'switched off, not read',
-        'Distill could not read this account at the last pass.',
+        'In the last pass Telegram asked Distill to wait. Distill kept what it had read and reads on once the wait is over.',
       ]);
       expect(textOf(rows[0].querySelector('.account-read'))).toMatch(/^Last read: /);
       expect(textOf(rows[3].querySelector('.account-read'))).toBe('Never read yet');
       expect(rows[1].querySelector('.account-state')?.classList.contains('attention')).toBe(true);
+      expect(rows[4].querySelector('.account-state')?.classList.contains('attention')).toBe(false);
       expect(rows[4].querySelector('app-account-icon svg')?.getAttribute('data-icon')).not.toBeNull();
       expect(textOf(tile('accounts'))).not.toContain('TelegramFloodWait');
       expect(textOf(tile('accounts'))).not.toContain('AuthenticationException');
+    });
+
+    it('shows the states of a Telegram account in Telegram words: a new sign-in, and the three warnings without the attention mark', async () => {
+      const telegram = { kind: 'Telegram', authKind: 'TelegramSession', aiAllowed: false, processingMode: 'NotifyOnly' } as const;
+      await open({
+        accounts: [
+          dashboardAccount({ ...telegram, id: 't1', displayName: 'A', needsSignIn: true, lastError: 'SignInRequired' }),
+          dashboardAccount({ ...telegram, id: 't2', displayName: 'B', lastError: 'TelegramTimeLimit' }),
+          dashboardAccount({ ...telegram, id: 't3', displayName: 'C', lastError: 'TelegramListIncomplete' }),
+        ],
+      });
+
+      const rows = Array.from(tile('accounts').querySelectorAll('.account-row'));
+      expect(textOf(rows[0].querySelector('.account-state'))).toContain('Telegram no longer accepts the sign-in of Distill');
+      expect(textOf(rows[0].querySelector('.account-state'))).not.toContain('Microsoft');
+      expect(rows[0].querySelector('.account-state')?.classList.contains('attention')).toBe(true);
+      expect(textOf(rows[1].querySelector('.account-state'))).toContain('reading this account took too long');
+      expect(textOf(rows[2].querySelector('.account-state'))).toContain('could not read your chat list to its end');
+      expect(rows[1].querySelector('.account-state')?.classList.contains('attention')).toBe(false);
+      expect(rows[2].querySelector('.account-state')?.classList.contains('attention')).toBe(false);
+      expect(textOf(tile('accounts'))).not.toContain('TelegramListIncomplete');
+    });
+
+    it('shows a mailbox that skipped a mail after three failed passes as a warning: its own sentence, no attention mark, no error value', async () => {
+      await open({ accounts: [dashboardAccount({ id: 'm1', displayName: 'Work', lastError: 'MailSkippedAfterFailedPasses' })] });
+
+      const state = tile('accounts').querySelector('.account-row .account-state');
+      expect(textOf(state)).toBe('A mail could not be processed three times in a row. Distill filed it as failed and reads on.');
+      expect(state?.classList.contains('attention')).toBe(false);
+      expect(textOf(tile('accounts'))).not.toContain('MailSkippedAfterFailedPasses');
     });
 
     it('says when no account is set up', async () => {

@@ -25,6 +25,16 @@ export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestK
   Failed: 'connection-test.kind.slack-failed',
 };
 
+export const TELEGRAM_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
+  Connected: 'connection-test.kind.telegram-connected',
+  Failed: 'connection-test.kind.telegram-failed',
+  SignInRequired: 'connection-test.kind.telegram-sign-in-required',
+  TelegramFloodWait: 'connection-test.kind.telegram-flood-wait',
+  TelegramUnreachable: 'connection-test.kind.telegram-unreachable',
+};
+
+export const TELEGRAM_TEST_FALLBACK_KEY = 'connection-test.kind.telegram-failed';
+export const REMOTE_LOGOUT_FAILED_KEY = 'mailboxes.delete.remote-logout-failed';
 export const CONNECTED_WITHOUT_COUNT_KEY = 'connection-test.kind.connected-no-count';
 export const UNKNOWN_KIND_KEY = 'connection-test.kind.failed';
 export const UNKNOWN_ACCOUNT_KIND_KEY = 'connection-test.kind.unknown-account';

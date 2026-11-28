@@ -25,6 +25,9 @@ const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSu
 const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
   account({ host: 'team.slack.com', userName: 'anna', folder: '', authKind: 'SlackUserToken', kind: 'Slack', ...overrides });
 
+const telegram = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+  account({ host: '', userName: 'Anna (…42)', folder: '', authKind: 'TelegramSession', kind: 'Telegram', processingMode: 'NotifyOnly', aiAllowed: false, ...overrides });
+
 describe('mailboxState', () => {
   it('is fine for a mailbox that was read without an error', () => {
     expect(mailboxState(account())).toEqual({ key: 'mailboxes.state.ok', detail: null, needsAttention: false });
@@ -86,6 +89,65 @@ describe('mailboxState', () => {
   it('shows an error before the switched-off state', () => {
     expect(mailboxState(account({ isEnabled: false, lastError: 'SignInRequired' })).key).toBe('last-error.sign-in-required');
   });
+
+  describe('a mail that was skipped after three failed passes', () => {
+    it('is a warning of the mailbox: its own sentence, no attention mark, not a failed attempt', () => {
+      const row = account({ lastError: 'MailSkippedAfterFailedPasses' });
+
+      expect(mailboxState(row)).toEqual({ key: 'last-error.mail-skipped-after-failed-passes', detail: null, needsAttention: false });
+      expect(lastAttemptFailed(row)).toBe(false);
+    });
+
+    it('does not hide a switched-off mailbox behind the warning', () => {
+      expect(mailboxState(account({ lastError: 'MailSkippedAfterFailedPasses', isEnabled: false })).needsAttention).toBe(false);
+    });
+  });
+});
+
+describe('mailboxState of a Telegram account', () => {
+  it('is fine for a Telegram account that was read without an error', () => {
+    expect(mailboxState(telegram())).toEqual({ key: 'mailboxes.state.ok', detail: null, needsAttention: false });
+  });
+
+  it('asks for a new sign-in in Telegram words', () => {
+    expect(mailboxState(telegram({ needsSignIn: true }))).toEqual({
+      key: 'mailboxes.state.telegram-needs-sign-in',
+      detail: null,
+      needsAttention: true,
+    });
+  });
+
+  it.each([
+    ['TelegramFloodWait', 'last-error.telegram-flood-wait'],
+    ['TelegramTimeLimit', 'last-error.telegram-time-limit'],
+    ['TelegramListIncomplete', 'last-error.telegram-list-incomplete'],
+  ])('treats %s as a warning, not as a failed attempt', (lastError, key) => {
+    const row = telegram({ lastError });
+
+    expect(mailboxState(row)).toEqual({ key, detail: null, needsAttention: false });
+    expect(lastAttemptFailed(row)).toBe(false);
+  });
+
+  it.each([
+    ['SignInRequired', 'last-error.telegram-sign-in-required'],
+    ['TelegramUnreachable', 'last-error.telegram-unreachable'],
+    ['TelegramMethodRefused', 'last-error.telegram-method-refused'],
+  ])('gives %s its own Telegram sentence, never a mail or Microsoft sentence', (lastError, key) => {
+    expect(mailboxState(telegram({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
+    expect(lastAttemptFailed(telegram({ lastError }))).toBe(true);
+  });
+
+  it.each(['NpgsqlException', 'SourcePlatformMismatchException', 'UnsupportedSourceKind'])(
+    'gives %s the general sentence with the detail',
+    (lastError) => {
+      expect(mailboxState(telegram({ lastError }))).toEqual({ key: 'last-error.other', detail: lastError, needsAttention: true });
+    },
+  );
+
+  it('never reads the Slack or the mail table', () => {
+    expect(mailboxState(telegram({ lastError: 'SlackMissingScope' })).key).toBe('last-error.other');
+    expect(mailboxState(telegram({ lastError: 'AuthenticationException' })).key).toBe('last-error.other');
+  });
 });
 
 describe('mailboxState of a Slack account', () => {
@@ -142,5 +204,13 @@ describe('lastAttemptFailed', () => {
 
   it.each(['SlackRateLimited', 'SlackSearchUnavailable'])('is false for the warning %s', (lastError) => {
     expect(lastAttemptFailed(slack({ lastError }))).toBe(false);
+  });
+
+  it.each(['TelegramFloodWait', 'TelegramTimeLimit', 'TelegramListIncomplete', 'MailSkippedAfterFailedPasses'])('is false for the warning %s', (lastError) => {
+    expect(lastAttemptFailed(account({ lastError }))).toBe(false);
+  });
+
+  it.each(['TelegramUnreachable', 'TelegramMethodRefused'])('is true for the error %s', (lastError) => {
+    expect(lastAttemptFailed(telegram({ lastError }))).toBe(true);
   });
 });

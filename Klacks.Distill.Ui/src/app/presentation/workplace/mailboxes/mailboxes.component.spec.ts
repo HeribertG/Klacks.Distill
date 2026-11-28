@@ -206,6 +206,15 @@ describe('MailboxesComponent', () => {
       expect(cells(rows()[0])[4].querySelector('.state.attention')).toBeNull();
     });
 
+    it('shows a mailbox that skipped a mail after three failed passes as a warning: its own sentence, no "without success", no attention mark', async () => {
+      await open([account({ lastError: 'MailSkippedAfterFailedPasses' })]);
+
+      expect(textOf(cells(rows()[0])[3])).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
+      expect(textOf(cells(rows()[0])[4])).toContain('A mail could not be processed three times in a row. Distill filed it as failed and reads on.');
+      expect(textOf(cells(rows()[0])[4])).not.toContain('MailSkippedAfterFailedPasses');
+      expect(cells(rows()[0])[4].querySelector('.state.attention')).toBeNull();
+    });
+
     it('shows "never" for a mailbox that was not read yet', async () => {
       await open([account({ lastSyncUtc: null })]);
 

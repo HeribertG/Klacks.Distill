@@ -3,13 +3,15 @@
 /**
  * The state of a source account in plain words, as an i18n key, one rule for every page that lists accounts, and whether
  * its last read attempt failed. A new sign-in comes first (for Slack: renew the key), then the last error: a warning (Slack
- * slowed the pass down, or its search is not allowed) gets its own sentence, is nothing to fix and does not count as a
- * failed attempt; a known value gets a plain sentence about the last pass, from its own table for Slack, so a Slack account
- * never reads a Microsoft or mail-server sentence; any other value, also one a newer API sends, gets the one general
- * sentence and only travels as small-print detail for support. Then switched off, then never read, else fine.
+ * slowed the pass down, or its search is not allowed; a mailbox gave up one mail after three failed passes) gets its own
+ * sentence, is nothing to fix and does not count as a failed attempt; a known value gets a plain sentence about the last
+ * pass, from its own table for Slack, so a Slack account never reads a Microsoft or mail-server sentence; any other value,
+ * also one a newer API sends, gets the one general sentence and only travels as small-print detail for support. A Telegram
+ * account has its own table and its own sentence for a new sign-in; its flood wait, its time limit and an incomplete chat
+ * list are warnings. Then switched off, then never read, else fine.
  * @param account - The account as the API reports it
  */
-import { SLACK_KIND } from '../../domain/constants/source-kinds.constants';
+import { SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import {
   DISABLED_KEY,
@@ -20,19 +22,30 @@ import {
   OTHER_LAST_ERROR_KEY,
   SLACK_LAST_ERROR_KEYS,
   SLACK_NEEDS_TOKEN_KEY,
+  TELEGRAM_LAST_ERROR_KEYS,
+  TELEGRAM_NEEDS_SIGN_IN_KEY,
   WARNING_LAST_ERROR_KEYS,
 } from './mailbox-state-keys.constants';
 import { MailboxState } from './mailbox-state.interface';
 
 const knownKey = (keys: Readonly<Record<string, string>>, value: string): string | null => (Object.hasOwn(keys, value) ? keys[value] : null);
 
+const lastErrorKeysOf = (account: SourceAccountSummary): Readonly<Record<string, string>> => {
+  if (account.kind === SLACK_KIND) return SLACK_LAST_ERROR_KEYS;
+  return account.kind === TELEGRAM_KIND ? TELEGRAM_LAST_ERROR_KEYS : KNOWN_LAST_ERROR_KEYS;
+};
+
+const needsSignInKeyOf = (account: SourceAccountSummary): string => {
+  if (account.kind === SLACK_KIND) return SLACK_NEEDS_TOKEN_KEY;
+  return account.kind === TELEGRAM_KIND ? TELEGRAM_NEEDS_SIGN_IN_KEY : NEEDS_SIGN_IN_KEY;
+};
+
 export function mailboxState(account: SourceAccountSummary): MailboxState {
-  const slack = account.kind === SLACK_KIND;
-  if (account.needsSignIn) return { key: slack ? SLACK_NEEDS_TOKEN_KEY : NEEDS_SIGN_IN_KEY, detail: null, needsAttention: true };
+  if (account.needsSignIn) return { key: needsSignInKeyOf(account), detail: null, needsAttention: true };
   if (account.lastError) {
     const warning = knownKey(WARNING_LAST_ERROR_KEYS, account.lastError);
     if (warning !== null) return { key: warning, detail: null, needsAttention: false };
-    const known = knownKey(slack ? SLACK_LAST_ERROR_KEYS : KNOWN_LAST_ERROR_KEYS, account.lastError);
+    const known = knownKey(lastErrorKeysOf(account), account.lastError);
     return known !== null
       ? { key: known, detail: null, needsAttention: true }
       : { key: OTHER_LAST_ERROR_KEY, detail: account.lastError, needsAttention: true };

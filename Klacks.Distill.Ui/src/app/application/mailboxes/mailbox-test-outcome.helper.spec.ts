@@ -91,11 +91,46 @@ describe('toOutcome for an account of a kind this UI does not know', () => {
   it.each(['Connected', 'AuthenticationFailed', 'SignInRequired', 'Failed', 'SlackMissingScope'])(
     'gives the answer %s the neutral sentence, never a mail sentence, and never reports it as working',
     (kind) => {
-      expect(toOutcome(answer(kind, { ok: kind === 'Connected', messageCount: 3 }), 'Telegram' as SourceKind)).toEqual({
+      expect(toOutcome(answer(kind, { ok: kind === 'Connected', messageCount: 3 }), 'Teams' as SourceKind)).toEqual({
         key: 'connection-test.kind.unknown-account',
         ok: false,
         messageCount: null,
       });
     },
   );
+});
+
+describe('toOutcome for a Telegram account', () => {
+  it('says "connected" without a count', () => {
+    expect(toOutcome(answer('Connected', { ok: true, messageCount: null }), 'Telegram')).toEqual({
+      key: 'connection-test.kind.telegram-connected',
+      ok: true,
+      messageCount: null,
+    });
+  });
+
+  it.each([
+    ['Failed', 'connection-test.kind.telegram-failed'],
+    ['SignInRequired', 'connection-test.kind.telegram-sign-in-required'],
+    ['TelegramFloodWait', 'connection-test.kind.telegram-flood-wait'],
+    ['TelegramUnreachable', 'connection-test.kind.telegram-unreachable'],
+  ])('gives %s its Telegram sentence and never counts it as working', (kind, key) => {
+    expect(toOutcome(answer(kind, { ok: false }), 'Telegram')).toEqual({ key, ok: false, messageCount: null });
+  });
+
+  it.each(['AuthenticationFailed', 'SlackMissingScope', 'FolderNotFound'])('gives the known kind %s the Telegram failure, never a mail sentence', (kind) => {
+    expect(toOutcome(answer(kind, { ok: true, messageCount: 3 }), 'Telegram')).toEqual({
+      key: 'connection-test.kind.telegram-failed',
+      ok: false,
+      messageCount: null,
+    });
+  });
+
+  it('never reports a working test that is not "Connected"', () => {
+    expect(toOutcome(answer('Failed', { ok: true }), 'Telegram').ok).toBe(false);
+  });
+
+  it.each(['SomethingNew', 'constructor', ''])('gives the unknown kind "%s" the neutral failure sentence, also for Telegram', (kind) => {
+    expect(toOutcome(answer(kind, { ok: true, messageCount: 1 }), 'Telegram')).toEqual({ key: 'connection-test.kind.failed', ok: false, messageCount: null });
+  });
 });

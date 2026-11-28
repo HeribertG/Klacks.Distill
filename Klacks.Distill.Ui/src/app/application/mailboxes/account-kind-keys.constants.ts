@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export const SLACK_KIND_KEY = 'mailboxes.kind.slack';
+export const TELEGRAM_KIND_KEY = 'mailboxes.kind.telegram';
 export const MICROSOFT_SIGN_IN_KEY = 'mailboxes.sign-in.microsoft';
 export const PASSWORD_SIGN_IN_KEY = 'mailboxes.sign-in.password';
 export const UNKNOWN_KIND_KEY = 'mailboxes.kind.unknown';
