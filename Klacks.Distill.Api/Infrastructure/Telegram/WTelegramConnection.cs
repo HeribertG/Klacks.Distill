@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 
 /// <summary>
 /// The one real <see cref="ITelegramConnection"/>: one <see cref="ReadOnlyTelegramClient"/> for one purpose, built when the connection
-/// is built (network-free) and connected only through <see cref="ReadOnlyTelegramClient.ConnectReadOnlyAsync"/>. Every Telegram call is
+/// is built (network-free) and connected only through <see cref="ReadOnlyTelegramClient.ConnectReadOnlyAsync"/>. Building never throws:
+/// when the client cannot be built, every call fails with the mapped kind instead (a stored session the library cannot load is
+/// <see cref="TelegramErrorKind.SignInRequired"/>, since only a new sign-in repairs it), so a caller's cleanup always runs. Every Telegram call is
 /// paced per <see cref="TelegramConnectionRequest.PacingKey"/> (<see cref="TelegramCallPacer"/>), awaited with the caller's token (the
 /// request itself cannot be cancelled, decision D25; an abandoned call's later failure is observed, never left unobserved), and every
 /// failure leaves as <see cref="TelegramCallException"/> without an inner exception, so no library or Telegram text escapes: RPC errors
@@ -40,7 +42,8 @@ public sealed class WTelegramConnection : ITelegramConnection
     private readonly TelegramConnectionRequest _request;
     private readonly TelegramCallPacer _pacer;
     private readonly ILogger<WTelegramConnection> _logger;
-    private readonly ReadOnlyTelegramClient _client;
+    private readonly ReadOnlyTelegramClient? _built;
+    private readonly TelegramErrorKind? _buildFailure;
     private readonly Lock _sessionGate = new();
     private byte[]? _latestSession;
     private int _disposed;
@@ -58,8 +61,23 @@ public sealed class WTelegramConnection : ITelegramConnection
         _request = request;
         _pacer = pacer;
         _logger = logger;
-        _client = createClient(SaveSession);
+        try
+        {
+            _built = createClient(SaveSession);
+        }
+        catch (Exception exception) when (request.Session is not null)
+        {
+            _buildFailure = TelegramErrorKind.SignInRequired;
+            _logger.LogWarning(
+                "The stored Telegram session could not be loaded ({ExceptionType}): {Kind}", exception.GetType().Name, _buildFailure);
+        }
+        catch (Exception exception)
+        {
+            _buildFailure = Failure(exception).Kind;
+        }
     }
+
+    private ReadOnlyTelegramClient Client => _built!;
 
     public byte[]? LatestSession
     {
@@ -76,7 +94,7 @@ public sealed class WTelegramConnection : ITelegramConnection
         CallAsync(
             async () =>
             {
-                await _client.ConnectReadOnlyAsync();
+                await Client.ConnectReadOnlyAsync();
                 return true;
             },
             paced: false,
@@ -85,14 +103,14 @@ public sealed class WTelegramConnection : ITelegramConnection
     public async Task<TelegramSentCode> SendCodeAsync(string phoneNumber, CancellationToken cancellationToken)
     {
         var sent = await CallAsync(
-            () => _client.Auth_SendCode(phoneNumber, _request.ApiId, _request.ApiHash, new CodeSettings()), paced: true, cancellationToken);
+            () => Client.Auth_SendCode(phoneNumber, _request.ApiId, _request.ApiHash, new CodeSettings()), paced: true, cancellationToken);
         return await SentCodeOfAsync(sent, cancellationToken);
     }
 
     public async Task<TelegramSentCode> ResendCodeAsync(string phoneNumber, string phoneCodeHash, CancellationToken cancellationToken)
     {
         var sent = await CallAsync(
-            () => _client.Auth_ResendCode(phoneNumber, phoneCodeHash, null), paced: true, cancellationToken);
+            () => Client.Auth_ResendCode(phoneNumber, phoneCodeHash, null), paced: true, cancellationToken);
         return await SentCodeOfAsync(sent, cancellationToken);
     }
 
@@ -103,7 +121,7 @@ public sealed class WTelegramConnection : ITelegramConnection
         try
         {
             authorization = await CallAsync(
-                () => _client.Auth_SignIn(phoneNumber, phoneCodeHash, code, null), paced: true, cancellationToken);
+                () => Client.Auth_SignIn(phoneNumber, phoneCodeHash, code, null), paced: true, cancellationToken);
         }
         catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.PasswordNeeded)
         {
@@ -115,15 +133,15 @@ public sealed class WTelegramConnection : ITelegramConnection
 
     public async Task<TelegramAuthorizationStep> CheckPasswordAsync(string password, CancellationToken cancellationToken)
     {
-        var settings = await CallAsync(() => _client.Account_GetPassword(), paced: true, cancellationToken);
-        var check = await CallAsync(() => Client.InputCheckPassword(settings, password), paced: false, cancellationToken);
-        var authorization = await CallAsync(() => _client.Auth_CheckPassword(check), paced: true, cancellationToken);
+        var settings = await CallAsync(() => Client.Account_GetPassword(), paced: true, cancellationToken);
+        var check = await CallAsync(() => WTelegram.Client.InputCheckPassword(settings, password), paced: false, cancellationToken);
+        var authorization = await CallAsync(() => Client.Auth_CheckPassword(check), paced: true, cancellationToken);
         return await CompleteAsync(authorization, cancellationToken);
     }
 
     public async Task<TelegramSelf> GetSelfAsync(CancellationToken cancellationToken)
     {
-        var users = await CallAsync(() => _client.Users_GetUsers([new InputUserSelf()]), paced: true, cancellationToken);
+        var users = await CallAsync(() => Client.Users_GetUsers([new InputUserSelf()]), paced: true, cancellationToken);
         if (users?.OfType<User>().FirstOrDefault(user => user.id > 0) is not { } self)
         {
             throw new TelegramCallException(TelegramErrorKind.SignInRequired);
@@ -139,7 +157,7 @@ public sealed class WTelegramConnection : ITelegramConnection
     public async Task<TelegramDialogPage> GetDialogsAsync(TelegramDialogOffset? offset, CancellationToken cancellationToken)
     {
         var result = await CallAsync(
-            () => _client.Messages_GetDialogs(
+            () => Client.Messages_GetDialogs(
                 offset_date: offset?.DateUtc ?? default,
                 offset_id: offset?.MessageId ?? NoOffset,
                 offset_peer: offset is null ? null : TelegramTlMapper.InputOf(offset.Peer),
@@ -160,7 +178,7 @@ public sealed class WTelegramConnection : ITelegramConnection
     public async Task<TelegramDialogPage> GetPinnedDialogsAsync(CancellationToken cancellationToken)
     {
         var result = await CallAsync(
-            () => _client.Messages_GetPinnedDialogs(TelegramDefaults.MainFolderId), paced: true, cancellationToken);
+            () => Client.Messages_GetPinnedDialogs(TelegramDefaults.MainFolderId), paced: true, cancellationToken);
         return result is null
             ? EmptyDialogPage()
             : PageOf(result.dialogs, result.messages, result.users, result.chats, pinned: true, mayHaveMore: false);
@@ -169,7 +187,7 @@ public sealed class WTelegramConnection : ITelegramConnection
     public async Task<int> GetLastIdBeforeAsync(TelegramPeer peer, DateTime beforeUtc, CancellationToken cancellationToken)
     {
         var result = await CallAsync(
-            () => _client.Messages_GetHistory(
+            () => Client.Messages_GetHistory(
                 TelegramTlMapper.InputOf(peer),
                 offset_id: NoOffset,
                 offset_date: beforeUtc,
@@ -186,7 +204,7 @@ public sealed class WTelegramConnection : ITelegramConnection
     public async Task<TelegramMessagePage> GetHistoryAfterAsync(TelegramPeer peer, int afterId, CancellationToken cancellationToken)
     {
         var result = await CallAsync(
-            () => _client.Messages_GetHistory(
+            () => Client.Messages_GetHistory(
                 TelegramTlMapper.InputOf(peer),
                 offset_id: afterId + FirstNewerOffset,
                 offset_date: default,
@@ -205,7 +223,7 @@ public sealed class WTelegramConnection : ITelegramConnection
         TelegramPeer peer, int afterId, int belowId, DateTime? sinceUtc, CancellationToken cancellationToken)
     {
         var result = await CallAsync(
-            () => _client.Messages_Search(
+            () => Client.Messages_Search(
                 TelegramTlMapper.InputOf(peer),
                 string.Empty,
                 new InputMessagesFilterMyMentions(),
@@ -233,7 +251,7 @@ public sealed class WTelegramConnection : ITelegramConnection
     }
 
     public Task LogOutAsync(CancellationToken cancellationToken) =>
-        CallAsync(() => _client.InLogOutScopeAsync(() => _client.Auth_LogOut()), paced: true, cancellationToken);
+        CallAsync(() => Client.InLogOutScopeAsync(() => Client.Auth_LogOut()), paced: true, cancellationToken);
 
     public ValueTask DisposeAsync()
     {
@@ -244,7 +262,7 @@ public sealed class WTelegramConnection : ITelegramConnection
 
         try
         {
-            _client.Dispose();
+            _built?.Dispose();
         }
         catch (Exception exception)
         {
@@ -289,7 +307,7 @@ public sealed class WTelegramConnection : ITelegramConnection
         switch (authorization)
         {
             case Auth_Authorization { user: User } signedIn:
-                await CallAsync(() => Task.FromResult(_client.LoginAlreadyDone(signedIn)), paced: false, cancellationToken);
+                await CallAsync(() => Task.FromResult(Client.LoginAlreadyDone(signedIn)), paced: false, cancellationToken);
                 return TelegramAuthorizationStep.Authorized;
             case Auth_AuthorizationSignUpRequired:
                 return TelegramAuthorizationStep.SignUpRequired;
@@ -397,6 +415,11 @@ public sealed class WTelegramConnection : ITelegramConnection
     private async Task<T> CallAsync<T>(Func<Task<T>> call, bool paced, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (_buildFailure is { } buildFailure)
+        {
+            throw new TelegramCallException(buildFailure);
+        }
+
         if (paced)
         {
             await _pacer.WaitTurnAsync(_request.PacingKey, cancellationToken);

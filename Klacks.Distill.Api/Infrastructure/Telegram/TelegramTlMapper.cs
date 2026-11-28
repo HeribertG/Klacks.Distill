@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// <see cref="TelegramPeer"/> (with the in-memory access hash from the response's users and chats), users to names (first and last
 /// name, else <c>@username</c>, else empty, never the numeric id; cleaned with <see cref="TextSanitizer.CleanName"/> and capped at
 /// <see cref="TelegramDefaults.MaxNameChars"/>), with the bot flag and whether the user is the account's own, and basic groups and
-/// supergroups to titles cleaned the same way. Channels, forbidden chats and folder entries are left out of the chats. Only Telegram's
+/// supergroups to titles cleaned the same way (a channel without the <c>broadcast</c> flag is a supergroup, the library's own
+/// <c>IsGroup</c> rule, pinned by a test). Channels, forbidden chats and folder entries are left out of the chats. Only Telegram's
 /// bare positive ids are used; an entry with a zero or negative id (the marked <c>-100…</c> form) is dropped, so one odd entry never
 /// fails a page and never becomes a peer key. Reads fields only, never a library property.
 /// </summary>
@@ -91,7 +92,7 @@ internal static class TelegramTlMapper
         _ => new InputPeerChannel(peer.Id, peer.AccessHash),
     };
 
-    private static bool IsSupergroup(Channel channel) => channel.flags.HasFlag(Channel.Flags.megagroup);
+    private static bool IsSupergroup(Channel channel) => !channel.flags.HasFlag(Channel.Flags.broadcast);
 
     private static string NameOf(User user)
     {

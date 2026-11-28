@@ -607,6 +607,49 @@ public class WTelegramConnectionTests
     }
 
     [Test]
+    public async Task A_client_that_cannot_be_built_fails_every_call_without_its_text_and_still_disposes()
+    {
+        var connection = new WTelegramConnection(
+            Request(TelegramConnectionPurpose.Pass),
+            new TelegramCallPacer(TimeProvider.System, TimeSpan.Zero),
+            new CapturingLogger<WTelegramConnection>(_logs),
+            _ => throw new InvalidOperationException(Marker));
+
+        var connect = await Should.ThrowAsync<TelegramCallException>(() => connection.ConnectAsync(CancellationToken.None));
+        var read = await Should.ThrowAsync<TelegramCallException>(() => connection.GetDialogsAsync(null, CancellationToken.None));
+
+        connect.Kind.ShouldBe(TelegramErrorKind.Other);
+        read.Kind.ShouldBe(TelegramErrorKind.Other);
+        connect.InnerException.ShouldBeNull();
+        connect.ToString().ShouldNotContain(Marker);
+        _logs.AllText.ShouldAllBe(text => !text.Contains(Marker));
+        connection.LatestSession.ShouldBeNull();
+        await connection.DisposeAsync();
+        await connection.DisposeAsync();
+    }
+
+    [Test]
+    public async Task A_stored_session_the_library_cannot_load_needs_a_new_sign_in()
+    {
+        byte[] stored = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+        var request = new TelegramConnectionRequest(
+            Guid.NewGuid(), ScriptedTelegramClient.TestApiId, ScriptedTelegramClient.TestApiHash, stored, TelegramConnectionPurpose.Pass,
+            withPreview: true, selfUserId: Self);
+        var connection = new WTelegramConnection(
+            request,
+            new TelegramCallPacer(TimeProvider.System, TimeSpan.Zero),
+            new CapturingLogger<WTelegramConnection>(_logs),
+            save => new ScriptedTelegramClient(Script(), TelegramConnectionPurpose.Pass, save, request.Session));
+        await using var _ = connection;
+
+        var exception = await Should.ThrowAsync<TelegramCallException>(() => connection.ConnectAsync(CancellationToken.None));
+
+        exception.Kind.ShouldBe(TelegramErrorKind.SignInRequired);
+        exception.InnerException.ShouldBeNull();
+        _logs.Entries.ShouldAllBe(entry => entry.ExceptionText == null);
+    }
+
+    [Test]
     public async Task The_connection_prints_no_credential()
     {
         await using var connection = Connection(Script(), TelegramConnectionPurpose.Pass);

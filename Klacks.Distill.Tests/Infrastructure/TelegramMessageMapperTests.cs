@@ -393,6 +393,23 @@ public class TelegramMessageMapperTests
         TelegramTlMapper.PeerOf(new PeerChat { chat_id = -47 }, users, chats).ShouldBeNull();
     }
 
+    [TestCase((Channel.Flags)0)]
+    [TestCase(Channel.Flags.broadcast)]
+    [TestCase(Channel.Flags.megagroup)]
+    [TestCase(Channel.Flags.gigagroup)]
+    [TestCase(Channel.Flags.megagroup | Channel.Flags.gigagroup)]
+    [TestCase(Channel.Flags.broadcast | Channel.Flags.gigagroup)]
+    public void A_channel_is_a_supergroup_exactly_when_the_library_calls_it_a_group(Channel.Flags flags)
+    {
+        var channel = new Channel { id = Group, access_hash = 9, title = "T", flags = flags };
+        var chats = new Dictionary<long, ChatBase> { [Group] = channel };
+
+        var kind = TelegramTlMapper.PeerOf(new PeerChannel { channel_id = Group }, null, chats)!.Kind;
+
+        (kind == TelegramPeerKind.Supergroup).ShouldBe(channel.IsGroup);
+        TelegramTlMapper.Chats(chats).ContainsKey("s44").ShouldBe(channel.IsGroup);
+    }
+
     [Test]
     public void A_peer_becomes_the_input_peer_of_its_kind()
     {

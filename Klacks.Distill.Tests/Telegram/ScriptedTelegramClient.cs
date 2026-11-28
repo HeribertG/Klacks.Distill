@@ -18,8 +18,9 @@ internal sealed class ScriptedTelegramClient : ReadOnlyTelegramClient
 
     private readonly TelegramScript _script;
 
-    internal ScriptedTelegramClient(TelegramScript script, TelegramConnectionPurpose purpose, Action<byte[]>? saveSession = null)
-        : base(new TelegramClientConfig(TestApiId, TestApiHash, TestAppVersion), null, saveSession ?? (_ => { }), purpose)
+    internal ScriptedTelegramClient(
+        TelegramScript script, TelegramConnectionPurpose purpose, Action<byte[]>? saveSession = null, byte[]? session = null)
+        : base(new TelegramClientConfig(TestApiId, TestApiHash, TestAppVersion), session, saveSession ?? (_ => { }), purpose)
     {
         _script = script;
         TcpHandler = (_, _) => throw new InvalidOperationException("A test never opens a socket to Telegram.");
