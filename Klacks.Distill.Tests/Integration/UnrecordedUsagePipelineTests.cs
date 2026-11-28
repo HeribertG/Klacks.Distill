@@ -35,6 +35,7 @@ public class UnrecordedUsagePipelineTests
     private const int SixPasses = 6;
     private const string MailboxPassword = "mailbox-secret-4b1e";
     private const long FirstUid = 10;
+    private const long SecondNewUid = 11;
     private const long LastUid = 14;
     private const long BulkUid = 13;
     private const long StoredBulkUid = 5;
@@ -162,6 +163,27 @@ public class UnrecordedUsagePipelineTests
         _reader.StoredFetches.ShouldBeEmpty();
         var bulk = (await RefOfAsync(BulkUid)).ShouldNotBeNull();
         (bulk.State, bulk.BulkPreChecked).ShouldBe((ProcessingState.Bulk, false));
+    }
+
+    [Test]
+    public async Task When_the_pre_check_of_a_stored_bulk_mail_is_the_third_refused_usage_write_it_is_promoted_but_not_distilled_in_this_pass()
+    {
+        await SeedStoredBulkAsync(StoredBulkUid, promoted: false);
+        _bulkChecker.RelevantUids.Add(StoredBulkUid);
+        _reader.MessagesByAccount[MailAccount] = [Mail(StoredBulkUid), .. MailsFrom(FirstUid, SecondNewUid)];
+        await UsageTableRefusal.RefuseWritesAsync(UsageTableRefusal.DiskFullState);
+        var pipeline = CreatePipeline();
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledUids.ShouldBe([FirstUid, SecondNewUid]);
+        _bulkChecker.CheckedUids.ShouldBe([StoredBulkUid]);
+        _reader.StoredFetches.ShouldBeEmpty();
+        var stored = (await RefOfAsync(StoredBulkUid)).ShouldNotBeNull();
+        (stored.State, stored.BulkPromoted, stored.BulkPreChecked).ShouldBe((ProcessingState.Bulk, true, false));
+        (await NotedUidsAsync()).ShouldBe([FirstUid, SecondNewUid], ignoreOrder: true);
+        (result.ModelGateCause, result.BulkRechecked, result.BulkRecheckPromoted, result.LlmUnavailable)
+            .ShouldBe((ModelGateCauses.UsageNotRecordable, 1, 0, 1));
     }
 
     private async Task SeedStoredBulkAsync(long uid, bool promoted)

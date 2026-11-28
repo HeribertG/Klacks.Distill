@@ -41,7 +41,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// After all accounts were read, stored bulk mail without a verdict is checked again: at most a fixed number per account, newest first (mail stored in this same pass is left out before the limit),
 /// only for accounts read successfully in this pass, and only while an LLM call is possible. The check sees the stored sender and
 /// subject only. "Not worth a look" marks the message checked. "Worth a look" is stored as a promotion before anything else happens,
-/// then exactly that message is read again, read-only, by its stored UID validity and UID, and distilled like a new one. A promoted
+/// then exactly that message is read again, read-only, by its stored UID validity and UID, and distilled like a new one, unless no model
+/// call is possible any more (the check's own usage write may have closed the model gate): the promoted message then waits, counted
+/// in <see cref="PipelineCounters.LlmUnavailable"/>, and this phase ends. A promoted
 /// stored message keeps its promotion until it becomes a note, is found gone (or belongs to an earlier UID validity: it is then marked
 /// checked and the promotion is dropped) or ends failed after the last attempt; later passes read and distill it again without asking
 /// the pre-check again and without counting it as re-checked, and only while the provider is up and the budget is not used up. A
@@ -465,6 +467,12 @@ public sealed class DistillPipeline(
             {
                 messageRef.BulkPromoted = true;
                 await messages.SaveStateAsync(messageRef, null, cancellationToken);
+                if (counters.ProviderDown)
+                {
+                    counters.LlmUnavailable++;
+                    return;
+                }
+
                 if (!await PromoteStoredAsync(account, messageRef, storedUidValidity, uid, llm, counters, cancellationToken))
                 {
                     return;
