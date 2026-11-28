@@ -11,7 +11,9 @@ namespace Klacks.Distill.Tests.Architecture;
 /// inserts). A new query without either fails, so no later selection for a model can forget the AI exclusion silently. The scan sees
 /// the DbSet <c>MessageRefs</c> and the generic <c>Set&lt;MessageRef&gt;()</c>; it cannot see a query that reaches references through
 /// a navigation property of another entity, so a second test forbids such a property in the domain models (none exists today). Not
-/// caught either: raw SQL against <c>message_ref</c>, which the code does not use outside tests and migrations.
+/// caught either: raw SQL against <c>message_ref</c>, which the code does not use outside tests and migrations. Because the allow-list
+/// names the reusable note join <c>NoteRowQuery.All</c>, a second scan pins who may call <c>NoteRowQuery</c> at all (outside the
+/// class itself): the note list, its counts and the bulk done, each with its reason; comments and XML documentation are ignored.
 /// </summary>
 [TestFixture]
 public partial class AiEligibleQueryGuardTests
@@ -19,6 +21,7 @@ public partial class AiEligibleQueryGuardTests
     private const string ApplicationFolder = "Application";
     private const string InfrastructureFolder = "Infrastructure";
     private const string EligibleFilter = "AiEligible()";
+    private const string NoteRowQueryClass = "NoteRowQuery";
 
     private static readonly Dictionary<string, string> AllowedMethods = new(StringComparer.Ordinal)
     {
@@ -35,6 +38,14 @@ public partial class AiEligibleQueryGuardTests
             "open links of the note list for the UI: display only, never model-facing; excluded rows need their link as well",
         ["NoteRowQuery.All"] =
             "the note join of the UI list, its counts and the owner's own done and kept-open facts: display only, never model-facing",
+    };
+
+    private static readonly Dictionary<string, string> AllowedNoteRowQueryCallers = new(StringComparer.Ordinal)
+    {
+        ["MessageRepository.ListNotesAsync"] = "one page of a state tab of the note list for the UI: display only",
+        ["NoteStateRepository.CountByStateAsync"] = "the tab counts of the note list for the UI: numbers only",
+        ["NoteStateRepository.MarkShownDoneAsync"] =
+            "the owner's bulk done on the notes he was shown: counts them and writes done_utc only, nothing is read for a model",
     };
 
     [Test]
@@ -54,6 +65,37 @@ public partial class AiEligibleQueryGuardTests
             "These methods query MessageRefs without AiEligible(). Add .AiEligible() when the rows can reach any model; if the method "
             + "legitimately reads every row (a UI list, a dedup lookup, the chat re-read, a deletion), add it with a reason to "
             + "AllowedMethods in AiEligibleQueryGuardTests.");
+    }
+
+    [Test]
+    public void The_note_join_is_used_only_by_the_note_list_its_counts_and_the_bulk_done()
+    {
+        var offenders = RepositoryPaths.ApiSourceFiles()
+            .Where(path => Path.GetFileNameWithoutExtension(path) != NoteRowQueryClass)
+            .SelectMany(path => FindNoteRowQueryCallSites(Path.GetFileNameWithoutExtension(path), File.ReadAllText(path)))
+            .Where(site => !AllowedNoteRowQueryCallers.ContainsKey(site))
+            .Distinct()
+            .ToList();
+
+        offenders.ShouldBeEmpty(
+            "NoteRowQuery joins every note with its message reference without AiEligible(); it is allowed for the UI's note list, "
+            + "its counts and the owner's bulk done only. Do not call it elsewhere; a selection that can reach a model must start "
+            + "from MessageRefs.AiEligible().");
+    }
+
+    [Test]
+    public void The_note_join_guard_reports_a_new_call_site_and_ignores_documentation()
+    {
+        const string source = """
+            /// <summary>Reads through <see cref="NoteRowQuery.All"/>.</summary>
+            public sealed class Digest(DistillDbContext context)
+            {
+                public Task<int> ForModelAsync(CancellationToken cancellationToken) =>
+                    NoteRowQuery.All(context).CountAsync(cancellationToken);
+            }
+            """;
+
+        FindNoteRowQueryCallSites("Digest", source).ShouldBe(["Digest.ForModelAsync"]);
     }
 
     [Test]
@@ -135,6 +177,20 @@ public partial class AiEligibleQueryGuardTests
         return offenders;
     }
 
+    private static IReadOnlyList<string> FindNoteRowQueryCallSites(string fileName, string source)
+    {
+        var code = DocumentationOrLineComment().Replace(source, string.Empty);
+        var members = MemberDeclaration().Matches(code).ToList();
+        var sites = new List<string>();
+        foreach (Match usage in NoteRowQueryUsage().Matches(code))
+        {
+            var member = members.LastOrDefault(declaration => declaration.Index < usage.Index);
+            sites.Add(member is null ? $"{fileName}.<outside a member>" : $"{fileName}.{member.Groups["name"].Value}");
+        }
+
+        return sites;
+    }
+
     private static bool IsUnder(string root, string path, string folder) =>
         Path.GetRelativePath(root, path).StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
@@ -168,6 +224,12 @@ public partial class AiEligibleQueryGuardTests
         navigations.ShouldBeEmpty(
             "A navigation property to MessageRef would let a query reach references without AiEligible(), and this scan cannot see it.");
     }
+
+    [GeneratedRegex(@"\bNoteRowQuery\.")]
+    private static partial Regex NoteRowQueryUsage();
+
+    [GeneratedRegex(@"//.*$", RegexOptions.Multiline)]
+    private static partial Regex DocumentationOrLineComment();
 
     [GeneratedRegex(@"(?<![\w<])MessageRefs\b(?!\s*=>\s*Set<)|(?<!=>\s*)\bSet<MessageRef>\s*\(")]
     private static partial Regex MessageRefsUsage();
