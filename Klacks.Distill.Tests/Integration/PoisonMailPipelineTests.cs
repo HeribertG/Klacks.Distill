@@ -15,6 +15,8 @@ using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Klacks.Distill.Tests.Infrastructure;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -45,6 +47,8 @@ public class PoisonMailPipelineTests
     private const string UniqueViolationState = "23505";
     private const string DeadlockState = "40P01";
     private const string ConnectionFailureState = "08006";
+    private const string RecordedAsFailedWording = "recorded as failed";
+    private const string AlreadyHandledWording = "was already handled";
 
     private static readonly DateTime Now = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime MailDate = new(2026, 11, 26, 17, 30, 0, DateTimeKind.Utc);
@@ -477,6 +481,43 @@ public class PoisonMailPipelineTests
         _distiller.DistilledUids.ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task A_counted_failure_on_a_mail_already_handled_moves_past_it_without_recording_or_reporting_it_as_failed()
+    {
+        await SeedAccountAsync(FirstUid, ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1);
+        var handled = await SeedRefAsync(PoisonUid, ProcessingState.Distilled);
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid) with { Platform = MessagePlatform.Slack }, Mail(LastUid)];
+        var logs = new LogCapture();
+        var pipeline = CreatePipeline(logger: new CapturingLogger<DistillPipeline>(logs));
+
+        var result = await pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await StateShouldBeAsync(PoisonUid, ProcessingState.Distilled);
+        (stored.Id, stored.FailureReason, stored.Attempts).ShouldBe((handled.Id, MessageFailureReason.Other, 0));
+        (await FailedItemsAsync()).ShouldBeEmpty();
+        result.Failed.ShouldBe(0);
+        var account = await ReadAccountAsync();
+        (account.LastError, account.LastSeenUid, account.FailingMailExternalId, account.FailingMailPasses)
+            .ShouldBe(((string?)null, (long?)LastUid, (string?)null, 0));
+        logs.Entries.ShouldNotContain(entry => entry.Template.Contains(RecordedAsFailedWording, StringComparison.Ordinal));
+        logs.Entries.ShouldContain(entry => entry.Template.Contains(AlreadyHandledWording, StringComparison.Ordinal));
+        _distiller.DistilledUids.ShouldBe([LastUid]);
+    }
+
+    private async Task<MessageRef> SeedRefAsync(long uid, ProcessingState state)
+    {
+        var reference = new MessageRef
+        {
+            Id = Guid.NewGuid(), SourceAccountId = MailAccount, ExternalId = ExternalOf(uid), Platform = MessagePlatform.Mail,
+            SenderName = "Anna", SenderAddress = "anna@example.org", Subject = $"Subject {uid}", ReceivedUtc = Now, State = state,
+            CreatedUtc = Now,
+        };
+        await using var seed = TestDatabase.CreateContext();
+        seed.MessageRefs.Add(reference);
+        await seed.SaveChangesAsync();
+        return reference;
+    }
+
     private async Task SeedAccountAsync(long lastSeenUid, string failingExternalId, int failingPasses)
     {
         await using var seed = TestDatabase.CreateContext();
@@ -520,7 +561,8 @@ public class PoisonMailPipelineTests
     }
 
     private DistillPipeline CreatePipeline(
-        IMessageRepository? messages = null, ISourceAccountRepository? accounts = null, ILlmUsageRepository? usage = null) => new(
+        IMessageRepository? messages = null, ISourceAccountRepository? accounts = null, ILlmUsageRepository? usage = null,
+        ILogger<DistillPipeline>? logger = null) => new(
         accounts ?? new SourceAccountRepository(_context),
         messages ?? _messages,
         usage ?? new LlmUsageRepository(_context),
@@ -539,5 +581,5 @@ public class PoisonMailPipelineTests
         new FixedClock(Now),
         new FakeLlmProviderFactory(),
         new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
-        NullLogger<DistillPipeline>.Instance);
+        logger ?? NullLogger<DistillPipeline>.Instance);
 }

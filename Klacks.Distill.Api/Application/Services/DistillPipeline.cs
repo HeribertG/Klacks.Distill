@@ -197,14 +197,20 @@ public sealed class DistillPipeline(
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 messages.DiscardUnsavedChanges();
-                if (!MailFailureClassifier.CountsAgainstMail(exception)
-                    || !await SkipAfterFailedPassesAsync(account, message, externalId, exception, counters, cancellationToken))
+                var outcome = MailFailureClassifier.CountsAgainstMail(exception)
+                    ? await SkipAfterFailedPassesAsync(account, message, externalId, exception, counters, cancellationToken)
+                    : FailedPassOutcome.NotSkipped;
+                if (outcome == FailedPassOutcome.NotSkipped)
                 {
                     throw;
                 }
 
                 resetFailingMail = true;
-                passError = SourceAccountErrors.MailSkippedAfterFailedPasses;
+                if (outcome == FailedPassOutcome.RecordedAsFailed)
+                {
+                    passError = SourceAccountErrors.MailSkippedAfterFailedPasses;
+                }
+
                 if (advancing)
                 {
                     lastSeen = message.Uid;
@@ -267,9 +273,14 @@ public sealed class DistillPipeline(
     /// accounts) never gets here, and when the write of the count or of the failed reference itself fails, that exception leaves instead,
     /// so nothing is counted and nothing is skipped. A database that refuses every write therefore never skips a mail.
     /// <see cref="SourcePlatformMismatchException"/> counts here like any other failure of one mail; the chat pass never gets here.
+    /// A mail whose reference is already stored and not pending (it was handled in an earlier pass, for example distilled, stored as
+    /// bulk or already failed; reachable when a failure is raised before the stored reference is looked up, such as a platform mismatch)
+    /// is not recorded again: nothing is written, nothing is counted as failed, the log says the mail was already handled and passed over
+    /// (with its reference id and state), and the pass moves past it without <see cref="SourceAccountErrors.MailSkippedAfterFailedPasses"/>,
+    /// because nothing new is listed under the failed messages.
     /// </summary>
-    /// <returns>True when the mail was recorded as failed and the pass may go on behind it</returns>
-    private async Task<bool> SkipAfterFailedPassesAsync(
+    /// <returns>Whether the mail was recorded as failed, was already handled, or nothing is skipped</returns>
+    private async Task<FailedPassOutcome> SkipAfterFailedPassesAsync(
         SourceAccount account, SourceMessage message, string externalId, Exception failure, PipelineCounters counters,
         CancellationToken cancellationToken)
     {
@@ -280,26 +291,33 @@ public sealed class DistillPipeline(
         if (passes < PipelineDefaults.MaxFailedPassesPerMail)
         {
             await accounts.SaveFailingMailAsync(account.Id, externalId, passes, cancellationToken);
-            return false;
+            return FailedPassOutcome.NotSkipped;
         }
 
         var messageRef = await messages.FindRefAsync(account.Id, externalId, cancellationToken);
+        if (messageRef is { State: not ProcessingState.Pending })
+        {
+            logger.LogWarning(
+                "A mail of source account {AccountId} was already handled (reference {MessageRefId}, {State}); it is passed over without a new record",
+                account.Id, messageRef.Id, messageRef.State);
+            return FailedPassOutcome.AlreadyHandled;
+        }
+
         if (messageRef is null)
         {
             await AddSkippedRefAsync(account, message, externalId, cancellationToken);
-            counters.Failed++;
         }
-        else if (messageRef.State == ProcessingState.Pending)
+        else
         {
             messageRef.State = ProcessingState.Failed;
             messageRef.FailureReason = MessageFailureReason.SkippedAfterFailedPasses;
             messageRef.Attempts = Math.Max(messageRef.Attempts, PipelineDefaults.MaxFailedPassesPerMail);
             await messages.SaveStateAsync(messageRef, null, cancellationToken);
-            counters.Failed++;
         }
 
+        counters.Failed++;
         logger.LogWarning("A mail of source account {AccountId} was recorded as failed and skipped", account.Id);
-        return true;
+        return FailedPassOutcome.RecordedAsFailed;
     }
 
     /// <summary>
