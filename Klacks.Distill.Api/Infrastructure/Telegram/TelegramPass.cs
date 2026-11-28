@@ -15,7 +15,8 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// The state of one read of one Telegram account (plan 1g1, section "Interruption, crash and scale"): the chat cursors by peer key and
 /// the dialog-list row (watermark), the chats the scan found and which of them changed, the candidates, what each cursor met, the call
 /// count and the stop state. The window starts seven days before the backlog boundary while backlog budget remains, at the boundary
-/// otherwise (<see cref="ChatBacklog"/>). A dialog is classified before anything is keyed: archived chats, channels, Saved Messages,
+/// otherwise (<see cref="ChatBacklog"/>), and never before the retention floor (<see cref="RetentionFloor"/>), so no message older than
+/// the retention is taken. A dialog is classified before anything is keyed: archived chats, channels, Saved Messages,
 /// Telegram's service account, bots while the account does not read them and chats the response did not name are left out, so a
 /// channel never gets a key. A dialog whose top message came without a date counts as dated at the pass's start
 /// (<see cref="TopDateOf"/>): it never ends the scan (<see cref="ScanStopsBefore"/>), and a new chat without a date is read, its cursor
@@ -60,7 +61,9 @@ internal sealed class TelegramPass
         NowUtc = nowUtc;
         BoundaryUtc = ChatBacklog.BoundaryOf(backlog, nowUtc);
         BacklogBudget = ChatBacklog.Remaining(backlog, nowUtc);
-        WindowStartUtc = BacklogBudget > 0 ? ChatBacklog.WindowStart(BoundaryUtc) : BoundaryUtc;
+        var floorUtc = RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays);
+        WindowStartUtc = RetentionFloor.NoEarlierThan(BacklogBudget > 0 ? ChatBacklog.WindowStart(BoundaryUtc) : BoundaryUtc, floorUtc);
+        FirstReadBeforeUtc = RetentionFloor.NoEarlierThan(BoundaryUtc, floorUtc);
         foreach (var cursor in cursors)
         {
             if (cursor.CursorKind == ChatCursorKind.DialogList)
@@ -91,6 +94,12 @@ internal sealed class TelegramPass
     internal int BacklogBudget { get; }
 
     internal DateTime WindowStartUtc { get; }
+
+    /// <summary>
+    /// The instant before which the first read of a chat without a cursor looks: the backlog boundary, or the retention floor when that
+    /// is later.
+    /// </summary>
+    internal DateTime FirstReadBeforeUtc { get; }
 
     /// <summary>
     /// How many messages before the boundary the first read of a private chat asks for: the backlog budget left when the pass started

@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// (<see cref="SourceAccountKinds.PlatformsOf"/>, the kind read again right before: Slack only for Slack, Telegram only for Telegram,
 /// for a mailbox Mail and the platforms recognised from a mail's sender, such as a LinkedIn or Reddit notification) is refused before
 /// anything is stored with <see cref="SourcePlatformMismatchException"/>: a reader defect that ends the account's pass (an account of a
-/// pair no pass reads has no platform; its messages take the no-AI path below). A reference is flagged "excluded from
+/// pair no pass reads has no platform; its messages take the no-AI path below). A message of a chat account received at or before
+/// the retention floor (<see cref="RetentionFloor"/>) is passed over before anything is stored, also when the reader delivered it;
+/// the reader's cursors are stored as it returned them. A reference is flagged "excluded from
 /// AI" at capture when its account's effective mode is NotifyOnly, which is decided by the ACCOUNT's kind (a Telegram account's
 /// references are always excluded, whatever the reader said), and never unflagged. A flagged reference, and every pending reference of an account that is NotifyOnly
 /// now, gets the template note (with the account's preview when it is on and the message is at hand) before the bulk check and every
@@ -26,7 +28,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <see cref="AiExclusionGuard"/>; a reference that may not reach a model (here, or refused by a model-facing component with
 /// <see cref="AiExcludedMessageException"/>) is a programming error: it is logged as an error with its id only and marked failed at
 /// once. Right before a chat message with context is distilled, the context ids are checked again against the references excluded
-/// from AI (one ids-only query, so a reference flagged earlier in the same pass counts); such lines are dropped and the distiller gets
+/// from AI (and every line older than the retention floor, or without a readable Slack time, is dropped first: a purged reference no
+/// longer carries its exclusion) (one ids-only query, so a reference flagged earlier in the same pass counts); such lines are dropped and the distiller gets
 /// the excluded ids, so it refuses any that slipped through. A group message is captured with the group label of the note language as its subject (<see cref="ChatNoteTextSelector"/>);
 /// every other subject is stored as the reader gave it. The preview switch of the account is absolute: with it off, no template note
 /// carries message text, whatever mode the reference was captured or delivered in. Before each chat message (and, in the re-read,
@@ -83,6 +86,12 @@ internal sealed class MessageProcessor(
         if (SourceAccountKinds.PlatformsOf(account) is { } platforms && !platforms.Contains(message.Platform))
         {
             throw new SourcePlatformMismatchException(account.Kind, message.Platform);
+        }
+
+        if (SourceAccountKinds.IsChat(account)
+            && RetentionFloor.IsTooOld(message.ReceivedUtc, RetentionFloor.Of(clock.UtcNow, PipelineDefaults.NoteRetentionDays)))
+        {
+            return MessageStep.Passed;
         }
 
         if (message.IsFromBot && !account.IncludeBotMessages)
@@ -552,11 +561,14 @@ internal sealed class MessageProcessor(
             return (message, NoExcludedIds);
         }
 
+        var floorUtc = RetentionFloor.Of(clock.UtcNow, PipelineDefaults.NoteRetentionDays);
+        var young = context
+            .Where(line => ChatMessageId.TryGetSentUtc(line.ExternalId, out var sentUtc) && !RetentionFloor.IsTooOld(sentUtc, floorUtc))
+            .ToList();
         var excluded = await messages.ListAiExcludedExternalIdsAsync(
-            account.Id, context.Select(line => line.ExternalId).ToList(), cancellationToken);
-        return excluded.Count == 0
-            ? (message, excluded)
-            : (message with { Context = context.Where(line => !excluded.Contains(line.ExternalId)).ToList() }, excluded);
+            account.Id, young.Select(line => line.ExternalId).ToList(), cancellationToken);
+        var kept = young.Where(line => !excluded.Contains(line.ExternalId)).ToList();
+        return kept.Count == context.Count ? (message, excluded) : (message with { Context = kept }, excluded);
     }
 
     private async Task<string> SubjectOfAsync(SourceMessage message, CancellationToken cancellationToken) =>

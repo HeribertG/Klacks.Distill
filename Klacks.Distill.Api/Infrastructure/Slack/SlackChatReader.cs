@@ -63,7 +63,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// Amendment A leaves it (or a label key for a message without text), and nothing at all when the account's preview is switched off.
 /// A message whose external id is among the account's references excluded from AI never becomes a context line (neither its text nor
 /// its sender name); a context message Distill never captured (older than a cursor, or not addressed to the owner) was never flagged
-/// and may be context, as the design allows. Every context line carries its own external id. Before a text is used (body, context line
+/// and may be context, as the design allows. No message at or before the retention floor is used as a context line: its reference,
+/// and with it its exclusion from AI, may have been purged. Every context line carries its own external id. Before a text is used (body, context line
 /// or preview) Slack's markup is replaced (<see cref="SlackMarkup"/>, names from the cache only, no extra call), so no raw user or
 /// channel id is handed on in a text. The context of a thread message is its parent, found by the thread timestamp, and up to two
 /// earlier replies by timestamp; nothing relies on the order of a <c>conversations.replies</c> answer (Slack documents <c>ts</c> as
@@ -972,7 +973,8 @@ public sealed class SlackChatReader(
     private static string ChannelLabel(SlackSearchMatch match) => ChatSubject.Channel(CleanName(match.ChannelName));
 
     private bool IsContextMessage(SlackPass pass, string conversationId, SlackMessage message) =>
-        SenderIdOf(message) is not null
+        SlackTimestamp.IsNewer(message.Ts, pass.FloorTs)
+        && SenderIdOf(message) is not null
         && (pass.IncludeBots || !IsBotSender(pass, message))
         && !pass.AiExcluded.Contains(ChatMessageId.Build(conversationId, message.Ts));
 

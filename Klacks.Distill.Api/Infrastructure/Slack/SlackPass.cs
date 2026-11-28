@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Infrastructure.Slack;
 
@@ -14,7 +15,8 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// reply), what each cursor met, the call budgets, the count of messages skipped for a malformed id, whether names can still be asked
 /// for, and the account's state. The account's backlog (<see cref="ChatBacklog"/>) decides the window: while backlog budget remains,
 /// it starts seven days before the boundary; once the budget is used or the backlog closed (by a full walk, or by time seven days
-/// after the boundary), it starts at the boundary. No cursor
+/// after the boundary), it starts at the boundary. The reading window never starts before the retention floor, so every cursor, search
+/// window and thread start is lifted to it and no message older than the retention is asked for. No cursor
 /// starts or stays before the window (a stored one is moved up to it, because everything before it counts as handled). A cursor
 /// created in this pass may be moved back to an earlier start within the window (<see cref="StartNoLaterThan"/>); a stored cursor never
 /// is. <see cref="Select"/> takes the backlog candidates (at or before the boundary, not yet stored) up to the remaining budget, then
@@ -53,7 +55,10 @@ internal sealed class SlackPass
         var boundary = ChatBacklog.BoundaryOf(account, nowUtc);
         BoundaryTs = SlackTimestamp.FromUtc(boundary);
         BacklogBudget = ChatBacklog.Remaining(account, nowUtc);
-        WindowStartTs = BacklogBudget > 0 ? SlackTimestamp.FromUtc(ChatBacklog.WindowStart(boundary)) : BoundaryTs;
+        var floorUtc = RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays);
+        var windowStart = BacklogBudget > 0 ? ChatBacklog.WindowStart(boundary) : boundary;
+        WindowStartTs = SlackTimestamp.FromUtc(RetentionFloor.NoEarlierThan(windowStart, floorUtc));
+        FloorTs = SlackTimestamp.FromUtc(floorUtc);
         foreach (var cursor in cursors)
         {
             cursor.LastTs = NotBeforeWindow(cursor.LastTs);
@@ -78,6 +83,11 @@ internal sealed class SlackPass
     internal int BacklogBudget { get; }
 
     internal string WindowStartTs { get; }
+
+    /// <summary>
+    /// The retention floor as a Slack timestamp: no message at or before it is taken or used as context.
+    /// </summary>
+    internal string FloorTs { get; }
 
     internal bool BacklogLeftUnread { get; set; }
 

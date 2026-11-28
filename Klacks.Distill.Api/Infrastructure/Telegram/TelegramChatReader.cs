@@ -311,9 +311,9 @@ public sealed class TelegramChatReader(
             }
 
             pages++;
-            var backlog = await connection.GetHistoryBeforeAsync(dialog.Peer, pass.BoundaryUtc, pass.BacklogFetchLimit, cancellationToken);
+            var backlog = await connection.GetHistoryBeforeAsync(dialog.Peer, pass.FirstReadBeforeUtc, pass.BacklogFetchLimit, cancellationToken);
             pass.AddUsers(backlog.Users);
-            cursor = pass.CreateCursor(entry.Key, entry.Label, FirstReadCursorOf(backlog, pass.BoundaryUtc));
+            cursor = pass.CreateCursor(entry.Key, entry.Label, FirstReadCursorOf(backlog, pass.FirstReadBeforeUtc));
             foreach (var message in backlog.Messages.Where(message => pass.IsBacklog(message.DateUtc)))
             {
                 Handle(pass, cursor, entry, message, ChatContext.DirectMessage);
