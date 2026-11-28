@@ -87,6 +87,8 @@ Nur wenn du «Öffnen in Outlook einrichten» wählst, kommt eine dritte Berecht
   **Nicht getestet:** ob der schon gespeicherte, nur für IMAP ausgestellte Token ohne neue Anmeldung für Graph taugt; darum verlangt Distill die eigene Anmeldung.
 - **Sicherung.** Distill speichert die neue Anmeldung erst, wenn sie beim Mailserver von Microsoft für genau dieses Postfach funktioniert hat. Hast du dich mit
   einem anderen Konto angemeldet, ändert sich nichts. Braucht das Postfach selbst eine neue Anmeldung («Neu anmelden»), startet die Einrichtung gar nicht.
+  Grenze dieser Sicherung: Ein Exchange-Benutzer mit Vollzugriff (FullAccess) auf ein fremdes Postfach könnte die IMAP-Prüfung für dieses Postfach bestehen;
+  die Öffnen-Knöpfe suchten dann im eigenen Postfach des angemeldeten Benutzers, nicht im geprüften.
 - **Stolperstein.** Zeigt die Seite von Microsoft beim ersten Durchgang «invalid_request … 'redirect_uri'», lass den Dialog in Distill offen, öffne die
   Seite noch einmal und gib denselben Code noch einmal ein (bei zwei Gerätecodes so gesehen, Ursache unbekannt, siehe «Gut zu wissen»).
 - **Zurückziehen.** Ziehst du die Zustimmung bei Microsoft zurück, merkt Distill das bei der nächsten Abfrage und setzt den Zustand «neu einrichten nötig»; das Postfach
