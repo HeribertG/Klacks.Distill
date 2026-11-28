@@ -11,13 +11,16 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
-/// The cases C2 to C14 of plan 1g1's section "Interruption, crash and scale" and the fairness cases of its Amendment A: nothing after
+/// The cases C2 to C14 of plan 1g1's section "Interruption, crash and scale", the fairness cases of its Amendment A and the search cap
+/// per group of its Amendment J (only that cap gives up older mentions; a time limit or the pass's call cap gives up none): nothing after
 /// the boundary is lost, nothing is delivered twice, the backlog budget holds, one busy chat never keeps the others out and the work
 /// per pass is bounded, however a pass ends.
 /// </summary>
 [TestFixture]
 public class TelegramInterruptionTests
 {
+    private const int PiledUpMentions = 2500;
+
     private static readonly DateTime Connected = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
 
     private FakeTelegram _world = null!;
@@ -191,6 +194,90 @@ public class TelegramInterruptionTests
     }
 
     [Test]
+    public async Task Thousands_of_mentions_above_a_group_cursor_drain_without_a_duplicate_and_the_group_never_stays_blocked()
+    {
+        var team = await MentionGroupWithCursorAsync(4000);
+        AddMentions(team, 2, PiledUpMentions + 1, Connected.AddMinutes(10));
+
+        await DrainAsync(maxPasses: 30);
+
+        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(_harness.Delivered.Count);
+        _harness.CursorOf("s4000")!.LastTs.ShouldBe((PiledUpMentions + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Test]
+    public async Task Of_mentions_piled_up_beyond_what_one_pass_may_search_in_a_group_exactly_the_newest_arrive()
+    {
+        var team = await MentionGroupWithCursorAsync(4000);
+        AddMentions(team, 2, PiledUpMentions + 1, Connected.AddMinutes(10));
+
+        await DrainAsync(maxPasses: 30);
+
+        var reachable = TelegramDefaults.MaxSearchCallsPerGroupPerPass * TelegramDefaults.HistoryPageSize;
+        _harness.Delivered.Where(message => message.ExternalId.StartsWith("s4000:", StringComparison.Ordinal)).Select(Id)
+            .ShouldBe([1, .. Enumerable.Range(PiledUpMentions + 2 - reachable, reachable)]);
+    }
+
+    [Test]
+    public async Task A_group_search_cut_by_the_time_limit_gives_up_no_mention()
+    {
+        var team = await MentionGroupWithCursorAsync(4000);
+        AddMentions(team, 2, PiledUpMentions + 1, Connected.AddMinutes(10));
+        var searches = 0;
+        _world.CancelWhen = call => call == FakeTelegramConnection.Search && ++searches == 3;
+
+        var cut = await _harness.PassAsync();
+
+        cut.LastError.ShouldBe(SourceAccountErrors.TelegramTimeLimit);
+        cut.Messages.ShouldBeEmpty();
+        _harness.CursorOf("s4000")!.LastTs.ShouldBe("1");
+    }
+
+    [Test]
+    public async Task A_group_search_cut_by_the_calls_of_the_pass_gives_up_no_mention()
+    {
+        var anna = AddChat(2000, "Anna", 1, 1, minutesAfterConnecting: 1);
+        var groups = new List<FakeTelegramChat>();
+        for (var group = 0; group < 4; group++)
+        {
+            var chat = _world.AddGroup(TelegramPeerKind.Supergroup, 4000 + group, $"Team {group}");
+            AddMentions(chat, 1, 1, Connected.AddMinutes(2));
+            groups.Add(chat);
+        }
+
+        _world.AddUser(2002, "Cora");
+        await _harness.PassAsync();
+        for (var group = 0; group < groups.Count; group++)
+        {
+            AddMentions(groups[group], 2, PiledUpMentions + 1, Connected.AddMinutes(60 - (10 * group)));
+        }
+
+        anna.Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(120), 2000, "newest"));
+        var callsBefore = _world.Calls.Count;
+
+        await _harness.PassAsync();
+
+        _world.Calls.Skip(callsBefore).Count(call => call == $"{FakeTelegramConnection.Search}:s4003").ShouldBeLessThan(TelegramDefaults.MaxSearchCallsPerGroupPerPass);
+        _harness.CursorOf("s4003")!.LastTs.ShouldBe("1");
+    }
+
+    [Test]
+    public async Task A_group_in_the_middle_of_a_long_search_leaves_calls_for_the_next_chat()
+    {
+        var team = _world.AddGroup(TelegramPeerKind.Supergroup, 4000, "Team");
+        _world.AddUser(2002, "Cora");
+        AddMentions(team, 1, 1, Connected.AddMinutes(1));
+        var anna = AddChat(2000, "Anna", 1, 1, minutesAfterConnecting: 2);
+        await _harness.PassAsync();
+        AddMentions(team, 2, PiledUpMentions + 1, Connected.AddMinutes(10));
+        anna.Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(5), 2000, "are you there?"));
+
+        var result = await _harness.PassAsync();
+
+        result.Messages.ShouldContain(message => message.ExternalId == "u2000:2");
+    }
+
+    [Test]
     public async Task Stored_messages_in_front_of_a_cursor_take_no_place_in_a_pass()
     {
         AddChat(2000, "Anna", 1, 100);
@@ -304,6 +391,25 @@ public class TelegramInterruptionTests
         }
 
         return chat;
+    }
+
+    private async Task<FakeTelegramChat> MentionGroupWithCursorAsync(long groupId)
+    {
+        var team = _world.AddGroup(TelegramPeerKind.Supergroup, groupId, "Team");
+        _world.AddUser(2002, "Cora");
+        AddMentions(team, 1, 1, Connected.AddMinutes(1));
+        await _harness.PassAsync();
+        _harness.CursorOf($"s{groupId}")!.LastTs.ShouldBe("1");
+        return team;
+    }
+
+    private static void AddMentions(FakeTelegramChat group, int firstId, int lastId, DateTime startUtc)
+    {
+        for (var id = firstId; id <= lastId; id++)
+        {
+            group.Messages.Add(new FakeTelegramMessage(
+                id, startUtc.AddMilliseconds(id), 2002, "@owner", MentionsSelf: true, FoundByMentionSearch: true));
+        }
     }
 
     private async Task DrainAsync(int maxPasses = 20)

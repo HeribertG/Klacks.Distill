@@ -23,7 +23,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// pass is not, since it may be older); the bot switch and the preview switch are
 /// those of the account handed over at read time and of the stored account, both of which must allow them. Each changed private chat
 /// is read up to <see cref="TelegramDefaults.MaxNewMessagesPerPass"/> new messages, so a flood in one chat never keeps the others
-/// out; the calls are bounded by <see cref="TelegramDefaults.MaxPacedCallsPerPass"/>, which bounds the time the lock is held. A
+/// out; a group's mention search takes at most <see cref="TelegramDefaults.MaxSearchCallsPerGroupPerPass"/> calls, and when that cap
+/// (not the time limit, a flood wait or the pass's call cap) ends it before it reached the cursor, the older mentions are given up, so
+/// a group never stays blocked and never uses up the calls of the others; the calls are bounded by <see cref="TelegramDefaults.MaxPacedCallsPerPass"/>, which bounds the time the lock is held. A
 /// failure is a result: a lost session asks for a new sign-in, a flood wait closes the flood gate and stops the account, a chat that is
 /// gone drops its cursor, a cancelled token (the pass's time limit) stops the account; in every case the cursors move only over
 /// handled items. After the connection is disposed, a session the library rotated is kept through <see cref="TelegramSessionKeeper"/>
@@ -312,8 +314,10 @@ public sealed class TelegramChatReader(
         var found = new List<TelegramMessageInfo>();
         var below = 0;
         var complete = false;
-        while (pass.TryCall())
+        var searches = 0;
+        while (searches < TelegramDefaults.MaxSearchCallsPerGroupPerPass && pass.TryCall())
         {
+            searches++;
             var page = await connection.SearchMentionsAsync(dialog.Peer, afterId, below, since, cancellationToken);
             pass.AddUsers(page.Users);
             found.AddRange(page.Messages);
@@ -326,7 +330,11 @@ public sealed class TelegramChatReader(
             below = page.Messages.Min(message => message.Id);
         }
 
-        if (!complete)
+        if (!complete && searches == TelegramDefaults.MaxSearchCallsPerGroupPerPass)
+        {
+            pass.GiveUpBelow(cursor, below);
+        }
+        else if (!complete)
         {
             pass.Block(cursor);
         }

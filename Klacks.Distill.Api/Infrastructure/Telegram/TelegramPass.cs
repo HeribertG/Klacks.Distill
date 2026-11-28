@@ -20,7 +20,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// channel never gets a key. <see cref="Select"/> takes the new backlog candidates up to the remaining budget, then the later new ones
 /// up to the per-pass cap, both in turns across chats (<see cref="ChatTurns"/>; backlog newest first, later ones oldest first inside a
 /// chat), counts stored ones as handled without a place, and moves every cursor over its unbroken run of handled items, so no cursor
-/// passes an item it did not hand on. The watermark moves to the pass's start only when the scan was complete, nothing stopped, and
+/// passes an item it did not hand on. A group whose mention search was ended by its own search cap gives up the mentions below the
+/// oldest one found (<see cref="GiveUpBelow"/>: they count as handled, so its cursor moves to just below that one and the found ones are
+/// delivered from there); a search ended by the pass's call cap blocks the cursor instead (<see cref="Block"/>). The watermark moves to the pass's start only when the scan was complete, nothing stopped, and
 /// every changed chat was finished.
 /// </summary>
 internal sealed class TelegramPass
@@ -211,6 +213,14 @@ internal sealed class TelegramPass
 
     internal void Block(ChatCursor cursor) =>
         ProgressOf(cursor).Add(new TelegramProgressItem(LastIdOf(cursor) + 1, DateTime.MaxValue, BlockMarker));
+
+    internal void GiveUpBelow(ChatCursor cursor, int oldestFoundId)
+    {
+        if (oldestFoundId - 1 > LastIdOf(cursor))
+        {
+            ProgressOf(cursor).Add(new TelegramProgressItem(oldestFoundId - 1, DateTime.MinValue, null));
+        }
+    }
 
     internal void AddCandidate(ChatCursor cursor, TelegramCandidate candidate)
     {
