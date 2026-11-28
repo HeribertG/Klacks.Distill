@@ -17,7 +17,7 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// one history call the newest messages sent before the backlog boundary, as many as the backlog budget left when the pass started, or
 /// one while none is left, and starts the cursor at the highest returned slot dated before the boundary, so the forward reading begins
 /// at the boundary and nothing before it is ever fetched again; a slot dated at or after the boundary is left to the forward walk,
-/// never handled by the backlog call), mentions of him and replies to him in groups and supergroups by
+/// never handled by the backlog call, and when every returned slot is such a one the cursor starts just below the lowest), mentions of him and replies to him in groups and supergroups by
 /// Telegram's mention filter (only such a result can be a reply), never channels, archived chats, Saved Messages, Telegram's service
 /// account, his own or service messages; bots like people while the account reads bot messages. A closed flood gate is answered at
 /// once, before the session lock and without a connection. Otherwise the account's session lock is taken first; then the account is
@@ -313,7 +313,7 @@ public sealed class TelegramChatReader(
             pages++;
             var backlog = await connection.GetHistoryBeforeAsync(dialog.Peer, pass.BoundaryUtc, pass.BacklogFetchLimit, cancellationToken);
             pass.AddUsers(backlog.Users);
-            cursor = pass.CreateCursor(entry.Key, entry.Label, backlog.HighestIdDatedBefore(pass.BoundaryUtc));
+            cursor = pass.CreateCursor(entry.Key, entry.Label, FirstReadCursorOf(backlog, pass.BoundaryUtc));
             foreach (var message in backlog.Messages.Where(message => pass.IsBacklog(message.DateUtc)))
             {
                 Handle(pass, cursor, entry, message, ChatContext.DirectMessage);
@@ -347,6 +347,17 @@ public sealed class TelegramChatReader(
         }
 
         cursor.LastPolledUtc = pass.NowUtc;
+    }
+
+    /// <summary>
+    /// The first-read cursor: the highest returned slot dated before the boundary; when Telegram returned slots but none of them is dated
+    /// before it (only slots after the boundary or without a date), just below the lowest returned one, so the forward walk starts there
+    /// and never crawls the history from its start.
+    /// </summary>
+    private static int FirstReadCursorOf(TelegramMessagePage backlog, DateTime boundaryUtc)
+    {
+        var dated = backlog.HighestIdDatedBefore(boundaryUtc);
+        return dated == 0 && backlog.ReturnedCount > 0 && backlog.LowestReturnedId > 0 ? backlog.LowestReturnedId - 1 : dated;
     }
 
     private static async Task ReadGroupAsync(
