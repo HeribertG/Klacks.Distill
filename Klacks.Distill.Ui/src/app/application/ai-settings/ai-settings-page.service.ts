@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Data flow of the page "KI-Einstellungen": the providers, the models and the general settings. Each list loads on its
+ * Data flow of the section "KI" of the settings page: the providers, the models and the general settings. Each list loads on its
  * own, so one failing list does not hide the others. Every write returns null when it worked, else the i18n key of the
  * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date). Saving
  * a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the sign-in page

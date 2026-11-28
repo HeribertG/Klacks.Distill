@@ -1,14 +1,16 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Card "Modelle" of the AI settings page: the configured models with their provider, which one is the default, and the
- * actions add, use as default and delete (asked first; the default model cannot be deleted). One action runs at a
- * time, so a double click cannot send twice. A refusal of the API is shown above the table, in plain words, until the
- * next action starts.
+ * Card "Modelle" of the AI settings: the configured models with their provider, whether they are switched on and which one is
+ * the default (a filled star; the star of any other model is the command "use as default"), and the commands add (the plus in
+ * the header) and delete (the trash icon, asked first; the default model has none and cannot be deleted). One action runs at a
+ * time, so a double click cannot send twice. A refusal of the API is shown above the list, in plain words, until the next
+ * action starts.
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action; null when it worked
  */
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal } from '@angular/core';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
@@ -17,6 +19,9 @@ import { LlmModel } from '../../../../domain/models/llm/llm-model.interface';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
+import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
+import { IconStarComponent } from '../../../icons/icon-star.component';
+import { MODEL_ICONS } from './model-icons.constants';
 import { ModelAddDialogComponent } from './model-add-dialog/model-add-dialog.component';
 
 const ADD_DIALOG_TITLE_ID = 'model-add-title';
@@ -26,13 +31,14 @@ const DELETE_CONFIRM_KEY = 'ai-settings.model.delete';
 
 @Component({
   selector: 'app-models-card',
-  imports: [TranslateModule],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, IconStarComponent],
   templateUrl: './models-card.component.html',
   styleUrl: './models-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModelsCardComponent {
   protected readonly page = inject(AiSettingsPageService);
+  protected readonly icons = MODEL_ICONS;
   private readonly modal = inject(NgbModal);
   private readonly injector = inject(Injector);
   private readonly translate = inject(TranslateService);

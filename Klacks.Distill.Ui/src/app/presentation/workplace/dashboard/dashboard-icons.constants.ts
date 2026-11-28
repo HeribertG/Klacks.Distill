@@ -6,16 +6,12 @@ import {
   faCheck,
   faChevronRight,
   faEnvelope,
-  faExclamation,
   faEye,
   faFileLines,
   faInbox,
-  faMinus,
   faRotate,
   faTriangleExclamation,
-  IconDefinition,
 } from '@fortawesome/free-solid-svg-icons';
-import { StatusDot } from '../../../application/dashboard/status-dot.type';
 
 export const DASHBOARD_ICONS = {
   notes: faFileLines,
@@ -30,13 +26,6 @@ export const DASHBOARD_ICONS = {
   open: faChevronRight,
   refresh: faRotate,
 } as const;
-
-export const STATUS_DOT_ICONS: Readonly<Record<StatusDot, IconDefinition>> = {
-  ok: faCheck,
-  warning: faExclamation,
-  danger: faExclamation,
-  off: faMinus,
-};
 
 export const DASHBOARD_ICON_SIZES = {
   topNoteAccount: 26,

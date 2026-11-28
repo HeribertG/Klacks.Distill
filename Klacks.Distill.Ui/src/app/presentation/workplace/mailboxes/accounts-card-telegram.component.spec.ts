@@ -9,7 +9,7 @@ import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-ac
 import { settle, textOf } from '../../../testing/dom.testing';
 import { inModal, modalAccessibleName, modalIsOpen, noAnimationProvider, renderAll } from '../../../testing/real-modal.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
-import { MailboxesComponent } from './mailboxes.component';
+import { AccountsCardComponent } from './accounts-card.component';
 
 const LIST = '/api/source-accounts';
 const ACCOUNT = '/api/source-accounts/t-1';
@@ -35,30 +35,31 @@ const telegram = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountS
   ...overrides,
 });
 
-describe('MailboxesComponent: Telegram accounts', () => {
-  let fixture: ComponentFixture<MailboxesComponent>;
+describe('AccountsCardComponent: Telegram accounts', () => {
+  let fixture: ComponentFixture<AccountsCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
 
   const open = async (accounts: readonly SourceAccountSummary[]): Promise<void> => {
     TestBed.configureTestingModule({
-      imports: [MailboxesComponent],
+      imports: [AccountsCardComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), englishTranslation(), noAnimationProvider],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(MailboxesComponent);
+    fixture = TestBed.createComponent(AccountsCardComponent);
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     http.expectOne({ method: 'GET', url: LIST }).flush(accounts);
     await settle(fixture);
   };
 
-  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr.mailbox-row'));
-  const cells = (row: HTMLElement): HTMLElement[] => Array.from(row.querySelectorAll('td'));
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('li.mailbox-row'));
+  const cells = (row: HTMLElement): HTMLElement[] =>
+    ['.name', '.address', '.sign-in', '.last-sync', '.state-cell'].map((selector) => row.querySelector(selector) as HTMLElement);
   const button = (row: HTMLElement, cssClass: string): HTMLButtonElement | null => row.querySelector(`button.${cssClass}`);
   const actions = (row: HTMLElement): string[] =>
-    Array.from(row.querySelectorAll<HTMLButtonElement>('td.actions button')).map(
+    Array.from(row.querySelectorAll<HTMLButtonElement>('.actions button')).map(
       (element) => Array.from(element.classList).find((name) => name.endsWith('-button')) ?? '',
     );
   const answerList = (accounts: readonly SourceAccountSummary[]): void => {
@@ -109,7 +110,7 @@ describe('MailboxesComponent: Telegram accounts', () => {
     it('highlights the new sign-in and says why when Telegram no longer accepts it', async () => {
       await open([telegram({ needsSignIn: true, lastError: 'SignInRequired' })]);
 
-      expect(button(rows()[0], 'telegram-sign-in-button')?.classList.contains('btn-warning')).toBe(true);
+      expect(button(rows()[0], 'telegram-sign-in-button')?.classList.contains('tone-attention')).toBe(true);
       expect(textOf(cells(rows()[0])[4])).toContain('Telegram no longer accepts the sign-in of Distill');
     });
 
@@ -154,7 +155,7 @@ describe('MailboxesComponent: Telegram accounts', () => {
       answerList([telegram()]);
       await settle(fixture);
 
-      expect(textOf(cells(rows()[0])[4])).toContain(text);
+      expect(textOf(rows()[0].querySelector('.row-status'))).toContain(text);
     });
   });
 

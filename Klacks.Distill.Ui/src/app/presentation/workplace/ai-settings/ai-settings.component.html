@@ -1,5 +1,4 @@
-<section class="ai-settings-page" aria-labelledby="ai-settings-title">
-  <h1 class="ai-settings-title" id="ai-settings-title">{{ 'ai-settings.title' | translate }}</h1>
+<div class="ai-section">
   <p class="intro">{{ 'ai-settings.intro' | translate }}</p>
 
   <div class="status" role="status" aria-live="polite">
@@ -21,7 +20,11 @@
     </div>
   }
 
-  <app-providers-card />
-  <app-models-card />
-  <app-general-settings-card />
-</section>
+  <div class="container-profilline">
+    <app-providers-card class="container-setting-small border-right-card border-bottom-card" />
+    <app-models-card class="container-setting-small border-right-card border-bottom-card" />
+  </div>
+  <div class="container-profilline">
+    <app-general-settings-card class="container-profile border-right-card border-bottom-card" />
+  </div>
+</div>

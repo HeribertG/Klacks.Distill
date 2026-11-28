@@ -1,0 +1,39 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { routes } from './app.routes';
+import { SettingsComponent } from './presentation/workplace/settings/settings.component';
+
+describe('the routes of the settings page', () => {
+  const pages = routes.find((route) => route.path === '')?.children ?? [];
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('opens the settings page inside the shell, without a header search', async () => {
+    const settings = pages.find((route) => route.path === 'settings');
+
+    expect(settings?.data).toBeUndefined();
+    expect(await settings?.loadComponent?.()).toBe(SettingsComponent);
+  });
+
+  it.each([
+    ['mailboxes', '/settings#accounts'],
+    ['ai-settings', '/settings'],
+  ])('sends the old address /%s to %s, so old links and bookmarks keep working', async (old, target) => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '', children: pages }])] });
+    const router = TestBed.inject(Router);
+
+    await router.navigateByUrl(`/${old}`);
+
+    expect(router.url).toBe(target);
+  });
+
+  it('keeps no page of its own for the old addresses', () => {
+    for (const path of ['mailboxes', 'ai-settings']) {
+      const route = pages.find((entry) => entry.path === path);
+      expect(route?.redirectTo).toBeDefined();
+      expect(route?.loadComponent).toBeUndefined();
+    }
+  });
+});

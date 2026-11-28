@@ -1,60 +1,72 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
 @use "../../page";
 
-.card-section {
-  @include page.card-section;
+:host {
+  display: block;
+  height: 100%;
+}
+
+.card {
+  @include page.settings-card;
 }
 
 .card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 8px;
+  @include page.settings-card-head;
 }
 
-.card-title {
-  margin: 0;
-  @include page.card-title;
+.card-body {
+  @include page.settings-card-body;
 }
 
-.action-error {
-  min-height: 0;
+.action-error:empty {
+  display: none;
 }
 
 .empty {
   @include page.empty-state-single;
 }
 
-.table-wrap {
-  @include page.table-wrap;
+.rows {
+  @include page.settings-list;
 }
 
-.models-table {
-  @include page.data-table;
-
-  td {
-    vertical-align: middle;
-  }
-
-  .api-id {
-    overflow-wrap: anywhere;
-  }
-
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    white-space: nowrap;
-  }
+.row {
+  @include page.settings-list-row;
 }
 
-.default-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border: 1px solid var(--cardBorderColor);
-  border-radius: 12px;
-  background-color: var(--alertNeutralBackground);
-  color: var(--alertNeutralText);
-  font-size: var(--fontSizeLabel);
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
   font-weight: 600;
+}
+
+.detail {
+  color: var(--colorInactive);
+}
+
+.api-id {
+  overflow-wrap: anywhere;
+}
+
+.state-icon {
+  @include page.settings-state-icon;
+}
+
+.default-mark {
+  width: 34px;
+  height: 34px;
+  color: var(--accentColor);
+}
+
+.enabled-state.is-on {
+  color: var(--accentColor);
+}
+
+.icon-command {
+  @include page.icon-command;
 }

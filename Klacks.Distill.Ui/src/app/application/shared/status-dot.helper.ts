@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The status dots of the dashboard. An account: red when its state needs attention (mailboxState), amber when its last
+ * The status dots of an account and of the last pass (shown on the dashboard and in the account list of the settings). An account: red when its state needs attention (mailboxState), amber when its last
  * error is only a warning, grey when it is switched off or was never read, else green. The last pass: green when it
  * completed, red when it failed, grey for any other outcome.
  * @param account - The account as the API reports it

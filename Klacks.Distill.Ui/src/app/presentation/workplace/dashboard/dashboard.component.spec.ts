@@ -115,11 +115,11 @@ describe('DashboardComponent', () => {
       '/notes?sort=Received',
       '/notes?deadline=yes',
       '/messages',
-      '/ai-settings',
+      '/settings',
       '/run',
       '/notes?sort=Received&state=All',
       '/notes?sort=Received',
-      '/mailboxes',
+      '/settings#accounts',
     ]);
     expect(textOf(host.querySelector('h1'))).toBe('Overview');
   });
@@ -585,14 +585,14 @@ describe('DashboardComponent', () => {
 
       const tiles = Array.from(tile('accounts').querySelectorAll('.account-tile'));
       expect(tiles.map((item) => textOf(item.querySelector('.account-name')))).toEqual(['Private', 'Work', 'Mail', 'Old', 'Club']);
-      expect(tiles.map((item) => Array.from(item.querySelector('.dot')?.classList ?? []).find((name) => name.startsWith('dot-')))).toEqual([
+      expect(tiles.map((item) => Array.from(item.querySelector('.status-dot')?.classList ?? []).find((name) => name.startsWith('dot-')))).toEqual([
         'dot-ok',
         'dot-danger',
         'dot-warning',
         'dot-off',
         'dot-danger',
       ]);
-      expect(tiles.map((item) => item.querySelector('.dot svg')?.getAttribute('data-icon'))).toEqual([
+      expect(tiles.map((item) => item.querySelector('.status-dot svg')?.getAttribute('data-icon'))).toEqual([
         'check',
         'exclamation',
         'exclamation',
@@ -604,7 +604,7 @@ describe('DashboardComponent', () => {
       expect(tiles[0].getAttribute('aria-label')).toBe('Private: OK New notes: 2.');
       expect(tiles[0].getAttribute('title')).toBe(tiles[0].getAttribute('aria-label'));
       expect(tiles[1].getAttribute('aria-label')).toBe('Work: New sign-in needed');
-      expect(tiles[0].getAttribute('href')).toBe('/mailboxes');
+      expect(tiles[0].getAttribute('href')).toBe('/settings#accounts');
       expect(tiles[0].querySelector('app-account-icon svg')?.getAttribute('width')).toBe('52');
       expect(tiles[4].getAttribute('aria-label')).not.toContain('AuthenticationException');
     });

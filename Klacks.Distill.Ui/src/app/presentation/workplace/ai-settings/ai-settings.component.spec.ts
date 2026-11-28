@@ -47,11 +47,11 @@ describe('AiSettingsComponent', () => {
     http.verify();
   });
 
-  it('has the title and tells that the chosen provider receives the text of the mails', async () => {
+  it('tells that the chosen provider receives the text of the mails, and has no page title of its own', async () => {
     await create();
     await answer();
 
-    expect(textOf(host.querySelector('h1'))).toBe('AI settings');
+    expect(host.querySelector('h1')).toBeNull();
     const intro = textOf(host.querySelector('.intro'));
     expect(intro).toContain(
       'the chosen provider receives the text of your mails and, for these Slack accounts, the text of the chat message, up to three earlier messages of the same conversation (which can be from other people), the display names of their senders, the time of the message and, where there is one, the name of the conversation.',
@@ -66,8 +66,8 @@ describe('AiSettingsComponent', () => {
     await answer();
 
     expect(textOf(host.querySelector('.status'))).toBe('');
-    expect(textOf(host.querySelector('app-providers-card tbody'))).toContain('DeepSeek');
-    expect(textOf(host.querySelector('app-models-card tbody'))).toContain('deepseek-chat');
+    expect(textOf(host.querySelector('app-providers-card .rows'))).toContain('DeepSeek');
+    expect(textOf(host.querySelector('app-models-card .rows'))).toContain('deepseek-chat');
     expect((host.querySelector('app-general-settings-card #general-budget') as HTMLInputElement).value).toBe('250000');
   });
 
@@ -76,14 +76,26 @@ describe('AiSettingsComponent', () => {
     await answer('models');
 
     expect(textOf(host.querySelector('.load-error'))).toContain('That did not work');
-    expect(textOf(host.querySelector('app-providers-card tbody'))).toContain('DeepSeek');
+    expect(textOf(host.querySelector('app-providers-card .rows'))).toContain('DeepSeek');
 
     (host.querySelector('.load-error button') as HTMLButtonElement).click();
     await settle(fixture);
     await answer();
 
     expect(host.querySelector('.load-error')).toBeNull();
-    expect(textOf(host.querySelector('app-models-card tbody'))).toContain('deepseek-chat');
+    expect(textOf(host.querySelector('app-models-card .rows'))).toContain('deepseek-chat');
+  });
+
+  it('lays the cards out like the settings of the sister product: two small cards in a row, the general card wide below', async () => {
+    await create();
+    await answer();
+
+    const rows = Array.from(host.querySelectorAll('.container-profilline'));
+    expect(rows.length).toBe(2);
+    expect(Array.from(rows[0].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-providers-card', 'app-models-card']);
+    expect(rows[0].children[0].classList.contains('container-setting-small')).toBe(true);
+    expect(Array.from(rows[1].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-general-settings-card']);
+    expect(rows[1].children[0].classList.contains('container-profile')).toBe(true);
   });
 
   describe('the warning about the default model', () => {
@@ -161,7 +173,7 @@ describe('AiSettingsComponent', () => {
       await create();
       await answer();
 
-      (host.querySelector('app-providers-card tbody button') as HTMLButtonElement).click();
+      (host.querySelector('app-providers-card button.edit-button') as HTMLButtonElement).click();
       await render();
 
       expect(inModal<HTMLInputElement>('#provider-edit-key').value).toBe('');
@@ -172,7 +184,7 @@ describe('AiSettingsComponent', () => {
       http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
       await settle(fixture);
 
-      expect(textOf(host.querySelector('app-providers-card .key-state'))).toBe('no key');
+      expect(textOf(host.querySelector('app-providers-card .key-state'))).toBe('Key: no key');
     });
 
     it('opens the add dialog on the service of the page: the providers are listed, and a save reloads the models', async () => {
@@ -196,7 +208,7 @@ describe('AiSettingsComponent', () => {
       http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true }), modelOf({ modelId: 'second', modelName: 'Second' })]);
       await settle(fixture);
 
-      expect(host.querySelectorAll('app-models-card tbody tr').length).toBe(2);
+      expect(host.querySelectorAll('app-models-card li.model-row').length).toBe(2);
     });
   });
 });

@@ -1,0 +1,43 @@
+:host {
+  display: block;
+  width: min(940px, 100%);
+  padding-top: 48px;
+}
+
+.section-heading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0 0 4px;
+  border: none;
+  border-bottom: 1px solid var(--cardBorderColor);
+  background: transparent;
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-align: start;
+  text-transform: uppercase;
+  color: var(--colorWorkplaceHeadline);
+  opacity: 0.6;
+  cursor: pointer;
+  user-select: none;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 0.9;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+}
+
+.section-arrow {
+  margin-inline-start: auto;
+}

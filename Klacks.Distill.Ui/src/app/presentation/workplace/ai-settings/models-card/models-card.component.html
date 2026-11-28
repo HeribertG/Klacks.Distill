@@ -1,83 +1,84 @@
-<section class="card-section" aria-labelledby="models-title">
+<section class="card" aria-labelledby="models-title">
   <div class="card-head">
-    <h2 class="card-title" id="models-title">{{ 'ai-settings.model.title' | translate }}</h2>
+    <h3 class="container-header" id="models-title">{{ 'ai-settings.model.title' | translate }}</h3>
     <button
+      appIconCommand
       type="button"
-      class="btn btn-sm normal-btn add-model"
+      class="add-model"
+      [label]="'ai-settings.model.add' | translate"
       [disabled]="page.providers().length === 0"
       (click)="add()"
     >
-      {{ 'ai-settings.model.add' | translate }}
+      <fa-icon [icon]="icons.add" aria-hidden="true" />
     </button>
   </div>
+  <div class="container-line"></div>
 
-  <div class="action-error" role="alert" aria-live="assertive">
-    @if (actionErrorKey(); as key) {
-      <div class="alert alert-danger">{{ key | translate }}</div>
+  <div class="card-body">
+    <div class="action-error" role="alert" aria-live="assertive">
+      @if (actionErrorKey(); as key) {
+        <div class="alert alert-danger">{{ key | translate }}</div>
+      }
+    </div>
+
+    @if (page.models().length === 0) {
+      @if (!page.loading() && page.loadErrorKey() === null) {
+        <div class="empty">
+          <p>{{ 'ai-settings.model.empty' | translate }}</p>
+        </div>
+      }
+    } @else {
+      @if (!hasDefault()) {
+        <div class="alert alert-warning no-default" role="status">{{ 'ai-settings.model.no-default' | translate }}</div>
+      }
+      <ul class="rows">
+        @for (model of page.models(); track model.modelId) {
+          <li class="row model-row">
+            @if (model.isDefault) {
+              <span class="state-icon default-mark" [attr.title]="'ai-settings.model.default-badge' | translate">
+                <app-icon-star [filled]="true" />
+                <span class="visually-hidden">{{ 'ai-settings.model.default-badge' | translate }}</span>
+              </span>
+            } @else {
+              <button
+                appIconCommand
+                type="button"
+                class="make-default-button"
+                [label]="'ai-settings.model.make-default-label' | translate: { name: model.modelName }"
+                [disabled]="busyModelId() !== null"
+                (click)="makeDefault(model)"
+              >
+                <app-icon-star />
+              </button>
+            }
+            <span class="row-text">
+              <span class="name">{{ model.modelName }}</span>
+              <small class="detail">{{ providerName(model.providerId) }} · <span class="api-id">{{ model.apiModelId }}</span></small>
+            </span>
+            <span
+              class="state-icon enabled-state"
+              [class.is-on]="model.isEnabled"
+              [attr.title]="(model.isEnabled ? 'ai-settings.model.state-on' : 'ai-settings.model.state-off') | translate"
+            >
+              <fa-icon [icon]="model.isEnabled ? icons.on : icons.off" aria-hidden="true" />
+              <span class="visually-hidden">{{ 'ai-settings.model.column.enabled' | translate }}: {{ (model.isEnabled ? 'common.yes' : 'common.no') | translate }}</span>
+            </span>
+            @if (!model.isDefault) {
+              <button
+                appIconCommand
+                type="button"
+                class="delete-button"
+                tone="danger"
+                [label]="'ai-settings.model.delete-label' | translate: { name: model.modelName }"
+                [disabled]="busyModelId() !== null"
+                (click)="remove(model)"
+              >
+                <fa-icon [icon]="icons.remove" aria-hidden="true" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
     }
   </div>
-
-  @if (page.models().length === 0) {
-    @if (!page.loading() && page.loadErrorKey() === null) {
-      <div class="empty">
-        <p>{{ 'ai-settings.model.empty' | translate }}</p>
-      </div>
-    }
-  } @else {
-    @if (!hasDefault()) {
-      <div class="alert alert-warning no-default" role="status">{{ 'ai-settings.model.no-default' | translate }}</div>
-    }
-    <div class="table-wrap">
-      <table class="table models-table">
-        <caption class="visually-hidden">{{ 'ai-settings.model.title' | translate }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ 'ai-settings.model.column.name' | translate }}</th>
-            <th scope="col">{{ 'ai-settings.model.column.api-id' | translate }}</th>
-            <th scope="col">{{ 'ai-settings.model.column.provider' | translate }}</th>
-            <th scope="col">{{ 'ai-settings.model.column.default' | translate }}</th>
-            <th scope="col">{{ 'ai-settings.model.column.enabled' | translate }}</th>
-            <th scope="col"><span class="visually-hidden"></span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (model of page.models(); track model.modelId) {
-            <tr>
-              <td class="name">{{ model.modelName }}</td>
-              <td class="api-id">{{ model.apiModelId }}</td>
-              <td>{{ providerName(model.providerId) }}</td>
-              <td>
-                @if (model.isDefault) {
-                  <span class="default-badge">{{ 'ai-settings.model.default-badge' | translate }}</span>
-                }
-              </td>
-              <td>{{ (model.isEnabled ? 'common.yes' : 'common.no') | translate }}</td>
-              <td class="actions">
-                @if (!model.isDefault) {
-                  <button
-                    type="button"
-                    class="btn btn-sm normal-btn"
-                    [disabled]="busyModelId() !== null"
-                    [attr.aria-label]="'ai-settings.model.make-default-label' | translate: { name: model.modelName }"
-                    (click)="makeDefault(model)"
-                  >
-                    {{ 'ai-settings.model.make-default' | translate }}
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="btn btn-sm normal-btn"
-                  [disabled]="busyModelId() !== null"
-                  [attr.aria-label]="'ai-settings.model.delete-label' | translate: { name: model.modelName }"
-                  (click)="remove(model)"
-                >
-                  {{ 'ai-settings.model.delete' | translate }}
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  }
 </section>

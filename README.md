@@ -14,7 +14,7 @@ genau diese Mail noch einmal nur lesend aus dem Postfach und fasst sie zusammen;
 Postfach nicht erreichbar, misslungener Versuch), bleibt das Urteil gespeichert, und ein späterer Lauf versucht es ohne neue Vorprüfung
 noch einmal (nach drei misslungenen Versuchen gilt die Mail als aufgegeben). Liegt sie nicht mehr im Postfach, bleibt sie abgelegt; gibt
 die Vorprüfung auch beim dritten Versuch keine brauchbare Antwort, wird sie nicht mehr geprüft. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, nur vom eigenen
-Rechner erreichbar, mit Anmeldung: ein Konto, ein Passwort, beim ersten Start festgelegt). Die Notizen sind immer in einer festen Sprache geschrieben: in der Sprache, die du in den KI-Einstellungen wählst (`PUT /api/settings`), sonst in der Einstellung `Distill:NoteLanguage` (Standard `en`;
+Rechner erreichbar, mit Anmeldung: ein Konto, ein Passwort, beim ersten Start festgelegt). Die Notizen sind immer in einer festen Sprache geschrieben: in der Sprache, die du in den Einstellungen im Bereich «KI» wählst (`PUT /api/settings`), sonst in der Einstellung `Distill:NoteLanguage` (Standard `en`;
 `start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Ebenso das Tageslimit an Tokens (`dailyTokenBudget`, Standard 2 000 000; 0 hält jeden KI-Aufruf an, einen Wert für unbegrenzt gibt es nicht). Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token), Slack-Schlüssel, die Telegram-Anmeldung (mit dem api_hash) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
 Freiwillig kommen Slack-Konten und Telegram-Konten dazu (Abschnitte «Slack-Konto» und «Telegram verbinden (freiwillig)» weiter unten); Telegram-Nachrichten gehen nie an eine KI.
 Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
@@ -34,11 +34,11 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 2. Warte. Beim ersten Mal steht im Fenster «Weboberfläche: Sie wird zum ersten Mal gebaut», das dauert ein paar Minuten. Schliesse das Fenster nicht; danach startet die API (noch einmal bis zu einer Minute). Die Meldungen im Fenster sind auf Deutsch; was schiefgeht, steht dort mit dem nächsten Schritt.
 3. Der Browser öffnet sich von selbst, sobald Distill bereit ist (im Fenster steht «Now listening on»). Öffnet er sich nicht, tippe `http://127.0.0.1:5080/` in die Adresszeile.
 4. Beim allerersten Öffnen legst du dein Passwort fest: mindestens 12 und höchstens 128 Zeichen, zweimal eingeben, dann «Passwort speichern und anmelden». Das ist das einzige Passwort von Distill; es gibt keine E-Mail zum Zurücksetzen. Vergessen? Siehe «Passwort vergessen» weiter unten.
-5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails und Chat-Nachrichten, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Konten** (deine Postfächer, Slack-Konten und Telegram-Konten: Verbindung prüfen, Passwort ändern, Schlüssel erneuern oder neu anmelden, Modus ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails und Chat-Nachrichten, die es aufgegeben hat: nach drei Versuchen oder, bei einer Slack-Nachricht, die es in Slack nicht mehr gibt, sofort; die Suchleiste sucht hier nach Absender oder Betreff), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
-6. **Zuerst die KI einstellen:** Auf der Seite «KI-Einstellungen» beim gewünschten Anbieter «Bearbeiten», den Schlüssel eintragen und «Anbieter eingeschaltet» ankreuzen, speichern; dann «Modell hinzufügen» und beim neuen Modell «Als Standard verwenden». Ohne eingeschalteten Anbieter mit Schlüssel und ohne Standardmodell entstehen keine Notizen.
-7. **Ein Postfach hinzufügen:** Seite «Konten», «Konto hinzufügen», «Postfach (E-Mail)». Du tippst nur die Mail-Adresse; Distill schlägt den Mailserver vor, du bestätigst oder korrigierst ihn und gibst dann das Passwort des Postfachs ein. Distill testet die Verbindung sofort. Bei Outlook.com, Hotmail, Live und Microsoft 365 zeigt Distill stattdessen einen Code und eine Adresse von Microsoft; dort meldest du dich an. Das geht erst, wenn einmal die Microsoft-Anwendungs-ID eingetragen ist (`start-distill.ps1 -MicrosoftEinrichten`, Anleitung weiter unten). Danach auf der Seite «Abruf» «Abruf jetzt starten».
-8. **Slack verbinden (freiwillig):** Seite «Konten», «Konto hinzufügen», «Slack». Der Dialog führt dich in vier Schritten durch; was Distill dabei liest und was an die KI geht, steht im Abschnitt «Slack-Konto» weiter unten.
-9. **Telegram verbinden (freiwillig):** Seite «Konten», «Konto hinzufügen», «Telegram». Das Risiko steht im Abschnitt «Telegram verbinden (freiwillig)» weiter unten; die Schritte in [`docs/telegram-setup.md`](docs/telegram-setup.md).
+5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails und Chat-Nachrichten, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails und Chat-Nachrichten, die es aufgegeben hat: nach drei Versuchen oder, bei einer Slack-Nachricht, die es in Slack nicht mehr gibt, sofort; die Suchleiste sucht hier nach Absender oder Betreff), **Einstellungen** (unten links, unter «Mein Profil»; zwei aufklappbare Bereiche: «KI» mit Anbieter und Schlüssel, Modellen, Sprache der Notizen und Tageslimit, und «Konten» mit deinen Postfächern, Slack-Konten und Telegram-Konten; die Befehle dort sind Symbole, ein Hinweis nennt jeweils den Befehl) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
+6. **Zuerst die KI einstellen:** Auf der Seite «Einstellungen», Bereich «KI», beim gewünschten Anbieter das Stift-Symbol, den Schlüssel eintragen und «Anbieter eingeschaltet» ankreuzen, speichern; dann das Plus-Symbol der Karte «Modelle» («Modell hinzufügen») und beim neuen Modell den Stern («Modell als Standard verwenden»). Ohne eingeschalteten Anbieter mit Schlüssel und ohne Standardmodell entstehen keine Notizen.
+7. **Ein Postfach hinzufügen:** Seite «Einstellungen», Bereich «Konten», Plus-Symbol («Konto hinzufügen»), «Postfach (E-Mail)». Du tippst nur die Mail-Adresse; Distill schlägt den Mailserver vor, du bestätigst oder korrigierst ihn und gibst dann das Passwort des Postfachs ein. Distill testet die Verbindung sofort. Bei Outlook.com, Hotmail, Live und Microsoft 365 zeigt Distill stattdessen einen Code und eine Adresse von Microsoft; dort meldest du dich an. Das geht erst, wenn einmal die Microsoft-Anwendungs-ID eingetragen ist (`start-distill.ps1 -MicrosoftEinrichten`, Anleitung weiter unten). Danach auf der Seite «Abruf» «Abruf jetzt starten».
+8. **Slack verbinden (freiwillig):** Seite «Einstellungen», Bereich «Konten», Plus-Symbol («Konto hinzufügen»), «Slack». Der Dialog führt dich in vier Schritten durch; was Distill dabei liest und was an die KI geht, steht im Abschnitt «Slack-Konto» weiter unten.
+9. **Telegram verbinden (freiwillig):** Seite «Einstellungen», Bereich «Konten», Plus-Symbol («Konto hinzufügen»), «Telegram». Das Risiko steht im Abschnitt «Telegram verbinden (freiwillig)» weiter unten; die Schritte in [`docs/telegram-setup.md`](docs/telegram-setup.md).
 
 **Erledigt und offen halten.** Die Befehle einer Notiz sind Symbole oben rechts in ihrem Kopf; fährst du mit der Maus darüber, nennt ein Hinweis den Befehl. Das Häkchen im Kreis (Hinweis «Erledigt (Taste E)») markiert die Notiz als erledigt: Sie verschwindet sofort aus «Offen» und steht unter «Erledigt», und Distill bietet 8 Sekunden lang «Rückgängig» an. Unter «Erledigt» ist das Häkchen grün ausgefüllt; ein Klick darauf (Hinweis «Wieder öffnen») holt die Notiz zurück. Auf einer Notiz, die den Fokus hat, ist die Taste E dasselbe wie das Häkchen. Die Stecknadel (Hinweis «Offen halten») hält eine zurückgetretene Notiz offen; ausgefüllt zeigt sie eine Notiz, die du offen hältst, und ein Klick darauf (Hinweis «Nicht mehr offen halten») hebt das auf. Über der Liste wählst du «Offen», «Zurückgetreten», «Erledigt» oder «Alle»; die Zahlen daneben gelten für die gewählten Filter, «Filter zurücksetzen» lässt den gewählten Reiter stehen. Die Liste zeigt zuerst nur «Offen». «Zurückgetreten» bleibt vorerst leer: Distill schaut in dieser Version noch nicht nach, ob du eine Nachricht im Original gelesen hast, und lässt deshalb noch keine Notiz von selbst zurücktreten; darum siehst du die Stecknadel in dieser Version noch nicht. Im Filtermenü wählst du unter «Empfangen» zum Beispiel «älter als 7 Tage». Rechts neben den Reitern «Offen» und «Zurückgetreten» steht das Symbol mit zwei Häkchen (Hinweis «Alle angezeigten als erledigt markieren (N)», N ist die Zahl des Reiters). Es markiert alle Notizen des Reiters, die zu den gewählten Filtern passen, auf allen Seiten, nicht nur die auf der aktuellen Seite. Vorher fragt Distill nach, zum Beispiel «12 Notizen als erledigt markieren? Du kannst jede einzeln wieder öffnen.», und markiert erst nach «Als erledigt markieren». Solange Distill die Zahl des Reiters noch nicht kennt (die Liste lädt oder eine andere Änderung läuft), bleibt das Symbol gesperrt. Hat sich die Liste inzwischen verändert, markiert Distill nichts, lädt die Liste neu und fragt noch einmal mit der neuen Zahl. Ist die Liste nach dem Neuladen gleich geblieben (gleiche Zahl, gleiche Notizen) und hat nur eine gleichzeitige Änderung gestört, versucht Distill es einmal von selbst, ohne nochmals zu fragen. Kann Distill die neue Zahl nicht lesen, zeigt es nur einen Hinweis, dass sich die Liste geändert hat. Ein gemeinsames Rückgängig gibt es dafür nicht; jede Notiz lässt sich unter «Erledigt» einzeln wieder öffnen. In der Übersicht zählen die Kacheln (Neues, Fristen, wichtigste Notizen, Konten) nur offene Notizen; das Balkendiagramm «Geschriebene Notizen der letzten 14 Tage» zählt alle Notizen, auch erledigte.
 
@@ -283,7 +283,7 @@ die App in einem Firmen-Slack freigibt, sieht diese Liste.
 
 **Einrichtung, Schritt für Schritt** (etwa fünf Minuten):
 
-1. Seite «Konten», «Konto hinzufügen», «Slack». Schritt 1 sagt, was Distill liest.
+1. Seite «Einstellungen», Bereich «Konten», Plus-Symbol («Konto hinzufügen»), «Slack». Schritt 1 sagt, was Distill liest.
 2. Schritt 2: App anlegen und installieren.
    - Der Knopf «Seite «Your Apps» bei Slack öffnen» öffnet https://api.slack.com/apps in einem neuen Tab. Klick dort auf «Create New App».
    - Wähl «Paste a manifest».
@@ -336,10 +336,10 @@ gebremst hat oder das Lesen zu lange dauerte; das ist eine Warnung, kein Fehler.
   Threads, denen es schon folgt) und keine neuen Threads zu deinen eigenen Beiträgen; beim Konto steht dann «Erwähnungen sind gerade aus».
   Direktnachrichten, Gruppennachrichten und Threads, denen es schon folgt, liest es weiter.
 
-**Modus pro Konto.** Du wählst ihn beim Verbinden und kannst ihn später beim Konto mit «Modus ändern» wechseln. Die Änderung gilt sofort,
+**Modus pro Konto.** Du wählst ihn beim Verbinden und kannst ihn später beim Konto mit dem Modus-Symbol («Modus von … ändern») wechseln. Die Änderung gilt sofort,
 auch während eines Abrufs, der gerade läuft.
 
-- **Mit KI verdichten** (Standard): An den KI-Anbieter, den du in den KI-Einstellungen gewählt hast, gehen bei jeder Nachricht:
+- **Mit KI verdichten** (Standard): An den KI-Anbieter, den du in den Einstellungen im Bereich «KI» gewählt hast, gehen bei jeder Nachricht:
   - der Text der Nachricht;
   - als Zusammenhang bis zu drei frühere Nachrichten desselben Gesprächs (auch von anderen Leuten), jede mit dem Anzeigenamen ihres
     Absenders;
@@ -369,13 +369,13 @@ eine https-Adresse unter `slack.com`. Eine Slack-Nachricht steht unter «Abgeleg
 Versuchen keine Notiz zu ihr schreiben oder sie nicht noch einmal lesen konnte (die drei Versuche gelten für jede Art von Konto), oder
 sofort, wenn es sie in Slack nicht mehr gibt. In Slack ändert Distill nichts.
 
-**Schlüssel erneuern.** Nimmt Slack den Schlüssel nicht mehr an (App entfernt, Schlüssel zurückgezogen), steht beim Konto (auf den Seiten
-«Konten» und «Abruf»), dass es neu verbunden werden muss. Klick beim Konto «Schlüssel erneuern», öffne bei Slack auf https://api.slack.com/apps deine App «Distill (nur
+**Schlüssel erneuern.** Nimmt Slack den Schlüssel nicht mehr an (App entfernt, Schlüssel zurückgezogen), steht beim Konto (in den Einstellungen, Bereich «Konten», und auf der Seite
+«Abruf»), dass es neu verbunden werden muss. Nimm beim Konto das Schlüssel-Symbol («Schlüssel von … erneuern»), öffne bei Slack auf https://api.slack.com/apps deine App «Distill (nur
 lesen)», links «OAuth & Permissions», und kopiere den «User OAuth Token». Hast du die App in Slack entfernt, leg sie zuerst wieder an und
 installiere sie (Schritte 2 und 3 oben). Der neue Schlüssel muss zum selben Arbeitsbereich und zu dir gehören; einen anderen lehnt Distill
 ab und ändert nichts. Notizen und Lesestand bleiben erhalten.
 
-**Entfernen.** «Löschen» entfernt das Konto mit seinen Notizen, seinen aufgegebenen und noch wartenden Nachrichten und seinem
+**Entfernen.** Das Papierkorb-Symbol beim Konto (Hinweis «… aus Distill entfernen») entfernt das Konto mit seinen Notizen, seinen aufgegebenen und noch wartenden Nachrichten und seinem
 Lesestand, aber nur in Distill. In Slack wird nichts gelöscht: Die App «Distill (nur lesen)»
 bleibt in deinem Arbeitsbereich und ihr Schlüssel gültig, bis du die App dort selbst entfernst: auf https://api.slack.com/apps die App
 öffnen, Seite «Basic Information», ganz unten «Delete App».
@@ -434,12 +434,12 @@ gemacht und am Handy geprüft; was bis dahin offen ist, steht am Ende von [`docs
   zeigt, solange Distill verbunden ist, ist nicht geprüft.
 - Eine Notiz ist ein fester Satz von Distill (wer dir wo geschrieben hat). Mit der **Vorschau**, die am Anfang an ist, zeigt sie
   auch höchstens 280 Zeichen vom Anfang der Nachricht, und Distill speichert diesen Text in seiner Datenbank auf deinem Rechner. Du
-  kannst die Vorschau pro Konto ausschalten («Modus ändern»).
+  kannst die Vorschau pro Konto ausschalten (Modus-Symbol beim Konto).
 
 **Wo die Anmeldung liegt, und wie du sie beendest.** Die Anmeldung (Sitzung und api_hash) liegt verschlüsselt in der Datenbank von
 Distill, die Telefonnummer, der Anmeldecode und das Passwort der zweistufigen Bestätigung werden nicht gespeichert. Beenden kannst du
 sie jederzeit in der Telegram-App unter «Einstellungen › Geräte» (bei Telegram: «Settings > Devices»): Dort sollte ein Eintrag
-`Klacks Distill (read-only)` stehen. Oder du entfernst das Konto in Distill (Seite «Konten», «Löschen»): Distill bittet Telegram dann
+`Klacks Distill (read-only)` stehen. Oder du entfernst das Konto in Distill (Seite «Einstellungen», Bereich «Konten», Papierkorb-Symbol beim Konto): Distill bittet Telegram dann
 einmal, seine Anmeldung zu beenden, und sagt dir, wenn es das nicht bestätigen konnte; beende den Eintrag dann selbst.
 
 **Die Schritte, ausführlich:** [`docs/telegram-setup.md`](docs/telegram-setup.md). **Die Technik und alle Grenzen:** [`docs/api.md`](docs/api.md).

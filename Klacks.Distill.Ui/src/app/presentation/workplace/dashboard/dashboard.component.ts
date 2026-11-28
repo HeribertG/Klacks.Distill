@@ -14,13 +14,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule } from '@ngx-translate/core';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { aiRingOf, runRingOf } from '../../../application/dashboard/dashboard-rings.helper';
 import { DashboardPageService } from '../../../application/dashboard/dashboard-page.service';
-import { accountDotOf, passDotOf } from '../../../application/dashboard/status-dot.helper';
-import { StatusDot } from '../../../application/dashboard/status-dot.type';
+import { accountDotOf, passDotOf } from '../../../application/shared/status-dot.helper';
+import { StatusDot } from '../../../application/shared/status-dot.type';
 import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { OUTCOME_KEYS } from '../../../application/run/run-text-keys.constants';
@@ -35,12 +34,14 @@ import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-ac
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
+import { SETTINGS_ACCOUNTS_FRAGMENT } from '../../../domain/constants/app-paths.constants';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { ShortTimestampPipe } from '../../shared/pipes/short-timestamp.pipe';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { RingGaugeComponent } from '../../shared/ring-gauge/ring-gauge.component';
-import { DASHBOARD_ICON_SIZES, DASHBOARD_ICONS, STATUS_DOT_ICONS } from './dashboard-icons.constants';
+import { StatusDotComponent } from '../../shared/status-dot/status-dot.component';
+import { DASHBOARD_ICON_SIZES, DASHBOARD_ICONS } from './dashboard-icons.constants';
 import { DASHBOARD_LINKS, DEADLINE_NOTES_QUERY, NEW_NOTES_QUERY, WRITTEN_NOTES_QUERY } from './dashboard-links.constants';
 import { ACCOUNT_LABEL_KEY, ACCOUNT_LABEL_NEW_KEY, IMPORTANCE_LEVELS, UNKNOWN_OUTCOME_KEY } from './dashboard-text-keys.constants';
 import { DayBarChartComponent } from './day-bar-chart/day-bar-chart.component';
@@ -54,6 +55,7 @@ const DOT_CLASS_PREFIX = 'dot dot-';
     TranslateModule,
     RouterLink,
     FontAwesomeModule,
+    StatusDotComponent,
     AccountIconComponent,
     NoteWritingHintComponent,
     ShortTimestampPipe,
@@ -74,6 +76,7 @@ export class DashboardComponent implements OnInit {
   protected readonly language = inject(LanguageService).language;
 
   protected readonly links = DASHBOARD_LINKS;
+  protected readonly accountsFragment = SETTINGS_ACCOUNTS_FRAGMENT;
   protected readonly newNotesQuery = NEW_NOTES_QUERY;
   protected readonly deadlineQuery = DEADLINE_NOTES_QUERY;
   protected readonly writtenNotesQuery = WRITTEN_NOTES_QUERY;
@@ -116,12 +119,8 @@ export class DashboardComponent implements OnInit {
     return this.dotClass(passDotOf(pass));
   }
 
-  protected accountDotClass(account: SourceAccountSummary): string {
-    return this.dotClass(accountDotOf(account));
-  }
-
-  protected accountDotIcon(account: SourceAccountSummary): IconDefinition {
-    return STATUS_DOT_ICONS[accountDotOf(account)];
+  protected accountDot(account: SourceAccountSummary): StatusDot {
+    return accountDotOf(account);
   }
 
   protected count(value: number): string {

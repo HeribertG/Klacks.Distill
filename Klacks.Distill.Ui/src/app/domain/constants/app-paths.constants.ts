@@ -10,7 +10,10 @@ export const AppPaths = {
   AI_SETTINGS: 'ai-settings',
   RUN: 'run',
   PROFILE: 'profile',
+  SETTINGS: 'settings',
 } as const;
+
+export const SETTINGS_ACCOUNTS_FRAGMENT = 'accounts';
 
 export const DEFAULT_SIGNED_IN_URL = '/dashboard';
 export const LOGIN_URL = '/login';

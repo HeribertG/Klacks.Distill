@@ -1,55 +1,62 @@
-<section class="card-section" aria-labelledby="providers-title">
-  <h2 class="card-title" id="providers-title">{{ 'ai-settings.provider.title' | translate }}</h2>
-  <p class="privacy">{{ 'ai-settings.provider.privacy' | translate }}</p>
+<section class="card" aria-labelledby="providers-title">
+  <div class="card-head">
+    <h3 class="container-header" id="providers-title">{{ 'ai-settings.provider.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
 
-  @if (page.providers().length === 0) {
-    @if (!page.loading() && page.loadErrorKey() === null) {
-      <div class="empty">
-        <p>{{ 'ai-settings.provider.empty' | translate }}</p>
-      </div>
+  <div class="card-body">
+    <p class="privacy">{{ 'ai-settings.provider.privacy' | translate }}</p>
+
+    @if (page.providers().length === 0) {
+      @if (!page.loading() && page.loadErrorKey() === null) {
+        <div class="empty">
+          <p>{{ 'ai-settings.provider.empty' | translate }}</p>
+        </div>
+      }
+    } @else {
+      <ul class="rows">
+        @for (provider of page.providers(); track provider.providerId) {
+          <li class="row provider-row">
+            <span class="row-text">
+              <span class="name">{{ provider.providerName }}</span>
+              <small class="address">{{ provider.baseUrl ?? ('ai-settings.provider.address-none' | translate) }}</small>
+            </span>
+            @if (!provider.requiresApiKey) {
+              <span class="state-icon key-state key-not-needed" [attr.title]="'ai-settings.provider.key-not-needed' | translate">
+                <fa-icon [icon]="icons.keyNotNeeded" aria-hidden="true" />
+                <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-not-needed' | translate }}</span>
+              </span>
+            } @else if (provider.hasApiKey) {
+              <span class="state-icon key-state key-stored" [attr.title]="'ai-settings.provider.key-stored' | translate">
+                <fa-icon [icon]="icons.keyStored" aria-hidden="true" />
+                <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-stored' | translate }}</span>
+              </span>
+            } @else {
+              <span class="state-icon key-state key-missing" [attr.title]="'ai-settings.provider.key-missing' | translate">
+                <fa-icon [icon]="icons.keyMissing" aria-hidden="true" />
+                <span class="visually-hidden">{{ 'ai-settings.provider.column.key' | translate }}: {{ 'ai-settings.provider.key-missing' | translate }}</span>
+              </span>
+            }
+            <span
+              class="state-icon enabled-state"
+              [class.is-on]="provider.isEnabled"
+              [attr.title]="(provider.isEnabled ? 'ai-settings.provider.state-on' : 'ai-settings.provider.state-off') | translate"
+            >
+              <fa-icon [icon]="provider.isEnabled ? icons.on : icons.off" aria-hidden="true" />
+              <span class="visually-hidden">{{ 'ai-settings.provider.column.enabled' | translate }}: {{ (provider.isEnabled ? 'common.yes' : 'common.no') | translate }}</span>
+            </span>
+            <button
+              appIconCommand
+              type="button"
+              class="edit-button"
+              [label]="'ai-settings.provider.edit-title' | translate: { name: provider.providerName }"
+              (click)="edit(provider)"
+            >
+              <fa-icon [icon]="icons.edit" aria-hidden="true" />
+            </button>
+          </li>
+        }
+      </ul>
     }
-  } @else {
-    <div class="table-wrap">
-      <table class="table providers-table">
-        <caption class="visually-hidden">{{ 'ai-settings.provider.title' | translate }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ 'ai-settings.provider.column.name' | translate }}</th>
-            <th scope="col">{{ 'ai-settings.provider.column.address' | translate }}</th>
-            <th scope="col">{{ 'ai-settings.provider.column.key' | translate }}</th>
-            <th scope="col">{{ 'ai-settings.provider.column.enabled' | translate }}</th>
-            <th scope="col"><span class="visually-hidden"></span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (provider of page.providers(); track provider.providerId) {
-            <tr>
-              <td class="name">{{ provider.providerName }}</td>
-              <td class="address">{{ provider.baseUrl ?? ('ai-settings.provider.address-none' | translate) }}</td>
-              <td>
-                @if (!provider.requiresApiKey) {
-                  <span class="key-state key-not-needed">{{ 'ai-settings.provider.key-not-needed' | translate }}</span>
-                } @else if (provider.hasApiKey) {
-                  <span class="key-state key-stored">{{ 'ai-settings.provider.key-stored' | translate }}</span>
-                } @else {
-                  <span class="key-state key-missing">{{ 'ai-settings.provider.key-missing' | translate }}</span>
-                }
-              </td>
-              <td>{{ (provider.isEnabled ? 'common.yes' : 'common.no') | translate }}</td>
-              <td class="actions">
-                <button
-                  type="button"
-                  class="btn btn-sm normal-btn"
-                  [attr.aria-label]="'ai-settings.provider.edit-title' | translate: { name: provider.providerName }"
-                  (click)="edit(provider)"
-                >
-                  {{ 'ai-settings.provider.edit' | translate }}
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  }
+  </div>
 </section>

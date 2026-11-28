@@ -891,7 +891,7 @@ describe('NotesComponent', () => {
 
       const hint = host.querySelector('.note-writing-hint') as HTMLElement;
       expect(text(hint)).toContain('Distill cannot write any notes at the moment');
-      expect(hint.querySelector('a')?.getAttribute('href')).toBe('/ai-settings');
+      expect(hint.querySelector('a')?.getAttribute('href')).toBe('/settings');
     });
 
     it('does not show the hint when the default model can work or the AI settings could not be read', async () => {

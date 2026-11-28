@@ -1,0 +1,41 @@
+$dot-size: 18px;
+
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $dot-size;
+  height: $dot-size;
+  border: 2px solid;
+  border-radius: 50%;
+  font-size: 0.55rem;
+}
+
+.dot-ok {
+  border-color: var(--accentColor);
+  background-color: var(--alertSuccessBackground);
+  color: var(--alertSuccessText);
+}
+
+.dot-warning {
+  border-color: var(--colorWarning);
+  background-color: var(--alertWarningBackground);
+  color: var(--alertWarningText);
+}
+
+.dot-danger {
+  border-color: var(--standartRedColor);
+  background-color: var(--alertDangerBackground);
+  color: var(--alertDangerText);
+}
+
+.dot-off {
+  border-color: var(--colorInactive);
+  background-color: var(--alertNeutralBackground);
+  color: var(--alertNeutralText);
+}

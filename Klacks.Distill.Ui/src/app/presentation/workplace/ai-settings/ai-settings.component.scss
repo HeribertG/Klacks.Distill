@@ -1,22 +1,42 @@
+@use "../../../../assets/standard-styles/standard-home-page.scss";
 @use "../page";
 
-.ai-settings-page {
-  max-width: 1100px;
+:host {
+  display: block;
 }
 
-.ai-settings-title {
-  margin: 0 0 8px;
-  @include page.page-title;
+.ai-section {
+  max-width: 960px;
 }
 
 .intro {
-  @include page.intro;
+  margin: 8px 0 0;
+  font-size: var(--fontSizeLabel);
+  line-height: 1.5;
+  color: var(--colorLabel);
 }
 
 .status {
   @include page.status-line;
+  margin-bottom: 0;
 }
 
 .load-error {
   @include page.inline-error;
+}
+
+.container-profilline {
+  flex-wrap: wrap;
+  row-gap: 20px;
+  padding-top: 20px;
+}
+
+.container-setting-small {
+  display: block;
+  width: min(460px, 100%);
+}
+
+.container-profile {
+  display: block;
+  width: min(940px, 100%);
 }

@@ -1,0 +1,155 @@
+@use "../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  padding: 12px 30px 24px;
+}
+
+.intro {
+  @include page.settings-card-note;
+}
+
+.page-alert:empty,
+.page-notice:empty {
+  display: none;
+}
+
+.list-status {
+  @include page.status-line;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.rows {
+  @include page.settings-list;
+}
+
+.account-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.logo {
+  flex: none;
+}
+
+.row-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.address {
+  color: var(--colorInactive);
+}
+
+.row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.server,
+.error-detail {
+  display: block;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.state-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 2px;
+}
+
+.state.attention {
+  color: var(--alertWarningText);
+  font-weight: 600;
+}
+
+.row-status:empty {
+  display: none;
+}
+
+.row-status {
+  margin-top: 4px;
+
+  .result {
+    margin: 0 0 4px;
+  }
+
+  .result-working {
+    color: var(--colorLabel);
+  }
+
+  .result-ok {
+    color: var(--alertSuccessText);
+  }
+
+  .result-failed {
+    color: var(--bs-danger);
+  }
+
+  .result-note {
+    color: var(--colorLabel);
+  }
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 50%;
+}
+
+.icon-command {
+  @include page.icon-command;
+}

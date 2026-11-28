@@ -304,7 +304,7 @@
   <section class="tile tile-accounts" aria-labelledby="dashboard-accounts-title">
     <h2 class="tile-title" id="dashboard-accounts-title">
       <fa-icon [icon]="icons.accounts" aria-hidden="true" />
-      <a [routerLink]="links.accounts">{{ 'dashboard.accounts.title' | translate }}</a>
+      <a [routerLink]="links.accounts" [fragment]="accountsFragment">{{ 'dashboard.accounts.title' | translate }}</a>
     </h2>
     <p class="tile-status" role="status" aria-live="polite">
       @if (page.accounts.errorKey() === null && !page.accounts.answered()) {
@@ -322,13 +322,13 @@
           @let name = nameOf(account) | shownAccountName;
           @let label = accountLabelKey(account) | translate: { name: name, state: (stateKey(account) | translate), count: count(newCount) };
           <li>
-            <a class="account-tile" [routerLink]="links.accounts" [attr.title]="label" [attr.aria-label]="label">
+            <a class="account-tile" [routerLink]="links.accounts" [fragment]="accountsFragment" [attr.title]="label" [attr.aria-label]="label">
               <span class="account-logo">
                 <app-account-icon [iconKey]="account.iconKey" [kind]="account.kind" [size]="iconSizes.accountTile" />
                 @if (newCount > 0) {
                   <span class="account-count" aria-hidden="true">{{ count(newCount) }}</span>
                 }
-                <span [class]="accountDotClass(account)" aria-hidden="true"><fa-icon [icon]="accountDotIcon(account)" /></span>
+                <app-status-dot class="account-dot" [dot]="accountDot(account)" [label]="stateKey(account) | translate" [decorative]="true" />
               </span>
               <span class="account-name" aria-hidden="true">{{ name }}</span>
             </a>

@@ -58,7 +58,7 @@ bei einem eigenen, öffentlich gewordenen Zugang geschieht, steht dort nicht.
 
 ## 3. In Distill verbinden
 
-Du siehst in der Oberfläche der Reihe nach diese Bildschirme. Seite «Konten», «Konto hinzufügen», «Telegram»; der Dialog heisst
+Du siehst in der Oberfläche der Reihe nach diese Bildschirme. Seite «Einstellungen», Bereich «Konten», Plus-Symbol («Konto hinzufügen»), «Telegram»; der Dialog heisst
 «Telegram verbinden».
 
 1. **«So funktioniert es».** Hier steht, was Distill liest und was nicht, und das Risiko. Lies es. Hake «Ich habe das gelesen und
@@ -122,8 +122,8 @@ was ab dem Verbinden neu ankommt, liest Distill laufend (Abschnitt 8).
 
 ## 6. Wenn etwas nicht klappt, und wohin du schaust
 
-- **Seite «Konten»:** Beim Konto steht der Zustand («in Ordnung», «Neu anmelden nötig …»), und bei einem Fehler des letzten Abrufs
-  ein Satz dazu. Mit «Verbindung prüfen» prüft Distill die gespeicherte Anmeldung mit einer Anfrage nach deinem eigenen Benutzer (bis
+- **Seite «Einstellungen», Bereich «Konten»:** Beim Konto steht der Zustand («in Ordnung», «Neu anmelden nötig …»), und bei einem Fehler des letzten Abrufs
+  ein Satz dazu. Mit dem Verbindungs-Symbol (Hinweis «Verbindung von … prüfen») prüft Distill die gespeicherte Anmeldung mit einer Anfrage nach deinem eigenen Benutzer (bis
   zu 30 Sekunden).
 - **Telegram-App, «Einstellungen › Geräte»:** Dort siehst du, welche Anmeldungen von Distill bei Telegram noch bestehen.
 - **Der Rat von Telegrams Seite:** Wurde dein Konto nach einer Nutzung der Schnittstelle gesperrt, obwohl du die Bedingungen nicht
@@ -148,23 +148,23 @@ Schritt noch läuft. Der Rat für alle ist derselbe, mit einer Unterscheidung na
 - **Du hast ein Konto entfernt und Distill konnte es nicht bestätigen:** Beende den Eintrag `Klacks Distill (read-only)` selbst.
 
 Welcher Eintrag der neueste ist, erkennst du an den Zeitangaben, die Telegram zu jedem Eintrag anzeigen sollte (das ist nicht
-geprüft). Bist du unsicher, geh so vor: Beende einen Eintrag, klick dann in Distill beim Konto auf «Verbindung prüfen». Antwortet
-Distill, dass eine neue Anmeldung nötig ist, hast du den benutzten beendet; melde das Konto mit «Neu anmelden» neu an.
+geprüft). Bist du unsicher, geh so vor: Beende einen Eintrag, klick dann in Distill beim Konto auf das Verbindungs-Symbol (Hinweis «Verbindung von … prüfen»). Antwortet
+Distill, dass eine neue Anmeldung nötig ist, hast du den benutzten beendet; melde das Konto mit dem Anmelde-Symbol (Hinweis «… neu bei Telegram anmelden») neu an.
 
 ## 7. Neu anmelden, prüfen, entfernen
 
-- **Neu anmelden** brauchst du, wenn beim Konto «Neu anmelden nötig» steht. Das passiert, wenn Telegram die Anmeldung nicht mehr
-  annimmt (zum Beispiel weil du sie in Telegram beendet hast) oder Distill sie nicht mehr lesen kann. Klick in der Liste beim Konto auf
-  «Neu anmelden». Distill nimmt dafür den gespeicherten Zugang (api_id und api_hash); du gibst nur die Telefonnummer, den Code und,
+- **Neu anmelden** (das Anmelde-Symbol beim Konto) brauchst du, wenn beim Konto «Neu anmelden nötig» steht. Das passiert, wenn Telegram die Anmeldung nicht mehr
+  annimmt (zum Beispiel weil du sie in Telegram beendet hast) oder Distill sie nicht mehr lesen kann. Klick in den Einstellungen, Bereich «Konten», beim Konto auf
+  das Anmelde-Symbol (Hinweis «… neu bei Telegram anmelden»). Distill nimmt dafür den gespeicherten Zugang (api_id und api_hash); du gibst nur die Telefonnummer, den Code und,
   wenn nötig, das Passwort ein. Es muss dasselbe Telegram-Konto sein: ein anderes lehnt Distill ab und ändert nichts. Notizen und
   Lesestand bleiben erhalten. Danach beendet Distill seine alte Anmeldung bei Telegram einmal und sagt dir, ob das geklappt hat
   (Abschnitt 6).
-  Hast du deinen Zugang auf `my.telegram.org` neu angelegt, hilft «Neu anmelden» nicht: Entferne das Konto und füge es neu hinzu.
+  Hast du deinen Zugang auf `my.telegram.org` neu angelegt, hilft das Anmelde-Symbol nicht: Entferne das Konto und füge es neu hinzu.
   Beachte, dass das Entfernen auch alle Notizen dieses Kontos löscht.
-- **Verbindung prüfen:** Der Knopf «Verbindung prüfen» beim Konto macht eine Anfrage nach deinem eigenen Benutzer. «Verbunden. Telegram
+- **Verbindung prüfen:** Das Verbindungs-Symbol (Hinweis «Verbindung von … prüfen») beim Konto macht eine Anfrage nach deinem eigenen Benutzer. «Verbunden. Telegram
   nimmt die Anmeldung von Distill an.» heisst, die gespeicherte Anmeldung gilt. Bittet Telegram um Wartezeit, sagt es der Test;
   solange die Wartezeit läuft, schickt Distill keine Anfrage.
-- **Entfernen:** «Löschen» entfernt das Konto in Distill, mit allen Notizen, aufgegebenen und wartenden Nachrichten und dem
+- **Entfernen:** Das Papierkorb-Symbol beim Konto (Hinweis «… aus Distill entfernen») entfernt das Konto in Distill, mit allen Notizen, aufgegebenen und wartenden Nachrichten und dem
   Lesestand. Das lässt sich nicht rückgängig machen. Distill bittet Telegram dabei **einmal** (höchstens 5 Sekunden), seine eigene
   Anmeldung zu beenden. Das ist die einzige Anfrage, mit der Distill bei Telegram etwas ändert. Entfernt wird das Konto in jedem Fall.
   Konnte Distill nicht bestätigen, dass Telegram die Anmeldung beendet hat, sagt es dir die Seite; beende dann den Eintrag
@@ -178,7 +178,7 @@ Distill, dass eine neue Anmeldung nötig ist, hast du den benutzten beendet; mel
 - **Private Chats**: jede neue Nachricht an dich.
 - **In Gruppen** nur das, was Telegrams eigene Suche nach Erwähnungen von dir findet: Erwähnungen von dir und, soweit diese Suche sie
   liefert, Antworten auf deine Nachrichten. Allgemeines Gruppengeplauder liest Distill nicht.
-- **Nachrichten von Bots**, wenn sie an dich gehen. Du kannst das für das Konto ausschalten («Modus ändern», «Auch Nachrichten von
+- **Nachrichten von Bots**, wenn sie an dich gehen. Du kannst das für das Konto ausschalten (Modus-Symbol beim Konto, Hinweis «Modus von … ändern», «Auch Nachrichten von
   Bots und Apps lesen»).
 - Nur, was **nach dem Verbinden** ankommt, dazu beim Verbinden **höchstens 50 Nachrichten aus den 7 Tagen davor**. Älteres wird nie
   zu einer Notiz. Pro Abruf liest Distill höchstens 50 neue Nachrichten und höchstens 120 Sekunden lang pro Konto; der Rest folgt
@@ -200,8 +200,8 @@ Telegram-Notiz hat die Wichtigkeit 4.
 
 **Die Vorschau.** Ist «Vorschau speichern» an (am Anfang ist sie es), zeigt die Notiz zusätzlich höchstens 280 Zeichen vom Anfang der
 Nachricht, unverändert, und Distill **speichert diesen Text in seiner Datenbank auf deinem Rechner**. Bei einer Nachricht ohne Text
-(Foto, Datei, Sprachnachricht …) steht eine Bezeichnung dafür. Keine KI sieht den Text. Ausschalten: Seite «Konten», beim Konto
-«Modus ändern», «Vorschau speichern» abwählen. Das gilt für neue Notizen. Distill löscht heute keine Notiz von selbst; alle
+(Foto, Datei, Sprachnachricht …) steht eine Bezeichnung dafür. Keine KI sieht den Text. Ausschalten: Seite «Einstellungen», Bereich «Konten», beim Konto
+das Modus-Symbol (Hinweis «Modus von … ändern»), «Vorschau speichern» abwählen. Das gilt für neue Notizen. Distill löscht heute keine Notiz von selbst; alle
 Notizen eines Kontos verschwinden, wenn du das Konto entfernst. Eine Nachricht, die du in Telegram später änderst oder löschst,
 behält in Distill ihre erste Notiz.
 

@@ -7,9 +7,9 @@ import { NOTE_STATE_ALL } from '../../../domain/constants/note-state.constants';
 export const DASHBOARD_LINKS = {
   notes: `/${AppPaths.NOTES}`,
   run: `/${AppPaths.RUN}`,
-  accounts: `/${AppPaths.MAILBOXES}`,
+  accounts: `/${AppPaths.SETTINGS}`,
   messages: `/${AppPaths.MESSAGES}`,
-  aiSettings: `/${AppPaths.AI_SETTINGS}`,
+  aiSettings: `/${AppPaths.SETTINGS}`,
 } as const;
 
 export const NEW_NOTES_QUERY: Readonly<Record<string, string>> = { [NOTE_FILTER_QUERY.sort]: NEWEST_NOTE_SORT };

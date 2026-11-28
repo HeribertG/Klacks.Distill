@@ -17,7 +17,7 @@ import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testin
 import { modalAccessibleName, renderAll } from '../../../testing/real-modal.testing';
 import { ToastService } from '../../toast/toast.service';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
-import { MailboxesComponent } from './mailboxes.component';
+import { AccountsCardComponent } from './accounts-card.component';
 
 const LIST = '/api/source-accounts';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
@@ -51,14 +51,14 @@ const MICROSOFT = account({
 
 const withoutAnimation = (): NgbConfig => Object.assign(new NgbConfig(), { animation: false });
 
-describe('MailboxesComponent', () => {
-  let fixture: ComponentFixture<MailboxesComponent>;
+describe('AccountsCardComponent', () => {
+  let fixture: ComponentFixture<AccountsCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
 
   const create = (endSessionOn401 = false): void => {
     TestBed.configureTestingModule({
-      imports: [MailboxesComponent],
+      imports: [AccountsCardComponent],
       providers: [
         provideHttpClient(...(endSessionOn401 ? [withInterceptors([sessionExpiredInterceptor])] : [])),
         provideHttpClientTesting(),
@@ -69,7 +69,7 @@ describe('MailboxesComponent', () => {
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(MailboxesComponent);
+    fixture = TestBed.createComponent(AccountsCardComponent);
     host = fixture.nativeElement as HTMLElement;
     if (endSessionOn401) vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fixture.detectChanges();
@@ -88,8 +88,9 @@ describe('MailboxesComponent', () => {
   };
 
   const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr.mailbox-row'));
-  const cells = (row: HTMLElement): HTMLElement[] => Array.from(row.querySelectorAll('td'));
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('li.mailbox-row'));
+  const cells = (row: HTMLElement): HTMLElement[] =>
+    ['.name', '.address', '.sign-in', '.last-sync', '.state-cell'].map((selector) => row.querySelector(selector) as HTMLElement);
   const rowStatus = (row: HTMLElement): string => textOf(row.querySelector('[role="status"]'));
   const button = (row: HTMLElement, cssClass: string): HTMLButtonElement => row.querySelector(`button.${cssClass}`) as HTMLButtonElement;
   const pageAlert = (): string => textOf(host.querySelector('.page-alert'));
@@ -113,7 +114,8 @@ describe('MailboxesComponent', () => {
     it('has a heading, an intro that says the mailboxes are only read, and an alert region from the start', async () => {
       await open();
 
-      expect(textOf(host.querySelector('h1'))).toBe('Accounts');
+      expect(textOf(host.querySelector('h3'))).toBe('Accounts');
+      expect(host.querySelector('h1')).toBeNull();
       expect(textOf(host.querySelector('.intro'))).toContain('only reads these mailboxes');
       expect(textOf(host.querySelector('.intro'))).toContain('It never sends a message there and changes nothing there');
       expect(textOf(host.querySelector('.intro'))).toContain('The one exception is Telegram');
@@ -124,10 +126,14 @@ describe('MailboxesComponent', () => {
       expect(pageAlert()).toBe('');
     });
 
-    it('has a button to add a mailbox in the head of the list', async () => {
+    it('has a plus icon to add an account in the head of the card, with a tooltip and an accessible name but no text', async () => {
       await open();
 
-      expect(textOf(host.querySelector('.page-head button.add-mailbox'))).toBe('Add account');
+      const add = host.querySelector('.card-head button.add-mailbox') as HTMLButtonElement;
+      expect(add.getAttribute('title')).toBe('Add account');
+      expect(add.getAttribute('aria-label')).toBe('Add account');
+      expect(textOf(add)).toBe('');
+      expect(add.querySelector('svg')).not.toBeNull();
     });
 
     it('offers the button to add a mailbox also when there is none yet', async () => {
@@ -177,20 +183,39 @@ describe('MailboxesComponent', () => {
     it('shows name, mail address, kind of sign-in with the server, last read time and state per mailbox', async () => {
       await open();
 
-      expect(Array.from(host.querySelectorAll('thead th')).map((header) => textOf(header))).toEqual([
-        'Name',
-        'Address or user name',
-        'Kind and sign-in',
-        'Last attempt',
-        'State',
-        'Actions',
-      ]);
+      expect(host.querySelector('table')).toBeNull();
       const row = cells(rows()[0]);
       expect(textOf(row[0])).toBe('Privat');
       expect(textOf(row[1])).toBe('ich@example.org');
       expect(textOf(row[2])).toBe('Mail with password Server: imap.example.org');
       expect(textOf(row[3])).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
       expect(textOf(row[4])).toBe('OK');
+    });
+
+    it('shows a state dot per row with its state in words, a different mark for a fine, a failed and a switched-off account', async () => {
+      await open([
+        account(),
+        account({ id: 'a-2', needsSignIn: true, lastError: 'SignInRequired' }),
+        account({ id: 'a-3', isEnabled: false }),
+      ]);
+
+      const dots = rows().map((row) => row.querySelector('app-status-dot .status-dot') as HTMLElement);
+      expect(dots.every((dot) => dot.getAttribute('aria-hidden') === 'true')).toBe(true);
+      expect(rows().map((row) => textOf(row.querySelector('.state')))).toEqual(['OK', 'New sign-in needed', 'switched off, not read']);
+      expect(dots.map((dot) => dot.getAttribute('title'))).toEqual(['OK', 'New sign-in needed', 'switched off, not read']);
+      expect(dots.map((dot) => Array.from(dot.classList).find((name) => name.startsWith('dot-')))).toEqual(['dot-ok', 'dot-danger', 'dot-off']);
+      expect(new Set(dots.map((dot) => dot.querySelector('svg')?.getAttribute('data-icon'))).size).toBe(3);
+    });
+
+    it('has only icon commands in a row, each with a tooltip equal to its accessible name and no text', async () => {
+      await open([account(), MICROSOFT]);
+
+      for (const row of rows()) {
+        const commands = Array.from(row.querySelectorAll<HTMLButtonElement>('.actions button'));
+        expect(commands.length).toBeGreaterThan(2);
+        expect(commands.every((command) => !!command.getAttribute('title') && command.getAttribute('title') === command.getAttribute('aria-label'))).toBe(true);
+        expect(commands.every((command) => textOf(command) === '' && command.querySelector('svg') !== null)).toBe(true);
+      }
     });
 
     it('says when the last attempt to read the mailbox failed, next to its time', async () => {
@@ -240,16 +265,17 @@ describe('MailboxesComponent', () => {
       await open([account(), MICROSOFT]);
 
       const action = button(rows()[1], 'sign-in-button');
-      expect(textOf(action)).toBe('Sign in again');
+      expect(textOf(action)).toBe('');
+      expect(action.getAttribute('title')).toBe('Sign "Outlook" in with Microsoft again');
       expect(action.getAttribute('aria-label')).toBe('Sign "Outlook" in with Microsoft again');
-      expect(action.classList.contains('btn-warning')).toBe(false);
+      expect(action.classList.contains('tone-attention')).toBe(false);
       expect(button(rows()[0], 'sign-in-button')).toBeNull();
     });
 
     it('highlights the new sign-in of a Microsoft mailbox that needs one', async () => {
       await open([account({ ...MICROSOFT, needsSignIn: true })]);
 
-      expect(button(rows()[0], 'sign-in-button').classList.contains('btn-warning')).toBe(true);
+      expect(button(rows()[0], 'sign-in-button').classList.contains('tone-attention')).toBe(true);
     });
 
     it('asks a mailbox whose sign-in ran out for a new sign-in', async () => {
@@ -626,7 +652,8 @@ describe('MailboxesComponent', () => {
 
       expect(rows()[0].querySelector('.password-button')).toBeNull();
       const switchButton = button(rows()[0], 'switch-microsoft-button');
-      expect(textOf(switchButton)).toBe('Sign in with Microsoft');
+      expect(textOf(switchButton)).toBe('');
+      expect(switchButton.getAttribute('title')).toBe('Sign in "Firma" with Microsoft');
       expect(switchButton.getAttribute('aria-label')).toBe('Sign in "Firma" with Microsoft');
     });
 

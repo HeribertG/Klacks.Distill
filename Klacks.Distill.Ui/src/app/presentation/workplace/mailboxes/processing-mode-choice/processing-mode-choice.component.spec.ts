@@ -26,7 +26,7 @@ describe('ProcessingModeChoiceComponent', () => {
     expect(textOf(host.querySelector('legend'))).toBe('What Distill does with the messages');
     expect(textOf(host.querySelector('label[for="test-distill"]'))).toBe('Summarise with AI');
     const distillHint = textOf(host.querySelector('#test-distill-hint'));
-    expect(distillHint).toContain('The AI provider you chose in the AI settings gets the text of each message');
+    expect(distillHint).toContain('The AI provider you chose in the settings, section "AI", gets the text of each message');
     expect(distillHint).toContain('up to three earlier messages of the same conversation with the display names of their senders');
     expect(distillHint).toContain('the display name of the sender, the time the message arrived and the kind of conversation');
     expect(distillHint).toContain('for thread replies and mentions also the name of the conversation, such as the channel');

@@ -33,13 +33,13 @@ describe('ShellComponent', () => {
     expect(host.querySelector('app-footer')).not.toBeNull();
   });
 
-  it('puts the profile and below it the AI settings into the bottom group of the rail, like the sister product', () => {
+  it('puts the profile and below it the settings into the bottom group of the rail, like the sister product', () => {
     const host = create();
 
     const bottom = Array.from(host.querySelectorAll('app-nav .nav-bottom a'));
-    expect(bottom.map((link) => link.getAttribute('href'))).toEqual(['/profile', '/ai-settings']);
+    expect(bottom.map((link) => link.getAttribute('href'))).toEqual(['/profile', '/settings']);
     expect(bottom[0].getAttribute('aria-label')).toBe('My Profile');
     expect(host.querySelector('app-nav .nav-main a[href="/profile"]')).toBeNull();
-    expect(host.querySelector('app-nav .nav-main a[href="/ai-settings"]')).toBeNull();
+    expect(host.querySelector('app-nav .nav-main a[href="/settings"]')).toBeNull();
   });
 });

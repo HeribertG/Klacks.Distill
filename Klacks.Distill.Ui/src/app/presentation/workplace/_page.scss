@@ -73,3 +73,119 @@
     color: var(--colorLabel);
   }
 }
+
+// The cards of the settings page, laid out like the sister product's settings cards: the card fills its slot (the page gives the
+// slot its width, height and border), a header with the title and its icon commands, a line, and a body that scrolls when it is
+// taller than the card.
+
+@mixin settings-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  .container-line {
+    margin-top: 12px;
+  }
+}
+
+@mixin settings-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 16px;
+  padding-inline-end: 20px;
+
+  .container-header {
+    height: auto;
+    margin: 0;
+    padding-top: 0;
+  }
+}
+
+@mixin settings-card-body {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 30px 24px;
+  overflow-y: auto;
+}
+
+@mixin settings-card-note {
+  margin: 0 0 12px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+@mixin settings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@mixin settings-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+@mixin settings-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--colorInactive);
+}
+
+// A command that is an icon (a button with the directive appIconCommand and an icon as content). The page style sheet applies it to
+// the class icon-command.
+
+@mixin icon-command {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--colorInactive);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--backgroundColorHover);
+    color: var(--colorHeadline);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  &.tone-attention {
+    background-color: var(--alertWarningBackground);
+    color: var(--alertWarningText);
+  }
+
+  &.tone-active {
+    color: var(--accentColor);
+  }
+
+  &.tone-danger:hover:not(:disabled) {
+    color: var(--standartRedColor);
+  }
+}

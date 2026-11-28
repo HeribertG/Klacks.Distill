@@ -185,7 +185,7 @@ describe('RunComponent', () => {
 
       const hint = host.querySelector('.note-writing-hint') as HTMLElement;
       expect(text(hint)).toContain('Distill cannot write any notes at the moment');
-      expect(hint.querySelector('a')?.getAttribute('href')).toBe('/ai-settings');
+      expect(hint.querySelector('a')?.getAttribute('href')).toBe('/settings');
     });
 
     it('says nothing when the default model can work', async () => {
@@ -533,7 +533,7 @@ describe('RunComponent', () => {
       expect(rows[0][1]).toBe('Slack');
       expect(rows[0][2]).toBe(formatTimestamp('2026-11-26T09:00:00Z', 'en'));
       expect(rows[0][3]).toContain('At the last pass Slack slowed Distill down, or reading this account took too long.');
-      expect(rows[1][3]).toBe('Needs reconnecting: "Renew key" on the page "Accounts"');
+      expect(rows[1][3]).toBe('Needs reconnecting: renew the key of this account in the settings, section "Accounts"');
     });
 
     it('never shows the raw team id of a Slack account: its workspace address, or the word for it', async () => {

@@ -46,10 +46,9 @@ describe('ModelsCardComponent', () => {
     await settle(fixture);
   };
 
-  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr'));
-  const cells = (row: HTMLElement): string[] => Array.from(row.querySelectorAll('td')).map((cell) => textOf(cell));
-  const buttonOf = (row: HTMLElement, label: string): HTMLButtonElement | undefined =>
-    Array.from(row.querySelectorAll('button')).find((button) => textOf(button) === label);
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('li.model-row'));
+  const buttonOf = (row: HTMLElement, label: 'Use as default' | 'Delete'): HTMLButtonElement | undefined =>
+    row.querySelector<HTMLButtonElement>(label === 'Delete' ? 'button.delete-button' : 'button.make-default-button') ?? undefined;
   const alertText = (): string => textOf(host.querySelector('[role="alert"]'));
   const mockModal = (result: Promise<unknown>) => {
     const configure = vi.fn();
@@ -70,33 +69,54 @@ describe('ModelsCardComponent', () => {
   afterEach(() => http.verify());
 
   describe('the list', () => {
-    it('shows name, model at the provider, provider, default and enabled state', async () => {
+    it('shows name, provider with the model at the provider, the default star and the enabled state', async () => {
       await open();
 
-      expect(Array.from(host.querySelectorAll('thead th')).map((header) => textOf(header))).toEqual([
-        'Name',
-        'Model at the provider',
-        'Provider',
-        'Default',
-        'Enabled',
-        '',
-      ]);
-      expect(cells(rows()[0]).slice(0, 5)).toEqual(['Chat', 'deepseek-chat', 'DeepSeek', 'Default', 'Yes']);
-      expect(cells(rows()[1]).slice(0, 5)).toEqual(['Llama 3', 'meta/llama-3', 'Ollama (local)', '', 'No']);
+      expect(host.querySelector('h3')?.textContent?.trim()).toBe('Models');
+      expect(textOf(rows()[0].querySelector('.name'))).toBe('Chat');
+      expect(textOf(rows()[0].querySelector('.detail'))).toBe('DeepSeek · deepseek-chat');
+      expect(textOf(rows()[0].querySelector('.default-mark'))).toBe('Default');
+      expect(textOf(rows()[0].querySelector('.enabled-state'))).toBe('Enabled: Yes');
+      expect(textOf(rows()[1].querySelector('.name'))).toBe('Llama 3');
+      expect(textOf(rows()[1].querySelector('.detail'))).toBe('Ollama (local) · meta/llama-3');
+      expect(rows()[1].querySelector('.default-mark')).toBeNull();
+      expect(textOf(rows()[1].querySelector('.enabled-state'))).toBe('Enabled: No');
+      expect(rows()[1].querySelector('.enabled-state')?.getAttribute('title')).toBe('Model switched off');
     });
 
-    it('offers "use as default" for every model except the default one', async () => {
+    it('draws the default as a filled star and any other model as an outline star on a command', async () => {
+      await open();
+
+      expect(rows()[0].querySelector('.default-mark svg path')?.getAttribute('fill')).toBe('currentColor');
+      expect(rows()[1].querySelector('button.make-default-button svg path')?.getAttribute('fill')).toBe('none');
+    });
+
+    it('offers "use as default" for every model except the default one, which is no button', async () => {
       await open();
 
       expect(buttonOf(rows()[0], 'Use as default')).toBeUndefined();
+      expect(rows()[0].querySelector('.default-mark')?.tagName).not.toBe('BUTTON');
       expect(buttonOf(rows()[1], 'Use as default')).toBeDefined();
     });
 
-    it('names the model in the labels of its buttons', async () => {
+    it('offers no delete for the default model, which cannot be deleted', async () => {
       await open();
 
-      expect(buttonOf(rows()[1], 'Use as default')?.getAttribute('aria-label')).toBe('Use model "Llama 3" as default');
-      expect(buttonOf(rows()[1], 'Delete')?.getAttribute('aria-label')).toBe('Delete model "Llama 3"');
+      expect(buttonOf(rows()[0], 'Delete')).toBeUndefined();
+      expect(buttonOf(rows()[1], 'Delete')).toBeDefined();
+    });
+
+    it('names the model in the tooltip and the accessible name of its icon commands, which have no text', async () => {
+      await open();
+
+      const makeDefault = buttonOf(rows()[1], 'Use as default') as HTMLButtonElement;
+      const remove = buttonOf(rows()[1], 'Delete') as HTMLButtonElement;
+      expect(makeDefault.getAttribute('aria-label')).toBe('Use model "Llama 3" as default');
+      expect(makeDefault.getAttribute('title')).toBe('Use model "Llama 3" as default');
+      expect(remove.getAttribute('aria-label')).toBe('Delete model "Llama 3"');
+      expect(remove.getAttribute('title')).toBe('Delete model "Llama 3"');
+      expect(textOf(makeDefault)).toBe('');
+      expect(textOf(remove)).toBe('');
     });
 
     it('says what to do when there is no model', async () => {
@@ -129,7 +149,7 @@ describe('ModelsCardComponent', () => {
       await settle(fixture);
 
       expect(alertText()).toBe('');
-      expect(cells(rows()[1])[3]).toBe('Default');
+      expect(textOf(rows()[1].querySelector('.default-mark'))).toBe('Default');
     });
 
     it('explains in plain words what to check when the model cannot become the default', async () => {
@@ -172,7 +192,7 @@ describe('ModelsCardComponent', () => {
 
       const requests = http.match({ method: 'PUT', url: '/api/llm/models/llama/default' });
       expect(requests.length).toBe(1);
-      expect(Array.from(host.querySelectorAll('tbody button')).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+      expect(Array.from(host.querySelectorAll('li.model-row button')).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
       requests[0].flush(null, NO_CONTENT);
       flushModels();
     });
@@ -219,19 +239,6 @@ describe('ModelsCardComponent', () => {
       expect(rows().length).toBe(1);
       expect(alertText()).toBe('');
     });
-
-    it('explains a 409 as "this is the default model, choose another default first"', async () => {
-      await open();
-      mockModal(Promise.resolve(true));
-
-      buttonOf(rows()[0], 'Delete')?.click();
-      await afterClick();
-      http.expectOne({ method: 'DELETE', url: '/api/llm/models/chat' }).flush(null, { status: 409, statusText: 'Conflict' });
-      flushModels();
-      await settle(fixture);
-
-      expect(alertText()).toContain('This is the default model. Choose another one as default first');
-    });
   });
 
   describe('add', () => {
@@ -243,6 +250,16 @@ describe('ModelsCardComponent', () => {
 
       expect(modalOpen.mock.calls[0][0]).toBe(ModelAddDialogComponent);
       expect(modalOpen.mock.calls[0][1]?.injector).toBeDefined();
+    });
+
+    it('is a plus icon in the header with a tooltip and an accessible name, no text', async () => {
+      await open();
+
+      const add = host.querySelector('.card-head button.add-model') as HTMLButtonElement;
+      expect(add.getAttribute('title')).toBe('Add model');
+      expect(add.getAttribute('aria-label')).toBe('Add model');
+      expect(textOf(add)).toBe('');
+      expect(add.querySelector('svg')).not.toBeNull();
     });
 
     it('cannot be used without a provider', async () => {
@@ -295,7 +312,7 @@ describe('ModelsCardComponent with the real dialogs', () => {
     await renderAll(fixture);
   };
   const openDelete = async (): Promise<void> => {
-    (Array.from(host.querySelectorAll('tbody tr')[1].querySelectorAll('button')).find((button) => textOf(button) === 'Delete') as HTMLButtonElement).click();
+    (host.querySelectorAll('li.model-row')[1].querySelector('button.delete-button') as HTMLButtonElement).click();
     await renderAll(fixture);
   };
 

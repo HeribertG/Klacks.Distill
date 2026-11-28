@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Two-tone gear (the AI settings page) icon of the sister product's nav rail, painted in the icon colours of the active theme.
+ * Two-tone gear (the settings page) icon of the sister product's nav rail, painted in the icon colours of the active theme.
  * @param selected - True paints it in the selection colour of the theme (its page is open), false in the standard colour
  */
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';

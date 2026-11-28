@@ -1,0 +1,25 @@
+@use "../../../../assets/standard-styles/standard-home-page.scss";
+
+.container-headline {
+  justify-content: flex-start space-around;
+  flex-direction: column;
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  color: var(--colorHeadline);
+  width: 100%;
+}
+
+.settings-body {
+  max-width: 960px;
+  padding-bottom: 48px;
+}
+
+.container-profilline {
+  padding-top: 20px;
+}
+
+.container-profile {
+  display: block;
+  width: min(940px, 100%);
+}

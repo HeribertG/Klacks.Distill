@@ -1,10 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { setupRequiredGuard } from './application/session/setup-required.guard';
 import { signedInGuard } from './application/session/signed-in.guard';
 import { signedOutGuard } from './application/session/signed-out.guard';
-import { AppPaths } from './domain/constants/app-paths.constants';
+import { AppPaths, SETTINGS_ACCOUNTS_FRAGMENT } from './domain/constants/app-paths.constants';
 import { HEADER_SEARCH_ROUTE_DATA, MESSAGES_HEADER_SEARCH, NOTES_HEADER_SEARCH } from './presentation/surface/header/header-search.constants';
 import { ShellComponent } from './presentation/surface/shell/shell.component';
 
@@ -37,16 +38,17 @@ export const routes: Routes = [
       },
       {
         path: AppPaths.MAILBOXES,
-        loadComponent: () => import('./presentation/workplace/mailboxes/mailboxes.component').then((m) => m.MailboxesComponent),
+        redirectTo: () => inject(Router).createUrlTree([`/${AppPaths.SETTINGS}`], { fragment: SETTINGS_ACCOUNTS_FRAGMENT }),
       },
       {
         path: AppPaths.MESSAGES,
         data: { [HEADER_SEARCH_ROUTE_DATA]: MESSAGES_HEADER_SEARCH },
         loadComponent: () => import('./presentation/workplace/messages/messages.component').then((m) => m.MessagesComponent),
       },
+      { path: AppPaths.AI_SETTINGS, redirectTo: () => inject(Router).createUrlTree([`/${AppPaths.SETTINGS}`]) },
       {
-        path: AppPaths.AI_SETTINGS,
-        loadComponent: () => import('./presentation/workplace/ai-settings/ai-settings.component').then((m) => m.AiSettingsComponent),
+        path: AppPaths.SETTINGS,
+        loadComponent: () => import('./presentation/workplace/settings/settings.component').then((m) => m.SettingsComponent),
       },
       {
         path: AppPaths.RUN,

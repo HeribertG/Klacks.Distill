@@ -6,15 +6,15 @@ import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
-import { IconAddressBookComponent } from '../../icons/icon-address-book.component';
 import { IconNotesComponent } from '../../icons/icon-notes.component';
+import { IconTrayComponent } from '../../icons/icon-tray.component';
 import { IconUserComponent } from '../../icons/icon-user.component';
 import { NavItem } from './nav-item.interface';
 import { NavComponent } from './nav.component';
 
 const ITEMS: readonly NavItem[] = [
   { id: 'notes', path: 'notes', labelKey: 'common.save', icon: IconNotesComponent },
-  { id: 'mailboxes', path: 'mailboxes', labelKey: 'common.close', icon: IconAddressBookComponent },
+  { id: 'messages', path: 'messages', labelKey: 'common.close', icon: IconTrayComponent },
 ];
 const BOTTOM_ITEMS: readonly NavItem[] = [{ id: 'profile', path: 'profile', labelKey: 'nav.profile', icon: IconUserComponent }];
 
@@ -25,7 +25,7 @@ describe('NavComponent', () => {
       providers: [
         provideRouter([
           { path: 'notes', children: [] },
-          { path: 'mailboxes', children: [] },
+          { path: 'messages', children: [] },
           { path: 'profile', children: [] },
         ]),
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
@@ -48,7 +48,7 @@ describe('NavComponent', () => {
 
     const links = Array.from(host.querySelectorAll('.nav-main a'));
     expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(['Save', 'Close']);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/notes', '/mailboxes']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/notes', '/messages']);
     expect(host.querySelectorAll('.nav-bottom a').length).toBe(0);
     expect(host.querySelector('nav')?.getAttribute('aria-label')).toBe('Main navigation');
   });
@@ -86,15 +86,15 @@ describe('NavComponent', () => {
   it('shows the icon of each page and selects only the icon of the open page, following the route', async () => {
     const { fixture, host } = create(BOTTOM_ITEMS);
     const selected = () =>
-      [IconNotesComponent, IconAddressBookComponent, IconUserComponent].map(
+      [IconNotesComponent, IconTrayComponent, IconUserComponent].map(
         (icon) => (fixture.debugElement.query(By.directive(icon)).componentInstance as { selected: () => boolean }).selected(),
       );
 
     expect(host.querySelector('#nav-notes app-icon-notes svg')).not.toBeNull();
-    expect(host.querySelector('#nav-mailboxes app-icon-address-book svg')).not.toBeNull();
+    expect(host.querySelector('#nav-messages app-icon-tray svg')).not.toBeNull();
     expect(host.querySelector('#nav-profile app-icon-user svg')).not.toBeNull();
 
-    await TestBed.inject(Router).navigateByUrl('/mailboxes');
+    await TestBed.inject(Router).navigateByUrl('/messages');
     fixture.detectChanges();
     expect(selected()).toEqual([false, true, false]);
 

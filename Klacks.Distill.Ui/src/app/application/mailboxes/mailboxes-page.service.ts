@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Data flow of the page "Konten" (mailboxes and chat accounts): the list, a connection test per account (its result in plain words of the account's kind), delete and
+ * Data flow of the card "Konten" of the settings page (mailboxes and chat accounts): the list, a connection test per account (its result in plain words of the account's kind), delete and
  * the password change of a password mailbox, which is followed by a connection test. A mailbox runs one action at a time
  * (test, password change or delete); a second request for the same mailbox is ignored, so nothing is sent twice. Nothing
  * here changes the mailbox on the mail server; delete removes only Distill's own rows. The new password only passes

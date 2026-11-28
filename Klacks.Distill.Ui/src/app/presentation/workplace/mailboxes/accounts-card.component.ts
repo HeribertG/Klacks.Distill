@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The page "Konten": mailboxes and Slack accounts with their kind and sign-in, the time of the last read attempt (with "without success" when it failed, never for a warning; the API sets it on every attempt of a pass) and state in plain words, adding a mailbox
+ * The card "Konten" of the settings page: mailboxes and Slack accounts with their kind and sign-in, the time of the last read attempt (with "without success" when it failed, never for a warning; the API sets it on every attempt of a pass) and state in plain words, adding a mailbox
  * from its mail address (a dialog; a Microsoft mailbox goes on to the sign-in by code), a connection test per mailbox (the
  * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox, the password change of a password mailbox (a
  * dialog, followed by a connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens
@@ -27,10 +27,13 @@
  * dialog (before the second dialog opens, the focus is put back on the add button, so closing it returns there), which
  * says in a toast that the account is connected and reads the list again.
  * Names, addresses, workspace and server names come from outside and are only shown as text. The state and the actions live in the
- * page service, which ends with the page; the dialogs share it through the injector of this page.
+ * page service, which ends with the card; the dialogs share it through the injector of this card. Every command is an icon with a
+ * tooltip and an accessible name (a plus in the card header adds an account); the state is a dot with its words next to it.
+ * @param loaded - Emits once, when the first load of the list has ended (answered or failed), so the page can scroll again after the card has grown
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, output, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
@@ -38,6 +41,8 @@ import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
+import { accountDotOf } from '../../../application/shared/status-dot.helper';
+import { StatusDot } from '../../../application/shared/status-dot.type';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
 import { MAIL_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName } from '../../../domain/helpers/account-name.helper';
@@ -48,11 +53,14 @@ import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dia
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { isAccountIconKey } from '../../../domain/helpers/account-icon.helper';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
+import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { StatusDotComponent } from '../../shared/status-dot/status-dot.component';
 import { shownAccountName } from '../../shared/account-name/shown-account-name.helper';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { ToastService } from '../../toast/toast.service';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
+import { ACCOUNT_COMMAND_ICONS } from './account-icons.constants';
 import { AccountAppearanceDialogComponent } from './account-appearance-dialog/account-appearance-dialog.component';
 import { AccountKindChoice } from './account-kind-dialog/account-kind-choice.type';
 import { AccountKindDialogComponent } from './account-kind-dialog/account-kind-dialog.component';
@@ -108,30 +116,51 @@ const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
 const LARGE_DIALOG = 'lg';
 
 @Component({
-  selector: 'app-mailboxes',
-  imports: [TranslateModule, TimestampPipe, ShownAccountNamePipe, AccountIconComponent],
+  selector: 'app-accounts-card',
+  imports: [TranslateModule, FaIconComponent, TimestampPipe, ShownAccountNamePipe, AccountIconComponent, IconCommandDirective, StatusDotComponent],
   providers: [MailboxesPageService],
-  templateUrl: './mailboxes.component.html',
-  styleUrl: './mailboxes.component.scss',
+  templateUrl: './accounts-card.component.html',
+  styleUrl: './accounts-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MailboxesComponent implements OnInit {
+export class AccountsCardComponent implements OnInit {
   protected readonly page = inject(MailboxesPageService);
   protected readonly language = inject(LanguageService).language;
+  protected readonly icons = ACCOUNT_COMMAND_ICONS;
   private readonly modal = inject(NgbModal);
   private readonly injector = inject(Injector);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly session = inject(SessionService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly addButton = viewChild.required<ElementRef<HTMLButtonElement>>('addButton');
+  private readonly addButton = viewChild.required('addButton', { read: ElementRef<HTMLButtonElement> });
 
   protected readonly rows = computed<readonly MailboxRow[]>(() =>
     this.page.accounts().map((account) => ({ account, state: mailboxState(account), lastAttemptFailed: lastAttemptFailed(account) })),
   );
 
+  readonly loaded = output<void>();
+
+  constructor() {
+    let seenLoading = false;
+    let announced = false;
+    effect(() => {
+      const loading = this.page.loading();
+      if (loading) {
+        seenLoading = true;
+      } else if (seenLoading && !announced) {
+        announced = true;
+        this.loaded.emit();
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.page.load();
+  }
+
+  protected dotOf(account: SourceAccountSummary): StatusDot {
+    return accountDotOf(account);
   }
 
   protected isSlack(account: SourceAccountSummary): boolean {

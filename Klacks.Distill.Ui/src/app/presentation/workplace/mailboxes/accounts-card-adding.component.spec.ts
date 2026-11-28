@@ -19,7 +19,7 @@ import { englishTranslation, useEnglish } from '../../../testing/translation.tes
 import { ManualWait } from '../../../testing/manual-wait.testing';
 import { expectUsernameHint } from '../../../testing/username-hint.testing';
 import { ToastService } from '../../toast/toast.service';
-import { MailboxesComponent } from './mailboxes.component';
+import { AccountsCardComponent } from './accounts-card.component';
 import { SlackAddDialogComponent } from './slack-add-dialog/slack-add-dialog.component';
 
 const LIST = '/api/source-accounts';
@@ -90,8 +90,8 @@ const STARTED: MicrosoftSignInStart = {
 
 const withoutAnimation = (): NgbConfig => Object.assign(new NgbConfig(), { animation: false });
 
-describe('MailboxesComponent: adding and signing in', () => {
-  let fixture: ComponentFixture<MailboxesComponent>;
+describe('AccountsCardComponent: adding and signing in', () => {
+  let fixture: ComponentFixture<AccountsCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
   let wait: ManualWait;
@@ -99,7 +99,7 @@ describe('MailboxesComponent: adding and signing in', () => {
   const open = async (accounts: readonly SourceAccountSummary[] = [account()], endSessionOn401 = false): Promise<void> => {
     wait = new ManualWait();
     TestBed.configureTestingModule({
-      imports: [MailboxesComponent],
+      imports: [AccountsCardComponent],
       providers: [
         provideHttpClient(...(endSessionOn401 ? [withInterceptors([sessionExpiredInterceptor])] : [])),
         provideHttpClientTesting(),
@@ -112,7 +112,7 @@ describe('MailboxesComponent: adding and signing in', () => {
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(MailboxesComponent);
+    fixture = TestBed.createComponent(AccountsCardComponent);
     host = fixture.nativeElement as HTMLElement;
     if (endSessionOn401) vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fixture.detectChanges();
@@ -141,7 +141,7 @@ describe('MailboxesComponent: adding and signing in', () => {
     await nextFrame();
     await render();
   };
-  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr.mailbox-row'));
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('li.mailbox-row'));
   const answerList = (accounts: readonly SourceAccountSummary[]): void => {
     http.match({ method: 'GET', url: LIST }).filter((request) => !request.cancelled).forEach((request) => request.flush(accounts));
   };
@@ -679,7 +679,7 @@ describe('MailboxesComponent: adding and signing in', () => {
       expect(document.body.innerHTML).not.toContain(SLACK_TOKEN);
       expect(toastTexts()).toEqual([]);
 
-      const nextPage = TestBed.createComponent(MailboxesComponent);
+      const nextPage = TestBed.createComponent(AccountsCardComponent);
       nextPage.detectChanges();
       http.expectOne({ method: 'GET', url: LIST }).flush([]);
       nextPage.destroy();

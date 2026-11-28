@@ -17,7 +17,7 @@ import {
   renderAll,
 } from '../../../testing/real-modal.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
-import { MailboxesComponent } from './mailboxes.component';
+import { AccountsCardComponent } from './accounts-card.component';
 import { SlackTokenDialogComponent } from './slack-token-dialog/slack-token-dialog.component';
 
 const LIST = '/api/source-accounts';
@@ -46,30 +46,31 @@ const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSumm
 const mail = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
   slack({ id: 'a-1', displayName: 'Privat', host: 'imap.example.org', userName: 'ich@example.org', folder: 'INBOX', authKind: 'Password', kind: 'Imap', ...overrides });
 
-describe('MailboxesComponent: Slack accounts', () => {
-  let fixture: ComponentFixture<MailboxesComponent>;
+describe('AccountsCardComponent: Slack accounts', () => {
+  let fixture: ComponentFixture<AccountsCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
 
   const open = async (accounts: readonly SourceAccountSummary[]): Promise<void> => {
     TestBed.configureTestingModule({
-      imports: [MailboxesComponent],
+      imports: [AccountsCardComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), englishTranslation(), noAnimationProvider],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(MailboxesComponent);
+    fixture = TestBed.createComponent(AccountsCardComponent);
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     http.expectOne({ method: 'GET', url: LIST }).flush(accounts);
     await settle(fixture);
   };
 
-  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr.mailbox-row'));
-  const cells = (row: HTMLElement): HTMLElement[] => Array.from(row.querySelectorAll('td'));
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('li.mailbox-row'));
+  const cells = (row: HTMLElement): HTMLElement[] =>
+    ['.name', '.address', '.sign-in', '.last-sync', '.state-cell'].map((selector) => row.querySelector(selector) as HTMLElement);
   const button = (row: HTMLElement, cssClass: string): HTMLButtonElement | null => row.querySelector(`button.${cssClass}`);
   const actions = (row: HTMLElement): string[] =>
-    Array.from(row.querySelectorAll<HTMLButtonElement>('td.actions button')).map(
+    Array.from(row.querySelectorAll<HTMLButtonElement>('.actions button')).map(
       (element) => Array.from(element.classList).find((name) => name.endsWith('-button')) ?? '',
     );
   const answerList = (accounts: readonly SourceAccountSummary[]): void => {
@@ -168,19 +169,19 @@ describe('MailboxesComponent: Slack accounts', () => {
       );
     });
 
-    it('says where the current text for Slack is when the app lacks a permission, and that the key is renewed on the page "Accounts"', async () => {
+    it('says where the current text for Slack is when the app lacks a permission, and that the key is renewed with the key icon', async () => {
       await open([slack({ lastError: 'SlackMissingScope' })]);
 
       const state = textOf(cells(rows()[0])[4]);
-      expect(state).toContain('"Add account", "Slack", step 2');
-      expect(state).toContain('"Renew key" on the page "Accounts"');
+      expect(state).toContain('in the settings, section "Accounts", plus icon ("Add account"), "Slack", step 2');
+      expect(state).toContain('use the key icon of this account in the settings, section "Accounts"');
       expect(state).not.toContain('Install the app again and renew the key.');
     });
 
-    it('says on the row of a refused key that it is renewed on the page "Accounts"', async () => {
+    it('says on the row of a refused key that it is renewed with the key icon', async () => {
       await open([slack({ lastError: 'SignInRequired' })]);
 
-      expect(textOf(cells(rows()[0])[4])).toBe('Slack no longer accepts the key. Renew it on the page "Accounts" with "Renew key".');
+      expect(textOf(cells(rows()[0])[4])).toBe('Slack no longer accepts the key. Renew it with the key icon of this account in the settings, section "Accounts".');
     });
 
     it('shows names and the workspace address from outside as plain text', async () => {
@@ -228,10 +229,11 @@ describe('MailboxesComponent: Slack accounts', () => {
 
       expect(button(rows()[0], 'renew-token-button')).toBeNull();
       const renew = button(rows()[1], 'renew-token-button') as HTMLButtonElement;
-      expect(textOf(renew)).toBe('Renew key');
+      expect(textOf(renew)).toBe('');
+      expect(renew.getAttribute('title')).toBe('Renew the key of "Team Muster"');
       expect(renew.getAttribute('aria-label')).toBe('Renew the key of "Team Muster"');
-      expect(renew.classList.contains('btn-warning')).toBe(false);
-      expect(button(rows()[2], 'renew-token-button')?.classList.contains('btn-warning')).toBe(true);
+      expect(renew.classList.contains('tone-attention')).toBe(false);
+      expect(button(rows()[2], 'renew-token-button')?.classList.contains('tone-attention')).toBe(true);
     });
 
     it('names an account without a usable name by its workspace address or "Slack workspace", never by its raw team id', async () => {
@@ -355,21 +357,23 @@ describe('MailboxesComponent: Slack accounts', () => {
 
       expect(button(rows()[0], 'mode-button')).toBeNull();
       const mode = button(rows()[1], 'mode-button') as HTMLButtonElement;
-      expect(textOf(mode)).toBe('Change mode');
+      expect(textOf(mode)).toBe('');
+      expect(mode.getAttribute('title')).toBe('Change the mode of "Team Muster"');
       expect(mode.getAttribute('aria-label')).toBe('Change the mode of "Team Muster"');
     });
 
     it('shows the icon of each account next to its name, the default of its kind when it has none', async () => {
       await open([mail(), slack({ iconKey: 'network-forum' })]);
 
-      expect(cells(rows()[0])[0].querySelector('svg')?.getAttribute('data-icon')).toBe('mail-envelope');
-      expect(cells(rows()[1])[0].querySelector('svg')?.getAttribute('data-icon')).toBe('network-forum');
+      expect(rows()[0].querySelector('app-account-icon svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+      expect(rows()[1].querySelector('app-account-icon svg')?.getAttribute('data-icon')).toBe('network-forum');
     });
 
     it('renames an account and changes its icon in the "Edit" dialog, then shows the list as the server answers it', async () => {
       await open([slack()]);
       const edit = button(rows()[0], 'appearance-button') as HTMLButtonElement;
-      expect(textOf(edit)).toBe('Edit');
+      expect(textOf(edit)).toBe('');
+      expect(edit.getAttribute('title')).toBe('Edit the name and the icon of "Team Muster"');
       expect(edit.getAttribute('aria-label')).toBe('Edit the name and the icon of "Team Muster"');
 
       edit.click();
@@ -390,7 +394,7 @@ describe('MailboxesComponent: Slack accounts', () => {
 
       expect(modalIsOpen()).toBe(false);
       expect(textOf(cells(rows()[0])[0])).toBe('Firma');
-      expect(cells(rows()[0])[0].querySelector('svg')?.getAttribute('data-icon')).toBe('chat-smile');
+      expect(rows()[0].querySelector('app-account-icon svg')?.getAttribute('data-icon')).toBe('chat-smile');
     });
 
     it('opens the mode dialog preset to what the API reports, and shows the new mode in the row after saving', async () => {

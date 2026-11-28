@@ -1,55 +1,68 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
 @use "../../page";
 
-.card-section {
-  @include page.card-section;
+:host {
+  display: block;
+  height: 100%;
 }
 
-.card-title {
-  margin: 0 0 8px;
-  @include page.card-title;
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
 }
 
 .privacy {
-  @include page.intro;
+  @include page.settings-card-note;
 }
 
 .empty {
   @include page.empty-state-single;
 }
 
-.table-wrap {
-  @include page.table-wrap;
+.rows {
+  @include page.settings-list;
 }
 
-.providers-table {
-  @include page.data-table;
-
-  td {
-    vertical-align: middle;
-  }
-
-  .address {
-    overflow-wrap: anywhere;
-  }
-
-  .actions {
-    text-align: end;
-    white-space: nowrap;
-  }
+.row {
+  @include page.settings-list-row;
 }
 
-.key-state {
-  display: inline-block;
-  padding: 2px 10px;
-  border: 1px solid var(--cardBorderColor);
-  border-radius: 12px;
-  font-size: var(--fontSizeLabel);
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
   font-weight: 600;
-  white-space: nowrap;
+}
+
+.address {
+  overflow-wrap: anywhere;
+  color: var(--colorInactive);
+}
+
+.state-icon {
+  @include page.settings-state-icon;
+}
+
+.key-stored,
+.enabled-state.is-on {
+  color: var(--accentColor);
 }
 
 .key-missing {
-  background-color: var(--alertWarningBackground);
-  border-color: var(--alertWarningBorder);
   color: var(--alertWarningText);
+}
+
+.icon-command {
+  @include page.icon-command;
 }

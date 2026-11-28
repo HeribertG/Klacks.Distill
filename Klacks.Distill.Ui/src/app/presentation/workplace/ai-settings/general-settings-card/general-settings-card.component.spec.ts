@@ -44,6 +44,10 @@ describe('GeneralSettingsCardComponent', () => {
 
   const language = (): HTMLInputElement => host.querySelector('#general-language') as HTMLInputElement;
   const budget = (): HTMLInputElement => host.querySelector('#general-budget') as HTMLInputElement;
+  const change = async (value = '300000'): Promise<void> => {
+    typeInto(budget(), value);
+    await settle(fixture);
+  };
   const save = async (): Promise<void> => {
     (host.querySelector('#general-save') as HTMLButtonElement).click();
     await settle(fixture);
@@ -111,10 +115,54 @@ describe('GeneralSettingsCardComponent', () => {
       expect(textOf(host.querySelector('#general-language-hint'))).toContain('whatever the language of the mail or Slack message');
     });
 
-    it('shows no form while the settings are not loaded', async () => {
+    it('shows only its title while the settings are not loaded: no field and no save icon', async () => {
       await open(null);
 
-      expect(host.querySelector('form')).toBeNull();
+      expect(textOf(host.querySelector('h3'))).toBe('General');
+      expect(host.querySelector('input')).toBeNull();
+      expect(host.querySelector('#general-save')).toBeNull();
+    });
+  });
+
+  describe('the save icon', () => {
+    const saveButton = (): HTMLButtonElement => host.querySelector('#general-save') as HTMLButtonElement;
+
+    it('is a submit icon in the header with a tooltip and an accessible name, and no text', async () => {
+      await open();
+
+      expect(saveButton().type).toBe('submit');
+      expect(saveButton().getAttribute('title')).toBe('Save');
+      expect(saveButton().getAttribute('aria-label')).toBe('Save');
+      expect(textOf(saveButton())).toBe('');
+      expect(host.querySelector('.card-head')?.contains(saveButton())).toBe(true);
+    });
+
+    it('is off while nothing differs from the stored settings, on after a change, off again when changed back', async () => {
+      await open();
+      expect(saveButton().disabled).toBe(true);
+
+      typeInto(language(), 'en');
+      await settle(fixture);
+      expect(saveButton().disabled).toBe(false);
+
+      typeInto(language(), 'de');
+      await settle(fixture);
+      expect(saveButton().disabled).toBe(true);
+
+      await change();
+      expect(saveButton().disabled).toBe(false);
+    });
+
+    it('is off again after a successful save, when the reloaded settings equal the entry', async () => {
+      await open();
+      await change();
+
+      await save();
+      putRequest().flush(null, NO_CONTENT);
+      http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ dailyTokenBudget: 300000 }));
+      await settle(fixture);
+
+      expect(saveButton().disabled).toBe(true);
     });
   });
 
@@ -171,6 +219,7 @@ describe('GeneralSettingsCardComponent', () => {
     it('removes the error text as soon as the entry is corrected', async () => {
       await open();
       typeInto(budget(), '');
+      await settle(fixture);
       await save();
       expect(alertText()).not.toBe('');
 
@@ -201,6 +250,7 @@ describe('GeneralSettingsCardComponent', () => {
 
     it('sends only one request when the button is pressed twice', async () => {
       await open();
+      await change();
 
       await save();
       await save();
@@ -214,6 +264,7 @@ describe('GeneralSettingsCardComponent', () => {
 
     it('shows the refusal of the API inline and sends no toast', async () => {
       await open();
+      await change();
 
       await save();
       putRequest().flush(null, { status: 400, statusText: 'Bad Request' });
@@ -225,6 +276,7 @@ describe('GeneralSettingsCardComponent', () => {
 
     it('says that Distill does not answer when the API is unreachable', async () => {
       await open();
+      await change();
 
       await save();
       putRequest().error(new ProgressEvent('error'));
@@ -283,6 +335,7 @@ describe('GeneralSettingsCardComponent', () => {
     it('does not ask for any other budget', async () => {
       await open();
       const { modalOpen } = mockConfirm(Promise.resolve(true));
+      await change('500');
 
       await save();
 

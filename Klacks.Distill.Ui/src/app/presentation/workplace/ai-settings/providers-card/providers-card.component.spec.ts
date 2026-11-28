@@ -39,40 +39,54 @@ describe('ProvidersCardComponent', () => {
     await settle(fixture);
   };
 
-  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr'));
-  const cells = (row: HTMLElement): string[] => Array.from(row.querySelectorAll('td')).map((cell) => textOf(cell));
+  const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('li.provider-row'));
+  const stateOf = (row: HTMLElement, selector: string): HTMLElement => row.querySelector(selector) as HTMLElement;
 
   afterEach(() => http.verify());
 
-  it('lists every provider with name, address, key state and the enabled state', async () => {
+  it('lists every provider with name, address, key state and the enabled state, as icons with a hidden text and a tooltip', async () => {
     await open([
       providerOf(),
       providerOf({ providerId: 'ollama', providerName: 'Ollama', baseUrl: 'http://localhost:11434/v1/', requiresApiKey: false, hasApiKey: false, isEnabled: false }),
     ]);
 
-    expect(Array.from(host.querySelectorAll('thead th')).map((header) => textOf(header))).toEqual([
-      'Provider',
-      'Address',
-      'Key',
-      'Enabled',
-      '',
+    expect(host.querySelector('h3')?.textContent?.trim()).toBe('Providers');
+    expect(textOf(rows()[0].querySelector('.name'))).toBe('DeepSeek');
+    expect(textOf(rows()[0].querySelector('.address'))).toBe('https://api.deepseek.com/v1/');
+    expect(textOf(stateOf(rows()[0], '.key-state'))).toBe('Key: stored');
+    expect(stateOf(rows()[0], '.key-state').getAttribute('title')).toBe('stored');
+    expect(textOf(stateOf(rows()[0], '.enabled-state'))).toBe('Enabled: Yes');
+    expect(stateOf(rows()[0], '.enabled-state').getAttribute('title')).toBe('Provider switched on');
+    expect(textOf(rows()[1].querySelector('.name'))).toBe('Ollama');
+    expect(textOf(rows()[1].querySelector('.address'))).toBe('http://localhost:11434/v1/');
+    expect(textOf(stateOf(rows()[1], '.key-state'))).toBe('Key: not needed');
+    expect(textOf(stateOf(rows()[1], '.enabled-state'))).toBe('Enabled: No');
+    expect(stateOf(rows()[1], '.enabled-state').getAttribute('title')).toBe('Provider switched off');
+  });
+
+  it('draws the three key states with three different shapes, not only colours', async () => {
+    await open([
+      providerOf({ providerId: 'a' }),
+      providerOf({ providerId: 'b', hasApiKey: false }),
+      providerOf({ providerId: 'c', requiresApiKey: false, hasApiKey: false }),
     ]);
-    expect(cells(rows()[0]).slice(0, 4)).toEqual(['DeepSeek', 'https://api.deepseek.com/v1/', 'stored', 'Yes']);
-    expect(cells(rows()[1]).slice(0, 4)).toEqual(['Ollama', 'http://localhost:11434/v1/', 'not needed', 'No']);
+
+    const shapes = rows().map((row) => stateOf(row, '.key-state svg').getAttribute('data-icon'));
+    expect(new Set(shapes).size).toBe(3);
   });
 
   it('marks a missing key as a problem, not only by colour', async () => {
     await open([providerOf({ hasApiKey: false })]);
 
     const key = rows()[0].querySelector('.key-state') as HTMLElement;
-    expect(textOf(key)).toBe('no key');
+    expect(textOf(key)).toBe('Key: no key');
     expect(key.classList.contains('key-missing')).toBe(true);
   });
 
   it('says "no address" for a provider without an address', async () => {
     await open([providerOf({ baseUrl: null })]);
 
-    expect(cells(rows()[0])[1]).toBe('no address');
+    expect(textOf(rows()[0].querySelector('.address'))).toBe('no address');
   });
 
   it('states in one sentence next to the list that a cloud provider receives the text of the mails', async () => {
@@ -83,7 +97,7 @@ describe('ProvidersCardComponent', () => {
       'A provider in the cloud receives the text of your mails and, for Slack accounts in the mode "Summarise with AI", the chat messages with up to three earlier messages of the conversation and the names of their senders',
     );
     expect(textOf(privacy)).toContain('on your own computer');
-    expect(host.querySelector('.table-wrap')?.previousElementSibling).toBe(privacy);
+    expect(privacy.nextElementSibling?.classList.contains('rows')).toBe(true);
   });
 
   it('never shows a key, only whether one is stored', async () => {
@@ -105,7 +119,7 @@ describe('ProvidersCardComponent', () => {
       .spyOn(TestBed.inject(NgbModal), 'open')
       .mockReturnValue({ componentInstance: { configure }, result: Promise.resolve(true), dismiss: vi.fn() } as unknown as NgbModalRef);
 
-    (rows()[1].querySelector('button') as HTMLButtonElement).click();
+    (rows()[1].querySelector('button.edit-button') as HTMLButtonElement).click();
 
     expect(modalOpen).toHaveBeenCalledTimes(1);
     expect(modalOpen.mock.calls[0][0]).toBe(ProviderEditDialogComponent);
@@ -116,7 +130,10 @@ describe('ProvidersCardComponent', () => {
   it('names the provider in the label of its edit button', async () => {
     await open([providerOf()]);
 
-    expect((rows()[0].querySelector('button') as HTMLButtonElement).getAttribute('aria-label')).toBe('Edit provider "DeepSeek"');
+    const edit = rows()[0].querySelector('button.edit-button') as HTMLButtonElement;
+    expect(edit.getAttribute('aria-label')).toBe('Edit provider "DeepSeek"');
+    expect(edit.getAttribute('title')).toBe('Edit provider "DeepSeek"');
+    expect(textOf(edit)).toBe('');
   });
 });
 
@@ -167,7 +184,7 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
     await render();
   };
   const openDialogAndType = async (): Promise<void> => {
-    (host.querySelector('tbody tr button') as HTMLButtonElement).click();
+    (host.querySelector('li.provider-row button.edit-button') as HTMLButtonElement).click();
     await render();
     typeInto(inModal<HTMLInputElement>('#provider-edit-key'), SECRET_KEY);
     await render();

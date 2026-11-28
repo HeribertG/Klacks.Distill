@@ -1,0 +1,232 @@
+<section class="card" aria-labelledby="mailboxes-title">
+  <div class="card-head">
+    <h3 class="container-header" id="mailboxes-title">{{ 'mailboxes.title' | translate }}</h3>
+    <button
+      #addButton
+      appIconCommand
+      type="button"
+      class="add-mailbox"
+      [label]="'mailboxes.add' | translate"
+      (click)="add()"
+    >
+      <fa-icon [icon]="icons.add" aria-hidden="true" />
+    </button>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p class="intro">{{ 'mailboxes.intro' | translate }}</p>
+
+    <div class="page-alert" role="alert" aria-live="assertive">
+      @if (page.actionErrorKey(); as key) {
+        <div class="alert alert-danger">{{ key | translate }}</div>
+      }
+    </div>
+
+    <div class="page-notice" role="status" aria-live="polite">
+      @if (page.noticeKey(); as key) {
+        <div class="alert alert-warning">{{ key | translate }}</div>
+      }
+    </div>
+
+    <div class="list-status" role="status" aria-live="polite">
+      @if (page.loading() && rows().length === 0) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.loadErrorKey(); as key) {
+      <div class="alert alert-danger load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button type="button" class="btn btn-sm normal-btn reload" (click)="page.load()">{{ 'mailboxes.reload' | translate }}</button>
+      </div>
+    }
+
+    @if (rows().length === 0) {
+      @if (!page.loading() && page.loadErrorKey() === null) {
+        <div class="empty">
+          <p>{{ 'mailboxes.empty' | translate }}</p>
+        </div>
+      }
+    } @else {
+      <ul class="rows">
+        @for (row of rows(); track row.account.id) {
+          @let name = nameOf(row.account) | shownAccountName;
+          <li class="account-row mailbox-row">
+            <div class="row-main">
+              <app-account-icon class="logo" [iconKey]="row.account.iconKey" [kind]="row.account.kind" />
+              <div class="row-info">
+                <div class="row-title">
+                  <span class="name">{{ name }}</span>
+                  <span class="address">{{ row.account.userName }}</span>
+                </div>
+                <div class="row-meta">
+                  <span class="sign-in">
+                    {{ kindKey(row.account) | translate }}
+                    @if (isChat(row.account)) {
+                      @if (isSlack(row.account) && row.account.host) {
+                        <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
+                      }
+                      <small class="server mode">{{ modeKey(row.account) | translate }}</small>
+                      @if (!row.account.includeBotMessages) {
+                        <small class="server bots-off">{{ 'mailboxes.bots-off' | translate }}</small>
+                      }
+                    } @else if (isMail(row.account) && !isMicrosoft(row.account)) {
+                      <small class="server">{{ 'mailboxes.server' | translate: { host: row.account.host } }}</small>
+                    }
+                  </span>
+                  <span class="last-sync">
+                    @if (row.account.lastSyncUtc; as lastSync) {
+                      @if (row.lastAttemptFailed) {
+                        {{ 'mailboxes.last-attempt-failed' | translate: { time: (lastSync | timestamp: language()) } }}
+                      } @else {
+                        {{ lastSync | timestamp: language() }}
+                      }
+                    } @else {
+                      {{ 'mailboxes.never' | translate }}
+                    }
+                  </span>
+                </div>
+                <div class="state-cell">
+                  <app-status-dot [dot]="dotOf(row.account)" [label]="row.state.key | translate" [decorative]="true" />
+                  <span class="state" [class.attention]="row.state.needsAttention">{{ row.state.key | translate }}</span>
+                  @if (row.state.detail; as detail) {
+                    <small class="error-detail">{{ 'last-error.detail' | translate: { type: detail } }}</small>
+                  }
+                </div>
+                <div class="row-status" role="status" aria-live="polite">
+                  @if (isChecking(row.account)) {
+                    <p class="result result-working">{{ 'mailboxes.testing' | translate }}</p>
+                  } @else if (page.results()[row.account.id]; as result) {
+                    @if (!result.ok && page.keyStoredIds().has(row.account.id)) {
+                      <p class="result result-failed">{{ 'mailboxes.key-stored-check-failed' | translate }}</p>
+                    }
+                    <p class="result" [class.result-ok]="result.ok" [class.result-failed]="!result.ok">
+                      {{ result.key | translate: { count: result.messageCount } }}
+                    </p>
+                    @if (page.staleErrorIds().has(row.account.id)) {
+                      <p class="result result-note">{{ staleErrorKey(row.account) | translate }}</p>
+                    }
+                  }
+                </div>
+              </div>
+              <div class="actions">
+                <button
+                  appIconCommand
+                  type="button"
+                  class="test-button"
+                  [label]="'mailboxes.action.test-label' | translate: { name: name }"
+                  [disabled]="isBusy(row.account)"
+                  (click)="test(row.account)"
+                >
+                  <fa-icon [icon]="icons.test" aria-hidden="true" />
+                </button>
+                @if (isSlack(row.account)) {
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="renew-token-button"
+                    [tone]="row.account.needsSignIn ? 'attention' : 'default'"
+                    [label]="'mailboxes.action.renew-token-label' | translate: { name: name }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="renewToken(row.account)"
+                  >
+                    <fa-icon [icon]="icons.renewToken" aria-hidden="true" />
+                  </button>
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="mode-button"
+                    [label]="'mailboxes.action.mode-label' | translate: { name: name }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="changeMode(row.account)"
+                  >
+                    <fa-icon [icon]="icons.mode" aria-hidden="true" />
+                  </button>
+                } @else if (isTelegram(row.account)) {
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="telegram-sign-in-button"
+                    [tone]="row.account.needsSignIn ? 'attention' : 'default'"
+                    [label]="'mailboxes.action.sign-in-again-telegram-label' | translate: { name: name }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="signInAgainTelegram(row.account)"
+                  >
+                    <fa-icon [icon]="icons.signIn" aria-hidden="true" />
+                  </button>
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="mode-button"
+                    [label]="'mailboxes.action.mode-label' | translate: { name: name }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="changeMode(row.account)"
+                  >
+                    <fa-icon [icon]="icons.mode" aria-hidden="true" />
+                  </button>
+                } @else if (isMail(row.account) && isMicrosoft(row.account)) {
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="sign-in-button"
+                    [tone]="row.account.needsSignIn ? 'attention' : 'default'"
+                    [label]="'mailboxes.action.sign-in-again-label' | translate: { name: row.account.displayName }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="signInAgain(row.account)"
+                  >
+                    <fa-icon [icon]="icons.signIn" aria-hidden="true" />
+                  </button>
+                } @else if (isMail(row.account) && onMicrosoftServer(row.account)) {
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="switch-microsoft-button"
+                    [tone]="'attention'"
+                    [label]="'mailboxes.action.switch-microsoft-label' | translate: { name: row.account.displayName }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="switchToMicrosoft(row.account)"
+                  >
+                    <fa-icon [icon]="icons.signIn" aria-hidden="true" />
+                  </button>
+                } @else if (isMail(row.account)) {
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="password-button"
+                    [label]="'mailboxes.action.password-label' | translate: { name: row.account.displayName }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="changePassword(row.account)"
+                  >
+                    <fa-icon [icon]="icons.password" aria-hidden="true" />
+                  </button>
+                }
+                <button
+                  appIconCommand
+                  type="button"
+                  class="appearance-button"
+                  [label]="'mailboxes.action.appearance-label' | translate: { name: name }"
+                  [disabled]="isBusy(row.account)"
+                  (click)="changeAppearance(row.account)"
+                >
+                  <fa-icon [icon]="icons.appearance" aria-hidden="true" />
+                </button>
+                <button
+                  appIconCommand
+                  type="button"
+                  class="delete-button"
+                  [tone]="'danger'"
+                  [label]="'mailboxes.action.delete-label' | translate: { name: name }"
+                  [disabled]="isBusy(row.account)"
+                  (click)="remove(row.account)"
+                >
+                  <fa-icon [icon]="icons.remove" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</section>

@@ -1,0 +1,12 @@
+<h2 class="section-heading">
+  <button
+    type="button"
+    class="section-header"
+    [attr.aria-expanded]="expanded()"
+    [attr.aria-controls]="controls()"
+    (click)="toggled.emit()"
+  >
+    <span class="section-title">{{ titleKey() | translate }}</span>
+    <fa-icon class="section-arrow" [icon]="expanded() ? angleDown : angleRight" aria-hidden="true" />
+  </button>
+</h2>

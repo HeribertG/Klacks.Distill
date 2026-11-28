@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * One short line that says Distill cannot write notes at the moment, with a link to the AI settings, shown only when the
+ * One short line that says Distill cannot write notes at the moment, with a link to the settings, shown only when the
  * page's NoteWritingReadinessService found a problem with the default model. The page provides that service and decides
  * when to check.
  */
@@ -19,5 +19,5 @@ import { AppPaths } from '../../../domain/constants/app-paths.constants';
 })
 export class NoteWritingHintComponent {
   protected readonly readiness = inject(NoteWritingReadinessService);
-  protected readonly aiSettingsLink = `/${AppPaths.AI_SETTINGS}`;
+  protected readonly aiSettingsLink = `/${AppPaths.SETTINGS}`;
 }

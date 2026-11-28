@@ -11,7 +11,6 @@ $account-logo-size: 72px;
 $account-tile-width: 96px;
 $dot-size: 12px;
 $importance-dot-size: 22px;
-$account-dot-size: 18px;
 $stack-height: 22px;
 
 .dashboard-head {
@@ -395,42 +394,12 @@ a.pill:focus-visible {
   border-radius: 12px;
   background-color: var(--backgroundColorSubCards);
 
-  .dot {
+  .account-dot {
     position: absolute;
     right: -4px;
     bottom: -4px;
-    width: $account-dot-size;
-    height: $account-dot-size;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 2px solid;
+    border-radius: 50%;
     box-shadow: 0 0 0 2px var(--backgroundColorCard);
-    font-size: 0.55rem;
-
-    &.dot-ok {
-      border-color: var(--accentColor);
-      background-color: var(--alertSuccessBackground);
-      color: var(--alertSuccessText);
-    }
-
-    &.dot-warning {
-      border-color: var(--colorWarning);
-      background-color: var(--alertWarningBackground);
-      color: var(--alertWarningText);
-    }
-
-    &.dot-danger {
-      border-color: var(--standartRedColor);
-      background-color: var(--alertDangerBackground);
-      color: var(--alertDangerText);
-    }
-
-    &.dot-off {
-      border-color: var(--colorInactive);
-      background-color: var(--alertNeutralBackground);
-      color: var(--alertNeutralText);
-    }
   }
 }
 

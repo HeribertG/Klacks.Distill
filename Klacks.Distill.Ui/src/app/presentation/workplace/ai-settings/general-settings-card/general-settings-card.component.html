@@ -1,75 +1,93 @@
-<section class="card-section" aria-labelledby="general-title">
-  <h2 class="card-title" id="general-title">{{ 'ai-settings.general.title' | translate }}</h2>
+<form class="general-form" (submit)="save($event)" novalidate>
+  <section class="card" aria-labelledby="general-title">
+    <div class="card-head">
+      <h3 class="container-header" id="general-title">{{ 'ai-settings.general.title' | translate }}</h3>
+      @if (page.settings() !== null) {
+        <button
+          appIconCommand
+          type="submit"
+          class="save-button"
+          id="general-save"
+          [label]="'common.save' | translate"
+          [tone]="changed() ? 'active' : 'default'"
+          [disabled]="busy() || !changed()"
+        >
+          <fa-icon [icon]="icons.save" aria-hidden="true" />
+        </button>
+      }
+    </div>
+    <div class="container-line"></div>
 
-  @if (page.settings() !== null) {
-    <form class="general-form" (submit)="save($event)" novalidate>
-      <div class="field">
-        <label class="form-label" for="general-language">{{ 'ai-settings.general.language' | translate }}</label>
-        <input
-          class="form-control language-input"
-          type="text"
-          id="general-language"
-          name="note-language"
-          list="general-language-suggestions"
-          autocomplete="off"
-          spellcheck="false"
-          #languageInput
-          [value]="noteLanguage()"
-          [attr.maxlength]="languageMaxLength"
-          [class.is-invalid]="languageErrorKey() !== null"
-          [attr.aria-invalid]="languageErrorKey() !== null ? true : null"
-          aria-describedby="general-language-hint general-error"
-          (input)="onLanguageInput(languageInput.value)"
-        />
-        <datalist id="general-language-suggestions">
-          @for (code of suggestions; track code) {
-            <option [value]="code"></option>
+    @if (page.settings() !== null) {
+      <div class="card-body">
+        <div class="fields">
+          <div class="field">
+            <label class="form-label" for="general-language">{{ 'ai-settings.general.language' | translate }}</label>
+            <input
+              class="form-control language-input"
+              type="text"
+              id="general-language"
+              name="note-language"
+              list="general-language-suggestions"
+              autocomplete="off"
+              spellcheck="false"
+              #languageInput
+              [value]="noteLanguage()"
+              [attr.maxlength]="languageMaxLength"
+              [class.is-invalid]="languageErrorKey() !== null"
+              [attr.aria-invalid]="languageErrorKey() !== null ? true : null"
+              aria-describedby="general-language-hint general-error"
+              (input)="onLanguageInput(languageInput.value)"
+            />
+            <datalist id="general-language-suggestions">
+              @for (code of suggestions; track code) {
+                <option [value]="code"></option>
+              }
+            </datalist>
+            <div class="form-text" id="general-language-hint">{{ 'ai-settings.general.language-hint' | translate }}</div>
+          </div>
+
+          <div class="field">
+            <label class="form-label" for="general-budget">{{ 'ai-settings.general.budget' | translate }}</label>
+            <input
+              class="form-control budget-input"
+              type="number"
+              id="general-budget"
+              name="daily-budget"
+              inputmode="numeric"
+              step="1"
+              required
+              aria-required="true"
+              #budgetInput
+              [value]="budgetText()"
+              [min]="budgetMin"
+              [max]="budgetMax"
+              [class.is-invalid]="budgetErrorKey() !== null"
+              [attr.aria-invalid]="budgetErrorKey() !== null ? true : null"
+              aria-describedby="general-budget-hint general-error"
+              (input)="onBudgetInput(budgetInput.value)"
+            />
+            <div class="form-text" id="general-budget-hint">{{ 'ai-settings.general.budget-hint' | translate: rangeParams() }}</div>
+            @if (zeroSelected()) {
+              <div class="alert alert-warning zero-warning" role="status">{{ 'ai-settings.general.budget-zero-warning' | translate }}</div>
+            }
+          </div>
+        </div>
+
+        <p class="used-today">{{ 'ai-settings.general.used-today' | translate: usedParams() }}</p>
+
+        <div class="field-error" id="general-error" role="alert" aria-live="assertive">
+          @if (languageErrorKey(); as key) {
+            <p class="error-text">{{ key | translate }}</p>
           }
-        </datalist>
-        <div class="form-text" id="general-language-hint">{{ 'ai-settings.general.language-hint' | translate }}</div>
+          @if (budgetErrorKey(); as key) {
+            <p class="error-text">{{ key | translate: rangeParams() }}</p>
+          }
+          @if (saveErrorKey(); as key) {
+            <p class="error-text">{{ key | translate }}</p>
+          }
+        </div>
       </div>
-
-      <div class="field">
-        <label class="form-label" for="general-budget">{{ 'ai-settings.general.budget' | translate }}</label>
-        <input
-          class="form-control budget-input"
-          type="number"
-          id="general-budget"
-          name="daily-budget"
-          inputmode="numeric"
-          step="1"
-          required
-          aria-required="true"
-          #budgetInput
-          [value]="budgetText()"
-          [min]="budgetMin"
-          [max]="budgetMax"
-          [class.is-invalid]="budgetErrorKey() !== null"
-          [attr.aria-invalid]="budgetErrorKey() !== null ? true : null"
-          aria-describedby="general-budget-hint general-error"
-          (input)="onBudgetInput(budgetInput.value)"
-        />
-        <div class="form-text" id="general-budget-hint">{{ 'ai-settings.general.budget-hint' | translate: rangeParams() }}</div>
-        @if (zeroSelected()) {
-          <div class="alert alert-warning zero-warning" role="status">{{ 'ai-settings.general.budget-zero-warning' | translate }}</div>
-        }
-      </div>
-
-      <p class="used-today">{{ 'ai-settings.general.used-today' | translate: usedParams() }}</p>
-
-      <div class="field-error" id="general-error" role="alert" aria-live="assertive">
-        @if (languageErrorKey(); as key) {
-          <p class="error-text">{{ key | translate }}</p>
-        }
-        @if (budgetErrorKey(); as key) {
-          <p class="error-text">{{ key | translate: rangeParams() }}</p>
-        }
-        @if (saveErrorKey(); as key) {
-          <p class="error-text">{{ key | translate }}</p>
-        }
-      </div>
-
-      <button type="submit" class="btn btn-primary save-btn" id="general-save" [disabled]="busy()">{{ 'common.save' | translate }}</button>
-    </form>
-  }
-</section>
+    }
+  </section>
+</form>

@@ -1,20 +1,35 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
 @use "../../page";
 
-.card-section {
-  @include page.card-section;
-}
-
-.card-title {
-  margin: 0 0 8px;
-  @include page.card-title;
+:host {
+  display: block;
+  height: 100%;
 }
 
 .general-form {
-  max-width: 720px;
+  height: 100%;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
 }
 
 .field {
-  margin-bottom: 16px;
+  flex: 1 1 360px;
 }
 
 .language-input {
@@ -30,7 +45,7 @@
 }
 
 .used-today {
-  margin: 0 0 16px;
+  margin: 16px 0;
   color: var(--colorLabel);
 }
 
@@ -41,4 +56,8 @@
   .error-text {
     margin: 0 0 4px;
   }
+}
+
+.icon-command {
+  @include page.icon-command;
 }

@@ -1,0 +1,31 @@
+<div id="settings-container" class="container-dashboard">
+  <h1 id="settings-headline" class="container-headline">{{ 'settings.title' | translate }}</h1>
+
+  <div class="settings-body first">
+    <app-settings-section-header
+      titleKey="settings.section.ai"
+      controls="settings-section-ai"
+      [expanded]="isOpen('ai')"
+      (toggled)="toggle('ai')"
+    />
+    <div id="settings-section-ai" [hidden]="!isOpen('ai')">
+      <app-ai-settings (loaded)="onLoaded('ai')" />
+    </div>
+
+    <app-settings-section-header
+      titleKey="settings.section.accounts"
+      controls="settings-section-accounts"
+      [expanded]="isOpen('accounts')"
+      (toggled)="toggle('accounts')"
+    />
+    <div id="settings-section-accounts" [hidden]="!isOpen('accounts')">
+      <div class="container-profilline">
+        <app-accounts-card
+          [id]="accountsFragment"
+          class="container-profile border-right-card border-bottom-card"
+          (loaded)="onLoaded('accounts')"
+        />
+      </div>
+    </div>
+  </div>
+</div>
