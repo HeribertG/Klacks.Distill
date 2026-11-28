@@ -40,7 +40,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     /// <response code="422">Body <c>{ kind }</c>: ApiCredentialsInvalid, ApiIdPublished, PhoneNumberInvalid, PhoneNumberBanned, NotRegistered,
     /// EmailLoginRequired (and AccountAlreadyExists when Telegram signed the session in without a code).</response>
     /// <response code="429">Two sign-ins are already waiting (body <c>{ "kind": "TooManyWaiting" }</c>, no Retry-After), or Telegram asked
-    /// to wait (header Retry-After).</response>
+    /// to wait (header Retry-After), also when it asked an earlier sign-in to wait and that wait still runs: then nothing is sent to
+    /// Telegram (the same for the renewal route).</response>
     /// <response code="502">Telegram could not be reached or failed.</response>
     [HttpPost]
     public async Task<IActionResult> Start([FromBody] TelegramSignInInput input, CancellationToken cancellationToken) =>
