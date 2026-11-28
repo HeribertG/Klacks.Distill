@@ -63,6 +63,8 @@ builder.Services.AddSingleton<ITelegramFloodGate, TelegramFloodGate>();
 builder.Services.AddSingleton<ITelegramConnectionFactory, WTelegramConnectionFactory>();
 builder.Services.AddSingleton<IPendingTelegramSignInStore, InMemoryPendingTelegramSignInStore>();
 builder.Services.AddScoped<TelegramSignInCompletion>();
+builder.Services.AddScoped<TelegramSessionKeeper>();
+builder.Services.AddScoped<TelegramAccountSession>();
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();

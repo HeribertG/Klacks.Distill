@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -140,6 +141,26 @@ public class TelegramAccountRepositoryTests
 
         await using var check = TestDatabase.CreateContext();
         (await check.SourceAccounts.AsNoTracking().SingleAsync()).ProtectedSecret.Length.ShouldBe(FieldLimits.MaxProtectedSecretLength);
+    }
+
+    [Test]
+    public async Task The_database_refuses_a_repository_write_that_puts_a_telegram_account_into_distill_mode()
+    {
+        var account = Account("111");
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new SourceAccountRepository(context).AddTelegramAsync(account, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await using (var write = TestDatabase.CreateContext())
+        {
+            var exception = await Should.ThrowAsync<PostgresException>(() => new SourceAccountRepository(write)
+                .SaveProcessingModeAsync(account.Id, SourceProcessingMode.Distill, true, true, CancellationToken.None));
+            exception.ConstraintName.ShouldBe("ck_source_account_telegram_mode");
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.AsNoTracking().SingleAsync()).ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
     }
 
     private static SourceAccount Account(string telegramUserId) => new()

@@ -23,7 +23,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// without setting the flag, because Microsoft did not reject anything. An account deleted meanwhile is reported as unreadable. Log
 /// lines carry the account id only.
 /// A Slack account gets its decrypted user token (no cache, no refresh, no Microsoft configuration needed); while it needs a new token,
-/// or when the token can no longer be decrypted, it is not read (the flag is not set for an undecryptable token). The pair of kind and
+/// or when the token can no longer be decrypted, it is not read (the flag is not set for an undecryptable token). A Telegram account is
+/// resolved like a Slack account: its decrypted stored secret (the JSON with the api_hash and the session) is the credential. The pair of kind and
 /// sign-in kind is checked first against <see cref="SourceAccountKinds"/>: any pair that is not known, including values no enum member
 /// has, is unreadable before anything is decrypted, so a Slack token never reaches a mail login and no stored secret of such a row
 /// reaches Microsoft. The Microsoft path is taken only for a mailbox with a Microsoft sign-in.
@@ -50,9 +51,9 @@ public sealed class MailboxCredentialResolver(
             return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.Unreadable);
         }
 
-        if (SourceAccountKinds.IsSlack(account))
+        if (SourceAccountKinds.IsChat(account))
         {
-            return ResolveSlack(account);
+            return ResolveChat(account);
         }
 
         if (SourceAccountKinds.IsPasswordMailbox(account))
@@ -115,7 +116,7 @@ public sealed class MailboxCredentialResolver(
 
     public void DiscardRejectedAccessToken(Guid accountId) => tokenCache.Forget(accountId);
 
-    private MailboxCredentialResolution ResolveSlack(SourceAccount account)
+    private MailboxCredentialResolution ResolveChat(SourceAccount account)
     {
         if (account.NeedsSignIn)
         {

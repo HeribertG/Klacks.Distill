@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
@@ -10,6 +11,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Tests.Api;
 using Klacks.Distill.Tests.Integration;
+using Klacks.Distill.Tests.Telegram;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -19,14 +21,18 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// Only the known pairs of source kind and sign-in kind are routed anywhere: every other pair, and every value no enum member has,
-/// gets no credential, is never decrypted, never reaches Microsoft, Slack or a mail server, and cannot start a Microsoft sign-in. A
-/// Telegram account is a known pair whose connector does not exist yet: until then it is routed nowhere either.
+/// gets no credential, is never decrypted, never reaches Microsoft, Slack, Telegram or a mail server, and cannot start a Microsoft
+/// sign-in. A Telegram account gets its decrypted stored secret, is tested at Telegram only (one read of its own user), and cannot start
+/// a Microsoft sign-in either.
 /// </summary>
 [TestFixture]
 public class SourceKindPairRoutingTests
 {
     private const string ConfiguredClientId = "11111111-2222-3333-4444-555555555555";
     private const string ProtectedValue = "protected-value";
+    private const string DecryptedMarker = "decrypted-secret-marker";
+    private const string TelegramApiHash = "0123456789abcdef0123456789abcdef";
+    private const int TelegramApiId = 12345;
     private const int UndefinedKind = 7;
     private const int UndefinedAuthKind = 99;
 
@@ -51,16 +57,18 @@ public class SourceKindPairRoutingTests
     private IMicrosoftTokenClient _tokenClient = null!;
     private ISourceConnectionTester _mailTester = null!;
     private FakeSlackTokenVerifier _verifier = null!;
+    private FakeTelegram _telegram = null!;
 
     [SetUp]
     public void SetUp()
     {
         _repository = Substitute.For<ISourceAccountRepository>();
         _protector = Substitute.For<ISecretProtector>();
-        _protector.Unprotect(Arg.Any<string>()).Returns("decrypted-secret-marker");
+        _protector.Unprotect(Arg.Any<string>()).Returns(DecryptedMarker);
         _tokenClient = Substitute.For<IMicrosoftTokenClient>();
         _mailTester = Substitute.For<ISourceConnectionTester>();
         _verifier = new FakeSlackTokenVerifier();
+        _telegram = new FakeTelegram();
     }
 
     private static IEnumerable<TestCaseData> InvalidPairs() =>
@@ -87,13 +95,12 @@ public class SourceKindPairRoutingTests
     {
         var account = Account(kind, authKind);
         _repository.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(account);
-        var handler = new TestSourceAccountConnectionCommandHandler(_repository, CreateResolver(), _mailTester, _verifier);
-
-        var result = (await handler.Handle(new TestSourceAccountConnectionCommand(account.Id), CancellationToken.None))!;
+        var result = (await CreateHandler().Handle(new TestSourceAccountConnectionCommand(account.Id), CancellationToken.None))!;
 
         result.Ok.ShouldBeFalse();
         result.Kind.ShouldBe(SourceConnectionTestKind.Failed);
         _verifier.VerifiedTokens.ShouldBeEmpty();
+        _telegram.Requests.ShouldBeEmpty();
         await _mailTester.DidNotReceiveWithAnyArgs().TestAsync(default!, default!, default);
         await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
         _protector.DidNotReceiveWithAnyArgs().Unprotect(default!);
@@ -119,31 +126,35 @@ public class SourceKindPairRoutingTests
     }
 
     [Test]
-    public async Task A_telegram_account_gets_no_credential_and_is_never_decrypted_until_its_connector_exists()
+    public async Task A_telegram_account_gets_its_decrypted_stored_secret_and_never_reaches_microsoft()
     {
         var resolution = await CreateResolver().ResolveAsync(
             Account(SourceKind.Telegram, SourceAuthKind.TelegramSession), CancellationToken.None);
 
-        resolution.Status.ShouldBe(MailboxCredentialStatus.Unreadable);
-        resolution.Credential.ShouldBeNull();
-        _protector.DidNotReceiveWithAnyArgs().Unprotect(default!);
+        resolution.Status.ShouldBe(MailboxCredentialStatus.Resolved);
+        resolution.Credential!.Secret.ShouldBe(DecryptedMarker);
         await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().FindAsync(default, default);
     }
 
     [Test]
-    public async Task The_connection_test_of_a_telegram_account_fails_without_contacting_anything_until_its_connector_exists()
+    public async Task The_connection_test_of_a_telegram_account_reads_only_its_own_user_and_reaches_no_mail_server_slack_or_microsoft()
     {
         var account = Account(SourceKind.Telegram, SourceAuthKind.TelegramSession);
+        account.ExternalUserId = FakeTelegram.SelfUserId.ToString(CultureInfo.InvariantCulture);
+        account.TelegramApiId = TelegramApiId;
+        _protector.Unprotect(ProtectedValue).Returns(TelegramStoredSecret.From(TelegramApiHash, [1, 2]).Serialize());
         _repository.FindAsync(account.Id, Arg.Any<CancellationToken>()).Returns(account);
-        var handler = new TestSourceAccountConnectionCommandHandler(_repository, CreateResolver(), _mailTester, _verifier);
 
-        var result = (await handler.Handle(new TestSourceAccountConnectionCommand(account.Id), CancellationToken.None))!;
+        var result = (await CreateHandler().Handle(new TestSourceAccountConnectionCommand(account.Id), CancellationToken.None))!;
 
-        result.Ok.ShouldBeFalse();
-        result.Kind.ShouldBe(SourceConnectionTestKind.Failed);
+        result.Ok.ShouldBeTrue();
+        result.Kind.ShouldBe(SourceConnectionTestKind.Connected);
+        _telegram.Calls.ShouldBe([FakeTelegramConnection.Connect, FakeTelegramConnection.GetSelf]);
+        _telegram.Requests.Single().Purpose.ShouldBe(TelegramConnectionPurpose.Test);
         _verifier.VerifiedTokens.ShouldBeEmpty();
         await _mailTester.DidNotReceiveWithAnyArgs().TestAsync(default!, default!, default);
-        _protector.DidNotReceiveWithAnyArgs().Unprotect(default!);
+        await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
     }
 
     [Test]
@@ -163,6 +174,13 @@ public class SourceKindPairRoutingTests
 
         outcome.Result.ShouldBe(StartMicrosoftSignInResult.NotMicrosoftAccount);
         await _tokenClient.DidNotReceiveWithAnyArgs().StartDeviceCodeAsync(default);
+    }
+
+    private TestSourceAccountConnectionCommandHandler CreateHandler()
+    {
+        var resolver = CreateResolver();
+        return new TestSourceAccountConnectionCommandHandler(
+            _repository, resolver, _mailTester, _verifier, TelegramAccountSessions.Create(_telegram, _repository, resolver, _protector));
     }
 
     private MailboxCredentialResolver CreateResolver() => new(

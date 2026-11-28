@@ -14,7 +14,10 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// Source accounts: create, list, change the password of a password mailbox, test the connection and delete. Secrets are accepted on
 /// create and on a password change and never returned. A create for a mailbox that already has an account answers 422 without a detail;
 /// a password change answers 204, 404 (unknown account), 409 (a Microsoft account, whose secret is a sign-in) or 400.
-/// Deleting removes only the own rows of Distill (account, message references, notes); nothing happens on the mail server.
+/// Deleting removes only the own rows of Distill (account, message references, notes); nothing happens on the mail server or in Slack:
+/// 204 or 404. A Telegram account first ends Distill's own Telegram session (best effort) and its 204 carries the header
+/// <c>X-Distill-Remote-Logout: done | failed</c> (<see cref="RemoteLogoutHeaders"/>); the rows are removed in both cases. A Telegram
+/// account answers 409 on the password route and on the processing mode Distill. The connection test answers 200 with the result kind.
 /// A create or password body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The processing mode of a chat account is set with PUT …/processing-mode: 204, 404, 409 (a mail account, or Distill for a kind
 /// without AI), 400. The display name of an account of any kind is set with PUT …/display-name: 204, 404, 400 (empty after cleaning,
@@ -107,7 +110,18 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var removed = await mediator.Send(new DeleteSourceAccountCommand(id), cancellationToken);
-        return removed ? NoContent() : NotFound();
+        var outcome = await mediator.Send(new DeleteSourceAccountCommand(id), cancellationToken);
+        if (!outcome.Removed)
+        {
+            return NotFound();
+        }
+
+        if (outcome.RemoteLogout != RemoteLogoutResult.NotNeeded)
+        {
+            Response.Headers[RemoteLogoutHeaders.HeaderName] =
+                outcome.RemoteLogout == RemoteLogoutResult.Done ? RemoteLogoutHeaders.Done : RemoteLogoutHeaders.Failed;
+        }
+
+        return NoContent();
     }
 }

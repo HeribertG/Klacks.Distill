@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Tests.Api;
+using Klacks.Distill.Tests.Telegram;
 using NSubstitute;
 using Shouldly;
 
@@ -37,7 +38,9 @@ public class TestSourceAccountConnectionCommandHandlerTests
         _credentials = Substitute.For<IMailboxCredentialResolver>();
         _credentials.ResolveAsync(_account, Arg.Any<CancellationToken>()).Returns(MailboxCredentialResolution.Resolved(_credential));
         _tester = Substitute.For<ISourceConnectionTester>();
-        _handler = new TestSourceAccountConnectionCommandHandler(_repository, _credentials, _tester, new FakeSlackTokenVerifier());
+        _handler = new TestSourceAccountConnectionCommandHandler(
+            _repository, _credentials, _tester, new FakeSlackTokenVerifier(),
+            TelegramAccountSessions.Create(new FakeTelegram(), _repository, _credentials, Substitute.For<ISecretProtector>()));
     }
 
     [Test]

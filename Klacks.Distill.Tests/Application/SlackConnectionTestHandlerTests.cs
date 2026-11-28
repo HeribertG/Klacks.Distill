@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Api;
+using Klacks.Distill.Tests.Telegram;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -34,6 +35,7 @@ public class SlackConnectionTestHandlerTests
     private IMailboxCredentialResolver _credentials = null!;
     private ISourceConnectionTester _mailTester = null!;
     private FakeSlackTokenVerifier _verifier = null!;
+    private FakeTelegram _telegram = null!;
     private TestSourceAccountConnectionCommandHandler _handler = null!;
     private SourceAccount _account = null!;
 
@@ -53,7 +55,10 @@ public class SlackConnectionTestHandlerTests
             .Returns(MailboxCredentialResolution.Resolved(MailboxCredential.AccessToken(Token)));
         _mailTester = Substitute.For<ISourceConnectionTester>();
         _verifier = new FakeSlackTokenVerifier();
-        _handler = new TestSourceAccountConnectionCommandHandler(_repository, _credentials, _mailTester, _verifier);
+        _telegram = new FakeTelegram();
+        _handler = new TestSourceAccountConnectionCommandHandler(
+            _repository, _credentials, _mailTester, _verifier,
+            TelegramAccountSessions.Create(_telegram, _repository, _credentials, Substitute.For<ISecretProtector>()));
     }
 
     [TearDown]
@@ -135,13 +140,15 @@ public class SlackConnectionTestHandlerTests
             new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
             Options.Create(new MicrosoftSignInOptions { ClientId = ConfiguredClientId }),
             NullLogger<MailboxCredentialResolver>.Instance);
-        var handler = new TestSourceAccountConnectionCommandHandler(_repository, resolver, _mailTester, _verifier);
+        var handler = new TestSourceAccountConnectionCommandHandler(
+            _repository, resolver, _mailTester, _verifier, TelegramAccountSessions.Create(_telegram, _repository, resolver, protector));
 
         var result = (await handler.Handle(new TestSourceAccountConnectionCommand(_account.Id), CancellationToken.None))!;
 
         result.Ok.ShouldBeFalse();
         result.Kind.ShouldBe(SourceConnectionTestKind.Failed);
         _verifier.VerifiedTokens.ShouldBeEmpty();
+        _telegram.Requests.ShouldBeEmpty();
         await tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
         await _repository.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default!, default);
     }

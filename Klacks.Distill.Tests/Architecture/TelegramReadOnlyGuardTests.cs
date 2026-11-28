@@ -133,7 +133,6 @@ public partial class TelegramReadOnlyGuardTests
     }
 
     [Test]
-    [Ignore("Tasks 5 and 6 add the two callers")]
     public void Only_the_sign_in_completion_and_the_account_session_ask_a_connection_to_log_out()
     {
         var callers = Files().Where(file => LogOutAsyncCall().IsMatch(file.Text)).Select(file => Path.GetFileName(file.Relative)).Order().ToList();

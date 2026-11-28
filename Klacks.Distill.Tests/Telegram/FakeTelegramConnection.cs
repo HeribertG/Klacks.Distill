@@ -81,10 +81,16 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         return Task.FromResult(_world.CheckPassword(password));
     }
 
-    public Task<TelegramSelf> GetSelfAsync(CancellationToken cancellationToken)
+    public async Task<TelegramSelf> GetSelfAsync(CancellationToken cancellationToken)
     {
         _world.Record(GetSelf, string.Empty, cancellationToken);
-        return Task.FromResult(_world.Self);
+        if (_world.HoldSelf is { } hold)
+        {
+            await hold;
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return _world.Self;
     }
 
     public Task<TelegramDialogPage> GetDialogsAsync(TelegramDialogOffset? offset, CancellationToken cancellationToken)
@@ -132,9 +138,16 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         return Task.FromResult(PageOf(messages));
     }
 
-    public Task LogOutAsync(CancellationToken cancellationToken)
+    public async Task LogOutAsync(CancellationToken cancellationToken)
     {
+        _world.LogOutTokenCanBeCancelled.Add(cancellationToken.CanBeCanceled);
         _world.Record(LogOut, string.Empty, cancellationToken);
+        if (_world.HoldLogOut is { } hold)
+        {
+            await hold;
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         if (_world.LogOutFailure is { } failure)
         {
             throw failure;
@@ -142,7 +155,6 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
 
         _world.LogOuts++;
         _world.LoggedOutPacingKeys.Add(_request.PacingKey);
-        return Task.CompletedTask;
     }
 
     public ValueTask DisposeAsync()

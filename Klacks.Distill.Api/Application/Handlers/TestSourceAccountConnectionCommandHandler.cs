@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -18,18 +19,21 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// with a new one.
 /// A Slack account is never handed to the mail tester: its stored token is checked at Slack (identity and scope probes); a refused
 /// token marks the account as needing a new token, exactly as a pass would; a token of another workspace or Slack user is Failed;
-/// Connected carries no message count. A pair of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not know answers
-/// Failed without contacting anything.
+/// Connected carries no message count. A Telegram account is never handed to the mail tester: one read of its own user under its
+/// session lock (<see cref="TelegramAccountSession"/>). A pair of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not
+/// know answers Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
 /// <param name="credentials">Produces the login credential (password or access token)</param>
 /// <param name="tester">Connects to the mailbox</param>
 /// <param name="verifier">Checks the token of a Slack account at Slack</param>
+/// <param name="telegram">Tests a Telegram account's stored session</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
     ISourceConnectionTester tester,
-    ISlackTokenVerifier verifier) : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
+    ISlackTokenVerifier verifier,
+    TelegramAccountSession telegram) : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
         TestSourceAccountConnectionCommand request, CancellationToken cancellationToken)
@@ -43,6 +47,11 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         if (SourceAccountKinds.IsSlack(account))
         {
             return await TestSlackAsync(account, cancellationToken);
+        }
+
+        if (SourceAccountKinds.IsTelegram(account))
+        {
+            return await telegram.TestAsync(account.Id, cancellationToken);
         }
 
         if (!SourceAccountKinds.IsMailbox(account))

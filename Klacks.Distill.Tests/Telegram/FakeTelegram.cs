@@ -43,6 +43,12 @@ internal sealed class FakeTelegram
 
     internal Task? HoldSignIn { get; set; }
 
+    internal Task? HoldSelf { get; set; }
+
+    internal Task? HoldLogOut { get; set; }
+
+    internal List<bool> LogOutTokenCanBeCancelled { get; } = [];
+
     internal TelegramCallException? LogOutFailure { get; set; }
 
     internal TelegramSelf Self { get; set; } = new(SelfUserId, "Owner", "42");

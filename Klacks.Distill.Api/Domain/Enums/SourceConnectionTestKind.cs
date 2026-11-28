@@ -7,6 +7,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// the stored secret must be renewed: a new Microsoft sign-in, or a new Slack token. <see cref="SignInNotConfigured"/> and
 /// <see cref="SignInServiceUnreachable"/> concern Microsoft accounts only: the Microsoft sign-in is not configured, or Microsoft's
 /// sign-in service could not be reached. The two Slack kinds: the token lacks a scope of the manifest, or Slack rate-limited the check.
+/// The two Telegram kinds: Telegram asked to wait, or could not be reached.
 /// </summary>
 public enum SourceConnectionTestKind
 {
@@ -21,4 +22,6 @@ public enum SourceConnectionTestKind
     SignInServiceUnreachable = 8,
     SlackMissingScope = 9,
     SlackRateLimited = 10,
+    TelegramFloodWait = 11,
+    TelegramUnreachable = 12,
 }

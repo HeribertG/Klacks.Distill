@@ -2,27 +2,38 @@
 
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Removes an account with its message references and notes from the own storage of Distill, and drops its access token and its
-/// cached chat names from memory.
-/// Nothing happens on the mail server.
+/// Removes an account with its message references, notes and chat positions from Distill's own storage, and drops its access token and
+/// its cached chat names from memory. Nothing happens on a mail server or in Slack. A Telegram account first ends its own Telegram
+/// session under its session lock (best effort, bounded; design 7.4, <see cref="TelegramAccountSession"/>): a stolen copy of the old
+/// session is then useless and the device leaves the user's list; the rows are removed whether that worked or not, and the outcome
+/// says which.
 /// </summary>
-/// <param name="repository">Removes the account</param>
+/// <param name="repository">Finds and removes the account</param>
 /// <param name="tokenCache">Drops a cached Microsoft access token of the account</param>
 /// <param name="names">Drops the cached chat display names of the account</param>
+/// <param name="telegram">Ends a Telegram account's session and removes the account</param>
 public sealed class DeleteSourceAccountCommandHandler(
-    ISourceAccountRepository repository, IMicrosoftAccessTokenCache tokenCache, IChatNameCache names)
-    : IRequestHandler<DeleteSourceAccountCommand, bool>
+    ISourceAccountRepository repository, IMicrosoftAccessTokenCache tokenCache, IChatNameCache names, TelegramAccountSession telegram)
+    : IRequestHandler<DeleteSourceAccountCommand, DeleteSourceAccountOutcome>
 {
-    public async Task<bool> Handle(DeleteSourceAccountCommand request, CancellationToken cancellationToken)
+    public async Task<DeleteSourceAccountOutcome> Handle(DeleteSourceAccountCommand request, CancellationToken cancellationToken)
     {
-        var removed = await repository.RemoveAsync(request.AccountId, cancellationToken);
+        var account = await repository.FindAsync(request.AccountId, cancellationToken);
+        var outcome = account is not null && SourceAccountKinds.IsTelegram(account)
+            ? await telegram.LogOutAndRemoveAsync(account.Id, cancellationToken)
+            : new DeleteSourceAccountOutcome(
+                await repository.RemoveAsync(request.AccountId, cancellationToken), RemoteLogoutResult.NotNeeded);
         tokenCache.Forget(request.AccountId);
         names.Forget(request.AccountId);
-        return removed;
+        return outcome;
     }
 }
