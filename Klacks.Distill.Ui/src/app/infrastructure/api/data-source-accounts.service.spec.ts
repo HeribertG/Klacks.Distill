@@ -59,13 +59,27 @@ describe('DataSourceAccountsService', () => {
     expect(result).toEqual({ ok: false, kind: 'TlsFailed', messageCount: null });
   });
 
-  it('deletes with DELETE /api/source-accounts/{id}', () => {
-    let completed = false;
-    service.remove('a-1').subscribe({ complete: () => (completed = true) });
+  it('deletes with DELETE /api/source-accounts/{id} and reads no log-out header as "none"', () => {
+    let logout: string | undefined;
+    service.remove('a-1').subscribe((value) => (logout = value));
 
     http.expectOne({ method: 'DELETE', url: '/api/source-accounts/a-1' }).flush(null, { status: 204, statusText: 'No Content' });
 
-    expect(completed).toBe(true);
+    expect(logout).toBe('none');
+  });
+
+  it.each([
+    ['done', 'done'],
+    ['failed', 'failed'],
+  ])('reads the log-out header %s of a removed Telegram account', (header, expected) => {
+    let logout: string | undefined;
+    service.remove('t-1').subscribe((value) => (logout = value));
+
+    http
+      .expectOne({ method: 'DELETE', url: '/api/source-accounts/t-1' })
+      .flush(null, { status: 204, statusText: 'No Content', headers: { 'X-Distill-Remote-Logout': header } });
+
+    expect(logout).toBe(expected);
   });
 
   it('changes the password with PUT /api/source-accounts/{id}/password and the password as the only field', () => {

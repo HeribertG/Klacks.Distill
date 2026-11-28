@@ -4,11 +4,11 @@
  * HTTP client of the source accounts (mailboxes and chat accounts): list, create a password mailbox, connection test,
  * delete, password change, the processing mode of a chat account, the name and the icon of any account and the server
  * proposal for a mail address. Secrets are
- * only sent, never received.
+ * only sent, never received. remove reads the header X-Distill-Remote-Logout of a removed Telegram account (none, done or failed).
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import {
   ApiRoutes,
   sourceAccountDisplayNameUrl,
@@ -18,6 +18,8 @@ import {
   sourceAccountTestUrl,
   sourceAccountUrl,
 } from '../../domain/constants/api-routes.constants';
+import { REMOTE_LOGOUT_HEADER_NAME } from '../../domain/constants/request-header.constants';
+import { remoteLogoutOf } from '../../domain/helpers/remote-logout.helper';
 import { ChangeMailboxPasswordRequest } from '../../domain/models/mailboxes/change-mailbox-password-request.interface';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { CreateSourceAccountRequest } from '../../domain/models/mailboxes/create-source-account-request.interface';
@@ -27,6 +29,7 @@ import { SourceAccountSummary } from '../../domain/models/mailboxes/source-accou
 import { UpdateAccountIconRequest } from '../../domain/models/mailboxes/update-account-icon-request.interface';
 import { UpdateDisplayNameRequest } from '../../domain/models/mailboxes/update-display-name-request.interface';
 import { UpdateProcessingModeRequest } from '../../domain/models/mailboxes/update-processing-mode-request.interface';
+import { RemoteLogout } from '../../domain/models/telegram/remote-logout.type';
 
 @Injectable({ providedIn: 'root' })
 export class DataSourceAccountsService {
@@ -48,8 +51,10 @@ export class DataSourceAccountsService {
     return this.http.post<ConnectionTestResult>(sourceAccountTestUrl(id), null);
   }
 
-  remove(id: string): Observable<void> {
-    return this.http.delete<void>(sourceAccountUrl(id));
+  remove(id: string): Observable<RemoteLogout> {
+    return this.http
+      .delete<void>(sourceAccountUrl(id), { observe: 'response' })
+      .pipe(map((response) => remoteLogoutOf(response.headers.get(REMOTE_LOGOUT_HEADER_NAME))));
   }
 
   changePassword(id: string, body: ChangeMailboxPasswordRequest): Observable<void> {
