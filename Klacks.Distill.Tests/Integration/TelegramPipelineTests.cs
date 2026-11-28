@@ -15,6 +15,7 @@ using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Telegram;
+using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -139,10 +140,109 @@ public class TelegramPipelineTests
         (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == MailAccount)).LastError.ShouldBeNull();
     }
 
+    [Test]
+    public async Task An_account_removed_while_its_pass_waited_for_the_session_stores_no_cursor_and_fails_nothing()
+    {
+        await using (var first = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(first).RunOnceAsync(CancellationToken.None);
+        }
+
+        _world.Chats["u2000"].Messages.Add(new FakeTelegramMessage(3, Connected.AddMinutes(7), 2000, "later"));
+        var capture = new LogCapture();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(new CapturingLoggerProvider(capture)));
+        var removing = new ActingTelegramSessionLock(async () =>
+        {
+            await using var other = TestDatabase.CreateContext();
+            (await new SourceAccountRepository(other).RemoveAsync(TelegramAccount, CancellationToken.None)).ShouldBeTrue();
+        });
+        await using var context = TestDatabase.CreateContext();
+
+        await CreatePipeline(context, loggerFactory: loggers, sessionLock: removing).RunOnceAsync(CancellationToken.None);
+
+        _world.Calls.Count(call => call == FakeTelegramConnection.Connect).ShouldBe(1);
+        capture.Messages.ShouldNotContain(message => message.Contains("could not be processed", StringComparison.Ordinal));
+        await using var check = TestDatabase.CreateContext();
+        (await check.ChatCursors.CountAsync()).ShouldBe(0);
+        (await check.SourceAccounts.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_account_disabled_while_its_pass_waited_for_the_session_keeps_its_stored_error_and_cursors()
+    {
+        await using (var first = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(first).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            await seed.SourceAccounts.Where(account => account.Id == TelegramAccount)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.LastError, SourceAccountErrors.TelegramUnreachable));
+        }
+
+        var cursorsBefore = await CursorStatesAsync();
+        _world.Chats["u2000"].Messages.Add(new FakeTelegramMessage(3, Connected.AddMinutes(7), 2000, "later"));
+        var disabling = new ActingTelegramSessionLock(async () =>
+        {
+            await using var other = TestDatabase.CreateContext();
+            await other.SourceAccounts.Where(account => account.Id == TelegramAccount)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.IsEnabled, false));
+        });
+        await using var context = TestDatabase.CreateContext();
+
+        await CreatePipeline(context, clock: new FixedClock(Now.AddMinutes(5)), sessionLock: disabling).RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount);
+        stored.LastError.ShouldBe(SourceAccountErrors.TelegramUnreachable);
+        stored.LastSyncUtc.ShouldBe(Now);
+        (await CursorStatesAsync()).ShouldBe(cursorsBefore);
+        (await check.MessageRefs.CountAsync()).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task A_stored_telegram_message_read_again_after_the_known_window_gets_no_second_note_and_the_backlog_count_stays()
+    {
+        _world.AddPrivate(2001, "Bert").Messages.Add(new FakeTelegramMessage(1, Connected.AddDays(-1), 2001, "before connecting"));
+        var clock = new MovableClock(Now);
+        await using (var first = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(first, clock: clock).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using (var reset = TestDatabase.CreateContext())
+        {
+            await reset.Database.ExecuteSqlRawAsync("DELETE FROM chat_cursor");
+        }
+
+        clock.UtcNow = Now.AddDays(SlackDefaults.InitialBackfillDays + SlackDefaults.SearchOverlapDays + 2);
+        await using (var later = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(later, clock: clock).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.CountAsync()).ShouldBe(3);
+        (await check.MessageNotes.CountAsync()).ShouldBe(3);
+        var stored = await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount);
+        stored.ChatBacklogTaken.ShouldBe(1);
+        stored.LastError.ShouldBeNull();
+    }
+
+    private static async Task<List<string>> CursorStatesAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        return (await context.ChatCursors.AsNoTracking().ToListAsync())
+            .Select(cursor => $"{cursor.CursorKind}|{cursor.ConversationId}|{cursor.LastTs}|{cursor.LastActivityUtc:O}|{cursor.LastPolledUtc:O}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
     private DistillPipeline CreatePipeline(
         DistillDbContext context, int budget = 1000, bool realModelComponents = false, IDistillClock? clock = null,
         TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null, IChatSourceReader? telegramReader = null,
-        string noteLanguage = DistillerDefaults.DefaultNoteLanguage)
+        string noteLanguage = DistillerDefaults.DefaultNoteLanguage, ITelegramSessionLock? sessionLock = null)
     {
         var logs = loggerFactory ?? NullLoggerFactory.Instance;
         var accounts = new SourceAccountRepository(context);
@@ -151,7 +251,7 @@ public class TelegramPipelineTests
             accounts, _protector, Substitute.For<IMicrosoftTokenClient>(), Substitute.For<IMicrosoftAccessTokenCache>(),
             Options.Create(new MicrosoftSignInOptions()), logs.CreateLogger<MailboxCredentialResolver>());
         var reader = telegramReader ?? new TelegramChatReader(
-            new FakeTelegramConnectionFactory(_world), _sessionLock, new TelegramFloodGate(), accounts, credentials,
+            new FakeTelegramConnectionFactory(_world), sessionLock ?? _sessionLock, new TelegramFloodGate(), accounts, credentials,
             new TelegramSessionKeeper(accounts, _protector, logs.CreateLogger<TelegramSessionKeeper>()), now,
             logs.CreateLogger<TelegramChatReader>());
         var router = new ChatSourceReaderRouter(Substitute.For<IChatSourceReader>(), reader);

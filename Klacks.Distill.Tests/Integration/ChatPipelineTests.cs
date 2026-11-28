@@ -152,6 +152,45 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_slack_account_removed_while_it_is_read_with_nothing_fetched_stores_no_cursor_and_fails_nothing()
+    {
+        var capture = new LogCapture();
+        _chatReader.DuringFetch = async accountId =>
+        {
+            await using var other = TestDatabase.CreateContext();
+            (await new SourceAccountRepository(other).RemoveAsync(accountId, CancellationToken.None)).ShouldBeTrue();
+        };
+
+        await CreatePipeline(logger: new CapturingLogger<DistillPipeline>(capture)).RunOnceAsync(CancellationToken.None);
+
+        _chatReader.ReadAccountIds.ShouldBe([SlackAccount]);
+        capture.Messages.ShouldNotContain(message => message.Contains("could not be processed", StringComparison.Ordinal));
+        await using var check = TestDatabase.CreateContext();
+        (await check.ChatCursors.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_slack_account_disabled_while_it_is_read_keeps_its_stored_error_and_writes_no_cursor()
+    {
+        await _context.SourceAccounts.Where(account => account.Id == SlackAccount)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.LastError, SourceAccountErrors.SlackRateLimited));
+        _chatReader.DuringFetch = async accountId =>
+        {
+            await using var other = TestDatabase.CreateContext();
+            await other.SourceAccounts.Where(account => account.Id == accountId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.IsEnabled, false));
+        };
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == SlackAccount);
+        stored.LastError.ShouldBe(SourceAccountErrors.SlackRateLimited);
+        stored.LastSyncUtc.ShouldBeNull();
+        (await check.ChatCursors.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
     public async Task A_flagged_message_without_text_delivered_again_in_distill_mode_gets_the_label_key_as_its_gist()
     {
         await SeedPendingChatRefAsync(5, excludedFromAi: true);

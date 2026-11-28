@@ -10,7 +10,8 @@ namespace Klacks.Distill.Tests.Integration;
 /// <summary>
 /// Stands in for a chat source: returns the configured messages every pass (like a source that delivers a message again), one
 /// conversation cursor on a first pass (or the configured next cursor set), the configured last error, and the stored messages for a
-/// re-read; records what it was asked.
+/// re-read; records what it was asked. <see cref="DuringFetch"/> runs inside the read, so a test can remove or disable the account
+/// while it is being read.
 /// </summary>
 internal sealed class FakeChatSourceReader : IChatSourceReader
 {
@@ -45,9 +46,23 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
 
     internal string FailureMessage { get; set; } = "slack is down";
 
-    public Task<ChatFetchResult> FetchNewAsync(
+    internal Func<Guid, Task>? DuringFetch { get; set; }
+
+    public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
         IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+    {
+        if (DuringFetch is { } duringFetch)
+        {
+            await duringFetch(account.Id);
+        }
+
+        return Fetch(account, mode, cursors, knownExternalIds, aiExcludedExternalIds);
+    }
+
+    private ChatFetchResult Fetch(
+        SourceAccount account, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors, IReadOnlySet<string> knownExternalIds,
+        IReadOnlySet<string> aiExcludedExternalIds)
     {
         ReadAccountIds.Add(account.Id);
         ReadOrder?.Add(account.Id);
@@ -61,7 +76,7 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
 
         if (SignInRequiredAccounts.Contains(account.Id))
         {
-            return Task.FromResult(new ChatFetchResult([], cursors, SourceAccountErrors.SignInRequired, true, 0));
+            return new ChatFetchResult([], cursors, SourceAccountErrors.SignInRequired, true, 0);
         }
 
         var nextTs = NextCursorTs.GetValueOrDefault(account.Id) ?? FakeCursorTs;
@@ -75,8 +90,8 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
                     ConversationId = FakeConversation, ConversationLabel = "Anna", LastTs = nextTs,
                 },
             ];
-        return Task.FromResult(new ChatFetchResult(
-            MessagesByAccount.GetValueOrDefault(account.Id) ?? [], next, LastErrors.GetValueOrDefault(account.Id), false, 0));
+        return new ChatFetchResult(
+            MessagesByAccount.GetValueOrDefault(account.Id) ?? [], next, LastErrors.GetValueOrDefault(account.Id), false, 0);
     }
 
     public Task<ChatStoredFetch> FetchStoredAsync(

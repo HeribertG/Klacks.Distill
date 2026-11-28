@@ -20,10 +20,15 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <see cref="SlackDefaults.BacklogOpenDays"/> after its boundary is closed by time in a write of its own before the read; while the backlog is open, the stored external ids handed to the reader
 /// reach back to the window before that boundary; after the cursors are stored, a read that walked the whole backlog window closes the
 /// backlog for good. A new reference of a backlog message is counted in the same transaction that stores it. Before each message the account's mode, preview switch, bot switch and enabled flag are read again (<see cref="MessageProcessor.RefreshAsync"/>);
-/// an account removed or disabled meanwhile stops here without an error and without writing cursors or state. Then at most 20 waiting
+/// an account removed or disabled meanwhile stops here without an error and without writing cursors or state; so does one removed or
+/// disabled during the read itself, which is checked again after the messages and before the cursors are written (also when the read
+/// returned nothing: a removed account has no row the cursors could belong to, and a disabled one keeps its stored error). The stored
+/// external ids handed to the reader are chosen by received time, which is kind-neutral: a stored message older than that window that is
+/// delivered again is found by its external id and gets no second reference or note. Then at most 20 waiting
 /// chat messages are taken again, oldest first, not those handled in this pass, each decided with the account's fresh values before
 /// any model is involved: a flagged one, or any while the account is NotifyOnly, gets the template note without a call to the source
-/// and without a preview (decision D12); only the others are fetched again, only while the source is usable and an LLM call is
+/// and without a preview (decision D12); only the others are fetched again, only while the source is usable
+/// (<see cref="ChatReadErrors.LeavesSourceUsable"/>, one rule for every chat reader) and an LLM call is
 /// possible, distilled, or marked failed without an attempt when gone. A waiting message that cannot be read again for a reason of its
 /// own (not a rate limit, not a refused token) uses one attempt (after the last it is failed and listed as such) and the re-read goes on
 /// with the next one; a rate limit or the time limit ends the model part of the re-read. Finally the last sync time and the last error are written. A
@@ -103,13 +108,19 @@ internal sealed class ChatAccountPass(
             handled.Add(message.ExternalId);
         }
 
+        if (!await processor.RefreshAsync(account, cancellationToken))
+        {
+            LogStopped(account);
+            return;
+        }
+
         await cursors.ReplaceAsync(account.Id, fetch.Cursors, cancellationToken);
         if (fetch.BacklogWalked && ChatBacklog.IsOpen(account, clock.UtcNow))
         {
             await accounts.CloseChatBacklogAsync(account.Id, clock.UtcNow, cancellationToken);
         }
 
-        var sourceUsable = fetch.LastError is not (SourceAccountErrors.SlackRateLimited or SourceAccountErrors.SlackUnavailable);
+        var sourceUsable = ChatReadErrors.LeavesSourceUsable(fetch.LastError);
         var (rereadError, stopped) = await RereadAsync(
             account, credential, llm, handled, aiExcluded, sourceUsable, counters, budget, cancellationToken);
         if (stopped)

@@ -1,0 +1,57 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Reflection;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Services;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The one rule on whether a chat source still answers after a read (and may be asked again in the re-read of the same pass): only no
+/// error and the warnings that leave the source usable say yes; every stop of the Slack or the Telegram reader, and any value the rule
+/// does not know, says no. Every error value an account can carry is classified here, so a new value cannot be missed.
+/// </summary>
+[TestFixture]
+public class ChatReadErrorsTests
+{
+    private static readonly Dictionary<string, bool> Classified = new(StringComparer.Ordinal)
+    {
+        [SourceAccountErrors.SignInRequired] = false,
+        [SourceAccountErrors.SignInNotConfigured] = false,
+        [SourceAccountErrors.SignInServiceUnreachable] = false,
+        [SourceAccountErrors.SlackRateLimited] = false,
+        [SourceAccountErrors.SlackMissingScope] = true,
+        [SourceAccountErrors.SlackSearchUnavailable] = true,
+        [SourceAccountErrors.SlackUnavailable] = false,
+        [SourceAccountErrors.TelegramFloodWait] = false,
+        [SourceAccountErrors.TelegramUnreachable] = false,
+        [SourceAccountErrors.TelegramTimeLimit] = false,
+        [SourceAccountErrors.TelegramMethodRefused] = false,
+        [SourceAccountErrors.UnsupportedSourceKind] = false,
+    };
+
+    [Test]
+    public void Every_error_value_is_classified()
+    {
+        var values = typeof(SourceAccountErrors).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(field => field.IsLiteral)
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToList();
+
+        values.ShouldBe(Classified.Keys, ignoreOrder: true);
+    }
+
+    [Test]
+    public void No_error_leaves_the_source_usable() => ChatReadErrors.LeavesSourceUsable(null).ShouldBeTrue();
+
+    [TestCaseSource(nameof(Values))]
+    public void Each_error_value_is_decided_by_the_one_rule(string value) =>
+        ChatReadErrors.LeavesSourceUsable(value).ShouldBe(Classified[value]);
+
+    [Test]
+    public void An_unknown_value_does_not_leave_the_source_usable() =>
+        ChatReadErrors.LeavesSourceUsable("SomethingNew").ShouldBeFalse();
+
+    private static IEnumerable<string> Values() => Classified.Keys;
+}
