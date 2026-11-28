@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.ExceptionServices;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Exceptions;
 
@@ -11,7 +12,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <see cref="TelegramSignInRules.CallTimeoutSeconds"/> the wait gives up; it then waits up to
 /// <see cref="TelegramSignInRules.InFlightSettleSeconds"/> more for the request to settle (whatever its result), so that a log-out sent
 /// next is not sent ahead of a sign-in still under way. A request that succeeded within that wait is taken as its real result (the
-/// sign-in goes on); one that failed within it is reported as the timeout, <see cref="OperationCanceledException"/>. A request
+/// sign-in goes on); one that failed within it with a <see cref="TelegramCallException"/> rethrows that exception, so that the caller's
+/// flood and refusal branches run as for an answer inside the first bound; any other failure within it is reported as the timeout,
+/// <see cref="OperationCanceledException"/>. A request
 /// that has not settled by then is reported as <see cref="TelegramCallUnsettledException"/>: it may still authorize the session after
 /// the log-out, so the caller must answer that a session may remain whatever the log-out returns; its later failure is observed.
 /// </summary>
@@ -39,6 +42,11 @@ public static class TelegramAuthorizingCall
             if (call.IsCompletedSuccessfully)
             {
                 return call.Result;
+            }
+
+            if (call.Exception?.InnerException is TelegramCallException telegramFailure)
+            {
+                ExceptionDispatchInfo.Throw(telegramFailure);
             }
 
             throw new OperationCanceledException();

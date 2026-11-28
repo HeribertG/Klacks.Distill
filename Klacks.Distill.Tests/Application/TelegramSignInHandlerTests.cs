@@ -40,6 +40,7 @@ public class TelegramSignInHandlerTests
     private const string Code = "12345";
     private const string Password = "two-step-password-marker-5b1e";
     private const int FailureGuardSeconds = 10;
+    private const int SecondsIntoTheSettleWait = 5;
     private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
     private static readonly byte[] SessionBytes = [9, 8, 7, 6];
 
@@ -610,6 +611,74 @@ public class TelegramSignInHandlerTests
         (await submit).Result.ShouldBe(SubmitTelegramSignInResult.Created);
         _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
         (await _accounts.ListAsync(CancellationToken.None)).ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public async Task A_flood_wait_answered_inside_the_settle_wait_closes_the_sign_in_gate_and_is_rate_limited()
+    {
+        const int waitSeconds = 300;
+        var signInId = (await StartAsync()).Started!.SignInId;
+        var hold = new TaskCompletionSource();
+        _world.HoldSignIn = hold.Task;
+        var submit = SubmitCodeAsync(signInId, Code);
+        await PassTheCallLimitAsync();
+
+        hold.SetException(new TelegramCallException(TelegramErrorKind.FloodWait, waitSeconds));
+
+        var outcome = await submit;
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.RateLimited);
+        outcome.RetryAfterSeconds.ShouldBe(waitSeconds);
+        var callsBefore = _world.Calls.Count;
+        var refused = await StartAsync();
+        refused.Result.ShouldBe(StartTelegramSignInResult.RateLimited);
+        _world.Calls.Count.ShouldBe(callsBefore);
+    }
+
+    [Test]
+    public async Task A_wrong_code_answered_inside_the_settle_wait_counts_a_try_and_keeps_the_sign_in()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        var hold = new TaskCompletionSource();
+        _world.HoldSignIn = hold.Task;
+        var submit = SubmitCodeAsync(signInId, Code);
+        await PassTheCallLimitAsync();
+
+        hold.SetException(new TelegramCallException(TelegramErrorKind.CodeInvalid));
+
+        var outcome = await submit;
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Refused);
+        outcome.Refusal.ShouldBe(TelegramSignInRefusal.CodeInvalid);
+        outcome.State.ShouldBe(TelegramSignInState.Waiting);
+        _store.Find(signInId)!.CodeTries.ShouldBe(1);
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_wrong_password_answered_inside_the_settle_wait_counts_a_try_and_keeps_the_sign_in()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        await SubmitCodeAsync(signInId, Code);
+        var hold = new TaskCompletionSource();
+        _world.HoldPassword = hold.Task;
+        var submit = SubmitPasswordAsync(signInId, Password);
+        await PassTheCallLimitAsync();
+
+        hold.SetException(new TelegramCallException(TelegramErrorKind.PasswordInvalid));
+
+        var outcome = await submit;
+        outcome.Refusal.ShouldBe(TelegramSignInRefusal.PasswordInvalid);
+        outcome.State.ShouldBe(TelegramSignInState.Waiting);
+        _store.Find(signInId)!.PasswordTries.ShouldBe(1);
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
+    }
+
+    private async Task PassTheCallLimitAsync()
+    {
+        var settling = _time.NextTimerCreated();
+        _time.Advance(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds));
+        await settling.WaitAsync(TimeSpan.FromSeconds(FailureGuardSeconds));
+        _time.Advance(TimeSpan.FromSeconds(SecondsIntoTheSettleWait));
     }
 
     [Test]
