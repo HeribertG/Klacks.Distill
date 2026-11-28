@@ -43,12 +43,12 @@ public class TelegramSignInFloodGateTests
     }
 
     [Test]
-    public void A_wait_without_seconds_closes_the_gate_for_the_retry_threshold()
+    public void A_wait_without_seconds_closes_the_gate_for_the_default_flood_wait()
     {
         var gate = new TelegramSignInFloodGate();
 
         gate.Close(Now, null);
 
-        gate.ClosedUntil(Now).ShouldBe(Now.AddSeconds(TelegramDefaults.FloodRetryThresholdSeconds));
+        gate.ClosedUntil(Now).ShouldBe(Now.AddSeconds(TelegramDefaults.DefaultFloodWaitSeconds));
     }
 }

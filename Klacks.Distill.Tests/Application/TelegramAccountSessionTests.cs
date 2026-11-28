@@ -210,7 +210,7 @@ public class TelegramAccountSessionTests
 
         var test = Session().TestAsync(_account.Id, CancellationToken.None);
         await ShouldFinishAsync(bounded);
-        _time.Advance(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds));
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.ConnectionTestTimeoutSeconds));
         await ShouldFinishAsync(test);
 
         (await test)!.Kind.ShouldBe(SourceConnectionTestKind.TelegramUnreachable);

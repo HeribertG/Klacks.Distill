@@ -16,7 +16,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// pass holds the account's session lock, apart from the time Telegram takes to answer); it reads at most
 /// <see cref="MaxNewMessagesPerPass"/> new messages per chat and captures at most that many in all. Two calls of one account are at least
 /// <see cref="MinCallSpacingMilliseconds"/> apart; a flood wait up to <see cref="FloodRetryThresholdSeconds"/> is retried by the library,
-/// a longer one stops the account. The scan stops at the watermark less <see cref="WatermarkMarginMinutes"/>. User
+/// a longer one stops the account; a flood answer that names no seconds counts as <see cref="DefaultFloodWaitSeconds"/> (for the
+/// account's and the sign-in's flood gate and the pass's stop). A connection test connects and reads the own user within
+/// <see cref="ConnectionTestTimeoutSeconds"/>. The scan stops at the watermark less <see cref="WatermarkMarginMinutes"/>. User
 /// <see cref="ServiceAccountUserId"/> is Telegram's own service account (login codes, new-login alerts) and is never noted.
 /// Sign-in: at most <see cref="MaxPendingSignIns"/> waiting, each alive <see cref="SignInLifetimeSeconds"/>, <see cref="MaxCodeTries"/>
 /// codes and <see cref="MaxPasswordTries"/> passwords, a new code not before <see cref="CodeResendAfterSeconds"/>. The device name shown
@@ -38,6 +40,8 @@ public static class TelegramDefaults
     public const int ProbeLimit = 1;
     public const int MinCallSpacingMilliseconds = 1000;
     public const int FloodRetryThresholdSeconds = 5;
+    public const int DefaultFloodWaitSeconds = 5;
+    public const int ConnectionTestTimeoutSeconds = 30;
     public const int MaxAutoReconnects = 1;
     public const int WatermarkMarginMinutes = 60;
     public const long ServiceAccountUserId = 777000;

@@ -22,7 +22,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// is closed, the test answers a flood wait without any Telegram call (after the checks that need no call: gone, not Telegram, no
 /// usable session); a flood answer to a test, a removal or the log-out of a replaced session closes that gate. The removal never
 /// consults the gate, so deleting stays possible: it tries its log-out once and reports Failed on a flood wait. Connecting and reading
-/// the own user in a test are bounded by <see cref="TelegramSignInRules.CallTimeoutSeconds"/> together with the request's token, so
+/// the own user in a test are bounded by <see cref="TelegramDefaults.ConnectionTestTimeoutSeconds"/> together with the request's token, so
 /// a Telegram that does not answer holds the account lock no longer than that: past the limit the test answers TelegramUnreachable (a
 /// request dropped by the caller still ends as cancelled). The removal ends the
 /// account's own Telegram session first (purpose Removal, at most
@@ -92,7 +92,7 @@ public sealed class TelegramAccountSession(
             return SourceConnectionTestResult.Failure(SourceConnectionTestKind.TelegramFloodWait);
         }
 
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds), timeProvider);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramDefaults.ConnectionTestTimeoutSeconds), timeProvider);
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         var connection = connections.Create(new TelegramConnectionRequest(
             account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Test, false, selfId));
@@ -215,7 +215,7 @@ public sealed class TelegramAccountSession(
         {
             floodGate.Close(
                 accountId,
-                timeProvider.GetUtcNow().UtcDateTime.AddSeconds(exception.RetryAfterSeconds ?? TelegramDefaults.FloodRetryThresholdSeconds));
+                timeProvider.GetUtcNow().UtcDateTime.AddSeconds(exception.RetryAfterSeconds ?? TelegramDefaults.DefaultFloodWaitSeconds));
         }
     }
 

@@ -308,7 +308,7 @@ internal sealed class TelegramPass
                 Drop(peerKey);
                 return true;
             case TelegramErrorKind.FloodWait:
-                FloodWaitSeconds = exception.RetryAfterSeconds ?? TelegramDefaults.FloodRetryThresholdSeconds;
+                FloodWaitSeconds = exception.RetryAfterSeconds ?? TelegramDefaults.DefaultFloodWaitSeconds;
                 Stop(SourceAccountErrors.TelegramFloodWait);
                 return false;
             case TelegramErrorKind.SignInRequired:
