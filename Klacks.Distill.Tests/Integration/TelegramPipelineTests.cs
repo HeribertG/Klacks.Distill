@@ -141,6 +141,187 @@ public class TelegramPipelineTests
     }
 
     [Test]
+    public async Task A_telegram_pass_is_cut_by_the_read_budget_of_the_chat_pass_and_releases_the_session()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(Now));
+        _world.CancelWhen = call =>
+        {
+            if (call == FakeTelegramConnection.History)
+            {
+                time.Advance(SlackDefaults.AccountReadTimeLimit + TimeSpan.FromSeconds(1));
+            }
+
+            return false;
+        };
+        await using var context = TestDatabase.CreateContext();
+
+        await CreatePipeline(context, timeProvider: time).RunOnceAsync(CancellationToken.None);
+
+        _world.OpenConnections.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError
+            .ShouldBe(SourceAccountErrors.TelegramTimeLimit);
+        (await check.MessageRefs.CountAsync()).ShouldBe(0);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        using var lease = await _sessionLock.AcquireAsync(TelegramAccount, timeout.Token);
+    }
+
+    [Test]
+    public async Task A_pass_that_stopped_before_its_cursors_were_stored_notes_nothing_twice()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.Database.ExecuteSqlRawAsync("DELETE FROM chat_cursor");
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.CountAsync()).ShouldBe(2);
+        (await check.MessageNotes.CountAsync()).ShouldBe(2);
+        (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_edited_message_delivered_again_gives_no_second_note()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        var anna = _world.Chats["u2000"];
+        anna.Messages[0] = anna.Messages[0] with { Text = "edited text" };
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.Database.ExecuteSqlRawAsync("DELETE FROM chat_cursor");
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var notes = await check.MessageNotes.AsNoTracking().ToListAsync();
+        notes.Count.ShouldBe(2);
+        notes.ShouldNotContain(note => note.Gist.Contains("edited", StringComparison.Ordinal));
+        notes.ShouldContain(note => note.Gist.Contains("text-marker-8c9d", StringComparison.Ordinal));
+        (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_message_deleted_in_telegram_after_it_was_noted_keeps_its_note_and_preview()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        var anna = _world.Chats["u2000"];
+        anna.Messages.RemoveAt(0);
+        anna.Messages.Add(new FakeTelegramMessage(3, Connected.AddMinutes(7), 2000, "later"));
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var notes = await check.MessageNotes.AsNoTracking().ToListAsync();
+        notes.Count.ShouldBe(3);
+        notes.ShouldContain(note => note.Gist.Contains("text-marker-8c9d", StringComparison.Ordinal) && note.GistKind == NoteGistKind.Preview);
+        (await check.MessageRefs.CountAsync(reference => reference.State == ProcessingState.Distilled)).ShouldBe(3);
+    }
+
+    [Test]
+    public async Task A_waiting_telegram_reference_gets_its_template_note_without_reading_telegram_again()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.MessageRefs.Add(new MessageRef
+            {
+                Id = Guid.NewGuid(), SourceAccountId = TelegramAccount, ExternalId = "u2000:99", Platform = MessagePlatform.Telegram,
+                SenderName = "Anna", SenderAddress = "u2000", Subject = "Anna", ReceivedUtc = Connected.AddMinutes(1),
+                CreatedUtc = Connected.AddMinutes(1), State = ProcessingState.Pending, ChatContext = ChatContext.DirectMessage, ExcludedFromAi = true,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context, realModelComponents: true).RunOnceAsync(CancellationToken.None);
+        }
+
+        _provider.ReceivedCalls().ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var note = await check.MessageNotes.AsNoTracking()
+            .Join(check.MessageRefs.Where(reference => reference.ExternalId == "u2000:99"), note => note.MessageRefId, reference => reference.Id,
+                (note, _) => note)
+            .SingleAsync();
+        note.GistKind.ShouldBe(NoteGistKind.Template);
+        (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_flood_of_bot_messages_in_one_chat_drains_into_exactly_one_reference_and_note_each()
+    {
+        await AllowBotMessagesAsync();
+        var bot = _world.AddPrivate(2100, "Ada Bot", isBot: true);
+        for (var id = 1; id <= 400; id++)
+        {
+            bot.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(10).AddSeconds(id), 2100, "alert"));
+        }
+
+        _world.Chats.Remove("u2000");
+        _world.AddPrivate(2000, "Anna").Messages.Add(new FakeTelegramMessage(1, Connected.AddMinutes(12), 2000, "are you there?"));
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using (var check = TestDatabase.CreateContext())
+        {
+            (await check.MessageRefs.AnyAsync(reference => reference.ExternalId == "u2000:1")).ShouldBeTrue();
+        }
+
+        for (var pass = 0; pass < 12; pass++)
+        {
+            await using var context = TestDatabase.CreateContext();
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using var done = TestDatabase.CreateContext();
+        (await done.MessageRefs.CountAsync()).ShouldBe(401);
+        (await done.MessageNotes.CountAsync()).ShouldBe(401);
+        (await done.MessageRefs.CountAsync(reference => reference.SenderIsBot)).ShouldBe(400);
+    }
+
+    [Test]
+    public async Task A_message_from_a_telegram_bot_is_stored_and_listed_as_from_a_bot_with_the_app_wording()
+    {
+        await AllowBotMessagesAsync(previewEnabled: false);
+        _world.Chats.Remove("u2000");
+        _world.AddPrivate(2100, "Ada Bot", isBot: true).Messages.Add(new FakeTelegramMessage(1, Connected.AddMinutes(5), 2100, "build failed"));
+        await using var context = TestDatabase.CreateContext();
+
+        await CreatePipeline(context, noteLanguage: "en").RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).SenderIsBot.ShouldBeTrue();
+        var listed = (await new MessageRepository(check).ListNotesAsync(new NoteListFilter(), CancellationToken.None)).Items.Single();
+        listed.SenderIsBot.ShouldBeTrue();
+        listed.Platform.ShouldBe(MessagePlatform.Telegram);
+        listed.Topic.ShouldBe("New message from the app Ada Bot");
+        listed.Gist.ShouldStartWith("The app Ada Bot");
+        listed.GistKind.ShouldBe(NoteGistKind.Template);
+    }
+
+    [Test]
     public async Task An_account_removed_while_its_pass_waited_for_the_session_stores_no_cursor_and_fails_nothing()
     {
         await using (var first = TestDatabase.CreateContext())
@@ -250,6 +431,13 @@ public class TelegramPipelineTests
         (await check.ChatCursors.CountAsync()).ShouldBe(0);
         (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError
             .ShouldBe(nameof(SourcePlatformMismatchException));
+    }
+
+    private static async Task AllowBotMessagesAsync(bool previewEnabled = true)
+    {
+        await using var context = TestDatabase.CreateContext();
+        (await new SourceAccountRepository(context).SaveProcessingModeAsync(
+            TelegramAccount, SourceProcessingMode.NotifyOnly, previewEnabled, true, CancellationToken.None)).ShouldBeTrue();
     }
 
     private static async Task<List<string>> CursorStatesAsync()
