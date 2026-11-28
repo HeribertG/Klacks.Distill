@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="MaxDialogPages"/> pages of <see cref="DialogPageSize"/> dialogs plus one call for the pinned dialogs, and at most
 /// <see cref="MaxPeerCallsPerPass"/> history, probe and search calls, <see cref="ReservedOldestPolledCalls"/> of them for the chats
 /// polled longest ago (the turn by priority stops at <see cref="MaxPriorityCallsPerPass"/>, checked before every call, also inside a
-/// chat), at most <see cref="MaxHistoryPagesPerChatPerPass"/> history calls for one private chat (its first read included), and at
+/// chat; a group is entered only while all its search calls are left, so the reserve holds at least one whole group search), at most <see cref="MaxHistoryPagesPerChatPerPass"/> history calls for one private chat (its first read included), and at
 /// most <see cref="MaxSearchCallsPerGroupPerPass"/> mention searches for one group (when that cap ends a
 /// group's search before it reached the group's cursor, the older mentions are given up: more than that many pages of piled-up mentions
 /// in one group lose the oldest), so at most <see cref="MaxPacedCallsPerPass"/> paced calls in all (with the spacing below, the bound of the time a

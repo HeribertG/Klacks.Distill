@@ -27,7 +27,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// is read up to <see cref="TelegramDefaults.MaxNewMessagesPerPass"/> new messages and at most
 /// <see cref="TelegramDefaults.MaxHistoryPagesPerChatPerPass"/> history calls (its first read included), so a flood in one chat never
 /// keeps the others out; the turn by priority may make at most <see cref="TelegramDefaults.MaxPriorityCallsPerPass"/> calls, checked
-/// before every call, so the calls reserved for the chats polled longest ago always stay for them; a group's mention search takes at most <see cref="TelegramDefaults.MaxSearchCallsPerGroupPerPass"/> calls, and when that cap
+/// before every call, so the calls reserved for the chats polled longest ago always stay for them; a group is entered only while all
+/// its search calls are left in the current turn, otherwise it is left out without being polled and keeps its place at the front of
+/// the turn of the chats polled longest ago; a group's mention search takes at most <see cref="TelegramDefaults.MaxSearchCallsPerGroupPerPass"/> calls, and when that cap
 /// (not the time limit, a flood wait or the pass's call cap) ends it before it reached the cursor, the older mentions are given up, so
 /// a group never stays blocked and never uses up the calls of the others; the calls are bounded by <see cref="TelegramDefaults.MaxPacedCallsPerPass"/>, which bounds the time the lock is held. A
 /// failure is a result: a lost session asks for a new sign-in, a flood wait closes the flood gate and stops the account, a chat that is
@@ -235,6 +237,11 @@ public sealed class TelegramChatReader(
                 break;
             }
 
+            if (!pass.HasCallsFor(entry, TelegramDefaults.MaxPriorityCallsPerPass))
+            {
+                continue;
+            }
+
             read.Add(entry.Key);
             await ReadChatAsync(pass, connection, entry, TelegramDefaults.MaxPriorityCallsPerPass, cancellationToken);
         }
@@ -244,6 +251,11 @@ public sealed class TelegramChatReader(
             if (pass.Stopped || pass.PeerCalls >= TelegramDefaults.MaxPeerCallsPerPass)
             {
                 break;
+            }
+
+            if (!pass.HasCallsFor(entry, TelegramDefaults.MaxPeerCallsPerPass))
+            {
+                continue;
             }
 
             await ReadChatAsync(pass, connection, entry, TelegramDefaults.MaxPeerCallsPerPass, cancellationToken);

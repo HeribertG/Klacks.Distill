@@ -22,7 +22,8 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// chat), counts stored ones as handled without a place, and moves every cursor over its unbroken run of handled items, so no cursor
 /// passes an item it did not hand on. A group whose mention search was ended by its own search cap gives up the mentions below the
 /// oldest one found (<see cref="GiveUpBelow"/>: they count as handled, so its cursor moves to just below that one and the found ones are
-/// delivered from there); a search ended by the pass's call cap blocks the cursor instead (<see cref="Block"/>). The watermark moves to the pass's start only when the scan was complete, nothing stopped, and
+/// delivered from there); a group is entered only while all its search calls are left (<see cref="HasCallsFor"/>), so the calls of the
+/// pass never cut a search, and a search cut otherwise (time limit, flood wait) blocks the cursor instead (<see cref="Block"/>). The watermark moves to the pass's start only when the scan was complete, nothing stopped, and
 /// every changed chat was finished.
 /// </summary>
 internal sealed class TelegramPass
@@ -194,6 +195,18 @@ internal sealed class TelegramPass
 
     internal static int LastIdOf(ChatCursor cursor) =>
         int.TryParse(cursor.LastTs, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0;
+
+    /// <summary>
+    /// Whether a chat may be entered in the current turn: a private chat while one call is left, a group only while all its
+    /// <see cref="TelegramDefaults.MaxSearchCallsPerGroupPerPass"/> search calls are left, so a group's search is never cut by the
+    /// calls of the pass (a group left out is not polled and keeps its place in the turn of the chats polled longest ago).
+    /// </summary>
+    /// <param name="entry">The chat</param>
+    /// <param name="callLimit">The most chat calls the current turn may have made in all</param>
+    internal bool HasCallsFor(TelegramChatEntry entry, int callLimit) =>
+        entry.Dialog.Peer.Kind == TelegramPeerKind.User
+            ? PeerCalls < callLimit
+            : callLimit - PeerCalls >= TelegramDefaults.MaxSearchCallsPerGroupPerPass;
 
     /// <param name="callLimit">The most chat calls the current turn may have made in all (never above the pass's cap)</param>
     /// <returns>True when one more chat call may be made; it is then counted</returns>

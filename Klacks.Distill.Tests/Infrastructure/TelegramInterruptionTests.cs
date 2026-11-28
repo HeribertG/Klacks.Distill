@@ -20,6 +20,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 public class TelegramInterruptionTests
 {
     private const int PiledUpMentions = 2500;
+    private const int MaxPassesWatched = 200;
 
     private static readonly DateTime Connected = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
 
@@ -379,7 +380,7 @@ public class TelegramInterruptionTests
     }
 
     [Test]
-    public async Task A_group_search_cut_by_the_calls_of_the_pass_gives_up_no_mention()
+    public async Task A_group_that_cannot_get_all_its_search_calls_is_not_searched_gives_up_no_mention_and_keeps_its_turn()
     {
         var anna = AddChat(2000, "Anna", 1, 1, minutesAfterConnecting: 1);
         var groups = new List<FakeTelegramChat>();
@@ -399,11 +400,76 @@ public class TelegramInterruptionTests
 
         anna.Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(120), 2000, "newest"));
         var callsBefore = _world.Calls.Count;
+        var polledBefore = _harness.CursorOf("s4003")!.LastPolledUtc;
+        _harness.Clock.UtcNow = _harness.Clock.UtcNow.AddMinutes(30);
 
         await _harness.PassAsync();
 
-        _world.Calls.Skip(callsBefore).Count(call => call == $"{FakeTelegramConnection.Search}:s4002").ShouldBeLessThan(TelegramDefaults.MaxSearchCallsPerGroupPerPass);
-        _harness.CursorOf("s4002")!.LastTs.ShouldBe("1");
+        var calls = _world.Calls.Skip(callsBefore).ToList();
+        foreach (var group in groups.Take(3))
+        {
+            calls.Count(call => call == $"{FakeTelegramConnection.Search}:{group.Peer.Key}").ShouldBe(TelegramDefaults.MaxSearchCallsPerGroupPerPass);
+        }
+
+        calls.ShouldNotContain($"{FakeTelegramConnection.Search}:s4003");
+        _harness.CursorOf("s4003")!.LastTs.ShouldBe("1");
+        _harness.CursorOf("s4003")!.LastPolledUtc.ShouldBe(polledBefore);
+    }
+
+    [Test]
+    public async Task A_group_reached_only_through_the_oldest_polled_turn_after_weeks_off_completes_its_search_and_the_watermark_moves()
+    {
+        const int privateChats = 45;
+        const int mentions = 460;
+        const int passesToComplete = 3;
+        const int passesToDeliverAll = 116;
+        var chats = Enumerable.Range(0, privateChats).Select(user => AddChat(10_000 + user, $"User {user}", 1, 1)).ToList();
+        await DrainAsync();
+        _harness.Clock.UtcNow = _harness.Clock.UtcNow.AddMinutes(1);
+        var team = _world.AddGroup(TelegramPeerKind.Supergroup, 4000, "Team");
+        _world.AddUser(2002, "Cora");
+        AddMentions(team, 1, 1, Connected.AddMinutes(30));
+        await _harness.PassAsync();
+        _harness.CursorOf("s4000")!.LastTs.ShouldBe("1");
+        var watermark = _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc;
+        _harness.Clock.UtcNow = Connected.AddDays(30);
+        AddMentions(team, 2, mentions + 1, Connected.AddDays(2));
+        var top = (mentions + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var busyPass = async () =>
+        {
+            _harness.Clock.UtcNow = _harness.Clock.UtcNow.AddMinutes(10);
+            for (var user = 0; user < privateChats; user++)
+            {
+                var chat = chats[user];
+                chat.Messages.Add(new FakeTelegramMessage(chat.TopId + 1, _harness.Clock.UtcNow.AddSeconds(-user), 10_000 + user, "still busy"));
+            }
+
+            await _harness.PassAsync();
+        };
+
+        var passes = 0;
+        while (_harness.CursorOf("s4000")!.LastTs == "1" && passes < MaxPassesWatched)
+        {
+            await busyPass();
+            passes++;
+        }
+
+        var passesToDeliver = passes;
+        while (_harness.CursorOf("s4000")!.LastTs != top && passesToDeliver < MaxPassesWatched)
+        {
+            await busyPass();
+            passesToDeliver++;
+        }
+
+        TestContext.Out.WriteLine($"passes until the search completed: {passes}; until every mention was delivered: {passesToDeliver}");
+        passes.ShouldBe(passesToComplete);
+        passesToDeliver.ShouldBe(passesToDeliverAll);
+        _harness.Delivered.Count(message => message.ExternalId.StartsWith("s4000:", StringComparison.Ordinal)).ShouldBe(mentions + 1);
+        _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldBe(watermark);
+        await DrainAsync();
+        _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldBe(_harness.Clock.UtcNow);
+        _harness.Delivered.Count(message => message.ExternalId.StartsWith("s4000:", StringComparison.Ordinal)).ShouldBe(mentions + 1);
+        ShouldHaveNoDuplicate();
     }
 
     [Test]
