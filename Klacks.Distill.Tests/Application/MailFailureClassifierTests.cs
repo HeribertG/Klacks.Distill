@@ -49,6 +49,9 @@ public class MailFailureClassifierTests
         yield return Case("stored reference refused without a PostgreSQL error (client-side cast)",
             new MessageStorageException(new DbUpdateException("x", new InvalidCastException())), false);
         yield return Case("stored reference, concurrency", new MessageStorageException(new DbUpdateConcurrencyException("x")), false);
+        yield return Case("other table refused without a PostgreSQL error (client-side cast)",
+            new DbUpdateException("x", new InvalidCastException()), false);
+        yield return Case("other table, concurrency", new DbUpdateConcurrencyException("x"), false);
         yield return Case("storage exception around an invalid operation", new MessageStorageException(new InvalidOperationException()), false);
         yield return Case("http", new HttpRequestException(), false);
         yield return Case("socket", new SocketException(), false);
