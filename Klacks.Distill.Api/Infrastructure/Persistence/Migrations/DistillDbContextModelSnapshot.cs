@@ -393,6 +393,11 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("failure_reason");
 
+                    b.Property<string>("InternetMessageId")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("internet_message_id");
+
                     b.Property<int>("Platform")
                         .HasColumnType("integer")
                         .HasColumnName("platform");
@@ -572,6 +577,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("LastSyncUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_sync_utc");
+
+                    b.Property<int>("MailOpenLinkState")
+                        .HasColumnType("integer")
+                        .HasColumnName("mail_open_link_state");
 
                     b.Property<bool>("NeedsSignIn")
                         .HasColumnType("boolean")

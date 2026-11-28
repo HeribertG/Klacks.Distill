@@ -596,6 +596,7 @@ internal sealed class MessageProcessor(
             || SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.NotifyOnly,
         ChatThreadTs = message.ThreadTs is { } threadTs && ChatMessageId.IsTimestamp(threadTs) ? threadTs : null,
         SenderIsBot = message.IsFromBot,
+        InternetMessageId = message.ChatContext is null ? InternetMessageIdRule.Normalize(message.InternetMessageId) : null,
     };
 
     private MessageNote NewNote(MessageRef messageRef, DistilledNote note, NoteGistKind gistKind) => new()

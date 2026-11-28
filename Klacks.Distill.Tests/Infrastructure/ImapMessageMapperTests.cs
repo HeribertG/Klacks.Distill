@@ -79,6 +79,76 @@ public class ImapMessageMapperTests
         ImapMessageMapper.Map(message, UidValidity, Uid).IsBulk.ShouldBeTrue();
     }
 
+    [Test]
+    public void The_message_id_is_kept_in_its_bracket_form()
+    {
+        var message = NewMessage("Anna", "anna@example.org", "Offer", new TextPart("plain") { Text = "x" });
+        message.MessageId = "abc.123@mail.example.org";
+
+        ImapMessageMapper.Map(message, UidValidity, Uid).InternetMessageId.ShouldBe("<abc.123@mail.example.org>");
+    }
+
+    [Test]
+    public void A_mail_without_a_message_id_header_has_none()
+    {
+        var message = NewMessage("Anna", "anna@example.org", "Offer", new TextPart("plain") { Text = "x" });
+        message.Headers.Remove(HeaderId.MessageId);
+
+        ImapMessageMapper.Map(message, UidValidity, Uid).InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public void A_mail_with_two_message_id_headers_has_none_because_no_one_is_guessed()
+    {
+        var message = NewMessage("Anna", "anna@example.org", "Offer", new TextPart("plain") { Text = "x" });
+        message.MessageId = "first@example.org";
+        message.Headers.Add(HeaderId.MessageId, "<second@example.org>");
+
+        ImapMessageMapper.Map(message, UidValidity, Uid).InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public void An_empty_message_id_header_has_none()
+    {
+        var message = NewMessage("Anna", "anna@example.org", "Offer", new TextPart("plain") { Text = "x" });
+        message.Headers[HeaderId.MessageId] = string.Empty;
+
+        ImapMessageMapper.Map(message, UidValidity, Uid).InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public void A_message_id_header_that_is_not_an_id_has_none()
+    {
+        var message = NewMessage("Anna", "anna@example.org", "Offer", new TextPart("plain") { Text = "x" });
+        message.Headers[HeaderId.MessageId] = "this is no id (at all)";
+
+        ImapMessageMapper.Map(message, UidValidity, Uid).InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public void An_over_long_message_id_header_has_none_and_does_not_make_the_mapping_fail()
+    {
+        var message = NewMessage("Anna", "anna@example.org", "Offer", new TextPart("plain") { Text = "x" });
+        message.Headers[HeaderId.MessageId] = $"<{new string('a', 5000)}@example.org>";
+
+        var mapped = ImapMessageMapper.Map(message, UidValidity, Uid);
+
+        mapped.InternetMessageId.ShouldBeNull();
+        mapped.Subject.ShouldBe("Offer");
+    }
+
+    [Test]
+    public void The_string_form_of_a_mapped_mail_never_shows_its_message_id()
+    {
+        var message = NewMessage("Anna", "anna@example.org", "Offer", new TextPart("plain") { Text = "x" });
+        message.MessageId = "string-form-marker@example.org";
+
+        var mapped = ImapMessageMapper.Map(message, UidValidity, Uid);
+
+        mapped.InternetMessageId.ShouldBe("<string-form-marker@example.org>");
+        mapped.ToString().ShouldNotContain("string-form-marker");
+    }
+
     private static MimeMessage NewMessage(string name, string address, string subject, MimeEntity body)
     {
         var message = new MimeMessage { Subject = subject, Body = body, Date = new DateTimeOffset(2026, 11, 26, 8, 0, 0, TimeSpan.FromHours(1)) };

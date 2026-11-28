@@ -169,6 +169,43 @@ public class DistillPipelineTests
         account.LastError.ShouldBeNull();
     }
 
+    [Test]
+    public async Task A_captured_mail_keeps_its_message_id()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10) with { InternetMessageId = "<capture-marker@example.org>" }];
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).InternetMessageId.ShouldBe("<capture-marker@example.org>");
+    }
+
+    [TestCase("not an id")]
+    [TestCase("<line@one>\r\nBcc: x@example.org")]
+    [TestCase("nul\0byte@example.org")]
+    public async Task A_malformed_message_id_from_a_reader_is_not_stored_and_does_not_stop_the_mail(string malformed)
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10) with { InternetMessageId = malformed }];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_over_long_message_id_from_a_reader_is_not_stored_and_does_not_stop_the_mail()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10) with { InternetMessageId = $"<{new string('a', 400)}@example.org>" }];
+
+        var result = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.SingleAsync()).InternetMessageId.ShouldBeNull();
+    }
+
     [TestCase(NoteKind.Request, 1, 3)]
     [TestCase(NoteKind.Reply, 2, 3)]
     [TestCase(NoteKind.Request, 4, 4)]

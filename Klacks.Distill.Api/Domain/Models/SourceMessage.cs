@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// of a message that may not reach a model; it never goes into a prompt. <see cref="IsChatBacklog"/> marks a chat message from before
 /// its account's backlog boundary, whose new reference counts against the backlog budget. <see cref="IsFromBot"/> marks a chat message a
 /// bot or an app sent (its sender name is the bot's name, its address the bot user's or the bot's id), which is handled only while its
-/// account still reads such messages. The string form shows external id, platform and chat context
+/// account still reads such messages. <see cref="InternetMessageId"/> is the normalised Message-ID of a mail
+/// (<see cref="Services.InternetMessageIdRule"/>), null for a chat message or a mail without a usable one; it is mail metadata and,
+/// like the texts, never part of the string form. The string form shows external id, platform and chat context
 /// only, never a text or a name.
 /// </summary>
 public sealed record SourceMessage(
@@ -31,7 +33,8 @@ public sealed record SourceMessage(
     string? ThreadTs = null,
     string? ContentLabel = null,
     bool IsChatBacklog = false,
-    bool IsFromBot = false)
+    bool IsFromBot = false,
+    string? InternetMessageId = null)
 {
     private bool PrintMembers(StringBuilder builder)
     {

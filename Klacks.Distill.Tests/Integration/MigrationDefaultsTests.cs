@@ -40,6 +40,7 @@ public class MigrationDefaultsTests
     private const string TelegramSourceMigration = "20261127235157_TelegramSource";
     private const string FailingMailCounterMigration = "20261128120000_FailingMailCounter";
     private const string MigrationBeforeNoteState = "20261128120140_MessageFailureReason";
+    private const string MigrationBeforeMailOpenLinks = "20261128143939_NoteState";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
     private const string TelegramRefId = "bcbcbcbc-bcbc-bcbc-bcbc-bcbcbcbcbcbc";
     private const int LongSessionLength = 20000;
@@ -514,6 +515,41 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync())
             .ShouldBe([Guid.Parse(AccountId)]);
     }
+
+    [Test]
+    public async Task Stored_rows_have_no_message_id_and_no_open_links_and_going_back_drops_both_and_keeps_every_row()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeMailOpenLinks);
+        (await MailOpenLinkColumnsAsync(context)).ShouldBe(0);
+        await InsertOldRowsAsync(context);
+        var accountsBefore = await RowsAsync(context, AccountRowsQuery);
+        var referencesBefore = await RowsAsync(context, ReferenceRowsQuery);
+        var notesBefore = await RowsAsync(context, NoteRowsQuery);
+        referencesBefore.ShouldNotBeEmpty();
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await MailOpenLinkColumnsAsync(context)).ShouldBe(2);
+        (await context.Database.SqlQueryRaw<bool>("SELECT internet_message_id IS NULL AS \"Value\" FROM message_ref").ToListAsync())
+            .ShouldAllBe(isNull => isNull);
+        (await context.Database.SqlQueryRaw<int>("SELECT mail_open_link_state AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldAllBe(state => state == (int)MailOpenLinkState.NotSetUp);
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeMailOpenLinks);
+
+        (await MailOpenLinkColumnsAsync(context)).ShouldBe(0);
+        (await RowsAsync(context, AccountRowsQuery)).ShouldBe(accountsBefore);
+        (await RowsAsync(context, ReferenceRowsQuery)).ShouldBe(referencesBefore);
+        (await RowsAsync(context, NoteRowsQuery)).ShouldBe(notesBefore);
+    }
+
+    private static Task<int> MailOpenLinkColumnsAsync(DbContext context) =>
+        context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE " +
+                "(table_name = 'message_ref' AND column_name = 'internet_message_id') " +
+                "OR (table_name = 'source_account' AND column_name = 'mail_open_link_state')")
+            .SingleAsync();
 
     private static async Task ShouldHaveTheSchemaBeforeTelegramAsync(DbContext context)
     {

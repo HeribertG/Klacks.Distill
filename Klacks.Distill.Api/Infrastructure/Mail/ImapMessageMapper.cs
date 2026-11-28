@@ -10,7 +10,9 @@ using MimeKit.Text;
 namespace Klacks.Distill.Api.Infrastructure.Mail;
 
 /// <summary>
-/// Turns a parsed MIME message into the uniform source message. The body exists only in memory.
+/// Turns a parsed MIME message into the uniform source message. The body exists only in memory. The Message-ID comes from the
+/// message already fetched, normalised by <see cref="InternetMessageIdRule"/>; a mail with no or with several Message-ID headers has
+/// none, so no id is ever guessed.
 /// </summary>
 internal static class ImapMessageMapper
 {
@@ -31,8 +33,14 @@ internal static class ImapMessageMapper
             message.Date.UtcDateTime,
             ExtractText(message),
             platform == MessagePlatform.Mail && BulkMailDetector.IsBulk(message.Headers),
-            platform);
+            platform,
+            InternetMessageId: MessageIdOf(message));
     }
+
+    private static string? MessageIdOf(MimeMessage message) =>
+        message.Headers.Count(header => header.Id == HeaderId.MessageId) == 1
+            ? InternetMessageIdRule.Normalize(message.MessageId)
+            : null;
 
     private static string ExtractText(MimeMessage message)
     {

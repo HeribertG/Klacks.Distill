@@ -148,6 +148,36 @@ public class PoisonMailPipelineTests
     }
 
     [Test]
+    public async Task A_skipped_mail_whose_header_data_can_be_stored_keeps_its_message_id()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { InternetMessageId = "<skipped-marker@example.org>" }, Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new FormatException();
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        (await StateShouldBeAsync(PoisonUid, ProcessingState.Failed)).InternetMessageId.ShouldBe("<skipped-marker@example.org>");
+    }
+
+    [Test]
+    public async Task A_skipped_mail_in_the_bare_form_has_no_message_id()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { InternetMessageId = "<bare-marker@example.org>" }, Mail(LastUid)];
+        _messages.PoisonedExternalIds.Add(ExternalOf(PoisonUid));
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        (await StateShouldBeAsync(PoisonUid, ProcessingState.Failed)).InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
     public async Task A_poison_mail_whose_header_data_is_refused_too_falls_back_to_the_bare_form_and_is_still_listed()
     {
         _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { ReceivedUtc = MailDate }, Mail(LastUid)];

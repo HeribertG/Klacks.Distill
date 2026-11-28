@@ -30,6 +30,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// A mailbox's poison-mail counter: <see cref="FailingMailExternalId"/> is the external id (UID validity and UID) of the mail whose
 /// processing failed in the last pass, <see cref="FailingMailPasses"/> how many passes in a row failed on that same mail (0 and null when
 /// none; always so for a chat account). <see cref="StepBackWhenRead"/> lets notes read in the source step back (default on; read by the note-state rule, written from Stage B on).
+/// <see cref="MailOpenLinkState"/> says, for a Microsoft mailbox, whether the open link in Outlook is set up (stage 1h); it never
+/// stops the mailbox from being read and is ignored for every other account.
 /// </summary>
 public class SourceAccount
 {
@@ -104,4 +106,6 @@ public class SourceAccount
     public string? FailingMailExternalId { get; set; }
 
     public int FailingMailPasses { get; set; }
+
+    public MailOpenLinkState MailOpenLinkState { get; set; }
 }

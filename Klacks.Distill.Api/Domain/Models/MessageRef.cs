@@ -14,6 +14,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <see cref="SenderIsBot"/> says that a bot or an app sent the chat message (its name is chosen by the app and proves nothing about
 /// who wrote it); false for mail and for every reference stored before the flag existed. <see cref="FailureReason"/> says why a
 /// failed reference failed (<see cref="MessageFailureReason.Other"/> unless it was skipped after failed passes).
+/// <see cref="InternetMessageId"/> is the mail's Message-ID in the form of <see cref="Services.InternetMessageIdRule"/>, null for
+/// chat messages, for mails without a usable header and for mails captured before stage 1h; it is used only to build an open link
+/// and is never logged.
 /// </summary>
 public class MessageRef
 {
@@ -59,4 +62,7 @@ public class MessageRef
     public string? ChatThreadTs { get; set; }
 
     public bool SenderIsBot { get; set; }
+
+    [MaxLength(FieldLimits.InternetMessageIdLength)]
+    public string? InternetMessageId { get; set; }
 }

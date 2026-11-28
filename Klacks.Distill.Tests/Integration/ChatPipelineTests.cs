@@ -153,6 +153,17 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_chat_message_never_stores_a_message_id_even_when_a_reader_sets_one()
+    {
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.DirectMessage) with { InternetMessageId = "<chat-marker@example.org>" }];
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.AsNoTracking().SingleAsync()).InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
     public async Task A_reader_that_lies_that_a_slack_message_is_from_telegram_gets_nothing_stored_and_no_model_call()
     {
         _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.DirectMessage) with { Platform = MessagePlatform.Telegram }];
