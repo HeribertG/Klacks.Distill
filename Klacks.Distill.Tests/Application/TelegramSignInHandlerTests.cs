@@ -1119,6 +1119,39 @@ public class TelegramSignInHandlerTests
         _world.OpenConnections.ShouldBe(0);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_renewal_whose_write_and_re_read_both_threw_logs_out_neither_session_and_answers_that_a_session_may_remain(
+        bool writeCommitted)
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        var lost = new InvalidOperationException("the database is gone");
+        if (writeCommitted)
+        {
+            _accounts.FailAfterTelegramRenewal = lost;
+        }
+        else
+        {
+            _accounts.FailBeforeTelegramRenewal = lost;
+        }
+
+        _accounts.FailReadsAfterRenewalFailure = new InvalidOperationException("the database is still gone");
+        var logOutsBefore = _world.CallCount(FakeTelegramConnection.LogOut);
+
+        SubmitTelegramSignInOutcome? submitted = null;
+        await Should.NotThrowAsync(async () => submitted = await SubmitCodeAsync(renewal, Code));
+
+        var outcome = submitted!;
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.SessionMayRemain);
+        outcome.State.ShouldBe(TelegramSignInState.Ended);
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(logOutsBefore);
+        _world.LoggedOutPacingKeys.ShouldBeEmpty();
+        _store.Find(renewal).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
     [Test]
     public async Task A_renewal_whose_write_threw_without_writing_logs_the_new_session_out_and_fails_as_before()
     {

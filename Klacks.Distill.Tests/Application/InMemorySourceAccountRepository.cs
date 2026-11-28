@@ -11,18 +11,21 @@ namespace Klacks.Distill.Tests.Application;
 /// It hands out copies, like the untracked reads of the real repository. With <c>conditionalWrites</c> off, rotation and flagging
 /// ignore the secret they are given, which shows that a lock alone orders the writes correctly. The Telegram renewal write can be made
 /// to throw before it writes (<see cref="FailBeforeTelegramRenewal"/>) or after it committed (<see cref="FailAfterTelegramRenewal"/>, a
-/// lost answer of the database).
+/// lost answer of the database), and every later read can then be made to throw too (<see cref="FailReadsAfterRenewalFailure"/>).
 /// </summary>
 /// <param name="conditionalWrites">Whether rotation and flagging match the stored secret like the real repository</param>
 internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : ISourceAccountRepository
 {
     private readonly Dictionary<Guid, SourceAccount> _accounts = [];
+    private bool _renewalWriteThrew;
 
     internal List<string> Calls { get; } = [];
 
     internal Exception? FailBeforeTelegramRenewal { get; set; }
 
     internal Exception? FailAfterTelegramRenewal { get; set; }
+
+    internal Exception? FailReadsAfterRenewalFailure { get; set; }
 
     internal SourceAccount Read(Guid accountId) => Copy(_accounts[accountId]);
 
@@ -34,8 +37,15 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.CompletedTask;
     }
 
-    public Task<SourceAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken) =>
-        Task.FromResult(_accounts.TryGetValue(accountId, out var account) ? Copy(account) : null);
+    public Task<SourceAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        if (_renewalWriteThrew && FailReadsAfterRenewalFailure is { } failure)
+        {
+            throw failure;
+        }
+
+        return Task.FromResult(_accounts.TryGetValue(accountId, out var account) ? Copy(account) : null);
+    }
 
     public Task<AccountProcessingState?> FindProcessingStateAsync(Guid accountId, CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.TryGetValue(accountId, out var account)
@@ -155,6 +165,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     {
         if (FailBeforeTelegramRenewal is { } before)
         {
+            _renewalWriteThrew = true;
             throw before;
         }
 
@@ -171,6 +182,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         Calls.Add($"RenewTelegram:{found}");
         if (FailAfterTelegramRenewal is { } after)
         {
+            _renewalWriteThrew = true;
             throw after;
         }
 

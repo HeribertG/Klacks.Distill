@@ -29,7 +29,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// account meanwhile, nothing is written, the new session is logged out and the sign-in ends as <c>RenewalSuperseded</c>. The write
 /// itself is conditional on the secret re-read under the lock. A write that throws is checked by reading the account again under the
 /// same lock: when it already holds the new secret (the write committed and only its answer was lost), the renewal goes on as a
-/// success; otherwise the exception leaves as before (new session logged out first). Only after that write succeeded, and still under the same lock (so no
+/// success; when that read throws too, whether the account holds the new or the old session is unknown, so NEITHER session is logged
+/// out (either may be the stored one), the sign-in ends and the answer is <see cref="SubmitTelegramSignInResult.SessionMayRemain"/>;
+/// otherwise the exception leaves as before (new session logged out first). Only after that write succeeded, and still under the same lock (so no
 /// pass or test uses either session meanwhile), the session it replaced is ended once, best effort, through
 /// <see cref="TelegramAccountSession.LogOutReplacedSessionAsync"/> (purpose Removal, at most
 /// <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>); its result is reported with the renewal and never fails it. The sign-in's own
@@ -214,10 +216,22 @@ public sealed class TelegramSignInCompletion(
             return await EndUnstoredAsync(pending, Refused(TelegramSignInRefusal.WrongAccount));
         }
 
-        if (!StillHoldsTheReplacedAuthorization(pending, account) || !await WriteRenewalAsync(account, stored))
+        var write = StillHoldsTheReplacedAuthorization(pending, account)
+            ? await WriteRenewalAsync(account, stored)
+            : TelegramRenewalWrite.NotWritten;
+        if (write == TelegramRenewalWrite.NotWritten)
         {
             logger.LogWarning("Telegram sign-in for source account {AccountId} ended: another sign-in renewed it meanwhile", accountId);
             return await EndUnstoredAsync(pending, Refused(TelegramSignInRefusal.RenewalSuperseded));
+        }
+
+        if (write == TelegramRenewalWrite.Unknown)
+        {
+            logger.LogError(
+                "Telegram sign-in for source account {AccountId} ended: whether its session was stored is unknown; neither session is logged out",
+                accountId);
+            await EndAsync(pending);
+            return SessionMayRemain;
         }
 
         logger.LogInformation("Telegram session of source account {AccountId} was renewed", accountId);
@@ -227,23 +241,39 @@ public sealed class TelegramSignInCompletion(
             SubmitTelegramSignInResult.Renewed, new TelegramSignInCompleted(accountId, true, account.DisplayName), RemoteLogout: remoteLogout);
     }
 
-    private async Task<bool> WriteRenewalAsync(SourceAccount account, TelegramWrittenSession stored)
+    private async Task<TelegramRenewalWrite> WriteRenewalAsync(SourceAccount account, TelegramWrittenSession stored)
     {
         try
         {
             return await accounts.SaveRenewedTelegramSessionAsync(
-                account.Id, stored.TelegramUserId, account.ProtectedSecret, stored.ProtectedSecret, CancellationToken.None);
+                    account.Id, stored.TelegramUserId, account.ProtectedSecret, stored.ProtectedSecret, CancellationToken.None)
+                ? TelegramRenewalWrite.Written
+                : TelegramRenewalWrite.NotWritten;
         }
         catch (Exception exception)
         {
-            var reread = await accounts.FindAsync(account.Id, CancellationToken.None);
+            SourceAccount? reread;
+            try
+            {
+                reread = await accounts.FindAsync(account.Id, CancellationToken.None);
+            }
+            catch (Exception rereadFailure)
+            {
+                logger.LogError(
+                    "The renewal write of source account {AccountId} failed ({ExceptionType}) and so did the read after it ({RereadType})",
+                    account.Id,
+                    exception.GetType().Name,
+                    rereadFailure.GetType().Name);
+                return TelegramRenewalWrite.Unknown;
+            }
+
             if (reread is not null && string.Equals(reread.ProtectedSecret, stored.ProtectedSecret, StringComparison.Ordinal))
             {
                 logger.LogWarning(
                     "The renewal write of source account {AccountId} failed ({ExceptionType}) after it was stored; the renewal goes on",
                     account.Id,
                     exception.GetType().Name);
-                return true;
+                return TelegramRenewalWrite.Written;
             }
 
             throw;
