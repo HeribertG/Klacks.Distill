@@ -35,6 +35,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
+            .HasName(PostgresFunctions.Md5Name)
+            .IsBuiltIn();
+
         modelBuilder.Entity<SourceAccount>(entity =>
         {
             entity.ToTable("source_account", table =>

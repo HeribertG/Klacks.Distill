@@ -18,17 +18,17 @@ public interface INoteStateRepository
 
     /// <summary>
     /// Counts the notes that match the selection and were created up to <paramref name="listedAtUtc"/> in each state, all from one
-    /// snapshot, and returns that list time with them.
+    /// snapshot, and returns that list time with them and the digest of the Open and of the stepped-back set.
     /// </summary>
     Task<NoteStateCounts> CountByStateAsync(NoteSelection selection, DateTime listedAtUtc, CancellationToken cancellationToken);
 
     /// <summary>
     /// Marks done every note that matches the selection in the given tab and was created up to <paramref name="listedAtUtc"/>, in one
-    /// snapshot: when the number of such notes differs from <paramref name="shownCount"/>, or another write changes or removes one of
-    /// these notes meanwhile, nothing is marked and the result says the list changed. A note created after the list time or written
-    /// after the snapshot is never marked.
+    /// snapshot: when the number of such notes differs from <paramref name="shownCount"/>, their digest differs from
+    /// <paramref name="shownDigest"/>, or another write changes or removes one of these notes meanwhile, nothing is marked and the
+    /// result says the list changed. A note created after the list time or written after the snapshot is never marked.
     /// </summary>
     Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
-        NoteSelection selection, NoteStateFilter state, int shownCount, DateTime listedAtUtc, DateTime doneUtc,
+        NoteSelection selection, NoteStateFilter state, int shownCount, string shownDigest, DateTime listedAtUtc, DateTime doneUtc,
         CancellationToken cancellationToken);
 }

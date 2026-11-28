@@ -25,6 +25,8 @@ public class NoteStateRepositoryTests
     private const string UpdateKeyword = "UPDATE";
     private const string CountKeyword = "count(";
     private const string CoalesceKeyword = "COALESCE";
+    private const string Md5Call = "md5(";
+    private const string OrderedAggregate = "ORDER BY";
     private const int ShownNotes = 3;
 
     private static readonly DateTime Listed = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
@@ -157,11 +159,11 @@ public class NoteStateRepositoryTests
         await NoteStateSeed.SkippedMailRefAsync(first, "Offerte Skipped");
         await NoteStateSeed.RefWithoutNoteAsync(second);
 
-        (await CountAsync(new NoteSelection())).ShouldBe(new NoteStateCounts(2, 1, 1, Listed));
-        (await CountAsync(new NoteSelection { AccountId = second })).ShouldBe(new NoteStateCounts(1, 0, 0, Listed));
-        (await CountAsync(new NoteSelection { Search = "offerte" })).ShouldBe(new NoteStateCounts(2, 0, 0, Listed));
-        (await CountAsync(new NoteSelection { ReceivedBefore = new DateTimeOffset(NoteStateSeed.Received.AddDays(3)) }))
-            .ShouldBe(new NoteStateCounts(1, 0, 1, Listed));
+        Numbers(await CountAsync(new NoteSelection())).ShouldBe((2, 1, 1, Listed));
+        Numbers(await CountAsync(new NoteSelection { AccountId = second })).ShouldBe((1, 0, 0, Listed));
+        Numbers(await CountAsync(new NoteSelection { Search = "offerte" })).ShouldBe((2, 0, 0, Listed));
+        Numbers(await CountAsync(new NoteSelection { ReceivedBefore = new DateTimeOffset(NoteStateSeed.Received.AddDays(3)) }))
+            .ShouldBe((1, 0, 1, Listed));
     }
 
     [Test]
@@ -176,7 +178,7 @@ public class NoteStateRepositoryTests
         });
         await NoteStateSeed.NoteAsync(accountId, "After the list time", NoteStateSeed.Received, note => note.CreatedUtc = Listed.AddTicks(TimeSpan.TicksPerMicrosecond));
 
-        (await CountAsync(new NoteSelection())).ShouldBe(new NoteStateCounts(1, 0, 1, Listed));
+        Numbers(await CountAsync(new NoteSelection())).ShouldBe((1, 0, 1, Listed));
     }
 
     [Test]
@@ -371,13 +373,17 @@ public class NoteStateRepositoryTests
         var recorder = new RecordingCommandInterceptor();
         await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(recorder).Options);
 
+        var digest = await DigestAsync(new NoteSelection(), NoteStateFilter.Open);
+
         (await new NoteStateRepository(context).MarkShownDoneAsync(
-                new NoteSelection(), NoteStateFilter.Open, ShownNotes, Listed, Marked, CancellationToken.None))
+                new NoteSelection(), NoteStateFilter.Open, ShownNotes, digest, Listed, Marked, CancellationToken.None))
             .ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, ShownNotes));
 
         var commands = string.Join(Environment.NewLine, recorder.Commands);
         recorder.Commands.Count.ShouldBe(2, commands);
         recorder.Commands[0].ShouldContain(CountKeyword, Case.Insensitive, commands);
+        recorder.Commands[0].ShouldContain(Md5Call, Case.Sensitive, commands);
+        recorder.Commands[0].ShouldContain(OrderedAggregate, Case.Sensitive, commands);
         recorder.Commands[1].ShouldStartWith(UpdateKeyword, Case.Sensitive, commands);
         recorder.Commands[1].ShouldContain(CoalesceKeyword, Case.Sensitive, commands);
     }
@@ -387,11 +393,12 @@ public class NoteStateRepositoryTests
     {
         var shownIds = await SeedOpenAsync(await NoteStateSeed.AccountAsync(), ShownNotes);
         var failing = new FailingUpdateInterceptor();
+        var digest = await DigestAsync(new NoteSelection(), NoteStateFilter.Open);
         await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(failing).Options);
 
         var thrown = Assert.CatchAsync(() =>
             new NoteStateRepository(context).MarkShownDoneAsync(
-                new NoteSelection(), NoteStateFilter.Open, ShownNotes, Listed, Marked, CancellationToken.None));
+                new NoteSelection(), NoteStateFilter.Open, ShownNotes, digest, Listed, Marked, CancellationToken.None));
 
         failing.Fired.ShouldBeTrue();
         var sqlStates = SqlStatesOf(thrown);
@@ -424,16 +431,29 @@ public class NoteStateRepositoryTests
 
     private static async Task<MarkShownNotesDoneOutcome> MarkAsync(NoteSelection selection, NoteStateFilter state, int shownCount)
     {
+        var digest = await DigestAsync(selection, state);
         await using var context = TestDatabase.CreateContext();
-        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Listed, Marked, CancellationToken.None);
+        return await new NoteStateRepository(context).MarkShownDoneAsync(
+            selection, state, shownCount, digest, Listed, Marked, CancellationToken.None);
     }
 
     private static async Task<MarkShownNotesDoneOutcome> MarkWithAsync(
         AfterFirstCountInterceptor interceptor, NoteSelection selection, NoteStateFilter state, int shownCount)
     {
+        var digest = await DigestAsync(selection, state);
         await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(interceptor).Options);
-        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Listed, Marked, CancellationToken.None);
+        return await new NoteStateRepository(context).MarkShownDoneAsync(
+            selection, state, shownCount, digest, Listed, Marked, CancellationToken.None);
     }
+
+    private static async Task<string> DigestAsync(NoteSelection selection, NoteStateFilter state)
+    {
+        var counts = await CountAsync(selection);
+        return state == NoteStateFilter.SteppedBack ? counts.SteppedBackDigest : counts.OpenDigest;
+    }
+
+    private static (int Open, int SteppedBack, int Done, DateTime ListedAtUtc) Numbers(NoteStateCounts counts) =>
+        (counts.Open, counts.SteppedBack, counts.Done, counts.ListedAtUtc);
 
     private static async Task<int> ListedTotalAsync(NoteSelection selection, NoteStateFilter state)
     {

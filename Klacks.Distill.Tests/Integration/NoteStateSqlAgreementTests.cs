@@ -158,7 +158,8 @@ public class NoteStateSqlAgreementTests
 
         var counts = await new NoteStateRepository(context).CountByStateAsync(new NoteSelection(), Listed, CancellationToken.None);
 
-        counts.ShouldBe(new NoteStateCounts(OpenCombinations, SteppedBackCombinations, DoneCombinations, Listed));
+        (counts.Open, counts.SteppedBack, counts.Done, counts.ListedAtUtc)
+            .ShouldBe((OpenCombinations, SteppedBackCombinations, DoneCombinations, Listed));
     }
 
     [TestCase(NoteStateFilter.Open)]

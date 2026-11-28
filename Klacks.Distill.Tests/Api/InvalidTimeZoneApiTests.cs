@@ -109,9 +109,11 @@ public class InvalidTimeZoneApiTests
         (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/done")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.PutAsync($"/api/notes/{Guid.NewGuid()}/kept-open", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/kept-open")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        var listedAtUtc = (await client.GetFromJsonAsync<JsonElement>("/api/notes/counts")).GetProperty("listedAtUtc").GetString();
-        (await client.PostAsJsonAsync("/api/notes/done", new { filter = new { state = "Open" }, count = 1, listedAtUtc })).StatusCode
-            .ShouldBe(HttpStatusCode.Conflict);
+        var counts = await client.GetFromJsonAsync<JsonElement>("/api/notes/counts");
+        var listedAtUtc = counts.GetProperty("listedAtUtc").GetString();
+        var digest = counts.GetProperty("openDigest").GetString();
+        (await client.PostAsJsonAsync("/api/notes/done", new { filter = new { state = "Open" }, count = 1, listedAtUtc, digest }))
+            .StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
         foreach (var path in new[] { "/api/session", "/api/notes", "/api/notes/counts", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
         {

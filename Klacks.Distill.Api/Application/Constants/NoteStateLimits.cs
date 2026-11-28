@@ -7,7 +7,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// cleared in steps with a narrower filter). The list time the UI sends back may lie at most <see cref="MaxListedAtAheadSeconds"/>
 /// after the server's clock (room for a small clock correction between the counts and the request, never more).
 /// <see cref="ListedAtFormat"/> is the one text form of that list time: ISO 8601 with up to seven fraction digits and <c>Z</c> or an
-/// offset (a form without one is refused).
+/// offset (a form without one is refused). <see cref="DigestPattern"/> is the one form of the digest of a tab the counts answer with:
+/// an MD5 in 32 lowercase hex digits.
 /// </summary>
 public static class NoteStateLimits
 {
@@ -18,4 +19,6 @@ public static class NoteStateLimits
     public const int MaxListedAtAheadSeconds = 5;
 
     public const string ListedAtFormat = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK";
+
+    public const string DigestPattern = "^[0-9a-f]{32}$";
 }

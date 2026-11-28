@@ -15,14 +15,20 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <c>message_note</c>, filtered by the message reference id only: a pass that writes the <c>source_*</c> columns of the same row at
 /// the same moment neither loses nor overwrites anything (two writers, disjoint columns, one row lock). A set keeps a time stored
 /// earlier (<c>COALESCE</c>), so a repeated click is harmless. The counts read one snapshot, limited to the notes created up to the
-/// list time. "Mark all shown done" counts and updates in one REPEATABLE READ transaction, over one query of the notes created up to
-/// the list time the UI sends back: a note created later or committed after its snapshot is not marked, and a concurrent change or
-/// removal of one of its notes (<c>40001</c>) means the list changed; nothing is marked then. References are read only through
-/// <see cref="NoteRowQuery.All"/> (display only).
+/// list time, and give for the Open and the stepped-back set a digest computed in the database: <c>md5</c> of the note ids in uuid
+/// order, joined by commas (<c>string_agg … ORDER BY</c>), and of the empty text for an empty set. "Mark all shown done" reads the
+/// count and the digest of the same set in one statement and updates in one REPEATABLE READ transaction, over one query of the notes
+/// created up to the list time the UI sends back: any other count or digest means the set changed (also a swap of equal size, or a
+/// note stamped before the list time but committed after the counts), and a concurrent change or removal of one of its notes
+/// (<c>40001</c>) means the same; nothing is marked then. References are read only through <see cref="NoteRowQuery.All"/> (display
+/// only).
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRepository
 {
+    private const string OneRowSql = "SELECT 1 AS \"Value\"";
+    private const string IdSeparator = ",";
+
     private static readonly MarkShownNotesDoneOutcome ListChanged = new(MarkShownNotesDoneResult.CountChanged, 0);
 
     public async Task<bool> SetFactAsync(Guid messageRefId, NoteFact fact, DateTime? setUtc, CancellationToken cancellationToken)
@@ -47,22 +53,23 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
     {
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var rows = NoteRowQuery.CreatedUpTo(NoteRowQuery.Filtered(context, selection), listedAtUtc);
-        var open = await NoteRowQuery.InState(rows, NoteStateFilter.Open).CountAsync(cancellationToken);
-        var steppedBack = await NoteRowQuery.InState(rows, NoteStateFilter.SteppedBack).CountAsync(cancellationToken);
+        var open = await Summarize(NoteRowQuery.InState(rows, NoteStateFilter.Open)).SingleAsync(cancellationToken);
+        var steppedBack = await Summarize(NoteRowQuery.InState(rows, NoteStateFilter.SteppedBack)).SingleAsync(cancellationToken);
         var done = await NoteRowQuery.InState(rows, NoteStateFilter.Done).CountAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new NoteStateCounts(open, steppedBack, done, listedAtUtc);
+        return new NoteStateCounts(open.Count, steppedBack.Count, done, listedAtUtc, open.Digest, steppedBack.Digest);
     }
 
     public async Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
-        NoteSelection selection, NoteStateFilter state, int shownCount, DateTime listedAtUtc, DateTime doneUtc,
+        NoteSelection selection, NoteStateFilter state, int shownCount, string shownDigest, DateTime listedAtUtc, DateTime doneUtc,
         CancellationToken cancellationToken)
     {
         try
         {
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
             var shown = NoteRowQuery.InState(NoteRowQuery.CreatedUpTo(NoteRowQuery.Filtered(context, selection), listedAtUtc), state);
-            if (await shown.CountAsync(cancellationToken) != shownCount)
+            var now = await Summarize(shown).SingleAsync(cancellationToken);
+            if (now.Count != shownCount || !string.Equals(now.Digest, shownDigest, StringComparison.Ordinal))
             {
                 return ListChanged;
             }
@@ -80,6 +87,14 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
             return ListChanged;
         }
     }
+
+    private IQueryable<NoteSetSummary> Summarize(IQueryable<NoteRow> rows) =>
+        context.Database.SqlQueryRaw<int>(OneRowSql).Select(_ => new NoteSetSummary(
+            rows.Count(),
+            PostgresFunctions.Md5(
+                rows.GroupBy(_ => true)
+                    .Select(all => string.Join(IdSeparator, all.OrderBy(row => row.Note.Id).Select(row => row.Note.Id.ToString())))
+                    .FirstOrDefault() ?? string.Empty)));
 
     private static bool IsSerializationFailure(Exception exception)
     {

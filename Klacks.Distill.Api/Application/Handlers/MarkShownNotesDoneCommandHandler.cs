@@ -8,7 +8,7 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Marks done the notes of a tab that the owner saw, guarded by the number he saw and by the list time of those counts. The done time
+/// Marks done the notes of a tab that the owner saw, guarded by the number and the digest he saw and by the list time of those counts. The done time
 /// comes from <see cref="TimeProvider"/> (UTC), so the route keeps working with an invalid time zone.
 /// </summary>
 /// <param name="repository">Counts and marks in one snapshot</param>
@@ -18,6 +18,7 @@ public sealed class MarkShownNotesDoneCommandHandler(INoteStateRepository reposi
 {
     public Task<MarkShownNotesDoneOutcome> Handle(MarkShownNotesDoneCommand request, CancellationToken cancellationToken) =>
         repository.MarkShownDoneAsync(
-            request.Selection, request.State, request.ShownCount, request.ListedAtUtc, timeProvider.GetUtcNow().UtcDateTime,
+            request.Selection, request.State, request.ShownCount, request.ShownDigest, request.ListedAtUtc,
+            timeProvider.GetUtcNow().UtcDateTime,
             cancellationToken);
 }
