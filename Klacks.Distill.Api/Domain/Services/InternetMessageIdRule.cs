@@ -7,12 +7,14 @@ namespace Klacks.Distill.Api.Domain.Services;
 
 /// <summary>
 /// The one place that turns the Message-ID header of a mail into the form Distill stores: "&lt;left@right&gt;", where the left part
-/// and a host-like right part are RFC 5322 atext characters separated by single dots, and a literal right part is "[...]" of
-/// printable ASCII without brackets or backslash. One pair of angle brackets around the raw value is accepted and surrounding white
-/// space is trimmed; anything else (comments, spaces, control or non-ASCII characters, a second "@", more than
-/// <see cref="FieldLimits.InternetMessageIdLength"/> characters with brackets) gives null. Microsoft Graph compares against the
-/// bracket form. <see cref="IsGmailSearchSafe"/> is the stricter alphabet for a Gmail search, so no Gmail search operator can be
-/// formed from a sender-chosen id.
+/// and a host-like right part are RFC 5322 atext characters separated by single dots, and a literal right part is "[...]" of any
+/// printable ASCII except "[", "]", "\" and space. A literal right part may therefore hold "@", quotes, parentheses, "%", "&lt;",
+/// "&gt;" and other characters with a meaning in a query language. One pair of angle brackets around the raw value is accepted and
+/// surrounding white space is trimmed; anything else (spaces, control or non-ASCII characters, a second "@" or a parenthesis outside
+/// a literal, more than <see cref="FieldLimits.InternetMessageIdLength"/> characters with brackets) gives null. This rule bounds
+/// what is stored; it does not make the value safe in a query: every query built from it (the Graph lookup among them) must escape
+/// and encode it itself. Microsoft Graph compares against the bracket form. <see cref="IsGmailSearchSafe"/> is the stricter alphabet
+/// for a Gmail search, so no Gmail search operator can be formed from a sender-chosen id.
 /// </summary>
 public static partial class InternetMessageIdRule
 {

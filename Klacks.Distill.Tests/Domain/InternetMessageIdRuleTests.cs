@@ -7,8 +7,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
-/// The Message-ID of a mail is kept only in one normal form, "&lt;left@right&gt;", with a strict alphabet and a length cap, so it is
-/// safe in a Graph filter literal and a Gmail query. A broken header gives no id, never an error (decisions D1, D2).
+/// The Message-ID of a mail is kept only in one normal form, "&lt;left@right&gt;", with a bounded alphabet and a length cap. A literal
+/// right part still allows characters with a meaning in a query language, so only the stricter Gmail alphabet is safe in a Gmail
+/// query, and any other query must escape the value itself. A broken header gives no id, never an error (decisions D1, D2).
 /// </summary>
 [TestFixture]
 public class InternetMessageIdRuleTests
@@ -62,6 +63,15 @@ public class InternetMessageIdRuleTests
     public void A_very_long_header_is_dropped()
     {
         InternetMessageIdRule.Normalize(new string('a', 100_000) + "@b").ShouldBeNull();
+    }
+
+    [Test]
+    public void A_literal_right_part_may_hold_an_at_sign_a_quote_parentheses_and_a_percent_sign_and_is_never_gmail_safe()
+    {
+        var normalized = InternetMessageIdRule.Normalize("id@[a@b\"c(d)%e<f>]");
+
+        normalized.ShouldBe("<id@[a@b\"c(d)%e<f>]>");
+        InternetMessageIdRule.IsGmailSearchSafe(normalized!).ShouldBeFalse();
     }
 
     [Test]
