@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Shows the sign-in page only to someone without a session: a signed-in owner goes to the notes, a missing owner to the
+ * Shows the sign-in page only to someone without a session: a signed-in owner goes to the dashboard, a missing owner to the
  * setup. When the API does not answer, the page opens and shows that.
  */
 import { inject } from '@angular/core';

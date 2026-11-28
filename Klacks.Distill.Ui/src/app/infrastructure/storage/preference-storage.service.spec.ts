@@ -2,6 +2,7 @@
 
 import { TestBed } from '@angular/core/testing';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
+import { toSeenUntilTimestamp } from '../../domain/helpers/seen-mark.helper';
 import { PreferenceStorageService } from './preference-storage.service';
 
 describe('PreferenceStorageService', () => {
@@ -13,6 +14,7 @@ describe('PreferenceStorageService', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     globalThis.localStorage.clear();
   });
 
@@ -23,6 +25,24 @@ describe('PreferenceStorageService', () => {
     expect(storage.read(StorageKeys.LANGUAGE)).toBe('de');
     expect(storage.read(StorageKeys.THEME)).toBe('dark');
     expect(storage.read(StorageKeys.LANGUAGE)).not.toBeNull();
+  });
+
+  it('writes and reads the seen-until timestamp of the dashboard', () => {
+    storage.write(StorageKeys.NOTES_SEEN_UNTIL, toSeenUntilTimestamp(Date.UTC(2026, 10, 28, 9, 30)));
+
+    expect(storage.read(StorageKeys.NOTES_SEEN_UNTIL)).toBe('2026-11-28T09:30:00.000Z');
+  });
+
+  it('reads nothing and writes nothing, without throwing, when the browser storage throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+
+    expect(() => storage.write(StorageKeys.NOTES_SEEN_UNTIL, toSeenUntilTimestamp(0))).not.toThrow();
+    expect(storage.read(StorageKeys.NOTES_SEEN_UNTIL)).toBeNull();
   });
 
   it('does not accept a key outside the allowed preference keys (compile-level proof)', () => {
@@ -62,7 +82,12 @@ describe('PreferenceStorageService', () => {
       storage.write(StorageKeys.THEME, value);
     };
 
-    for (const attempt of [writeNotesAsTheme, writeNotesAsLanguage, writeThemeAsLanguage, writeLanguageAsTheme]) {
+    const writeNotesAsSeenMark = (): void => {
+      // @ts-expect-error -- the seen-until mark is a timestamp made by toSeenUntilTimestamp, never free text
+      storage.write(StorageKeys.NOTES_SEEN_UNTIL, JSON.stringify(notes));
+    };
+
+    for (const attempt of [writeNotesAsTheme, writeNotesAsLanguage, writeThemeAsLanguage, writeLanguageAsTheme, writeNotesAsSeenMark]) {
       expect(attempt).toBeTypeOf('function');
     }
     expect(writeAnyString).toBeTypeOf('function');

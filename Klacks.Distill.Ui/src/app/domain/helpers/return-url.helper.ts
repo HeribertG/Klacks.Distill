@@ -3,7 +3,7 @@
 /**
  * Accepts a return URL after sign-in only when it is a path inside the app; anything else (missing, protocol-relative,
  * absolute, with a backslash or a control character, undecodable, or the sign-in and setup pages themselves) leads to
- * the notes. The value is checked as given and once more after one round of percent-decoding, so an encoded "//" or
+ * the dashboard. The value is checked as given and once more after one round of percent-decoding, so an encoded "//" or
  * "\" does not slip through.
  * @param raw - The returnUrl query parameter
  */

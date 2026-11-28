@@ -46,6 +46,7 @@ import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.co
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
+import { importanceClassOf } from '../../../domain/helpers/importance-class.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
 import { hasActiveNoteFilter, NOTE_FILTER_RESET_QUERY, noteFilterFromQuery, noteFilterQuery, QueryValues } from '../../../domain/helpers/note-filter-query.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
@@ -67,7 +68,6 @@ import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from '.
 import { GistDisplay } from './gist-display.type';
 import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.component';
 import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constants';
-import { HIGH_IMPORTANCE_FROM, IMPORTANCE_CLASS_HIGH, IMPORTANCE_CLASS_LOW, IMPORTANCE_CLASS_MID, MID_IMPORTANCE_FROM } from './notes-filter-options.constants';
 
 @Component({
   selector: 'app-notes',
@@ -165,8 +165,7 @@ export class NotesComponent implements OnInit {
   }
 
   protected importanceClass(importance: number): string {
-    if (importance >= HIGH_IMPORTANCE_FROM) return IMPORTANCE_CLASS_HIGH;
-    return importance >= MID_IMPORTANCE_FROM ? IMPORTANCE_CLASS_MID : IMPORTANCE_CLASS_LOW;
+    return importanceClassOf(importance);
   }
 
   protected choose(change: NoteFilterChange): void {

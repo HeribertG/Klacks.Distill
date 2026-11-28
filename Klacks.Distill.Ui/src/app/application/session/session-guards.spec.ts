@@ -43,8 +43,8 @@ describe('session guards', () => {
     });
 
     it('does not carry a sign-in page or a foreign target as return URL', async () => {
-      expect(await run(signedInGuard, 'SignedOut', '/login')).toBe('/login?returnUrl=%2Fnotes');
-      expect(await run(signedInGuard, 'SignedOut', '//evil.example')).toBe('/login?returnUrl=%2Fnotes');
+      expect(await run(signedInGuard, 'SignedOut', '/login')).toBe('/login?returnUrl=%2Fdashboard');
+      expect(await run(signedInGuard, 'SignedOut', '//evil.example')).toBe('/login?returnUrl=%2Fdashboard');
     });
   });
 
@@ -57,8 +57,8 @@ describe('session guards', () => {
       expect(await run(signedOutGuard, null)).toBe(true);
     });
 
-    it('sends a signed-in owner to the notes and a missing owner to the setup', async () => {
-      expect(await run(signedOutGuard, 'SignedIn')).toBe('/notes');
+    it('sends a signed-in owner to the dashboard and a missing owner to the setup', async () => {
+      expect(await run(signedOutGuard, 'SignedIn')).toBe('/dashboard');
       expect(await run(signedOutGuard, 'SetupRequired')).toBe('/setup');
     });
   });
@@ -69,7 +69,7 @@ describe('session guards', () => {
     });
 
     it('sends everyone else away', async () => {
-      expect(await run(setupRequiredGuard, 'SignedIn')).toBe('/notes');
+      expect(await run(setupRequiredGuard, 'SignedIn')).toBe('/dashboard');
       expect(await run(setupRequiredGuard, 'SignedOut')).toBe('/login');
       expect(await run(setupRequiredGuard, null)).toBe('/login');
     });

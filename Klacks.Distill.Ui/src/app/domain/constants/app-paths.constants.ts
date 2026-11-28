@@ -3,6 +3,7 @@
 export const AppPaths = {
   SETUP: 'setup',
   LOGIN: 'login',
+  DASHBOARD: 'dashboard',
   NOTES: 'notes',
   MAILBOXES: 'mailboxes',
   MESSAGES: 'messages',
@@ -11,7 +12,7 @@ export const AppPaths = {
   PROFILE: 'profile',
 } as const;
 
-export const DEFAULT_SIGNED_IN_URL = '/notes';
+export const DEFAULT_SIGNED_IN_URL = '/dashboard';
 export const LOGIN_URL = '/login';
 export const SETUP_URL = '/setup';
 export const RETURN_URL_PARAMETER = 'returnUrl';

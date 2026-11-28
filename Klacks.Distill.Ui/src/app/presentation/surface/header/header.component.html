@@ -1,5 +1,6 @@
 <header class="app-header" [class.app-header-with-search]="search() !== null || slot.template() !== null" [class.app-header-with-slot]="slot.template() !== null">
-  <span class="product-logo" role="img" [attr.aria-label]="'app.name' | translate"><app-icon-logo /></span>
+  <a class="product-logo" [routerLink]="dashboardUrl" [attr.aria-label]="'header.home' | translate"
+     [ngbTooltip]="'header.home-hint' | translate" placement="bottom-start"><app-icon-logo /></a>
   <div class="header-search">
     @for (config of searchOfPage(); track config.placeholderKey) {
       <div class="search-box" role="search" [attr.aria-label]="'header.search.label' | translate">

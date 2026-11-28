@@ -7,6 +7,7 @@ export const IMPORTANCE_OPTIONS = [1, 2, 3, 4, 5] as const;
 export const NOTE_KINDS: readonly NoteKind[] = ['Request', 'Reply', 'Notification'];
 export const NOTE_SORTS: readonly NoteSort[] = ['Importance', 'Received'];
 export const DEFAULT_NOTE_SORT: NoteSort = 'Importance';
+export const NEWEST_NOTE_SORT: NoteSort = 'Received';
 
 export const DEADLINE_YES_VALUE = 'yes';
 export const DEADLINE_NO_VALUE = 'no';

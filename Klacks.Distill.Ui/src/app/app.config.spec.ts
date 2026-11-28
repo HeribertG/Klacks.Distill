@@ -8,6 +8,8 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { appConfig } from './app.config';
 import { routes } from './app.routes';
+import { DEFAULT_SIGNED_IN_URL } from './domain/constants/app-paths.constants';
+import { DashboardComponent } from './presentation/workplace/dashboard/dashboard.component';
 import { ProfileHomeComponent } from './presentation/workplace/profile/profile-home/profile-home.component';
 import { HEADER_SEARCH_ROUTE_DATA, MESSAGES_HEADER_SEARCH, NOTES_HEADER_SEARCH } from './presentation/surface/header/header-search.constants';
 import { SessionService } from './application/session/session.service';
@@ -89,6 +91,18 @@ describe('appConfig', () => {
       expect(byPath.get(path)?.component).toBeUndefined();
       expect(byPath.get(path)?.data).toBeUndefined();
     }
+  });
+
+  it('opens the dashboard by default inside the shell, also for an unknown path, without a header search', async () => {
+    const byPath = new Map(routes.map((route) => [route.path, route]));
+    const pages = byPath.get('')?.children ?? [];
+    const dashboard = pages.find((route) => route.path === 'dashboard');
+
+    expect(pages.find((route) => route.path === '')).toEqual({ path: '', pathMatch: 'full', redirectTo: 'dashboard' });
+    expect(byPath.get('**')?.redirectTo).toBe('');
+    expect(dashboard?.data).toBeUndefined();
+    expect(await dashboard?.loadComponent?.()).toBe(DashboardComponent);
+    expect(DEFAULT_SIGNED_IN_URL).toBe('/dashboard');
   });
 
   it('opens the profile page inside the shell, without a header search', async () => {

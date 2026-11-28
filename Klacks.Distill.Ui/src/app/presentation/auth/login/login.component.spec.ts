@@ -114,11 +114,12 @@ describe('LoginComponent', () => {
   });
 
   it.each([
-    [undefined, '/notes'],
+    [undefined, '/dashboard'],
     ['/mailboxes', '/mailboxes'],
-    ['//evil.example', '/notes'],
-    ['/%2F%2Fevil.example', '/notes'],
-    ['/login', '/notes'],
+    ['/notes?importance=4', '/notes?importance=4'],
+    ['//evil.example', '/dashboard'],
+    ['/%2F%2Fevil.example', '/dashboard'],
+    ['/login', '/dashboard'],
   ])('opens the safe target after sign-in (returnUrl %j → %s)', async (returnUrl, target) => {
     await create(returnUrl);
     await type('correct horse battery');

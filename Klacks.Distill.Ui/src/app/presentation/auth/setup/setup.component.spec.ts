@@ -123,7 +123,7 @@ describe('SetupComponent', () => {
     http.expectNone('/api/session/setup');
   });
 
-  it('sends the password once, empties both fields before the answer and opens the notes on 204', async () => {
+  it('sends the password once, empties both fields before the answer and opens the dashboard on 204', async () => {
     await create();
     await fill('a long enough password');
 
@@ -139,7 +139,7 @@ describe('SetupComponent', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
 
-    expect(navigateByUrl).toHaveBeenCalledWith('/notes');
+    expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
   });
 
   it('explains on 409 that Distill is set up already and offers the sign-in instead of the submit', async () => {

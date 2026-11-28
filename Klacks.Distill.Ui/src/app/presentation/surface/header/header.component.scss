@@ -16,6 +16,16 @@
   justify-content: center;
   width: 100px;
   margin-inline-start: -16px;
+  border-radius: 4px;
+
+  &:hover {
+    opacity: 0.8;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
 }
 
 .header-search {

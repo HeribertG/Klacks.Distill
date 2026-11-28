@@ -48,13 +48,28 @@ describe('HeaderComponent', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
-  it('shows the Distill logo instead of the name, named by the product name for screen readers', () => {
+  it('shows the Distill logo as a link to the dashboard, named "Distill – Overview" for screen readers', () => {
     const { host } = create();
 
-    const logo = host.querySelector('.product-logo');
-    expect(logo?.getAttribute('role')).toBe('img');
-    expect(logo?.getAttribute('aria-label')).toBe('Klacks Distill');
-    expect(logo?.querySelector('app-icon-logo svg')).not.toBeNull();
+    const logo = host.querySelector('a.product-logo');
+    expect(logo?.getAttribute('href')).toBe('/dashboard');
+    expect(logo?.getAttribute('role')).toBeNull();
+    expect(logo?.getAttribute('aria-label')).toBe('Distill – Overview');
+    expect(logo?.querySelector('app-icon-logo svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('shows "Overview" as the tooltip of the logo link', async () => {
+    const { fixture, host } = create();
+    const logo = host.querySelector('a.product-logo') as HTMLElement;
+
+    logo.dispatchEvent(new Event('mouseenter'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.querySelector('ngb-tooltip-window')?.textContent?.trim()).toBe('Overview');
+    logo.dispatchEvent(new Event('mouseleave'));
+    fixture.detectChanges();
+    document.querySelectorAll('ngb-tooltip-window').forEach((element) => element.remove());
   });
 
   it('has no language, theme or password button: they live on the profile page; the sign-out stays', () => {

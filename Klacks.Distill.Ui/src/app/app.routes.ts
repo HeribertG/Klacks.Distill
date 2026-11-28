@@ -25,7 +25,11 @@ export const routes: Routes = [
     canActivate: [signedInGuard],
     runGuardsAndResolvers: 'always',
     children: [
-      { path: '', pathMatch: 'full', redirectTo: AppPaths.NOTES },
+      { path: '', pathMatch: 'full', redirectTo: AppPaths.DASHBOARD },
+      {
+        path: AppPaths.DASHBOARD,
+        loadComponent: () => import('./presentation/workplace/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+      },
       {
         path: AppPaths.NOTES,
         data: { [HEADER_SEARCH_ROUTE_DATA]: NOTES_HEADER_SEARCH },

@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Top bar with the Distill logo (named by the product name for screen readers), the search of the shown page and the sign-out (the sister product's sign-out icon, named for screen readers); theme, language and the password change
+ * Top bar with the Distill logo, a link to the dashboard (named "Distill – Übersicht" for screen readers, "Übersicht" as tooltip), the search of the shown page and the sign-out (the sister product's sign-out icon, named for screen readers); theme, language and the password change
  * live on the profile page. The sign-out asks first, because the API then ends every sign-in of the owner everywhere;
  * only a confirmed sign-out (204) opens the sign-in page, a failed one says that the owner may still be signed in.
  * In the middle sits the search of the shown page, only when its route names one (route data "search"): the term lives
@@ -14,13 +14,13 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Route, Router } from '@angular/router';
+import { NavigationEnd, Route, Router, RouterLink } from '@angular/router';
 import { NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { filter, finalize } from 'rxjs';
 import { SIGN_OUT_ERROR_KEY } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
-import { LOGIN_URL } from '../../../domain/constants/app-paths.constants';
+import { AppPaths, LOGIN_URL } from '../../../domain/constants/app-paths.constants';
 import { SEARCH_MAX_LENGTH, SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constants';
 import { normalizeSearchText } from '../../../domain/helpers/search-text.helper';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
@@ -39,7 +39,7 @@ const SIGN_OUT_QUESTION_KEY = 'header.sign-out-question';
 
 @Component({
   selector: 'app-header',
-  imports: [TranslateModule, NgbTooltip, NgTemplateOutlet, SearchInputComponent, IconLogoComponent, IconSignOutComponent],
+  imports: [TranslateModule, NgbTooltip, RouterLink, NgTemplateOutlet, SearchInputComponent, IconLogoComponent, IconSignOutComponent],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,6 +54,7 @@ export class HeaderComponent {
 
   protected readonly slot = inject(HeaderSlotService);
 
+  protected readonly dashboardUrl = `/${AppPaths.DASHBOARD}`;
   readonly signingOut = signal(false);
   readonly search = signal<HeaderSearch | null>(null);
   readonly searchOfPage = computed(() => {

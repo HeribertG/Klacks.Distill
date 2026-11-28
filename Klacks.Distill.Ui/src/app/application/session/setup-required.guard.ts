@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Shows the first-start page only while no owner exists; otherwise the notes (signed in) or the sign-in page (signed
+ * Shows the first-start page only while no owner exists; otherwise the dashboard (signed in) or the sign-in page (signed
  * out, or the API did not answer: the sign-in page shows that).
  */
 import { inject } from '@angular/core';

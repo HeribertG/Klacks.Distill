@@ -3,4 +3,5 @@
 export const StorageKeys = {
   LANGUAGE: 'distill.language',
   THEME: 'distill.theme',
+  NOTES_SEEN_UNTIL: 'distill.notesSeenUntilUtc',
 } as const;

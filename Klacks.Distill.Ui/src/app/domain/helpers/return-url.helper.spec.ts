@@ -40,8 +40,8 @@ describe('safeReturnUrl', () => {
     '/setup',
     '/setup?x',
     '/setup/',
-  ])('sends %j to the notes', (raw) => {
-    expect(safeReturnUrl(raw)).toBe('/notes');
+  ])('sends %j to the dashboard', (raw) => {
+    expect(safeReturnUrl(raw)).toBe('/dashboard');
   });
 });
 

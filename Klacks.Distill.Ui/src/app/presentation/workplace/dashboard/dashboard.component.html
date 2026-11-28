@@ -1,0 +1,219 @@
+<section class="dashboard-page" aria-labelledby="dashboard-title">
+  <h1 class="dashboard-title" id="dashboard-title">{{ 'dashboard.title' | translate }}</h1>
+
+  <div class="tile-grid">
+    <section class="tile tile-new" aria-labelledby="dashboard-new-title">
+      <h2 class="tile-title" id="dashboard-new-title">
+        <a [routerLink]="links.notes" [queryParams]="newNotesQuery">{{ 'dashboard.new.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.newestNotes.errorKey() === null && page.newSummary() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      <p class="tile-sub mark-since">
+        @if (page.seenMark().remembered) {
+          {{ 'dashboard.new.since' | translate: { date: (markUtc() | shortTimestamp: language() : page.now()) } }}
+        } @else {
+          {{ 'dashboard.new.last-day' | translate }}
+        }
+      </p>
+      @if (page.newestNotes.errorKey(); as key) {
+        <div class="tile-error" role="status">
+          <p class="error-text">{{ key | translate }}</p>
+          <button type="button" class="btn btn-sm normal-btn" (click)="page.loadNoteCounts()">{{ 'dashboard.reload' | translate }}</button>
+        </div>
+      } @else if (page.newSummary(); as summary) {
+        @if (summary.count === 0) {
+          <p class="tile-empty">{{ 'dashboard.new.none' | translate }}</p>
+        } @else {
+          <p class="tile-figure new-count">
+            {{ (summary.more ? 'dashboard.new.more' : 'dashboard.new.count') | translate: { count: count(summary.count) } }}
+          </p>
+          <p class="tile-line new-high">
+            {{ (summary.more ? 'dashboard.new.high-at-least' : 'dashboard.new.high') | translate: { count: count(summary.highCount), from: highFrom } }}
+          </p>
+          <ul class="top-notes" [attr.aria-label]="'dashboard.new.top' | translate">
+            @for (note of summary.top; track note.messageRefId) {
+              <li>
+                <a class="top-note" [routerLink]="links.notes" [queryParams]="newNotesQuery">
+                  <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="16" />
+                  <span class="visually-hidden">{{ noteAccountName(note) | shownAccountName }}:</span>
+                  <span class="top-topic">{{ note.topic }}</span>
+                  <span [class]="'importance ' + importanceClass(note.importance)">{{ 'notes.importance' | translate: { value: note.importance } }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+        <div class="tile-actions">
+          <button type="button" class="btn save-btn open-new" (click)="openNewNotes()">{{ 'dashboard.new.open' | translate }}</button>
+          <button type="button" class="btn normal-btn mark-seen" (click)="page.markSeen()">{{ 'dashboard.new.mark-seen' | translate }}</button>
+        </div>
+      }
+    </section>
+
+    <section class="tile tile-deadlines" aria-labelledby="dashboard-deadlines-title">
+      <h2 class="tile-title" id="dashboard-deadlines-title">
+        <a [routerLink]="links.notes" [queryParams]="deadlineQuery">{{ 'dashboard.deadlines.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.deadlineNotes.errorKey() === null && page.deadlineCounts() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.deadlineNotes.errorKey(); as key) {
+        <div class="tile-error" role="status">
+          <p class="error-text">{{ key | translate }}</p>
+          <button type="button" class="btn btn-sm normal-btn" (click)="page.loadNoteCounts()">{{ 'dashboard.reload' | translate }}</button>
+        </div>
+      } @else if (page.deadlineCounts(); as counts) {
+        <p class="tile-line deadline-overdue" [class.attention]="counts.overdue > 0">
+          {{ 'dashboard.deadlines.overdue' | translate: { count: count(counts.overdue) } }}
+        </p>
+        <p class="tile-line deadline-today">{{ 'dashboard.deadlines.today' | translate: { count: count(counts.today) } }}</p>
+        @if (counts.partial) {
+          <p class="tile-note">{{ 'dashboard.deadlines.partial' | translate: { count: count(page.deadlineNotes.value()?.items?.length ?? 0) } }}</p>
+        }
+      }
+    </section>
+
+    <section class="tile tile-run" aria-labelledby="dashboard-run-title">
+      <h2 class="tile-title" id="dashboard-run-title">
+        <a [routerLink]="links.run">{{ 'dashboard.run.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.statusErrorKey() === null && page.status() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.statusErrorKey(); as key) {
+        <div class="tile-error" role="status">
+          <p class="error-text">{{ key | translate }}</p>
+          <button type="button" class="btn btn-sm normal-btn" (click)="page.reloadStatus()">{{ 'dashboard.reload' | translate }}</button>
+        </div>
+      } @else if (page.status(); as status) {
+        @if (status.running) {
+          <p class="tile-line run-running">
+            @if (status.runningSinceUtc; as since) {
+              {{ 'run.status.running' | translate: { time: (since | timeOfDay: language()) } }}
+            } @else {
+              {{ 'run.status.running-no-time' | translate }}
+            }
+          </p>
+        }
+        @if (lastPass(); as pass) {
+          <p class="tile-line run-last">
+            {{ 'dashboard.run.last' | translate: { time: (pass.finishedUtc | shortTimestamp: language() : page.now()), outcome: (outcomeKey(pass) | translate) } }}
+          </p>
+          @if (pass.counters; as counters) {
+            <p class="tile-line run-counts">
+              {{ 'dashboard.run.counts' | translate: { fetched: count(counters.fetched), notes: count(notesMade(counters)) } }}
+            </p>
+          }
+        } @else {
+          <p class="tile-line run-none">{{ 'dashboard.run.none' | translate }}</p>
+        }
+        <p class="tile-note run-next">
+          @if (!status.pollingEnabled) {
+            {{ 'dashboard.run.off' | translate }}
+          } @else if (nextPassUtc(); as next) {
+            {{ 'dashboard.run.next' | translate: { time: (next | shortTimestamp: language() : page.now()) } }}
+          } @else if (lastPass() !== null) {
+            {{ 'dashboard.run.next-soon' | translate }}
+          } @else {
+            {{ 'dashboard.run.every' | translate: { minutes: status.pollIntervalMinutes } }}
+          }
+        </p>
+      }
+    </section>
+
+    <section class="tile tile-accounts" aria-labelledby="dashboard-accounts-title">
+      <h2 class="tile-title" id="dashboard-accounts-title">
+        <a [routerLink]="links.accounts">{{ 'dashboard.accounts.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.accounts.errorKey() === null && !page.accounts.answered()) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.accounts.errorKey(); as key) {
+        <div class="tile-error" role="status">
+          <p class="error-text">{{ key | translate }}</p>
+          <button type="button" class="btn btn-sm normal-btn" (click)="page.accounts.load()">{{ 'dashboard.reload' | translate }}</button>
+        </div>
+      } @else if (page.accounts.answered() && page.accounts.value().length === 0) {
+        <p class="tile-empty">{{ 'dashboard.accounts.empty' | translate }}</p>
+      } @else if (page.accounts.answered()) {
+        <ul class="account-list">
+          @for (account of page.accounts.value(); track account.id) {
+            @let state = stateOf(account);
+            <li class="account-row">
+              <app-account-icon [iconKey]="account.iconKey" [kind]="account.kind" [size]="16" />
+              <span class="account-text">
+                <span class="account-name">{{ nameOf(account) | shownAccountName }}</span>
+                <span class="account-read">
+                  @if (account.lastSyncUtc; as lastSync) {
+                    {{ 'dashboard.accounts.last-read' | translate: { time: (lastSync | shortTimestamp: language() : page.now()) } }}
+                  } @else {
+                    {{ 'dashboard.accounts.never-read' | translate }}
+                  }
+                </span>
+                <span class="account-state" [class.attention]="state.needsAttention">{{ state.key | translate }}</span>
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="tile tile-queue" aria-labelledby="dashboard-queue-title">
+      <h2 class="tile-title" id="dashboard-queue-title">
+        <a [routerLink]="links.messages">{{ 'dashboard.queue.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.queue.errorKey() === null && page.queue.value() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.queue.errorKey(); as key) {
+        <div class="tile-error" role="status">
+          <p class="error-text">{{ key | translate }}</p>
+          <button type="button" class="btn btn-sm normal-btn" (click)="page.queue.load()">{{ 'dashboard.reload' | translate }}</button>
+        </div>
+      } @else if (page.queue.value(); as queue) {
+        <p class="tile-line queue-waiting">{{ 'dashboard.queue.waiting' | translate: { count: count(queue.waiting) } }}</p>
+        <p class="tile-line queue-failed">{{ 'dashboard.queue.failed' | translate: { count: count(queue.failed) } }}</p>
+      }
+    </section>
+
+    <section class="tile tile-ai" aria-labelledby="dashboard-ai-title">
+      <h2 class="tile-title" id="dashboard-ai-title">
+        <a [routerLink]="links.aiSettings">{{ 'dashboard.ai.title' | translate }}</a>
+      </h2>
+      <p class="tile-status" role="status" aria-live="polite">
+        @if (page.settings.errorKey() === null && page.settings.value() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </p>
+      @if (page.settings.errorKey(); as key) {
+        <div class="tile-error" role="status">
+          <p class="error-text">{{ key | translate }}</p>
+          <button type="button" class="btn btn-sm normal-btn" (click)="page.settings.load()">{{ 'dashboard.reload' | translate }}</button>
+        </div>
+      } @else if (page.settings.value(); as settings) {
+        @if (settings.dailyTokenBudget === 0) {
+          <p class="tile-line ai-off">{{ 'dashboard.ai.off' | translate }}</p>
+        } @else {
+          <p class="tile-line ai-used">
+            {{ 'dashboard.ai.used' | translate: { used: count(settings.tokensUsedToday), budget: count(settings.dailyTokenBudget) } }}
+          </p>
+        }
+      }
+      @if (readiness.ready()) {
+        <p class="tile-note ai-ready">{{ 'dashboard.ai.ready' | translate }}</p>
+      }
+      <app-note-writing-hint />
+    </section>
+  </div>
+</section>
