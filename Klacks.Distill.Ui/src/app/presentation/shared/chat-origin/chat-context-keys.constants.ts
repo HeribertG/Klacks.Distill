@@ -7,4 +7,5 @@ export const CHAT_CONTEXT_KEYS: Readonly<Record<ChatContext, string>> = {
   GroupMessage: 'chat-context.group-message',
   ThreadReply: 'chat-context.thread-reply',
   Mention: 'chat-context.mention',
+  Reply: 'chat-context.reply',
 };

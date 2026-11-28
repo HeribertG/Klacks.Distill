@@ -11,6 +11,7 @@ export const ApiRoutes = {
   SOURCE_ACCOUNTS: '/api/source-accounts',
   MAILBOX_PROPOSAL: '/api/mailbox-settings/proposal',
   MICROSOFT_SIGN_INS: '/api/microsoft-sign-ins',
+  TELEGRAM_SIGN_INS: '/api/telegram-sign-ins',
   SLACK_ACCOUNTS: '/api/slack-accounts',
   SLACK_APP_MANIFEST: '/api/slack/app-manifest',
   MESSAGES_BULK: '/api/messages/bulk',
@@ -40,6 +41,11 @@ export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(
 export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
 export const microsoftCompleteUrl = (signInId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/${segment(signInId)}/complete`;
+export const telegramRenewUrl = (accountId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/accounts/${segment(accountId)}`;
+export const telegramCodeUrl = (signInId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/${segment(signInId)}/code`;
+export const telegramResendUrl = (signInId: string): string => `${telegramCodeUrl(signInId)}/resend`;
+export const telegramPasswordUrl = (signInId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/${segment(signInId)}/password`;
+export const telegramCancelUrl = (signInId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/${segment(signInId)}/cancel`;
 export const llmProviderUrl = (providerId: string): string => `${ApiRoutes.LLM_PROVIDERS}/${segment(providerId)}`;
 export const llmModelUrl = (modelId: string): string => `${ApiRoutes.LLM_MODELS}/${segment(modelId)}`;
 export const llmModelDefaultUrl = (modelId: string): string => `${llmModelUrl(modelId)}/default`;

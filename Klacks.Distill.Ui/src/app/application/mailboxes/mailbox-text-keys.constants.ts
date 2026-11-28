@@ -15,6 +15,8 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   SignInServiceUnreachable: 'connection-test.kind.sign-in-service-unreachable',
   SlackMissingScope: 'connection-test.kind.slack-missing-scope',
   SlackRateLimited: 'connection-test.kind.slack-rate-limited',
+  TelegramFloodWait: 'connection-test.kind.telegram-flood-wait',
+  TelegramUnreachable: 'connection-test.kind.telegram-unreachable',
 };
 
 export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
