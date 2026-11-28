@@ -28,7 +28,7 @@ namespace Klacks.Distill.Tests.Api;
 /// and body), every log line with its exception text, every exception message and the string form of every sign-in object for the
 /// api_hash, the phone number (as typed, normalised and as bare digits), the login codes, the two-step passwords, Telegram's code hash
 /// and the session bytes (the first, now replaced, session and both renewed ones). The signed-in user's first name may appear only in the account list's user name, the other user's never.
-/// The stored secret must not show the api_hash or the session in clear.
+/// The stored secret must not show the api_hash or the session in clear. The sign-in state header holds only one of its two fixed values.
 /// </summary>
 [TestFixture]
 public class TelegramSecretLeakApiTests
@@ -46,6 +46,7 @@ public class TelegramSecretLeakApiTests
     private const string DirectCode = "1357924680";
     private const string FailingCode = "9753108642";
     private const string RemoteLogoutHeader = "X-Distill-Remote-Logout";
+    private const string SignInHeader = "X-Distill-Sign-In";
     private const string WrongPassword = "wrong-two-step-marker-1d2e";
     private const string RightPassword = "right-two-step-marker-3f4a";
     private const string CodeHash = "phone-code-hash-marker-5b6c";
@@ -169,6 +170,14 @@ public class TelegramSecretLeakApiTests
         responses.Add(await Collect(await client.PostAsync(
             Path, new StringContent("{\"apiHash\":\"" + ApiHash + "\",\"phoneNumber\":" + NormalizedPhone + "}", Encoding.UTF8, "application/json"))));
         var list = await client.GetStringAsync("/api/source-accounts");
+
+        var signInStates = responses
+            .SelectMany(response => response.Split('\n'))
+            .Where(line => line.StartsWith(SignInHeader + ":", StringComparison.OrdinalIgnoreCase))
+            .Select(line => line[(SignInHeader.Length + 1)..].Trim())
+            .ToList();
+        signInStates.ShouldNotBeEmpty();
+        signInStates.ShouldAllBe(value => value == "waiting" || value == "ended");
 
         var stringForms = StringForms(world);
         var secrets = new[]

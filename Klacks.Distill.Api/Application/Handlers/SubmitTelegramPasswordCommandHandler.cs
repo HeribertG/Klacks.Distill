@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <see cref="TelegramDefaults.MaxPasswordTries"/>th ends the sign-in, and no later password reaches Telegram); a flood wait ends it;
 /// a timeout or any other failure end it after a log-out of the new session (when that log-out is not confirmed: the session may
 /// remain); signed in, <see cref="TelegramSignInCompletion"/>
-/// finishes it. The password goes straight to the SRP check and is kept nowhere.
+/// finishes it. The password goes straight to the SRP check and is kept nowhere. Every outcome carries the sign-in's state as the store
+/// holds it after the step.
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Finishes or ends a sign-in</param>
@@ -32,7 +33,10 @@ public sealed class SubmitTelegramPasswordCommandHandler(
     TimeProvider timeProvider,
     ILogger<SubmitTelegramPasswordCommandHandler> logger) : IRequestHandler<SubmitTelegramPasswordCommand, SubmitTelegramSignInOutcome>
 {
-    public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramPasswordCommand request, CancellationToken cancellationToken)
+    public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramPasswordCommand request, CancellationToken cancellationToken) =>
+        await StepAsync(request, cancellationToken) with { State = store.StateOf(request.SignInId) };
+
+    private async Task<SubmitTelegramSignInOutcome> StepAsync(SubmitTelegramPasswordCommand request, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
         if (store.Find(request.SignInId, now, out var expired) is not { } pending)

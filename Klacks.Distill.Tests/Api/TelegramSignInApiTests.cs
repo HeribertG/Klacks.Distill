@@ -28,6 +28,9 @@ public class TelegramSignInApiTests
     private const string Path = "/api/telegram-sign-ins";
     private const string ApiHash = "0123456789abcdef0123456789abcdef";
     private const string JsonMediaType = "application/json";
+    private const string SignInHeader = "X-Distill-Sign-In";
+    private const string Waiting = "waiting";
+    private const string Ended = "ended";
     private static readonly DateTimeOffset Start = new(2026, 11, 27, 8, 0, 0, TimeSpan.Zero);
 
     private FakeTelegram _world = null!;
@@ -516,6 +519,220 @@ public class TelegramSignInApiTests
 
         _world.OpenConnections.ShouldBe(0);
     }
+
+    [Test]
+    public async Task A_wrong_code_says_waiting_twice_and_the_third_says_ended()
+    {
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.CodeInvalid);
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        var states = new List<string?>();
+
+        for (var attempt = 0; attempt < TelegramDefaults.MaxCodeTries; attempt++)
+        {
+            states.Add(SignInState(await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "11111" })));
+        }
+
+        states.ShouldBe([Waiting, Waiting, Ended]);
+    }
+
+    [Test]
+    public async Task A_wrong_password_says_waiting_twice_and_the_third_says_ended()
+    {
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        _world.CheckPassword = _ => throw new TelegramCallException(TelegramErrorKind.PasswordInvalid);
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+        var states = new List<string?>();
+
+        for (var attempt = 0; attempt < TelegramDefaults.MaxPasswordTries; attempt++)
+        {
+            states.Add(SignInState(await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "wrong" })));
+        }
+
+        states.ShouldBe([Waiting, Waiting, Ended]);
+    }
+
+    [Test]
+    public async Task The_password_step_and_a_wrong_phase_say_waiting_and_the_completion_says_ended()
+    {
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+
+        var wrongPhase = await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "pw" });
+        var next = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+        var codeAgain = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+        var completed = await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "pw" });
+
+        wrongPhase.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        SignInState(wrongPhase).ShouldBe(Waiting);
+        next.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        SignInState(next).ShouldBe(Waiting);
+        codeAgain.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        SignInState(codeAgain).ShouldBe(Waiting);
+        completed.StatusCode.ShouldBe(HttpStatusCode.Created);
+        SignInState(completed).ShouldBe(Ended);
+    }
+
+    [Test]
+    public async Task A_renewal_completed_by_the_code_says_ended()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var created = await client.PostAsJsonAsync($"{Path}/{await StartAsync(client)}/code", new { code = "12345" });
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        var started = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
+        var signInId = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+
+        var renewed = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        SignInState(renewed).ShouldBe(Ended);
+        SignInState(created).ShouldBe(Ended);
+    }
+
+    [Test]
+    public async Task A_502_on_resend_says_waiting_when_the_sign_in_stays()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(TelegramErrorKind.Unreachable));
+
+        var response = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        SignInState(response).ShouldBe(Waiting);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Test]
+    public async Task A_502_on_resend_says_ended_when_the_resend_ended_the_sign_in()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        _world.SendCode = _ => new TelegramSentCode(string.Empty, TelegramCodeDelivery.Other, false, alreadyAuthorized: true);
+
+        var response = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        SignInState(response).ShouldBe(Ended);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task A_resend_too_early_says_waiting_and_a_sent_one_too()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+
+        var early = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        var sent = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+
+        early.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        SignInState(early).ShouldBe(Waiting);
+        sent.IsSuccessStatusCode.ShouldBeTrue();
+        SignInState(sent).ShouldBe(Waiting);
+    }
+
+    [Test]
+    public async Task A_flood_wait_on_the_code_says_ended()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.FloodWait, 30);
+
+        var response = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        SignInState(response).ShouldBe(Ended);
+    }
+
+    [Test]
+    public async Task An_expired_sign_in_says_ended_on_its_410()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var half = TimeSpan.FromSeconds(TelegramDefaults.SignInLifetimeSeconds / 2);
+        var code = await StartAsync(client);
+        _time.Advance(half);
+        var password = await StartAsync(client);
+        _time.Advance(half);
+
+        var codeGone = await client.PostAsJsonAsync($"{Path}/{code}/code", new { code = "12345" });
+        _time.Advance(half);
+        var passwordGone = await client.PostAsJsonAsync($"{Path}/{password}/password", new { password = "pw" });
+
+        codeGone.StatusCode.ShouldBe(HttpStatusCode.Gone);
+        SignInState(codeGone).ShouldBe(Ended);
+        passwordGone.StatusCode.ShouldBe(HttpStatusCode.Gone);
+        SignInState(passwordGone).ShouldBe(Ended);
+    }
+
+    [Test]
+    public async Task A_sign_in_whose_session_may_remain_says_ended()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.SignInFailed);
+        _world.LogOutFailure = new TelegramCallException(TelegramErrorKind.Unreachable);
+
+        var response = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"SessionMayRemain\"}");
+        SignInState(response).ShouldBe(Ended);
+    }
+
+    [Test]
+    public async Task No_sign_in_state_on_a_404_on_the_start_routes_or_on_cancel()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var unknown = Guid.NewGuid();
+        var responses = new List<HttpResponseMessage>
+        {
+            await client.PostAsJsonAsync($"{Path}/{unknown}/code", new { code = "12345" }),
+            await client.PostAsync($"{Path}/{unknown}/code/resend", null),
+            await client.PostAsJsonAsync($"{Path}/{unknown}/password", new { password = "pw" }),
+            await client.PostAsync($"{Path}/{unknown}/cancel", null),
+        };
+        var first = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+        responses.Add(first);
+        var firstId = JsonDocument.Parse(await first.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+        var created = await client.PostAsJsonAsync($"{Path}/{firstId}/code", new { code = "12345" });
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        var renewal = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
+        responses.Add(renewal);
+        responses.Add(await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" }));
+        var waiting = await StartAsync(client);
+        responses.Add(await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" }));
+        responses.Add(await client.PostAsync($"{Path}/{waiting}/cancel", null));
+        _world.SendCode = _ => new TelegramSentCode(string.Empty, TelegramCodeDelivery.Other, false, alreadyAuthorized: true);
+        var renewalId = JsonDocument.Parse(await renewal.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+        responses.Add(await client.PostAsync($"{Path}/{renewalId}/cancel", null));
+        responses.Add(await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" }));
+
+        responses.Select(response => (int)response.StatusCode).ShouldBe([404, 404, 404, 404, 200, 200, 409, 429, 204, 204, 422]);
+        foreach (var response in responses)
+        {
+            response.Headers.Contains(SignInHeader).ShouldBeFalse();
+        }
+    }
+
+    private static string? SignInState(HttpResponseMessage response) =>
+        response.Headers.TryGetValues(SignInHeader, out var values) ? string.Join(",", values) : null;
 
     private static async Task<Guid> StartAsync(HttpClient client)
     {

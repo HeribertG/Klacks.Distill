@@ -21,7 +21,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// authorized its session and Distill could neither store it nor confirm its log-out: then <c>{ "kind": "SessionMayRemain" }</c>
 /// (the user should look in Telegram under Settings › Devices for the Distill device and end it there). A renewal's 200 carries
 /// <c>X-Distill-Remote-Logout: done | failed</c> (<see cref="RemoteLogoutHeaders"/>), like the removal of an account; a first sign-in
-/// has no such header.
+/// has no such header. Every answer of the code, resend and password routes except a 404 carries
+/// <c>X-Distill-Sign-In: waiting | ended</c> (<see cref="SignInStateHeaders"/>), read from the store after the step; the start routes
+/// and cancel never carry it.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
 [ApiController]
@@ -58,7 +60,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     /// <response code="404">Unknown sign-in, or one that ended.</response>
     [HttpPost("{signInId:guid}/code")]
     public async Task<IActionResult> SubmitCode(Guid signInId, [FromBody] TelegramCodeInput input, CancellationToken cancellationToken) =>
-        Submitted(await mediator.Send(new SubmitTelegramCodeCommand(signInId, input.Code), cancellationToken));
+        Stepped(await mediator.Send(new SubmitTelegramCodeCommand(signInId, input.Code), cancellationToken));
 
     /// <response code="204">A new code was sent.</response>
     /// <response code="404">Unknown, ended or expired sign-in, or one that waits for the password.</response>
@@ -68,6 +70,11 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     public async Task<IActionResult> Resend(Guid signInId, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new ResendTelegramCodeCommand(signInId), cancellationToken);
+        if (outcome.Result != ResendTelegramCodeResult.UnknownSignIn)
+        {
+            WriteSignInState(outcome.State);
+        }
+
         return outcome.Result switch
         {
             ResendTelegramCodeResult.Resent => NoContent(),
@@ -84,7 +91,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     /// <response code="409">The sign-in is not waiting for the password.</response>
     [HttpPost("{signInId:guid}/password")]
     public async Task<IActionResult> SubmitPassword(Guid signInId, [FromBody] TelegramPasswordInput input, CancellationToken cancellationToken) =>
-        Submitted(await mediator.Send(new SubmitTelegramPasswordCommand(signInId, input.Password), cancellationToken));
+        Stepped(await mediator.Send(new SubmitTelegramPasswordCommand(signInId, input.Password), cancellationToken));
 
     /// <response code="204">Cancelled.</response>
     /// <response code="404">Unknown or ended sign-in.</response>
@@ -121,6 +128,25 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         SubmitTelegramSignInResult.SessionMayRemain => SessionMayRemain(),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
     };
+
+    private IActionResult Stepped(SubmitTelegramSignInOutcome outcome)
+    {
+        if (outcome.Result != SubmitTelegramSignInResult.UnknownSignIn)
+        {
+            WriteSignInState(outcome.State);
+        }
+
+        return Submitted(outcome);
+    }
+
+    private void WriteSignInState(TelegramSignInState? state)
+    {
+        if (state is { } known)
+        {
+            Response.Headers[SignInStateHeaders.HeaderName] =
+                known == TelegramSignInState.Waiting ? SignInStateHeaders.Waiting : SignInStateHeaders.Ended;
+        }
+    }
 
     private OkObjectResult Renewed(SubmitTelegramSignInOutcome outcome)
     {

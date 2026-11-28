@@ -17,7 +17,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// unknown. The new code hash replaces the old one. A flood wait is rate-limited and another Telegram failure is unavailable; the
 /// sign-in stays in both cases until it expires. A call that times out (awaited through <see cref="TelegramAuthorizingCall"/>) or an
 /// answer that unexpectedly authorizes the session ends the sign-in after a log-out of the new session (unavailable; when that log-out
-/// is not confirmed: the session may remain): a resend never creates an account.
+/// is not confirmed: the session may remain): a resend never creates an account. Every outcome carries the sign-in's state as the store
+/// holds it after the step.
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Ends a sign-in after a log-out</param>
@@ -31,7 +32,10 @@ public sealed class ResendTelegramCodeCommandHandler(
     TimeProvider timeProvider,
     ILogger<ResendTelegramCodeCommandHandler> logger) : IRequestHandler<ResendTelegramCodeCommand, ResendTelegramCodeOutcome>
 {
-    public async Task<ResendTelegramCodeOutcome> Handle(ResendTelegramCodeCommand request, CancellationToken cancellationToken)
+    public async Task<ResendTelegramCodeOutcome> Handle(ResendTelegramCodeCommand request, CancellationToken cancellationToken) =>
+        await StepAsync(request, cancellationToken) with { State = store.StateOf(request.SignInId) };
+
+    private async Task<ResendTelegramCodeOutcome> StepAsync(ResendTelegramCodeCommand request, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
         if (store.Find(request.SignInId, now, out _) is not { } pending || pending.ExpiresUtc <= now || pending.Phase != TelegramSignInPhase.CodeRequired)

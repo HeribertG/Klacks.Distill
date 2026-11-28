@@ -20,6 +20,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// an account and a flood wait end it; a timeout or any other failure end it after a log-out of the new session (when that log-out is
 /// not confirmed: the session may remain). The two-step password
 /// step keeps it; signed in, <see cref="TelegramSignInCompletion"/> finishes it. The code goes straight to Telegram and is kept nowhere.
+/// Every outcome carries the sign-in's state as the store holds it after the step.
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Finishes or ends a sign-in</param>
@@ -33,7 +34,10 @@ public sealed class SubmitTelegramCodeCommandHandler(
     TimeProvider timeProvider,
     ILogger<SubmitTelegramCodeCommandHandler> logger) : IRequestHandler<SubmitTelegramCodeCommand, SubmitTelegramSignInOutcome>
 {
-    public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramCodeCommand request, CancellationToken cancellationToken)
+    public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramCodeCommand request, CancellationToken cancellationToken) =>
+        await StepAsync(request, cancellationToken) with { State = store.StateOf(request.SignInId) };
+
+    private async Task<SubmitTelegramSignInOutcome> StepAsync(SubmitTelegramCodeCommand request, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
         if (store.Find(request.SignInId, now, out var expired) is not { } pending)
