@@ -297,6 +297,23 @@ public class ResolveMailOpenLinkCommandHandlerTests
     }
 
     [Test]
+    public async Task The_minute_budget_counts_attempts_so_failing_refreshes_do_not_reach_the_token_resolver_after_the_limit()
+    {
+        _graphTokens.ResolveAsync(_account, Arg.Any<CancellationToken>()).Returns(GraphTokenResolution.Unresolved(GraphTokenStatus.Unavailable));
+        for (var attempt = 0; attempt < MailOpenLinkDefaults.MaxLookupsPerMinute; attempt++)
+        {
+            (await Handle()).Refusal.ShouldBe(MailOpenLinkRefusal.MicrosoftUnavailable);
+        }
+
+        var outcome = await Handle();
+
+        outcome.Refusal.ShouldBe(MailOpenLinkRefusal.GraphThrottled);
+        outcome.RetryAfterSeconds.ShouldBe(MailOpenLinkDefaults.LookupWindowSeconds);
+        await _graphTokens.Received(MailOpenLinkDefaults.MaxLookupsPerMinute).ResolveAsync(_account, Arg.Any<CancellationToken>());
+        await _graph.DidNotReceiveWithAnyArgs().FindWebLinkAsync(default!, default!, default);
+    }
+
+    [Test]
     public async Task A_forbidden_answer_marks_the_open_links_for_renewal()
     {
         GraphAnswers(GraphWebLinkLookup.Of(GraphWebLinkLookupKind.Forbidden));

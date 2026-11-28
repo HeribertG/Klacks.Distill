@@ -5,8 +5,9 @@ using Klacks.Distill.Api.Application.Constants;
 namespace Klacks.Distill.Api.Application.Interfaces;
 
 /// <summary>
-/// One in-memory gate per account in front of Microsoft Graph: at most <see cref="MailOpenLinkDefaults.MaxLookupsPerMinute"/> lookups
-/// per rolling <see cref="MailOpenLinkDefaults.LookupWindowSeconds"/> seconds, and closed after Graph throttled until its wait is over
+/// One in-memory gate per account in front of Microsoft Graph: at most <see cref="MailOpenLinkDefaults.MaxLookupsPerMinute"/> lookup
+/// attempts (counted before the Graph token is resolved, so a token refresh counts too) per rolling
+/// <see cref="MailOpenLinkDefaults.LookupWindowSeconds"/> seconds, and closed after Graph throttled until its wait is over
 /// (at most <see cref="MailOpenLinkDefaults.MaxRetryAfterSeconds"/>). Lost on restart. Thread-safe.
 /// </summary>
 public interface IGraphLookupGate

@@ -20,7 +20,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// (decision D24): no link gives the refusal <see cref="NoteLinkResolver.RefusalFor"/> names, without any call; a direct link
 /// (Slack, Telegram, Gmail, webmail) is answered as it is. Only an on-request link (a Microsoft mail with open links enabled and a
 /// stored Message-ID) goes on: the mailbox must not need a new sign-in, the Microsoft sign-in must be configured, the account's
-/// lookup gate must be open (D20); then one Graph token (cached or refreshed) and one Graph lookup by Message-ID. The <c>webLink</c>
+/// lookup gate must be open and must count the attempt against the minute's budget (D20) before the Graph token is resolved, so a
+/// failing or superseded token refresh also uses the budget and a reload loop cannot make Microsoft's login endpoint refresh more
+/// than the budget allows; then one Graph token (cached or refreshed) and one Graph lookup by Message-ID. The <c>webLink</c>
 /// is handed on only when <see cref="OutlookWebLinkRule"/> accepts it. A 403 from Graph marks the open links for renewal (checked
 /// against the sign-in the refused token came from), a 401 drops the cached Graph token, a 429 closes the gate for its (capped) wait;
 /// none of them touches the mailbox. Nothing is stored except what the token resolver stores. Log lines carry the reference id and
@@ -94,6 +96,11 @@ public sealed class ResolveMailOpenLinkCommandHandler(
             return Refuse(request, MailOpenLinkRefusal.GraphThrottled, waitSeconds);
         }
 
+        if (!lookupGate.TryEnter(account.Id, now))
+        {
+            return Refuse(request, MailOpenLinkRefusal.GraphThrottled, MailOpenLinkDefaults.LookupWindowSeconds);
+        }
+
         var token = await graphTokens.ResolveAsync(account, cancellationToken);
         if (token.Status != GraphTokenStatus.Resolved || token.AccessToken is not { } accessToken)
         {
@@ -104,11 +111,6 @@ public sealed class ResolveMailOpenLinkCommandHandler(
                 GraphTokenStatus.NotConfigured => MailOpenLinkRefusal.MicrosoftNotConfigured,
                 _ => MailOpenLinkRefusal.MicrosoftUnavailable,
             });
-        }
-
-        if (!lookupGate.TryEnter(account.Id, now))
-        {
-            return Refuse(request, MailOpenLinkRefusal.GraphThrottled, MailOpenLinkDefaults.LookupWindowSeconds);
         }
 
         var lookup = await graph.FindWebLinkAsync(accessToken, messageId, cancellationToken);

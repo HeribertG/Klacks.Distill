@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Enums;
@@ -118,6 +119,26 @@ public class NoteOpenLinkResolveApiTests
         KindOf(await again.Content.ReadAsStringAsync()).ShouldBe("GraphThrottled");
         again.Headers.RetryAfter!.Delta!.Value.TotalSeconds.ShouldBeInRange(1, 3600);
         _graph.Uris.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task While_graph_refreshes_fail_the_click_after_the_minute_budget_does_not_reach_microsoft_s_login_endpoint()
+    {
+        _tokens.GraphRefreshResult = MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed);
+        var client = await StartAsync();
+        var noteId = await SeedAsync(MailOpenLinkState.Enabled);
+        for (var attempt = 0; attempt < MailOpenLinkDefaults.MaxLookupsPerMinute; attempt++)
+        {
+            (await client.PostAsync($"/api/notes/{noteId}/open-link", null)).StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        }
+
+        var response = await client.PostAsync($"/api/notes/{noteId}/open-link", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        KindOf(await response.Content.ReadAsStringAsync()).ShouldBe("GraphThrottled");
+        response.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromSeconds(MailOpenLinkDefaults.LookupWindowSeconds));
+        _tokens.GraphRefreshedTokens.Count.ShouldBe(MailOpenLinkDefaults.MaxLookupsPerMinute);
+        _graph.Uris.ShouldBeEmpty();
     }
 
     [Test]
