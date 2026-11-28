@@ -22,6 +22,7 @@ public static class TelegramSignInRules
     public const string UserNameFormat = "{0} (…{1})";
     public const int CallTimeoutSeconds = 30;
     public const int ShutdownStepWaitSeconds = 10;
+    public const int ExpirySweepIntervalSeconds = 60;
 
     private const string Space = " ";
 

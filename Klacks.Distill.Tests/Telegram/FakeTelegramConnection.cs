@@ -160,6 +160,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     public ValueTask DisposeAsync()
     {
         _world.DisposeCalls[_request.PacingKey] = _world.DisposeCalls.GetValueOrDefault(_request.PacingKey) + 1;
+        _world.FirstDispose.TrySetResult(_request.PacingKey);
         if (_world.SessionAfterDispose is { } saved)
         {
             LatestSession = saved.ToArray();

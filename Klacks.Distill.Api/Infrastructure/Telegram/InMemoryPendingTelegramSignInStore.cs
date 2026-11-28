@@ -9,7 +9,7 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 
 /// <summary>
 /// Process-wide store of pending Telegram sign-ins behind one lock, modelled on the Microsoft sign-in store. Singleton. The expiry sweep
-/// in <see cref="TryReserve"/> takes an expired sign-in only when it can take its gate without waiting, so a running step (which may
+/// (in <see cref="TryReserve"/>, in the sweeping <c>Find</c>, and periodically through <see cref="TelegramSignInSweeper"/>) takes an expired sign-in only when it can take its gate without waiting, so a running step (which may
 /// have just signed the session in) is never disposed under its feet. The accounts with a reserved place are remembered under the same
 /// lock until the place is filled or given back, so a second renewal of one account is refused even before the first is added.
 /// Disposed by the container when the application stops: every sign-in still held is ended and its connection disposed under its
@@ -28,19 +28,11 @@ public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider
 
     public TelegramSignInReservation TryReserve(DateTime nowUtc, Guid? accountId)
     {
-        var expired = new List<PendingTelegramSignIn>();
+        List<PendingTelegramSignIn> expired;
         var reservation = TelegramSignInReservation.Full;
         lock (_gate)
         {
-            foreach (var entry in _signIns.Values.Where(entry => entry.ExpiresUtc <= nowUtc).ToList())
-            {
-                if (entry.Gate.Wait(0))
-                {
-                    _signIns.Remove(entry.Id);
-                    expired.Add(entry);
-                }
-            }
-
+            expired = TakeExpired(nowUtc);
             if (accountId is { } renewed
                 && (_reservedAccounts.Contains(renewed) || _signIns.Values.Any(entry => entry.AccountId == renewed)))
             {
@@ -93,6 +85,36 @@ public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider
         }
     }
 
+    public PendingTelegramSignIn? Find(Guid signInId, DateTime nowUtc, out bool expired)
+    {
+        List<PendingTelegramSignIn> swept;
+        PendingTelegramSignIn? found;
+        lock (_gate)
+        {
+            swept = TakeExpired(nowUtc);
+            found = _signIns.GetValueOrDefault(signInId);
+        }
+
+        expired = swept.Exists(entry => entry.Id == signInId);
+        foreach (var entry in swept)
+        {
+            _ = DisposeAndReleaseAsync(entry);
+        }
+
+        return found;
+    }
+
+    public async Task SweepExpiredAsync(DateTime nowUtc)
+    {
+        List<PendingTelegramSignIn> swept;
+        lock (_gate)
+        {
+            swept = TakeExpired(nowUtc);
+        }
+
+        await Task.WhenAll(swept.Select(DisposeAndReleaseAsync));
+    }
+
     public PendingTelegramSignIn? Remove(Guid signInId)
     {
         lock (_gate)
@@ -139,6 +161,21 @@ public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider
         {
             entry.Gate.Release();
         }
+    }
+
+    private List<PendingTelegramSignIn> TakeExpired(DateTime nowUtc)
+    {
+        var expired = new List<PendingTelegramSignIn>();
+        foreach (var entry in _signIns.Values.Where(entry => entry.ExpiresUtc <= nowUtc).ToList())
+        {
+            if (entry.Gate.Wait(0))
+            {
+                _signIns.Remove(entry.Id);
+                expired.Add(entry);
+            }
+        }
+
+        return expired;
     }
 
     private void ForgetReservedAccount(Guid? accountId)

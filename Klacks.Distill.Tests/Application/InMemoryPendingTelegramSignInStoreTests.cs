@@ -89,6 +89,75 @@ public class InMemoryPendingTelegramSignInStoreTests
     }
 
     [Test]
+    public async Task Looking_up_a_sign_in_sweeps_every_expired_one_and_reports_the_requested_one_as_expired()
+    {
+        var world = new FakeTelegram();
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var expired = Pending(world, Now.AddMinutes(-1));
+        var otherExpired = Pending(world, Now.AddMinutes(-2));
+        var live = Pending(world, Now.AddMinutes(10));
+        foreach (var pending in new[] { expired, otherExpired, live })
+        {
+            await pending.Connection.ConnectAsync(CancellationToken.None);
+            store.TryReserve(Now.AddMinutes(-20), null);
+            store.AddReserved(pending);
+        }
+
+        store.Find(expired.Id, Now, out var wasExpired).ShouldBeNull();
+
+        wasExpired.ShouldBeTrue();
+        world.DisposeCalls[expired.Id].ShouldBe(1);
+        world.DisposeCalls[otherExpired.Id].ShouldBe(1);
+        store.Find(otherExpired.Id).ShouldBeNull();
+        store.Find(live.Id, Now, out var liveExpired).ShouldBe(live);
+        liveExpired.ShouldBeFalse();
+        store.Find(Guid.NewGuid(), Now, out var unknownExpired).ShouldBeNull();
+        unknownExpired.ShouldBeFalse();
+        world.OpenConnections.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Looking_up_an_expired_sign_in_whose_step_is_running_returns_it_untouched()
+    {
+        var world = new FakeTelegram();
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var running = Pending(world, Now.AddMinutes(-1));
+        await running.Connection.ConnectAsync(CancellationToken.None);
+        store.TryReserve(Now.AddMinutes(-20), null);
+        store.AddReserved(running);
+        await running.Gate.WaitAsync();
+
+        store.Find(running.Id, Now, out var expired).ShouldBe(running);
+
+        expired.ShouldBeFalse();
+        world.DisposeCalls.ShouldNotContainKey(running.Id);
+    }
+
+    [Test]
+    public async Task The_sweep_disposes_every_expired_sign_in_and_skips_one_whose_step_is_running()
+    {
+        var world = new FakeTelegram();
+        var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        var expired = Pending(world, Now.AddMinutes(-1));
+        var running = Pending(world, Now.AddMinutes(-1));
+        foreach (var pending in new[] { expired, running })
+        {
+            await pending.Connection.ConnectAsync(CancellationToken.None);
+            store.TryReserve(Now.AddMinutes(-20), null);
+            store.AddReserved(pending);
+        }
+
+        await running.Gate.WaitAsync();
+
+        await store.SweepExpiredAsync(Now);
+
+        world.DisposeCalls[expired.Id].ShouldBe(1);
+        expired.Gate.CurrentCount.ShouldBe(1);
+        world.DisposeCalls.ShouldNotContainKey(running.Id);
+        store.Find(running.Id).ShouldBe(running);
+    }
+
+    [Test]
     public void Remove_returns_the_sign_in_once()
     {
         var store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);

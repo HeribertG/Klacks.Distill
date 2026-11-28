@@ -33,9 +33,9 @@ public sealed class SubmitTelegramCodeCommandHandler(
     public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramCodeCommand request, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        if (store.Find(request.SignInId) is not { } pending)
+        if (store.Find(request.SignInId, now, out var expired) is not { } pending)
         {
-            return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.UnknownSignIn);
+            return new SubmitTelegramSignInOutcome(expired ? SubmitTelegramSignInResult.Expired : SubmitTelegramSignInResult.UnknownSignIn);
         }
 
         await pending.Gate.WaitAsync(cancellationToken);

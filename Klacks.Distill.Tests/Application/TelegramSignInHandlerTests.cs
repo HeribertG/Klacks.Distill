@@ -14,6 +14,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Telegram;
+using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.AspNetCore.DataProtection;
@@ -44,6 +45,7 @@ public class TelegramSignInHandlerTests
     private InMemoryPendingTelegramSignInStore _store = null!;
     private DataProtectionSecretProtector _protector = null!;
     private MovableClock _clock = null!;
+    private ManualTimeProvider _time = null!;
     private MailboxCreationLock _creationLock = null!;
 
     [SetUp]
@@ -51,7 +53,8 @@ public class TelegramSignInHandlerTests
     {
         _world = new FakeTelegram { SessionAfterConnect = SessionBytes };
         _accounts = new InMemorySourceAccountRepository(conditionalWrites: true);
-        _store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
+        _time = new ManualTimeProvider(new DateTimeOffset(Now));
+        _store = new InMemoryPendingTelegramSignInStore(_time);
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _clock = new MovableClock(Now);
         _creationLock = new MailboxCreationLock();
@@ -632,7 +635,7 @@ public class TelegramSignInHandlerTests
         _world.HoldSignIn = hold.Task;
 
         var submit = SubmitCodeAsync(signInId, Code);
-        var cancel = new CancelTelegramSignInCommandHandler(_store).Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None);
+        var cancel = new CancelTelegramSignInCommandHandler(_store, _time).Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None);
 
         cancel.IsCompleted.ShouldBeFalse();
         _world.OpenConnections.ShouldBe(1);
@@ -804,7 +807,7 @@ public class TelegramSignInHandlerTests
     public async Task Cancel_ends_the_sign_in_and_disposes_its_connection_once()
     {
         var signInId = (await StartAsync()).Started!.SignInId;
-        var handler = new CancelTelegramSignInCommandHandler(_store);
+        var handler = new CancelTelegramSignInCommandHandler(_store, _time);
 
         (await handler.Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None)).ShouldBeTrue();
         (await handler.Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None)).ShouldBeFalse();
@@ -812,6 +815,19 @@ public class TelegramSignInHandlerTests
         _world.DisposeCalls[signInId].ShouldBe(1);
         _world.LogOuts.ShouldBe(0);
         (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.UnknownSignIn);
+    }
+
+    [Test]
+    public async Task Cancelling_an_expired_sign_in_ends_it_through_the_sweep_and_counts_as_cancelled()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.SignInLifetimeSeconds));
+        var handler = new CancelTelegramSignInCommandHandler(_store, _time);
+
+        (await handler.Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None)).ShouldBeTrue();
+        (await handler.Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None)).ShouldBeFalse();
+        _world.DisposeCalls[signInId].ShouldBe(1);
+        _world.OpenConnections.ShouldBe(0);
     }
 
     [Test]

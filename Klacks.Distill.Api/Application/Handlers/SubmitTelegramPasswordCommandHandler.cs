@@ -32,9 +32,9 @@ public sealed class SubmitTelegramPasswordCommandHandler(
     public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramPasswordCommand request, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        if (store.Find(request.SignInId) is not { } pending)
+        if (store.Find(request.SignInId, now, out var expired) is not { } pending)
         {
-            return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.UnknownSignIn);
+            return new SubmitTelegramSignInOutcome(expired ? SubmitTelegramSignInResult.Expired : SubmitTelegramSignInResult.UnknownSignIn);
         }
 
         await pending.Gate.WaitAsync(cancellationToken);

@@ -41,6 +41,8 @@ internal sealed class FakeTelegram
 
     internal Dictionary<Guid, int> DisposeCalls { get; } = [];
 
+    internal TaskCompletionSource<Guid> FirstDispose { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     internal Task? HoldSignIn { get; set; }
 
     internal Task? HoldSelf { get; set; }

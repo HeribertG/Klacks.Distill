@@ -62,6 +62,7 @@ builder.Services.AddSingleton<ITelegramSessionLock, TelegramSessionLock>();
 builder.Services.AddSingleton<ITelegramFloodGate, TelegramFloodGate>();
 builder.Services.AddSingleton<ITelegramConnectionFactory, WTelegramConnectionFactory>();
 builder.Services.AddSingleton<IPendingTelegramSignInStore, InMemoryPendingTelegramSignInStore>();
+builder.Services.AddHostedService<TelegramSignInSweeper>();
 builder.Services.AddScoped<TelegramSignInCompletion>();
 builder.Services.AddScoped<TelegramSessionKeeper>();
 builder.Services.AddScoped<TelegramAccountSession>();

@@ -9,8 +9,8 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 /// <summary>
 /// Holds started Telegram sign-ins (design 4.2): at most <see cref="TelegramDefaults.MaxPendingSignIns"/> that have not expired,
 /// reserved places included, and at most one reserved or waiting sign-in per account being renewed (decided under the same lock as
-/// the reservation, so two renewals of one account can never both reach Telegram). Whenever a place is reserved, expired ones are
-/// dropped and their connection disposed, except one whose <see cref="PendingTelegramSignIn.Gate"/> is held (a step is running; it
+/// the reservation, so two renewals of one account can never both reach Telegram). Whenever a place is reserved, a sign-in is looked
+/// up with "now", or the periodic sweep runs, expired ones are dropped and their connection disposed, except one whose <see cref="PendingTelegramSignIn.Gate"/> is held (a step is running; it
 /// ends the sign-in itself). Thread-safe; lost on restart (the user then starts again); every held connection is disposed when the
 /// store is disposed at shutdown.
 /// </summary>
@@ -31,7 +31,21 @@ public interface IPendingTelegramSignInStore
     /// </summary>
     void ReleaseReservation(Guid? accountId);
 
+    /// <summary>
+    /// Looks a sign-in up without sweeping; for a step that already holds the sign-in's gate.
+    /// </summary>
     PendingTelegramSignIn? Find(Guid signInId);
+
+    /// <summary>
+    /// Sweeps every expired sign-in whose step is not running (disposing its connection under its gate), then looks the sign-in up.
+    /// </summary>
+    /// <param name="expired">True when the requested sign-in was among the swept ones (it is then gone)</param>
+    PendingTelegramSignIn? Find(Guid signInId, DateTime nowUtc, out bool expired);
+
+    /// <summary>
+    /// Sweeps every expired sign-in whose step is not running and waits until their connections are disposed.
+    /// </summary>
+    Task SweepExpiredAsync(DateTime nowUtc);
 
     /// <returns>The removed sign-in (only this caller disposes its connection), or null when it was not held</returns>
     PendingTelegramSignIn? Remove(Guid signInId);

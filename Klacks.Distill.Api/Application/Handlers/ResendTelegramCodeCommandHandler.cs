@@ -32,7 +32,7 @@ public sealed class ResendTelegramCodeCommandHandler(
     public async Task<ResendTelegramCodeOutcome> Handle(ResendTelegramCodeCommand request, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        if (store.Find(request.SignInId) is not { } pending || pending.ExpiresUtc <= now || pending.Phase != TelegramSignInPhase.CodeRequired)
+        if (store.Find(request.SignInId, now, out _) is not { } pending || pending.ExpiresUtc <= now || pending.Phase != TelegramSignInPhase.CodeRequired)
         {
             return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.UnknownSignIn);
         }
