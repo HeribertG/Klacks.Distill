@@ -243,6 +243,7 @@ public class NoteStateApiTests
     }
 
     [TestCase("receivedBefore=yesterday", "ReceivedBefore")]
+    [TestCase("receivedBefore=2026-11-21T08:00:00+01:00", "ReceivedBefore")]
     [TestCase("minImportance=9", "MinImportance")]
     [TestCase("search=a%20b%20c%20d%20e%20f", "Search")]
     public async Task The_counts_refuse_what_the_list_refuses(string query, string key)
@@ -252,6 +253,18 @@ public class NoteStateApiTests
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errors")
             .EnumerateObject().Select(property => property.Name).ShouldContain(key);
+    }
+
+    [TestCase("receivedBefore=2026-11-20T09:00:00%2B01:00", 0)]
+    [TestCase("receivedBefore=2026-11-20T09:00:00.001%2B01:00", 1)]
+    [TestCase("receivedBefore=2026-11-20T08:00:00.001Z", 1)]
+    public async Task A_percent_encoded_offset_or_z_is_read_as_the_instant_it_names(string query, int open)
+    {
+        await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync());
+
+        var body = JsonDocument.Parse(await _client.GetStringAsync($"{CountsPath}?{query}")).RootElement;
+
+        body.GetProperty("open").GetInt32().ShouldBe(open);
     }
 
     private static string DonePath(Guid id) => $"{NotesPath}/{id}/done";
