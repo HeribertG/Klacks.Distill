@@ -1,11 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { ThemeService } from '../../../../application/preferences/theme.service';
 import { PreferenceStorageService } from '../../../../infrastructure/storage/preference-storage.service';
+import { settingsOf } from '../../../../testing/ai-settings.testing';
 import { textOf } from '../../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
+import { ToastService } from '../../../toast/toast.service';
 import { ProfileCustomSettingComponent } from './profile-custom-setting.component';
 
 const THEME_SELECT = 'profile-custom-setting-theme-select';
@@ -16,12 +20,12 @@ describe('ProfileCustomSettingComponent', () => {
     const storage = { read: vi.fn().mockReturnValue(null), write: vi.fn() };
     TestBed.configureTestingModule({
       imports: [ProfileCustomSettingComponent],
-      providers: [englishTranslation(), { provide: PreferenceStorageService, useValue: storage }],
+      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation(), { provide: PreferenceStorageService, useValue: storage }],
     });
     useEnglish();
     const fixture = TestBed.createComponent(ProfileCustomSettingComponent);
     fixture.detectChanges();
-    return { fixture, host: fixture.nativeElement as HTMLElement, storage };
+    return { fixture, host: fixture.nativeElement as HTMLElement, storage, http: TestBed.inject(HttpTestingController) };
   };
 
   const options = (host: HTMLElement, selectId: string): HTMLOptionElement[] =>
@@ -35,6 +39,7 @@ describe('ProfileCustomSettingComponent', () => {
   };
 
   afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
     vi.restoreAllMocks();
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.removeAttribute('lang');
@@ -88,13 +93,92 @@ describe('ProfileCustomSettingComponent', () => {
   });
 
   it('switches and stores the chosen language, and the tile follows it', () => {
-    const { fixture, host, storage } = create();
+    const { fixture, host, storage, http } = create();
 
     choose(fixture, LANGUAGE_SELECT, 'de');
+    http.expectOne('/api/settings').flush(settingsOf({ noteLanguage: 'de' }));
 
     expect(TestBed.inject(LanguageService).language()).toBe('de');
     expect(document.documentElement.lang).toBe('de');
     expect(storage.write).toHaveBeenCalledWith('distill.language', 'de');
     expect(textOf(host.querySelector('#profile-custom-setting-header'))).toBe('Persönliche Einstellungen');
+  });
+
+  it('says under the language that Distill writes new notes in it', () => {
+    const { host } = create();
+
+    expect(textOf(host.querySelector('#profile-custom-setting-language-hint'))).toBe(
+      'Distill writes new notes in this language, whatever the language of the mail or Slack message.',
+    );
+    expect(host.querySelector(`#${LANGUAGE_SELECT}`)?.getAttribute('aria-describedby')).toBe('profile-custom-setting-language-hint');
+  });
+
+  it('sets the note language on the server to the chosen language and leaves the budget alone', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'fr');
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'de', dailyTokenBudget: 777 }));
+    const put = http.expectOne({ method: 'PUT', url: '/api/settings' });
+
+    expect(put.request.body).toEqual({ noteLanguage: 'fr', dailyTokenBudget: 777 });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+  });
+
+  it('sends nothing when the stored note language already is the chosen language', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'en');
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'en-GB' }));
+
+    http.expectNone({ method: 'PUT', url: '/api/settings' });
+  });
+
+  it('sends nothing for a value that is not one of the languages', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'es');
+
+    http.expectNone('/api/settings');
+  });
+
+  it('keeps the language of the interface and shows an error toast, in the new language, when the note language cannot be saved', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'de');
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'en' }));
+    http.expectOne({ method: 'PUT', url: '/api/settings' }).flush(null, { status: 500, statusText: 'Server Error' });
+
+    expect(TestBed.inject(LanguageService).language()).toBe('de');
+    expect(TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl)).toEqual([
+      'Die Oberfläche ist umgestellt, aber die Sprache für neue Notizen konnte nicht gespeichert werden. Wähle die Sprache später noch einmal.',
+    ]);
+  });
+
+  it('says nothing when the session has ended (the sign-in page takes over)', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'de');
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+  });
+
+  it('writes quick changes one after the other, so the last choice is the one that stays', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'fr');
+    choose(fixture, LANGUAGE_SELECT, 'it');
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'de' }));
+    const first = http.expectOne({ method: 'PUT', url: '/api/settings' });
+    expect(first.request.body.noteLanguage).toBe('fr');
+    http.expectNone({ method: 'GET', url: '/api/settings' });
+
+    first.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'fr' }));
+    const second = http.expectOne({ method: 'PUT', url: '/api/settings' });
+
+    expect(second.request.body.noteLanguage).toBe('it');
+    second.flush(null, { status: 204, statusText: 'No Content' });
   });
 });

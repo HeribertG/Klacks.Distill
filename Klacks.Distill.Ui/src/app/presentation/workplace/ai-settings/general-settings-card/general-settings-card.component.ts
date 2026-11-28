@@ -1,13 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Card "Allgemein" of the AI settings: the language of the notes (suggestions plus a free code) and the daily token
- * budget with today's use, and the save icon in the header, which is switched off while nothing differs from the stored
- * settings. The budget field is required and takes whole numbers from 0 to 100000000; a cleared field is
- * null and is refused (never read as 0), and 0 itself means that no AI call is made at all, so it is only saved after
+ * Card "Allgemein" of the AI settings: the daily token budget with today's use, and the save icon in the header, which is
+ * switched off while nothing differs from the stored settings. The language of the notes is not set here: it follows the
+ * language chosen in the profile, so a save sends the stored note language unchanged. The budget field is required and
+ * takes whole numbers from 0 to 100000000; a cleared field is null and is refused (never read as 0), and 0 itself means
+ * that no AI call is made at all, so it is only saved after
  * a confirmation. Entries are checked before they are sent; a refusal of the API is shown inline. One save runs at a
  * time.
- * @param noteLanguage - The text of the language field
  * @param budgetText - The raw text of the budget field (kept as typed, so a half-typed number is never overwritten)
  * @param busy - A save is running or is being confirmed
  */
@@ -18,12 +18,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
 import { LanguageService } from '../../../../application/preferences/language.service';
-import {
-  AiSettingsLimits,
-  NOTE_LANGUAGE_SUGGESTIONS,
-} from '../../../../domain/constants/ai-settings-limits.constants';
+import { AiSettingsLimits } from '../../../../domain/constants/ai-settings-limits.constants';
 import { isValidBudget, parseBudget } from '../../../../domain/helpers/daily-budget.helper';
-import { isValidNoteLanguage } from '../../../../domain/helpers/note-language.helper';
 import { formatCount } from '../../../../domain/helpers/number-format.helper';
 import { UpdateDistillSettingsRequest } from '../../../../domain/models/settings/update-distill-settings-request.interface';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
@@ -34,7 +30,6 @@ import { ToastService } from '../../../toast/toast.service';
 import { GENERAL_ICONS } from './general-icons.constants';
 
 const SAVED_KEY = 'common.saved';
-const LANGUAGE_ERROR_KEY = 'ai-settings.general.error.language';
 const BUDGET_ERROR_KEY = 'ai-settings.general.error.budget';
 const ZERO_TITLE_KEY = 'ai-settings.general.budget-confirm-title';
 const ZERO_MESSAGE_KEY = 'ai-settings.general.budget-confirm';
@@ -56,21 +51,17 @@ export class GeneralSettingsCardComponent {
   private readonly uiLanguage = inject(LanguageService).language;
 
   protected readonly icons = GENERAL_ICONS;
-  protected readonly suggestions = NOTE_LANGUAGE_SUGGESTIONS;
-  protected readonly languageMaxLength = AiSettingsLimits.NOTE_LANGUAGE_MAX_LENGTH;
   protected readonly budgetMin = AiSettingsLimits.DAILY_BUDGET_MIN;
   protected readonly budgetMax = AiSettingsLimits.DAILY_BUDGET_MAX;
 
-  protected readonly noteLanguage = linkedSignal(() => this.page.settings()?.noteLanguage ?? '');
   protected readonly budgetText = linkedSignal(() => String(this.page.settings()?.dailyTokenBudget ?? ''));
   protected readonly busy = signal(false);
-  protected readonly languageErrorKey = signal<string | null>(null);
   protected readonly budgetErrorKey = signal<string | null>(null);
   protected readonly saveErrorKey = signal<string | null>(null);
 
   protected readonly changed = computed(() => {
     const stored = this.page.settings();
-    return stored !== null && (this.noteLanguage().trim() !== stored.noteLanguage || this.budgetText().trim() !== String(stored.dailyTokenBudget));
+    return stored !== null && this.budgetText().trim() !== String(stored.dailyTokenBudget);
   });
   protected readonly zeroSelected = computed(() => parseBudget(this.budgetText()) === 0);
   protected readonly rangeParams = computed(() => ({
@@ -84,11 +75,6 @@ export class GeneralSettingsCardComponent {
       budget: formatCount(settings?.dailyTokenBudget ?? 0, this.uiLanguage()),
     };
   });
-
-  protected onLanguageInput(value: string): void {
-    this.noteLanguage.set(value);
-    this.languageErrorKey.set(null);
-  }
 
   protected onBudgetInput(value: string): void {
     this.budgetText.set(value);
@@ -110,14 +96,13 @@ export class GeneralSettingsCardComponent {
 
   private checkedRequest(): UpdateDistillSettingsRequest | null {
     this.saveErrorKey.set(null);
-    const language = this.noteLanguage().trim();
+    const stored = this.page.settings();
     const budget = parseBudget(this.budgetText());
-    this.languageErrorKey.set(isValidNoteLanguage(language) ? null : LANGUAGE_ERROR_KEY);
     this.budgetErrorKey.set(isValidBudget(budget) ? null : BUDGET_ERROR_KEY);
-    if (this.languageErrorKey() !== null || this.budgetErrorKey() !== null || budget === null) {
+    if (stored === null || this.budgetErrorKey() !== null || budget === null) {
       return null;
     }
-    return { noteLanguage: language, dailyTokenBudget: budget };
+    return { noteLanguage: stored.noteLanguage, dailyTokenBudget: budget };
   }
 
   private confirmZero(request: UpdateDistillSettingsRequest): void {

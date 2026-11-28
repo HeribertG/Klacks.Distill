@@ -12,10 +12,9 @@ import { TranslateService } from '@ngx-translate/core';
 import { Observable } from 'rxjs';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
 import { CORE_LANGUAGES, DEFAULT_LANGUAGE } from '../../domain/constants/ui-languages.constants';
+import { primaryLanguageSubtag } from '../../domain/helpers/primary-language-subtag.helper';
 import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
-
-const LANGUAGE_TAG_SEPARATOR = '-';
 
 @Injectable({ providedIn: 'root' })
 export class LanguageService {
@@ -36,7 +35,7 @@ export class LanguageService {
 
   private resolveInitial(): UiLanguage {
     const stored = this.storage.read(StorageKeys.LANGUAGE);
-    const browser = (this.document.defaultView?.navigator.language ?? '').toLowerCase().split(LANGUAGE_TAG_SEPARATOR)[0];
+    const browser = primaryLanguageSubtag(this.document.defaultView?.navigator.language ?? '');
     return this.supported(stored) ?? this.supported(browser) ?? DEFAULT_LANGUAGE;
   }
 

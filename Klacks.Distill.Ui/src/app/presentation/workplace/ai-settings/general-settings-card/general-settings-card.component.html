@@ -22,32 +22,6 @@
       <div class="card-body">
         <div class="fields">
           <div class="field">
-            <label class="form-label" for="general-language">{{ 'ai-settings.general.language' | translate }}</label>
-            <input
-              class="form-control language-input"
-              type="text"
-              id="general-language"
-              name="note-language"
-              list="general-language-suggestions"
-              autocomplete="off"
-              spellcheck="false"
-              #languageInput
-              [value]="noteLanguage()"
-              [attr.maxlength]="languageMaxLength"
-              [class.is-invalid]="languageErrorKey() !== null"
-              [attr.aria-invalid]="languageErrorKey() !== null ? true : null"
-              aria-describedby="general-language-hint general-error"
-              (input)="onLanguageInput(languageInput.value)"
-            />
-            <datalist id="general-language-suggestions">
-              @for (code of suggestions; track code) {
-                <option [value]="code"></option>
-              }
-            </datalist>
-            <div class="form-text" id="general-language-hint">{{ 'ai-settings.general.language-hint' | translate }}</div>
-          </div>
-
-          <div class="field">
             <label class="form-label" for="general-budget">{{ 'ai-settings.general.budget' | translate }}</label>
             <input
               class="form-control budget-input"
@@ -77,9 +51,6 @@
         <p class="used-today">{{ 'ai-settings.general.used-today' | translate: usedParams() }}</p>
 
         <div class="field-error" id="general-error" role="alert" aria-live="assertive">
-          @if (languageErrorKey(); as key) {
-            <p class="error-text">{{ key | translate }}</p>
-          }
           @if (budgetErrorKey(); as key) {
             <p class="error-text">{{ key | translate: rangeParams() }}</p>
           }

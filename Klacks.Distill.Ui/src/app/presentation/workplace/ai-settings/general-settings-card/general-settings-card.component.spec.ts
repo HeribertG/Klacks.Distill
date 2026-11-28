@@ -42,7 +42,6 @@ describe('GeneralSettingsCardComponent', () => {
     await settle(fixture);
   };
 
-  const language = (): HTMLInputElement => host.querySelector('#general-language') as HTMLInputElement;
   const budget = (): HTMLInputElement => host.querySelector('#general-budget') as HTMLInputElement;
   const change = async (value = '300000'): Promise<void> => {
     typeInto(budget(), value);
@@ -70,21 +69,18 @@ describe('GeneralSettingsCardComponent', () => {
   afterEach(() => http.verify());
 
   describe('the form', () => {
-    it('shows the stored language and budget and today\'s use with grouped digits', async () => {
+    it('shows the stored budget and today\'s use with grouped digits', async () => {
       await open();
 
-      expect(language().value).toBe('de');
       expect(budget().value).toBe('250000');
       expect(textOf(host.querySelector('.used-today'))).toBe('Used today: 1,200 of 250,000 tokens');
     });
 
-    it('offers de, en, fr, it and es as suggestions and still allows another code', async () => {
+    it('has no field for the note language: it follows the language of the profile', async () => {
       await open();
 
-      const options = Array.from(host.querySelectorAll('datalist option')).map((option) => option.getAttribute('value'));
-      expect(options).toEqual(['de', 'en', 'fr', 'it', 'es']);
-      expect(language().getAttribute('list')).toBe('general-language-suggestions');
-      expect(language().getAttribute('maxlength')).toBe('10');
+      expect(host.querySelector('#general-language')).toBeNull();
+      expect(host.querySelector('datalist')).toBeNull();
     });
 
     it('makes the budget a required number field with the range of the API', async () => {
@@ -107,12 +103,6 @@ describe('GeneralSettingsCardComponent', () => {
       expect(hint).toContain('all these messages wait; notes without AI (Slack accounts in the mode "Only notify") are still written');
       expect(hint).toContain('There is no "unlimited"; use the maximum 100,000,000');
       expect(hint).toContain('the field must not be empty');
-    });
-
-    it('explains the language and what the note language does', async () => {
-      await open();
-
-      expect(textOf(host.querySelector('#general-language-hint'))).toContain('whatever the language of the mail or Slack message');
     });
 
     it('shows only its title while the settings are not loaded: no field and no save icon', async () => {
@@ -141,16 +131,12 @@ describe('GeneralSettingsCardComponent', () => {
       await open();
       expect(saveButton().disabled).toBe(true);
 
-      typeInto(language(), 'en');
-      await settle(fixture);
-      expect(saveButton().disabled).toBe(false);
-
-      typeInto(language(), 'de');
-      await settle(fixture);
-      expect(saveButton().disabled).toBe(true);
-
       await change();
       expect(saveButton().disabled).toBe(false);
+
+      typeInto(budget(), '250000');
+      await settle(fixture);
+      expect(saveButton().disabled).toBe(true);
     });
 
     it('is off again after a successful save, when the reloaded settings equal the entry', async () => {
@@ -183,17 +169,6 @@ describe('GeneralSettingsCardComponent', () => {
   });
 
   describe('checks before sending', () => {
-    it.each(['de_CH', 'deutsch', 'd', 'en-', ''])('refuses the language "%s"', async (code) => {
-      await open();
-      typeInto(language(), code);
-      await settle(fixture);
-
-      await save();
-
-      http.expectNone('/api/settings');
-      expect(alertText()).toContain('Enter a language code');
-    });
-
     it('refuses a cleared budget (null), and does not turn it into 0', async () => {
       await open();
       typeInto(budget(), '');
@@ -231,9 +206,8 @@ describe('GeneralSettingsCardComponent', () => {
   });
 
   describe('saving', () => {
-    it('sends the trimmed language and the budget, shows a toast and reloads', async () => {
-      await open();
-      typeInto(language(), ' en-GB ');
+    it('sends the stored note language unchanged with the budget, shows a toast and reloads', async () => {
+      await open(settingsOf({ noteLanguage: 'en-GB' }));
       typeInto(budget(), '500000');
       await settle(fixture);
 

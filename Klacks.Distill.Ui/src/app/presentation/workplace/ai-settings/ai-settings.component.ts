@@ -3,7 +3,7 @@
 /**
  * The section "KI" of the settings page: what the AI provider receives, a notice when the default model cannot write notes, and
  * the three cards: the AI providers (address, key, on/off), the models (add, delete, choose the default) and the general
- * settings (language of the notes, daily token budget). The page service loads the three lists when the section opens and is
+ * settings (daily token budget). The page service loads the three lists when the section opens and is
  * shared by the three cards and their dialogs; it ends with the section.
  * @param loaded - Emits once, when the first load of the three lists has ended (answered or failed), so the page can scroll again after the cards have grown
  */

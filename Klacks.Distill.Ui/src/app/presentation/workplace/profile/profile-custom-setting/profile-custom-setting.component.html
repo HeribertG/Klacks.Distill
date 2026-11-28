@@ -25,7 +25,12 @@
         {{ 'profile.settings.language' | translate }}
       </label>
       <span class="filler"></span>
-      <select class="form-select lang-select" id="profile-custom-setting-language-select" (change)="onLanguageChanged($event)">
+      <select
+        class="form-select lang-select"
+        id="profile-custom-setting-language-select"
+        aria-describedby="profile-custom-setting-language-hint"
+        (change)="onLanguageChanged($event)"
+      >
         @for (language of languages; track language) {
           <option [value]="language" [selected]="language === selectedLanguage()">
             {{ displayNames[language] }}
@@ -33,6 +38,7 @@
         }
       </select>
     </div>
+    <p id="profile-custom-setting-language-hint" class="form-text">{{ 'profile.settings.language-hint' | translate }}</p>
   </div>
 
   <div class="bottom-border-space"></div>

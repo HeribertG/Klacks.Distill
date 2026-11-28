@@ -3,14 +3,21 @@
 /**
  * Tile with the personal settings of the profile page, built like the sister product's custom-setting card: the colour
  * theme (eight themes) and the UI language, each language named in its own language. A choice applies at once and is
- * kept as a preference in the browser; a value outside the lists is ignored.
+ * kept as a preference in the browser; a value outside the lists is ignored. The language is also the language in
+ * which Distill writes new notes, so a change is sent to the server too, one change after the other so that the last
+ * choice is the one that stays; when that fails, an error toast says so.
  */
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { concatMap, Subject, switchMap } from 'rxjs';
 import { LanguageService } from '../../../../application/preferences/language.service';
+import { NoteLanguageSyncService } from '../../../../application/preferences/note-language-sync.service';
 import { ThemeService } from '../../../../application/preferences/theme.service';
 import { THEME_OPTIONS } from '../../../../domain/constants/theme-options.constants';
+import { UiLanguage } from '../../../../domain/models/preferences/ui-language.type';
 import { CORE_LANGUAGES, LANGUAGE_DISPLAY_NAMES } from '../../../../domain/constants/ui-languages.constants';
+import { ToastService } from '../../../toast/toast.service';
 
 @Component({
   selector: 'app-profile-custom-setting',
@@ -22,12 +29,26 @@ import { CORE_LANGUAGES, LANGUAGE_DISPLAY_NAMES } from '../../../../domain/const
 export class ProfileCustomSettingComponent {
   private readonly themeService = inject(ThemeService);
   private readonly languageService = inject(LanguageService);
+  private readonly noteLanguage = inject(NoteLanguageSyncService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly changes = new Subject<UiLanguage>();
 
   readonly themes = THEME_OPTIONS;
   readonly languages = CORE_LANGUAGES;
   readonly displayNames = LANGUAGE_DISPLAY_NAMES;
   readonly selectedTheme = this.themeService.theme;
   readonly selectedLanguage = this.languageService.language;
+
+  constructor() {
+    this.changes
+      .pipe(
+        concatMap((language) => this.noteLanguage.follow(language)),
+        switchMap((errorKey) => (errorKey === null ? [] : this.translate.get(errorKey))),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe((text: string) => this.toast.showError(text));
+  }
 
   onThemeChanged(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
@@ -38,6 +59,8 @@ export class ProfileCustomSettingComponent {
   onLanguageChanged(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
     const language = this.languages.find((code) => code === value);
-    if (language) this.languageService.setLanguage(language);
+    if (!language) return;
+    this.languageService.setLanguage(language);
+    this.changes.next(language);
   }
 }
