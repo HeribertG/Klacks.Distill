@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -20,6 +21,9 @@ public class NoteStateRepositoryTests
     private const int LockWaitTimeoutSeconds = 10;
     private const int LockPollMilliseconds = 50;
     private const string UpdateKeyword = "UPDATE";
+    private const string CountKeyword = "count(";
+    private const string CoalesceKeyword = "COALESCE";
+    private const int ShownNotes = 3;
 
     private static readonly DateTime Marked = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Later = new(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc);
@@ -193,6 +197,204 @@ public class NoteStateRepositoryTests
                     await ListedTotalAsync(selection, NoteStateFilter.SteppedBack),
                     await ListedTotalAsync(selection, NoteStateFilter.Done)));
         }
+    }
+
+    [Test]
+    public async Task Marking_the_shown_notes_marks_exactly_the_filtered_tab_and_nothing_else()
+    {
+        var shown = await NoteStateSeed.AccountAsync();
+        var other = await NoteStateSeed.AccountAsync();
+        var shownIds = await SeedOpenAsync(shown, ShownNotes);
+        var otherId = await NoteStateSeed.NoteAsync(other);
+        var doneBefore = await NoteStateSeed.NoteAsync(shown, facts: note => note.DoneUtc = Seen);
+        await NoteStateSeed.SkippedMailRefAsync(shown);
+        await NoteStateSeed.RefWithoutNoteAsync(shown);
+
+        var outcome = await MarkAsync(new NoteSelection { AccountId = shown }, NoteStateFilter.Open, ShownNotes);
+
+        outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, ShownNotes));
+        foreach (var id in shownIds)
+        {
+            (await StoredAsync(id)).DoneUtc.ShouldBe(Marked);
+        }
+
+        (await StoredAsync(otherId)).DoneUtc.ShouldBeNull();
+        (await StoredAsync(doneBefore)).DoneUtc.ShouldBe(Seen);
+    }
+
+    [Test]
+    public async Task The_stepped_back_tab_can_be_marked_and_the_open_one_stays()
+    {
+        var accountId = await NoteStateSeed.AccountAsync();
+        var open = await NoteStateSeed.NoteAsync(accountId);
+        var steppedBack = await NoteStateSeed.NoteAsync(accountId, facts: note =>
+        {
+            note.SourceReadState = SourceReadState.Read;
+            note.SourceReadUtc = Seen;
+        });
+
+        (await MarkAsync(new NoteSelection(), NoteStateFilter.SteppedBack, 1)).Result.ShouldBe(MarkShownNotesDoneResult.Marked);
+
+        (await StoredAsync(steppedBack)).DoneUtc.ShouldBe(Marked);
+        (await StoredAsync(open)).DoneUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_kept_open_note_of_the_open_tab_is_marked_and_keeps_its_kept_open_time()
+    {
+        var kept = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note => note.KeptOpenUtc = Seen);
+
+        (await MarkAsync(new NoteSelection(), NoteStateFilter.Open, 1))
+            .ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, 1));
+
+        var note = await StoredAsync(kept);
+        (note.DoneUtc, note.KeptOpenUtc).ShouldBe((Marked, Seen));
+    }
+
+    [Test]
+    public async Task A_note_written_after_the_ui_counted_makes_the_bulk_a_conflict_and_marks_nothing()
+    {
+        var accountId = await NoteStateSeed.AccountAsync();
+        var shownIds = await SeedOpenAsync(accountId, ShownNotes);
+        var arrived = await NoteStateSeed.NoteAsync(accountId, "Arrived after the count");
+
+        var outcome = await MarkAsync(new NoteSelection(), NoteStateFilter.Open, ShownNotes);
+
+        outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.CountChanged, 0));
+        foreach (var id in shownIds.Append(arrived))
+        {
+            (await StoredAsync(id)).DoneUtc.ShouldBeNull();
+        }
+    }
+
+    [Test]
+    public async Task A_note_written_during_the_bulk_is_not_marked()
+    {
+        var accountId = await NoteStateSeed.AccountAsync();
+        var shownIds = await SeedOpenAsync(accountId, ShownNotes);
+        var arrived = Guid.Empty;
+        var interceptor = new AfterFirstCountInterceptor(async () => arrived = await NoteStateSeed.NoteAsync(accountId, "Arrived during"));
+
+        var outcome = await MarkWithAsync(interceptor, new NoteSelection(), NoteStateFilter.Open, ShownNotes);
+
+        interceptor.Fired.ShouldBeTrue();
+        outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, ShownNotes));
+        (await StoredAsync(arrived)).DoneUtc.ShouldBeNull();
+        foreach (var id in shownIds)
+        {
+            (await StoredAsync(id)).DoneUtc.ShouldBe(Marked);
+        }
+    }
+
+    [Test]
+    public async Task A_bulk_meeting_a_concurrent_change_of_one_of_its_notes_is_a_conflict_and_marks_nothing()
+    {
+        var accountId = await NoteStateSeed.AccountAsync();
+        var shownIds = await SeedOpenAsync(accountId, ShownNotes);
+        var interceptor = new AfterFirstCountInterceptor(async () =>
+        {
+            await using var otherTab = TestDatabase.CreateContext();
+            await new NoteStateRepository(otherTab).SetFactAsync(shownIds[0], NoteFact.KeptOpen, Seen, CancellationToken.None);
+        });
+
+        var outcome = await MarkWithAsync(interceptor, new NoteSelection(), NoteStateFilter.Open, ShownNotes);
+
+        interceptor.Fired.ShouldBeTrue();
+        outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.CountChanged, 0));
+        foreach (var id in shownIds)
+        {
+            (await StoredAsync(id)).DoneUtc.ShouldBeNull();
+        }
+
+        (await StoredAsync(shownIds[0])).KeptOpenUtc.ShouldBe(Seen);
+    }
+
+    [Test]
+    public async Task A_bulk_whose_notes_are_deleted_meanwhile_is_a_conflict()
+    {
+        var accountId = await NoteStateSeed.AccountAsync();
+        await SeedOpenAsync(accountId, ShownNotes);
+        var interceptor = new AfterFirstCountInterceptor(async () =>
+        {
+            await using var removal = TestDatabase.CreateContext();
+            await removal.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM source_account WHERE id = {accountId}");
+        });
+
+        var outcome = await MarkWithAsync(interceptor, new NoteSelection(), NoteStateFilter.Open, ShownNotes);
+
+        interceptor.Fired.ShouldBeTrue();
+        outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.CountChanged, 0));
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageNotes.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_bulk_sends_one_count_and_one_update_that_keeps_a_stored_done_time()
+    {
+        await SeedOpenAsync(await NoteStateSeed.AccountAsync(), ShownNotes);
+        var recorder = new RecordingCommandInterceptor();
+        await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(recorder).Options);
+
+        (await new NoteStateRepository(context).MarkShownDoneAsync(new NoteSelection(), NoteStateFilter.Open, ShownNotes, Marked, CancellationToken.None))
+            .ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, ShownNotes));
+
+        var commands = string.Join(Environment.NewLine, recorder.Commands);
+        recorder.Commands.Count.ShouldBe(2, commands);
+        recorder.Commands[0].ShouldContain(CountKeyword, Case.Insensitive, commands);
+        recorder.Commands[1].ShouldStartWith(UpdateKeyword, Case.Sensitive, commands);
+        recorder.Commands[1].ShouldContain(CoalesceKeyword, Case.Sensitive, commands);
+    }
+
+    [Test]
+    public async Task Another_database_error_during_the_bulk_is_not_a_conflict_and_marks_nothing()
+    {
+        var shownIds = await SeedOpenAsync(await NoteStateSeed.AccountAsync(), ShownNotes);
+        var failing = new FailingUpdateInterceptor();
+        await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(failing).Options);
+
+        var thrown = Assert.CatchAsync(() =>
+            new NoteStateRepository(context).MarkShownDoneAsync(new NoteSelection(), NoteStateFilter.Open, ShownNotes, Marked, CancellationToken.None));
+
+        failing.Fired.ShouldBeTrue();
+        var sqlStates = SqlStatesOf(thrown);
+        sqlStates.ShouldContain(PostgresErrorCodes.DivisionByZero);
+        sqlStates.ShouldNotContain(PostgresErrorCodes.SerializationFailure);
+        foreach (var id in shownIds)
+        {
+            (await StoredAsync(id)).DoneUtc.ShouldBeNull();
+        }
+    }
+
+    private static List<string> SqlStatesOf(Exception? exception)
+    {
+        var states = new List<string>();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException postgres)
+            {
+                states.Add(postgres.SqlState);
+            }
+        }
+
+        return states;
+    }
+
+    private static async Task<List<Guid>> SeedOpenAsync(Guid accountId, int count) =>
+        await NoteStateSeed.NotesAsync(accountId, Enumerable.Range(0, count)
+            .Select(index => ($"Shown {index}", NoteStateSeed.Received.AddMinutes(index), (Action<MessageNote>?)null))
+            .ToList());
+
+    private static async Task<MarkShownNotesDoneOutcome> MarkAsync(NoteSelection selection, NoteStateFilter state, int shownCount)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Marked, CancellationToken.None);
+    }
+
+    private static async Task<MarkShownNotesDoneOutcome> MarkWithAsync(
+        AfterFirstCountInterceptor interceptor, NoteSelection selection, NoteStateFilter state, int shownCount)
+    {
+        await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(interceptor).Options);
+        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Marked, CancellationToken.None);
     }
 
     private static async Task<int> ListedTotalAsync(NoteSelection selection, NoteStateFilter state)

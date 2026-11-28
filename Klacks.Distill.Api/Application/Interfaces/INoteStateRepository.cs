@@ -20,4 +20,12 @@ public interface INoteStateRepository
     /// Counts the notes that match the selection in each state, all from one snapshot.
     /// </summary>
     Task<NoteStateCounts> CountByStateAsync(NoteSelection selection, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks done every note that matches the selection in the given tab, in one snapshot: when the number that matches differs from
+    /// <paramref name="shownCount"/>, or another write changes or removes one of these notes meanwhile, nothing is marked and the
+    /// result says the list changed. A note written after the snapshot is never marked.
+    /// </summary>
+    Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
+        NoteSelection selection, NoteStateFilter state, int shownCount, DateTime doneUtc, CancellationToken cancellationToken);
 }

@@ -108,6 +108,8 @@ public class InvalidTimeZoneApiTests
         (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/done")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.PutAsync($"/api/notes/{Guid.NewGuid()}/kept-open", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/kept-open")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync("/api/notes/done", new { filter = new { state = "Open" }, count = 1 })).StatusCode
+            .ShouldBe(HttpStatusCode.Conflict);
 
         foreach (var path in new[] { "/api/session", "/api/notes", "/api/notes/counts", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
         {

@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// The distilled notes. The list shows one page in a state tab (open by default), most important first unless sorted by time, with
 /// filters for importance, kind, account, deadline, received time and a text search; the counts give the size of each tab under the
 /// same filters. The owner sets and clears "done" (PUT/DELETE …/done) and "kept open" (PUT/DELETE …/kept-open) per note, keyed by its
-/// message reference id: 204, also when nothing changed (the first time stays); 404 when there is no such note.
+/// message reference id: 204, also when nothing changed (the first time stays); 404 when there is no such note. POST /api/notes/done
+/// marks done every note of the Open or Stepped-back tab under the filters when exactly the shown count still matches: 200 with the
+/// number, 409 when the list changed, 400 for another tab or a count out of range.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -27,6 +29,20 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
     [HttpGet("counts")]
     public Task<NoteStateCounts> Counts([FromQuery] NoteSelection filter, CancellationToken cancellationToken) =>
         mediator.Send(new CountNotesByStateQuery(filter), cancellationToken);
+
+    [HttpPost("done")]
+    public async Task<ActionResult<MarkShownNotesDoneAnswer>> MarkShownDone(
+        [FromBody] MarkShownNotesDoneInput input, CancellationToken cancellationToken)
+    {
+        var filter = input.Filter!;
+        var outcome = await mediator.Send(new MarkShownNotesDoneCommand(filter, filter.State!.Value, input.Count!.Value), cancellationToken);
+        return outcome.Result switch
+        {
+            MarkShownNotesDoneResult.Marked => Ok(new MarkShownNotesDoneAnswer(outcome.Marked)),
+            MarkShownNotesDoneResult.CountChanged => Conflict(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null),
+        };
+    }
 
     [HttpPut("{messageRefId:guid}/done")]
     public Task<IActionResult> MarkDone(Guid messageRefId, CancellationToken cancellationToken) =>
