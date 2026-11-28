@@ -509,6 +509,51 @@ public class TelegramInterruptionTests
     }
 
     [Test]
+    public async Task A_group_whose_search_was_cut_by_a_flood_wait_is_the_first_of_the_oldest_polled_turn_in_the_next_pass()
+    {
+        const int floodSeconds = 60;
+        var busy = Enumerable.Range(0, TelegramDefaults.MaxPriorityCallsPerPass)
+            .Select(user => AddChat(10_000 + user, $"Busy {user}", 1, 1, minutesAfterConnecting: 1))
+            .ToList();
+        var yara = AddChat(30_000, "Yara", 1, 1, minutesAfterConnecting: 1);
+        var team = _world.AddGroup(TelegramPeerKind.Supergroup, 4000, "Team");
+        _world.AddUser(2002, "Cora");
+        AddMentions(team, 1, 1, Connected.AddMinutes(1));
+        await DrainAsync();
+        var groupPolled = _harness.CursorOf("s4000")!.LastPolledUtc;
+        groupPolled.ShouldNotBeNull();
+
+        _harness.Clock.UtcNow = Connected.AddMinutes(10);
+        yara.Messages.Add(new FakeTelegramMessage(2, _harness.Clock.UtcNow.AddMinutes(-1), 30_000, "polled later than the group"));
+        await _harness.PassAsync();
+        _harness.CursorOf("u30000")!.LastPolledUtc.ShouldBe(_harness.Clock.UtcNow);
+
+        _harness.Clock.UtcNow = Connected.AddMinutes(20);
+        AddMentions(team, 2, 4, _harness.Clock.UtcNow.AddMinutes(-1));
+        _world.FailNext(FakeTelegramConnection.Search, new TelegramCallException(TelegramErrorKind.FloodWait, floodSeconds));
+        var cut = await _harness.PassAsync();
+        cut.LastError.ShouldBe(SourceAccountErrors.TelegramFloodWait);
+        _harness.CursorOf("s4000")!.LastPolledUtc.ShouldBe(groupPolled);
+
+        _harness.Clock.UtcNow = Connected.AddMinutes(30);
+        for (var user = 0; user < busy.Count; user++)
+        {
+            busy[user].Messages.Add(new FakeTelegramMessage(2, _harness.Clock.UtcNow.AddSeconds(-user), 10_000 + user, "busy"));
+        }
+
+        yara.Messages.Add(new FakeTelegramMessage(3, _harness.Clock.UtcNow.AddMinutes(-9), 30_000, "waits behind the group"));
+        var callsBefore = _world.Calls.Count;
+
+        await _harness.PassAsync();
+
+        var calls = _world.Calls.Skip(callsBefore).ToList();
+        var search = calls.IndexOf($"{FakeTelegramConnection.Search}:s4000");
+        search.ShouldBeGreaterThanOrEqualTo(0);
+        search.ShouldBeLessThan(calls.IndexOf($"{FakeTelegramConnection.History}:u30000"));
+        _harness.CursorOf("s4000")!.LastTs.ShouldBe("4");
+    }
+
+    [Test]
     public async Task A_group_reached_only_through_the_oldest_polled_turn_after_weeks_off_completes_its_search_and_the_watermark_moves()
     {
         const int privateChats = 45;
