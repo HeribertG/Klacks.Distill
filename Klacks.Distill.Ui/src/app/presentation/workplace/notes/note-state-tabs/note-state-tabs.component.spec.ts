@@ -28,7 +28,7 @@ describe('NoteStateTabsComponent', () => {
   const text = (element: Element): string => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 
   it('shows the four tabs in a named group, with counts for three of them, and presses the chosen one', async () => {
-    await create('Open', { open: 12, steppedBack: 0, done: 3, listedAtUtc: LISTED });
+    await create('Open', { open: 12, steppedBack: 0, done: 3, listedAtUtc: LISTED, openDigest: 'd41d8cd98f00b204e9800998ecf8427e', steppedBackDigest: 'd41d8cd98f00b204e9800998ecf8427e' });
 
     expect(host.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Notes by state');
     expect(buttons().map(text)).toEqual(['Open (12)', 'Stepped back (0)', 'Done (3)', 'All']);

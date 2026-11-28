@@ -21,12 +21,14 @@
  * - Every answer, also a failure, reloads the list (the current page) and the counts: the 204 carries no state.
  * - Hidden cards are forgotten on a new selection or a page change.
  *
- * "Mark all shown done" (not used by the page yet: it waits for the checksum field the API adds to the counts and the bulk body):
- * - bulkTarget holds the tab, its count and the list time of the same latest counts answer, never an adjusted count; it is null
- *   while the counts or the list load, while a single action or a bulk is pending, in the Done and All tabs and at a count of 0.
- * - After every answer the list and the counts are read again. On 409 the fresh counts decide: the same count is sent once more
- *   with the fresh list time, a different one comes back as "changed" for the owner to confirm. A 400 with the key ListedAtUtc
- *   reloads the counts and comes back as "changed" without a second try. There is no undo of a bulk.
+ * "Mark all shown done":
+ * - bulkTarget holds the tab, its count, the list time and the tab's digest of the same latest counts answer, never an adjusted
+ *   count and never the digest of the other tab; it is null while the counts or the list load, while a single action or a bulk
+ *   is pending, in the Done and All tabs and at a count of 0.
+ * - After every answer the list and the counts are read again. On 409 the fresh counts decide: when count and digest are both
+ *   unchanged (a concurrent write only), the bulk is sent once more with the fresh values; otherwise it comes back as "changed"
+ *   with the fresh target for the owner to confirm. A 400 with the key ListedAtUtc or Digest reloads the counts and comes back
+ *   as "changed" without a second try. There is no undo of a bulk.
  *
  * Read-only signals only.
  * @param filter - Filter, state tab, search text, sort and page of the list
@@ -39,7 +41,9 @@
  * @param errorKey - i18n key of the error text of the last list request; null when it worked
  * @param busy - Ids of the notes with an action in flight
  * @param bulkPending - True while "mark all shown done" runs
- * @param bulkTarget - Tab, count and list time for "mark all shown done"; null when it cannot be offered now
+ * @param bulkTarget - Tab, count, list time and digest for "mark all shown done"; null when it cannot be offered now. The
+ *   bulk is sent with the filter the target was computed for (the caller passes it), and a fresh target after a 409 is taken
+ *   for the target's own tab and only while the selection is still that filter
  * @param shownCount - The count of bulkTarget; null when there is none
  * @param noNotesAtAll - True when the counts say there is no note in any state under the filter
  */
@@ -49,7 +53,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, defer, finalize, map, Observable, of, Subject, switchMap, take, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { DEFAULT_NOTE_SORT } from '../../domain/constants/note-filter.constants';
-import { BULK_DONE_STATES, DEFAULT_NOTE_STATE, LISTED_AT_UTC_ERROR_KEY } from '../../domain/constants/note-state.constants';
+import { BULK_DONE_STATES, DEFAULT_NOTE_STATE, DIGEST_ERROR_KEY, LISTED_AT_UTC_ERROR_KEY } from '../../domain/constants/note-state.constants';
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE } from '../../domain/constants/paging.constants';
 import { sameNoteFilter } from '../../domain/helpers/note-filter-query.helper';
 import { lastPageOf } from '../../domain/helpers/last-page.helper';
@@ -101,8 +105,10 @@ const bulkStateOf = (state: NoteStateFilter): BulkDoneState | null => BULK_DONE_
 const targetOf = (counts: NoteStateCounts, state: NoteStateFilter): BulkDoneTarget | null => {
   const bulkState = bulkStateOf(state);
   if (bulkState === null) return null;
-  const count = bulkState === 'Open' ? counts.open : counts.steppedBack;
-  return count > 0 ? { state: bulkState, count, listedAtUtc: counts.listedAtUtc } : null;
+  const open = bulkState === 'Open';
+  const count = open ? counts.open : counts.steppedBack;
+  const digest = open ? counts.openDigest : counts.steppedBackDigest;
+  return count > 0 ? { state: bulkState, count, listedAtUtc: counts.listedAtUtc, digest } : null;
 };
 
 const sameSelection = (left: NoteListFilter, right: NoteListFilter): boolean =>
@@ -199,10 +205,10 @@ export class NotesPageService {
     );
   }
 
-  markShownDone(target: BulkDoneTarget): Observable<MarkShownDoneResult> {
+  markShownDone(target: BulkDoneTarget, filter: NoteListFilter): Observable<MarkShownDoneResult> {
     return defer(() => {
       this.bulkBusy.set(true);
-      return this.sendBulk(this.currentFilter(), target, true);
+      return this.sendBulk(filter, target, true);
     }).pipe(finalize(() => this.bulkBusy.set(false)));
   }
 
@@ -217,19 +223,21 @@ export class NotesPageService {
   private afterBulkRefusal(filter: NoteListFilter, target: BulkDoneTarget, error: unknown, mayRetry: boolean): Observable<MarkShownDoneResult> {
     const status = statusOf(error);
     const conflict = status === HttpStatus.CONFLICT;
-    const staleListTime =
-      status === HttpStatus.BAD_REQUEST && error instanceof HttpErrorResponse && hasProblemDetailsKey(error.error, LISTED_AT_UTC_ERROR_KEY);
-    if (!conflict && !staleListTime) {
+    const staleCounts =
+      status === HttpStatus.BAD_REQUEST &&
+      error instanceof HttpErrorResponse &&
+      (hasProblemDetailsKey(error.error, LISTED_AT_UTC_ERROR_KEY) || hasProblemDetailsKey(error.error, DIGEST_ERROR_KEY));
+    if (!conflict && !staleCounts) {
       this.refresh();
       return of<MarkShownDoneResult>({ kind: 'failed', status });
     }
     return this.reloadAndAwaitCounts().pipe(
       switchMap((answer) => {
         const fresh = answer.ok && sameSelection(this.currentFilter(), filter) ? targetOf(answer.value, target.state) : null;
-        if (conflict && mayRetry && fresh !== null && fresh.count === target.count) {
+        if (conflict && mayRetry && fresh !== null && fresh.count === target.count && fresh.digest === target.digest) {
           return this.sendBulk(filter, fresh, false);
         }
-        return of<MarkShownDoneResult>({ kind: 'changed', count: fresh?.count ?? null });
+        return of<MarkShownDoneResult>({ kind: 'changed', target: fresh });
       }),
     );
   }

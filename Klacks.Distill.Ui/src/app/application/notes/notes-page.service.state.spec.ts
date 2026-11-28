@@ -16,7 +16,11 @@ import { NotesPageService } from './notes-page.service';
 const NOW_MS = Date.UTC(2026, 10, 28, 12, 0, 0);
 const LISTED = '2026-11-28T11:59:59.123Z';
 const LISTED_LATER = '2026-11-28T12:00:05.456Z';
-const COUNTS: NoteStateCounts = { open: 2, steppedBack: 1, done: 5, listedAtUtc: LISTED };
+const OPEN_DIGEST = '9e107d9d372bb6826bd81d3542a419d6';
+const OTHER_OPEN_DIGEST = 'e4d909c290d0fb1ca068ffaddf22cbd0';
+const STEPPED_BACK_DIGEST = '0cc175b9c0f1b6a831c399e269772661';
+const EMPTY_DIGEST = 'd41d8cd98f00b204e9800998ecf8427e';
+const COUNTS: NoteStateCounts = { open: 2, steppedBack: 1, done: 5, listedAtUtc: LISTED, openDigest: OPEN_DIGEST, steppedBackDigest: STEPPED_BACK_DIGEST };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
 
@@ -99,7 +103,7 @@ describe('NotesPageService: note state', () => {
     answerReload(items);
   };
   const topics = (): string[] => service.items().map((item) => item.topic);
-  const openTarget = (): BulkDoneTarget => ({ state: 'Open', count: COUNTS.open, listedAtUtc: LISTED });
+  const openTarget = (): BulkDoneTarget => ({ state: 'Open', count: COUNTS.open, listedAtUtc: LISTED, digest: OPEN_DIGEST });
 
   it('asks for the counts together with the list, with the filters but without tab, order and page', () => {
     service.select(selection({ minImportance: 4, state: 'Done', sort: 'Received' }));
@@ -126,13 +130,13 @@ describe('NotesPageService: note state', () => {
 
   it('offers the count and the list time of one counts answer as a pair in the open and the stepped-back tab, none in the done and all tabs', () => {
     start();
-    expect(service.bulkTarget()).toEqual({ state: 'Open', count: COUNTS.open, listedAtUtc: LISTED });
+    expect(service.bulkTarget()).toEqual({ state: 'Open', count: COUNTS.open, listedAtUtc: LISTED, digest: OPEN_DIGEST });
     expect(service.shownCount()).toBe(COUNTS.open);
 
     service.select(selection({ state: 'SteppedBack' }));
     expect(service.bulkTarget()).toBeNull();
     answerReload([]);
-    expect(service.bulkTarget()).toEqual({ state: 'SteppedBack', count: COUNTS.steppedBack, listedAtUtc: LISTED });
+    expect(service.bulkTarget()).toEqual({ state: 'SteppedBack', count: COUNTS.steppedBack, listedAtUtc: LISTED, digest: STEPPED_BACK_DIGEST });
 
     service.select(selection({ state: 'Done' }));
     answerReload([]);
@@ -164,7 +168,7 @@ describe('NotesPageService: note state', () => {
     expect(service.bulkTarget()).toBeNull();
     answerReload([note('b')], { ...COUNTS, open: 1 });
 
-    expect(service.bulkTarget()).toEqual({ state: 'Open', count: 1, listedAtUtc: LISTED });
+    expect(service.bulkTarget()).toEqual({ state: 'Open', count: 1, listedAtUtc: LISTED, digest: OPEN_DIGEST });
   });
 
   it('knows that there are no notes at all only when every count is 0', () => {
@@ -172,7 +176,7 @@ describe('NotesPageService: note state', () => {
     expect(service.noNotesAtAll()).toBe(false);
 
     service.reload();
-    answerReload([], { open: 0, steppedBack: 0, done: 0, listedAtUtc: LISTED });
+    answerReload([], { open: 0, steppedBack: 0, done: 0, listedAtUtc: LISTED, openDigest: EMPTY_DIGEST, steppedBackDigest: EMPTY_DIGEST });
     expect(service.noNotesAtAll()).toBe(true);
   });
 
@@ -318,7 +322,7 @@ describe('NotesPageService: note state', () => {
     start({ olderThanDays: 7, kind: 'Request' });
     const results: MarkShownDoneResult[] = [];
 
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
 
     const bulk = only('/api/notes/done');
     expect(bulk.request.method).toBe('POST');
@@ -326,16 +330,31 @@ describe('NotesPageService: note state', () => {
       filter: { minImportance: null, kind: 'Request', accountId: null, hasDeadline: null, search: null, receivedBefore: '2026-11-21T12:00:00.000Z', state: 'Open' },
       count: COUNTS.open,
       listedAtUtc: LISTED,
+      digest: OPEN_DIGEST,
     });
     bulk.flush({ marked: COUNTS.open });
     expect(results).toEqual([{ kind: 'marked', marked: COUNTS.open }]);
-    answerReload([], { open: 0, steppedBack: 1, done: 7, listedAtUtc: LISTED_LATER });
+    answerReload([], { ...COUNTS, open: 0, done: 7, listedAtUtc: LISTED_LATER, openDigest: EMPTY_DIGEST });
+  });
+
+  it('sends the filter the target was computed for, not a later one', () => {
+    start({ kind: 'Request' });
+    const computedFor = service.filter();
+    service.select(selection({ kind: 'Reply' }));
+    answerReload([note('a')]);
+
+    service.markShownDone(openTarget(), computedFor).subscribe();
+
+    const bulk = only('/api/notes/done');
+    expect(bulk.request.body.filter.kind).toBe('Request');
+    bulk.flush({ marked: COUNTS.open });
+    answerReload([], { ...COUNTS, open: 0 });
   });
 
   it('offers no second bulk while one runs', () => {
     start();
 
-    service.markShownDone(openTarget()).subscribe();
+    service.markShownDone(openTarget(), service.filter()).subscribe();
 
     expect(service.bulkPending()).toBe(true);
     expect(service.bulkTarget()).toBeNull();
@@ -348,7 +367,7 @@ describe('NotesPageService: note state', () => {
     start();
     const results: MarkShownDoneResult[] = [];
 
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
     only('/api/notes/done').flush(null, CONFLICT);
     none('/api/notes/done');
     answerReload([note('a'), note('b')], { ...COUNTS, listedAtUtc: LISTED_LATER });
@@ -356,6 +375,7 @@ describe('NotesPageService: note state', () => {
     const retry = only('/api/notes/done');
     expect(retry.request.body.count).toBe(COUNTS.open);
     expect(retry.request.body.listedAtUtc).toBe(LISTED_LATER);
+    expect(retry.request.body.digest).toBe(OPEN_DIGEST);
     retry.flush({ marked: COUNTS.open });
     answerReload([], { ...COUNTS, open: 0, listedAtUtc: LISTED_LATER });
 
@@ -367,41 +387,67 @@ describe('NotesPageService: note state', () => {
     start();
     const results: MarkShownDoneResult[] = [];
 
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
     only('/api/notes/done').flush(null, CONFLICT);
     answerReload([note('a'), note('b')], { ...COUNTS, listedAtUtc: LISTED_LATER });
     only('/api/notes/done').flush(null, CONFLICT);
     answerReload([note('a'), note('b')], { ...COUNTS, listedAtUtc: LISTED_LATER });
 
     none('/api/notes/done');
-    expect(results).toEqual([{ kind: 'changed', count: COUNTS.open }]);
-    expect(service.bulkTarget()).toEqual({ state: 'Open', count: COUNTS.open, listedAtUtc: LISTED_LATER });
+    const fresh: BulkDoneTarget = { state: 'Open', count: COUNTS.open, listedAtUtc: LISTED_LATER, digest: OPEN_DIGEST };
+    expect(results).toEqual([{ kind: 'changed', target: fresh }]);
+    expect(service.bulkTarget()).toEqual(fresh);
   });
 
   it('does not send again on 409 when the fresh count differs, and gives the new number to confirm', () => {
     start();
     const results: MarkShownDoneResult[] = [];
 
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
     only('/api/notes/done').flush(null, CONFLICT);
-    answerReload([note('a'), note('b'), note('c')], { ...COUNTS, open: 3, listedAtUtc: LISTED_LATER });
+    answerReload([note('a'), note('b'), note('c')], { ...COUNTS, open: 3, listedAtUtc: LISTED_LATER, openDigest: OTHER_OPEN_DIGEST });
 
     none('/api/notes/done');
-    expect(results).toEqual([{ kind: 'changed', count: 3 }]);
-    expect(service.bulkTarget()).toEqual({ state: 'Open', count: 3, listedAtUtc: LISTED_LATER });
+    const fresh: BulkDoneTarget = { state: 'Open', count: 3, listedAtUtc: LISTED_LATER, digest: OTHER_OPEN_DIGEST };
+    expect(results).toEqual([{ kind: 'changed', target: fresh }]);
+    expect(service.bulkTarget()).toEqual(fresh);
+  });
+
+  it('does not send again on 409 when the count is the same but the digest differs (one note left, another came), and gives the fresh target', () => {
+    start();
+    const results: MarkShownDoneResult[] = [];
+
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
+    only('/api/notes/done').flush(null, CONFLICT);
+    answerReload([note('a'), note('c')], { ...COUNTS, listedAtUtc: LISTED_LATER, openDigest: OTHER_OPEN_DIGEST });
+
+    none('/api/notes/done');
+    expect(results).toEqual([{ kind: 'changed', target: { state: 'Open', count: COUNTS.open, listedAtUtc: LISTED_LATER, digest: OTHER_OPEN_DIGEST } }]);
+  });
+
+  it('reloads the counts on a 400 for the digest and asks the owner to confirm, without a second try', () => {
+    start();
+    const results: MarkShownDoneResult[] = [];
+
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
+    only('/api/notes/done').flush({ status: 400, errors: { Digest: ['x'] } }, { status: 400, statusText: 'Bad Request' });
+    answerReload([note('a'), note('b')], { ...COUNTS, listedAtUtc: LISTED_LATER });
+
+    none('/api/notes/done');
+    expect(results).toEqual([{ kind: 'changed', target: { state: 'Open', count: COUNTS.open, listedAtUtc: LISTED_LATER, digest: OPEN_DIGEST } }]);
   });
 
   it('does not send again on 409 when the counts cannot be read', () => {
     start();
     const results: MarkShownDoneResult[] = [];
 
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
     only('/api/notes/done').flush(null, CONFLICT);
     only('/api/notes').flush(pageOf([note('a'), note('b')]));
     only('/api/notes/counts').flush(null, { status: 500, statusText: 'Server Error' });
 
     none('/api/notes/done');
-    expect(results).toEqual([{ kind: 'changed', count: null }]);
+    expect(results).toEqual([{ kind: 'changed', target: null }]);
     expect(service.bulkTarget()).toBeNull();
   });
 
@@ -409,22 +455,22 @@ describe('NotesPageService: note state', () => {
     start();
     const results: MarkShownDoneResult[] = [];
 
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
     only('/api/notes/done').flush({ status: 400, errors: { ListedAtUtc: ['x'] } }, { status: 400, statusText: 'Bad Request' });
     answerReload([note('a'), note('b')], { ...COUNTS, listedAtUtc: LISTED_LATER });
 
     none('/api/notes/done');
-    expect(results).toEqual([{ kind: 'changed', count: COUNTS.open }]);
+    expect(results).toEqual([{ kind: 'changed', target: { state: 'Open', count: COUNTS.open, listedAtUtc: LISTED_LATER, digest: OPEN_DIGEST } }]);
   });
 
   it('says failed on any other answer and reloads list and counts', () => {
     start();
     const results: MarkShownDoneResult[] = [];
 
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
     only('/api/notes/done').flush({ status: 400, errors: { Count: ['x'] } }, { status: 400, statusText: 'Bad Request' });
     answerReload([note('a'), note('b')]);
-    service.markShownDone(openTarget()).subscribe((result) => results.push(result));
+    service.markShownDone(openTarget(), service.filter()).subscribe((result) => results.push(result));
     only('/api/notes/done').error(new ProgressEvent('error'));
     answerReload([note('a'), note('b')]);
 

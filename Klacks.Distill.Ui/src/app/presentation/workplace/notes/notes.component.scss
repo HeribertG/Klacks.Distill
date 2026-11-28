@@ -32,6 +32,7 @@ $card-padding-block: 20px;
 $card-padding-inline: 20px;
 $note-title-size: 20px;
 $open-button-size: 44px;
+$bulk-button-size: 34px;
 
 // As many columns as fit, at least $note-min-width wide and never more than $note-max-columns; the cards of one row
 // share the height of the tallest (grid stretch).
@@ -270,4 +271,41 @@ $open-button-size: 44px;
 .note-card:focus-visible {
   outline: 2px solid var(--colorFocus);
   outline-offset: 2px;
+}
+
+.list-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mark-all-shown {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $bulk-button-size;
+  height: $bulk-button-size;
+  margin-inline-start: auto;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--colorInactive);
+  cursor: pointer;
+
+  &:hover:not([aria-disabled="true"]) {
+    background-color: var(--backgroundColorHover);
+    color: var(--alertSuccessText);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+  }
 }

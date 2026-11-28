@@ -6,6 +6,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, importProvidersFrom, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { MILLISECONDS_PER_DAY } from '../../../domain/constants/time.constants';
@@ -15,6 +16,7 @@ import { NoteStateCounts } from '../../../domain/models/notes/note-state-counts.
 import { PagedList } from '../../../domain/models/shared/paged-list.interface';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
+import { noAnimationProvider, renderAll } from '../../../testing/real-modal.testing';
 import { HeaderSlotService } from '../../surface/header/header-slot.service';
 import { ToastService } from '../../toast/toast.service';
 import { NotesComponent } from './notes.component';
@@ -31,7 +33,11 @@ class PageWithHeaderComponent {
 
 const TODAY_LOCAL_MS = new Date(2026, 10, 27, 10, 0).getTime();
 const LISTED = '2026-11-27T09:00:00.000Z';
-const counts = (open: number, steppedBack: number, done: number): NoteStateCounts => ({ open, steppedBack, done, listedAtUtc: LISTED });
+const OPEN_DIGEST = '9e107d9d372bb6826bd81d3542a419d6';
+const EMPTY_DIGEST = 'd41d8cd98f00b204e9800998ecf8427e';
+const OTHER_OPEN_DIGEST = 'e4d909c290d0fb1ca068ffaddf22cbd0';
+const STEPPED_BACK_DIGEST = '0cc175b9c0f1b6a831c399e269772661';
+const counts = (open: number, steppedBack: number, done: number): NoteStateCounts => ({ open, steppedBack, done, listedAtUtc: LISTED, openDigest: OPEN_DIGEST, steppedBackDigest: EMPTY_DIGEST });
 const COUNTS = counts(2, 0, 1);
 const MARKED = '2026-11-27T08:00:00Z';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
@@ -120,6 +126,7 @@ describe('NotesComponent: note state', () => {
         { provide: CLOCK, useValue: () => TODAY_LOCAL_MS },
         { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } },
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
+        noAnimationProvider,
       ],
     });
     TestBed.inject(TranslateService).use('en');
@@ -151,6 +158,7 @@ describe('NotesComponent: note state', () => {
 
   afterEach(() => {
     try {
+      TestBed.inject(NgbModal).dismissAll();
       http
         .match((candidate) => candidate.url === '/api/notes/counts')
         .filter((request) => !request.cancelled)
@@ -516,10 +524,173 @@ describe('NotesComponent: note state', () => {
     expect(host.querySelector('.empty')).toBeNull();
   });
 
-  it('offers no command to mark all shown notes done yet', async () => {
-    await open(pageOf([note('a'), note('b')]));
+  describe('mark all shown done', () => {
+    const markAll = (): HTMLButtonElement => host.querySelector('.mark-all-shown') as HTMLButtonElement;
+    const dialogText = (): string => text(document.querySelector('ngb-modal-window .modal-body'));
+    const confirmButton = (): HTMLButtonElement => document.querySelector('ngb-modal-window .modal-footer .btn-danger') as HTMLButtonElement;
+    const cancelButton = (): HTMLButtonElement => document.querySelector('ngb-modal-window .modal-footer .cancel-btn') as HTMLButtonElement;
+    const openDialog = async (): Promise<void> => {
+      markAll().click();
+      await renderAll(fixture);
+    };
+    const confirm = async (): Promise<void> => {
+      confirmButton().click();
+      await renderAll(fixture);
+    };
 
-    expect(host.querySelector('.mark-all-shown')).toBeNull();
-    expect(http.match((candidate) => candidate.url === '/api/notes/done').length).toBe(0);
+    it('is an icon named with the count; it asks with that count, sends exactly that target and says how many', async () => {
+      await open(pageOf([note('a'), note('b')]), COUNTS, '/?older=7');
+
+      expect(markAll().getAttribute('title')).toBe('Mark all shown as done (2)');
+      expect(markAll().getAttribute('aria-label')).toBe('Mark all shown as done (2)');
+      expect(markAll().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(text(markAll())).toBe('');
+      await openDialog();
+      expect(dialogText()).toBe('Mark 2 notes as done? You can reopen each one.');
+      await confirm();
+
+      const bulk = only('/api/notes/done');
+      expect(bulk.request.body).toEqual({
+        filter: {
+          minImportance: null,
+          kind: null,
+          accountId: null,
+          hasDeadline: null,
+          search: null,
+          receivedBefore: new Date(TODAY_LOCAL_MS - 7 * MILLISECONDS_PER_DAY).toISOString(),
+          state: 'Open',
+        },
+        count: 2,
+        listedAtUtc: LISTED,
+        digest: OPEN_DIGEST,
+      });
+      bulk.flush({ marked: 2 });
+      await settle();
+      await answer(pageOf([]), counts(0, 0, 3));
+      expect(toastTexts()).toEqual(['2 notes marked as done.']);
+    });
+
+    it('uses the sentences for exactly one note', async () => {
+      await open(pageOf([note('a')]), counts(1, 0, 0));
+
+      await openDialog();
+      expect(dialogText()).toBe('Mark 1 note as done? You can reopen it.');
+      await confirm();
+      only('/api/notes/done').flush({ marked: 1 });
+      await settle();
+      await answer(pageOf([]), counts(0, 0, 1));
+
+      expect(toastTexts()).toEqual(['1 note marked as done.']);
+    });
+
+    it('sends the digest of the stepped-back tab in that tab', async () => {
+      const shown: NoteStateCounts = { ...counts(0, 1, 0), steppedBackDigest: STEPPED_BACK_DIGEST };
+      await open(pageOf([note('a', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED })]), shown, '/?state=SteppedBack');
+
+      await openDialog();
+      await confirm();
+
+      const bulk = only('/api/notes/done');
+      expect(bulk.request.body.filter.state).toBe('SteppedBack');
+      expect(bulk.request.body.count).toBe(1);
+      expect(bulk.request.body.digest).toBe(STEPPED_BACK_DIGEST);
+      bulk.flush({ marked: 1 });
+      await settle();
+      await answer(pageOf([]), counts(0, 0, 1));
+    });
+
+    it('asks again with the new number when the list changed meanwhile, and sends the new values only after that answer', async () => {
+      await open(pageOf([note('a'), note('b')]));
+
+      await openDialog();
+      await confirm();
+      only('/api/notes/done').flush(null, { status: 409, statusText: 'Conflict' });
+      await settle();
+      await answer(pageOf([note('a'), note('b'), note('c')]), { ...counts(3, 0, 1), openDigest: OTHER_OPEN_DIGEST });
+      await renderAll(fixture);
+
+      expect(dialogText()).toBe('The list has changed meanwhile. Mark 3 notes as done now? You can reopen each one.');
+      expect(http.match((candidate) => candidate.url === '/api/notes/done').length).toBe(0);
+      await confirm();
+      const again = only('/api/notes/done');
+      expect([again.request.body.count, again.request.body.digest]).toEqual([3, OTHER_OPEN_DIGEST]);
+      again.flush({ marked: 3 });
+      await settle();
+      await answer(pageOf([]), counts(0, 0, 4));
+      expect(toastTexts()).toEqual(['3 notes marked as done.']);
+    });
+
+    it('says the list changed when the new counts cannot be read', async () => {
+      await open(pageOf([note('a'), note('b')]));
+
+      await openDialog();
+      await confirm();
+      only('/api/notes/done').flush(null, { status: 409, statusText: 'Conflict' });
+      await settle();
+      only('/api/notes').flush(pageOf([note('a'), note('b')]));
+      only('/api/notes/counts').flush(null, { status: 500, statusText: 'Server Error' });
+      await renderAll(fixture);
+
+      expect(toastTexts()).toEqual(['The list has changed meanwhile. Check it and try again.']);
+      expect(document.querySelector('ngb-modal-window')).toBeNull();
+    });
+
+    it('says that it did not work on another failure', async () => {
+      await open(pageOf([note('a'), note('b')]));
+
+      await openDialog();
+      await confirm();
+      only('/api/notes/done').flush(null, { status: 500, statusText: 'Server Error' });
+      await settle();
+      await answer(pageOf([note('a'), note('b')]));
+
+      expect(toastTexts()).toEqual(['That did not work. Please try again.']);
+    });
+
+    it('sends nothing when the filter changed while the question was open, and offers the command again from the new counts', async () => {
+      await open(pageOf([note('a'), note('b')]));
+
+      await openDialog();
+      await router.navigateByUrl('/?kind=Reply');
+      await settle();
+      await answer(pageOf([note('a')]), counts(1, 0, 0));
+      await confirm();
+
+      expect(http.match((candidate) => candidate.url === '/api/notes/done').length).toBe(0);
+      expect(markAll().getAttribute('aria-disabled')).toBeNull();
+      expect(markAll().getAttribute('title')).toBe('Mark all shown as done (1)');
+    });
+
+    it('sends nothing when the question is cancelled, and offers the command again', async () => {
+      await open(pageOf([note('a'), note('b')]));
+
+      await openDialog();
+      expect(markAll().getAttribute('aria-disabled')).toBe('true');
+      cancelButton().click();
+      await renderAll(fixture);
+
+      expect(http.match((candidate) => candidate.url === '/api/notes/done').length).toBe(0);
+      expect(markAll().getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('is disabled and asks nothing while the list and the counts load', async () => {
+      await open(pageOf([note('a'), note('b')]));
+
+      (host.querySelectorAll('.state-tab')[1] as HTMLButtonElement).click();
+      await settle();
+      expect(markAll().getAttribute('aria-disabled')).toBe('true');
+      expect(markAll().getAttribute('title')).toBe('Mark all shown as done');
+      markAll().click();
+      await renderAll(fixture);
+
+      expect(document.querySelector('ngb-modal-window')).toBeNull();
+      await answer(pageOf([]), counts(2, 0, 1));
+    });
+
+    it.each<[string]>([['/?state=Done'], ['/?state=All']])('is not offered in %s', async (url) => {
+      await open(pageOf([note('a', { state: 'Done', stateReason: 'DoneByYou', doneUtc: MARKED })]), COUNTS, url);
+
+      expect(host.querySelector('.mark-all-shown')).toBeNull();
+    });
   });
 });

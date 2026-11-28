@@ -131,7 +131,7 @@ describe('NotesComponent', () => {
     return requests[0];
   };
 
-  const answerCounts = (counts: NoteStateCounts = { open: 0, steppedBack: 0, done: 0, listedAtUtc: LISTED_AT }): void =>
+  const answerCounts = (counts: NoteStateCounts = { open: 0, steppedBack: 0, done: 0, listedAtUtc: LISTED_AT, openDigest: 'd41d8cd98f00b204e9800998ecf8427e', steppedBackDigest: 'd41d8cd98f00b204e9800998ecf8427e' }): void =>
     http
       .match((candidate) => candidate.url === '/api/notes/counts')
       .filter((request) => !request.cancelled)
@@ -141,7 +141,7 @@ describe('NotesComponent', () => {
     await create();
     http.expectOne('/api/source-accounts').flush(accounts);
     notesRequest().flush(list);
-    answerCounts({ open: list.totalCount, steppedBack: 0, done: 0, listedAtUtc: LISTED_AT });
+    answerCounts({ open: list.totalCount, steppedBack: 0, done: 0, listedAtUtc: LISTED_AT, openDigest: 'd41d8cd98f00b204e9800998ecf8427e', steppedBackDigest: 'd41d8cd98f00b204e9800998ecf8427e' });
     await settle();
   };
 
@@ -165,7 +165,7 @@ describe('NotesComponent', () => {
     http
       .match((candidate) => candidate.url === '/api/notes/counts')
       .filter((request) => !request.cancelled)
-      .forEach((request) => request.flush({ open: 1, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z' }));
+      .forEach((request) => request.flush({ open: 1, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z', openDigest: 'd41d8cd98f00b204e9800998ecf8427e', steppedBackDigest: 'd41d8cd98f00b204e9800998ecf8427e' }));
     http.verify();
     vi.restoreAllMocks();
     storedLanguage = 'en';
@@ -1088,7 +1088,7 @@ describe('NotesComponent with the search term of the address', () => {
     http
       .match((candidate) => candidate.url === '/api/notes/counts')
       .filter((request) => !request.cancelled)
-      .forEach((request) => request.flush({ open: 1, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z' }));
+      .forEach((request) => request.flush({ open: 1, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z', openDigest: 'd41d8cd98f00b204e9800998ecf8427e', steppedBackDigest: 'd41d8cd98f00b204e9800998ecf8427e' }));
     http.verify();
     vi.restoreAllMocks();
     document.documentElement.removeAttribute('lang');

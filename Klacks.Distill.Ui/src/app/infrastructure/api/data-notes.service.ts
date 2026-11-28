@@ -5,14 +5,15 @@
  * - the list (GET /api/notes) in a state tab;
  * - the counts of the tabs with their list time (GET /api/notes/counts);
  * - the owner's two facts per note (PUT/DELETE …/done and …/kept-open), which answer 204 without a state;
- * - "mark all shown done" (POST /api/notes/done) with the tab, the count and the list time of one counts answer.
+ * - "mark all shown done" (POST /api/notes/done) with the tab, the count, the list time and the tab's digest of one counts
+ *   answer, each sent unchanged.
  *
  * Filters that are null are not sent. The search text is sent normalised and only when it is not blank; in the bulk body a blank
  * search is null. The age filter goes out only as the instant the page service computed (receivedBefore).
  * @param filter - Filter, tab, order and page of the list
  * @param messageRefId - The message reference id of a note
  * @param action - Which fact to set or clear
- * @param target - Tab, count and list time of the counts answer the owner confirmed; the list time is sent unchanged
+ * @param target - Tab, count, list time and digest of the counts answer the owner confirmed
  */
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
@@ -68,6 +69,7 @@ export class DataNotesService {
       },
       count: target.count,
       listedAtUtc: target.listedAtUtc,
+      digest: target.digest,
     };
     return this.http.post<MarkShownDoneAnswer>(ApiRoutes.NOTES_DONE, body);
   }

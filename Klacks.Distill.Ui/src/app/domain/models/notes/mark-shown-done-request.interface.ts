@@ -6,4 +6,5 @@ export interface MarkShownDoneRequest {
   readonly filter: NoteSelectionBody;
   readonly count: number;
   readonly listedAtUtc: string;
+  readonly digest: string;
 }

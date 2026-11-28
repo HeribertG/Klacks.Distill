@@ -5,4 +5,6 @@ export interface NoteStateCounts {
   readonly steppedBack: number;
   readonly done: number;
   readonly listedAtUtc: string;
+  readonly openDigest: string;
+  readonly steppedBackDigest: string;
 }

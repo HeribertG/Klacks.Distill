@@ -14,3 +14,4 @@ export const NOTE_ACTION_KEEP_OPEN: NoteAction = 'keep-open';
 export const BULK_DONE_STATES: readonly BulkDoneState[] = ['Open', 'SteppedBack'];
 export const RECEIVED_OLDER_THAN_DAYS = [1, 7, 30] as const;
 export const LISTED_AT_UTC_ERROR_KEY = 'ListedAtUtc';
+export const DIGEST_ERROR_KEY = 'Digest';

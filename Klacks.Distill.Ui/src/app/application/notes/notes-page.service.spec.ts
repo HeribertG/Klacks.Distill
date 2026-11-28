@@ -75,7 +75,7 @@ describe('NotesPageService', () => {
     http
       .match((candidate) => candidate.url === '/api/notes/counts')
       .filter((request) => !request.cancelled)
-      .forEach((request) => request.flush({ open: 0, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z' }));
+      .forEach((request) => request.flush({ open: 0, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z', openDigest: 'd41d8cd98f00b204e9800998ecf8427e', steppedBackDigest: 'd41d8cd98f00b204e9800998ecf8427e' }));
     http.verify();
   });
 

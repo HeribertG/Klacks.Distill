@@ -36,6 +36,13 @@
  * says whether there are no notes at all (only then is the AI readiness checked), everything is done, a tab is empty, or
  * nothing matches the filter; it shows only when the list has no note at all or the first page is empty, otherwise the
  * pagination stays. The undo toast ends with the page.
+ * "Mark all shown done" is an icon (two check marks) at the end of the tab row, only in the Open and Stepped back tabs.
+ * Its tooltip and accessible name carry the count; it is disabled while the page service offers no target (counts or list
+ * loading, a write pending) or a question is open. A click asks for confirmation with the count of exactly that target and,
+ * on confirm, sends exactly that target with the filter it was computed for; when the filter changed while the question was
+ * open, nothing is sent and the page offers the command again from the current counts. When the list changed meanwhile, the
+ * page asks again with the new number (or says the list changed when there is no new number); success and failure are
+ * toasts. There is no undo of a bulk.
  */
 import {
   afterNextRender,
@@ -48,21 +55,24 @@ import {
   inject,
   Injector,
   OnInit,
+  signal,
   TemplateRef,
   untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
+import { MarkShownDoneResult } from '../../../application/notes/mark-shown-done-result.type';
 import { NoteActionResult } from '../../../application/notes/note-action-result.type';
 import { NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SLACK_PLATFORM, TELEGRAM_PLATFORM } from '../../../domain/constants/chat-platforms.constants';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
-import { NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN } from '../../../domain/constants/note-state.constants';
+import { BULK_DONE_STATES, NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN } from '../../../domain/constants/note-state.constants';
 import { FIRST_PAGE } from '../../../domain/constants/paging.constants';
 import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
@@ -70,19 +80,32 @@ import { listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
 import { importanceClassOf } from '../../../domain/helpers/importance-class.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
-import { hasActiveNoteFilter, NOTE_FILTER_RESET_QUERY, noteFilterFromQuery, noteFilterQuery, QueryValues } from '../../../domain/helpers/note-filter-query.helper';
+import {
+  hasActiveNoteFilter,
+  NOTE_FILTER_RESET_QUERY,
+  noteFilterFromQuery,
+  noteFilterQuery,
+  QueryValues,
+  sameNoteFilter,
+} from '../../../domain/helpers/note-filter-query.helper';
 import { leavesStateTab, noteActionsFor } from '../../../domain/helpers/note-state-action.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
 import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
 import { safeTelegramOpenUrl } from '../../../domain/helpers/telegram-open-url.helper';
+import { BulkDoneTarget } from '../../../domain/models/notes/bulk-done-target.interface';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { NoteAction } from '../../../domain/models/notes/note-action.type';
 import { NoteFilterChange } from '../../../domain/models/notes/note-filter-selection.type';
+import { NoteListFilter } from '../../../domain/models/notes/note-list-filter.interface';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { NoteStateFilter } from '../../../domain/models/notes/note-state-filter.type';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
+import { IconDoubleCheckComponent } from '../../icons/icon-double-check.component';
 import { IconOpenExternalComponent } from '../../icons/icon-open-external.component';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
+import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
@@ -99,6 +122,17 @@ import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.
 import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constants';
 import { NoteStateActionsComponent } from './note-state-actions/note-state-actions.component';
 import {
+  BULK_CHANGED_TOAST_KEY,
+  BULK_COMMAND_IDLE_KEY,
+  BULK_COMMAND_KEY,
+  BULK_CONFIRM_KEY,
+  BULK_DONE_ONE_TOAST_KEY,
+  BULK_DONE_TOAST_KEY,
+  BULK_QUESTION_CHANGED_KEY,
+  BULK_QUESTION_CHANGED_ONE_KEY,
+  BULK_QUESTION_KEY,
+  BULK_QUESTION_ONE_KEY,
+  BULK_TITLE_KEY,
   DONE_SHORTCUT_KEY,
   DONE_TOAST_KEY,
   EMPTY_FILTERED_KEY,
@@ -141,6 +175,7 @@ const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRe
     IconOpenExternalComponent,
     NoteStateTabsComponent,
     NoteStateActionsComponent,
+    IconDoubleCheckComponent,
   ],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
@@ -172,6 +207,13 @@ export class NotesComponent implements OnInit {
   private readonly notesTitle = viewChild.required<ElementRef<HTMLElement>>('notesTitle');
   private actionToast: Toast | null = null;
   private destroyed = false;
+  private readonly modal = inject(NgbModal);
+  private readonly askingState = signal(false);
+
+  protected readonly bulkCommandKey = BULK_COMMAND_KEY;
+  protected readonly bulkCommandIdleKey = BULK_COMMAND_IDLE_KEY;
+  protected readonly bulkOffered = computed(() => BULK_DONE_STATES.some((state) => state === this.notes.filter().state));
+  protected readonly bulkDisabled = computed(() => this.notes.bulkTarget() === null || this.askingState());
 
   protected readonly emptyKey = computed(() => {
     if (this.filtersActive()) return EMPTY_FILTERED_KEY;
@@ -340,6 +382,59 @@ export class NotesComponent implements OnInit {
   private showUndoToast(undo: () => void): void {
     this.toast.remove(this.actionToast ?? undefined);
     this.actionToast = this.toast.showAction(this.translate.instant(DONE_TOAST_KEY), this.translate.instant(UNDO_ACTION_KEY), undo, UNDO_TOAST_DELAY_MS);
+  }
+
+  protected confirmMarkAllShown(): void {
+    const target = this.notes.bulkTarget();
+    if (target === null || this.askingState()) return;
+    this.askMarkAllShown(target, false);
+  }
+
+  private askMarkAllShown(target: BulkDoneTarget, changed: boolean): void {
+    const filter = this.notes.filter();
+    const dialog = openGuardedDialog(this.modal, ConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure({ titleKey: BULK_TITLE_KEY, message: this.bulkQuestion(target.count, changed), confirmKey: BULK_CONFIRM_KEY }),
+    });
+    this.askingState.set(true);
+    dialog.result.then(
+      () => this.markAllShown(target, filter),
+      () => this.askingState.set(false),
+    );
+  }
+
+  private bulkQuestion(count: number, changed: boolean): string {
+    if (count === 1) return this.translate.instant(changed ? BULK_QUESTION_CHANGED_ONE_KEY : BULK_QUESTION_ONE_KEY);
+    return this.translate.instant(changed ? BULK_QUESTION_CHANGED_KEY : BULK_QUESTION_KEY, { count });
+  }
+
+  private markAllShown(target: BulkDoneTarget, filter: NoteListFilter): void {
+    if (!sameNoteFilter(filter, this.notes.filter())) {
+      this.askingState.set(false);
+      return;
+    }
+    this.notes.markShownDone(target, filter).subscribe((result) => {
+      this.askingState.set(false);
+      this.afterMarkAllShown(result);
+    });
+  }
+
+  private afterMarkAllShown(result: MarkShownDoneResult): void {
+    if (this.destroyed) return;
+    if (result.kind === 'marked') {
+      this.toast.showSuccess(
+        result.marked === 1 ? this.translate.instant(BULK_DONE_ONE_TOAST_KEY) : this.translate.instant(BULK_DONE_TOAST_KEY, { count: result.marked }),
+      );
+      return;
+    }
+    if (result.kind === 'changed') {
+      if (result.target === null) this.toast.showError(this.translate.instant(BULK_CHANGED_TOAST_KEY));
+      else this.askMarkAllShown(result.target, true);
+      return;
+    }
+    if (result.status !== HttpStatus.UNAUTHORIZED) this.toast.showError(this.translate.instant(FAILED_TOAST_KEY));
   }
 
   private writeQuery(queryParams: QueryValues): void {

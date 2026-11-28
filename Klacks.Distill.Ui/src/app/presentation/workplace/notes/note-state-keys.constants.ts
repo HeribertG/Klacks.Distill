@@ -65,5 +65,17 @@ export const RELEASED_TOAST_KEY = 'notes.state.toast.released';
 export const GONE_TOAST_KEY = 'notes.state.toast.gone';
 export const FAILED_TOAST_KEY = 'notes.state.toast.failed';
 
+export const BULK_COMMAND_KEY = 'notes.state.bulk-command';
+export const BULK_COMMAND_IDLE_KEY = 'notes.state.bulk-command-idle';
+export const BULK_TITLE_KEY = 'notes.state.bulk-title';
+export const BULK_QUESTION_KEY = 'notes.state.bulk-question';
+export const BULK_QUESTION_ONE_KEY = 'notes.state.bulk-question-one';
+export const BULK_QUESTION_CHANGED_KEY = 'notes.state.bulk-question-changed';
+export const BULK_QUESTION_CHANGED_ONE_KEY = 'notes.state.bulk-question-changed-one';
+export const BULK_CONFIRM_KEY = 'notes.state.bulk-confirm';
+export const BULK_DONE_TOAST_KEY = 'notes.state.toast.bulk-done';
+export const BULK_DONE_ONE_TOAST_KEY = 'notes.state.toast.bulk-done-one';
+export const BULK_CHANGED_TOAST_KEY = 'notes.state.toast.bulk-changed';
+
 export const UNDO_TOAST_DELAY_MS = 8000;
 export const DONE_SHORTCUT_KEY = 'e';

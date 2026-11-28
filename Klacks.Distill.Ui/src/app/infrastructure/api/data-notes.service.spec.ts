@@ -100,7 +100,14 @@ describe('DataNotesService', () => {
     expect(request.request.method).toBe('GET');
     expect(request.request.params.keys().sort()).toEqual(['minImportance', 'receivedBefore', 'search']);
     expect(request.request.params.get('search')).toBe('anna');
-    request.flush({ open: 1, steppedBack: 0, done: 2, listedAtUtc: '2026-11-28T09:00:00.123Z' });
+    request.flush({
+      open: 1,
+      steppedBack: 0,
+      done: 2,
+      listedAtUtc: '2026-11-28T09:00:00.123Z',
+      openDigest: '9e107d9d372bb6826bd81d3542a419d6',
+      steppedBackDigest: 'd41d8cd98f00b204e9800998ecf8427e',
+    });
     expect(answer?.listedAtUtc).toBe('2026-11-28T09:00:00.123Z');
   });
 
@@ -119,11 +126,11 @@ describe('DataNotesService', () => {
     expect(completed).toBe(true);
   });
 
-  it('sends "mark all shown done" with the filter of the list, a blank search as null, the tab, the count and the list time unchanged', () => {
+  it('sends "mark all shown done" with the filter of the list, a blank search as null, the tab, the count, the list time and the digest unchanged', () => {
     service
       .markShownDone(
         { ...DEFAULT_FILTER, kind: 'Request', search: '   ', receivedBefore: '2026-11-21T12:00:00.000Z' },
-        { state: 'SteppedBack', count: 12, listedAtUtc: '2026-11-28T09:00:00.123Z' },
+        { state: 'SteppedBack', count: 12, listedAtUtc: '2026-11-28T09:00:00.123Z', digest: '0cc175b9c0f1b6a831c399e269772661' },
       )
       .subscribe();
 
@@ -133,6 +140,7 @@ describe('DataNotesService', () => {
       filter: { minImportance: null, kind: 'Request', accountId: null, hasDeadline: null, search: null, receivedBefore: '2026-11-21T12:00:00.000Z', state: 'SteppedBack' },
       count: 12,
       listedAtUtc: '2026-11-28T09:00:00.123Z',
+      digest: '0cc175b9c0f1b6a831c399e269772661',
     });
     request.flush({ marked: 12 });
   });

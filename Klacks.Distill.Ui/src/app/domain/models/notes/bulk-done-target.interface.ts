@@ -6,4 +6,5 @@ export interface BulkDoneTarget {
   readonly state: BulkDoneState;
   readonly count: number;
   readonly listedAtUtc: string;
+  readonly digest: string;
 }

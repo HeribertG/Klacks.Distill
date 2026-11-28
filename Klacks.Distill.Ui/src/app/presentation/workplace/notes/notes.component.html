@@ -5,7 +5,23 @@
     <app-notes-filter-menu [filter]="notes.filter()" [accounts]="notes.accounts()" (changed)="choose($event)" (resetRequested)="resetFilters()" />
   </ng-template>
 
-  <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" (chosen)="chooseState($event)" />
+  <div class="list-head">
+    <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" (chosen)="chooseState($event)" />
+    @if (bulkOffered()) {
+      @let target = notes.bulkTarget();
+      @let bulkLabel = target ? (bulkCommandKey | translate: { count: target.count }) : (bulkCommandIdleKey | translate);
+      <button
+        type="button"
+        class="mark-all-shown"
+        [attr.aria-disabled]="bulkDisabled() ? true : null"
+        [attr.title]="bulkLabel"
+        [attr.aria-label]="bulkLabel"
+        (click)="confirmMarkAllShown()"
+      >
+        <app-icon-double-check />
+      </button>
+    }
+  </div>
 
   <div class="status" role="status" aria-live="polite">
     @if (notes.loading()) {
