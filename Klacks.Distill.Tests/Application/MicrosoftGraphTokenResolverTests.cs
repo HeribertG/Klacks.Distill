@@ -255,6 +255,23 @@ public class MicrosoftGraphTokenResolverTests
     }
 
     [Test]
+    public async Task A_rejected_refresh_for_an_account_removed_meanwhile_is_unavailable_and_says_so()
+    {
+        var account = await AddAsync(MailOpenLinkState.Enabled);
+        _tokenClient.RefreshForGraphAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await _repository.RemoveAsync(account.Id, CancellationToken.None);
+            return MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Rejected);
+        });
+
+        (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(GraphTokenStatus.Unavailable);
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldContain("was removed during the Graph refresh");
+        logged.ShouldNotContain("changed during the Graph refresh");
+        _graphCache.TryGet(account.Id).ShouldBeNull();
+    }
+
+    [Test]
     public async Task A_forbidden_answer_to_a_token_of_an_older_sign_in_leaves_a_fresh_open_link_setup_enabled()
     {
         var account = await AddAsync(MailOpenLinkState.Enabled);

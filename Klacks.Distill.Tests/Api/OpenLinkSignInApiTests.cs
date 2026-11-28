@@ -104,7 +104,7 @@ public class OpenLinkSignInApiTests
         protector.Unprotect((await check.SourceAccounts.SingleAsync()).ProtectedSecret).ShouldBe(GraphRefreshToken);
         var leak = SecretLeakScan.FindLeak(
             [("refresh", OldRefreshToken), ("refresh", GraphRefreshToken), ("access", GraphAccessToken), ("access", ImapAccessToken), ("device", DeviceCode)],
-            [("user code", UserCode)],
+            [("user code", UserCode), ("mailbox address", "me@hotmail.com")],
             bodies,
             _factory.Logs.Entries);
         leak.ShouldBeNull();
