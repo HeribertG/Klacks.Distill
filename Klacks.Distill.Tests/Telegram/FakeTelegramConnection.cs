@@ -191,7 +191,8 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
             new Dictionary<long, TelegramUserInfo>(_world.Users),
             chats.Where(chat => chat.Peer.Kind != TelegramPeerKind.User && chat.Peer.Kind != TelegramPeerKind.Channel)
                 .ToDictionary(chat => chat.Peer.Key, chat => new TelegramChatInfo(chat.Peer.Key, chat.Title, false), StringComparer.Ordinal),
-            next);
+            next,
+            next is null);
 
     private TelegramMessagePage PageOf(IReadOnlyList<FakeTelegramMessage> messages) =>
         new(

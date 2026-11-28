@@ -26,7 +26,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// (the library's defaults are <c>int.MaxValue</c>). The documented call forms: history "newer than" a cursor (<c>offset_id</c> =
 /// cursor + 1, <c>add_offset</c> = −page, <c>limit</c> = page, <c>min_id</c> = cursor; core.telegram.org/api/offsets), the probe "sent
 /// before a date" (<c>offset_date</c>, <c>limit</c> 1), the mention search with <c>inputMessagesFilterMyMentions</c> and an empty query,
-/// the chat list of folder 0 without pinned chats, the pinned chats of folder 0, the own user by an explicit <c>inputUserSelf</c>. The
+/// the chat list of folder 0 without pinned chats (a page is the end of the list only when Telegram answers with the whole list or a
+/// short slice; the next page starts after the last chat of the page Distill can address), the pinned chats of folder 0, the own user
+/// by an explicit <c>inputUserSelf</c>. The
 /// sign-in is explicit (decision D4): send code (a finished authorization in its answer counts as signed in, a payment demand is a
 /// refusal), resend, sign in (a <c>SESSION_PASSWORD_NEEDED</c> answer is the password step; a sign-up answer is never followed), the
 /// two-step password by SRP, then <c>LoginAlreadyDone</c>. The log-out runs only inside the client's explicit log-out scope. The
@@ -358,7 +360,7 @@ public sealed class WTelegramConnection : ITelegramConnection
 
         var hasMore = mayHaveMore && rawDialogs.Length >= TelegramDefaults.DialogPageSize;
         return new TelegramDialogPage(
-            mapped, TelegramTlMapper.Users(users, _request.SelfUserId), TelegramTlMapper.Chats(chats), hasMore ? next : null);
+            mapped, TelegramTlMapper.Users(users, _request.SelfUserId), TelegramTlMapper.Chats(chats), hasMore ? next : null, !hasMore);
     }
 
     private TelegramMessagePage MessagePageOf(Messages_MessagesBase? result)
@@ -410,7 +412,7 @@ public sealed class WTelegramConnection : ITelegramConnection
     };
 
     private static TelegramDialogPage EmptyDialogPage() =>
-        new([], new Dictionary<long, TelegramUserInfo>(), new Dictionary<string, TelegramChatInfo>(StringComparer.Ordinal), null);
+        new([], new Dictionary<long, TelegramUserInfo>(), new Dictionary<string, TelegramChatInfo>(StringComparer.Ordinal), null, true);
 
     private async Task<T> CallAsync<T>(Func<Task<T>> call, bool paced, CancellationToken cancellationToken)
     {

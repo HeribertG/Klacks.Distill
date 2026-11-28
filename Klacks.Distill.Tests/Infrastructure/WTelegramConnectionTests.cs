@@ -153,6 +153,74 @@ public class WTelegramConnectionTests
         page.Next.Peer.Id.ShouldBe(100);
         page.Next.MessageId.ShouldBe(100);
         page.Next.DateUtc.ShouldBe(Sent);
+        page.ReachedEnd.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_full_slice_whose_last_chats_cannot_be_addressed_continues_after_the_last_chat_that_can()
+    {
+        var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerUser { user_id = id }, top_message = id }).ToArray();
+        var script = Script().Answer<TL.Methods.Messages_GetDialogs>(_ => new Messages_DialogsSlice
+        {
+            count = 300,
+            dialogs = dialogs,
+            messages = dialogs.Select(dialog => (MessageBase)new Message { id = dialog.top_message, date = Sent, peer_id = dialog.peer }).ToArray(),
+            users = new Dictionary<long, User> { [1] = new() { id = 1, access_hash = 1 } },
+            chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetDialogsAsync(null, CancellationToken.None);
+
+        page.Dialogs.Count.ShouldBe(1);
+        page.Next.ShouldNotBeNull();
+        page.Next.Peer.Id.ShouldBe(1);
+        page.ReachedEnd.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_full_slice_of_which_no_chat_can_be_addressed_has_no_next_page_but_has_not_reached_the_end()
+    {
+        var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerUser { user_id = id }, top_message = id }).ToArray();
+        var script = Script().Answer<TL.Methods.Messages_GetDialogs>(_ => new Messages_DialogsSlice
+        {
+            count = 300,
+            dialogs = dialogs,
+            messages = dialogs.Select(dialog => (MessageBase)new Message { id = dialog.top_message, date = Sent, peer_id = dialog.peer }).ToArray(),
+            users = [],
+            chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetDialogsAsync(null, CancellationToken.None);
+
+        page.Dialogs.ShouldBeEmpty();
+        page.Next.ShouldBeNull();
+        page.ReachedEnd.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_full_slice_of_channels_only_has_a_next_page()
+    {
+        var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerChannel { channel_id = id }, top_message = id }).ToArray();
+        var script = Script().Answer<TL.Methods.Messages_GetDialogs>(_ => new Messages_DialogsSlice
+        {
+            count = 300,
+            dialogs = dialogs,
+            messages = dialogs.Select(dialog => (MessageBase)new Message { id = dialog.top_message, date = Sent, peer_id = dialog.peer }).ToArray(),
+            users = [],
+            chats = dialogs.ToDictionary(
+                dialog => ((PeerChannel)dialog.peer).channel_id,
+                dialog => (ChatBase)new Channel { id = ((PeerChannel)dialog.peer).channel_id, access_hash = 3, flags = Channel.Flags.broadcast }),
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetDialogsAsync(null, CancellationToken.None);
+
+        page.Dialogs.ShouldAllBe(dialog => dialog.Peer.Kind == TelegramPeerKind.Channel);
+        page.Next.ShouldNotBeNull();
+        page.Next.Peer.Id.ShouldBe(100);
+        page.ReachedEnd.ShouldBeFalse();
     }
 
     [Test]
@@ -196,6 +264,7 @@ public class WTelegramConnectionTests
         page.Chats.Keys.ShouldBe(["s44"]);
         page.Chats["s44"].Title.ShouldBe("Team");
         page.Next.ShouldBeNull();
+        page.ReachedEnd.ShouldBeTrue();
     }
 
     [Test]
@@ -216,6 +285,7 @@ public class WTelegramConnectionTests
         page.Dialogs.Single().IsPinned.ShouldBeTrue();
         page.Dialogs.Single().Peer.ShouldBe(AnnaPeer);
         page.Next.ShouldBeNull();
+        page.ReachedEnd.ShouldBeTrue();
     }
 
     [Test]
