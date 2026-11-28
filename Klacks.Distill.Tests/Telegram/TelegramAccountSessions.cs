@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Klacks.Distill.Tests.Telegram;
 
 /// <summary>
-/// Builds a <see cref="TelegramAccountSession"/> over a <see cref="FakeTelegram"/> for handler tests, with its own session lock unless
-/// the test hands in a shared one.
+/// Builds a <see cref="TelegramAccountSession"/> over a <see cref="FakeTelegram"/> for handler tests, with its own session lock, flood
+/// gate and the system clock unless the test hands in shared ones.
 /// </summary>
 internal static class TelegramAccountSessions
 {
@@ -18,12 +18,16 @@ internal static class TelegramAccountSessions
         ISourceAccountRepository accounts,
         IMailboxCredentialResolver credentials,
         ISecretProtector protector,
-        ITelegramSessionLock? sessionLock = null) =>
+        ITelegramSessionLock? sessionLock = null,
+        ITelegramFloodGate? floodGate = null,
+        TimeProvider? timeProvider = null) =>
         new(
             accounts,
             credentials,
             new FakeTelegramConnectionFactory(world),
             sessionLock ?? new TelegramSessionLock(),
+            floodGate ?? new TelegramFloodGate(),
             new TelegramSessionKeeper(accounts, protector, NullLogger<TelegramSessionKeeper>.Instance),
+            timeProvider ?? TimeProvider.System,
             NullLogger<TelegramAccountSession>.Instance);
 }

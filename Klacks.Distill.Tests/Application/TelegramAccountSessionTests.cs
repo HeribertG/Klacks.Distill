@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Telegram;
+using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -30,7 +31,11 @@ public class TelegramAccountSessionTests
     private const string PreviousError = "previous-error";
     private const int ApiId = 12345;
 
+    private static readonly DateTime Now = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
+
     private FakeTelegram _world = null!;
+    private TelegramFloodGate _gate = null!;
+    private ManualTimeProvider _time = null!;
     private InMemorySourceAccountRepository _accounts = null!;
     private DataProtectionSecretProtector _protector = null!;
     private TelegramSessionLock _lock = null!;
@@ -40,6 +45,8 @@ public class TelegramAccountSessionTests
     public async Task SetUp()
     {
         _world = new FakeTelegram();
+        _gate = new TelegramFloodGate();
+        _time = new ManualTimeProvider(new DateTimeOffset(Now));
         _accounts = new InMemorySourceAccountRepository(conditionalWrites: true);
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _lock = new TelegramSessionLock();
@@ -139,6 +146,58 @@ public class TelegramAccountSessionTests
         stored.LastError.ShouldBe(PreviousError);
         _accounts.Calls.ShouldBeEmpty();
         _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_flood_wait_on_a_test_closes_the_flood_gate_of_that_account()
+    {
+        const int waitSeconds = 300;
+        _world.FailNext(FakeTelegramConnection.GetSelf, new TelegramCallException(TelegramErrorKind.FloodWait, waitSeconds));
+
+        (await Session().TestAsync(_account.Id, CancellationToken.None))!.Kind.ShouldBe(SourceConnectionTestKind.TelegramFloodWait);
+
+        _gate.ClosedUntil(_account.Id, Now).ShouldBe(Now.AddSeconds(waitSeconds));
+        _gate.ClosedUntil(Guid.NewGuid(), Now).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_test_while_the_flood_gate_is_closed_answers_flood_wait_without_any_telegram_call()
+    {
+        _gate.Close(_account.Id, Now.AddMinutes(5));
+
+        var result = await Session().TestAsync(_account.Id, CancellationToken.None);
+
+        result!.Kind.ShouldBe(SourceConnectionTestKind.TelegramFloodWait);
+        _world.Requests.ShouldBeEmpty();
+        _world.Calls.ShouldBeEmpty();
+        _accounts.Calls.ShouldBeEmpty();
+        _time.Advance(TimeSpan.FromMinutes(5));
+        (await Session().TestAsync(_account.Id, CancellationToken.None))!.Kind.ShouldBe(SourceConnectionTestKind.Connected);
+    }
+
+    [Test]
+    public async Task A_removal_while_the_flood_gate_is_closed_still_tries_its_log_out_once()
+    {
+        _gate.Close(_account.Id, Now.AddMinutes(5));
+
+        var outcome = await Session().LogOutAndRemoveAsync(_account.Id, CancellationToken.None);
+
+        outcome.ShouldBe(new(true, RemoteLogoutResult.Done));
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_flood_wait_on_a_removal_reports_failed_removes_the_rows_and_closes_the_flood_gate()
+    {
+        const int waitSeconds = 120;
+        _world.LogOutFailure = new TelegramCallException(TelegramErrorKind.FloodWait, waitSeconds);
+
+        var outcome = await Session().LogOutAndRemoveAsync(_account.Id, CancellationToken.None);
+
+        outcome.ShouldBe(new(true, RemoteLogoutResult.Failed));
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(1);
+        (await _accounts.FindAsync(_account.Id, CancellationToken.None)).ShouldBeNull();
+        _gate.ClosedUntil(_account.Id, Now).ShouldBe(Now.AddSeconds(waitSeconds));
     }
 
     [Test]
@@ -374,6 +433,6 @@ public class TelegramAccountSessionTests
         var resolver = new MailboxCredentialResolver(
             _accounts, _protector, Substitute.For<IMicrosoftTokenClient>(), Substitute.For<IMicrosoftAccessTokenCache>(),
             Options.Create(new MicrosoftSignInOptions()), NullLogger<MailboxCredentialResolver>.Instance);
-        return TelegramAccountSessions.Create(_world, _accounts, resolver, _protector, _lock);
+        return TelegramAccountSessions.Create(_world, _accounts, resolver, _protector, _lock, _gate, _time);
     }
 }

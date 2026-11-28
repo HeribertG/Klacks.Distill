@@ -18,7 +18,11 @@ namespace Klacks.Distill.Api.Application.Services;
 /// the stored Telegram user, Failed for another user; a lost or unreadable session (also one the library cannot load, which shows on
 /// the first call) flags the account as needing a new sign-in, conditionally on the secret it used (a renewal meanwhile wins and the
 /// test then reports Failed); a flood wait and an unreachable Telegram have their own kinds and flag nothing; a refused request is
-/// Failed; the last error is left as it is. The removal ends the account's own Telegram session first (purpose Removal, at most
+/// Failed; the last error is left as it is. While the account's flood gate (<see cref="ITelegramFloodGate"/>, the one a pass consults)
+/// is closed, the test answers a flood wait without any Telegram call (after the checks that need no call: gone, not Telegram, no
+/// usable session); a flood answer to a test, a removal or the log-out of a replaced session closes that gate. The removal never
+/// consults the gate, so deleting stays possible: it tries its log-out once and reports Failed on a flood wait. The removal ends the
+/// account's own Telegram session first (purpose Removal, at most
 /// <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>; an account that needs a new sign-in or has no readable session is not
 /// contacted) and then removes the rows while still holding the lock, so no waiting pass connects with the ended session. Only the
 /// wait for the lock follows the caller's token: once the lock is held, the log-out is bounded by its own time limit and the rows are
@@ -31,14 +35,18 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="credentials">Decrypts the stored secret</param>
 /// <param name="connections">Opens the connection</param>
 /// <param name="sessionLock">One user of a session at a time</param>
+/// <param name="floodGate">Skips the test of an account while a flood wait runs; a flood answer closes it</param>
 /// <param name="keeper">Keeps a rotated session</param>
+/// <param name="timeProvider">"Now" for the flood gate</param>
 /// <param name="logger">Logs kinds</param>
 public sealed class TelegramAccountSession(
     ISourceAccountRepository accounts,
     IMailboxCredentialResolver credentials,
     ITelegramConnectionFactory connections,
     ITelegramSessionLock sessionLock,
+    ITelegramFloodGate floodGate,
     TelegramSessionKeeper keeper,
+    TimeProvider timeProvider,
     ILogger<TelegramAccountSession> logger)
 {
     /// <returns>The test result, or null when the account no longer exists</returns>
@@ -76,6 +84,11 @@ public sealed class TelegramAccountSession(
             return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }
 
+        if (floodGate.ClosedUntil(account.Id, timeProvider.GetUtcNow().UtcDateTime) is not null)
+        {
+            return SourceConnectionTestResult.Failure(SourceConnectionTestKind.TelegramFloodWait);
+        }
+
         var connection = connections.Create(new TelegramConnectionRequest(
             account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Test, false, selfId));
         try
@@ -93,6 +106,7 @@ public sealed class TelegramAccountSession(
         catch (TelegramCallException exception)
         {
             logger.LogWarning("Connection test of Telegram source account {AccountId} failed: {Kind}", account.Id, exception.Kind);
+            CloseFloodGateOn(account.Id, exception);
             return exception.Kind == TelegramErrorKind.SignInRequired
                 ? await FlagLostSessionAsync(account)
                 : SourceConnectionTestResult.Failure(KindOf(exception.Kind));
@@ -152,6 +166,7 @@ public sealed class TelegramAccountSession(
         catch (TelegramCallException exception)
         {
             logger.LogWarning("Telegram session of source account {AccountId} could not be ended: {Kind}", account.Id, exception.Kind);
+            CloseFloodGateOn(account.Id, exception);
             return RemoteLogoutResult.Failed;
         }
         catch (OperationCanceledException)
@@ -182,6 +197,16 @@ public sealed class TelegramAccountSession(
 
         logger.LogWarning("The stored secret of source account {AccountId} changed during the connection test; nothing was flagged", account.Id);
         return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
+    }
+
+    private void CloseFloodGateOn(Guid accountId, TelegramCallException exception)
+    {
+        if (exception.Kind == TelegramErrorKind.FloodWait)
+        {
+            floodGate.Close(
+                accountId,
+                timeProvider.GetUtcNow().UtcDateTime.AddSeconds(exception.RetryAfterSeconds ?? TelegramDefaults.FloodRetryThresholdSeconds));
+        }
     }
 
     private static SourceConnectionTestKind KindOf(TelegramErrorKind kind) => kind switch
