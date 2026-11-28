@@ -703,7 +703,7 @@ public class ChatPipelineTests
         var logs = new LogCapture();
         var processor = new MessageProcessor(
             new SourceAccountRepository(context), new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker,
-            new FixedClock(Now), new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)),
+            new FixedClock(Now), new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)), new UsageRecordingBreaker(),
             new CapturingLogger<DistillPipeline>(logs));
         var llm = await _llmFactory.ResolveDefaultAsync(CancellationToken.None);
         var counters = new PipelineCounters();
@@ -732,7 +732,7 @@ public class ChatPipelineTests
             .Returns(new AccountProcessingState(account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, IsEnabled: true));
         var processor = new MessageProcessor(
             accounts, new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker, new FixedClock(Now),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)), NullLogger.Instance);
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)), new UsageRecordingBreaker(), NullLogger.Instance);
         var counters = new PipelineCounters();
         var llm = await _llmFactory.ResolveDefaultAsync(CancellationToken.None);
 

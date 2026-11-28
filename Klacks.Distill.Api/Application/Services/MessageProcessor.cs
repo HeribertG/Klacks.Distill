@@ -39,6 +39,15 @@ namespace Klacks.Distill.Api.Application.Services;
 /// message (<see cref="MessageRef.SenderIsBot"/>). A message the
 /// reader delivered in NotifyOnly mode is handled and flagged as notify-only even when the account is Distill again by now. It logs through the pipeline's logger so log lines
 /// keep their category and templates.
+/// The order after a model call is: the token usage first, then the note (or the bulk verdict). The usage write is caught, so a refused
+/// usage write never keeps the paid note from being stored; the note's own save and its attempt counting are the same as without a
+/// usage failure. Usage first rather than note first, because a usage refusal of PostgreSQL class 22 or 23 must still leave before the
+/// note and count against the mail (a note stored first would mark the mail done, and the skip rule could never take it), and rather
+/// than one transaction, because the repositories commit each write on its own and a transaction would roll the paid note back with a
+/// failing usage row, and roll a stored usage row back with a failing note. The tokens of a refused usage write are kept in the
+/// process's <see cref="UsageRecordingBreaker"/> and count toward the budget; after
+/// <see cref="PipelineDefaults.FailedUsageWritesBeforeModelGateCloses"/> refusals in a row the model gate closes
+/// (<see cref="PipelineCounters.ProviderDown"/> with <see cref="ModelGateCauses.UsageNotRecordable"/>) until a usage write succeeds.
 /// </summary>
 /// <param name="accounts">Reads a chat account's mode, preview switch and enabled flag again before each message</param>
 /// <param name="messages">Message references and notes</param>
@@ -47,6 +56,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="bulkChecker">Decides from sender and subject alone whether a bulk message deserves a full look</param>
 /// <param name="clock">UTC now and the installation's "today"</param>
 /// <param name="settings">Daily token budget and note language, read once per pass</param>
+/// <param name="breaker">The process-wide tally of unstored usage and the model gate it closes</param>
 /// <param name="logger">The pipeline's logger</param>
 internal sealed class MessageProcessor(
     ISourceAccountRepository accounts,
@@ -56,6 +66,7 @@ internal sealed class MessageProcessor(
     IBulkRelevanceChecker bulkChecker,
     IDistillClock clock,
     IDistillSettingsProvider settings,
+    UsageRecordingBreaker breaker,
     ILogger logger)
 {
     private static readonly IReadOnlySet<string> NoExcludedIds = new HashSet<string>(StringComparer.Ordinal);
@@ -309,7 +320,7 @@ internal sealed class MessageProcessor(
             return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
-        await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
+        await RecordUsageAsync(messageRef, outcome.InputTokens, outcome.OutputTokens, counters, cancellationToken);
         if (outcome.ProviderUnavailable)
         {
             counters.ProviderDown = true;
@@ -360,7 +371,7 @@ internal sealed class MessageProcessor(
             return BulkDecision.NoAnswer;
         }
 
-        await usage.AddAsync(clock.Today, outcome.InputTokens, outcome.OutputTokens, cancellationToken);
+        await RecordUsageAsync(messageRef, outcome.InputTokens, outcome.OutputTokens, counters, cancellationToken);
         if (outcome.ProviderUnavailable)
         {
             counters.ProviderDown = true;
@@ -375,8 +386,86 @@ internal sealed class MessageProcessor(
         };
     }
 
+    /// <summary>
+    /// The day's stored usage plus the tokens of this process whose usage could not be stored
+    /// (<see cref="UsageRecordingBreaker.UnwrittenTokens"/>), against the daily budget.
+    /// </summary>
     internal async Task<bool> IsBudgetUsedUpAsync(CancellationToken cancellationToken) =>
-        await usage.GetTotalTokensAsync(clock.Today, cancellationToken) >= (await settings.GetAsync(cancellationToken)).DailyTokenBudget;
+        (long)await usage.GetTotalTokensAsync(clock.Today, cancellationToken) + breaker.UnwrittenTokens(clock.Today)
+        >= (await settings.GetAsync(cancellationToken)).DailyTokenBudget;
+
+    /// <summary>
+    /// The probe at the start of a pass, made only when <see cref="UsageRecordingBreaker.NeedsProbe"/>: it writes the tally of each day
+    /// to that day's usage row (the tokens of calls whose usage could not be stored), or, with an empty tally, adds 0 tokens to today's
+    /// row. Each is one real database write (the usage write always sends its statement, also for 0 tokens) and never a model call. A
+    /// write that succeeds opens the gate and takes its tokens out of the tally; a failure leaves the tally and the gate as they were.
+    /// Then the counters of the pass take the gate's state.
+    /// </summary>
+    internal async Task ProbeUsageAsync(PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        if (breaker.NeedsProbe)
+        {
+            var unwritten = breaker.Unwritten();
+            var writes = unwritten.Count == 0 ? [new UnwrittenUsage(clock.Today, 0, 0)] : unwritten;
+            try
+            {
+                foreach (var write in writes)
+                {
+                    await usage.AddAsync(write.Day, write.InputTokens, write.OutputTokens, cancellationToken);
+                    breaker.RecordSucceededWrite(write);
+                }
+            }
+            catch (UsageStorageException exception)
+            {
+                logger.LogWarning(
+                    "The token usage could not be stored at the start of the pass ({ExceptionType})", exception.InnerException?.GetType().Name);
+            }
+        }
+
+        CloseGateWhenTripped(counters);
+    }
+
+    /// <summary>
+    /// Stores the usage of a model call that was made. When the database refuses it, the tokens go into the breaker's tally and the
+    /// failure counts toward closing the model gate; the gate closes for the rest of this pass as soon as the breaker trips. A refusal
+    /// that is a known infrastructure failure (<see cref="MailFailureClassifier"/>) is swallowed here, so the caller goes on and the
+    /// paid result (note or verdict) is stored; a refusal that counts against the mail (PostgreSQL class 22 or 23) leaves, as before.
+    /// </summary>
+    private async Task RecordUsageAsync(
+        MessageRef messageRef, int inputTokens, int outputTokens, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await usage.AddAsync(clock.Today, inputTokens, outputTokens, cancellationToken);
+            breaker.RecordSucceededWrite();
+        }
+        catch (UsageStorageException exception)
+        {
+            breaker.RecordFailedWrite(clock.Today, inputTokens, outputTokens);
+            logger.LogWarning(
+                "The token usage of message {MessageRefId} could not be stored ({ExceptionType}); its {Tokens} tokens are counted in memory",
+                messageRef.Id, exception.InnerException?.GetType().Name, inputTokens + outputTokens);
+            CloseGateWhenTripped(counters);
+            if (MailFailureClassifier.CountsAgainstMail(exception))
+            {
+                throw;
+            }
+        }
+    }
+
+    private void CloseGateWhenTripped(PipelineCounters counters)
+    {
+        if (!breaker.GateClosed || counters.ModelGateCause is not null)
+        {
+            return;
+        }
+
+        counters.ProviderDown = true;
+        counters.ModelGateCause = ModelGateCauses.UsageNotRecordable;
+        logger.LogError(
+            "The token usage could not be stored {Failures} times in a row; no model call is made until a usage write succeeds",
+            PipelineDefaults.FailedUsageWritesBeforeModelGateCloses);
+    }
 
     internal async Task MarkRefusedByAiExclusionAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
     {

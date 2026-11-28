@@ -96,6 +96,7 @@ builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
 builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository>();
 builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
 builder.Services.AddSingleton<IPipelineStatusStore, InMemoryPipelineStatusStore>();
+builder.Services.AddSingleton<UsageRecordingBreaker>();
 builder.Services.AddScoped<DistillPipeline>();
 builder.Services.AddScoped<IDistillPipeline>(provider => new StatusRecordingPipeline(
     provider.GetRequiredService<DistillPipeline>(),

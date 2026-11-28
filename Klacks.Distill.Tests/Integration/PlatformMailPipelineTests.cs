@@ -164,7 +164,7 @@ public class PlatformMailPipelineTests
             Substitute.For<ISourceAccountRepository>(), messages, Substitute.For<ILlmUsageRepository>(), _distiller,
             new FakeBulkChecker(), new FixedClock(Now),
             new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
-            NullLogger.Instance);
+            new UsageRecordingBreaker(), NullLogger.Instance);
 
         var step = await processor.ProcessMessageAsync(
             account, MailFrom(PlatformUid, "messages-noreply@linkedin.com"), null, new PipelineCounters(), readMode, CancellationToken.None);

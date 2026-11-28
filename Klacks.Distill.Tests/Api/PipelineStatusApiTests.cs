@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Models;
@@ -64,6 +65,26 @@ public class PipelineStatusApiTests
         var lastPass = status.GetProperty("lastPass");
         lastPass.GetProperty("outcome").GetString().ShouldBe("Completed");
         lastPass.GetProperty("counters").GetProperty("fetched").GetInt32().ShouldBe(Fetched);
+    }
+
+    [Test]
+    public async Task A_clean_pass_names_no_model_gate_cause()
+    {
+        (await _client.PostAsync(RunPath, null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await StatusAsync()).GetProperty("lastPass").GetProperty("counters").GetProperty("modelGateCause").ValueKind
+            .ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task A_pass_whose_usage_could_not_be_stored_names_the_cause_in_its_counters()
+    {
+        await RecreateWithAsync(new StubDistillPipeline { Result = _stub.Result with { ModelGateCause = ModelGateCauses.UsageNotRecordable } });
+
+        (await _client.PostAsync(RunPath, null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await StatusAsync()).GetProperty("lastPass").GetProperty("counters").GetProperty("modelGateCause").GetString()
+            .ShouldBe(ModelGateCauses.UsageNotRecordable);
     }
 
     [Test]

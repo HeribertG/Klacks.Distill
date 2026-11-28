@@ -392,7 +392,7 @@ public class PoisonMailPipelineTests
     }
 
     [Test]
-    public async Task A_usage_write_that_fails_in_every_pass_skips_nothing_in_six_passes()
+    public async Task A_usage_write_that_fails_in_every_pass_skips_nothing_and_loses_no_note_in_six_passes()
     {
         _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid), Mail(LastUid)];
         var usage = Substitute.For<ILlmUsageRepository>();
@@ -406,15 +406,17 @@ public class PoisonMailPipelineTests
             await pipeline.RunOnceAsync(CancellationToken.None);
 
             var account = await ReadAccountAsync();
-            account.LastSeenUid.ShouldBeNull();
-            account.LastError.ShouldBe(nameof(UsageStorageException));
+            account.LastSeenUid.ShouldBe(LastUid);
+            account.LastError.ShouldBeNull();
             account.FailingMailExternalId.ShouldBeNull();
             account.FailingMailPasses.ShouldBe(0);
         }
 
-        await StateShouldBeAsync(PoisonUid, ProcessingState.Pending);
-        _distiller.DistilledUids.ShouldNotContain(LastUid);
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Distilled);
+        await StateShouldBeAsync(LastUid, ProcessingState.Distilled);
+        _distiller.DistilledUids.ShouldBe([PoisonUid, LastUid]);
         await using var check = TestDatabase.CreateContext();
+        (await check.MessageNotes.CountAsync()).ShouldBe(_distiller.DistilledUids.Count);
         (await check.MessageRefs.CountAsync(reference => reference.State == ProcessingState.Failed)).ShouldBe(0);
     }
 

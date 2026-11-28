@@ -3,16 +3,18 @@
 using System.Data.Common;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Exceptions;
-using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// Counts LLM tokens per day. Every write commits immediately; a refused write (an update refusal, a database error, or the execution
-/// strategy's wrapper around one: Npgsql reports a transient state such as a full disk that way, not as an update refusal) becomes a <see cref="UsageStorageException"/> around the database's exception, so the application
-/// layer never handles an EF Core or Npgsql type.
+/// Counts LLM tokens per day. A write is one statement that inserts the day's row or adds to it (an upsert): it commits immediately,
+/// tracks no entity (so a refused write leaves nothing behind in the shared context that a later save of a note would send again) and
+/// always reaches the database, also for 0 tokens, which makes it usable as the probe of <c>UsageRecordingBreaker</c>. A refused write
+/// (an update refusal, a database error, or the execution strategy's wrapper around one: Npgsql reports a transient state such as a
+/// full disk that way) becomes a <see cref="UsageStorageException"/> around the database's exception, so the application layer never
+/// handles an EF Core or Npgsql type.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class LlmUsageRepository(DistillDbContext context) : ILlmUsageRepository
@@ -27,16 +29,13 @@ public sealed class LlmUsageRepository(DistillDbContext context) : ILlmUsageRepo
     {
         try
         {
-            var usage = await context.LlmUsageDays.FirstOrDefaultAsync(entry => entry.Day == day, cancellationToken);
-            if (usage is null)
-            {
-                usage = new LlmUsageDay { Day = day };
-                context.LlmUsageDays.Add(usage);
-            }
-
-            usage.InputTokens += inputTokens;
-            usage.OutputTokens += outputTokens;
-            await context.SaveChangesAsync(cancellationToken);
+            await context.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO llm_usage_day (day, input_tokens, output_tokens) VALUES ({day}, {inputTokens}, {outputTokens})
+                ON CONFLICT (day) DO UPDATE SET input_tokens = llm_usage_day.input_tokens + excluded.input_tokens,
+                    output_tokens = llm_usage_day.output_tokens + excluded.output_tokens
+                """,
+                cancellationToken);
         }
         catch (Exception exception) when (IsDatabaseRefusal(exception))
         {
@@ -45,5 +44,6 @@ public sealed class LlmUsageRepository(DistillDbContext context) : ILlmUsageRepo
     }
 
     private static bool IsDatabaseRefusal(Exception exception) =>
-        exception is DbUpdateException or DbException || exception is InvalidOperationException { InnerException: DbUpdateException or DbException };
+        exception is DbUpdateException or DbException
+        || exception is InvalidOperationException { InnerException: DbUpdateException or DbException };
 }

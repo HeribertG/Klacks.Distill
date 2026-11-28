@@ -20,7 +20,12 @@ namespace Klacks.Distill.Api.Application.Services;
 /// distiller for every message, together with the note language; the language and the daily token budget come from the settings, read once per pass. Without a usable model only bulk mail is handled and the other messages wait
 /// without using an attempt. When the provider itself fails (an error result or an unreachable endpoint), the message that met the failure
 /// is not at fault: it uses no attempt, no further LLM call is made in this pass, bulk mail behind it is still stored, and the other messages
-/// are counted as waiting; the mailbox position stays before the first waiting message. A failing account never stops the other accounts.
+/// are counted as waiting; the mailbox position stays before the first waiting message. The same path is taken while the model gate of
+/// <see cref="UsageRecordingBreaker"/> is closed (the token usage could not be stored several times in a row; the counters then carry
+/// <see cref="ModelGateCauses.UsageNotRecordable"/>): every pass first makes the breaker's probe write
+/// (<see cref="MessageProcessor.ProbeUsageAsync"/>), which opens the gate again when the usage table accepts it, and the gate closes in
+/// the middle of a pass as soon as the breaker trips, for the new messages, the bulk pre-check, the stored-bulk re-check and the chat
+/// accounts alike. A failing account never stops the other accounts.
 /// An account whose login credential cannot be produced (stored secret unreadable, Microsoft sign-in needed, not configured or not
 /// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays. When the mail server
 /// refuses an access token, the token is dropped and the account is read exactly once more with a new one; a second refusal is recorded
@@ -68,6 +73,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="settings">Daily token budget and note language, read once per pass</param>
 /// <param name="logger">Logs failures without message content</param>
 /// <param name="timeProvider">Measures the time limit of a chat account's reading; the system clock when not given</param>
+/// <param name="usageBreaker">The process-wide tally of token usage that could not be stored and the model gate it closes (a
+/// singleton in the application; when not given, one that lives as long as this pipeline instance)</param>
 public sealed class DistillPipeline(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -82,7 +89,8 @@ public sealed class DistillPipeline(
     ILlmProviderFactory llmFactory,
     IDistillSettingsProvider settings,
     ILogger<DistillPipeline> logger,
-    TimeProvider? timeProvider = null) : IDistillPipeline
+    TimeProvider? timeProvider = null,
+    UsageRecordingBreaker? usageBreaker = null) : IDistillPipeline
 {
     private const int MailFirst = 0;
     private const int OthersAfterMail = 1;
@@ -90,7 +98,8 @@ public sealed class DistillPipeline(
     private MessageProcessor? _processor;
 
     private MessageProcessor Processor =>
-        _processor ??= new MessageProcessor(accounts, messages, usage, distiller, bulkChecker, clock, settings, logger);
+        _processor ??= new MessageProcessor(
+            accounts, messages, usage, distiller, bulkChecker, clock, settings, usageBreaker ?? new UsageRecordingBreaker(), logger);
 
     private ChatAccountPass? _chatPass;
 
@@ -102,6 +111,7 @@ public sealed class DistillPipeline(
     {
         var counters = new PipelineCounters();
         var llm = await llmFactory.ResolveDefaultAsync(cancellationToken);
+        await Processor.ProbeUsageAsync(counters, cancellationToken);
         var readAccounts = new List<(SourceAccount Account, long UidValidity)>();
 
         var enabled = await accounts.ListEnabledAsync(cancellationToken);

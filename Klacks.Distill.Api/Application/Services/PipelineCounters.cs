@@ -5,7 +5,8 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// Counters and shared state of one pass: whether the provider is down for the rest of the pass, and which references were stored
+/// Counters and shared state of one pass: whether no further model call is made in this pass (<see cref="ProviderDown"/>: the
+/// provider is down, or the token usage cannot be stored, then <see cref="ModelGateCause"/> says so), and which references were stored
 /// as unchecked bulk in this pass (they are not checked a second time in the same pass).
 /// </summary>
 internal sealed class PipelineCounters
@@ -42,9 +43,11 @@ internal sealed class PipelineCounters
 
     internal bool ProviderDown { get; set; }
 
+    internal string? ModelGateCause { get; set; }
+
     internal HashSet<Guid> StoredUncheckedThisPass { get; } = [];
 
     internal PipelineRunResult ToResult() =>
         new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable, BulkPromoted, BulkUnchecked,
-            BulkRechecked, BulkRecheckPromoted, BulkRecheckGivenUp, BulkRecheckGone, Notified);
+            BulkRechecked, BulkRecheckPromoted, BulkRecheckGivenUp, BulkRecheckGone, Notified, ModelGateCause);
 }
