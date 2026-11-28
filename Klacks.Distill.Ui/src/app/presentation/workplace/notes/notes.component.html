@@ -32,22 +32,46 @@
         @for (note of result.items; track note.messageRefId) {
           <article class="note-card">
             <header class="note-head">
-              <span [class]="'importance ' + importanceClass(note.importance)">
-                {{ 'notes.importance' | translate: { value: note.importance } }}
-              </span>
-              <span class="kind">{{ kindKey(note) | translate }}</span>
-              @if (note.withoutAi) {
-                <span class="without-ai" [title]="'notes.without-ai-hint' | translate">{{ 'notes.without-ai' | translate }}</span>
-              }
-              @if (note.senderIsBot) {
-                <span class="app-badge" [title]="'notes.app-hint' | translate">{{ 'notes.app' | translate }}</span>
-              }
-              @if (note.deadline) {
-                @let state = deadlineState(note.deadline);
-                <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
-                  {{ deadlineKeys[state] | translate: { date: (note.deadline | calendarDate: language()) } }}
+              <div class="note-head-top">
+                @let accountName = noteAccountName(note) | shownAccountName;
+                <span class="mailbox" [title]="'notes.mailbox' | translate: { name: accountName }">
+                  <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="16" />
+                  <span class="visually-hidden">{{ 'notes.mailbox' | translate: { name: accountName } }}</span>
+                  <span class="mailbox-name" aria-hidden="true">{{ accountName }}</span>
                 </span>
-              }
+                <span class="head-end">
+                  @let receivedFull = note.receivedUtc | timestamp: language();
+                  <time class="received" [attr.datetime]="note.receivedUtc" [title]="'notes.received' | translate: { date: receivedFull }">
+                    <span class="visually-hidden">{{ 'notes.received' | translate: { date: receivedFull } }}</span>
+                    <span class="received-short" aria-hidden="true">{{ note.receivedUtc | shortTimestamp: language() : now }}</span>
+                  </time>
+                  @if (openLink(note); as link) {
+                    <a
+                      class="btn btn-sm normal-btn open-original-link"
+                      [href]="link"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      [attr.aria-label]="'notes.open-original-label' | translate: { topic: note.topic }"
+                      >{{ 'notes.open-original' | translate }}</a
+                    >
+                  }
+                </span>
+              </div>
+              <div class="note-badges">
+                <span [class]="'importance ' + importanceClass(note.importance)">
+                  {{ 'notes.importance' | translate: { value: note.importance } }}
+                </span>
+                <span class="kind">{{ kindKey(note) | translate }}</span>
+                @if (note.withoutAi) {
+                  <span class="without-ai" [title]="'notes.without-ai-hint' | translate">{{ 'notes.without-ai' | translate }}</span>
+                }
+                @if (note.deadline) {
+                  @let state = deadlineState(note.deadline);
+                  <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
+                    {{ deadlineKeys[state] | translate: { date: (note.deadline | calendarDate: language()) } }}
+                  </span>
+                }
+              </div>
             </header>
 
             <h2 class="note-topic">{{ note.topic }}</h2>
@@ -78,6 +102,9 @@
             <p class="meta">
               @if (isChat(note)) {
                 <span class="from">{{ note.senderName ? ('notes.from' | translate: { name: note.senderName }) : ((note.senderIsBot ? 'notes.from-app' : 'notes.from-someone') | translate) }}</span>
+                @if (note.senderIsBot) {
+                  <span class="app-badge" [title]="'notes.app-hint' | translate">{{ 'notes.app' | translate }}</span>
+                }
                 <span class="conversation"><app-chat-origin [chatContext]="note.chatContext" [label]="note.subject" /></span>
               } @else {
                 <span class="from" [title]="note.senderAddress">{{ 'notes.from' | translate: { name: note.senderName || note.senderAddress } }}</span>
@@ -86,22 +113,7 @@
                 }
                 <span class="subject">{{ 'notes.subject' | translate: { subject: note.subject } }}</span>
               }
-              <span class="mailbox"><app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="16" />{{ 'notes.mailbox' | translate: { name: (noteAccountName(note) | shownAccountName) } }}</span>
-              <span class="received">{{ 'notes.received' | translate: { date: (note.receivedUtc | timestamp: language()) } }}</span>
             </p>
-
-            @if (openLink(note); as link) {
-              <p class="open-original">
-                <a
-                  class="btn btn-sm normal-btn open-original-link"
-                  [href]="link"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  [attr.aria-label]="'notes.open-original-label' | translate: { topic: note.topic }"
-                  >{{ 'notes.open-original' | translate }}</a
-                >
-              </p>
-            }
 
             <details class="reason">
               <summary>{{ 'notes.reason' | translate }}</summary>

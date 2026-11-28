@@ -28,6 +28,8 @@
 $note-gap: 12px;
 $note-min-width: 600px;
 $note-max-columns: 4;
+$card-padding-block: 14px;
+$card-padding-inline: 16px;
 
 // As many columns as fit, at least $note-min-width wide and never more than $note-max-columns; the cards of one row
 // share the height of the tallest (grid stretch).
@@ -41,7 +43,7 @@ $note-max-columns: 4;
 }
 
 .note-card {
-  padding: 14px 16px;
+  padding: $card-padding-block $card-padding-inline;
   border: 1px solid var(--cardBorderColor);
   border-radius: 5px;
   background-color: var(--backgroundColorCard);
@@ -50,10 +52,50 @@ $note-max-columns: 4;
 
 .note-head {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: (-$card-padding-block) (-$card-padding-inline) 12px;
+  padding: 10px $card-padding-inline;
+  border-bottom: 1px solid var(--cardBorderColor);
+  border-radius: 5px 5px 0 0;
+  background-color: var(--backgroundColorSubCards);
+}
+
+.note-head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.mailbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.head-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
+.received {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+  white-space: nowrap;
+}
+
+.note-badges {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
 }
 
 .importance,
@@ -87,7 +129,7 @@ $note-max-columns: 4;
 }
 
 .kind {
-  background-color: var(--backgroundColorSubCards);
+  background-color: var(--backgroundColorCard);
   color: var(--colorLabel);
 }
 
@@ -162,19 +204,9 @@ $note-max-columns: 4;
   color: var(--colorInactive);
   overflow-wrap: anywhere;
 
-  .mailbox {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
   .address {
     margin-inline-start: -12px;
   }
-}
-
-.open-original {
-  margin: 0 0 8px;
 }
 
 .reason {

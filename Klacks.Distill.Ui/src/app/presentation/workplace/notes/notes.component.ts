@@ -18,7 +18,9 @@
  * it is open. Filters and order live in the query parameters of the address (see noteFilterFromQuery), next to the search
  * term "q" of the header search: the page asks with what the address holds and asks again on page 1 when it changes; a
  * change in the menu only writes the address, replacing the history entry. "Reset filters" removes every filter and "q",
- * and keeps the order. Each card shows the icon of its account (the default of the kind while the account list is not there).
+ * and keeps the order. Each card starts with a header band: the account with its icon (the default of the kind while the
+ * account list is not there) and the received time in short form (the full time as tooltip and for screen readers) with
+ * the open link, below them importance, kind, "without AI" and the deadline. The "App" badge stands next to the sender.
  */
 import {
   ChangeDetectionStrategy,
@@ -56,6 +58,7 @@ import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.compon
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
+import { ShortTimestampPipe } from '../../shared/pipes/short-timestamp.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { HeaderSlotService } from '../../surface/header/header-slot.service';
@@ -72,6 +75,7 @@ import { HIGH_IMPORTANCE_FROM, IMPORTANCE_CLASS_HIGH, IMPORTANCE_CLASS_LOW, IMPO
     TranslateModule,
     SimplePaginationComponent,
     TimestampPipe,
+    ShortTimestampPipe,
     CalendarDatePipe,
     NoteWritingHintComponent,
     ChatOriginComponent,
@@ -96,6 +100,7 @@ export class NotesComponent implements OnInit {
   protected readonly language = inject(LanguageService).language;
 
   private readonly clock = inject(CLOCK);
+  protected readonly now = this.clock();
   protected readonly deadlineKeys = DEADLINE_KEYS;
 
   protected readonly filtersActive = computed(() => hasActiveNoteFilter(this.notes.filter()));

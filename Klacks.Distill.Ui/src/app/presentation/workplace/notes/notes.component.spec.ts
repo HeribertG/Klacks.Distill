@@ -321,6 +321,45 @@ describe('NotesComponent', () => {
     });
   });
 
+  describe('the header of a card', () => {
+    it('holds the account with its icon, the short received time with the full one as tooltip, and importance, kind and deadline', async () => {
+      const previous = process.env['TZ'];
+      process.env['TZ'] = 'UTC';
+      try {
+        await open(pageOf([note()]));
+
+        const head = articles()[0].querySelector('header.note-head') as HTMLElement;
+        expect(text(head.querySelector('.mailbox-name'))).toBe('Privat');
+        expect(head.querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+        expect(text(head.querySelector('.received-short'))).toBe('11/26, 08:30 AM');
+        expect(head.querySelector('.received')?.getAttribute('title')).toMatch(/^Received: Nov 26, 2026/);
+        expect(head.querySelector('.received')?.getAttribute('datetime')).toBe('2026-11-26T08:30:00Z');
+        expect(text(head.querySelector('.note-badges .importance'))).toBe('Importance 4');
+        expect(text(head.querySelector('.note-badges .kind'))).toBe('Request');
+        expect(text(head.querySelector('.note-badges .deadline'))).toBe('Deadline: Dec 1, 2026');
+        expect(articles()[0].querySelector('.meta .received')).toBeNull();
+      } finally {
+        if (previous === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = previous;
+      }
+    });
+
+    it('names the year only for a message of an earlier year, in German too', async () => {
+      const previous = process.env['TZ'];
+      process.env['TZ'] = 'UTC';
+      storedLanguage = 'de';
+      try {
+        await open(pageOf([note({ messageRefId: 'r-1' }), note({ messageRefId: 'r-2', receivedUtc: '2025-12-30T17:05:00Z' })]));
+
+        expect(text(articles()[0].querySelector('.received-short'))).toBe('26.11., 08:30');
+        expect(text(articles()[1].querySelector('.received-short'))).toBe('30.12.2025, 17:05');
+      } finally {
+        if (previous === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = previous;
+      }
+    });
+  });
+
   describe('a chat note', () => {
     const SLACK_LINK = 'https://team.slack.com/archives/D0123ABCD/p1764230400123456';
     const SLACK_ACCOUNT: SourceAccountSummary = {
@@ -413,6 +452,14 @@ describe('NotesComponent', () => {
 
       expect(articles()[0].querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('network-community');
       expect(articles()[1].querySelector('.mailbox svg')?.getAttribute('data-icon')).toBe('mail-envelope');
+    });
+
+    it('puts the open link into the header and the "App" badge next to the sender', async () => {
+      await open(pageOf([chat({ senderIsBot: true, senderName: 'Jira', openUrl: SLACK_LINK })]));
+
+      expect(articles()[0].querySelector('header.note-head a.open-original-link')).not.toBeNull();
+      expect(articles()[0].querySelector('.meta .app-badge')).not.toBeNull();
+      expect(articles()[0].querySelector('header.note-head .app-badge')).toBeNull();
     });
 
     it('marks a note from an app or a bot with "App", with a warning about its name as the tooltip', async () => {

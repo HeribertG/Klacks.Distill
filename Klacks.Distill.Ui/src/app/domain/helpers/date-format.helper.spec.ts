@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { formatCalendarDate, formatTime, formatTimestamp } from './date-format.helper';
+import { formatCalendarDate, formatShortTimestamp, formatTime, formatTimestamp } from './date-format.helper';
 
 const LOS_ANGELES = 'America/Los_Angeles';
 const AUCKLAND = 'Pacific/Auckland';
@@ -77,5 +77,27 @@ describe('formatTime', () => {
 
   it.each([null, '', 'garbage'])('returns an empty text for %j', (value) => {
     expect(formatTime(value, 'de')).toBe('');
+  });
+});
+
+describe('formatShortTimestamp', () => {
+  const now = Date.UTC(2026, 10, 28, 12, 0);
+
+  it('shows day, month and time without the year in the current year', () => {
+    expect(formatShortTimestamp('2026-11-26T08:30:00Z', 'de', now, 'UTC')).toBe('26.11., 08:30');
+    expect(formatShortTimestamp('2026-11-26T08:30:00Z', 'en', now, 'UTC')).toBe('11/26, 08:30 AM');
+  });
+
+  it('names the year of an earlier year', () => {
+    expect(formatShortTimestamp('2025-12-31T08:30:00Z', 'de', now, 'UTC')).toBe('31.12.2025, 08:30');
+  });
+
+  it('decides the year in the shown time zone', () => {
+    expect(formatShortTimestamp('2025-12-31T23:30:00Z', 'de', now, AUCKLAND)).toBe('01.01., 12:30');
+  });
+
+  it('gives an empty text for a missing or broken timestamp', () => {
+    expect(formatShortTimestamp(null, 'de', now)).toBe('');
+    expect(formatShortTimestamp('kaputt', 'de', now)).toBe('');
   });
 });

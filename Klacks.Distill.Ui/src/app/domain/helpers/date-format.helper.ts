@@ -7,12 +7,14 @@
  * @param value - ISO timestamp or yyyy-MM-dd date from the API
  * @param language - UI language (de or en)
  * @param timeZone - IANA time zone to show a timestamp in; the browser's time zone when omitted
+ * @param nowMs - The current time (ms since 1970); the short form names the year only when it differs from this one
  */
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP_WITHOUT_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
 const UTC_DESIGNATOR = 'Z';
 const UTC_MIDNIGHT_SUFFIX = 'T00:00:00Z';
 const UTC_ZONE = 'UTC';
+const YEAR_PROBE_LANGUAGE = 'en';
 
 export function parseTimestamp(value: string | null): Date | null {
   if (!value) return null;
@@ -24,6 +26,21 @@ export function parseTimestamp(value: string | null): Date | null {
 export function formatTimestamp(value: string | null, language: string, timeZone?: string): string {
   const date = parseTimestamp(value);
   return date ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(date) : '';
+}
+
+export function formatShortTimestamp(value: string | null, language: string, nowMs: number, timeZone?: string): string {
+  const date = parseTimestamp(value);
+  if (!date) return '';
+  const yearOf = (moment: Date): string => new Intl.DateTimeFormat(YEAR_PROBE_LANGUAGE, { year: 'numeric', timeZone }).format(moment);
+  const sameYear = yearOf(date) === yearOf(new Date(nowMs));
+  return new Intl.DateTimeFormat(language, {
+    day: '2-digit',
+    month: '2-digit',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone,
+  }).format(date);
 }
 
 export function formatTime(value: string | null, language: string, timeZone?: string): string {
