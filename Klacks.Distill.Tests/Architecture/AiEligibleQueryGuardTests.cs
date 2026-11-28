@@ -13,7 +13,9 @@ namespace Klacks.Distill.Tests.Architecture;
 /// a navigation property of another entity, so a second test forbids such a property in the domain models (none exists today). Not
 /// caught either: raw SQL against <c>message_ref</c>, which the code does not use outside tests and migrations. Because the allow-list
 /// names the reusable note join <c>NoteRowQuery.All</c>, a second scan pins who may call <c>NoteRowQuery</c> at all (outside the
-/// class itself): the note list, its counts and the bulk done, each with its reason; comments and XML documentation are ignored.
+/// class itself): the note list, its counts and the bulk done, each with its reason; comments and XML documentation are ignored. A
+/// <c>using static</c> or alias import of <c>NoteRowQuery</c> is refused outside the class itself, because the calls through it carry
+/// no class name the scan could see.
 /// </summary>
 [TestFixture]
 public partial class AiEligibleQueryGuardTests
@@ -22,6 +24,7 @@ public partial class AiEligibleQueryGuardTests
     private const string InfrastructureFolder = "Infrastructure";
     private const string EligibleFilter = "AiEligible()";
     private const string NoteRowQueryClass = "NoteRowQuery";
+    private const string NoteRowQueryImport = "<static or alias import of NoteRowQuery>";
 
     private static readonly Dictionary<string, string> AllowedMethods = new(StringComparer.Ordinal)
     {
@@ -96,6 +99,45 @@ public partial class AiEligibleQueryGuardTests
             """;
 
         FindNoteRowQueryCallSites("Digest", source).ShouldBe(["Digest.ForModelAsync"]);
+    }
+
+    [Test]
+    public void The_note_join_guard_reports_a_static_or_alias_import_whose_calls_it_cannot_see()
+    {
+        const string source = """
+            using static Klacks.Distill.Api.Infrastructure.Repositories.NoteRowQuery;
+            global using static global::Klacks.Distill.Api.Infrastructure.Repositories.NoteRowQuery;
+            using Q = Klacks.Distill.Api.Infrastructure.Repositories.NoteRowQuery;
+              using   Rows   =   NoteRowQuery ;
+
+            public sealed class Digest(DistillDbContext context)
+            {
+                public Task<int> ForModelAsync(CancellationToken cancellationToken) =>
+                    All(context).CountAsync(cancellationToken);
+
+                public Task<int> ThroughAliasAsync(CancellationToken cancellationToken) =>
+                    Q.All(context).CountAsync(cancellationToken);
+            }
+            """;
+
+        FindNoteRowQueryCallSites("Digest", source).ShouldBe(
+            [$"Digest.{NoteRowQueryImport}", $"Digest.{NoteRowQueryImport}", $"Digest.{NoteRowQueryImport}", $"Digest.{NoteRowQueryImport}"]);
+    }
+
+    [Test]
+    public void The_note_join_guard_ignores_an_import_of_another_type_and_a_commented_import()
+    {
+        const string source = """
+            using static Klacks.Distill.Api.Infrastructure.Repositories.NoteRowQueryHelpers;
+            using Rows = Klacks.Distill.Api.Infrastructure.Repositories.OtherNoteRowQuery;
+            // using static Klacks.Distill.Api.Infrastructure.Repositories.NoteRowQuery;
+
+            public sealed class Digest
+            {
+            }
+            """;
+
+        FindNoteRowQueryCallSites("Digest", source).ShouldBeEmpty();
     }
 
     [Test]
@@ -181,7 +223,7 @@ public partial class AiEligibleQueryGuardTests
     {
         var code = DocumentationOrLineComment().Replace(source, string.Empty);
         var members = MemberDeclaration().Matches(code).ToList();
-        var sites = new List<string>();
+        var sites = NoteRowQueryImportDirective().Matches(code).Select(_ => $"{fileName}.{NoteRowQueryImport}").ToList();
         foreach (Match usage in NoteRowQueryUsage().Matches(code))
         {
             var member = members.LastOrDefault(declaration => declaration.Index < usage.Index);
@@ -227,6 +269,9 @@ public partial class AiEligibleQueryGuardTests
 
     [GeneratedRegex(@"\bNoteRowQuery\.")]
     private static partial Regex NoteRowQueryUsage();
+
+    [GeneratedRegex(@"^[ \t]*(?:global\s+)?using\s+(?:static\s+|\w+\s*=\s*)(?:global::)?(?:[\w.]+\.)?NoteRowQuery\s*;", RegexOptions.Multiline)]
+    private static partial Regex NoteRowQueryImportDirective();
 
     [GeneratedRegex(@"//.*$", RegexOptions.Multiline)]
     private static partial Regex DocumentationOrLineComment();
