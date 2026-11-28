@@ -14,9 +14,10 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// Writes the owner's two facts on notes and counts notes by state. Each write is one UPDATE of its own column on
 /// <c>message_note</c>, filtered by the message reference id only: a pass that writes the <c>source_*</c> columns of the same row at
 /// the same moment neither loses nor overwrites anything (two writers, disjoint columns, one row lock). A set keeps a time stored
-/// earlier (<c>COALESCE</c>), so a repeated click is harmless. The counts read one snapshot. "Mark all shown done" counts and updates
-/// in one REPEATABLE READ transaction: a note committed after its snapshot is not marked, and a concurrent change or removal of one of
-/// its notes (<c>40001</c>) means the list changed; nothing is marked then. References are read only through
+/// earlier (<c>COALESCE</c>), so a repeated click is harmless. The counts read one snapshot, limited to the notes created up to the
+/// list time. "Mark all shown done" counts and updates in one REPEATABLE READ transaction, over one query of the notes created up to
+/// the list time the UI sends back: a note created later or committed after its snapshot is not marked, and a concurrent change or
+/// removal of one of its notes (<c>40001</c>) means the list changed; nothing is marked then. References are read only through
 /// <see cref="NoteRowQuery.All"/> (display only).
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
@@ -42,24 +43,25 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
         return updated > 0;
     }
 
-    public async Task<NoteStateCounts> CountByStateAsync(NoteSelection selection, CancellationToken cancellationToken)
+    public async Task<NoteStateCounts> CountByStateAsync(NoteSelection selection, DateTime listedAtUtc, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
-        var rows = NoteRowQuery.Filtered(context, selection);
+        var rows = NoteRowQuery.CreatedUpTo(NoteRowQuery.Filtered(context, selection), listedAtUtc);
         var open = await NoteRowQuery.InState(rows, NoteStateFilter.Open).CountAsync(cancellationToken);
         var steppedBack = await NoteRowQuery.InState(rows, NoteStateFilter.SteppedBack).CountAsync(cancellationToken);
         var done = await NoteRowQuery.InState(rows, NoteStateFilter.Done).CountAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new NoteStateCounts(open, steppedBack, done);
+        return new NoteStateCounts(open, steppedBack, done, listedAtUtc);
     }
 
     public async Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
-        NoteSelection selection, NoteStateFilter state, int shownCount, DateTime doneUtc, CancellationToken cancellationToken)
+        NoteSelection selection, NoteStateFilter state, int shownCount, DateTime listedAtUtc, DateTime doneUtc,
+        CancellationToken cancellationToken)
     {
         try
         {
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
-            var shown = NoteRowQuery.InState(NoteRowQuery.Filtered(context, selection), state);
+            var shown = NoteRowQuery.InState(NoteRowQuery.CreatedUpTo(NoteRowQuery.Filtered(context, selection), listedAtUtc), state);
             if (await shown.CountAsync(cancellationToken) != shownCount)
             {
                 return ListChanged;

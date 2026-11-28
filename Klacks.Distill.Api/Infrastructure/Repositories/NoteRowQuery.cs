@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// The one query of notes for the UI. <see cref="All"/> joins every note with its message reference and account. <see cref="Filtered"/>
-/// narrows it by the list filters, <see cref="InState"/> by the computed state. The three state predicates are the SQL mirror of
+/// narrows it by the list filters, <see cref="CreatedUpTo"/> by the list time of the counts (the note's creation on the server,
+/// inclusive), <see cref="InState"/> by the computed state. The three state predicates are the SQL mirror of
 /// <see cref="Domain.Services.NoteStateRule"/>; each is written out on its own, so that a slip in one is not hidden by the others, and
 /// <c>NoteStateSqlAgreementTests</c> pins all three to the rule. Display and the owner's own facts only: nothing selected here ever
 /// reaches a model.
@@ -86,6 +87,9 @@ internal static class NoteRowQuery
 
         return rows;
     }
+
+    internal static IQueryable<NoteRow> CreatedUpTo(IQueryable<NoteRow> rows, DateTime listedAtUtc) =>
+        rows.Where(row => row.Note.CreatedUtc <= listedAtUtc);
 
     internal static IQueryable<NoteRow> InState(IQueryable<NoteRow> rows, NoteStateFilter state) => state switch
     {

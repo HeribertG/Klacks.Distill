@@ -17,15 +17,18 @@ public interface INoteStateRepository
     Task<bool> SetFactAsync(Guid messageRefId, NoteFact fact, DateTime? setUtc, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Counts the notes that match the selection in each state, all from one snapshot.
+    /// Counts the notes that match the selection and were created up to <paramref name="listedAtUtc"/> in each state, all from one
+    /// snapshot, and returns that list time with them.
     /// </summary>
-    Task<NoteStateCounts> CountByStateAsync(NoteSelection selection, CancellationToken cancellationToken);
+    Task<NoteStateCounts> CountByStateAsync(NoteSelection selection, DateTime listedAtUtc, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Marks done every note that matches the selection in the given tab, in one snapshot: when the number that matches differs from
-    /// <paramref name="shownCount"/>, or another write changes or removes one of these notes meanwhile, nothing is marked and the
-    /// result says the list changed. A note written after the snapshot is never marked.
+    /// Marks done every note that matches the selection in the given tab and was created up to <paramref name="listedAtUtc"/>, in one
+    /// snapshot: when the number of such notes differs from <paramref name="shownCount"/>, or another write changes or removes one of
+    /// these notes meanwhile, nothing is marked and the result says the list changed. A note created after the list time or written
+    /// after the snapshot is never marked.
     /// </summary>
     Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
-        NoteSelection selection, NoteStateFilter state, int shownCount, DateTime doneUtc, CancellationToken cancellationToken);
+        NoteSelection selection, NoteStateFilter state, int shownCount, DateTime listedAtUtc, DateTime doneUtc,
+        CancellationToken cancellationToken);
 }

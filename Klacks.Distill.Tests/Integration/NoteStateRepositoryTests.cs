@@ -13,7 +13,9 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// The owner's facts on notes: idempotent writes that keep the first time, writes that touch only their own column (also while a
-/// pass writes the read state of the same row), unknown notes, and the counts by state under the list filters.
+/// pass writes the read state of the same row), unknown notes, the counts by state under the list filters and the list time, and
+/// "mark all shown done" with its snapshot and list time. Every count and bulk here uses the list time <c>Listed</c>; the seeded
+/// notes are created before it unless a test says otherwise.
 /// </summary>
 [TestFixture]
 public class NoteStateRepositoryTests
@@ -25,6 +27,7 @@ public class NoteStateRepositoryTests
     private const string CoalesceKeyword = "COALESCE";
     private const int ShownNotes = 3;
 
+    private static readonly DateTime Listed = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Marked = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Later = new(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Seen = new(2026, 11, 28, 7, 0, 0, DateTimeKind.Utc);
@@ -154,11 +157,26 @@ public class NoteStateRepositoryTests
         await NoteStateSeed.SkippedMailRefAsync(first, "Offerte Skipped");
         await NoteStateSeed.RefWithoutNoteAsync(second);
 
-        (await CountAsync(new NoteSelection())).ShouldBe(new NoteStateCounts(2, 1, 1));
-        (await CountAsync(new NoteSelection { AccountId = second })).ShouldBe(new NoteStateCounts(1, 0, 0));
-        (await CountAsync(new NoteSelection { Search = "offerte" })).ShouldBe(new NoteStateCounts(2, 0, 0));
+        (await CountAsync(new NoteSelection())).ShouldBe(new NoteStateCounts(2, 1, 1, Listed));
+        (await CountAsync(new NoteSelection { AccountId = second })).ShouldBe(new NoteStateCounts(1, 0, 0, Listed));
+        (await CountAsync(new NoteSelection { Search = "offerte" })).ShouldBe(new NoteStateCounts(2, 0, 0, Listed));
         (await CountAsync(new NoteSelection { ReceivedBefore = new DateTimeOffset(NoteStateSeed.Received.AddDays(3)) }))
-            .ShouldBe(new NoteStateCounts(1, 0, 1));
+            .ShouldBe(new NoteStateCounts(1, 0, 1, Listed));
+    }
+
+    [Test]
+    public async Task The_counts_hold_the_notes_created_up_to_the_list_time_inclusive_and_not_one_microsecond_later()
+    {
+        var accountId = await NoteStateSeed.AccountAsync();
+        await NoteStateSeed.NoteAsync(accountId, "At the list time", NoteStateSeed.Received, note => note.CreatedUtc = Listed);
+        await NoteStateSeed.NoteAsync(accountId, "Done at the list time", NoteStateSeed.Received, note =>
+        {
+            note.CreatedUtc = Listed;
+            note.DoneUtc = Seen;
+        });
+        await NoteStateSeed.NoteAsync(accountId, "After the list time", NoteStateSeed.Received, note => note.CreatedUtc = Listed.AddTicks(TimeSpan.TicksPerMicrosecond));
+
+        (await CountAsync(new NoteSelection())).ShouldBe(new NoteStateCounts(1, 0, 1, Listed));
     }
 
     [Test]
@@ -252,16 +270,34 @@ public class NoteStateRepositoryTests
     }
 
     [Test]
-    public async Task A_note_written_after_the_ui_counted_makes_the_bulk_a_conflict_and_marks_nothing()
+    public async Task A_note_created_after_the_list_time_is_not_marked_and_the_shown_notes_are()
     {
         var accountId = await NoteStateSeed.AccountAsync();
         var shownIds = await SeedOpenAsync(accountId, ShownNotes);
-        var arrived = await NoteStateSeed.NoteAsync(accountId, "Arrived after the count");
+        var arrived = await NoteStateSeed.NoteAsync(
+            accountId, "Arrived after the count", NoteStateSeed.Received, note => note.CreatedUtc = Listed.AddTicks(TimeSpan.TicksPerMicrosecond));
+
+        var outcome = await MarkAsync(new NoteSelection(), NoteStateFilter.Open, ShownNotes);
+
+        outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, ShownNotes));
+        (await StoredAsync(arrived)).DoneUtc.ShouldBeNull();
+        foreach (var id in shownIds)
+        {
+            (await StoredAsync(id)).DoneUtc.ShouldBe(Marked);
+        }
+    }
+
+    [Test]
+    public async Task A_note_created_before_the_list_time_but_not_counted_makes_the_bulk_a_conflict_and_marks_nothing()
+    {
+        var accountId = await NoteStateSeed.AccountAsync();
+        var shownIds = await SeedOpenAsync(accountId, ShownNotes);
+        var committedLate = await NoteStateSeed.NoteAsync(accountId, "Created before the count, committed after it");
 
         var outcome = await MarkAsync(new NoteSelection(), NoteStateFilter.Open, ShownNotes);
 
         outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.CountChanged, 0));
-        foreach (var id in shownIds.Append(arrived))
+        foreach (var id in shownIds.Append(committedLate))
         {
             (await StoredAsync(id)).DoneUtc.ShouldBeNull();
         }
@@ -335,7 +371,8 @@ public class NoteStateRepositoryTests
         var recorder = new RecordingCommandInterceptor();
         await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(recorder).Options);
 
-        (await new NoteStateRepository(context).MarkShownDoneAsync(new NoteSelection(), NoteStateFilter.Open, ShownNotes, Marked, CancellationToken.None))
+        (await new NoteStateRepository(context).MarkShownDoneAsync(
+                new NoteSelection(), NoteStateFilter.Open, ShownNotes, Listed, Marked, CancellationToken.None))
             .ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, ShownNotes));
 
         var commands = string.Join(Environment.NewLine, recorder.Commands);
@@ -353,7 +390,8 @@ public class NoteStateRepositoryTests
         await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(failing).Options);
 
         var thrown = Assert.CatchAsync(() =>
-            new NoteStateRepository(context).MarkShownDoneAsync(new NoteSelection(), NoteStateFilter.Open, ShownNotes, Marked, CancellationToken.None));
+            new NoteStateRepository(context).MarkShownDoneAsync(
+                new NoteSelection(), NoteStateFilter.Open, ShownNotes, Listed, Marked, CancellationToken.None));
 
         failing.Fired.ShouldBeTrue();
         var sqlStates = SqlStatesOf(thrown);
@@ -387,14 +425,14 @@ public class NoteStateRepositoryTests
     private static async Task<MarkShownNotesDoneOutcome> MarkAsync(NoteSelection selection, NoteStateFilter state, int shownCount)
     {
         await using var context = TestDatabase.CreateContext();
-        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Marked, CancellationToken.None);
+        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Listed, Marked, CancellationToken.None);
     }
 
     private static async Task<MarkShownNotesDoneOutcome> MarkWithAsync(
         AfterFirstCountInterceptor interceptor, NoteSelection selection, NoteStateFilter state, int shownCount)
     {
         await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(interceptor).Options);
-        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Marked, CancellationToken.None);
+        return await new NoteStateRepository(context).MarkShownDoneAsync(selection, state, shownCount, Listed, Marked, CancellationToken.None);
     }
 
     private static async Task<int> ListedTotalAsync(NoteSelection selection, NoteStateFilter state)
@@ -417,7 +455,7 @@ public class NoteStateRepositoryTests
     private static async Task<NoteStateCounts> CountAsync(NoteSelection selection)
     {
         await using var context = TestDatabase.CreateContext();
-        return await new NoteStateRepository(context).CountByStateAsync(selection, CancellationToken.None);
+        return await new NoteStateRepository(context).CountByStateAsync(selection, Listed, CancellationToken.None);
     }
 
     private static async Task<MessageNote> StoredAsync(Guid messageRefId)

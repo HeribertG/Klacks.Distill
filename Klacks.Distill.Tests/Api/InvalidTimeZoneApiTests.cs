@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Tests.Integration;
@@ -108,7 +109,8 @@ public class InvalidTimeZoneApiTests
         (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/done")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.PutAsync($"/api/notes/{Guid.NewGuid()}/kept-open", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.DeleteAsync($"/api/notes/{Guid.NewGuid()}/kept-open")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await client.PostAsJsonAsync("/api/notes/done", new { filter = new { state = "Open" }, count = 1 })).StatusCode
+        var listedAtUtc = (await client.GetFromJsonAsync<JsonElement>("/api/notes/counts")).GetProperty("listedAtUtc").GetString();
+        (await client.PostAsJsonAsync("/api/notes/done", new { filter = new { state = "Open" }, count = 1, listedAtUtc })).StatusCode
             .ShouldBe(HttpStatusCode.Conflict);
 
         foreach (var path in new[] { "/api/session", "/api/notes", "/api/notes/counts", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })

@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Microsoft.AspNetCore.Mvc;
@@ -12,10 +13,11 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <summary>
 /// The distilled notes. The list shows one page in a state tab (open by default), most important first unless sorted by time, with
 /// filters for importance, kind, account, deadline, received time and a text search; the counts give the size of each tab under the
-/// same filters. The owner sets and clears "done" (PUT/DELETE …/done) and "kept open" (PUT/DELETE …/kept-open) per note, keyed by its
+/// same filters, up to the list time they answer with. The owner sets and clears "done" (PUT/DELETE …/done) and "kept open" (PUT/DELETE …/kept-open) per note, keyed by its
 /// message reference id: 204, also when nothing changed (the first time stays); 404 when there is no such note. POST /api/notes/done
-/// marks done every note of the Open or Stepped-back tab under the filters when exactly the shown count still matches: 200 with the
-/// number, 409 when the list changed, 400 for another tab or a count out of range.
+/// marks done every note of the Open or Stepped-back tab under the filters that was created up to the list time sent back, when
+/// exactly the shown count still matches: 200 with the number, 409 when the list changed, 400 for another tab, a count out of range or
+/// a missing or invalid list time.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -35,7 +37,13 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
         [FromBody] MarkShownNotesDoneInput input, CancellationToken cancellationToken)
     {
         var filter = input.Filter!;
-        var outcome = await mediator.Send(new MarkShownNotesDoneCommand(filter, filter.State!.Value, input.Count!.Value), cancellationToken);
+        if (!ListedInstant.TryParseUtc(input.ListedAtUtc, out var listedAtUtc))
+        {
+            throw new ArgumentException("The list time passed validation but cannot be read.", nameof(input));
+        }
+
+        var outcome = await mediator.Send(
+            new MarkShownNotesDoneCommand(filter, filter.State!.Value, input.Count!.Value, listedAtUtc), cancellationToken);
         return outcome.Result switch
         {
             MarkShownNotesDoneResult.Marked => Ok(new MarkShownNotesDoneAnswer(outcome.Marked)),

@@ -2,12 +2,14 @@
 
 using System.ComponentModel.DataAnnotations;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Validation;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
-/// Body of "mark all shown done": the filters and tab of the list as shown, and the number of notes the UI showed for them (the
-/// count of the tab over all pages), so that a list that changed meanwhile is never marked blindly.
+/// Body of "mark all shown done": the filters and tab of the list as shown, the number of notes the UI showed for them (the count of
+/// the tab over all pages), and the list time the counts answered with (<c>listedAtUtc</c>, sent back unchanged), so that a list that
+/// changed meanwhile is never marked blindly and a note created after the counts is never marked at all.
 /// </summary>
 public sealed class MarkShownNotesDoneInput
 {
@@ -17,4 +19,8 @@ public sealed class MarkShownNotesDoneInput
     [Required]
     [Range(NoteStateLimits.MinBulkDoneCount, NoteStateLimits.MaxBulkDoneCount)]
     public int? Count { get; set; }
+
+    [Required]
+    [ListedInstant]
+    public string? ListedAtUtc { get; set; }
 }

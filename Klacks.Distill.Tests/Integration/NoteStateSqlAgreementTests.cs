@@ -33,6 +33,7 @@ public class NoteStateSqlAgreementTests
         [DoneColumn, "kept_open_utc", "step_back_when_read", "source_read_state", "expected_action", "deadline"];
 
     private static readonly DateTime ReadSeen = new(2026, 11, 28, 7, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Listed = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
 
     private static readonly (NoteStateFilter Filter, NoteState State)[] Tabs =
     [
@@ -106,9 +107,9 @@ public class NoteStateSqlAgreementTests
     {
         await using var context = TestDatabase.CreateContext();
 
-        var counts = await new NoteStateRepository(context).CountByStateAsync(new NoteSelection(), CancellationToken.None);
+        var counts = await new NoteStateRepository(context).CountByStateAsync(new NoteSelection(), Listed, CancellationToken.None);
 
-        counts.ShouldBe(new NoteStateCounts(OpenCombinations, SteppedBackCombinations, DoneCombinations));
+        counts.ShouldBe(new NoteStateCounts(OpenCombinations, SteppedBackCombinations, DoneCombinations, Listed));
     }
 
     [TestCase(NoteStateFilter.Open)]
