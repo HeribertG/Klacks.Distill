@@ -1,21 +1,78 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Infrastructure.Identity;
 
 /// <summary>
-/// Process-wide cache of Graph access tokens: its own instance of the mailbox token store, so the lifetime rules are the same and the
-/// two kinds of token never mix. Registered as a singleton.
+/// Process-wide cache of Graph access tokens, apart from the mailbox tokens so the two kinds never mix, with the same lifetime rule
+/// (given out until the safety margin before the expiry). Token and source secret are one entry, so a read never pairs a token with
+/// the secret of another sign-in. Registered as a singleton.
 /// </summary>
 /// <param name="timeProvider">Clock for the token lifetimes, replaceable in tests</param>
 public sealed class InMemoryMicrosoftGraphTokenCache(TimeProvider timeProvider) : IMicrosoftGraphTokenCache
 {
-    private readonly InMemoryMicrosoftAccessTokenCache _tokens = new(timeProvider);
+    private static readonly TimeSpan SafetyMargin = TimeSpan.FromMinutes(MicrosoftMailboxDefaults.AccessTokenSafetyMarginMinutes);
 
-    public string? TryGet(Guid accountId) => _tokens.TryGet(accountId);
+    private readonly Lock _gate = new();
+    private readonly Dictionary<Guid, CachedGraphToken> _tokens = [];
 
-    public void Store(Guid accountId, string accessToken, int? expiresInSeconds) => _tokens.Store(accountId, accessToken, expiresInSeconds);
+    public GraphTokenResolution? TryGet(Guid accountId)
+    {
+        lock (_gate)
+        {
+            if (!_tokens.TryGetValue(accountId, out var cached))
+            {
+                return null;
+            }
 
-    public void Forget(Guid accountId) => _tokens.Forget(accountId);
+            if (timeProvider.GetUtcNow() < cached.UsableUntil)
+            {
+                return GraphTokenResolution.Resolved(cached.AccessToken, cached.UsedProtectedSecret);
+            }
+
+            _tokens.Remove(accountId);
+            return null;
+        }
+    }
+
+    public void Store(Guid accountId, string accessToken, int? expiresInSeconds, string usedProtectedSecret)
+    {
+        if (expiresInSeconds is not { } seconds)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var usableUntil = now.AddSeconds(seconds) - SafetyMargin;
+        lock (_gate)
+        {
+            if (usableUntil <= now)
+            {
+                _tokens.Remove(accountId);
+                return;
+            }
+
+            _tokens[accountId] = new CachedGraphToken(accessToken, usedProtectedSecret, usableUntil);
+        }
+    }
+
+    public void Forget(Guid accountId)
+    {
+        lock (_gate)
+        {
+            _tokens.Remove(accountId);
+        }
+    }
+
+    private sealed class CachedGraphToken(string accessToken, string usedProtectedSecret, DateTimeOffset usableUntil)
+    {
+        internal string AccessToken { get; } = accessToken;
+
+        internal string UsedProtectedSecret { get; } = usedProtectedSecret;
+
+        internal DateTimeOffset UsableUntil { get; } = usableUntil;
+    }
 }

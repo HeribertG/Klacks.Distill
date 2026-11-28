@@ -18,8 +18,12 @@ public interface IMicrosoftGraphTokenResolver
     void Discard(Guid accountId);
 
     /// <summary>
-    /// Marks the open links for renewal after Graph answered 403, conditional on the secret read inside the account's refresh lock,
-    /// and drops the cached Graph token. Never sets "needs sign-in".
+    /// Marks the open links for renewal after Graph answered 403 to <paramref name="forbidden"/>, inside the account's refresh lock and
+    /// conditional on the stored secret that token came from: a newer sign-in (a fresh open-link setup) is never marked by a refusal of
+    /// an older token. Drops the cached Graph token. Never sets "needs sign-in".
     /// </summary>
-    Task MarkNeedsRenewalAsync(Guid accountId, CancellationToken cancellationToken);
+    /// <param name="accountId">The account</param>
+    /// <param name="forbidden">The resolution whose access token Graph refused</param>
+    /// <param name="cancellationToken">Cancels the wait for the lock</param>
+    Task MarkNeedsRenewalAsync(Guid accountId, GraphTokenResolution forbidden, CancellationToken cancellationToken);
 }

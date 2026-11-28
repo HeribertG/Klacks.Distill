@@ -63,6 +63,17 @@ public class SourceAccountOpenLinkRepositoryTests
         (await ReadAsync(account.Id)).ProtectedSecret.ShouldBe("old-secret");
     }
 
+    [Test]
+    public async Task A_password_mailbox_is_never_marked_for_open_link_renewal()
+    {
+        var account = await SeedAsync(SourceAuthKind.Password, MailOpenLinkState.Enabled);
+        await using var context = TestDatabase.CreateContext();
+        var repository = new SourceAccountRepository(context);
+
+        (await repository.MarkOpenLinksNeedRenewalAsync(account.Id, "old-secret", CancellationToken.None)).ShouldBeFalse();
+        (await ReadAsync(account.Id)).MailOpenLinkState.ShouldBe(MailOpenLinkState.Enabled);
+    }
+
     private static async Task<SourceAccount> SeedAsync(SourceAuthKind authKind, MailOpenLinkState state)
     {
         var account = new SourceAccount

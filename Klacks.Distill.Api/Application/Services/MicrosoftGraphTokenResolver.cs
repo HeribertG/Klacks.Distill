@@ -16,8 +16,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// does not need a new sign-in and its open links are enabled. It works like <see cref="MailboxCredentialResolver"/>: the cached
 /// Graph token while it is valid; otherwise the account's refresh lock (the same lock the mailbox uses, because both resources come
 /// from one refresh token), a second look at the cache, a fresh read of the account, a refresh with the Graph scope, a rotated
-/// refresh token stored conditionally on the secret the refresh used before the Graph token is cached or returned. A rejected Graph
-/// refresh marks only the open links for renewal (conditionally) and never the mailbox. Log lines carry the account id only.
+/// refresh token stored conditionally on the secret the refresh used before the Graph token is cached or returned. Every resolved token
+/// carries the stored secret as it is after that refresh, and a renewal mark after a 403 is conditional on exactly that secret. A
+/// rejected Graph refresh marks only the open links for renewal (conditionally) and never the mailbox. Log lines carry the account id only.
 /// </summary>
 /// <param name="accounts">Re-reads the account, stores a rotated refresh token and the renewal mark</param>
 /// <param name="protector">Decrypts the stored secret and encrypts a rotated refresh token</param>
@@ -54,14 +55,14 @@ public sealed class MicrosoftGraphTokenResolver(
 
         if (graphTokens.TryGet(account.Id) is { } cached)
         {
-            return GraphTokenResolution.Resolved(cached);
+            return cached;
         }
 
         using (await accountLocks.LockAsync(account.Id, cancellationToken))
         {
             if (graphTokens.TryGet(account.Id) is { } refreshedMeanwhile)
             {
-                return GraphTokenResolution.Resolved(refreshedMeanwhile);
+                return refreshedMeanwhile;
             }
 
             var current = await accounts.FindAsync(account.Id, cancellationToken);
@@ -88,13 +89,13 @@ public sealed class MicrosoftGraphTokenResolver(
 
     public void Discard(Guid accountId) => graphTokens.Forget(accountId);
 
-    public async Task MarkNeedsRenewalAsync(Guid accountId, CancellationToken cancellationToken)
+    public async Task MarkNeedsRenewalAsync(Guid accountId, GraphTokenResolution forbidden, CancellationToken cancellationToken)
     {
         using (await accountLocks.LockAsync(accountId, cancellationToken))
         {
             graphTokens.Forget(accountId);
-            var current = await accounts.FindAsync(accountId, cancellationToken);
-            if (current is not null && await accounts.MarkOpenLinksNeedRenewalAsync(accountId, current.ProtectedSecret, CancellationToken.None))
+            if (forbidden.UsedProtectedSecret is { } usedProtectedSecret
+                && await accounts.MarkOpenLinksNeedRenewalAsync(accountId, usedProtectedSecret, CancellationToken.None))
             {
                 logger.LogWarning("The open links of source account {AccountId} need a new setup", accountId);
             }
@@ -120,7 +121,7 @@ public sealed class MicrosoftGraphTokenResolver(
             graphTokens.Forget(accountId);
             if (!await accounts.MarkOpenLinksNeedRenewalAsync(accountId, usedProtectedSecret, CancellationToken.None))
             {
-                return Superseded(accountId);
+                return await NotMarkedAsync(accountId, usedProtectedSecret);
             }
 
             logger.LogWarning("The open links of source account {AccountId} need a new setup", accountId);
@@ -133,18 +134,36 @@ public sealed class MicrosoftGraphTokenResolver(
             return GraphTokenResolution.Unresolved(GraphTokenStatus.Unavailable);
         }
 
+        var storedSecret = usedProtectedSecret;
         if (!string.IsNullOrEmpty(tokens.RefreshToken) && !string.Equals(tokens.RefreshToken, refreshToken, StringComparison.Ordinal))
         {
-            var stored = await accounts.SaveRotatedSecretAsync(
-                accountId, usedProtectedSecret, protector.Protect(tokens.RefreshToken), CancellationToken.None);
+            storedSecret = protector.Protect(tokens.RefreshToken);
+            var stored = await accounts.SaveRotatedSecretAsync(accountId, usedProtectedSecret, storedSecret, CancellationToken.None);
             if (!stored)
             {
                 return Superseded(accountId);
             }
         }
 
-        graphTokens.Store(accountId, tokens.AccessToken, tokens.ExpiresInSeconds);
-        return GraphTokenResolution.Resolved(tokens.AccessToken);
+        graphTokens.Store(accountId, tokens.AccessToken, tokens.ExpiresInSeconds, storedSecret);
+        return GraphTokenResolution.Resolved(tokens.AccessToken, storedSecret);
+    }
+
+    private async Task<GraphTokenResolution> NotMarkedAsync(Guid accountId, string usedProtectedSecret)
+    {
+        var current = await accounts.FindAsync(accountId, CancellationToken.None);
+        if (current is null)
+        {
+            logger.LogWarning("Source account {AccountId} was removed during the Graph refresh", accountId);
+            return GraphTokenResolution.Unresolved(GraphTokenStatus.Unavailable);
+        }
+
+        if (!string.Equals(current.ProtectedSecret, usedProtectedSecret, StringComparison.Ordinal))
+        {
+            return Superseded(accountId);
+        }
+
+        return GraphTokenResolution.Unresolved(StatusOf(current) ?? GraphTokenStatus.Unavailable);
     }
 
     private GraphTokenResolution Superseded(Guid accountId)

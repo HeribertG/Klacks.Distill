@@ -19,10 +19,12 @@ public class InMemoryMicrosoftGraphTokenCacheTests
         var mailbox = new InMemoryMicrosoftAccessTokenCache(time);
         var accountId = Guid.NewGuid();
 
-        graph.Store(accountId, "graph-token", 3600);
+        graph.Store(accountId, "graph-token", 3600, "source-secret");
         mailbox.Store(accountId, "imap-token", 3600);
 
-        graph.TryGet(accountId).ShouldBe("graph-token");
+        var cached = graph.TryGet(accountId).ShouldNotBeNull();
+        cached.AccessToken.ShouldBe("graph-token");
+        cached.UsedProtectedSecret.ShouldBe("source-secret");
         mailbox.TryGet(accountId).ShouldBe("imap-token");
         graph.Forget(accountId);
         graph.TryGet(accountId).ShouldBeNull();
@@ -36,7 +38,7 @@ public class InMemoryMicrosoftGraphTokenCacheTests
         var graph = new InMemoryMicrosoftGraphTokenCache(time);
         var accountId = Guid.NewGuid();
 
-        graph.Store(accountId, "graph-token", 600);
+        graph.Store(accountId, "graph-token", 600, "source-secret");
         time.Advance(TimeSpan.FromMinutes(6));
 
         graph.TryGet(accountId).ShouldBeNull();

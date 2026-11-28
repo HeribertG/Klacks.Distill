@@ -15,10 +15,11 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// its Graph token and its cached chat names from memory. Nothing happens on a mail server or in Slack. A Telegram account first ends its own Telegram
 /// session under its session lock (best effort, bounded; design 7.4, <see cref="TelegramAccountSession"/>): a stolen copy of the old
 /// session is then useless and the device leaves the user's list; the rows are removed whether that worked or not, and the outcome
-/// says which.
+/// says which. The two tokens are dropped after the rows, inside the account's refresh lock (never cancelled): a refresh that was
+/// running during the removal has cached its token by then, so it is dropped too, and a later one finds no account and caches nothing.
 /// </summary>
 /// <param name="repository">Finds and removes the account</param>
-/// <param name="tokenCache">Drops a cached Microsoft access token of the account</param>
+/// <param name="tokenCache">Drops a cached Microsoft access token of the account; its per-account refresh lock orders the drop</param>
 /// <param name="graphTokens">Drops a cached Graph token of the account</param>
 /// <param name="names">Drops the cached chat display names of the account</param>
 /// <param name="telegram">Ends a Telegram account's session and removes the account</param>
@@ -37,8 +38,12 @@ public sealed class DeleteSourceAccountCommandHandler(
             ? await telegram.LogOutAndRemoveAsync(account.Id, cancellationToken)
             : new DeleteSourceAccountOutcome(
                 await repository.RemoveAsync(request.AccountId, cancellationToken), RemoteLogoutResult.NotNeeded);
-        tokenCache.Forget(request.AccountId);
-        graphTokens.Forget(request.AccountId);
+        using (await tokenCache.LockAsync(request.AccountId, CancellationToken.None))
+        {
+            tokenCache.Forget(request.AccountId);
+            graphTokens.Forget(request.AccountId);
+        }
+
         names.Forget(request.AccountId);
         return outcome;
     }

@@ -1,7 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -9,6 +12,7 @@ using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Api;
 using Klacks.Distill.Tests.Infrastructure;
+using Klacks.Distill.Tests.Telegram;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -59,12 +63,13 @@ public class MicrosoftGraphTokenResolverTests
     public async Task A_cached_graph_token_is_given_without_asking_microsoft()
     {
         var account = await AddAsync(MailOpenLinkState.Enabled);
-        _graphCache.Store(account.Id, GraphAccessToken, TokenLifetimeSeconds);
+        _graphCache.Store(account.Id, GraphAccessToken, TokenLifetimeSeconds, account.ProtectedSecret);
 
         var resolution = await _resolver.ResolveAsync(account, CancellationToken.None);
 
         resolution.Status.ShouldBe(GraphTokenStatus.Resolved);
         resolution.AccessToken.ShouldBe(GraphAccessToken);
+        resolution.UsedProtectedSecret.ShouldBe(account.ProtectedSecret);
         await _tokenClient.DidNotReceiveWithAnyArgs().RefreshForGraphAsync(default!, default);
     }
 
@@ -80,8 +85,12 @@ public class MicrosoftGraphTokenResolverTests
         resolution.AccessToken.ShouldBe(GraphAccessToken);
         await _tokenClient.Received(1).RefreshForGraphAsync(RefreshToken, Arg.Any<CancellationToken>());
         await _tokenClient.DidNotReceiveWithAnyArgs().RefreshAsync(default!, default);
-        _protector.Unprotect(_repository.Read(account.Id).ProtectedSecret).ShouldBe(RotatedRefreshToken);
-        _graphCache.TryGet(account.Id).ShouldBe(GraphAccessToken);
+        var storedSecret = _repository.Read(account.Id).ProtectedSecret;
+        _protector.Unprotect(storedSecret).ShouldBe(RotatedRefreshToken);
+        resolution.UsedProtectedSecret.ShouldBe(storedSecret);
+        var cached = _graphCache.TryGet(account.Id).ShouldNotBeNull();
+        cached.AccessToken.ShouldBe(GraphAccessToken);
+        cached.UsedProtectedSecret.ShouldBe(storedSecret);
         _mailboxCache.TryGet(account.Id).ShouldBeNull();
         LogShowsNoToken();
     }
@@ -196,15 +205,70 @@ public class MicrosoftGraphTokenResolverTests
     }
 
     [Test]
-    public async Task A_renewal_mark_from_a_forbidden_answer_uses_the_secret_read_inside_the_lock()
+    public async Task An_account_deleted_during_a_refresh_without_a_rotated_token_keeps_no_graph_token()
     {
         var account = await AddAsync(MailOpenLinkState.Enabled);
-        _graphCache.Store(account.Id, GraphAccessToken, TokenLifetimeSeconds);
+        var delete = new DeleteSourceAccountCommandHandler(
+            _repository, _mailboxCache, _graphCache, Substitute.For<IChatNameCache>(),
+            TelegramAccountSessions.Create(
+                new FakeTelegram(), _repository, Substitute.For<IMailboxCredentialResolver>(), Substitute.For<ISecretProtector>()));
+        Task<DeleteSourceAccountOutcome>? deleting = null;
+        _tokenClient.RefreshForGraphAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            deleting = delete.Handle(new DeleteSourceAccountCommand(account.Id), CancellationToken.None);
+            return MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(GraphAccessToken, null, TokenLifetimeSeconds));
+        });
 
-        await _resolver.MarkNeedsRenewalAsync(account.Id, CancellationToken.None);
+        (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(GraphTokenStatus.Resolved);
+        (await deleting.ShouldNotBeNull()).Removed.ShouldBeTrue();
+
+        _graphCache.TryGet(account.Id).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_renewal_mark_from_a_forbidden_answer_uses_the_secret_the_graph_token_came_from()
+    {
+        var account = await AddAsync(MailOpenLinkState.Enabled);
+        GraphRefreshAnswers(MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(GraphAccessToken, null, TokenLifetimeSeconds)));
+        var forbidden = await _resolver.ResolveAsync(account, CancellationToken.None);
+        _graphCache.TryGet(account.Id).ShouldNotBeNull();
+
+        await _resolver.MarkNeedsRenewalAsync(account.Id, forbidden, CancellationToken.None);
 
         _repository.Read(account.Id).MailOpenLinkState.ShouldBe(MailOpenLinkState.NeedsRenewal);
         _graphCache.TryGet(account.Id).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_rejected_refresh_after_the_open_links_stopped_being_enabled_needs_renewal_and_says_no_secret_changed()
+    {
+        var account = await AddAsync(MailOpenLinkState.Enabled);
+        _tokenClient.RefreshForGraphAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await _repository.MarkOpenLinksNeedRenewalAsync(account.Id, account.ProtectedSecret, CancellationToken.None);
+            return MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Rejected);
+        });
+
+        (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(GraphTokenStatus.NeedsRenewal);
+        string.Join("\n", _logs.AllText).ShouldNotContain("changed during the Graph refresh");
+        _repository.Read(account.Id).ProtectedSecret.ShouldBe(account.ProtectedSecret);
+    }
+
+    [Test]
+    public async Task A_forbidden_answer_to_a_token_of_an_older_sign_in_leaves_a_fresh_open_link_setup_enabled()
+    {
+        var account = await AddAsync(MailOpenLinkState.Enabled);
+        GraphRefreshAnswers(MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(GraphAccessToken, null, TokenLifetimeSeconds)));
+        var older = await _resolver.ResolveAsync(account, CancellationToken.None);
+        older.Status.ShouldBe(GraphTokenStatus.Resolved);
+        var freshSecret = _protector.Protect("fresh-setup-marker-7a8b");
+        (await _repository.SaveOpenLinkSignInAsync(account.Id, account.ProtectedSecret, freshSecret, CancellationToken.None)).ShouldBeTrue();
+
+        await _resolver.MarkNeedsRenewalAsync(account.Id, older, CancellationToken.None);
+
+        var stored = _repository.Read(account.Id);
+        stored.MailOpenLinkState.ShouldBe(MailOpenLinkState.Enabled);
+        stored.ProtectedSecret.ShouldBe(freshSecret);
     }
 
     private async Task<SourceAccount> AddAsync(MailOpenLinkState state, bool needsSignIn = false)
