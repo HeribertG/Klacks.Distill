@@ -3,7 +3,8 @@
 /**
  * The page "Abgelegt und aufgegeben": two tabs. "Abgelegt" lists the stored bulk mail (advertising and automatic mail
  * without a note) with its state and a legend that explains the states; it can be narrowed to the mail that waits for its
- * note. "Aufgegeben" lists the mail Distill tried several times and could not write a note for. Subjects and sender names
+ * note. "Aufgegeben" lists the messages Distill gave up, each with its reason as a plain sentence and its external id (small,
+ * selectable, never a headline); a mail without a stored sender and subject says so instead of a blank. Subjects and sender names
  * come from foreign mail and are shown as plain text only, never as HTML or as a link. A chat row (Slack) names its sender
  * ("someone" when the name is empty, never the raw user id) and its conversation through the chat origin instead of a
  * subject; a list that shows a chat row calls its column "subject or conversation". An account is named by the rule of
@@ -26,6 +27,7 @@ import { SEARCH_QUERY_PARAMETER } from '../../../domain/constants/search.constan
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { bulkStateOf } from '../../../domain/helpers/bulk-state.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
+import { failureReasonOf } from '../../../domain/helpers/failure-reason.helper';
 import { BulkMessageItem } from '../../../domain/models/messages/bulk-message-item.interface';
 import { BulkState } from '../../../domain/models/messages/bulk-state.type';
 import { FailedMessageItem } from '../../../domain/models/messages/failed-message-item.interface';
@@ -34,6 +36,7 @@ import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { BULK_LEGEND_KEYS, BULK_LEGEND_STATES, BULK_STATE_KEYS } from './bulk-state-keys.constants';
+import { FAILURE_REASON_KEYS } from './failure-reason-keys.constants';
 
 const SUBJECT_COLUMN_KEY = 'messages.column.subject';
 const SUBJECT_OR_CONVERSATION_COLUMN_KEY = 'messages.column.subject-or-conversation';
@@ -109,5 +112,13 @@ export class MessagesComponent implements OnInit {
 
   protected accountNameOf(item: BulkMessageItem | FailedMessageItem): string | null {
     return listedAccountName(this.messages.accounts(), item.sourceAccountId, item.sourceAccountName, this.isChat(item));
+  }
+
+  protected reasonKey(item: FailedMessageItem): string {
+    return FAILURE_REASON_KEYS[failureReasonOf(item.failureReason)];
+  }
+
+  protected headerMissing(item: FailedMessageItem): boolean {
+    return !this.isChat(item) && !item.senderName && !item.senderAddress && !item.subject;
   }
 }

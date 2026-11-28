@@ -41,6 +41,8 @@ const failed = (overrides: Partial<FailedMessageItem> = {}): FailedMessageItem =
   subject: 'Offerte Dachsanierung',
   receivedUtc: '2026-11-25T10:15:00Z',
   attempts: 3,
+  externalId: '1700000000:4711',
+  failureReason: 'Other',
   chatContext: null,
   ...overrides,
 });
@@ -109,7 +111,8 @@ describe('MessagesComponent', () => {
 
   const text = (element: Element | null): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const rows = (): HTMLElement[] => Array.from(host.querySelectorAll('tbody tr'));
-  const cells = (row: HTMLElement): string[] => Array.from(row.querySelectorAll('td')).map((cell) => text(cell));
+  const cells = (row: HTMLElement): string[] =>
+    Array.from(row.querySelectorAll('td')).map((cell) => text(cell.querySelector('.subject-text') ?? cell));
   const headers = (): string[] => Array.from(host.querySelectorAll('thead th')).map((header) => text(header));
   const tabs = (): HTMLElement[] => Array.from(host.querySelectorAll('[role="tab"]'));
   const openFailedTab = async (list: PagedList<FailedMessageItem>): Promise<void> => {
@@ -332,6 +335,69 @@ describe('MessagesComponent', () => {
       expect(rows()[0].querySelector('a')).toBeNull();
       expect(text(rows()[0])).toContain(hostile);
       expect(host.querySelector('[href^="mailto:"]')).toBeNull();
+    });
+  });
+
+  describe('reason and reference of a given-up message', () => {
+    const subjectCell = (): HTMLElement => rows()[0].querySelector('td.subject') as HTMLElement;
+
+    it('shows a skipped mail with its own sender and subject, the reason as a sentence and the reference small and selectable', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed({ failureReason: 'SkippedAfterFailedPasses', externalId: '1700000000:4711' })]));
+
+      const [, , sender] = cells(rows()[0]);
+      expect(sender).toContain('Anna Muster');
+      expect(cells(rows()[0])[3]).toBe('Offerte Dachsanierung');
+      expect(text(subjectCell().querySelector('.failure-reason'))).toBe('Skipped: this mail failed in three passes in a row. It is still in your mailbox.');
+      expect(text(subjectCell().querySelector('.external-id'))).toBe('Reference: 1700000000:4711');
+      expect(subjectCell().querySelector('code.external-id-value')).not.toBeNull();
+      expect(text(host.querySelector('.id-hint'))).toContain("the number after the colon is the mail's number in its folder on the mail server (UID)");
+      expect(text(host.querySelector('tbody'))).not.toMatch(/lost|retry|try again/i);
+    });
+
+    it('says "not stored" instead of a blank sender and "(no subject)" when only the bare entry was kept', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed({ senderName: '', senderAddress: '', subject: '', failureReason: 'SkippedAfterFailedPasses' })]));
+
+      const [, , sender, subject] = cells(rows()[0]);
+      expect(sender).toBe('not stored');
+      expect(subject).toBe('not stored');
+      expect(text(subjectCell().querySelector('.external-id'))).toBe('Reference: 1700000000:4711');
+    });
+
+    it('reads an unknown reason like "Other"', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed({ failureReason: 'SomethingNew' })]));
+
+      expect(text(subjectCell().querySelector('.failure-reason'))).toBe('Distill gave this message up without writing a note.');
+    });
+
+    it('keeps "(no subject)" for a stored mail that had a sender but no subject', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed({ subject: '' })]));
+
+      expect(cells(rows()[0])[3]).toBe('(no subject)');
+    });
+
+    it('shows the reference of a chat message too, and never "not stored" for it', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed({ platform: 'Telegram', senderName: '', senderAddress: '', subject: '', chatContext: 'DirectMessage', externalId: 'u42:7' })]));
+
+      expect(text(subjectCell().querySelector('.external-id'))).toBe('Reference: u42:7');
+      expect(text(rows()[0])).not.toContain('not stored');
+    });
+
+    it('leaves the reference out when the API sent none', async () => {
+      await open(pageOf([bulk()]));
+
+      await openFailedTab(pageOf([failed({ externalId: '' })]));
+
+      expect(subjectCell().querySelector('.external-id')).toBeNull();
     });
   });
 

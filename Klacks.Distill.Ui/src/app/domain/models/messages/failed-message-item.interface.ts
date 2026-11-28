@@ -13,5 +13,7 @@ export interface FailedMessageItem {
   readonly subject: string;
   readonly receivedUtc: string;
   readonly attempts: number;
+  readonly externalId: string;
+  readonly failureReason: string;
   readonly chatContext: ChatContext | null;
 }

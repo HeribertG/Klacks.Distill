@@ -335,7 +335,7 @@ describe('DashboardComponent', () => {
       await open({ accounts: [dashboardAccount({ id: 'm1', displayName: 'Work', lastError: 'MailSkippedAfterFailedPasses' })] });
 
       const state = tile('accounts').querySelector('.account-row .account-state');
-      expect(textOf(state)).toBe('A mail could not be processed three times in a row. Distill filed it as failed and reads on.');
+      expect(textOf(state)).toBe('A mail could not be processed three times in a row. Distill filed it as failed and reads on. You find it under "Stored and given up", tab "Given up".');
       expect(state?.classList.contains('attention')).toBe(false);
       expect(textOf(tile('accounts'))).not.toContain('MailSkippedAfterFailedPasses');
     });

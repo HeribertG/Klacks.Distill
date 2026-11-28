@@ -133,6 +133,7 @@
                 </div>
               }
             } @else {
+              <p class="tab-intro id-hint">{{ 'messages.failed.id-hint' | translate }}</p>
               <div class="table-wrap">
                 <table class="table messages-table">
                   <caption class="visually-hidden">{{ 'messages.failed.table' | translate }}</caption>
@@ -153,6 +154,8 @@
                         <td class="sender">
                           @if (isChat(item)) {
                             <span class="sender-name">{{ item.senderName || ('chat-context.someone' | translate) }}</span>
+                          } @else if (headerMissing(item)) {
+                            <span class="not-stored">{{ 'messages.failed.not-stored' | translate }}</span>
                           } @else {
                             <span class="sender-name">{{ item.senderName || item.senderAddress }}</span>
                             @if (item.senderName && item.senderName !== item.senderAddress) {
@@ -161,10 +164,21 @@
                           }
                         </td>
                         <td class="subject">
-                          @if (isChat(item)) {
-                            <app-chat-origin [chatContext]="item.chatContext" [label]="item.subject" />
-                          } @else {
-                            {{ item.subject || ('messages.no-subject' | translate) }}
+                          <span class="subject-text">
+                            @if (isChat(item)) {
+                              <app-chat-origin [chatContext]="item.chatContext" [label]="item.subject" />
+                            } @else if (headerMissing(item)) {
+                              <span class="not-stored">{{ 'messages.failed.not-stored' | translate }}</span>
+                            } @else {
+                              {{ item.subject || ('messages.no-subject' | translate) }}
+                            }
+                          </span>
+                          <span class="failure-reason">{{ reasonKey(item) | translate }}</span>
+                          @if (item.externalId) {
+                            <span class="external-id">
+                              <span class="external-id-label">{{ 'messages.failed.id-label' | translate }}</span>&ngsp;
+                              <code class="external-id-value">{{ item.externalId }}</code>
+                            </span>
                           }
                         </td>
                         <td class="attempts">{{ item.attempts }}</td>

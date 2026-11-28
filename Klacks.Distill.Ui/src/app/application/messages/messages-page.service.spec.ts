@@ -34,6 +34,8 @@ const failedItem = (subject: string): FailedMessageItem => ({
   subject,
   receivedUtc: '2026-11-26T08:30:00Z',
   attempts: 3,
+  externalId: '1700000000:4711',
+  failureReason: 'Other',
   chatContext: null,
 });
 

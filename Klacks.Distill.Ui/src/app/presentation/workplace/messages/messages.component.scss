@@ -116,3 +116,28 @@
     color: var(--colorInactive);
   }
 }
+
+.not-stored {
+  font-style: italic;
+  color: var(--colorInactive);
+}
+
+.failure-reason {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.external-id {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.external-id-value {
+  color: inherit;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
