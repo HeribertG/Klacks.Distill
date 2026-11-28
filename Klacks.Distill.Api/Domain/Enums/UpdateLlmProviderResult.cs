@@ -7,4 +7,5 @@ public enum UpdateLlmProviderResult
     Updated = 0,
     UnknownProvider = 1,
     InvalidBaseUrl = 2,
+    InvalidProviderName = 3,
 }

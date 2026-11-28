@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
@@ -11,7 +13,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// Stores LLM providers and models. Every add and the default switch commit immediately; the default switch
 /// clears the old default before it sets the new one, inside one transaction, because the partial unique index
 /// on <c>is_default</c> allows only one default at any moment. An unknown model id rolls the transaction back, so the
-/// old default stays.
+/// old default stays. Removing a provider deletes its models that are not the default and then the provider in one transaction; a
+/// default model of it (also one a parallel default switch committed first) rolls everything back. A default switch that runs at the
+/// same moment waits for the row lock and then finds its model gone, so it changes nothing.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettingsRepository
@@ -26,6 +30,27 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
     {
         context.LlmProviderSettings.AddRange(providers);
         await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> TryAddProviderAsync(LlmProviderSetting provider, CancellationToken cancellationToken)
+    {
+        var lowerId = provider.ProviderId.ToLowerInvariant();
+        if (await context.LlmProviderSettings.AnyAsync(existing => existing.ProviderId.ToLower() == lowerId, cancellationToken))
+        {
+            return false;
+        }
+
+        var entry = context.LlmProviderSettings.Add(provider);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            entry.State = EntityState.Detached;
+            return false;
+        }
     }
 
     public Task<List<LlmModelSetting>> ListModelsAsync(CancellationToken cancellationToken) =>
@@ -67,6 +92,31 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
 
     public async Task<bool> RemoveNonDefaultModelAsync(string modelId, CancellationToken cancellationToken) =>
         await context.LlmModelSettings.Where(model => model.ModelId == modelId && !model.IsDefault).ExecuteDeleteAsync(cancellationToken) == 1;
+
+    public async Task<DeleteLlmProviderResult> RemoveProviderAsync(string providerId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.LlmModelSettings
+            .Where(model => model.ProviderId == providerId && !model.IsDefault)
+            .ExecuteDeleteAsync(cancellationToken);
+        if (await context.LlmModelSettings.AnyAsync(model => model.ProviderId == providerId, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return DeleteLlmProviderResult.HoldsDefaultModel;
+        }
+
+        var removed = await context.LlmProviderSettings
+            .Where(provider => provider.ProviderId == providerId)
+            .ExecuteDeleteAsync(cancellationToken);
+        if (removed == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return DeleteLlmProviderResult.UnknownProvider;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return DeleteLlmProviderResult.Deleted;
+    }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 }

@@ -7,8 +7,9 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Api.Infrastructure.Persistence;
 
 /// <summary>
-/// Adds the provider presets that are missing, disabled and without key. Existing providers are never changed.
-/// No models are seeded: model ids go stale, so the user adds the model he wants.
+/// Adds the provider presets, disabled and without key, only while no provider is stored at all (the first start), so a preset the
+/// owner deleted does not come back at the next start. Existing providers are never changed. No models are seeded: model ids go stale,
+/// so the user adds the model he wants or runs the model update.
 /// </summary>
 /// <param name="repository">Reads and adds the stored providers</param>
 public sealed class LlmProviderPresetSeeder(ILlmSettingsRepository repository)
@@ -28,12 +29,12 @@ public sealed class LlmProviderPresetSeeder(ILlmSettingsRepository repository)
 
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
-        var existing = (await repository.ListProvidersAsync(cancellationToken))
-            .Select(provider => provider.ProviderId)
-            .ToHashSet(StringComparer.Ordinal);
+        if ((await repository.ListProvidersAsync(cancellationToken)).Count > 0)
+        {
+            return;
+        }
 
-        var missing = Presets
-            .Where(preset => !existing.Contains(preset.ProviderId))
+        var presets = Presets
             .Select(preset => new LlmProviderSetting
             {
                 Id = Guid.NewGuid(),
@@ -43,12 +44,10 @@ public sealed class LlmProviderPresetSeeder(ILlmSettingsRepository repository)
                 ApiVersion = preset.ApiVersion,
                 RequiresApiKey = preset.RequiresApiKey,
                 IsEnabled = false,
+                Priority = LlmProviderRules.DefaultPriority,
             })
             .ToList();
 
-        if (missing.Count > 0)
-        {
-            await repository.AddProvidersAsync(missing, cancellationToken);
-        }
+        await repository.AddProvidersAsync(presets, cancellationToken);
     }
 }

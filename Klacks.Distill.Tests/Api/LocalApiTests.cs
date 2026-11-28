@@ -32,7 +32,7 @@ public class LocalApiTests
     private const int NoteLifetimeDays = 30;
 
     private static readonly string[] ProviderProperties =
-        ["providerId", "providerName", "baseUrl", "requiresApiKey", "hasApiKey", "isEnabled"];
+        ["providerId", "providerName", "baseUrl", "apiVersion", "requiresApiKey", "hasApiKey", "isEnabled", "priority"];
 
     private static readonly string[] FailedMessageProperties =
         ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts", "externalId",

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
@@ -17,6 +18,12 @@ public interface ILlmSettingsRepository
     Task<LlmProviderSetting?> FindProviderAsync(string providerId, CancellationToken cancellationToken);
 
     Task AddProvidersAsync(IReadOnlyCollection<LlmProviderSetting> providers, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds one provider. Returns false and stores nothing when a provider with the same id exists, compared without regard to case.
+    /// </summary>
+    /// <param name="provider">The new provider</param>
+    Task<bool> TryAddProviderAsync(LlmProviderSetting provider, CancellationToken cancellationToken);
 
     Task<List<LlmModelSetting>> ListModelsAsync(CancellationToken cancellationToken);
 
@@ -37,6 +44,12 @@ public interface ILlmSettingsRepository
     /// </summary>
     /// <param name="modelId">Model id of the stored model to remove</param>
     Task<bool> RemoveNonDefaultModelAsync(string modelId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes a provider and all its models in one transaction, unless one of its models is the default model: then nothing is removed.
+    /// </summary>
+    /// <param name="providerId">Id of the stored provider</param>
+    Task<DeleteLlmProviderResult> RemoveProviderAsync(string providerId, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

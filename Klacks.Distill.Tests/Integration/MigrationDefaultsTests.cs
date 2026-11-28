@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Persistence;
@@ -42,6 +43,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeNoteState = "20261128120140_MessageFailureReason";
     private const string MigrationBeforeMailOpenLinks = "20261128143939_NoteState";
     private const string MigrationBeforeDropNotDoneIndex = "20261128154143_MailOpenLinks";
+    private const string MigrationBeforeProviderPriority = "20261128225432_NoteExpiredReference";
     private const string NotDoneIndexDefinition =
         "CREATE INDEX ix_message_note_not_done ON public.message_note USING btree (message_ref_id) WHERE (done_utc IS NULL)";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
@@ -69,6 +71,21 @@ public class MigrationDefaultsTests
         await _context.GetService<IMigrator>().MigrateAsync();
         await _context.DisposeAsync();
         await TestDatabase.ResetAsync();
+    }
+
+    [Test]
+    public async Task A_provider_stored_before_the_priority_column_existed_gets_the_middle_priority()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeProviderPriority);
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO llm_provider_setting (id, provider_id, provider_name, requires_api_key, is_enabled) " +
+            "VALUES (gen_random_uuid(), 'openai', 'OpenAI', true, false)");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<int>("SELECT priority AS \"Value\" FROM llm_provider_setting").SingleAsync())
+            .ShouldBe(LlmProviderRules.DefaultPriority);
     }
 
     [Test]

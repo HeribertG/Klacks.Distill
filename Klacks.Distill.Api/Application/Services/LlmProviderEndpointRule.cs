@@ -46,7 +46,7 @@ internal static class LlmProviderEndpointRule
         && stored.Port == changed.Port
         && string.Equals(stored.DnsSafeHost, changed.DnsSafeHost, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsThisMachine(string host) =>
+    internal static bool IsThisMachine(string host) =>
         string.Equals(host, LocalHostName, StringComparison.OrdinalIgnoreCase)
         || (IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address));
 }

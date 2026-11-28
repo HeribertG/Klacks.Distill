@@ -307,6 +307,77 @@ public class UpdateLlmProviderCommandHandlerTests
     }
 
     [Test]
+    public async Task Name_key_requirement_version_and_priority_are_stored_when_sent()
+    {
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek,
+                new LlmProviderUpdateInput
+                {
+                    ProviderName = " Deep‮Seek\u0007 ", RequiresApiKey = false, ApiVersion = "v2", Priority = 3, IsEnabled = true,
+                }),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.Updated);
+        (_provider.ProviderName, _provider.RequiresApiKey, _provider.ApiVersion, _provider.Priority)
+            .ShouldBe(("DeepSeek", false, "v2", 3));
+    }
+
+    [Test]
+    public async Task Name_key_requirement_version_and_priority_stay_when_not_sent()
+    {
+        _provider.ApiVersion = "v1";
+        _provider.Priority = 9;
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = true }),
+            CancellationToken.None);
+
+        (_provider.ProviderName, _provider.RequiresApiKey, _provider.ApiVersion, _provider.Priority)
+            .ShouldBe(("DeepSeek", true, "v1", 9));
+    }
+
+    [Test]
+    public async Task An_empty_api_version_clears_the_stored_one()
+    {
+        _provider.ApiVersion = "v1";
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiVersion = string.Empty, IsEnabled = true }),
+            CancellationToken.None);
+
+        _provider.ApiVersion.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_name_that_is_empty_after_cleaning_is_refused_and_nothing_is_saved()
+    {
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ProviderName = "‮​", Priority = 3, IsEnabled = true }),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.InvalidProviderName);
+        (_provider.ProviderName, _provider.Priority).ShouldBe(("DeepSeek", 0));
+        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Requiring_a_key_on_plain_http_to_another_machine_is_refused_by_the_endpoint_rule()
+    {
+        _provider.RequiresApiKey = false;
+        _provider.BaseUrl = HomeNetworkUrl;
+
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = true, IsEnabled = true }),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
+        _provider.RequiresApiKey.ShouldBeFalse();
+    }
+
+    [Test]
     public void The_longest_accepted_secret_still_fits_the_column_once_encrypted()
     {
         var longest = new string(WidestSecretCharacter, FieldLimits.SecretInputLength);

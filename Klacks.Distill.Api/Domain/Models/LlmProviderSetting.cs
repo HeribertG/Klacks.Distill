@@ -27,4 +27,6 @@ public class LlmProviderSetting
     public bool RequiresApiKey { get; set; }
 
     public bool IsEnabled { get; set; }
+
+    public int Priority { get; set; }
 }

@@ -31,11 +31,28 @@ public class LlmProviderPresetSeederTests
         providers.ShouldAllBe(provider => !provider.IsEnabled && provider.ProtectedApiKey == null);
         providers.Single(provider => provider.ProviderId == LlmProviderIds.Ollama).RequiresApiKey.ShouldBeFalse();
         providers.Single(provider => provider.ProviderId == LlmProviderIds.Anthropic).ApiVersion.ShouldBe("2023-06-01");
+        providers.ShouldAllBe(provider => provider.Priority == LlmProviderRules.DefaultPriority);
         (await check.LlmModelSettings.CountAsync()).ShouldBe(0);
     }
 
     [Test]
-    public async Task An_existing_provider_is_left_untouched()
+    public async Task A_preset_the_owner_deleted_is_not_added_again_by_the_next_start()
+    {
+        await SeedAsync();
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.LlmProviderSettings.Where(provider => provider.ProviderId == LlmProviderIds.OpenAi).ExecuteDeleteAsync();
+        }
+
+        await SeedAsync();
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.LlmProviderSettings.CountAsync()).ShouldBe(PresetCount - 1);
+        (await check.LlmProviderSettings.AnyAsync(provider => provider.ProviderId == LlmProviderIds.OpenAi)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_existing_provider_is_left_untouched_and_no_preset_is_added_beside_it()
     {
         await using (var context = TestDatabase.CreateContext())
         {
@@ -53,7 +70,7 @@ public class LlmProviderPresetSeederTests
         var deepSeek = await check.LlmProviderSettings.SingleAsync(provider => provider.ProviderId == LlmProviderIds.DeepSeek);
         deepSeek.ProtectedApiKey.ShouldBe(ExistingProtectedKey);
         deepSeek.IsEnabled.ShouldBeTrue();
-        (await check.LlmProviderSettings.CountAsync()).ShouldBe(PresetCount);
+        (await check.LlmProviderSettings.CountAsync()).ShouldBe(1);
     }
 
     [Test]

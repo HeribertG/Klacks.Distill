@@ -20,7 +20,7 @@ public sealed class ListLlmProvidersQueryHandler(ILlmSettingsRepository reposito
         return providers
             .Select(provider => new LlmProviderSummary(
                 provider.ProviderId, provider.ProviderName, provider.BaseUrl, provider.RequiresApiKey,
-                !string.IsNullOrEmpty(provider.ProtectedApiKey), provider.IsEnabled))
+                !string.IsNullOrEmpty(provider.ProtectedApiKey), provider.IsEnabled, provider.ApiVersion, provider.Priority))
             .ToList();
     }
 }

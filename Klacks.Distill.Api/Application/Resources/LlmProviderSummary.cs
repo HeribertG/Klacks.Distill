@@ -8,4 +8,6 @@ public sealed record LlmProviderSummary(
     string? BaseUrl,
     bool RequiresApiKey,
     bool HasApiKey,
-    bool IsEnabled);
+    bool IsEnabled,
+    string? ApiVersion,
+    int Priority);

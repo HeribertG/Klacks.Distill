@@ -11,8 +11,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// LLM settings: providers with their key, models, and the default model. Keys are accepted and never returned. A provider body
-/// over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
+/// LLM settings: providers with their key (create, change, delete), models, and the default model. Keys are accepted and never
+/// returned. A provider body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read. A refusal the
+/// handler decides (endpoint not allowed, name empty after cleaning) is a 400 with the problem-details key of the field.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -22,6 +23,20 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
     [HttpGet("providers")]
     public Task<List<LlmProviderSummary>> ListProviders(CancellationToken cancellationToken) =>
         mediator.Send(new ListLlmProvidersQuery(), cancellationToken);
+
+    [HttpPost("providers")]
+    [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
+    public async Task<IActionResult> CreateProvider([FromBody] LlmProviderCreateInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new CreateLlmProviderCommand(input), cancellationToken);
+        return result switch
+        {
+            CreateLlmProviderResult.Created => NoContent(),
+            CreateLlmProviderResult.DuplicateProviderId => Conflict(),
+            CreateLlmProviderResult.InvalidProviderName => Refused(nameof(LlmProviderCreateInput.ProviderName), LlmSettingsErrorTexts.NameEmptyAfterCleaning),
+            _ => Refused(nameof(LlmProviderCreateInput.BaseUrl), LlmSettingsErrorTexts.EndpointNotAllowed),
+        };
+    }
 
     [HttpPut("providers/{providerId}")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
@@ -33,7 +48,20 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         {
             UpdateLlmProviderResult.Updated => NoContent(),
             UpdateLlmProviderResult.UnknownProvider => NotFound(),
-            _ => BadRequest(),
+            UpdateLlmProviderResult.InvalidProviderName => Refused(nameof(LlmProviderUpdateInput.ProviderName), LlmSettingsErrorTexts.NameEmptyAfterCleaning),
+            _ => Refused(nameof(LlmProviderUpdateInput.BaseUrl), LlmSettingsErrorTexts.EndpointNotAllowed),
+        };
+    }
+
+    [HttpDelete("providers/{providerId}")]
+    public async Task<IActionResult> DeleteProvider(string providerId, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new DeleteLlmProviderCommand(providerId), cancellationToken);
+        return result switch
+        {
+            DeleteLlmProviderResult.Deleted => NoContent(),
+            DeleteLlmProviderResult.UnknownProvider => NotFound(),
+            _ => Conflict(),
         };
     }
 
@@ -75,5 +103,11 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
             SetDefaultLlmModelResult.UnknownModel => NotFound(),
             _ => Conflict(),
         };
+    }
+
+    private IActionResult Refused(string key, string text)
+    {
+        ModelState.AddModelError(key, text);
+        return ValidationProblem(ModelState);
     }
 }
