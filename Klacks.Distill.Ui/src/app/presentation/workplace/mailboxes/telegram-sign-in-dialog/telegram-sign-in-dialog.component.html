@@ -1,0 +1,310 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="telegram-sign-in-title">
+    @if (renewing()) {
+      {{ 'telegram-sign-in.title-renew' | translate: { name: renewName() } }}
+    } @else {
+      {{ 'telegram-sign-in.title' | translate }}
+    }
+  </h2>
+</div>
+
+<div class="modal-body">
+  @switch (step()) {
+    @case ('intro') {
+      <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1" ngbAutofocus>{{ 'telegram-sign-in.intro.title' | translate }}</h3>
+      <p>{{ 'telegram-sign-in.intro.reads' | translate }}</p>
+      <p>{{ 'telegram-sign-in.intro.not-read' | translate }}</p>
+      <p>{{ 'telegram-sign-in.intro.never' | translate }}</p>
+      <p>{{ 'telegram-sign-in.intro.no-ai' | translate }}</p>
+      <p>{{ 'telegram-sign-in.intro.preview' | translate }}</p>
+      <p>{{ 'telegram-sign-in.intro.device' | translate }}</p>
+      <p>{{ 'telegram-sign-in.intro.session' | translate }}</p>
+      <p class="warning" role="note">{{ 'telegram-sign-in.intro.risk' | translate }}</p>
+      <div class="form-check understood">
+        <input
+          #understoodBox
+          class="form-check-input"
+          type="checkbox"
+          id="telegram-sign-in-understood"
+          [checked]="understood()"
+          (change)="understood.set(understoodBox.checked)"
+        />
+        <label class="form-check-label" for="telegram-sign-in-understood">{{ 'telegram-sign-in.intro.understood' | translate }}</label>
+      </div>
+    }
+    @case ('access') {
+      <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.access.title' | translate }}</h3>
+      <p>{{ 'telegram-sign-in.access.why' | translate }}</p>
+      <ol class="instructions">
+        <li>
+          {{ 'telegram-sign-in.access.step-open' | translate }}
+          <a class="my-telegram-link" id="telegram-sign-in-my-telegram" [href]="myTelegramUrl" target="_blank" rel="noopener noreferrer"
+            >{{ 'telegram-sign-in.access.link' | translate }}<span class="visually-hidden"> {{ 'telegram-sign-in.access.new-tab' | translate }}</span></a
+          >
+        </li>
+        <li>{{ 'telegram-sign-in.access.step-phone' | translate }}</li>
+        <li>{{ 'telegram-sign-in.access.step-code' | translate }}</li>
+        <li>{{ 'telegram-sign-in.access.step-tools' | translate }}</li>
+        <li>{{ 'telegram-sign-in.access.step-form' | translate }}</li>
+        <li>{{ 'telegram-sign-in.access.step-values' | translate }}</li>
+      </ol>
+      <p class="hint">{{ 'telegram-sign-in.access.existing' | translate }}</p>
+      <p class="warning" role="note">{{ 'telegram-sign-in.access.never-share' | translate }}</p>
+    }
+    @case ('entry') {
+      <form id="telegram-sign-in-entry-form" (submit)="submitEntry($event)" novalidate>
+        <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.entry.title' | translate }}</h3>
+        <div class="field">
+          <label class="form-label" for="telegram-sign-in-api-id">{{ 'telegram-sign-in.entry.api-id-label' | translate }}</label>
+          <input
+            #apiIdInput
+            id="telegram-sign-in-api-id"
+            class="form-control"
+            type="text"
+            inputmode="numeric"
+            name="telegram-api-id"
+            autocomplete="off"
+            spellcheck="false"
+            autocapitalize="off"
+            [value]="apiId()"
+            [disabled]="busy()"
+            [attr.maxlength]="apiIdMaxLength"
+            aria-describedby="telegram-sign-in-api-id-hint telegram-sign-in-error"
+            (input)="apiId.set(apiIdInput.value)"
+          />
+          <small id="telegram-sign-in-api-id-hint" class="hint">{{ 'telegram-sign-in.entry.api-id-hint' | translate }}</small>
+        </div>
+        <div class="field">
+          <label class="form-label" for="telegram-sign-in-api-hash">{{ 'telegram-sign-in.entry.api-hash-label' | translate }}</label>
+          <app-password-input
+            inputId="telegram-sign-in-api-hash"
+            name="telegram-api-hash"
+            autocomplete="off"
+            showLabelKey="telegram-sign-in.entry.api-hash-show"
+            hideLabelKey="telegram-sign-in.entry.api-hash-hide"
+            describedBy="telegram-sign-in-api-hash-hint telegram-sign-in-entry-stored telegram-sign-in-error"
+            [passwordManagerOptOut]="true"
+            [maxLength]="apiHashMaxLength"
+            [required]="true"
+            [disabled]="busy()"
+            [(value)]="apiHash"
+          />
+          <small id="telegram-sign-in-api-hash-hint" class="hint">{{ 'telegram-sign-in.entry.api-hash-hint' | translate }}</small>
+        </div>
+        <div class="field">
+          <label class="form-label" for="telegram-sign-in-name">{{ 'telegram-sign-in.entry.name-label' | translate }}</label>
+          <input
+            #nameInput
+            id="telegram-sign-in-name"
+            class="form-control"
+            type="text"
+            name="telegram-account-name"
+            autocomplete="off"
+            [value]="displayName()"
+            [disabled]="busy()"
+            [attr.maxlength]="nameMaxLength"
+            aria-describedby="telegram-sign-in-name-hint"
+            (input)="displayName.set(nameInput.value)"
+          />
+          <small id="telegram-sign-in-name-hint" class="hint">{{ 'telegram-sign-in.entry.name-hint' | translate }}</small>
+        </div>
+        <p class="hint" id="telegram-sign-in-entry-stored">{{ 'telegram-sign-in.entry.stored' | translate }}</p>
+      </form>
+    }
+    @case ('phone') {
+      <form id="telegram-sign-in-phone-form" (submit)="requestCode($event)" novalidate>
+        <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.phone.title' | translate }}</h3>
+        @if (renewing()) {
+          <p class="hint renew-hint">{{ 'telegram-sign-in.phone.renew-hint' | translate }}</p>
+        }
+        <div class="field">
+          <label class="form-label" for="telegram-sign-in-phone">{{ 'telegram-sign-in.phone.label' | translate }}</label>
+          <input
+            #phoneInput
+            id="telegram-sign-in-phone"
+            class="form-control"
+            type="tel"
+            inputmode="tel"
+            name="telegram-phone"
+            autocomplete="off"
+            spellcheck="false"
+            [placeholder]="'telegram-sign-in.phone.placeholder' | translate"
+            [value]="phone()"
+            [disabled]="busy()"
+            [attr.maxlength]="phoneMaxLength"
+            aria-describedby="telegram-sign-in-phone-hint telegram-sign-in-phone-code-where telegram-sign-in-phone-kept telegram-sign-in-error"
+            (input)="phone.set(phoneInput.value)"
+          />
+          <small id="telegram-sign-in-phone-hint" class="hint">{{ 'telegram-sign-in.phone.hint' | translate }}</small>
+        </div>
+        <p id="telegram-sign-in-phone-code-where">{{ 'telegram-sign-in.phone.code-where' | translate }}</p>
+        <p class="hint" id="telegram-sign-in-phone-kept">{{ 'telegram-sign-in.phone.kept' | translate }}</p>
+      </form>
+    }
+    @case ('code') {
+      <form id="telegram-sign-in-code-form" (submit)="submitCode($event)" novalidate>
+        <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.code.title' | translate }}</h3>
+        <p id="telegram-sign-in-code-delivery">{{ deliveryKey() | translate }}</p>
+        <div class="field">
+          <label class="form-label" for="telegram-sign-in-code">{{ 'telegram-sign-in.code.label' | translate }}</label>
+          <input
+            #codeInput
+            id="telegram-sign-in-code"
+            class="form-control code-input"
+            type="text"
+            inputmode="numeric"
+            name="telegram-code"
+            autocomplete="one-time-code"
+            spellcheck="false"
+            autocapitalize="off"
+            [value]="code()"
+            [disabled]="busy()"
+            [attr.maxlength]="codeMaxLength"
+            aria-describedby="telegram-sign-in-code-delivery telegram-sign-in-code-only-here telegram-sign-in-error"
+            (input)="code.set(codeInput.value)"
+          />
+        </div>
+        <p class="warning" id="telegram-sign-in-code-only-here" role="note">{{ 'telegram-sign-in.code.only-here' | translate }}</p>
+        <p class="hint">{{ 'telegram-sign-in.code.not-stored' | translate }}</p>
+        @if (signIn.started(); as started) {
+          <p class="hint valid-until">{{ 'telegram-sign-in.code.valid-until' | translate: { time: (started.expiresUtc | timeOfDay: language()) } }}</p>
+        }
+        <button
+          type="button"
+          class="btn btn-sm normal-btn"
+          id="telegram-sign-in-resend"
+          [disabled]="resendOff()"
+          (click)="resend()"
+        >
+          @if (signIn.resendSeconds() > 0) {
+            {{ 'telegram-sign-in.code.resend-in' | translate: { wait: resendWait() } }}
+          } @else {
+            {{ 'telegram-sign-in.code.resend' | translate }}
+          }
+        </button>
+      </form>
+    }
+    @case ('password') {
+      <form id="telegram-sign-in-password-form" (submit)="submitPassword($event)" novalidate>
+        <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.password.title' | translate }}</h3>
+        <p id="telegram-sign-in-password-why">{{ 'telegram-sign-in.password.why' | translate }}</p>
+        <div class="field">
+          <label class="form-label" for="telegram-sign-in-password">{{ 'telegram-sign-in.password.label' | translate }}</label>
+          <app-password-input
+            inputId="telegram-sign-in-password"
+            name="telegram-two-step-password"
+            autocomplete="off"
+            showLabelKey="telegram-sign-in.password.show"
+            hideLabelKey="telegram-sign-in.password.hide"
+            describedBy="telegram-sign-in-password-why telegram-sign-in-password-not-stored telegram-sign-in-error"
+            [passwordManagerOptOut]="true"
+            [maxLength]="passwordMaxLength"
+            [required]="true"
+            [disabled]="busy()"
+            [(value)]="password"
+          />
+        </div>
+        <p class="hint" id="telegram-sign-in-password-not-stored">{{ 'telegram-sign-in.password.not-stored' | translate }}</p>
+      </form>
+    }
+    @case ('done') {
+      @if (signIn.completed(); as completed) {
+        <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.done.title' | translate }}</h3>
+        <p class="result-ok">
+          {{ (completed.renewed ? 'telegram-sign-in.done.renewed' : 'telegram-sign-in.done.connected') | translate: { name: completed.displayName } }}
+        </p>
+        @switch (signIn.remoteLogout()) {
+          @case ('done') {
+            <p class="old-device-done">{{ 'telegram-sign-in.done.old-device-done' | translate }}</p>
+          }
+          @case ('failed') {
+            <p class="warning old-device-failed" role="note">{{ 'telegram-sign-in.done.old-device-failed' | translate }}</p>
+          }
+        }
+        <p>{{ 'telegram-sign-in.done.no-ai' | translate }}</p>
+        <p>{{ 'telegram-sign-in.done.device' | translate }}</p>
+        @if (!completed.renewed) {
+          <p class="hint">{{ 'telegram-sign-in.done.preview' | translate }}</p>
+          <p class="hint">{{ 'telegram-sign-in.done.first-pass' | translate }}</p>
+        }
+      }
+    }
+    @case ('stopped') {
+      <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.stopped.title' | translate }}</h3>
+    }
+  }
+
+  <div class="field-status" id="telegram-sign-in-status" role="status" aria-live="polite">
+    @if (statusKey(); as key) {
+      {{ key | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="telegram-sign-in-error" role="alert" aria-live="assertive">
+    @if (localErrorKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+    @if (signIn.problem(); as problem) {
+      @if (problem.key; as key) {
+        <p class="error-text problem">{{ key | translate: problemParams() }}</p>
+      }
+      @if (problem.devicesHint) {
+        <p class="error-text devices-hint" id="telegram-sign-in-devices-hint">{{ 'telegram-sign-in.devices-hint' | translate }}</p>
+      }
+    }
+  </div>
+</div>
+
+<div class="modal-footer">
+  @let shownStep = step();
+  @switch (shownStep) {
+    @case ('intro') {
+      <button type="button" class="btn cancel-btn" id="telegram-sign-in-cancel" (click)="close()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn save-btn" id="telegram-sign-in-next" [disabled]="!understood()" (click)="next(shownStep)">
+        {{ 'telegram-sign-in.next' | translate }}
+      </button>
+    }
+    @case ('access') {
+      <button type="button" class="btn cancel-btn" id="telegram-sign-in-cancel" (click)="close()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="telegram-sign-in-back" (click)="back(shownStep)">{{ 'telegram-sign-in.back' | translate }}</button>
+      <button type="button" class="btn save-btn" id="telegram-sign-in-next" (click)="next(shownStep)">{{ 'telegram-sign-in.next' | translate }}</button>
+    }
+    @case ('entry') {
+      <button type="button" class="btn cancel-btn" id="telegram-sign-in-cancel" (click)="close()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="telegram-sign-in-back" (click)="back(shownStep)">{{ 'telegram-sign-in.back' | translate }}</button>
+      <button type="submit" form="telegram-sign-in-entry-form" class="btn save-btn" id="telegram-sign-in-next">{{ 'telegram-sign-in.next' | translate }}</button>
+    }
+    @case ('phone') {
+      <button type="button" class="btn cancel-btn" id="telegram-sign-in-cancel" [disabled]="closing()" (click)="close()">{{ 'common.cancel' | translate }}</button>
+      @if (!renewing()) {
+        <button type="button" class="btn normal-btn" id="telegram-sign-in-back" [disabled]="busy()" (click)="back(shownStep)">
+          {{ 'telegram-sign-in.back' | translate }}
+        </button>
+      }
+      <button type="submit" form="telegram-sign-in-phone-form" class="btn save-btn" id="telegram-sign-in-request-code" [disabled]="busy()">
+        {{ 'telegram-sign-in.phone.submit' | translate }}
+      </button>
+    }
+    @case ('code') {
+      <button type="button" class="btn cancel-btn" id="telegram-sign-in-cancel" [disabled]="closing()" (click)="close()">{{ 'common.cancel' | translate }}</button>
+      <button type="submit" form="telegram-sign-in-code-form" class="btn save-btn" id="telegram-sign-in-submit-code" [disabled]="busy()">
+        {{ 'telegram-sign-in.code.submit' | translate }}
+      </button>
+    }
+    @case ('password') {
+      <button type="button" class="btn cancel-btn" id="telegram-sign-in-cancel" [disabled]="closing()" (click)="close()">{{ 'common.cancel' | translate }}</button>
+      <button type="submit" form="telegram-sign-in-password-form" class="btn save-btn" id="telegram-sign-in-submit-password" [disabled]="busy()">
+        {{ 'telegram-sign-in.password.submit' | translate }}
+      </button>
+    }
+    @case ('done') {
+      <button type="button" class="btn save-btn" id="telegram-sign-in-finish" (click)="finish()">{{ 'telegram-sign-in.finish' | translate }}</button>
+    }
+    @case ('stopped') {
+      @if (canRestart()) {
+        <button type="button" class="btn normal-btn" id="telegram-sign-in-restart" (click)="restart()">{{ 'telegram-sign-in.restart' | translate }}</button>
+      }
+      <button type="button" class="btn cancel-btn" id="telegram-sign-in-close" (click)="close()">{{ 'common.close' | translate }}</button>
+    }
+  }
+</div>
