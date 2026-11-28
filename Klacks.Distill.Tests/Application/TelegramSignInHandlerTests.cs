@@ -220,7 +220,7 @@ public class TelegramSignInHandlerTests
             .ShouldBeTrue();
         secret!.Session.ShouldBe(new byte[] { 4, 4, 4, 4 });
         secret.ApiHash.ShouldBe(ApiHash);
-        _accounts.Calls.ShouldBe(["AddTelegram:True", "RenewTelegram:True"]);
+        _accounts.Calls.ShouldBe(["AddTelegram:True", "SaveRotatedSecret:True"]);
     }
 
     [Test]
@@ -1028,7 +1028,29 @@ public class TelegramSignInHandlerTests
         var outcome = await SubmitCodeAsync(signInId, Code);
 
         _accounts.Read(outcome.Completed!.AccountId).ProtectedSecret.ShouldBe("rotated-by-a-pass");
-        _accounts.Calls.ShouldContain("RenewTelegram:False");
+        _accounts.Calls.ShouldContain("SaveRotatedSecret:False");
+    }
+
+    [Test]
+    public async Task A_session_saved_at_disposal_keeps_a_needs_sign_in_flag_and_an_error_set_after_the_completion()
+    {
+        _world.SessionAfterDispose = [4, 4, 4, 4];
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.WhenDisposed = _ =>
+        {
+            var account = _accounts.ListAsync(CancellationToken.None).GetAwaiter().GetResult().Single();
+            _accounts.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, CancellationToken.None).GetAwaiter().GetResult().ShouldBeTrue();
+            _accounts.SetLastError(account.Id, SourceAccountErrors.TelegramUnreachable);
+        };
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        var stored = _accounts.Read(outcome.Completed!.AccountId);
+        stored.NeedsSignIn.ShouldBeTrue();
+        stored.LastError.ShouldBe(SourceAccountErrors.TelegramUnreachable);
+        TelegramStoredSecret.TryParse(_protector.Unprotect(stored.ProtectedSecret), out var secret).ShouldBeTrue();
+        secret!.Session.ShouldBe(new byte[] { 4, 4, 4, 4 });
+        secret.AuthorizationId.ShouldBe(signInId);
     }
 
     [Test]

@@ -20,6 +20,8 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
 
     internal SourceAccount Read(Guid accountId) => Copy(_accounts[accountId]);
 
+    internal void SetLastError(Guid accountId, string? error) => _accounts[accountId].LastError = error;
+
     public Task AddAsync(SourceAccount account, CancellationToken cancellationToken)
     {
         _accounts[account.Id] = Copy(account);

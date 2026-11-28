@@ -42,9 +42,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// account is NotifyOnly with the preview on, with the name and icon chosen at the start, its user name the first name and the last two
 /// phone digits. After a stored account the connection's session is read once more after the connection is disposed: the library hands
 /// out the session only through its save callback, whenever it writes the session (not because of the disposal), so bytes it saved
-/// after the completion read them would otherwise be lost; newer bytes replace the stored ones through the same conditional renewal
-/// write, conditional on the secret this completion stored (a pass that rotated the session meanwhile wins). Log lines carry ids and
-/// kinds only.
+/// after the completion read them would otherwise be lost; newer bytes replace the stored ones through the conditional rotation write
+/// (<see cref="ISourceAccountRepository.SaveRotatedSecretAsync"/>: the secret only, conditional on the secret this completion stored, so
+/// a pass that rotated the session meanwhile wins, and a "needs sign-in" flag or a last error a pass or a test set after the lock was
+/// released stays). Log lines carry ids and kinds only.
 /// </summary>
 /// <param name="accounts">Reads, adds and renews the account</param>
 /// <param name="store">Ends the sign-in</param>
@@ -180,8 +181,7 @@ public sealed class TelegramSignInCompletion(
             return;
         }
 
-        if (!await accounts.SaveRenewedTelegramSessionAsync(
-                accountId, stored.TelegramUserId, stored.ProtectedSecret, protectedSecret, CancellationToken.None))
+        if (!await accounts.SaveRotatedSecretAsync(accountId, stored.ProtectedSecret, protectedSecret, CancellationToken.None))
         {
             logger.LogWarning(
                 "The Telegram session of source account {AccountId} saved after disposal was not stored: the secret changed meanwhile", accountId);
