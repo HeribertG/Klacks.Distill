@@ -42,6 +42,7 @@ public class PoisonMailPipelineTests
     private const long LastUid = 13;
     private const int SixPasses = 6;
     private const int HeaderWriteAtTheSkip = 1;
+    private const int FailedAddsPerSkip = 2;
     private const string PostgresSeverity = "ERROR";
     private const string DiskFullState = "53100";
     private const string UniqueViolationState = "23505";
@@ -342,7 +343,7 @@ public class PoisonMailPipelineTests
     }
 
     [Test]
-    public async Task A_cancellation_in_the_middle_of_a_mail_counts_nothing()
+    public async Task A_cancellation_of_the_pass_itself_in_the_middle_of_a_mail_ends_the_pass_before_any_counting()
     {
         await SeedAccountAsync(FirstUid, ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1);
         _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(LastUid)];
@@ -364,6 +365,51 @@ public class PoisonMailPipelineTests
         account.FailingMailPasses.ShouldBe(PipelineDefaults.MaxFailedPassesPerMail - 1);
         await StateShouldBeAsync(PoisonUid, ProcessingState.Pending);
         (await FailedItemsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_cancellation_that_is_not_the_pass_s_own_reaches_the_classifier_and_counts_nothing_at_the_last_pass()
+    {
+        await SeedAccountAsync(FirstUid, ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1);
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(LastUid)];
+        using var elsewhere = new CancellationTokenSource();
+        await elsewhere.CancelAsync();
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new TaskCanceledException("timeout", null, elsewhere.Token);
+        var pipeline = CreatePipeline();
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        var account = await ReadAccountAsync();
+        (account.LastError, account.LastSeenUid).ShouldBe((nameof(TaskCanceledException), (long?)FirstUid));
+        (account.FailingMailExternalId, account.FailingMailPasses).ShouldBe((ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1));
+        (await RefOfAsync(PoisonUid)).ShouldBeNull();
+        (await FailedItemsAsync()).ShouldBeEmpty();
+        _distiller.DistilledUids.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task When_the_failed_reference_cannot_be_written_at_the_last_pass_nothing_is_skipped_and_the_count_stays()
+    {
+        await SeedAccountAsync(FirstUid, ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1);
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new FormatException();
+        _messages.ThrownOnFailedAdd = Stored(Postgres(ConnectionFailureState));
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+
+            var account = await ReadAccountAsync();
+            (account.LastError, account.LastSeenUid).ShouldBe((nameof(MessageStorageException), (long?)FirstUid));
+            (account.FailingMailExternalId, account.FailingMailPasses)
+                .ShouldBe((ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1));
+            _messages.RefusedFailedAdds.ShouldBe(pass * FailedAddsPerSkip);
+        }
+
+        (await RefOfAsync(PoisonUid)).ShouldBeNull();
+        (await FailedItemsAsync()).ShouldBeEmpty();
+        _distiller.DistilledUids.ShouldBeEmpty();
     }
 
     [Test]

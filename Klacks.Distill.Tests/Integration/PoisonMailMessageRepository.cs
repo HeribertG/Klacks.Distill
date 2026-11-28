@@ -14,7 +14,9 @@ namespace Klacks.Distill.Tests.Integration;
 /// column limit, so the database rejects it for real and the entity stays tracked. A reference without text for the same external id
 /// (how a skipped mail is recorded) is stored normally. <see cref="ThrownOnCapture"/> makes the capture of a mail (the add of a
 /// pending reference) throw the given exception instead, so that a failure of any class is raised while that one mail is processed;
-/// the add of a reference already marked failed (how a skipped mail is recorded) is not affected.
+/// the add of a reference already marked failed (how a skipped mail is recorded) is not affected. <see cref="ThrownOnFailedAdd"/> makes
+/// every add of a reference already marked failed (the header form and the bare form of a skipped mail) throw the given exception and
+/// counts those adds in <see cref="RefusedFailedAdds"/>.
 /// </summary>
 /// <param name="inner">The real repository that stores everything else</param>
 internal sealed class PoisonMailMessageRepository(IMessageRepository inner) : IMessageRepository
@@ -28,6 +30,10 @@ internal sealed class PoisonMailMessageRepository(IMessageRepository inner) : IM
 
     internal int RefusedAdds { get; private set; }
 
+    internal Exception? ThrownOnFailedAdd { get; set; }
+
+    internal int RefusedFailedAdds { get; private set; }
+
     public Task<MessageRef?> FindRefAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
         inner.FindRefAsync(accountId, externalId, cancellationToken);
 
@@ -36,6 +42,12 @@ internal sealed class PoisonMailMessageRepository(IMessageRepository inner) : IM
         if (messageRef.State == ProcessingState.Pending && ThrownOnCapture.TryGetValue(messageRef.ExternalId, out var thrown))
         {
             return Task.FromException(thrown);
+        }
+
+        if (messageRef.State == ProcessingState.Failed && ThrownOnFailedAdd is { } refused)
+        {
+            RefusedFailedAdds++;
+            return Task.FromException(refused);
         }
 
         if (PoisonedExternalIds.Contains(messageRef.ExternalId) && messageRef.Subject.Length > 0)

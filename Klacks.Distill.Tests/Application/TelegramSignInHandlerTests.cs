@@ -41,6 +41,7 @@ public class TelegramSignInHandlerTests
     private const string Password = "two-step-password-marker-5b1e";
     private const int FailureGuardSeconds = 10;
     private const int LaterResends = 3;
+    private const int InsideTheSpacingWindowSeconds = 1;
     private const int SecondsIntoTheSettleWait = 5;
     private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
     private static readonly byte[] SessionBytes = [9, 8, 7, 6];
@@ -1415,6 +1416,22 @@ public class TelegramSignInHandlerTests
 
         _world.CallCount(FakeTelegramConnection.ResendCode).ShouldBe(1);
         _store.Find(signInId)!.PhoneCodeHash.ShouldBe("hash-1");
+    }
+
+    [Test]
+    public async Task After_no_further_delivery_a_resend_inside_the_spacing_window_answers_no_further_delivery_not_too_early()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(TelegramErrorKind.NoFurtherDelivery));
+        (await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None)).Result
+            .ShouldBe(ResendTelegramCodeResult.NoFurtherDelivery);
+        _clock.UtcNow = Now.AddSeconds(InsideTheSpacingWindowSeconds);
+
+        var outcome = await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+
+        (outcome.Result, outcome.RetryAfterSeconds).ShouldBe((ResendTelegramCodeResult.NoFurtherDelivery, (int?)null));
+        _world.CallCount(FakeTelegramConnection.ResendCode).ShouldBe(1);
     }
 
     [Test]
