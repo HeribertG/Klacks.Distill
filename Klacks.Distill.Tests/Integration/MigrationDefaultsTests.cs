@@ -39,6 +39,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeTelegramSource = "20261127222522_SourceAccountIcon";
     private const string TelegramSourceMigration = "20261127235157_TelegramSource";
     private const string FailingMailCounterMigration = "20261128120000_FailingMailCounter";
+    private const string MigrationBeforeNoteState = "20261128120140_MessageFailureReason";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
     private const string TelegramRefId = "bcbcbcbc-bcbc-bcbc-bcbc-bcbcbcbcbcbc";
     private const int LongSessionLength = 20000;
@@ -469,6 +470,49 @@ public class MigrationDefaultsTests
             .ShouldBe([Guid.Parse(MessageId)]);
         (await context.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM chat_cursor").SingleAsync()).ShouldBe(0);
         await ShouldHaveTheSchemaBeforeTelegramAsync(context);
+    }
+
+    [Test]
+    public async Task Notes_and_accounts_stored_before_the_note_state_migration_are_open_and_step_back_when_read()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeNoteState);
+        await InsertOldRowsAsync(context);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>(
+                "SELECT done_utc IS NULL AND kept_open_utc IS NULL AND source_read_utc IS NULL AND source_checked_utc IS NULL " +
+                "AND source_read_state = 0 AS \"Value\" FROM message_note")
+            .SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<bool>("SELECT step_back_when_read AS \"Value\" FROM source_account").SingleAsync()).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Going_back_before_the_note_state_migration_drops_its_columns_check_and_index_and_keeps_every_row()
+    {
+        var context = _context;
+        await InsertOldRowsAsync(context);
+        await context.Database.ExecuteSqlRawAsync(
+            "UPDATE message_note SET done_utc = now(), kept_open_utc = now(), source_read_state = 2, source_read_utc = now(), source_checked_utc = now()");
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeNoteState);
+
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE (table_name = 'message_note' AND column_name IN " +
+                "('done_utc', 'kept_open_utc', 'source_read_state', 'source_read_utc', 'source_checked_utc')) " +
+                "OR (table_name = 'source_account' AND column_name = 'step_back_when_read')")
+            .SingleAsync()).ShouldBe(0);
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE conname = 'ck_message_note_source_read_utc_matches_state'")
+            .SingleAsync()).ShouldBe(0);
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_indexes WHERE indexname = 'ix_message_note_not_done'")
+            .SingleAsync()).ShouldBe(0);
+        (await context.Database.SqlQueryRaw<Guid>("SELECT message_ref_id AS \"Value\" FROM message_note").ToListAsync())
+            .ShouldBe([Guid.Parse(MessageId)]);
+        (await context.Database.SqlQueryRaw<Guid>("SELECT id AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([Guid.Parse(AccountId)]);
     }
 
     private static async Task ShouldHaveTheSchemaBeforeTelegramAsync(DbContext context)

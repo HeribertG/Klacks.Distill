@@ -29,7 +29,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// is closed when that time is set, those seven days have passed or the count has reached its budget.
 /// A mailbox's poison-mail counter: <see cref="FailingMailExternalId"/> is the external id (UID validity and UID) of the mail whose
 /// processing failed in the last pass, <see cref="FailingMailPasses"/> how many passes in a row failed on that same mail (0 and null when
-/// none; always so for a chat account).
+/// none; always so for a chat account). <see cref="StepBackWhenRead"/> lets notes read in the source step back (default on; read by the note-state rule, written from Stage B on).
 /// </summary>
 public class SourceAccount
 {
@@ -77,6 +77,8 @@ public class SourceAccount
     public bool NotifyPreviewEnabled { get; set; } = true;
 
     public bool IncludeBotMessages { get; set; } = true;
+
+    public bool StepBackWhenRead { get; set; } = true;
 
     public int? TelegramApiId { get; set; }
 

@@ -251,6 +251,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("deadline");
 
+                    b.Property<DateTime?>("DoneUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("done_utc");
+
                     b.Property<string>("ExpectedAction")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -274,6 +278,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("importance");
 
+                    b.Property<DateTime?>("KeptOpenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("kept_open_utc");
+
                     b.Property<int>("Kind")
                         .HasColumnType("integer")
                         .HasColumnName("kind");
@@ -294,6 +302,18 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("reason");
 
+                    b.Property<DateTime?>("SourceCheckedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_checked_utc");
+
+                    b.Property<short>("SourceReadState")
+                        .HasColumnType("smallint")
+                        .HasColumnName("source_read_state");
+
+                    b.Property<DateTime?>("SourceReadUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_read_utc");
+
                     b.Property<string>("Topic")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -311,9 +331,15 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_message_note_message_ref_id");
 
+                    b.HasIndex(new[] { "MessageRefId" }, "ix_message_note_not_done")
+                        .HasDatabaseName("ix_message_note_not_done")
+                        .HasFilter("\"done_utc\" IS NULL");
+
                     b.ToTable("message_note", null, t =>
                         {
                             t.HasCheckConstraint("ck_message_note_gist_kind_matches_ai", "(without_ai = false AND gist_kind = 0) OR (without_ai = true AND gist_kind <> 0)");
+
+                            t.HasCheckConstraint("ck_message_note_source_read_utc_matches_state", "(source_read_state IN (2, 3)) = (source_read_utc IS NOT NULL)");
                         });
                 });
 
@@ -572,6 +598,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("slack_workspace_url");
+
+                    b.Property<bool>("StepBackWhenRead")
+                        .HasColumnType("boolean")
+                        .HasColumnName("step_back_when_read");
 
                     b.Property<int?>("TelegramApiId")
                         .HasColumnType("integer")
