@@ -7,4 +7,5 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="SignInId">Refers to the waiting sign-in in the next steps</param>
 /// <param name="CodeDelivery">Where Telegram sent the code</param>
 /// <param name="ExpiresUtc">When the waiting sign-in ends by itself</param>
-public sealed record TelegramSignInStarted(Guid SignInId, TelegramCodeDelivery CodeDelivery, DateTime ExpiresUtc);
+/// <param name="ResendAfterSeconds">How long after this code a new one can be asked for</param>
+public sealed record TelegramSignInStarted(Guid SignInId, TelegramCodeDelivery CodeDelivery, DateTime ExpiresUtc, int ResendAfterSeconds);

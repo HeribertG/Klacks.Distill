@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -31,7 +32,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
 public sealed class TelegramSignInsController(IMediator mediator) : ControllerBase
 {
-    /// <response code="200">Code sent. Body: <c>signInId</c>, <c>codeDelivery</c>, <c>expiresUtc</c>. (Also 200 with the body of a
+    /// <response code="200">Code sent. Body: <c>signInId</c>, <c>codeDelivery</c>, <c>expiresUtc</c>, <c>resendAfterSeconds</c>. (Also 200 with the body of a
     /// renewal when Telegram signed the session in without a code; the body tells the two apart.)</response>
     /// <response code="201">Telegram signed the session in without a code and the account was created (body as for the code).</response>
     /// <response code="400">Malformed body, an unknown icon key, or a given name that is empty after cleaning; nothing was sent to Telegram.</response>
@@ -62,7 +63,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     public async Task<IActionResult> SubmitCode(Guid signInId, [FromBody] TelegramCodeInput input, CancellationToken cancellationToken) =>
         Stepped(await mediator.Send(new SubmitTelegramCodeCommand(signInId, input.Code), cancellationToken));
 
-    /// <response code="204">A new code was sent.</response>
+    /// <response code="200">A new code was sent. Body: <c>resendAfterSeconds</c>, the wait before the next one may be asked for.</response>
     /// <response code="404">Unknown, ended or expired sign-in, or one that waits for the password.</response>
     /// <response code="429">Too early (header Retry-After with the seconds left) or Telegram asked to wait.</response>
     /// <response code="502">Telegram could not be reached or failed.</response>
@@ -77,7 +78,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
 
         return outcome.Result switch
         {
-            ResendTelegramCodeResult.Resent => NoContent(),
+            ResendTelegramCodeResult.Resent => Ok(new TelegramCodeResent(TelegramDefaults.CodeResendAfterSeconds)),
             ResendTelegramCodeResult.UnknownSignIn => NotFound(),
             ResendTelegramCodeResult.TooEarly or ResendTelegramCodeResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
             ResendTelegramCodeResult.TelegramUnavailable => EmptyBadGateway(),

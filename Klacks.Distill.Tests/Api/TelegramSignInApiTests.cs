@@ -58,7 +58,9 @@ public class TelegramSignInApiTests
         var body = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement;
         body.GetProperty("codeDelivery").GetString().ShouldBe("App");
         body.GetProperty("expiresUtc").GetDateTime().ShouldBe(Start.UtcDateTime.AddSeconds(TelegramDefaults.SignInLifetimeSeconds));
-        body.EnumerateObject().Select(property => property.Name).ShouldBe(["signInId", "codeDelivery", "expiresUtc"], ignoreOrder: true);
+        body.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["signInId", "codeDelivery", "expiresUtc", "resendAfterSeconds"], ignoreOrder: true);
+        body.GetProperty("resendAfterSeconds").GetInt32().ShouldBe(TelegramDefaults.CodeResendAfterSeconds);
         var signInId = body.GetProperty("signInId").GetGuid();
 
         var completed = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
@@ -297,7 +299,7 @@ public class TelegramSignInApiTests
     }
 
     [Test]
-    public async Task A_resend_is_a_429_with_the_seconds_left_and_a_204_after_the_wait()
+    public async Task A_resend_is_a_429_with_the_seconds_left_and_a_200_with_the_next_wait_after_the_wait()
     {
         using var factory = CreateFactory();
         using var client = await factory.CreateSignedInClientAsync();
@@ -310,7 +312,8 @@ public class TelegramSignInApiTests
 
         early.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         early.Headers.GetValues("Retry-After").Single().ShouldBe("50");
-        later.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        later.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await later.Content.ReadAsStringAsync()).ShouldBe($"{{\"resendAfterSeconds\":{TelegramDefaults.CodeResendAfterSeconds}}}");
         (await client.PostAsync($"{Path}/{Guid.NewGuid()}/code/resend", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         _world.CallCount(FakeTelegramConnection.ResendCode).ShouldBe(1);
     }
@@ -340,7 +343,10 @@ public class TelegramSignInApiTests
 
         var started = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
         started.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var signInId = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+        var startedBody = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement;
+        startedBody.TryGetProperty("resendAfterSeconds", out var resendAfter).ShouldBeTrue();
+        resendAfter.GetInt32().ShouldBe(TelegramDefaults.CodeResendAfterSeconds);
+        var signInId = startedBody.GetProperty("signInId").GetGuid();
         var renewed = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
 
         renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -442,6 +448,7 @@ public class TelegramSignInApiTests
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         body.GetProperty("renewed").GetBoolean().ShouldBeFalse();
         body.TryGetProperty("signInId", out _).ShouldBeFalse();
+        body.TryGetProperty("resendAfterSeconds", out _).ShouldBeFalse();
         _world.OpenConnections.ShouldBe(0);
     }
 
