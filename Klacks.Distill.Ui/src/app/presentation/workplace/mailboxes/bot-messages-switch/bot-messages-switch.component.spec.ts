@@ -53,7 +53,7 @@ describe('BotMessagesSwitchComponent', () => {
     });
 
     expect(textOf(host.querySelector('#test-bot-messages-hint'))).toContain('private chats with bots');
-    expect(textOf(host.querySelector('#test-bot-messages-timing'))).toContain('Switching off takes effect from the next pass at the latest.');
+    expect(textOf(host.querySelector('#test-bot-messages-timing'))).toContain('The change applies to what Distill reads from now on.');
   });
 
   it('shows the value it is given and hands a change back', async () => {

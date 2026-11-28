@@ -76,6 +76,16 @@ describe('MailboxesComponent: Telegram accounts', () => {
     }
   });
 
+  describe('the page intro', () => {
+    it('says that Distill asks Telegram to end its sign-in also when a sign-in is renewed or fails, not only on removal', async () => {
+      await open([telegram()]);
+
+      const intro = textOf(host.querySelector('.intro'));
+      expect(intro).toContain('asks Telegram to end a sign-in of its own when you remove the account, when you sign in again (it then ends the replaced one) and when a sign-in fails');
+      expect(intro).toContain('Telegram messages never go to an AI.');
+    });
+  });
+
   describe('a Telegram row', () => {
     it('shows the name, the shortened user name, "Telegram" and that it runs without AI', async () => {
       await open([telegram()]);
@@ -194,7 +204,8 @@ describe('MailboxesComponent: Telegram accounts', () => {
 
       const body = textOf(inModal('.modal-body'));
       expect(modalAccessibleName()).toBe('Remove the Telegram account from Distill?');
-      expect(body).toContain('Distill also asks Telegram once to end its own sign-in (the device "Klacks Distill (read-only)")');
+      expect(body).toContain('Distill also tries once to end its own sign-in at Telegram (the device "Klacks Distill (read-only)")');
+      expect(body).not.toContain('asks Telegram once');
       expect(body).toContain('Nothing changes in your chats.');
       http.expectNone({ method: 'DELETE', url: ACCOUNT });
 

@@ -229,7 +229,10 @@ describe('ProcessingModeDialogComponent', () => {
       );
       expect(textOf(el('.hint'))).toBe('A change of the preview or the bots applies from the next pass at the latest. Telegram messages never go to an AI.');
       expect(textOf(el(`#${BOTS_ID}-hint`))).toContain('private chats with bots');
-      expect(textOf(el(`#${BOTS_ID}-timing`))).toContain('from the next pass at the latest');
+      expect(textOf(el(`#${BOTS_ID}-timing`))).toBe(
+        'The change applies to what Distill reads from now on. Whether Distill then still fetches what bots wrote while this was off is not promised.',
+      );
+      expect(textOf(el(`#${BOTS_ID}-timing`))).not.toContain('next pass');
       expect(textOf(host)).not.toContain('switch back to "Summarise with AI"');
       expect(textOf(host)).not.toContain('threads');
     });

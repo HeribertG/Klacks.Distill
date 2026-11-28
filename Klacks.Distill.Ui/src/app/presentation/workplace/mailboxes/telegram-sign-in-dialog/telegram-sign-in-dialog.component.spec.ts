@@ -145,8 +145,10 @@ describe('TelegramSignInDialogComponent', () => {
       expect(textOf(el('#telegram-sign-in-title'))).toBe('Connect Telegram');
       expect(text()).toContain('private messages sent to you');
       expect(text()).toContain('Secret chats never reach Distill');
-      expect(text()).toContain('Distill never sends a message, never marks anything as read and makes no request that sets your online status.');
+      expect(text()).toContain('Distill never sends a message, never marks anything as read and does not itself send a request that sets your online status.');
+      expect(text()).not.toContain('makes no request that sets your online status');
       expect(text()).toContain('has not been checked with a real account yet');
+      expect(text()).toContain('Distill asks Telegram to end its sign-in not only when you remove the account but also when you sign in again (the replaced one) or a sign-in fails.');
       expect(text()).toContain('Telegram messages never reach an AI');
       expect(text()).toContain(DEVICE);
       expect(text()).toContain('The risk is yours.');
@@ -449,7 +451,8 @@ describe('TelegramSignInDialogComponent', () => {
 
       expect(text()).toContain('"Mein Telegram" is connected with Telegram.');
       expect(text()).toContain('never read by an AI');
-      expect(text()).toContain(DEVICE);
+      expect(text()).toContain(`Telegram should now list the device "${DEVICE}" under Settings › Devices.`);
+      expect(text()).not.toContain('Telegram now lists');
       expect(text()).toContain('at most 50 messages from the 7 days before');
       await click('#telegram-sign-in-finish');
 
@@ -508,7 +511,9 @@ describe('TelegramSignInDialogComponent', () => {
       await click('#telegram-sign-in-request-code');
       await answer(http.expectOne(RENEW_URL), null, 409);
 
-      expect(errorText()).toContain('A new sign-in is already running for this account');
+      expect(errorText()).toBe(
+        'A new sign-in is already running for this account, perhaps in another window. Finish or cancel it (closing a browser tab does not cancel it) or wait until it ends by itself (at most about 11 minutes).',
+      );
     });
 
     it('goes back to the phone number, never to the entry, after the code expired', async () => {
@@ -541,7 +546,9 @@ describe('TelegramSignInDialogComponent', () => {
       await toPhone();
       await answer(await requestCode(), { kind: 'TooManyWaiting' }, 429);
 
-      expect(errorText()).toContain('Two Telegram sign-ins are already waiting.');
+      expect(errorText()).toBe(
+        'Two Telegram sign-ins are already waiting. Finish or cancel another sign-in (closing a browser tab does not cancel it) or wait until one ends by itself (at most about 11 minutes), then try again.',
+      );
       expect(has('#telegram-sign-in-phone')).toBe(true);
     });
 
@@ -560,7 +567,7 @@ describe('TelegramSignInDialogComponent', () => {
 
       expect(errorText()).toContain('Distill could not make sure that Telegram ended it too.');
       expect(textOf(el('#telegram-sign-in-devices-hint'))).toBe(
-        'Look in Telegram under Settings › Devices whether "Klacks Distill (read-only)" is listed there, and end it there.',
+        'In Telegram under Settings › Devices, end the newest entry named "Klacks Distill (read-only)". If you already have a working Telegram account in Distill, leave its older entry.',
       );
     });
 
@@ -569,7 +576,9 @@ describe('TelegramSignInDialogComponent', () => {
       (await sendCode()).error(new ProgressEvent('error'));
       await settle(fixture);
 
-      expect(errorText()).toContain('it is open whether the sign-in worked');
+      expect(errorText()).toBe(
+        'Distill did not answer properly, so it is open whether the sign-in worked. The list has been reloaded. Close this window: if the account is in the list, it is connected; if not, start again.',
+      );
       expect(has('#telegram-sign-in-restart')).toBe(true);
       expect(has('#telegram-sign-in-submit-code')).toBe(false);
       await click('#telegram-sign-in-restart');
@@ -723,7 +732,7 @@ describe('TelegramSignInDialogComponent', () => {
       const request = await requestCode();
       await click('#telegram-sign-in-cancel');
 
-      expect(statusText()).toBe('The sign-in is being ended …');
+      expect(statusText()).toBe("Waiting for Telegram's answer …");
       expect(activeModal.dismiss).not.toHaveBeenCalled();
       http.expectNone(CANCEL_URL);
 
@@ -739,7 +748,7 @@ describe('TelegramSignInDialogComponent', () => {
 
       expect(fixture.componentInstance.allowDismiss()).toBe(false);
       await settle(fixture);
-      expect(statusText()).toBe('The sign-in is being ended …');
+      expect(statusText()).toBe("Waiting for Telegram's answer …");
       await answer(request, STARTED, 200);
 
       expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
@@ -784,7 +793,7 @@ describe('TelegramSignInDialogComponent', () => {
       const request = await sendCode();
       expect(fixture.componentInstance.allowDismiss()).toBe(false);
       await settle(fixture);
-      expect(statusText()).toBe('The sign-in is being ended …');
+      expect(statusText()).toBe("Waiting for Telegram's answer …");
 
       await answer(request, CREATED, 201, ENDED);
 
@@ -1039,7 +1048,7 @@ describe('TelegramSignInDialogComponent in a real dialog', () => {
 
     await pressEscapeInModal(fixture);
     expect(modalIsOpen()).toBe(true);
-    expect(textOf(inModal('#telegram-sign-in-status'))).toBe('The sign-in is being ended …');
+    expect(textOf(inModal('#telegram-sign-in-status'))).toBe("Waiting for Telegram's answer …");
     http.expectNone(CANCEL_URL);
 
     start.flush(STARTED);
