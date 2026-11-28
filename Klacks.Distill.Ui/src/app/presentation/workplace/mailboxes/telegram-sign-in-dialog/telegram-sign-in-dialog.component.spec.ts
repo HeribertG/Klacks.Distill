@@ -590,6 +590,35 @@ describe('TelegramSignInDialogComponent', () => {
       expect(errorText()).toContain('The api_id or the api_hash is wrong.');
     });
 
+    it('empties the api_hash and shows the access screen of a new account when the clock does not fit, after the code was sent', async () => {
+      await toPhone();
+      const request = await requestCode();
+      expect(fixture.componentInstance.apiHash()).toBe(HASH);
+      request.flush({ ...STARTED, expiresUtc: '2026-11-28T10:20:00Z' });
+      await settle(fixture);
+
+      expect(errorText()).toContain('its validity does not fit');
+      expect(fixture.componentInstance.apiHash()).toBe('');
+      expect(has('#telegram-sign-in-api-hash')).toBe(true);
+      expect(el<HTMLInputElement>('#telegram-sign-in-api-hash').value).toBe('');
+      expect(has('#telegram-sign-in-phone')).toBe(false);
+      await expectExactlyOneCancel();
+    });
+
+    it('returns a renewal to the phone screen when the clock does not fit', async () => {
+      fixture.componentInstance.configure({ mode: 'renew', accountId: 'a-9', displayName: 'Privat' });
+      await settle(fixture);
+      await type('#telegram-sign-in-phone', PHONE_TYPED);
+      await click('#telegram-sign-in-request-code');
+      http.expectOne(RENEW_URL).flush({ ...STARTED, expiresUtc: '2026-11-28T10:20:00Z' });
+      await settle(fixture);
+
+      expect(errorText()).toContain('its validity does not fit');
+      expect(has('#telegram-sign-in-phone')).toBe(true);
+      expect(has('#telegram-sign-in-api-hash')).toBe(false);
+      await expectExactlyOneCancel();
+    });
+
     it('goes to the entry when a restart needs the api_hash again', async () => {
       await toCode();
       await answer(await sendCode(), { kind: 'NotRegistered' }, 422, ENDED);

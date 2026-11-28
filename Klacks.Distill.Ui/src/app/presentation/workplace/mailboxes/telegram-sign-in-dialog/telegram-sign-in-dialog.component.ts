@@ -22,7 +22,8 @@
  *
  * Nothing malformed is sent (the checks of telegram-sign-in-input.helper). The code and the password fields are emptied before
  * their request leaves. The api_hash is emptied once the sign-in got past the start (a code was sent, or the start ended in an
- * outcome). Every secret field is emptied on close and on destroy.
+ * outcome, also the local clock problem, after which a new account returns to the entry). Every secret field is emptied on
+ * close and on destroy.
  * Every answer is shown through TelegramSignInService (the table of the 1g2 plan): its status in a live region, its sentence in
  * an alert region, the Devices hint where a session may remain. A restart goes back to the phone number, or to the entry when
  * the api_hash is needed again.
@@ -64,6 +65,7 @@ import { MailboxesPageService } from '../../../../application/mailboxes/mailboxe
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { TelegramReturnStep } from '../../../../application/telegram/telegram-return-step.type';
 import { TelegramSignInService } from '../../../../application/telegram/telegram-sign-in.service';
+import { TELEGRAM_CLOCK_KEY } from '../../../../application/telegram/telegram-text-keys.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
 import { TelegramConstants } from '../../../../domain/constants/telegram.constants';
 import { formatDuration } from '../../../../domain/helpers/duration-format.helper';
@@ -206,7 +208,10 @@ export class TelegramSignInDialogComponent {
     effect(() => {
       const problem = this.signIn.problem();
       if (problem?.effect !== 'restart') return;
-      untracked(() => this.formStep.set(this.restartStep(problem.returnTo)));
+      untracked(() => {
+        if (problem.key === TELEGRAM_CLOCK_KEY) this.apiHash.set('');
+        this.formStep.set(this.restartStep(problem.returnTo));
+      });
     });
     effect(() => {
       if (this.signIn.phase() !== 'ready') untracked(() => this.apiHash.set(''));
