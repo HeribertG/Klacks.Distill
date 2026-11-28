@@ -23,10 +23,28 @@ namespace Klacks.Distill.Api.Infrastructure.Graph;
 /// </summary>
 /// <param name="httpClientFactory">Creates the named client without redirects and without its own loggers</param>
 /// <param name="logger">Logs failures without token, Message-ID, address or Graph's error text</param>
-public sealed class MicrosoftGraphMailClient(IHttpClientFactory httpClientFactory, ILogger<MicrosoftGraphMailClient> logger)
-    : IMicrosoftGraphMailClient
+/// <param name="isAllowedRequest">The shape check every built request passes before it is sent; the public constructor (the only one
+/// dependency injection uses) always gives <see cref="GraphRequestShape.IsAllowed"/>, tests may give another to prove it is called</param>
+public sealed class MicrosoftGraphMailClient : IMicrosoftGraphMailClient
 {
     private const string NotAllowedMessage = "This Microsoft Graph request is not on the read-only allow-list.";
+
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<MicrosoftGraphMailClient> _logger;
+    private readonly Func<HttpRequestMessage, bool> _isAllowedRequest;
+
+    public MicrosoftGraphMailClient(IHttpClientFactory httpClientFactory, ILogger<MicrosoftGraphMailClient> logger)
+        : this(httpClientFactory, logger, GraphRequestShape.IsAllowed)
+    {
+    }
+
+    internal MicrosoftGraphMailClient(
+        IHttpClientFactory httpClientFactory, ILogger<MicrosoftGraphMailClient> logger, Func<HttpRequestMessage, bool> isAllowedRequest)
+    {
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+        _isAllowedRequest = isAllowedRequest;
+    }
 
     public async Task<GraphWebLinkLookup> FindWebLinkAsync(string accessToken, string internetMessageId, CancellationToken cancellationToken)
     {
@@ -35,9 +53,9 @@ public sealed class MicrosoftGraphMailClient(IHttpClientFactory httpClientFactor
             return GraphWebLinkLookup.Of(GraphWebLinkLookupKind.NotFound);
         }
 
-        using var client = httpClientFactory.CreateClient(GraphApiConstants.HttpClientName);
+        using var client = _httpClientFactory.CreateClient(GraphApiConstants.HttpClientName);
         using var request = new HttpRequestMessage(HttpMethod.Get, LookupUri(messageId));
-        if (!GraphRequestShape.IsAllowed(request))
+        if (!_isAllowedRequest(request))
         {
             throw new InvalidOperationException(NotAllowedMessage);
         }
@@ -51,7 +69,7 @@ public sealed class MicrosoftGraphMailClient(IHttpClientFactory httpClientFactor
         catch (Exception exception) when (exception is HttpRequestException or JsonException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            logger.LogWarning("Microsoft Graph request {Operation} failed: {ErrorType}", GraphApiConstants.LookupOperation, exception.GetType().Name);
+            _logger.LogWarning("Microsoft Graph request {Operation} failed: {ErrorType}", GraphApiConstants.LookupOperation, exception.GetType().Name);
             return GraphWebLinkLookup.Of(GraphWebLinkLookupKind.Unavailable);
         }
     }
@@ -116,7 +134,7 @@ public sealed class MicrosoftGraphMailClient(IHttpClientFactory httpClientFactor
 
     private GraphWebLinkLookup Logged(GraphWebLinkLookup lookup, HttpStatusCode status)
     {
-        logger.LogWarning(
+        _logger.LogWarning(
             "Microsoft Graph request {Operation} answered {StatusCode}: {Kind}", GraphApiConstants.LookupOperation, (int)status, lookup.Kind);
         return lookup;
     }

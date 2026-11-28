@@ -46,6 +46,12 @@ public partial class GraphRequestAllowListGuardTests
     }
 
     [Test]
+    public void The_public_client_checks_every_request_against_the_one_allowed_shape()
+    {
+        PublicShapeCheck().IsMatch(Source(ClientFile)).ShouldBeTrue();
+    }
+
+    [Test]
     public void Only_the_two_constants_files_name_the_graph_host_in_a_string()
     {
         var offenders = RepositoryPaths.ApiSourceFiles()
@@ -104,6 +110,9 @@ public partial class GraphRequestAllowListGuardTests
 
     [GeneratedRegex("\"[^\"\\r\\n]*graph\\.microsoft\\.com[^\"\\r\\n]*\"", RegexOptions.IgnoreCase)]
     private static partial Regex GraphHostLiteral();
+
+    [GeneratedRegex(@"public\s+MicrosoftGraphMailClient\s*\([^)]*\)\s*:\s*this\s*\([^)]*\bGraphRequestShape\.IsAllowed\s*\)")]
+    private static partial Regex PublicShapeCheck();
 
     [GeneratedRegex(@"\bGraphApiConstants\s*\.\s*(?:HttpClientName|BaseAddress)\b")]
     private static partial Regex GraphHttpClientUse();

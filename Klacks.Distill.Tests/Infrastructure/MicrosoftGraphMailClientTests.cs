@@ -143,11 +143,48 @@ public class MicrosoftGraphMailClientTests
         await Should.ThrowAsync<OperationCanceledException>(() => client.FindWebLinkAsync(AccessToken, MessageId, cancelled.Token));
     }
 
+    [Test]
+    public async Task A_request_the_shape_check_refuses_is_never_sent()
+    {
+        var handler = new FakeGraphHttpHandler(HttpStatusCode.OK, FakeGraphHttpHandler.Answer(WebLink));
+        var client = Client(handler, _ => false);
+
+        var refused = await Should.ThrowAsync<InvalidOperationException>(
+            () => client.FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None));
+
+        handler.Uris.ShouldBeEmpty();
+        refused.Message.ShouldNotContain("marker");
+    }
+
+    [Test]
+    public async Task The_shape_check_sees_exactly_the_request_that_is_sent()
+    {
+        var handler = new FakeGraphHttpHandler(HttpStatusCode.OK, FakeGraphHttpHandler.Answer(WebLink));
+        var checkedUris = new List<Uri>();
+        var client = Client(handler, request =>
+        {
+            checkedUris.Add(request.RequestUri!);
+            return GraphRequestShape.IsAllowed(request);
+        });
+
+        (await client.FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None)).Kind.ShouldBe(GraphWebLinkLookupKind.Found);
+
+        checkedUris.ShouldBe(handler.Uris);
+        checkedUris.Count.ShouldBe(1);
+    }
+
     private MicrosoftGraphMailClient Client(HttpMessageHandler handler)
     {
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(handler, disposeHandler: false));
         return new MicrosoftGraphMailClient(factory, new CapturingLogger<MicrosoftGraphMailClient>(_logs));
+    }
+
+    private MicrosoftGraphMailClient Client(HttpMessageHandler handler, Func<HttpRequestMessage, bool> isAllowedRequest)
+    {
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(handler, disposeHandler: false));
+        return new MicrosoftGraphMailClient(factory, new CapturingLogger<MicrosoftGraphMailClient>(_logs), isAllowedRequest);
     }
 
     private void LogShowsNothingOfTheMail() => string.Join("\n", _logs.AllText).ShouldNotContain("marker");
