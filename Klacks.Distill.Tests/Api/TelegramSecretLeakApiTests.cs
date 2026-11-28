@@ -15,6 +15,7 @@ using Klacks.Distill.Tests.Telegram;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -47,7 +48,9 @@ public class TelegramSecretLeakApiTests
     private const string FirstName = "Firstname-marker-7c1d";
     private const string OtherFirstName = "Othername-marker-2b9e";
     private const long OtherUserId = 5555;
+    private const string AspNetCoreCategory = "Microsoft.AspNetCore";
     private static readonly byte[] Session = [201, 202, 203, 204, 205, 206, 207, 208];
+    private static readonly string?[] TraceCategories = [null, AspNetCoreCategory, "Microsoft.EntityFrameworkCore", "Klacks"];
 
     [SetUp]
     public async Task SetUp() => await TestDatabase.ResetAsync();
@@ -80,6 +83,14 @@ public class TelegramSecretLeakApiTests
             services.AddSingleton<ITelegramConnectionFactory>(new FakeTelegramConnectionFactory(world));
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(time);
+            services.AddLogging(logging =>
+            {
+                logging.SetMinimumLevel(LogLevel.Trace);
+                foreach (var category in TraceCategories)
+                {
+                    logging.AddFilter(category, LogLevel.Trace);
+                }
+            });
         });
         using var client = await factory.CreateSignedInClientAsync();
         var responses = new List<string>();
@@ -140,6 +151,7 @@ public class TelegramSecretLeakApiTests
             .ShouldBeNull();
         SecretLeakScan.FindLeak(secrets, [], [list], []).ShouldBeNull();
         list.ShouldContain($"{FirstName} (…87)");
+        factory.Logs.Entries.ShouldContain(entry => entry.Category.StartsWith(AspNetCoreCategory, StringComparison.Ordinal));
         world.LoggedOutPacingKeys.ShouldBe([duplicate, renewalId]);
         world.OpenConnections.ShouldBe(0);
 

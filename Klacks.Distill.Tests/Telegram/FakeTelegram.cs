@@ -33,6 +33,8 @@ internal sealed class FakeTelegram
 
     internal byte[]? SessionAfterConnect { get; set; }
 
+    internal byte[]? SessionAfterDispose { get; set; }
+
     internal int LogOuts { get; set; }
 
     internal List<Guid> LoggedOutPacingKeys { get; } = [];

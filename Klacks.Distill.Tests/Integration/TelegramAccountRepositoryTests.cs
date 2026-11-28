@@ -45,6 +45,18 @@ public class TelegramAccountRepositoryTests
                 Id = Guid.NewGuid(), SourceAccountId = account.Id, CursorKind = ChatCursorKind.DialogList, ConversationId = string.Empty,
                 ThreadTs = string.Empty, ConversationLabel = string.Empty, LastTs = "1764230400",
             });
+            var reference = new MessageRef
+            {
+                Id = Guid.NewGuid(), SourceAccountId = account.Id, ExternalId = "u42:7", Platform = MessagePlatform.Telegram,
+                SenderName = "Anna", Subject = string.Empty, ReceivedUtc = Now, State = ProcessingState.Distilled, CreatedUtc = Now,
+                ChatContext = ChatContext.DirectMessage, ExcludedFromAi = true,
+            };
+            context.MessageRefs.Add(reference);
+            context.MessageNotes.Add(new MessageNote
+            {
+                Id = Guid.NewGuid(), MessageRefId = reference.Id, Topic = "Telegram", Gist = "Gist", Importance = 4, Reason = "Reason",
+                Language = "en", Kind = NoteKind.Notification, CreatedUtc = Now, ExpiresUtc = Now.AddDays(90),
+            });
             await context.SaveChangesAsync();
         }
 
@@ -66,6 +78,8 @@ public class TelegramAccountRepositoryTests
         stored.LastError.ShouldBeNull();
         stored.TelegramApiId.ShouldBe(12345);
         (await check.ChatCursors.CountAsync(cursor => cursor.SourceAccountId == account.Id)).ShouldBe(1);
+        (await check.MessageRefs.CountAsync(reference => reference.SourceAccountId == account.Id)).ShouldBe(1);
+        (await check.MessageNotes.CountAsync()).ShouldBe(1);
     }
 
     [Test]

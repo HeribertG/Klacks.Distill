@@ -21,8 +21,10 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// renewal, from the stored account (an unknown account, one that is not Telegram, or a stored secret that cannot be read stop here),
 /// and a place in the store is reserved (two waiting at most) before Telegram is asked. The new sign-in is held from then on under its
 /// own gate, so every way out ends it through <see cref="TelegramSignInCompletion"/>: the code request is bounded by
-/// <see cref="TelegramSignInRules.CallTimeoutSeconds"/>, never by the request. A refusal or a flood wait ends it (nothing was
-/// authorized); a timeout or any other failure ends it after a log-out of the new session (in case Telegram authorized it). A number
+/// <see cref="TelegramSignInRules.CallTimeoutSeconds"/>, never by the request (only connecting is). A connection that fails or is
+/// cut off ends it without a log-out (nothing was sent yet); a refusal or a flood wait of the code request ends it (nothing was
+/// authorized); a timeout or any other failure of the code request ends it after a log-out of the new session (in case Telegram
+/// authorized it). A number
 /// that must set up a login e-mail first is refused (Distill never sends an e-mail verification). When Telegram answers the code
 /// request with a finished authorization, the sign-in is completed at once, as after a correct code. Nothing of the input is logged.
 /// </summary>
@@ -103,11 +105,20 @@ public sealed class StartTelegramSignInCommandHandler(
 
     private async Task<StartTelegramSignInOutcome> RequestCodeAsync(PendingTelegramSignIn pending, CancellationToken cancellationToken)
     {
+        try
+        {
+            await pending.Connection.ConnectAsync(cancellationToken);
+        }
+        catch (TelegramCallException exception)
+        {
+            logger.LogWarning("Telegram sign-in could not connect: {Kind}", exception.Kind);
+            return Failure(exception);
+        }
+
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds));
         TelegramSentCode sent;
         try
         {
-            await pending.Connection.ConnectAsync(cancellationToken);
             sent = await pending.Connection.SendCodeAsync(pending.PhoneNumber, timeout.Token);
         }
         catch (TelegramCallException exception)
@@ -123,7 +134,7 @@ public sealed class StartTelegramSignInCommandHandler(
         }
         catch (OperationCanceledException)
         {
-            logger.LogWarning("Telegram sign-in could not be started: the connection or the code request was cut off");
+            logger.LogWarning("Telegram sign-in could not be started: the code request timed out");
             await completion.AbandonAsync(pending);
             return new StartTelegramSignInOutcome(StartTelegramSignInResult.TelegramUnavailable);
         }

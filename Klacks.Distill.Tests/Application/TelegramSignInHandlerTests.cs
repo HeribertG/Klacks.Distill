@@ -159,8 +159,61 @@ public class TelegramSignInHandlerTests
 
         (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.TelegramUnavailable);
         _world.DisposeCalls.Values.ShouldBe([1]);
+        _world.LogOuts.ShouldBe(0);
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
         _store.TryReserve(Now).ShouldBeTrue();
         _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_request_dropped_while_connecting_ends_the_sign_in_without_a_log_out()
+    {
+        _world.CancelWhen = call => call == FakeTelegramConnection.Connect;
+
+        await Should.ThrowAsync<OperationCanceledException>(StartAsync);
+
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
+        _world.DisposeCalls.Values.ShouldBe([1]);
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_session_the_library_saves_at_disposal_replaces_the_one_stored_at_completion()
+    {
+        _world.SessionAfterDispose = [4, 4, 4, 4];
+        var signInId = (await StartAsync()).Started!.SignInId;
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        TelegramStoredSecret.TryParse(_protector.Unprotect(_accounts.Read(outcome.Completed!.AccountId).ProtectedSecret), out var secret)
+            .ShouldBeTrue();
+        secret!.Session.ShouldBe(new byte[] { 4, 4, 4, 4 });
+        secret.ApiHash.ShouldBe(ApiHash);
+        _accounts.Calls.ShouldBe(["AddTelegram:True", "RenewTelegram:True"]);
+    }
+
+    [Test]
+    public async Task An_unchanged_session_at_disposal_is_not_written_a_second_time()
+    {
+        _world.SessionAfterDispose = SessionBytes;
+        var signInId = (await StartAsync()).Started!.SignInId;
+
+        await SubmitCodeAsync(signInId, Code);
+
+        _accounts.Calls.ShouldBe(["AddTelegram:True"]);
+    }
+
+    [Test]
+    public async Task A_session_saved_at_disposal_after_a_refused_completion_is_never_written()
+    {
+        await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code);
+        _world.SessionAfterDispose = [4, 4, 4, 4];
+        _accounts.Calls.Clear();
+
+        await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code);
+
+        _accounts.Calls.ShouldBe(["AddTelegram:False"]);
     }
 
     [Test]
