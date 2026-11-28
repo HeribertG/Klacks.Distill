@@ -32,8 +32,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// possible, distilled, or marked failed without an attempt when gone. A waiting message that cannot be read again for a reason of its
 /// own (not a rate limit, not a refused token) uses one attempt (after the last it is failed and listed as such) and the re-read goes on
 /// with the next one; a rate limit or the time limit ends the model part of the re-read. Finally the last sync time and the last error are written. A
-/// refused token marks the account as needing a new sign-in (conditional on the secret the pass started with, like a revoked Microsoft
-/// sign-in) and stores nothing else; <c>SignInRequired</c> is written as the last error only when that flag was really set, so a renewal
+/// refused token marks the account as needing a new sign-in (conditional on the secret the pass started with, or on the secret the
+/// reader reports it ended with when it read the secret itself, like a revoked Microsoft sign-in) and stores nothing else; <c>SignInRequired</c> is written as the last error only when that flag was really set, so a renewal
 /// that landed meanwhile leaves no stale error. The pass makes no call to the source of its own: everything goes through the reader. Log lines
 /// carry the account id and kinds only.
 /// </summary>
@@ -89,9 +89,10 @@ internal sealed class ChatAccountPass(
         var (fetch, _) = await budget.ReadAsync(
             token => reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, token), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        var usedSecret = fetch.UsedProtectedSecret ?? account.ProtectedSecret;
         if (fetch.SignInRequired)
         {
-            if (await MarkNeedsNewTokenAsync(account, cancellationToken))
+            if (await MarkNeedsNewTokenAsync(account, usedSecret, cancellationToken))
             {
                 await SaveStateAsync(account, SourceAccountErrors.SignInRequired, cancellationToken);
             }
@@ -126,7 +127,7 @@ internal sealed class ChatAccountPass(
 
         var sourceUsable = ChatReadErrors.LeavesSourceUsable(fetch.LastError);
         var (rereadError, stopped) = await RereadAsync(
-            account, credential, llm, handled, aiExcluded, sourceUsable, counters, budget, cancellationToken);
+            account, credential, usedSecret, llm, handled, aiExcluded, sourceUsable, counters, budget, cancellationToken);
         if (stopped)
         {
             LogStopped(account);
@@ -137,8 +138,8 @@ internal sealed class ChatAccountPass(
     }
 
     private async Task<(string? Error, bool Stopped)> RereadAsync(
-        SourceAccount account, MailboxCredential credential, ConfiguredLlm? llm, List<string> handled, IReadOnlySet<string> aiExcluded,
-        bool sourceUsable, PipelineCounters counters, ReadBudget budget, CancellationToken cancellationToken)
+        SourceAccount account, MailboxCredential credential, string usedSecret, ConfiguredLlm? llm, List<string> handled,
+        IReadOnlySet<string> aiExcluded, bool sourceUsable, PipelineCounters counters, ReadBudget budget, CancellationToken cancellationToken)
     {
         var waiting = await messages.ListPendingChatAsync(account.Id, handled, SlackDefaults.MaxRereadsPerPass, cancellationToken);
         var distilling = sourceUsable;
@@ -204,7 +205,7 @@ internal sealed class ChatAccountPass(
                     await processor.RegisterFailedAttemptAsync(messageRef, counters, cancellationToken);
                     break;
                 case ChatStoredStatus.SignInRequired:
-                    if (await MarkNeedsNewTokenAsync(account, cancellationToken))
+                    if (await MarkNeedsNewTokenAsync(account, usedSecret, cancellationToken))
                     {
                         error = SourceAccountErrors.SignInRequired;
                     }
@@ -278,9 +279,9 @@ internal sealed class ChatAccountPass(
     private void LogStopped(SourceAccount account) =>
         logger.LogInformation("Source account {AccountId} was removed or disabled during its pass; its handling stopped", account.Id);
 
-    private async Task<bool> MarkNeedsNewTokenAsync(SourceAccount account, CancellationToken cancellationToken)
+    private async Task<bool> MarkNeedsNewTokenAsync(SourceAccount account, string usedSecret, CancellationToken cancellationToken)
     {
-        if (!await accounts.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, cancellationToken))
+        if (!await accounts.MarkNeedsSignInAsync(account.Id, usedSecret, cancellationToken))
         {
             return false;
         }

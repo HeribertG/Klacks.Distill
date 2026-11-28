@@ -38,8 +38,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// failure is a result: a lost session asks for a new sign-in, a flood wait closes the flood gate and stops the account, a chat that is
 /// gone drops its cursor, a cancelled token (the pass's time limit) stops the account; in every case the cursors move only over
 /// handled items. After the connection is disposed, a session the library rotated is kept through <see cref="TelegramSessionKeeper"/>
-/// (conditional on the secret read under the lock, keeping its authorization id), and the handed account carries the stored secret
-/// the read used, so the chat pass flags a lost session against the right secret. The external id is <see cref="TelegramMessageId"/>;
+/// (conditional on the secret read under the lock, keeping its authorization id); the handed account is never written to: the result
+/// carries the stored secret the read ended with (<see cref="ChatFetchResult.UsedProtectedSecret"/>), so the chat pass flags a lost
+/// session against the right secret. The external id is <see cref="TelegramMessageId"/>;
 /// the sender address is the sender's peer key; the subject is the chat label; names are cleaned and a numeric id is never a name;
 /// the body is at most the preview, or empty. Log lines carry the account id and counts only. A stored message is never read again:
 /// Telegram references are excluded from AI and get their template note without the source (<see cref="FetchStoredAsync"/> is
@@ -116,10 +117,9 @@ public sealed class TelegramChatReader(
                 return Stopped(cursors, null);
             }
 
-            account.ProtectedSecret = stored.ProtectedSecret;
             if (stored.NeedsSignIn)
             {
-                return LostSession(cursors);
+                return LostSession(cursors, stored.ProtectedSecret);
             }
 
             resolution = await credentials.ResolveAsync(stored, cancellationToken);
@@ -137,7 +137,7 @@ public sealed class TelegramChatReader(
             || apiId <= 0)
         {
             logger.LogWarning("Telegram source account {AccountId} has no usable session; nothing was read", account.Id);
-            return LostSession(cursors);
+            return LostSession(cursors, stored.ProtectedSecret);
         }
 
         if (floodGate.ClosedUntil(account.Id, clock.UtcNow) is not null)
@@ -150,6 +150,7 @@ public sealed class TelegramChatReader(
         var pass = new TelegramPass(account.Id, selfUserId, includeBots, account, cursors, knownExternalIds, clock.UtcNow);
         var connection = connections.Create(new TelegramConnectionRequest(
             account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Pass, withPreview, selfUserId));
+        var usedSecret = stored.ProtectedSecret;
         try
         {
             await connection.ConnectAsync(cancellationToken);
@@ -167,8 +168,7 @@ public sealed class TelegramChatReader(
         finally
         {
             await connection.DisposeAsync();
-            await keeper.SaveAsync(stored, secret, connection.LatestSession);
-            account.ProtectedSecret = stored.ProtectedSecret;
+            usedSecret = await keeper.SaveAsync(stored, secret, connection.LatestSession) ?? usedSecret;
         }
 
         if (pass.FloodWaitSeconds is { } wait)
@@ -179,7 +179,7 @@ public sealed class TelegramChatReader(
         if (pass.SignInRequired)
         {
             logger.LogWarning("Telegram source account {AccountId} needs a new sign-in", account.Id);
-            return LostSession(cursors);
+            return LostSession(cursors, usedSecret);
         }
 
         var (selected, skippedBacklog) = pass.Select();
@@ -200,11 +200,12 @@ public sealed class TelegramChatReader(
             pass.LastError,
             false,
             skippedBacklog,
-            pass.BacklogWalked());
+            pass.BacklogWalked(),
+            usedSecret);
     }
 
-    private static ChatFetchResult LostSession(IReadOnlyList<ChatCursor> cursors) =>
-        new([], cursors, SourceAccountErrors.SignInRequired, true, 0);
+    private static ChatFetchResult LostSession(IReadOnlyList<ChatCursor> cursors, string? usedSecret = null) =>
+        new([], cursors, SourceAccountErrors.SignInRequired, true, 0, UsedProtectedSecret: usedSecret);
 
     private static ChatFetchResult Stopped(IReadOnlyList<ChatCursor> cursors, string? error) => new([], cursors, error, false, 0);
 
@@ -218,7 +219,7 @@ public sealed class TelegramChatReader(
             pass.AddDialogs(dialogs);
             if (dialogs.ReachedEnd)
             {
-                pass.ScanComplete = true;
+                pass.CompleteScan();
                 return;
             }
 
@@ -229,7 +230,7 @@ public sealed class TelegramChatReader(
 
             if (pass.ScanStopsBefore(next))
             {
-                pass.ScanComplete = true;
+                pass.CompleteScan();
                 return;
             }
 

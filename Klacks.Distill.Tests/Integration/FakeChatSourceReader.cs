@@ -9,8 +9,8 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// Stands in for a chat source: returns the configured messages every pass (like a source that delivers a message again), one
-/// conversation cursor on a first pass (or the configured next cursor set), the configured last error, and the stored messages for a
-/// re-read; records what it was asked. <see cref="DuringFetch"/> runs inside the read, so a test can remove or disable the account
+/// conversation cursor on a first pass (or the configured next cursor set), the configured last error, the protected secret a reader
+/// that reads the secret itself would report, and the stored messages for a re-read; records what it was asked. <see cref="DuringFetch"/> runs inside the read, so a test can remove or disable the account
 /// while it is being read.
 /// </summary>
 internal sealed class FakeChatSourceReader : IChatSourceReader
@@ -29,6 +29,8 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
     internal HashSet<Guid> SignInRequiredAccounts { get; } = [];
 
     internal Dictionary<Guid, string> LastErrors { get; } = [];
+
+    internal Dictionary<Guid, string> UsedProtectedSecrets { get; } = [];
 
     internal Dictionary<Guid, string> NextCursorTs { get; } = [];
 
@@ -76,7 +78,8 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
 
         if (SignInRequiredAccounts.Contains(account.Id))
         {
-            return new ChatFetchResult([], cursors, SourceAccountErrors.SignInRequired, true, 0);
+            return new ChatFetchResult(
+                [], cursors, SourceAccountErrors.SignInRequired, true, 0, UsedProtectedSecret: UsedProtectedSecrets.GetValueOrDefault(account.Id));
         }
 
         var nextTs = NextCursorTs.GetValueOrDefault(account.Id) ?? FakeCursorTs;

@@ -30,8 +30,6 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// </summary>
 internal sealed class TelegramPass
 {
-    private const string BlockMarker = "";
-
     private readonly Dictionary<string, ChatCursor> _cursors = new(StringComparer.Ordinal);
     private readonly HashSet<ChatCursor> _dropped = [];
     private readonly Dictionary<ChatCursor, List<TelegramProgressItem>> _progress = [];
@@ -105,7 +103,7 @@ internal sealed class TelegramPass
 
     internal int PeerCalls { get; private set; }
 
-    internal bool ScanComplete { get; set; }
+    internal bool ScanComplete { get; private set; }
 
     internal bool Stopped { get; private set; }
 
@@ -248,7 +246,7 @@ internal sealed class TelegramPass
     internal void Skip(ChatCursor cursor, int messageId, DateTime dateUtc)
     {
         SkippedByRule++;
-        ProgressOf(cursor).Add(new TelegramProgressItem(messageId, dateUtc, null));
+        ProgressOf(cursor).Add(new TelegramProgressItem(messageId, dateUtc, TelegramProgressKind.Handled));
     }
 
     /// <summary>
@@ -256,10 +254,10 @@ internal sealed class TelegramPass
     /// over it once everything before it was handled.
     /// </summary>
     internal void PassOver(ChatCursor cursor, int messageId) =>
-        ProgressOf(cursor).Add(new TelegramProgressItem(messageId, DateTime.MinValue, null));
+        ProgressOf(cursor).Add(new TelegramProgressItem(messageId, DateTime.MinValue, TelegramProgressKind.Handled));
 
     internal void Block(ChatCursor cursor) =>
-        ProgressOf(cursor).Add(new TelegramProgressItem(LastIdOf(cursor) + 1, DateTime.MaxValue, BlockMarker));
+        ProgressOf(cursor).Add(new TelegramProgressItem(LastIdOf(cursor) + 1, DateTime.MaxValue, TelegramProgressKind.Block));
 
     /// <param name="cursor">The group's cursor</param>
     /// <param name="oldestFoundId">The oldest mention the search found</param>
@@ -269,13 +267,14 @@ internal sealed class TelegramPass
         GivenUpMentions += Math.Max(0, givenUp);
         if (oldestFoundId - 1 > LastIdOf(cursor))
         {
-            ProgressOf(cursor).Add(new TelegramProgressItem(oldestFoundId - 1, DateTime.MinValue, null));
+            ProgressOf(cursor).Add(new TelegramProgressItem(oldestFoundId - 1, DateTime.MinValue, TelegramProgressKind.Handled));
         }
     }
 
     internal void AddCandidate(ChatCursor cursor, TelegramCandidate candidate)
     {
-        ProgressOf(cursor).Add(new TelegramProgressItem(candidate.MessageId, candidate.DateUtc, candidate.ExternalId));
+        ProgressOf(cursor).Add(new TelegramProgressItem(
+            candidate.MessageId, candidate.DateUtc, TelegramProgressKind.Candidate, candidate.ExternalId));
         if (_candidates.TryAdd(candidate.ExternalId, candidate) && !IsBacklog(candidate.DateUtc) && !Known.Contains(candidate.ExternalId))
         {
             _newPerChat[candidate.PeerKey] = _newPerChat.GetValueOrDefault(candidate.PeerKey) + 1;
@@ -318,6 +317,11 @@ internal sealed class TelegramPass
 
     internal void StopForTimeLimit() => Stop(SourceAccountErrors.TelegramTimeLimit);
 
+    /// <summary>
+    /// Records that the scan of the chat list reached the watermark or the end of the list.
+    /// </summary>
+    internal void CompleteScan() => ScanComplete = true;
+
     internal (IReadOnlyList<TelegramCandidate> Selected, int SkippedBacklog) Select()
     {
         var all = _candidates.Values.ToList();
@@ -337,9 +341,12 @@ internal sealed class TelegramPass
         {
             foreach (var item in items.OrderBy(item => item.MessageId))
             {
-                var isHandled = item.ExternalId is null
-                    || handled.Contains(item.ExternalId)
-                    || (budgetUsedUp && item.ExternalId.Length > 0 && IsBacklog(item.DateUtc));
+                var isHandled = item.Kind switch
+                {
+                    TelegramProgressKind.Handled => true,
+                    TelegramProgressKind.Candidate => handled.Contains(item.ExternalId!) || (budgetUsedUp && IsBacklog(item.DateUtc)),
+                    _ => false,
+                };
                 if (!isHandled)
                 {
                     break;

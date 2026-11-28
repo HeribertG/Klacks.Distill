@@ -344,7 +344,8 @@ public class TelegramChatReaderTests
 
         result.Messages.Count.ShouldBe(1);
         _world.Requests.Single().Session.ShouldBe(new byte[] { 7, 7 });
-        _harness.Account.ProtectedSecret.ShouldBe(renewed);
+        result.UsedProtectedSecret.ShouldBe(renewed);
+        _harness.Account.ProtectedSecret.ShouldNotBe(renewed);
     }
 
     [Test]
@@ -440,13 +441,13 @@ public class TelegramChatReaderTests
         _world.AddPrivate(2000, "Anna").Messages.Add(Msg(1, 10, 2000, "x"));
         _world.SessionAfterConnect = [9, 9];
 
-        await _harness.PassAsync();
+        var result = await _harness.PassAsync();
 
         TelegramStoredSecret.TryParse(_harness.CredentialJson(), out var stored).ShouldBeTrue();
         stored!.Session.ShouldBe(new byte[] { 9, 9 });
         stored.AuthorizationId.ShouldBe(_harness.AuthorizationId);
         stored.ApiHash.ShouldBe(TelegramReaderHarness.ApiHash);
-        _harness.Account.ProtectedSecret.ShouldBe(_harness.Accounts.Read(_harness.Account.Id).ProtectedSecret);
+        result.UsedProtectedSecret.ShouldBe(_harness.Accounts.Read(_harness.Account.Id).ProtectedSecret);
     }
 
     [Test]

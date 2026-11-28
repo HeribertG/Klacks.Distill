@@ -11,8 +11,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// changed, protected together with the unchanged api_hash and authorization id (a rotation is the same authorization), never over <see cref="FieldLimits.MaxProtectedSecretLength"/> (refused
 /// without a write, logged by length only), with <see cref="ISourceAccountRepository.SaveRotatedSecretAsync"/> conditional on the
 /// protected secret the connection started from (a renewal meanwhile wins), and without the caller's token, so a cancelled pass still
-/// keeps it. On success the account object carries the new protected secret, so a later conditional write of the same caller matches.
-/// Log lines carry the account id and a length only, never bytes.
+/// keeps it. It never changes the account object it is handed: on success it returns the new protected secret, so that a later
+/// conditional write of the same caller can match it. Log lines carry the account id and a length only, never bytes.
 /// </summary>
 /// <param name="accounts">The conditional secret write</param>
 /// <param name="protector">Protects the new stored secret</param>
@@ -22,12 +22,12 @@ public sealed class TelegramSessionKeeper(ISourceAccountRepository accounts, ISe
     /// <param name="account">The account as the caller read it; its protected secret is the condition of the write</param>
     /// <param name="used">The stored secret the connection was opened with</param>
     /// <param name="latestSession">The newest session the library saved, null while it saved none</param>
-    /// <returns>True when a changed session was stored</returns>
-    public async Task<bool> SaveAsync(SourceAccount account, TelegramStoredSecret used, byte[]? latestSession)
+    /// <returns>The protected secret now stored when a changed session was stored, null otherwise</returns>
+    public async Task<string?> SaveAsync(SourceAccount account, TelegramStoredSecret used, byte[]? latestSession)
     {
         if (latestSession is not { Length: > 0 } || latestSession.AsSpan().SequenceEqual(used.Session))
         {
-            return false;
+            return null;
         }
 
         var protectedSecret = protector.Protect(used.WithSession(latestSession).Serialize());
@@ -37,16 +37,15 @@ public sealed class TelegramSessionKeeper(ISourceAccountRepository accounts, ISe
                 "The rotated Telegram session of source account {AccountId} has {Length} protected characters, over the limit; it was not stored",
                 account.Id,
                 protectedSecret.Length);
-            return false;
+            return null;
         }
 
         if (await accounts.SaveRotatedSecretAsync(account.Id, account.ProtectedSecret, protectedSecret, CancellationToken.None))
         {
-            account.ProtectedSecret = protectedSecret;
-            return true;
+            return protectedSecret;
         }
 
         logger.LogWarning("The rotated Telegram session of source account {AccountId} was not stored: the secret changed meanwhile", account.Id);
-        return false;
+        return null;
     }
 }

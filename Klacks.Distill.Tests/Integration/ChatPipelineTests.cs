@@ -577,6 +577,26 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_lost_session_is_flagged_against_the_secret_the_reader_reports_it_used()
+    {
+        var renewed = _protector.Protect(RenewedSlackToken);
+        _chatReader.SignInRequiredAccounts.Add(SlackAccount);
+        _chatReader.UsedProtectedSecrets[SlackAccount] = renewed;
+        _chatReader.DuringFetch = async accountId =>
+        {
+            await using var other = TestDatabase.CreateContext();
+            (await new SourceAccountRepository(other).SaveRenewedSlackTokenAsync(
+                accountId, "T0TEAM01", "U0SELF01", renewed, CancellationToken.None)).ShouldBeTrue();
+        };
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        var account = await ReadAccountAsync(SlackAccount);
+        account.NeedsSignIn.ShouldBeTrue();
+        account.LastError.ShouldBe(SourceAccountErrors.SignInRequired);
+    }
+
+    [Test]
     public async Task A_refused_token_during_the_re_read_after_which_a_renewal_landed_leaves_no_stale_sign_in_error()
     {
         var waiting = await SeedPendingChatRefAsync(1);

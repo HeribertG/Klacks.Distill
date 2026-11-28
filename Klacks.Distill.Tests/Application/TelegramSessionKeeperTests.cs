@@ -15,7 +15,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The session keeper writes a rotated Telegram session only when the bytes changed, protected together with the api_hash, conditional
-/// on the secret the caller started from, never above the length limit, and logs no bytes.
+/// on the secret the caller started from, never above the length limit, hands the stored secret back without changing the account it
+/// was handed, and logs no bytes.
 /// </summary>
 [TestFixture]
 public class TelegramSessionKeeperTests
@@ -43,11 +44,11 @@ public class TelegramSessionKeeperTests
     }
 
     [Test]
-    public async Task A_changed_session_is_stored_protected_with_the_api_hash_and_the_account_carries_it()
+    public async Task A_changed_session_is_stored_protected_with_the_api_hash_and_handed_back_without_changing_the_account()
     {
         var protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
 
-        (await Keeper(protector).SaveAsync(_account, Used(), RotatedSession)).ShouldBeTrue();
+        var handedBack = await Keeper(protector).SaveAsync(_account, Used(), RotatedSession);
 
         var stored = _accounts.Read(_account.Id).ProtectedSecret;
         stored.ShouldNotContain(ApiHash);
@@ -55,7 +56,8 @@ public class TelegramSessionKeeperTests
         TelegramStoredSecret.TryParse(protector.Unprotect(stored), out var secret).ShouldBeTrue();
         secret!.Session.ShouldBe(RotatedSession);
         secret.ApiHash.ShouldBe(ApiHash);
-        _account.ProtectedSecret.ShouldBe(stored);
+        handedBack.ShouldBe(stored);
+        _account.ProtectedSecret.ShouldBe(StartingSecret);
         _accounts.Calls.ShouldBe(["SaveRotatedSecret:True"]);
     }
 
@@ -66,7 +68,7 @@ public class TelegramSessionKeeperTests
         var authorization = Guid.NewGuid();
 
         (await Keeper(protector).SaveAsync(_account, TelegramStoredSecret.From(ApiHash, UsedSession, authorization), RotatedSession))
-            .ShouldBeTrue();
+            .ShouldNotBeNull();
 
         TelegramStoredSecret.TryParse(protector.Unprotect(_accounts.Read(_account.Id).ProtectedSecret), out var secret).ShouldBeTrue();
         secret!.AuthorizationId.ShouldBe(authorization);
@@ -79,9 +81,9 @@ public class TelegramSessionKeeperTests
         var protector = Substitute.For<ISecretProtector>();
         var keeper = Keeper(protector);
 
-        (await keeper.SaveAsync(_account, Used(), null)).ShouldBeFalse();
-        (await keeper.SaveAsync(_account, Used(), [])).ShouldBeFalse();
-        (await keeper.SaveAsync(_account, Used(), UsedSession.ToArray())).ShouldBeFalse();
+        (await keeper.SaveAsync(_account, Used(), null)).ShouldBeNull();
+        (await keeper.SaveAsync(_account, Used(), [])).ShouldBeNull();
+        (await keeper.SaveAsync(_account, Used(), UsedSession.ToArray())).ShouldBeNull();
 
         _accounts.Calls.ShouldBeEmpty();
         protector.DidNotReceiveWithAnyArgs().Protect(default!);
@@ -95,7 +97,7 @@ public class TelegramSessionKeeperTests
         await _accounts.SaveRotatedSecretAsync(_account.Id, StartingSecret, "renewed-protected", CancellationToken.None);
         _accounts.Calls.Clear();
 
-        (await Keeper(protector).SaveAsync(_account, Used(), RotatedSession)).ShouldBeFalse();
+        (await Keeper(protector).SaveAsync(_account, Used(), RotatedSession)).ShouldBeNull();
 
         _accounts.Read(_account.Id).ProtectedSecret.ShouldBe("renewed-protected");
         _account.ProtectedSecret.ShouldBe(StartingSecret);
@@ -110,11 +112,11 @@ public class TelegramSessionKeeperTests
             new string('p', FieldLimits.MaxProtectedSecretLength + 1), new string('q', FieldLimits.MaxProtectedSecretLength));
         var keeper = Keeper(protector);
 
-        (await keeper.SaveAsync(_account, Used(), RotatedSession)).ShouldBeFalse();
+        (await keeper.SaveAsync(_account, Used(), RotatedSession)).ShouldBeNull();
         _accounts.Calls.ShouldBeEmpty();
         _accounts.Read(_account.Id).ProtectedSecret.ShouldBe(StartingSecret);
 
-        (await keeper.SaveAsync(_account, Used(), RotatedSession)).ShouldBeTrue();
+        (await keeper.SaveAsync(_account, Used(), RotatedSession)).ShouldNotBeNull();
         _accounts.Read(_account.Id).ProtectedSecret.Length.ShouldBe(FieldLimits.MaxProtectedSecretLength);
         _logs.ErrorCount.ShouldBe(1);
     }

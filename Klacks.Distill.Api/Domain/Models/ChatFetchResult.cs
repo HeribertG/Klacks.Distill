@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
+
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
-/// What one read of a chat account returned.
+/// What one read of a chat account returned. The string form shows the state only, never the protected secret.
 /// </summary>
 /// <param name="Messages">The captured messages, oldest first, at most the per-pass cap</param>
 /// <param name="Cursors">The complete new cursor set of the account; store it only after the references of the messages were stored</param>
@@ -12,6 +14,19 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="SkippedFirstRun">Messages from before the account's backlog boundary dropped on purpose (beyond the backlog budget)</param>
 /// <param name="BacklogWalked">True when every step has now walked the account's backlog window once (nothing left unread in it); the
 /// backlog may then be closed for good, once the cursors are stored</param>
+/// <param name="UsedProtectedSecret">The protected secret the read ended with when the reader read the account's secret itself (it may
+/// have been renewed or rotated since the account was handed over); null when the read used the handed account's secret. A conditional
+/// "needs a new sign-in" write after the read matches this one</param>
 public sealed record ChatFetchResult(
     IReadOnlyList<SourceMessage> Messages, IReadOnlyList<ChatCursor> Cursors, string? LastError, bool SignInRequired, int SkippedFirstRun,
-    bool BacklogWalked = false);
+    bool BacklogWalked = false, string? UsedProtectedSecret = null)
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(nameof(LastError)).Append(" = ").Append(LastError)
+            .Append(", ").Append(nameof(SignInRequired)).Append(" = ").Append(SignInRequired)
+            .Append(", ").Append(nameof(SkippedFirstRun)).Append(" = ").Append(SkippedFirstRun)
+            .Append(", ").Append(nameof(BacklogWalked)).Append(" = ").Append(BacklogWalked);
+        return true;
+    }
+}
