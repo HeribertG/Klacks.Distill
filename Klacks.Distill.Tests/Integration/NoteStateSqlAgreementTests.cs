@@ -15,7 +15,9 @@ namespace Klacks.Distill.Tests.Integration;
 /// <summary>
 /// The SQL predicates of <c>NoteRowQuery</c> and <see cref="NoteStateRule"/> agree on every one of the 320 fact combinations: each
 /// combination is stored once and must be listed in exactly the tab the domain rule computes, with the state and reason of the rule.
-/// The tab sizes are the literal row counts of the plan's state table, so a change of either rule shows here. A pending reference
+/// The tab sizes are the literal row counts of the plan's state table, so a change of either rule shows here. The All tab is checked
+/// against that table itself (rows T1 to T8, written out here, exactly one fits each combination) and its literal reason counts, not
+/// against <see cref="NoteStateRule"/>, so a slip in the C# rule's reason shows as well. A pending reference
 /// and a mail skipped after failed passes (both without a note) are stored next to them and must be in no tab. The generated SQL
 /// shows that the state filter is a <c>WHERE</c> on the fact columns, so the list and its count are narrowed in the database.
 /// </summary>
@@ -41,6 +43,49 @@ public class NoteStateSqlAgreementTests
         (NoteStateFilter.SteppedBack, NoteState.SteppedBack),
         (NoteStateFilter.Done, NoteState.Done),
     ];
+
+    private const string NoReason = "none";
+    private const int DoneByYouRows = 160;
+    private const int KeptOpenByYouRows = 80;
+    private const int NoReasonRows = 60;
+    private const int HeldByActionRows = 16;
+    private const int HeldByDeadlineRows = 2;
+    private const int ReadInSourceRows = 1;
+    private const int GoneFromInboxRows = 1;
+
+    private static readonly SourceReadState[] ReadThere = [SourceReadState.Read, SourceReadState.Gone];
+
+    private static readonly (string Row, Func<NoteStateFacts, bool> Fits, NoteState State, NoteStateReason? Reason)[] StateTable =
+    [
+        ("T1", facts => facts.DoneUtc != null, NoteState.Done, NoteStateReason.DoneByYou),
+        ("T2", facts => facts.DoneUtc == null && facts.KeptOpenUtc != null, NoteState.Open, NoteStateReason.KeptOpenByYou),
+        ("T3", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && !facts.StepBackWhenRead, NoteState.Open, null),
+        ("T4", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
+            && !ReadThere.Contains(facts.SourceReadState), NoteState.Open, null),
+        ("T5", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
+            && facts.SourceReadState == SourceReadState.Read && facts.ExpectedAction == null && facts.Deadline == null,
+            NoteState.SteppedBack, NoteStateReason.ReadInSource),
+        ("T6", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
+            && facts.SourceReadState == SourceReadState.Gone && facts.ExpectedAction == null && facts.Deadline == null,
+            NoteState.SteppedBack, NoteStateReason.GoneFromInbox),
+        ("T7", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
+            && ReadThere.Contains(facts.SourceReadState) && facts.ExpectedAction == null && facts.Deadline != null,
+            NoteState.Open, NoteStateReason.HeldByDeadline),
+        ("T8", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
+            && ReadThere.Contains(facts.SourceReadState) && facts.ExpectedAction != null,
+            NoteState.Open, NoteStateReason.HeldByAction),
+    ];
+
+    private static readonly Dictionary<string, int> ReasonCounts = new(StringComparer.Ordinal)
+    {
+        [nameof(NoteStateReason.DoneByYou)] = DoneByYouRows,
+        [nameof(NoteStateReason.KeptOpenByYou)] = KeptOpenByYouRows,
+        [NoReason] = NoReasonRows,
+        [nameof(NoteStateReason.HeldByAction)] = HeldByActionRows,
+        [nameof(NoteStateReason.HeldByDeadline)] = HeldByDeadlineRows,
+        [nameof(NoteStateReason.ReadInSource)] = ReadInSourceRows,
+        [nameof(NoteStateReason.GoneFromInbox)] = GoneFromInboxRows,
+    };
 
     private Dictionary<string, NoteStateFacts> _seeded = null!;
 
@@ -90,16 +135,20 @@ public class NoteStateSqlAgreementTests
     }
 
     [Test]
-    public async Task The_all_tab_lists_every_combination_with_the_state_and_reason_of_its_stored_facts()
+    public async Task The_all_tab_lists_every_combination_with_the_state_and_reason_of_the_plans_state_table()
     {
         var all = await ListAllAsync(NoteStateFilter.All);
 
         all.Count.ShouldBe(_seeded.Count);
         foreach (var item in all)
         {
-            var verdict = NoteStateRule.Evaluate(_seeded[item.Subject]);
-            (item.State, item.StateReason).ShouldBe((verdict.State, verdict.Reason), item.Subject);
+            var facts = _seeded[item.Subject];
+            var row = StateTable.Where(entry => entry.Fits(facts)).ShouldHaveSingleItem($"{item.Subject}: {facts}");
+            (item.State, item.StateReason).ShouldBe((row.State, row.Reason), $"{item.Subject} ({row.Row}): {facts}");
         }
+
+        all.GroupBy(item => item.StateReason).ToDictionary(group => group.Key?.ToString() ?? NoReason, group => group.Count())
+            .ShouldBe(ReasonCounts, ignoreOrder: true);
     }
 
     [Test]

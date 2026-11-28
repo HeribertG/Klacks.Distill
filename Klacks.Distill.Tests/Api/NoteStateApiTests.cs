@@ -201,11 +201,30 @@ public class NoteStateApiTests
     {
         var id = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync());
 
-        var answers = await Task.WhenAll(Enumerable.Range(0, ParallelRequests).Select(_ => _client.PutAsync(DonePath(id), null)));
+        var answers = await Task.WhenAll(ParallelDoneRequests(id));
 
         answers.ShouldAllBe(answer => answer.StatusCode == HttpStatusCode.NoContent);
         (await CountsAsync()).ShouldBe((0, 0, 1));
-        (await StoredAsync(id)).DoneUtc.ShouldBe(Start.UtcDateTime);
+        var first = (await StoredAsync(id)).DoneUtc!.Value;
+        first.ShouldBeInRange(Start.UtcDateTime, Start.UtcDateTime.AddMinutes(ParallelRequests));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        var later = await Task.WhenAll(ParallelDoneRequests(id));
+
+        later.ShouldAllBe(answer => answer.StatusCode == HttpStatusCode.NoContent);
+        (await StoredAsync(id)).DoneUtc.ShouldBe(first);
+    }
+
+    private List<Task<HttpResponseMessage>> ParallelDoneRequests(Guid id)
+    {
+        var requests = new List<Task<HttpResponseMessage>>();
+        for (var index = 0; index < ParallelRequests; index++)
+        {
+            requests.Add(_client.PutAsync(DonePath(id), null));
+            _clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        return requests;
     }
 
     [Test]
