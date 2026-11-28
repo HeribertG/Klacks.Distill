@@ -49,7 +49,7 @@ internal sealed class FakeTelegram
 
     internal List<bool> LogOutTokenCanBeCancelled { get; } = [];
 
-    internal TelegramCallException? LogOutFailure { get; set; }
+    internal Exception? LogOutFailure { get; set; }
 
     internal TelegramSelf Self { get; set; } = new(SelfUserId, "Owner", "42");
 

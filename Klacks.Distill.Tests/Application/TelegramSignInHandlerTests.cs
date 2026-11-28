@@ -51,7 +51,7 @@ public class TelegramSignInHandlerTests
     {
         _world = new FakeTelegram { SessionAfterConnect = SessionBytes };
         _accounts = new InMemorySourceAccountRepository(conditionalWrites: true);
-        _store = new InMemoryPendingTelegramSignInStore();
+        _store = new InMemoryPendingTelegramSignInStore(TimeProvider.System);
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _clock = new MovableClock(Now);
         _creationLock = new MailboxCreationLock();
@@ -386,6 +386,34 @@ public class TelegramSignInHandlerTests
 
         (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
         _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_log_out_on_a_disposed_connection_never_replaces_the_outcome_of_the_sign_in()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.FailNext(FakeTelegramConnection.GetSelf, new TelegramCallException(TelegramErrorKind.Unreachable));
+        _world.LogOutFailure = new ObjectDisposedException(nameof(FakeTelegramConnection));
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        _store.Find(signInId).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_unexpected_failure_after_authorization_is_never_replaced_by_a_failing_log_out()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.HoldSelf = Task.FromException(new NotSupportedException());
+        _world.LogOutFailure = new ObjectDisposedException(nameof(FakeTelegramConnection));
+
+        await Should.ThrowAsync<NotSupportedException>(() => SubmitCodeAsync(signInId, Code));
+
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(1);
+        _store.Find(signInId).ShouldBeNull();
         _world.OpenConnections.ShouldBe(0);
     }
 

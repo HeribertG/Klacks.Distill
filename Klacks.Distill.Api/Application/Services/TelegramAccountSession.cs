@@ -149,6 +149,14 @@ public sealed class TelegramAccountSession(
             logger.LogWarning("Telegram session of source account {AccountId} could not be ended in time before its removal", account.Id);
             return RemoteLogoutResult.Failed;
         }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                "Telegram session of source account {AccountId} could not be ended before its removal ({ExceptionType})",
+                account.Id,
+                exception.GetType().Name);
+            return RemoteLogoutResult.Failed;
+        }
         finally
         {
             await connection.DisposeAsync();

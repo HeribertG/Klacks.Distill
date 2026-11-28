@@ -275,6 +275,18 @@ public class TelegramAccountSessionTests
         _world.OpenConnections.ShouldBe(0);
     }
 
+    [Test]
+    public async Task A_removal_whose_log_out_fails_unexpectedly_still_removes_the_rows_and_reports_failed()
+    {
+        _world.LogOutFailure = new ObjectDisposedException(nameof(FakeTelegramConnection));
+
+        var outcome = await Session().LogOutAndRemoveAsync(_account.Id, CancellationToken.None);
+
+        outcome.ShouldBe(new(true, RemoteLogoutResult.Failed));
+        (await _accounts.FindAsync(_account.Id, CancellationToken.None)).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
     [TestCase(FakeTelegramConnection.Connect)]
     [TestCase(FakeTelegramConnection.LogOut)]
     public async Task A_removal_whose_log_out_runs_out_of_time_still_removes_the_rows_and_reports_failed(string slowCall)

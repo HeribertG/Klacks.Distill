@@ -12,10 +12,14 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// in <see cref="TryReserve"/> takes an expired sign-in only when it can take its gate without waiting, so a running step (which may
 /// have just signed the session in) is never disposed under its feet. The accounts with a reserved place are remembered under the same
 /// lock until the place is filled or given back, so a second renewal of one account is refused even before the first is added.
-/// Disposed by the container when the application stops: every
-/// sign-in still held is dropped and its connection disposed.
+/// Disposed by the container when the application stops: every sign-in still held is ended and its connection disposed under its
+/// gate, waiting at most <see cref="TelegramSignInRules.ShutdownStepWaitSeconds"/> (on <paramref name="timeProvider"/>) for a running
+/// step, so that step keeps its own log-out attempt; a step still running after that bound is left in the store and ends its sign-in
+/// itself.
 /// </summary>
-public sealed class InMemoryPendingTelegramSignInStore : IPendingTelegramSignInStore, IAsyncDisposable, IDisposable
+/// <param name="timeProvider">Drives the bound of the shutdown wait</param>
+public sealed class InMemoryPendingTelegramSignInStore(TimeProvider timeProvider)
+    : IPendingTelegramSignInStore, IAsyncDisposable, IDisposable
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, PendingTelegramSignIn> _signIns = [];
@@ -99,29 +103,41 @@ public sealed class InMemoryPendingTelegramSignInStore : IPendingTelegramSignInS
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var entry in TakeAll())
-        {
-            await entry.Connection.DisposeAsync();
-        }
-    }
-
-    public void Dispose()
-    {
-        foreach (var entry in TakeAll())
-        {
-            _ = entry.Connection.DisposeAsync().AsTask();
-        }
-    }
-
-    private List<PendingTelegramSignIn> TakeAll()
-    {
+        List<PendingTelegramSignIn> held;
         lock (_gate)
         {
-            var all = _signIns.Values.ToList();
-            _signIns.Clear();
+            held = _signIns.Values.ToList();
             _reserved = 0;
             _reservedAccounts.Clear();
-            return all;
+        }
+
+        await Task.WhenAll(held.Select(EndAtShutdownAsync));
+    }
+
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    private async Task EndAtShutdownAsync(PendingTelegramSignIn entry)
+    {
+        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.ShutdownStepWaitSeconds), timeProvider);
+        try
+        {
+            await entry.Gate.WaitAsync(bound.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Remove(entry.Id) is { } removed)
+            {
+                await removed.Connection.DisposeAsync();
+            }
+        }
+        finally
+        {
+            entry.Gate.Release();
         }
     }
 

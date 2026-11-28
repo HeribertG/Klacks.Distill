@@ -236,9 +236,10 @@ public sealed class TelegramSignInCompletion(
         {
             await pending.Connection.LogOutAsync(timeout.Token);
         }
-        catch (Exception exception) when (exception is TelegramCallException or OperationCanceledException)
+        catch (Exception exception)
         {
-            logger.LogWarning("The new Telegram session of sign-in {SignInId} could not be logged out", pending.Id);
+            logger.LogWarning(
+                "The new Telegram session of sign-in {SignInId} could not be logged out ({ExceptionType})", pending.Id, exception.GetType().Name);
         }
     }
 
