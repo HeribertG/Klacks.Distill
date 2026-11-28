@@ -26,7 +26,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// refuses an access token, the token is dropped and the account is read exactly once more with a new one; a second refusal is recorded
 /// like any other account failure.
 /// A mail whose processing throws (for example its reference cannot be stored, or the reader claims a chat platform for it) ends the
-/// mailbox's pass with the old position, as any account failure does, but the failed passes in a row on that same mail are counted on
+/// mailbox's pass with the old position, as any account failure does, but when the failure counts against the mail
+/// (<see cref="MailFailureClassifier"/>: not a known infrastructure failure) the failed passes in a row on that same mail are counted on
 /// the account; at <see cref="PipelineDefaults.MaxFailedPassesPerMail"/> the mail is recorded as failed without its text, the pass goes
 /// on with the mails behind it and the last error is <see cref="SourceAccountErrors.MailSkippedAfterFailedPasses"/> for that pass (the
 /// dividing line between a failure about one mail and one about the source or the database is stated on
@@ -186,7 +187,8 @@ public sealed class DistillPipeline(
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 messages.DiscardUnsavedChanges();
-                if (!await SkipAfterFailedPassesAsync(account, externalId, exception, counters, cancellationToken))
+                if (!MailFailureClassifier.CountsAgainstMail(exception)
+                    || !await SkipAfterFailedPassesAsync(account, externalId, exception, counters, cancellationToken))
                 {
                     throw;
                 }
@@ -243,7 +245,10 @@ public sealed class DistillPipeline(
 
     /// <summary>
     /// Counts a failure raised while one identified mail was processed (<see cref="MessageProcessor.ProcessMessageAsync"/> threw for
-    /// it) toward the passes in a row that failed on that same mail, stored on the account. Below
+    /// it) toward the passes in a row that failed on that same mail, stored on the account. The caller hands over only a failure that
+    /// <see cref="MailFailureClassifier"/> counts against the mail; a known infrastructure failure (a database error outside PostgreSQL
+    /// classes 22 and 23, an HTTP, socket, I/O or timeout failure, a cancellation) never gets here and ends the pass as before, with the
+    /// old mailbox position, its type name as the last error and the stored count untouched. Below
     /// <see cref="PipelineDefaults.MaxFailedPassesPerMail"/> the count is written and nothing is skipped: the caller rethrows, so the pass
     /// ends as before with the old mailbox position. At that number the mail is recorded as an unreadable mail is (a reference without
     /// text, listed under the failed messages) and the caller moves past it. The dividing line: only this method counts, and it counts

@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using NSubstitute;
 using Shouldly;
 
@@ -37,6 +38,11 @@ public class PoisonMailPipelineTests
     private const long SecondPoisonUid = 12;
     private const long BehindUid = 12;
     private const long LastUid = 13;
+    private const int SixPasses = 6;
+    private const string PostgresSeverity = "ERROR";
+    private const string DiskFullState = "53100";
+    private const string UniqueViolationState = "23505";
+    private const string DeadlockState = "40P01";
 
     private static readonly DateTime Now = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Guid MailAccount = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -250,6 +256,105 @@ public class PoisonMailPipelineTests
         (await ReadAccountAsync()).LastSeenUid.ShouldBe(LastUid);
     }
 
+    [Test]
+    public async Task A_usage_write_that_fails_in_every_pass_skips_nothing_in_six_passes()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid), Mail(LastUid)];
+        var usage = Substitute.For<ILlmUsageRepository>();
+        usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
+        usage.AddAsync(default, default, default, default).ReturnsForAnyArgs(
+            Task.FromException(new DbUpdateException("x", Postgres(DiskFullState))));
+        var pipeline = CreatePipeline(usage: usage);
+
+        for (var pass = 1; pass <= SixPasses; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+
+            var account = await ReadAccountAsync();
+            account.LastSeenUid.ShouldBeNull();
+            account.LastError.ShouldBe(nameof(DbUpdateException));
+            account.FailingMailExternalId.ShouldBeNull();
+            account.FailingMailPasses.ShouldBe(0);
+        }
+
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Pending);
+        _distiller.DistilledUids.ShouldNotContain(LastUid);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.CountAsync(reference => reference.State == ProcessingState.Failed)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_constraint_refusal_of_the_reference_is_skipped_at_the_third_pass()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid), Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = Stored(Postgres(UniqueViolationState));
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Failed);
+        _distiller.DistilledUids.ShouldBe([LastUid]);
+        (await ReadAccountAsync()).LastSeenUid.ShouldBe(LastUid);
+    }
+
+    [Test]
+    public async Task A_format_exception_from_this_mail_is_skipped_at_the_third_pass()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid), Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new FormatException();
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Failed);
+        _distiller.DistilledUids.ShouldBe([LastUid]);
+        (await ReadAccountAsync()).LastSeenUid.ShouldBe(LastUid);
+    }
+
+    [Test]
+    public async Task A_deadlock_in_three_passes_skips_nothing_and_leaves_the_pass_as_before_the_skip_rule()
+    {
+        await SeedAccountAsync(FirstUid, ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1);
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = Stored(Postgres(DeadlockState));
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+
+            var account = await ReadAccountAsync();
+            account.LastSeenUid.ShouldBe(FirstUid);
+            account.LastError.ShouldBe(nameof(MessageStorageException));
+            account.FailingMailExternalId.ShouldBe(ExternalOf(PoisonUid));
+            account.FailingMailPasses.ShouldBe(PipelineDefaults.MaxFailedPassesPerMail - 1);
+            (await RefOfAsync(PoisonUid)).ShouldBeNull();
+        }
+
+        _distiller.DistilledUids.ShouldBeEmpty();
+    }
+
+    private async Task SeedAccountAsync(long lastSeenUid, string failingExternalId, int failingPasses)
+    {
+        await using var seed = TestDatabase.CreateContext();
+        var account = await seed.SourceAccounts.SingleAsync(candidate => candidate.Id == MailAccount);
+        account.UidValidity = FakeSourceReader.UidValidity;
+        account.LastSeenUid = lastSeenUid;
+        account.FailingMailExternalId = failingExternalId;
+        account.FailingMailPasses = failingPasses;
+        await seed.SaveChangesAsync();
+    }
+
+    private static PostgresException Postgres(string sqlState) => new("x", PostgresSeverity, PostgresSeverity, sqlState);
+
+    private static MessageStorageException Stored(Exception cause) => new(new DbUpdateException("x", cause));
+
     private static SourceMessage Mail(long uid) => new(
         uid, ExternalOf(uid), "Anna", "anna@example.org", $"Subject {uid}", Now, "Body", false, MessagePlatform.Mail);
 
@@ -275,10 +380,11 @@ public class PoisonMailPipelineTests
         return stored;
     }
 
-    private DistillPipeline CreatePipeline(IMessageRepository? messages = null, ISourceAccountRepository? accounts = null) => new(
+    private DistillPipeline CreatePipeline(
+        IMessageRepository? messages = null, ISourceAccountRepository? accounts = null, ILlmUsageRepository? usage = null) => new(
         accounts ?? new SourceAccountRepository(_context),
         messages ?? _messages,
-        new LlmUsageRepository(_context),
+        usage ?? new LlmUsageRepository(_context),
         _reader,
         new FakeChatSourceReader(),
         new ChatCursorRepository(_context),

@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -11,7 +12,9 @@ namespace Klacks.Distill.Tests.Integration;
 /// Wraps the real repository and makes the database refuse, in every pass, the reference of each mail named in
 /// <see cref="PoisonedExternalIds"/> as the mail pass builds it from the mail (it carries the subject): the entity handed on breaks a
 /// column limit, so the database rejects it for real and the entity stays tracked. A reference without text for the same external id
-/// (how a skipped mail is recorded) is stored normally.
+/// (how a skipped mail is recorded) is stored normally. <see cref="ThrownOnCapture"/> makes the capture of a mail (the add of a
+/// pending reference) throw the given exception instead, so that a failure of any class is raised while that one mail is processed;
+/// the add of a reference already marked failed (how a skipped mail is recorded) is not affected.
 /// </summary>
 /// <param name="inner">The real repository that stores everything else</param>
 internal sealed class PoisonMailMessageRepository(IMessageRepository inner) : IMessageRepository
@@ -21,6 +24,8 @@ internal sealed class PoisonMailMessageRepository(IMessageRepository inner) : IM
 
     internal HashSet<string> PoisonedExternalIds { get; } = new(StringComparer.Ordinal);
 
+    internal Dictionary<string, Exception> ThrownOnCapture { get; } = new(StringComparer.Ordinal);
+
     internal int RefusedAdds { get; private set; }
 
     public Task<MessageRef?> FindRefAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
@@ -28,6 +33,11 @@ internal sealed class PoisonMailMessageRepository(IMessageRepository inner) : IM
 
     public Task AddRefAsync(MessageRef messageRef, CancellationToken cancellationToken)
     {
+        if (messageRef.State == ProcessingState.Pending && ThrownOnCapture.TryGetValue(messageRef.ExternalId, out var thrown))
+        {
+            return Task.FromException(thrown);
+        }
+
         if (PoisonedExternalIds.Contains(messageRef.ExternalId) && messageRef.Subject.Length > 0)
         {
             RefusedAdds++;
