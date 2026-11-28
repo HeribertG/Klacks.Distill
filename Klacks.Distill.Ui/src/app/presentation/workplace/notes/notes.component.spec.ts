@@ -621,6 +621,17 @@ describe('NotesComponent', () => {
       expect(host.querySelector('.note-list a')).toBeNull();
     });
 
+    it.each<[NoteListItem['platform'], string]>([
+      ['Mail', SLACK_LINK],
+      ['Mail', 'https://t.me/c/1234567890/88'],
+      ['LinkedIn', SLACK_LINK],
+      ['Reddit', 'https://t.me/c/1234567890/88'],
+    ])('offers no link on a %s note even when it carries the valid chat address %s', async (platform, openUrl) => {
+      await open(pageOf([note({ platform, openUrl })]));
+
+      expect(host.querySelector('.note-list a')).toBeNull();
+    });
+
     it('keeps the mail note exactly as it was: sender with address, subject', async () => {
       await open(pageOf([note()]));
 

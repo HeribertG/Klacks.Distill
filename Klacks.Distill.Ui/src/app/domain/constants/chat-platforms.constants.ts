@@ -3,4 +3,5 @@
 import { MessagePlatform } from '../models/shared/message-platform.type';
 
 export const CHAT_PLATFORMS: readonly MessagePlatform[] = ['Slack', 'Telegram'];
+export const SLACK_PLATFORM: MessagePlatform = 'Slack';
 export const TELEGRAM_PLATFORM: MessagePlatform = 'Telegram';

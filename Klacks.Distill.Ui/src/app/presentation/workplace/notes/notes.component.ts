@@ -43,7 +43,7 @@ import { NoteWritingReadinessService } from '../../../application/ai-settings/no
 import { NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
-import { TELEGRAM_PLATFORM } from '../../../domain/constants/chat-platforms.constants';
+import { SLACK_PLATFORM, TELEGRAM_PLATFORM } from '../../../domain/constants/chat-platforms.constants';
 import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
@@ -155,7 +155,9 @@ export class NotesComponent implements OnInit {
   }
 
   protected openLink(note: NoteListItem): string | null {
-    return note.platform === TELEGRAM_PLATFORM ? safeTelegramOpenUrl(note.openUrl) : safeSlackOpenUrl(note.openUrl);
+    if (note.platform === SLACK_PLATFORM) return safeSlackOpenUrl(note.openUrl);
+    if (note.platform === TELEGRAM_PLATFORM) return safeTelegramOpenUrl(note.openUrl);
+    return null;
   }
 
   protected openLabelKey(note: NoteListItem): string {
