@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// count and the stop state. The window starts seven days before the backlog boundary while backlog budget remains, at the boundary
 /// otherwise (<see cref="ChatBacklog"/>). A dialog is classified before anything is keyed: archived chats, channels, Saved Messages,
 /// Telegram's service account, bots while the account does not read them and chats the response did not name are left out, so a
-/// channel never gets a key. <see cref="Select"/> takes the new backlog candidates up to the remaining budget, then the later new ones
+/// channel never gets a key. A dialog whose top message came without a date counts as dated at the pass's start
+/// (<see cref="TopDateOf"/>): it never ends the scan (<see cref="ScanStopsBefore"/>), and a new chat without a date is read, its cursor
+/// is not placed at its top. <see cref="Select"/> takes the new backlog candidates up to the remaining budget, then the later new ones
 /// up to the per-pass cap, both in turns across chats (<see cref="ChatTurns"/>; backlog newest first, later ones oldest first inside a
 /// chat), counts stored ones as handled without a place, and moves every cursor over its unbroken run of handled items, so no cursor
 /// passes an item it did not hand on. A group whose mention search was ended by its own search cap gives up the mentions below the
@@ -120,6 +122,18 @@ internal sealed class TelegramPass
             ? watermark.AddMinutes(-TelegramDefaults.WatermarkMarginMinutes)
             : WindowStartUtc;
 
+    /// <summary>
+    /// The date of a dialog's top message; a dialog whose top message came without a date counts as dated at the pass's start, so it is
+    /// never older than the window or the watermark.
+    /// </summary>
+    internal DateTime TopDateOf(TelegramDialog dialog) => HasDate(dialog.TopMessageUtc) ? dialog.TopMessageUtc : NowUtc;
+
+    /// <summary>
+    /// Whether the scan of the chat list may stop before the page that starts at <paramref name="next"/>: only when that page starts
+    /// below the scan's stop date; a page start without a date never stops it.
+    /// </summary>
+    internal bool ScanStopsBefore(TelegramDialogOffset next) => HasDate(next.DateUtc) && next.DateUtc < ScanStopUtc;
+
     internal bool IsBacklog(DateTime dateUtc) => dateUtc <= BoundaryUtc;
 
     internal bool BeforeWindow(DateTime dateUtc) => dateUtc < WindowStartUtc;
@@ -152,14 +166,15 @@ internal sealed class TelegramPass
 
             _chats[key] = new TelegramChatEntry(dialog, key, label);
             var cursor = CursorOf(key);
-            if (cursor is null && dialog.TopMessageUtc < WindowStartUtc)
+            var topUtc = TopDateOf(dialog);
+            if (cursor is null && topUtc < WindowStartUtc)
             {
                 cursor = CreateCursor(key, label, dialog.TopMessageId);
             }
             else if (cursor is not null)
             {
                 cursor.ConversationLabel = Label(label);
-                cursor.LastActivityUtc = dialog.TopMessageUtc;
+                cursor.LastActivityUtc = topUtc;
             }
 
             if (cursor is null || dialog.TopMessageId > LastIdOf(cursor))
@@ -172,7 +187,7 @@ internal sealed class TelegramPass
     internal IReadOnlyList<TelegramChatEntry> ChangedByPriority() =>
         _changed.Select(key => _chats[key])
             .OrderByDescending(entry => entry.Dialog.UnreadMentionsCount > 0)
-            .ThenByDescending(entry => entry.Dialog.TopMessageUtc)
+            .ThenByDescending(entry => TopDateOf(entry.Dialog))
             .ThenBy(entry => entry.Key, StringComparer.Ordinal)
             .ToList();
 
@@ -378,6 +393,8 @@ internal sealed class TelegramPass
 
         return page.Chats.TryGetValue(TelegramMessageId.PeerKey(dialog.Peer.Kind, dialog.Peer.Id), out var chat) ? CleanName(chat.Title) : null;
     }
+
+    private static bool HasDate(DateTime utc) => utc != DateTime.MinValue;
 
     internal static string CleanName(string? name) => TextSanitizer.CleanName(name, TelegramDefaults.MaxNameChars);
 

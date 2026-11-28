@@ -117,7 +117,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         var last = page.LastOrDefault();
         var reachedEnd = start + page.Count >= ordered.Count;
         var next = !reachedEnd && last is not null && !_world.ChatListWithoutOffsets
-            ? new TelegramDialogOffset(last.TopUtc, last.TopId, last.Peer)
+            ? new TelegramDialogOffset(last.ReportedTopUtc, last.TopId, last.Peer)
             : null;
         return PageOf(page, next, reachedEnd);
     }
@@ -210,7 +210,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
 
     private TelegramDialogPage PageOf(IReadOnlyList<FakeTelegramChat> chats, TelegramDialogOffset? next, bool reachedEnd) =>
         new(
-            chats.Select(chat => new TelegramDialog(chat.Peer, chat.TopId, chat.TopUtc, chat.FolderId, 0, chat.IsPinned)).ToList(),
+            chats.Select(chat => new TelegramDialog(chat.Peer, chat.TopId, chat.ReportedTopUtc, chat.FolderId, 0, chat.IsPinned)).ToList(),
             new Dictionary<long, TelegramUserInfo>(_world.Users),
             chats.Where(chat => chat.Peer.Kind != TelegramPeerKind.User && chat.Peer.Kind != TelegramPeerKind.Channel)
                 .ToDictionary(chat => chat.Peer.Key, chat => new TelegramChatInfo(chat.Peer.Key, chat.Title, false), StringComparer.Ordinal),

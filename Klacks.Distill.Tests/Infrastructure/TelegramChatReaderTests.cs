@@ -256,6 +256,41 @@ public class TelegramChatReaderTests
     }
 
     [Test]
+    public async Task A_chat_list_page_ending_with_a_dialog_without_a_date_does_not_end_the_scan()
+    {
+        for (var channel = 1; channel < TelegramDefaults.DialogPageSize; channel++)
+        {
+            _world.AddGroup(TelegramPeerKind.Channel, 5000 + channel, $"News {channel}").Messages.Add(Msg(1, 60 + channel, 7000, "post"));
+        }
+
+        var cora = _world.AddPrivate(2002, "Cora");
+        cora.Messages.Add(Msg(1, 50, 2002, "no date in the list"));
+        cora.TopDateMissing = true;
+        _world.AddPrivate(2001, "Bert").Messages.Add(Msg(1, 40, 2001, "on the second page"));
+
+        var result = await _harness.PassAsync();
+
+        _world.CallCount(FakeTelegramConnection.Dialogs).ShouldBe(2);
+        result.Messages.Select(message => message.ExternalId).ShouldContain("u2001:1");
+    }
+
+    [Test]
+    public async Task A_new_chat_without_a_date_in_the_chat_list_is_read_and_its_cursor_does_not_start_at_its_top()
+    {
+        var cora = _world.AddPrivate(2002, "Cora");
+        cora.Messages.Add(Msg(1, 50, 2002, "no date in the list"));
+        cora.TopDateMissing = true;
+
+        var result = await _harness.PassAsync();
+
+        result.Messages.Select(message => message.ExternalId).ShouldBe(["u2002:1"]);
+        _harness.CursorOf("u2002")!.LastTs.ShouldBe("1");
+        _harness.Clock.UtcNow = Connected.AddHours(1);
+        await _harness.PassAsync();
+        _harness.CursorOf("u2002")!.LastActivityUtc.ShouldBe(Connected.AddHours(1));
+    }
+
+    [Test]
     public async Task A_chat_list_that_cannot_be_followed_to_its_end_never_counts_as_a_complete_scan()
     {
         for (var channel = 1; channel <= TelegramDefaults.DialogPageSize; channel++)

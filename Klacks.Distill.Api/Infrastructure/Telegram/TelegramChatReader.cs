@@ -220,7 +220,7 @@ public sealed class TelegramChatReader(
                 return;
             }
 
-            if (next.DateUtc < pass.ScanStopUtc)
+            if (pass.ScanStopsBefore(next))
             {
                 pass.ScanComplete = true;
                 return;
