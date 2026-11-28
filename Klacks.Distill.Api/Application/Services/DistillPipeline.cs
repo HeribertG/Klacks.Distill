@@ -25,6 +25,13 @@ namespace Klacks.Distill.Api.Application.Services;
 /// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays. When the mail server
 /// refuses an access token, the token is dropped and the account is read exactly once more with a new one; a second refusal is recorded
 /// like any other account failure.
+/// A mail whose processing throws (for example its reference cannot be stored, or the reader claims a chat platform for it) ends the
+/// mailbox's pass with the old position, as any account failure does, but the failed passes in a row on that same mail are counted on
+/// the account; at <see cref="PipelineDefaults.MaxFailedPassesPerMail"/> the mail is recorded as failed without its text, the pass goes
+/// on with the mails behind it and the last error is <see cref="SourceAccountErrors.MailSkippedAfterFailedPasses"/> for that pass (the
+/// dividing line between a failure about one mail and one about the source or the database is stated on
+/// <see cref="SkipAfterFailedPassesAsync"/>). Another mail failing starts the count again for that mail; the counted mail processed
+/// without a failure resets it.
 /// After all accounts were read, stored bulk mail without a verdict is checked again: at most a fixed number per account, newest first (mail stored in this same pass is left out before the limit),
 /// only for accounts read successfully in this pass, and only while an LLM call is possible. The check sees the stored sender and
 /// subject only. "Not worth a look" marks the message checked. "Worth a look" is stored as a promotion before anything else happens,
@@ -165,10 +172,40 @@ public sealed class DistillPipeline(
 
         var allPassed = true;
         var advancing = true;
+        var resetFailingMail = false;
+        string? passError = null;
         foreach (var message in fetch.Messages.OrderBy(message => message.Uid))
         {
             counters.Fetched++;
-            var step = await Processor.ProcessMessageAsync(account, message, llm, counters, SourceProcessingMode.Distill, cancellationToken);
+            var externalId = ExternalMessageId.Build(fetch.UidValidity, message.Uid);
+            MessageStep step;
+            try
+            {
+                step = await Processor.ProcessMessageAsync(account, message, llm, counters, SourceProcessingMode.Distill, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                messages.DiscardUnsavedChanges();
+                if (!await SkipAfterFailedPassesAsync(account, externalId, exception, counters, cancellationToken))
+                {
+                    throw;
+                }
+
+                resetFailingMail = true;
+                passError = SourceAccountErrors.MailSkippedAfterFailedPasses;
+                if (advancing)
+                {
+                    lastSeen = message.Uid;
+                }
+
+                continue;
+            }
+
+            if (string.Equals(account.FailingMailExternalId, externalId, StringComparison.Ordinal))
+            {
+                resetFailingMail = true;
+            }
+
             if (step == MessageStep.Blocked)
             {
                 allPassed = false;
@@ -195,8 +232,59 @@ public sealed class DistillPipeline(
             lastSeen = unreadableUid;
         }
 
-        await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, null, clock.UtcNow, cancellationToken);
+        await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, passError, clock.UtcNow, cancellationToken);
+        if (resetFailingMail)
+        {
+            await accounts.SaveFailingMailAsync(account.Id, null, 0, cancellationToken);
+        }
+
         return fetch.UidValidity;
+    }
+
+    /// <summary>
+    /// Counts a failure raised while one identified mail was processed (<see cref="MessageProcessor.ProcessMessageAsync"/> threw for
+    /// it) toward the passes in a row that failed on that same mail, stored on the account. Below
+    /// <see cref="PipelineDefaults.MaxFailedPassesPerMail"/> the count is written and nothing is skipped: the caller rethrows, so the pass
+    /// ends as before with the old mailbox position. At that number the mail is recorded as an unreadable mail is (a reference without
+    /// text, listed under the failed messages) and the caller moves past it. The dividing line: only this method counts, and it counts
+    /// only through its own database write; a failure before a mail is identified (the credential, the IMAP server, listing the
+    /// accounts) never gets here, and when the write of the count or of the failed reference itself fails, that exception leaves instead,
+    /// so nothing is counted and nothing is skipped. A database that refuses every write therefore never skips a mail.
+    /// <see cref="SourcePlatformMismatchException"/> counts here like any other failure of one mail; the chat pass never gets here.
+    /// </summary>
+    /// <returns>True when the mail was recorded as failed and the pass may go on behind it</returns>
+    private async Task<bool> SkipAfterFailedPassesAsync(
+        SourceAccount account, string externalId, Exception failure, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        var passes = (string.Equals(account.FailingMailExternalId, externalId, StringComparison.Ordinal) ? account.FailingMailPasses : 0) + 1;
+        logger.LogWarning(
+            "A mail of source account {AccountId} failed in {Passes} passes in a row ({ExceptionType})",
+            account.Id, passes, failure.GetType().Name);
+        if (passes < PipelineDefaults.MaxFailedPassesPerMail)
+        {
+            await accounts.SaveFailingMailAsync(account.Id, externalId, passes, cancellationToken);
+            return false;
+        }
+
+        var messageRef = await messages.FindRefAsync(account.Id, externalId, cancellationToken);
+        if (messageRef is null)
+        {
+            messageRef = NewUnreadableRef(account.Id, externalId);
+            messageRef.State = ProcessingState.Failed;
+            messageRef.Attempts = PipelineDefaults.MaxFailedPassesPerMail;
+            await messages.AddRefAsync(messageRef, cancellationToken);
+            counters.Failed++;
+        }
+        else if (messageRef.State == ProcessingState.Pending)
+        {
+            messageRef.State = ProcessingState.Failed;
+            messageRef.Attempts = Math.Max(messageRef.Attempts, PipelineDefaults.MaxFailedPassesPerMail);
+            await messages.SaveStateAsync(messageRef, null, cancellationToken);
+            counters.Failed++;
+        }
+
+        logger.LogWarning("A mail of source account {AccountId} was recorded as failed and skipped", account.Id);
+        return true;
     }
 
     private async Task<T?> ReadMailboxAsync<T>(

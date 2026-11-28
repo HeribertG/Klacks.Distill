@@ -1,0 +1,298 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Identity;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Klacks.Distill.Api.Infrastructure.Repositories;
+using Klacks.Distill.Api.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Integration;
+
+/// <summary>
+/// One mail that fails every time it is processed must not block its mailbox for good (Amendment R): the mail pass counts the failed
+/// passes in a row on the same mail on the account, records the mail as failed without its text at the third and goes on with the mails
+/// behind it; a failure that is not about one mail (here: a database that refuses every write) counts nothing and skips nothing.
+/// </summary>
+[TestFixture]
+public class PoisonMailPipelineTests
+{
+    private const int Budget = 100000;
+    private const string MailboxPassword = "mailbox-secret-7c2f";
+    private const long FirstUid = 10;
+    private const long PoisonUid = 11;
+    private const long SecondPoisonUid = 12;
+    private const long BehindUid = 12;
+    private const long LastUid = 13;
+
+    private static readonly DateTime Now = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly Guid MailAccount = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly FailedListFilter AllFailed = new() { PageSize = ListPaging.MaxPageSize };
+
+    private readonly DataProtectionSecretProtector _protector = new(new EphemeralDataProtectionProvider());
+    private FakeSourceReader _reader = null!;
+    private FakeDistiller _distiller = null!;
+    private DistillDbContext _context = null!;
+    private PoisonMailMessageRepository _messages = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _reader = new FakeSourceReader();
+        _distiller = new FakeDistiller();
+        _context = TestDatabase.CreateContext();
+        _context.SourceAccounts.Add(new SourceAccount
+        {
+            Id = MailAccount, DisplayName = "Mail", Host = "imap.test", Port = 993, UseSsl = true, UserName = "user",
+            ProtectedSecret = _protector.Protect(MailboxPassword), Folder = "INBOX", IsEnabled = true, CreatedUtc = Now,
+        });
+        await _context.SaveChangesAsync();
+        _messages = new PoisonMailMessageRepository(new MessageRepository(_context));
+    }
+
+    [TearDown]
+    public async Task TearDown() => await _context.DisposeAsync();
+
+    [Test]
+    public async Task A_mail_whose_reference_the_database_refuses_is_skipped_at_the_third_pass_and_the_mails_behind_it_are_noted()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(BehindUid), Mail(LastUid)];
+        _messages.PoisonedExternalIds.Add(ExternalOf(PoisonUid));
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass < PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+
+            var account = await ReadAccountAsync();
+            account.LastSeenUid.ShouldBeNull();
+            account.LastError.ShouldBe(nameof(MessageStorageException));
+            account.FailingMailExternalId.ShouldBe(ExternalOf(PoisonUid));
+            account.FailingMailPasses.ShouldBe(pass);
+            (await RefOfAsync(PoisonUid)).ShouldBeNull();
+            _distiller.DistilledUids.ShouldNotContain(BehindUid);
+        }
+
+        _distiller.DistilledUids.Clear();
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledUids.ShouldBe([BehindUid, LastUid]);
+        var skipped = await StateShouldBeAsync(PoisonUid, ProcessingState.Failed);
+        skipped.Subject.ShouldBeEmpty();
+        skipped.SenderName.ShouldBeEmpty();
+        skipped.SenderAddress.ShouldBeEmpty();
+        await using (var check = TestDatabase.CreateContext())
+        {
+            (await check.MessageNotes.CountAsync(note => note.MessageRefId == skipped.Id)).ShouldBe(0);
+            var failed = await new MessageRepository(check).ListFailedAsync(AllFailed, CancellationToken.None);
+            failed.Items.Select(item => item.MessageRefId).ShouldBe([skipped.Id]);
+        }
+
+        var afterSkip = await ReadAccountAsync();
+        afterSkip.LastSeenUid.ShouldBe(LastUid);
+        afterSkip.LastError.ShouldBe(SourceAccountErrors.MailSkippedAfterFailedPasses);
+        afterSkip.FailingMailExternalId.ShouldBeNull();
+        afterSkip.FailingMailPasses.ShouldBe(0);
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        (await ReadAccountAsync()).LastError.ShouldBeNull();
+        _messages.RefusedAdds.ShouldBe(PipelineDefaults.MaxFailedPassesPerMail);
+    }
+
+    [Test]
+    public async Task Two_different_poison_mails_are_each_counted_on_their_own()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(SecondPoisonUid), Mail(LastUid)];
+        _messages.PoisonedExternalIds.Add(ExternalOf(PoisonUid));
+        _messages.PoisonedExternalIds.Add(ExternalOf(SecondPoisonUid));
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Failed);
+        (await RefOfAsync(SecondPoisonUid)).ShouldBeNull();
+        var afterFirst = await ReadAccountAsync();
+        afterFirst.FailingMailExternalId.ShouldBe(ExternalOf(SecondPoisonUid));
+        afterFirst.FailingMailPasses.ShouldBe(1);
+
+        for (var pass = 2; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        await StateShouldBeAsync(SecondPoisonUid, ProcessingState.Failed);
+        _distiller.DistilledUids.ShouldContain(LastUid);
+        var afterSecond = await ReadAccountAsync();
+        afterSecond.LastSeenUid.ShouldBe(LastUid);
+        afterSecond.FailingMailPasses.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_success_on_the_counted_mail_resets_its_count()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid), Mail(LastUid)];
+        _messages.PoisonedExternalIds.Add(ExternalOf(PoisonUid));
+        var pipeline = CreatePipeline();
+        await pipeline.RunOnceAsync(CancellationToken.None);
+        await pipeline.RunOnceAsync(CancellationToken.None);
+        _messages.PoisonedExternalIds.Clear();
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        var account = await ReadAccountAsync();
+        account.FailingMailExternalId.ShouldBeNull();
+        account.FailingMailPasses.ShouldBe(0);
+        account.LastSeenUid.ShouldBe(LastUid);
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Distilled);
+    }
+
+    [Test]
+    public async Task The_count_survives_a_restart()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid), Mail(LastUid)];
+        _messages.PoisonedExternalIds.Add(ExternalOf(PoisonUid));
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await _context.DisposeAsync();
+            _context = TestDatabase.CreateContext();
+            var restarted = new PoisonMailMessageRepository(new MessageRepository(_context));
+            restarted.PoisonedExternalIds.Add(ExternalOf(PoisonUid));
+            await CreatePipeline(restarted).RunOnceAsync(CancellationToken.None);
+        }
+
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Failed);
+        (await ReadAccountAsync()).LastSeenUid.ShouldBe(LastUid);
+        _distiller.DistilledUids.ShouldBe([LastUid]);
+    }
+
+    [Test]
+    public async Task A_database_that_refuses_every_write_for_three_passes_counts_nothing_and_skips_nothing()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(LastUid)];
+        var outage = true;
+        var unavailable = new InvalidOperationException("the database is unavailable");
+        var realAccounts = new SourceAccountRepository(_context);
+        var accounts = Substitute.For<ISourceAccountRepository>();
+        accounts.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns(call => realAccounts.ListEnabledAsync(call.Arg<CancellationToken>()));
+        accounts.SaveSyncStateAsync(default, default, default, default, default, default).ReturnsForAnyArgs(call => outage
+            ? Task.FromException(unavailable)
+            : realAccounts.SaveSyncStateAsync(
+                call.ArgAt<Guid>(0), call.ArgAt<long?>(1), call.ArgAt<long?>(2), call.ArgAt<string?>(3), call.ArgAt<DateTime>(4),
+                call.ArgAt<CancellationToken>(5)));
+        accounts.SaveFailingMailAsync(default, default, default, default).ReturnsForAnyArgs(call => outage
+            ? Task.FromException(unavailable)
+            : realAccounts.SaveFailingMailAsync(call.ArgAt<Guid>(0), call.ArgAt<string?>(1), call.ArgAt<int>(2), call.ArgAt<CancellationToken>(3)));
+        var messages = Substitute.For<IMessageRepository>();
+        messages.FindRefAsync(default, default!, default).ReturnsForAnyArgs(call =>
+            _messages.FindRefAsync(call.ArgAt<Guid>(0), call.ArgAt<string>(1), call.ArgAt<CancellationToken>(2)));
+        messages.AddRefAsync(default!, default).ReturnsForAnyArgs(call => outage
+            ? Task.FromException(new MessageStorageException(unavailable))
+            : _messages.AddRefAsync(call.ArgAt<MessageRef>(0), call.ArgAt<CancellationToken>(1)));
+        messages.SaveStateAsync(default!, default, default).ReturnsForAnyArgs(call => outage
+            ? Task.FromException(new MessageStorageException(unavailable))
+            : _messages.SaveStateAsync(call.ArgAt<MessageRef>(0), call.ArgAt<MessageNote?>(1), call.ArgAt<CancellationToken>(2)));
+        messages.ListUncheckedBulkAsync(default, default, default!, default, default).ReturnsForAnyArgs(call =>
+            _messages.ListUncheckedBulkAsync(
+                call.ArgAt<Guid>(0), call.ArgAt<int>(1), call.ArgAt<IReadOnlyCollection<Guid>>(2), call.ArgAt<int>(3),
+                call.ArgAt<CancellationToken>(4)));
+        messages.When(repository => repository.DiscardUnsavedChanges()).Do(_ => _messages.DiscardUnsavedChanges());
+        var pipeline = CreatePipeline(messages, accounts);
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await Should.ThrowAsync<InvalidOperationException>(() => pipeline.RunOnceAsync(CancellationToken.None));
+        }
+
+        var account = await ReadAccountAsync();
+        account.FailingMailExternalId.ShouldBeNull();
+        account.FailingMailPasses.ShouldBe(0);
+        account.LastSeenUid.ShouldBeNull();
+        await using (var check = TestDatabase.CreateContext())
+        {
+            (await check.MessageRefs.CountAsync()).ShouldBe(0);
+        }
+
+        outage = false;
+        _messages.PoisonedExternalIds.Add(ExternalOf(FirstUid));
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        (await RefOfAsync(FirstUid)).ShouldBeNull();
+        var afterOutage = await ReadAccountAsync();
+        afterOutage.FailingMailExternalId.ShouldBe(ExternalOf(FirstUid));
+        afterOutage.FailingMailPasses.ShouldBe(1);
+        afterOutage.LastSeenUid.ShouldBeNull();
+
+        _messages.PoisonedExternalIds.Clear();
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledUids.ShouldBe([FirstUid, PoisonUid, LastUid]);
+        await using var after = TestDatabase.CreateContext();
+        (await after.MessageRefs.CountAsync(reference => reference.State == ProcessingState.Failed)).ShouldBe(0);
+        (await ReadAccountAsync()).LastSeenUid.ShouldBe(LastUid);
+    }
+
+    private static SourceMessage Mail(long uid) => new(
+        uid, ExternalOf(uid), "Anna", "anna@example.org", $"Subject {uid}", Now, "Body", false, MessagePlatform.Mail);
+
+    private static string ExternalOf(long uid) => $"{FakeSourceReader.UidValidity}:{uid}";
+
+    private static async Task<SourceAccount> ReadAccountAsync()
+    {
+        await using var check = TestDatabase.CreateContext();
+        return await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == MailAccount);
+    }
+
+    private static async Task<MessageRef?> RefOfAsync(long uid)
+    {
+        await using var check = TestDatabase.CreateContext();
+        return await check.MessageRefs.AsNoTracking().SingleOrDefaultAsync(reference => reference.ExternalId == ExternalOf(uid));
+    }
+
+    private static async Task<MessageRef> StateShouldBeAsync(long uid, ProcessingState expected)
+    {
+        var stored = await RefOfAsync(uid);
+        stored.ShouldNotBeNull();
+        stored.State.ShouldBe(expected);
+        return stored;
+    }
+
+    private DistillPipeline CreatePipeline(IMessageRepository? messages = null, ISourceAccountRepository? accounts = null) => new(
+        accounts ?? new SourceAccountRepository(_context),
+        messages ?? _messages,
+        new LlmUsageRepository(_context),
+        _reader,
+        new FakeChatSourceReader(),
+        new ChatCursorRepository(_context),
+        _distiller,
+        new FakeBulkChecker(),
+        new MailboxCredentialResolver(
+            new SourceAccountRepository(_context),
+            _protector,
+            Substitute.For<IMicrosoftTokenClient>(),
+            new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
+            Options.Create(new MicrosoftSignInOptions()),
+            NullLogger<MailboxCredentialResolver>.Instance),
+        new FixedClock(Now),
+        new FakeLlmProviderFactory(),
+        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+        NullLogger<DistillPipeline>.Instance);
+}

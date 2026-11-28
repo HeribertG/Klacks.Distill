@@ -12,7 +12,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <c>TelegramListIncomplete</c> (a warning: the chat list could not be followed to its end in this pass, because a page named no dated
 /// chat to continue after or the list stopped without saying it ended; the pass still delivered what it read, and an account that keeps
 /// showing it never has its chat list walked to the end). An account whose pair of source kind
-/// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read.
+/// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read. A mailbox gets
+/// <c>MailSkippedAfterFailedPasses</c> in the pass that gave up one mail because that many passes in a row failed while it was processed
+/// (<c>PipelineDefaults.MaxFailedPassesPerMail</c>): the mail is listed under the failed messages without its text and the mailbox moved
+/// past it; the next clean pass clears the value. It is never written for a chat account.
 /// </summary>
 public static class SourceAccountErrors
 {
@@ -29,4 +32,5 @@ public static class SourceAccountErrors
     public const string TelegramMethodRefused = "TelegramMethodRefused";
     public const string TelegramListIncomplete = "TelegramListIncomplete";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
+    public const string MailSkippedAfterFailedPasses = "MailSkippedAfterFailedPasses";
 }

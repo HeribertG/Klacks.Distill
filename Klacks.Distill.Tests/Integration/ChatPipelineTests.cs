@@ -168,6 +168,28 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_reader_that_lies_about_the_platform_ends_the_chat_pass_every_time_and_never_counts_toward_a_skip()
+    {
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.DirectMessage) with { Platform = MessagePlatform.Telegram }];
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail + 1; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+
+            await using var check = TestDatabase.CreateContext();
+            (await check.MessageRefs.CountAsync()).ShouldBe(0);
+            (await check.ChatCursors.CountAsync()).ShouldBe(0);
+            var account = await check.SourceAccounts.AsNoTracking().SingleAsync(stored => stored.Id == SlackAccount);
+            account.LastError.ShouldBe(nameof(SourcePlatformMismatchException));
+            account.FailingMailExternalId.ShouldBeNull();
+            account.FailingMailPasses.ShouldBe(0);
+        }
+
+        _distiller.DistilledExternalIds.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task A_slack_account_removed_while_it_is_read_with_nothing_fetched_stores_no_cursor_and_fails_nothing()
     {
         var capture = new LogCapture();

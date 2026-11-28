@@ -30,6 +30,7 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.TelegramMethodRefused] = false,
         [SourceAccountErrors.TelegramListIncomplete] = true,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
+        [SourceAccountErrors.MailSkippedAfterFailedPasses] = false,
     };
 
     [Test]

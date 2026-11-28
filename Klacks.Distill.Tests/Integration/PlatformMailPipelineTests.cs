@@ -113,6 +113,42 @@ public class PlatformMailPipelineTests
         account.LastSeenUid.ShouldBeNull();
     }
 
+    [Test]
+    public async Task A_mail_a_mailbox_reader_claims_for_a_chat_platform_is_skipped_at_the_third_pass_and_the_mail_behind_it_is_noted()
+    {
+        _reader.MessagesByAccount[MailAccount] =
+        [
+            new SourceMessage(FirstUid, ExternalOf(FirstUid), SenderName, PlainSender, "Subject", Now, BodyText, false, MessagePlatform.Slack),
+            MailFrom(PlatformUid, PlainSender),
+        ];
+
+        for (var pass = 1; pass < PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await using var context = TestDatabase.CreateContext();
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+            await using var check = TestDatabase.CreateContext();
+            (await check.MessageRefs.CountAsync()).ShouldBe(0);
+            (await check.SourceAccounts.AsNoTracking().SingleAsync(stored => stored.Id == MailAccount)).LastError
+                .ShouldBe(nameof(SourcePlatformMismatchException));
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+        }
+
+        await using var after = TestDatabase.CreateContext();
+        var skipped = await after.MessageRefs.AsNoTracking().SingleOrDefaultAsync(reference => reference.ExternalId == ExternalOf(FirstUid));
+        skipped.ShouldNotBeNull();
+        skipped.State.ShouldBe(ProcessingState.Failed);
+        skipped.Platform.ShouldBe(MessagePlatform.Mail);
+        skipped.Subject.ShouldBeEmpty();
+        _distiller.DistilledUids.ShouldBe([PlatformUid]);
+        var account = await after.SourceAccounts.AsNoTracking().SingleAsync(stored => stored.Id == MailAccount);
+        account.LastSeenUid.ShouldBe(PlatformUid);
+        account.LastError.ShouldBe(SourceAccountErrors.MailSkippedAfterFailedPasses);
+    }
+
     [TestCase(SourceProcessingMode.Distill)]
     [TestCase(SourceProcessingMode.NotifyOnly)]
     public async Task A_platform_notification_mail_is_accepted_by_the_message_rules_in_either_reading_mode(SourceProcessingMode readMode)

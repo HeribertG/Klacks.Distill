@@ -492,6 +492,15 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("external_user_id");
 
+                    b.Property<string>("FailingMailExternalId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("failing_mail_external_id");
+
+                    b.Property<int>("FailingMailPasses")
+                        .HasColumnType("integer")
+                        .HasColumnName("failing_mail_passes");
+
                     b.Property<string>("Folder")
                         .IsRequired()
                         .HasMaxLength(200)

@@ -27,6 +27,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <see cref="ChatBacklogTaken"/> counts the stored references of messages from before that boundary; <see cref="ChatBacklogClosedUtc"/>
 /// is set when every step of the reader has walked the backlog window once or seven days have passed since the boundary. The backlog
 /// is closed when that time is set, those seven days have passed or the count has reached its budget.
+/// A mailbox's poison-mail counter: <see cref="FailingMailExternalId"/> is the external id (UID validity and UID) of the mail whose
+/// processing failed in the last pass, <see cref="FailingMailPasses"/> how many passes in a row failed on that same mail (0 and null when
+/// none; always so for a chat account).
 /// </summary>
 public class SourceAccount
 {
@@ -94,4 +97,9 @@ public class SourceAccount
     public int ChatBacklogTaken { get; set; }
 
     public DateTime? ChatBacklogClosedUtc { get; set; }
+
+    [MaxLength(FieldLimits.ExternalIdLength)]
+    public string? FailingMailExternalId { get; set; }
+
+    public int FailingMailPasses { get; set; }
 }

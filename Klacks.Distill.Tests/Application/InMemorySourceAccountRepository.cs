@@ -65,6 +65,17 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    public Task SaveFailingMailAsync(Guid accountId, string? externalId, int passes, CancellationToken cancellationToken)
+    {
+        if (_accounts.TryGetValue(accountId, out var account))
+        {
+            account.FailingMailExternalId = externalId;
+            account.FailingMailPasses = passes;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
     {
         var found = _accounts.TryGetValue(accountId, out var account) && account.AuthKind == SourceAuthKind.MicrosoftOAuth;
@@ -262,6 +273,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         ExternalTeamId = account.ExternalTeamId, ExternalUserId = account.ExternalUserId, SlackWorkspaceUrl = account.SlackWorkspaceUrl,
         ChatBacklogBoundaryUtc = account.ChatBacklogBoundaryUtc, ChatBacklogTaken = account.ChatBacklogTaken,
         ChatBacklogClosedUtc = account.ChatBacklogClosedUtc, IncludeBotMessages = account.IncludeBotMessages,
-        TelegramApiId = account.TelegramApiId,
+        TelegramApiId = account.TelegramApiId, FailingMailExternalId = account.FailingMailExternalId,
+        FailingMailPasses = account.FailingMailPasses,
     };
 }

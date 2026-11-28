@@ -37,6 +37,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeMessageSenderIsBot = "20261127205836_ChatBotMessages";
     private const string MigrationBeforeAccountIcon = "20261127215430_MessageSenderIsBot";
     private const string MigrationBeforeTelegramSource = "20261127222522_SourceAccountIcon";
+    private const string TelegramSourceMigration = "20261127235157_TelegramSource";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
     private const string TelegramRefId = "bcbcbcbc-bcbc-bcbc-bcbc-bcbcbcbcbcbc";
     private const int LongSessionLength = 20000;
@@ -347,7 +348,7 @@ public class MigrationDefaultsTests
         var notesBefore = await RowsAsync(context, NoteRowsQuery);
         var cursorsBefore = await RowsAsync(context, CursorRowsQuery);
 
-        await context.GetService<IMigrator>().MigrateAsync();
+        await context.GetService<IMigrator>().MigrateAsync(TelegramSourceMigration);
 
         accountsBefore.Count.ShouldBe(3);
         referencesBefore.Count.ShouldBe(3);
@@ -357,6 +358,7 @@ public class MigrationDefaultsTests
         (await RowsAsync(context, CursorRowsQuery)).ShouldBe(cursorsBefore);
         (await context.Database.SqlQueryRaw<bool>("SELECT telegram_api_id IS NULL AS \"Value\" FROM source_account").ToListAsync())
             .ShouldBe([true, true, true]);
+        await context.GetService<IMigrator>().MigrateAsync();
         await using var check = TestDatabase.CreateContext();
         var slack = await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Kind == SourceKind.Slack);
         (slack.IncludeBotMessages, slack.IconKey, slack.ProtectedSecret, slack.ProcessingMode)
@@ -367,6 +369,7 @@ public class MigrationDefaultsTests
     public async Task Going_back_before_the_telegram_migration_without_telegram_rows_keeps_every_row_and_restores_the_old_schema()
     {
         var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(TelegramSourceMigration);
         await InsertOldRowsAsync(context);
         await InsertCurrentSlackAccountAsync(context);
         await InsertSlackRefAsync(context, SlackMessageId, "1763200000.000100", "now()");
@@ -380,6 +383,28 @@ public class MigrationDefaultsTests
         (await RowsAsync(context, ReferenceRowsQuery)).ShouldBe(referencesBefore);
         (await RowsAsync(context, NoteRowsQuery)).ShouldBe(notesBefore);
         await ShouldHaveTheSchemaBeforeTelegramAsync(context);
+    }
+
+    [Test]
+    public async Task The_failing_mail_counter_starts_empty_for_stored_accounts_and_going_back_drops_it_and_keeps_every_row()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(TelegramSourceMigration);
+        await InsertOldRowsAsync(context);
+        var accountsBefore = await RowsAsync(context, AccountRowsQuery);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<string>(
+                "SELECT coalesce(failing_mail_external_id, '') || ':' || failing_mail_passes AS \"Value\" FROM source_account").ToListAsync())
+            .ShouldBe([":0"]);
+
+        await context.GetService<IMigrator>().MigrateAsync(TelegramSourceMigration);
+
+        (await RowsAsync(context, AccountRowsQuery)).ShouldBe(accountsBefore);
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'source_account' AND column_name LIKE 'failing_mail%'")
+            .SingleAsync()).ShouldBe(0);
     }
 
     [Test]

@@ -76,6 +76,17 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
                 cancellationToken);
     }
 
+    public async Task SaveFailingMailAsync(Guid accountId, string? externalId, int passes, CancellationToken cancellationToken)
+    {
+        await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.FailingMailExternalId, externalId)
+                    .SetProperty(account => account.FailingMailPasses, passes),
+                cancellationToken);
+    }
+
     public async Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
     {
         var updated = await context.SourceAccounts

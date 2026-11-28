@@ -36,6 +36,12 @@ public interface ISourceAccountRepository
         Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Stores the poison-mail counter of a mailbox: the external id of the mail that failed and how many passes in a row failed on it
+    /// (null and 0 reset it). Writes nothing else.
+    /// </summary>
+    Task SaveFailingMailAsync(Guid accountId, string? externalId, int passes, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores the refresh token of a new Microsoft sign-in for an existing Microsoft account, clears the "needs new sign-in" flag and the
     /// last error, pins the mail server to the fixed Microsoft host with TLS (an access token goes only there), and keeps everything else (mailbox position, message references, notes).
     /// </summary>
