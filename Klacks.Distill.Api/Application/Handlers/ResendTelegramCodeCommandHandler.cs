@@ -15,18 +15,20 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Asks Telegram for a new code of a waiting sign-in in the code phase, not before <see cref="TelegramDefaults.CodeResendAfterSeconds"/>
 /// after the last one (then too early, with the seconds left). An unknown, ended, expired sign-in or one in the password phase is
 /// unknown. The new code hash replaces the old one. A flood wait is rate-limited and another Telegram failure is unavailable; the
-/// sign-in stays in both cases until it expires. A call that times out (bounded by <see cref="TelegramSignInRules.CallTimeoutSeconds"/>)
-/// or an answer that unexpectedly authorizes the session ends the sign-in after a log-out of the new session (unavailable): a resend
-/// never creates an account.
+/// sign-in stays in both cases until it expires. A call that times out (awaited through <see cref="TelegramAuthorizingCall"/>) or an
+/// answer that unexpectedly authorizes the session ends the sign-in after a log-out of the new session (unavailable; when that log-out
+/// is not confirmed: the session may remain): a resend never creates an account.
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Ends a sign-in after a log-out</param>
 /// <param name="clock">The resend spacing</param>
+/// <param name="timeProvider">Drives the bounds of the resend call</param>
 /// <param name="logger">Logs kinds only</param>
 public sealed class ResendTelegramCodeCommandHandler(
     IPendingTelegramSignInStore store,
     TelegramSignInCompletion completion,
     IDistillClock clock,
+    TimeProvider timeProvider,
     ILogger<ResendTelegramCodeCommandHandler> logger) : IRequestHandler<ResendTelegramCodeCommand, ResendTelegramCodeOutcome>
 {
     public async Task<ResendTelegramCodeOutcome> Handle(ResendTelegramCodeCommand request, CancellationToken cancellationToken)
@@ -61,15 +63,14 @@ public sealed class ResendTelegramCodeCommandHandler(
 
     private async Task<ResendTelegramCodeOutcome> ResendAsync(PendingTelegramSignIn pending, DateTime now)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds));
         try
         {
-            var sent = await pending.Connection.ResendCodeAsync(pending.PhoneNumber, pending.PhoneCodeHash, timeout.Token);
+            var sent = await TelegramAuthorizingCall.AwaitAsync(
+                pending.Connection.ResendCodeAsync(pending.PhoneNumber, pending.PhoneCodeHash, CancellationToken.None), timeProvider);
             if (sent.AlreadyAuthorized)
             {
                 logger.LogWarning("Telegram sign-in {SignInId}: the resend authorized the session; it is ended", pending.Id);
-                await completion.AbandonAsync(pending);
-                return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.TelegramUnavailable);
+                return await AbandonAsync(pending);
             }
 
             pending.PhoneCodeHash = sent.PhoneCodeHash;
@@ -86,8 +87,10 @@ public sealed class ResendTelegramCodeCommandHandler(
         catch (OperationCanceledException)
         {
             logger.LogWarning("Telegram sign-in {SignInId}: the resend timed out; its session is ended", pending.Id);
-            await completion.AbandonAsync(pending);
-            return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.TelegramUnavailable);
+            return await AbandonAsync(pending);
         }
     }
+
+    private async Task<ResendTelegramCodeOutcome> AbandonAsync(PendingTelegramSignIn pending) =>
+        new(await completion.AbandonAsync(pending) ? ResendTelegramCodeResult.TelegramUnavailable : ResendTelegramCodeResult.SessionMayRemain);
 }

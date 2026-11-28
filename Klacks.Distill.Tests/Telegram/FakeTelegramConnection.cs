@@ -75,10 +75,16 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         return _world.SignIn(code);
     }
 
-    public Task<TelegramAuthorizationStep> CheckPasswordAsync(string password, CancellationToken cancellationToken)
+    public async Task<TelegramAuthorizationStep> CheckPasswordAsync(string password, CancellationToken cancellationToken)
     {
         _world.Record(Password, string.Empty, cancellationToken);
-        return Task.FromResult(_world.CheckPassword(password));
+        if (_world.HoldPassword is { } hold)
+        {
+            await hold;
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return _world.CheckPassword(password);
     }
 
     public async Task<TelegramSelf> GetSelfAsync(CancellationToken cancellationToken)

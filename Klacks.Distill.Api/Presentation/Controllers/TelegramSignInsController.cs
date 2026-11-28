@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// valid. A 422 carries only <c>{ "kind": … }</c> of Distill's own refusal kinds; no answer carries Telegram's text, the code, the
 /// password, the api_hash or the phone number. A Retry-After is at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds;
 /// a 429 with a Retry-After has no body, unless the wait is longer than that cap: then its body is <c>{ "kind": "TryMuchLater" }</c>,
-/// so the client does not offer an automatic retry.
+/// so the client does not offer an automatic retry. A 502 has no body, except when the sign-in ended after Telegram may have
+/// authorized its session and Distill could neither store it nor confirm its log-out: then <c>{ "kind": "SessionMayRemain" }</c>
+/// (the user should look in Telegram under Settings › Devices for the Distill device and end it there).
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
 [ApiController]
@@ -68,7 +70,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
             ResendTelegramCodeResult.Resent => NoContent(),
             ResendTelegramCodeResult.UnknownSignIn => NotFound(),
             ResendTelegramCodeResult.TooEarly or ResendTelegramCodeResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
-            ResendTelegramCodeResult.TelegramUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+            ResendTelegramCodeResult.TelegramUnavailable => EmptyBadGateway(),
+            ResendTelegramCodeResult.SessionMayRemain => SessionMayRemain(),
             _ => throw new ArgumentOutOfRangeException(nameof(signInId), outcome.Result, null),
         };
     }
@@ -96,7 +99,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         StartTelegramSignInResult.NotTelegramAccount or StartTelegramSignInResult.InvalidName => BadRequest(),
         StartTelegramSignInResult.Refused => UnprocessableEntity(new TelegramSignInRefused(outcome.Refusal!.Value)),
         StartTelegramSignInResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
-        StartTelegramSignInResult.TelegramUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+        StartTelegramSignInResult.TelegramUnavailable => EmptyBadGateway(),
+        StartTelegramSignInResult.SessionMayRemain => SessionMayRemain(),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
     };
 
@@ -110,7 +114,8 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         SubmitTelegramSignInResult.UnknownSignIn => NotFound(),
         SubmitTelegramSignInResult.WrongPhase => Conflict(),
         SubmitTelegramSignInResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
-        SubmitTelegramSignInResult.TelegramUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+        SubmitTelegramSignInResult.TelegramUnavailable => EmptyBadGateway(),
+        SubmitTelegramSignInResult.SessionMayRemain => SessionMayRemain(),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
     };
 
@@ -119,6 +124,15 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         Response.StatusCode = StatusCodes.Status409Conflict;
         return new EmptyResult();
     }
+
+    private EmptyResult EmptyBadGateway()
+    {
+        Response.StatusCode = StatusCodes.Status502BadGateway;
+        return new EmptyResult();
+    }
+
+    private ObjectResult SessionMayRemain() =>
+        StatusCode(StatusCodes.Status502BadGateway, new TelegramSignInRefused(TelegramSignInRefusal.SessionMayRemain));
 
     private IActionResult TooManyRequests(int? retryAfterSeconds)
     {

@@ -9,4 +9,5 @@ public enum ResendTelegramCodeResult
     TooEarly = 2,
     RateLimited = 3,
     TelegramUnavailable = 4,
+    SessionMayRemain = 5,
 }

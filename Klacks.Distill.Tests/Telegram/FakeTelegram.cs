@@ -45,6 +45,8 @@ internal sealed class FakeTelegram
 
     internal Task? HoldSignIn { get; set; }
 
+    internal Task? HoldPassword { get; set; }
+
     internal Task? HoldSelf { get; set; }
 
     internal Task? HoldLogOut { get; set; }

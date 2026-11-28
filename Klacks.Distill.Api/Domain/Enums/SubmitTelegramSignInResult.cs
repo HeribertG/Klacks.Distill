@@ -13,4 +13,5 @@ public enum SubmitTelegramSignInResult
     WrongPhase = 6,
     RateLimited = 7,
     TelegramUnavailable = 8,
+    SessionMayRemain = 9,
 }

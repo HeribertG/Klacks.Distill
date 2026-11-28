@@ -4,7 +4,9 @@ namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
 /// The body kind of a refused or failed sign-in step (<c>{ "kind": … }</c>); never Telegram's own text. Most are a 422;
-/// <see cref="TryMuchLater"/> is the body of a 429 whose wait is longer than the capped Retry-After.
+/// <see cref="TryMuchLater"/> is the body of a 429 whose wait is longer than the capped Retry-After; <see cref="SessionMayRemain"/> is the
+/// body of a 502 that ended a sign-in whose session Telegram may have authorized and that Distill could neither store nor confirm as
+/// logged out (the user should look under Settings › Devices in Telegram).
 /// </summary>
 public enum TelegramSignInRefusal
 {
@@ -19,4 +21,5 @@ public enum TelegramSignInRefusal
     AccountAlreadyExists = 8,
     EmailLoginRequired = 9,
     TryMuchLater = 10,
+    SessionMayRemain = 11,
 }

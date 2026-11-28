@@ -12,6 +12,7 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     private readonly Lock _gate = new();
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = start;
+    private TaskCompletionSource? _nextTimerCreated;
 
     public override DateTimeOffset GetUtcNow()
     {
@@ -25,12 +26,29 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     {
         var timer = new ManualTimer(this, callback, state);
         timer.Change(dueTime, period);
+        TaskCompletionSource? created;
         lock (_gate)
         {
             _timers.Add(timer);
+            created = _nextTimerCreated;
+            _nextTimerCreated = null;
         }
 
+        created?.TrySetResult();
         return timer;
+    }
+
+    /// <summary>
+    /// Completes when the next timer is created through this clock, so a test can wait until the code under test reached its next
+    /// bounded wait before it moves the clock again.
+    /// </summary>
+    internal Task NextTimerCreated()
+    {
+        lock (_gate)
+        {
+            _nextTimerCreated ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _nextTimerCreated.Task;
+        }
     }
 
     internal void Advance(TimeSpan by)

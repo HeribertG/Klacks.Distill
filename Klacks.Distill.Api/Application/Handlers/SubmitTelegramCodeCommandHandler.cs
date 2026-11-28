@@ -14,20 +14,23 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Sends the login code of a waiting Telegram sign-in, one step at a time per sign-in (its gate; a second submission waits and then
 /// finds the sign-in ended or in its next state). The clock is read first. An unknown or ended sign-in is unknown; one past its lifetime
-/// ends as expired without asking Telegram; one waiting for the password is the wrong phase. The code call is bounded by
-/// <see cref="TelegramSignInRules.CallTimeoutSeconds"/>, not by the request. A wrong code counts a try (the
+/// ends as expired without asking Telegram (also when the lookup swept it); one waiting for the password is the wrong phase. The code
+/// call is awaited through <see cref="TelegramAuthorizingCall"/>, not with the request. A wrong code counts a try (the
 /// <see cref="TelegramDefaults.MaxCodeTries"/>th ends the sign-in, and no later code reaches Telegram); an expired code, a number without
-/// an account and a flood wait end it; a timeout or any other failure end it after a log-out of the new session. The two-step password
+/// an account and a flood wait end it; a timeout or any other failure end it after a log-out of the new session (when that log-out is
+/// not confirmed: the session may remain). The two-step password
 /// step keeps it; signed in, <see cref="TelegramSignInCompletion"/> finishes it. The code goes straight to Telegram and is kept nowhere.
 /// </summary>
 /// <param name="store">Holds the waiting sign-ins</param>
 /// <param name="completion">Finishes or ends a sign-in</param>
 /// <param name="clock">Expiry check</param>
+/// <param name="timeProvider">Drives the bounds of the code call</param>
 /// <param name="logger">Logs kinds only</param>
 public sealed class SubmitTelegramCodeCommandHandler(
     IPendingTelegramSignInStore store,
     TelegramSignInCompletion completion,
     IDistillClock clock,
+    TimeProvider timeProvider,
     ILogger<SubmitTelegramCodeCommandHandler> logger) : IRequestHandler<SubmitTelegramCodeCommand, SubmitTelegramSignInOutcome>
 {
     public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramCodeCommand request, CancellationToken cancellationToken)
@@ -58,23 +61,21 @@ public sealed class SubmitTelegramCodeCommandHandler(
             }
 
             TelegramAuthorizationStep step;
-            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds)))
+            try
             {
-                try
-                {
-                    step = await pending.Connection.SignInAsync(pending.PhoneNumber, pending.PhoneCodeHash, request.Code, timeout.Token);
-                }
-                catch (TelegramCallException exception)
-                {
-                    logger.LogWarning("Telegram sign-in {SignInId}: the code was not accepted ({Kind})", pending.Id, exception.Kind);
-                    return await FailureAsync(pending, exception);
-                }
-                catch (OperationCanceledException)
-                {
-                    logger.LogWarning("Telegram sign-in {SignInId}: the code call timed out; its session is ended", pending.Id);
-                    await completion.AbandonAsync(pending);
-                    return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.TelegramUnavailable);
-                }
+                step = await TelegramAuthorizingCall.AwaitAsync(
+                    pending.Connection.SignInAsync(pending.PhoneNumber, pending.PhoneCodeHash, request.Code, CancellationToken.None),
+                    timeProvider);
+            }
+            catch (TelegramCallException exception)
+            {
+                logger.LogWarning("Telegram sign-in {SignInId}: the code was not accepted ({Kind})", pending.Id, exception.Kind);
+                return await FailureAsync(pending, exception);
+            }
+            catch (OperationCanceledException)
+            {
+                logger.LogWarning("Telegram sign-in {SignInId}: the code call timed out; its session is ended", pending.Id);
+                return await AbandonAsync(pending);
             }
 
             switch (step)
@@ -118,8 +119,10 @@ public sealed class SubmitTelegramCodeCommandHandler(
                 await completion.EndAsync(pending);
                 return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.RateLimited, RetryAfterSeconds: exception.RetryAfterSeconds);
             default:
-                await completion.AbandonAsync(pending);
-                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.TelegramUnavailable);
+                return await AbandonAsync(pending);
         }
     }
+
+    private async Task<SubmitTelegramSignInOutcome> AbandonAsync(PendingTelegramSignIn pending) =>
+        new(await completion.AbandonAsync(pending) ? SubmitTelegramSignInResult.TelegramUnavailable : SubmitTelegramSignInResult.SessionMayRemain);
 }

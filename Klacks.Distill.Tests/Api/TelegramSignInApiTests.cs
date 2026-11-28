@@ -219,6 +219,36 @@ public class TelegramSignInApiTests
     }
 
     [Test]
+    public async Task A_sign_in_whose_session_may_remain_is_a_502_with_that_kind()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.SignInFailed);
+        _world.LogOutFailure = new TelegramCallException(TelegramErrorKind.Unreachable);
+
+        var response = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"SessionMayRemain\"}");
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_502_before_telegram_accepted_anything_has_an_empty_body()
+    {
+        _world.FailNext(FakeTelegramConnection.Connect, new TelegramCallException(TelegramErrorKind.Unreachable));
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var response = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        (await response.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(0);
+    }
+
+    [Test]
     public async Task A_long_flood_wait_is_a_429_with_a_capped_retry_after()
     {
         _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(TelegramErrorKind.FloodWait, 86400));
