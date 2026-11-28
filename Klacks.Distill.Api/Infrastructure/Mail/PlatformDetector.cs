@@ -1,23 +1,18 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Infrastructure.Mail;
 
 /// <summary>
-/// Recognises notification mails of platforms that offer no read API, from the sender's domain.
+/// Recognises notification mails of platforms that offer no read API, from the sender's domain. The domains are
+/// <see cref="SourceAccountKinds.MailSenderDomains"/>, the same table the rule on which platforms a mailbox may carry reads.
 /// </summary>
 internal static class PlatformDetector
 {
     private const char AddressSeparator = '@';
     private const char DomainSeparator = '.';
-
-    private static readonly (string Domain, MessagePlatform Platform)[] KnownDomains =
-    [
-        ("linkedin.com", MessagePlatform.LinkedIn),
-        ("redditmail.com", MessagePlatform.Reddit),
-        ("reddit.com", MessagePlatform.Reddit),
-    ];
 
     internal static MessagePlatform Detect(string senderAddress)
     {
@@ -28,7 +23,7 @@ internal static class PlatformDetector
         }
 
         var domain = senderAddress[(separatorIndex + 1)..];
-        foreach (var (knownDomain, platform) in KnownDomains)
+        foreach (var (knownDomain, platform) in SourceAccountKinds.MailSenderDomains)
         {
             if (domain.Equals(knownDomain, StringComparison.OrdinalIgnoreCase)
                 || domain.EndsWith(DomainSeparator + knownDomain, StringComparison.OrdinalIgnoreCase))

@@ -413,6 +413,8 @@ public class TelegramPipelineTests
 
     [TestCase(MessagePlatform.Slack)]
     [TestCase(MessagePlatform.Mail)]
+    [TestCase(MessagePlatform.LinkedIn)]
+    [TestCase(MessagePlatform.Reddit)]
     public async Task A_reader_that_lies_about_the_platform_of_a_telegram_message_gets_nothing_stored(MessagePlatform claimed)
     {
         var liar = new FakeChatSourceReader();

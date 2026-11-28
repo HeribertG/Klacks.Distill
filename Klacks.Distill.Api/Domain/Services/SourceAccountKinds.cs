@@ -10,11 +10,28 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// Slack with a user token, and Telegram with a session. Every route that reads, tests or renews an account asks this rule first; any
 /// other pair, and any value no enum member has, is routed nowhere (fail closed). <see cref="ValidPairs"/> is also the source of the
 /// database check constraint, so adding a pair here is a pending model change that the next migration carries. A chat account
-/// (<see cref="IsChat"/>) is read by the chat pass: Slack or Telegram. <see cref="PlatformOf"/> is the only platform a message of an
-/// account may carry (mail, Slack or Telegram; none for any other pair).
+/// (<see cref="IsChat"/>) is read by the chat pass: Slack or Telegram. <see cref="PlatformsOf"/> is the set of platforms a message of
+/// an account may carry: exactly Slack for a Slack account, exactly Telegram for a Telegram account, and for a mailbox Mail plus every
+/// platform recognised from a mail's sender (<see cref="MailSenderDomains"/>: the notification mails of platforms without a read API,
+/// shown with that platform); none for any other pair. The mail sender recognition and this rule read the same table, so a platform
+/// added to it is allowed for a mailbox at once and never for a chat account.
 /// </summary>
 public static class SourceAccountKinds
 {
+    public static IReadOnlyList<(string Domain, MessagePlatform Platform)> MailSenderDomains { get; } =
+    [
+        ("linkedin.com", MessagePlatform.LinkedIn),
+        ("redditmail.com", MessagePlatform.Reddit),
+        ("reddit.com", MessagePlatform.Reddit),
+    ];
+
+    private static readonly IReadOnlySet<MessagePlatform> MailboxPlatforms =
+        MailSenderDomains.Select(entry => entry.Platform).Append(MessagePlatform.Mail).ToHashSet();
+
+    private static readonly IReadOnlySet<MessagePlatform> SlackPlatforms = new HashSet<MessagePlatform> { MessagePlatform.Slack };
+
+    private static readonly IReadOnlySet<MessagePlatform> TelegramPlatforms = new HashSet<MessagePlatform> { MessagePlatform.Telegram };
+
     public static IReadOnlyList<(SourceKind Kind, SourceAuthKind AuthKind)> ValidPairs { get; } =
     [
         (SourceKind.Imap, SourceAuthKind.Password),
@@ -42,9 +59,9 @@ public static class SourceAccountKinds
 
     public static bool IsChat(SourceAccount account) => IsSlack(account) || IsTelegram(account);
 
-    public static MessagePlatform? PlatformOf(SourceAccount account) =>
-        IsMailbox(account) ? MessagePlatform.Mail
-        : IsSlack(account) ? MessagePlatform.Slack
-        : IsTelegram(account) ? MessagePlatform.Telegram
+    public static IReadOnlySet<MessagePlatform>? PlatformsOf(SourceAccount account) =>
+        IsMailbox(account) ? MailboxPlatforms
+        : IsSlack(account) ? SlackPlatforms
+        : IsTelegram(account) ? TelegramPlatforms
         : null;
 }
