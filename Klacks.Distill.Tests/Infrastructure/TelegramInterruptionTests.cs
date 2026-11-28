@@ -554,6 +554,30 @@ public class TelegramInterruptionTests
     }
 
     [Test]
+    public async Task A_private_chat_whose_read_was_cut_by_a_flood_wait_keeps_its_last_polled_time()
+    {
+        var anna = AddChat(2000, "Anna", 1, 1, minutesAfterConnecting: 1);
+        await DrainAsync();
+        var polled = _harness.CursorOf("u2000")!.LastPolledUtc;
+        polled.ShouldNotBeNull();
+        _harness.Clock.UtcNow = Connected.AddMinutes(10);
+        for (var id = 2; id <= 1 + (3 * TelegramDefaults.HistoryPageSize); id++)
+        {
+            anna.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(5).AddSeconds(id), FakeTelegram.SelfUserId, "own", Outgoing: true));
+        }
+
+        _world.FailOn(
+            FakeTelegramConnection.History, _world.CallCount(FakeTelegramConnection.History) + 2,
+            new TelegramCallException(TelegramErrorKind.FloodWait, 60));
+
+        var cut = await _harness.PassAsync();
+
+        cut.LastError.ShouldBe(SourceAccountErrors.TelegramFloodWait);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe((1 + TelegramDefaults.HistoryPageSize).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        _harness.CursorOf("u2000")!.LastPolledUtc.ShouldBe(polled);
+    }
+
+    [Test]
     public async Task A_group_reached_only_through_the_oldest_polled_turn_after_weeks_off_completes_its_search_and_the_watermark_moves()
     {
         const int privateChats = 45;
