@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// Slack with a user token, and Telegram with a session. Every route that reads, tests or renews an account asks this rule first; any
 /// other pair, and any value no enum member has, is routed nowhere (fail closed). <see cref="ValidPairs"/> is also the source of the
 /// database check constraint, so adding a pair here is a pending model change that the next migration carries. A chat account
-/// (<see cref="IsChat"/>) is read by the chat pass: Slack or Telegram.
+/// (<see cref="IsChat"/>) is read by the chat pass: Slack or Telegram. <see cref="PlatformOf"/> is the only platform a message of an
+/// account may carry (mail, Slack or Telegram; none for any other pair).
 /// </summary>
 public static class SourceAccountKinds
 {
@@ -40,4 +41,10 @@ public static class SourceAccountKinds
         account.Kind == SourceKind.Telegram && IsValidPair(account.Kind, account.AuthKind);
 
     public static bool IsChat(SourceAccount account) => IsSlack(account) || IsTelegram(account);
+
+    public static MessagePlatform? PlatformOf(SourceAccount account) =>
+        IsMailbox(account) ? MessagePlatform.Mail
+        : IsSlack(account) ? MessagePlatform.Slack
+        : IsTelegram(account) ? MessagePlatform.Telegram
+        : null;
 }

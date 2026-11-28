@@ -230,6 +230,28 @@ public class TelegramPipelineTests
         stored.LastError.ShouldBeNull();
     }
 
+    [TestCase(MessagePlatform.Slack)]
+    [TestCase(MessagePlatform.Mail)]
+    public async Task A_reader_that_lies_about_the_platform_of_a_telegram_message_gets_nothing_stored(MessagePlatform claimed)
+    {
+        var liar = new FakeChatSourceReader();
+        liar.MessagesByAccount[TelegramAccount] =
+        [
+            new SourceMessage(0, "u2000:1", "Anna", "u2000", "Anna", Connected.AddMinutes(5), "hello", false, claimed, ChatContext.DirectMessage),
+        ];
+        await using var context = TestDatabase.CreateContext();
+
+        await CreatePipeline(context, realModelComponents: true, telegramReader: liar).RunOnceAsync(CancellationToken.None);
+
+        liar.ReadAccountIds.ShouldBe([TelegramAccount]);
+        _provider.ReceivedCalls().ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.CountAsync()).ShouldBe(0);
+        (await check.ChatCursors.CountAsync()).ShouldBe(0);
+        (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError
+            .ShouldBe(nameof(SourcePlatformMismatchException));
+    }
+
     private static async Task<List<string>> CursorStatesAsync()
     {
         await using var context = TestDatabase.CreateContext();

@@ -152,6 +152,21 @@ public class ChatPipelineTests
     }
 
     [Test]
+    public async Task A_reader_that_lies_that_a_slack_message_is_from_telegram_gets_nothing_stored_and_no_model_call()
+    {
+        _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.DirectMessage) with { Platform = MessagePlatform.Telegram }];
+
+        await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledExternalIds.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.CountAsync()).ShouldBe(0);
+        (await check.ChatCursors.CountAsync()).ShouldBe(0);
+        (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == SlackAccount)).LastError
+            .ShouldBe(nameof(SourcePlatformMismatchException));
+    }
+
+    [Test]
     public async Task A_slack_account_removed_while_it_is_read_with_nothing_fetched_stores_no_cursor_and_fails_nothing()
     {
         var capture = new LogCapture();

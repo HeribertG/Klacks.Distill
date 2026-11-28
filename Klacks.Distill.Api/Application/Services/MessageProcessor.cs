@@ -13,8 +13,12 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// The per-message rules of a pass, shared by every source kind: find or add the reference, the NotifyOnly branch, the bulk pre-check,
 /// the LLM gates (no usable model, provider down, budget used up), distilling and storing the note, and the attempt counting (three
-/// attempts, then failed; a storage failure uses an attempt). A reference is flagged "excluded from AI" at capture when its account's
-/// effective mode is NotifyOnly, and never unflagged. A flagged reference, and every pending reference of an account that is NotifyOnly
+/// attempts, then failed; a storage failure uses an attempt). A message whose platform is not the one of its account's kind
+/// (<see cref="SourceAccountKinds.PlatformOf"/>, the kind read again right before) is refused before anything is stored with
+/// <see cref="SourcePlatformMismatchException"/>: a reader defect that ends the account's pass (an account of a pair no pass reads has
+/// no platform; its messages take the no-AI path below). A reference is flagged "excluded from
+/// AI" at capture when its account's effective mode is NotifyOnly, which is decided by the ACCOUNT's kind (a Telegram account's
+/// references are always excluded, whatever the reader said), and never unflagged. A flagged reference, and every pending reference of an account that is NotifyOnly
 /// now, gets the template note (with the account's preview when it is on and the message is at hand) before the bulk check and every
 /// LLM gate: no model, a budget of 0 or a provider that is down never blocks it, no token is counted, and it uses no attempt unless
 /// storing fails. Before anything is handed to the distiller or the bulk checker, the reference is checked with
@@ -62,6 +66,11 @@ internal sealed class MessageProcessor(
         if (!await RefreshAsync(account, cancellationToken))
         {
             return MessageStep.AccountStopped;
+        }
+
+        if (SourceAccountKinds.PlatformOf(account) is { } platform && platform != message.Platform)
+        {
+            throw new SourcePlatformMismatchException(account.Kind, message.Platform);
         }
 
         if (message.IsFromBot && !account.IncludeBotMessages)
