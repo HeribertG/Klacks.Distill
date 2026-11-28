@@ -1,0 +1,71 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Data.Common;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Infrastructure.Repositories;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Integration;
+
+/// <summary>
+/// The usage repository against the test database: a refused write leaves as <see cref="UsageStorageException"/> around the
+/// database's own exception, so the application layer never sees an EF Core or Npgsql type: a transient state (a full disk, which
+/// the execution strategy wraps in an invalid-operation exception), a lasting one (missing privilege, an update refusal) and a
+/// constraint violation alike.
+/// </summary>
+[TestFixture]
+public class LlmUsageRepositoryTests
+{
+    private const int InputTokens = 70;
+    private const int OutputTokens = 30;
+    private const int TwoWrites = 2;
+
+    private static readonly DateOnly Day = new(2026, 11, 28);
+
+    [SetUp]
+    public async Task SetUp() => await TestDatabase.ResetAsync();
+
+    [TearDown]
+    public async Task TearDown() => await UsageTableRefusal.AcceptWritesAsync();
+
+    [TestCase(UsageTableRefusal.DiskFullState)]
+    [TestCase(UsageTableRefusal.InsufficientPrivilegeState)]
+    [TestCase(UsageTableRefusal.CheckViolationState)]
+    public async Task A_write_the_database_refuses_leaves_as_a_usage_storage_exception_with_the_database_error_inside(string sqlState)
+    {
+        await UsageTableRefusal.RefuseWritesAsync(sqlState);
+        await using var context = TestDatabase.CreateContext();
+
+        var exception = await Should.ThrowAsync<UsageStorageException>(
+            () => new LlmUsageRepository(context).AddAsync(Day, InputTokens, OutputTokens, CancellationToken.None));
+
+        DatabaseErrorIn(exception).ShouldNotBeNull().SqlState.ShouldBe(sqlState);
+    }
+
+    [Test]
+    public async Task A_write_that_is_accepted_adds_to_the_day()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new LlmUsageRepository(context);
+
+        await repository.AddAsync(Day, InputTokens, OutputTokens, CancellationToken.None);
+        await repository.AddAsync(Day, InputTokens, OutputTokens, CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await new LlmUsageRepository(check).GetTotalTokensAsync(Day, CancellationToken.None))
+            .ShouldBe(TwoWrites * (InputTokens + OutputTokens));
+    }
+
+    private static DbException? DatabaseErrorIn(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is DbException database)
+            {
+                return database;
+            }
+        }
+
+        return null;
+    }
+}

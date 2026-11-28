@@ -201,7 +201,7 @@ public class PoisonMailPipelineTests
         var usage = Substitute.For<ILlmUsageRepository>();
         usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
         usage.AddAsync(default, default, default, default).ReturnsForAnyArgs(
-            Task.FromException(new DbUpdateException("x", Postgres(UniqueViolationState))));
+            Task.FromException(UsageRefused(Postgres(UniqueViolationState))));
         var pipeline = CreatePipeline(usage: usage);
 
         for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
@@ -398,7 +398,7 @@ public class PoisonMailPipelineTests
         var usage = Substitute.For<ILlmUsageRepository>();
         usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
         usage.AddAsync(default, default, default, default).ReturnsForAnyArgs(
-            Task.FromException(new DbUpdateException("x", Postgres(DiskFullState))));
+            Task.FromException(UsageRefused(Postgres(DiskFullState))));
         var pipeline = CreatePipeline(usage: usage);
 
         for (var pass = 1; pass <= SixPasses; pass++)
@@ -407,7 +407,7 @@ public class PoisonMailPipelineTests
 
             var account = await ReadAccountAsync();
             account.LastSeenUid.ShouldBeNull();
-            account.LastError.ShouldBe(nameof(DbUpdateException));
+            account.LastError.ShouldBe(nameof(UsageStorageException));
             account.FailingMailExternalId.ShouldBeNull();
             account.FailingMailPasses.ShouldBe(0);
         }
@@ -489,6 +489,8 @@ public class PoisonMailPipelineTests
     private static PostgresException Postgres(string sqlState) => new("x", PostgresSeverity, PostgresSeverity, sqlState);
 
     private static MessageStorageException Stored(Exception cause) => new(new DbUpdateException("x", cause));
+
+    private static UsageStorageException UsageRefused(Exception cause) => new(new DbUpdateException("x", cause));
 
     private static SourceMessage Mail(long uid) => new(
         uid, ExternalOf(uid), "Anna", "anna@example.org", $"Subject {uid}", Now, "Body", false, MessagePlatform.Mail);

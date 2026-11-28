@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Net.Sockets;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Exceptions;
-using Microsoft.EntityFrameworkCore;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -17,11 +16,12 @@ namespace Klacks.Distill.Api.Application.Services;
 /// (constraint violation) counts, whatever table it came from; every other class (connection, timeout, serialization, deadlock,
 /// resources, shutdown, a missing table) and a database exception without a state (a client-side connection failure) do not. Without a
 /// database exception, an HTTP, socket, I/O or timeout failure or a cancellation anywhere in the chain does not count. A
-/// <see cref="MessageStorageException"/> or an EF Core <see cref="DbUpdateException"/> (also its concurrency subclass) without a
-/// database exception inside, wrapped or raw from any table (the database layer refused the write before or without PostgreSQL
-/// answering, for example a concurrency conflict or a value the client library cannot send) does not count either:
-/// it is a doubtful case, and a mailbox that stays blocked is visible while a skipped mail is not. Every other exception (a platform
-/// mismatch, an argument, format or invalid-operation exception raised for this mail) counts.
+/// <see cref="MessageStorageException"/> or a <see cref="UsageStorageException"/> without a database exception inside (the database
+/// layer refused the write before or without PostgreSQL answering, for example a concurrency conflict or a value the client library
+/// cannot send) does not count either: it is a doubtful case, and a mailbox that stays blocked is visible while a skipped mail is not.
+/// The repositories that write while a mail is processed (message references and notes, token usage) wrap every refusal in one of
+/// these two, so this layer needs no database library type; an EF Core refusal that reached this classifier unwrapped would count.
+/// Every other exception (a platform mismatch, an argument, format or invalid-operation exception raised for this mail) counts.
 /// </summary>
 public static class MailFailureClassifier
 {
@@ -47,6 +47,6 @@ public static class MailFailureClassifier
         }
 
         return !chain.Any(exception => exception is OperationCanceledException or TimeoutException or HttpRequestException
-            or SocketException or IOException or MessageStorageException or DbUpdateException);
+            or SocketException or IOException or MessageStorageException or UsageStorageException);
     }
 }

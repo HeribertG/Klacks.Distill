@@ -32,7 +32,7 @@ public class MailFailureClassifierTests
         yield return Case("stored reference, invalid text (22P02)", Stored(Postgres("22P02")), true);
         yield return Case("stored reference, unique violation (23505)", Stored(Postgres("23505")), true);
         yield return Case("stored reference, check violation (23514)", Stored(Postgres("23514")), true);
-        yield return Case("other table, foreign key violation (23503)", new DbUpdateException("x", Postgres("23503")), true);
+        yield return Case("usage table, foreign key violation (23503)", Usage(Postgres("23503")), true);
         yield return Case("bare data error (22003)", Postgres("22003"), true);
         yield return Case("stored reference, deadlock (40P01)", Stored(Postgres("40P01")), false);
         yield return Case("stored reference, serialization (40001)", Stored(Postgres("40001")), false);
@@ -41,7 +41,8 @@ public class MailFailureClassifierTests
         yield return Case("stored reference, statement timeout (57014)", Stored(Postgres("57014")), false);
         yield return Case("stored reference, server shutting down (57P01)", Stored(Postgres("57P01")), false);
         yield return Case("stored reference, undefined table (42P01)", Stored(Postgres("42P01")), false);
-        yield return Case("other table, disk full (53100)", new DbUpdateException("x", Postgres("53100")), false);
+        yield return Case("usage table, disk full (53100)", Usage(Postgres("53100")), false);
+        yield return Case("usage table, disk full raised by a set-based statement", new UsageStorageException(Postgres("53100")), false);
         yield return Case("stored reference, broken connection", Stored(new NpgsqlException("x", new IOException())), false);
         yield return Case("query, transient failure wrapped by the execution strategy",
             new InvalidOperationException("x", new NpgsqlException("x", new TimeoutException())), false);
@@ -49,10 +50,13 @@ public class MailFailureClassifierTests
         yield return Case("stored reference refused without a PostgreSQL error (client-side cast)",
             new MessageStorageException(new DbUpdateException("x", new InvalidCastException())), false);
         yield return Case("stored reference, concurrency", new MessageStorageException(new DbUpdateConcurrencyException("x")), false);
-        yield return Case("other table refused without a PostgreSQL error (client-side cast)",
-            new DbUpdateException("x", new InvalidCastException()), false);
-        yield return Case("other table, concurrency", new DbUpdateConcurrencyException("x"), false);
+        yield return Case("usage table refused without a PostgreSQL error (client-side cast)",
+            new UsageStorageException(new DbUpdateException("x", new InvalidCastException())), false);
+        yield return Case("usage table, concurrency", new UsageStorageException(new DbUpdateConcurrencyException("x")), false);
         yield return Case("storage exception around an invalid operation", new MessageStorageException(new InvalidOperationException()), false);
+        yield return Case("usage storage exception around an invalid operation", new UsageStorageException(new InvalidOperationException()), false);
+        yield return Case("an EF refusal without a PostgreSQL error that reaches the classifier unwrapped",
+            new DbUpdateException("x", new InvalidCastException()), true);
         yield return Case("http", new HttpRequestException(), false);
         yield return Case("socket", new SocketException(), false);
         yield return Case("io", new IOException(), false);
@@ -76,4 +80,6 @@ public class MailFailureClassifierTests
     private static PostgresException Postgres(string sqlState) => new("x", Severity, Severity, sqlState);
 
     private static MessageStorageException Stored(Exception cause) => new(new DbUpdateException("x", cause));
+
+    private static UsageStorageException Usage(Exception cause) => new(new DbUpdateException("x", cause));
 }
