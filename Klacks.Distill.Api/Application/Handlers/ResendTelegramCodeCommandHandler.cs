@@ -17,7 +17,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// phase is the wrong phase (nothing sent, the sign-in stays). The new code hash replaces the old one. A flood wait is rate-limited,
 /// closes the process-wide <see cref="ITelegramSignInFloodGate"/>, and the sign-in stays until it expires. When Telegram has no further
 /// way to deliver a code (<see cref="TelegramErrorKind.NoFurtherDelivery"/>), nothing is logged out, the sign-in stays and the code
-/// already sent stays valid. Any other
+/// already sent stays valid; that answer is kept on the sign-in, so every later resend of it (in the code phase) answers the same at
+/// once, before the spacing check and without a call to Telegram. Any other
 /// Telegram failure, a call that times out (awaited through <see cref="TelegramAuthorizingCall"/>) and an answer that unexpectedly
 /// authorizes the session end the sign-in after a log-out of the new session, as the start does (Telegram may have authorized the
 /// session before the failure; unavailable, and when that log-out is not confirmed: the session may remain): a resend never creates
@@ -61,6 +62,11 @@ public sealed class ResendTelegramCodeCommandHandler(
                 return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.WrongPhase);
             }
 
+            if (pending.NoFurtherDelivery)
+            {
+                return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.NoFurtherDelivery);
+            }
+
             var allowedFrom = pending.CodeSentUtc.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
             if (now < allowedFrom)
             {
@@ -100,6 +106,7 @@ public sealed class ResendTelegramCodeCommandHandler(
         catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.NoFurtherDelivery)
         {
             logger.LogWarning("Telegram sign-in {SignInId}: no new code ({Kind}); the sign-in stays", pending.Id, exception.Kind);
+            pending.NoFurtherDelivery = true;
             return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.NoFurtherDelivery);
         }
         catch (TelegramCallException exception)
