@@ -153,6 +153,25 @@ public class WTelegramConnectionTests
     }
 
     [Test]
+    public async Task A_message_page_carries_the_total_count_telegram_gives_for_the_whole_list()
+    {
+        const int sliceCount = 2500;
+        const int channelCount = 730;
+        var answers = new Queue<Messages_MessagesBase>(
+        [
+            new Messages_MessagesSlice { count = sliceCount, messages = [Text(9), Text(8)], users = [], chats = [] },
+            new Messages_ChannelMessages { count = channelCount, messages = [Text(9)], users = [], chats = [] },
+            new Messages_Messages { messages = [Text(9), Text(8), Text(7)], users = [], chats = [] },
+        ]);
+        var script = Script().Answer<TL.Methods.Messages_Search>(_ => answers.Dequeue());
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        (await connection.SearchMentionsAsync(Supergroup, 0, 0, null, CancellationToken.None)).TotalCount.ShouldBe(sliceCount);
+        (await connection.SearchMentionsAsync(Supergroup, 0, 0, null, CancellationToken.None)).TotalCount.ShouldBe(channelCount);
+        (await connection.SearchMentionsAsync(Supergroup, 0, 0, null, CancellationToken.None)).TotalCount.ShouldBe(3);
+    }
+
+    [Test]
     public async Task A_full_search_page_filtered_to_nothing_still_says_that_it_was_full()
     {
         var script = Script().Answer<TL.Methods.Messages_Search>(_ => new Messages_ChannelMessages

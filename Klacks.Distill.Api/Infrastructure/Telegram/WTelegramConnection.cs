@@ -24,7 +24,8 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// <see cref="TelegramErrorKind.Other"/> (one warning line naming the exception type only). Only a cancellation of the caller's own
 /// token leaves as <see cref="OperationCanceledException"/>. Every helper is called with every count, offset and id given explicitly
 /// (the library's defaults are <c>int.MaxValue</c>). A message page also carries how many message slots Telegram returned and their
-/// lowest and highest ids, before mapping and filtering, so the reader decides "end reached" on what Telegram returned, not on what
+/// lowest and highest ids, before mapping and filtering, and the total count Telegram gives for the whole list (<c>count</c> of a
+/// partial answer), so the reader decides "end reached" on what Telegram returned, not on what
 /// could be mapped. The documented call forms: history "newer than" a cursor (<c>offset_id</c> =
 /// cursor + 1, <c>add_offset</c> = −page, <c>limit</c> = page, <c>min_id</c> = cursor; core.telegram.org/api/offsets), the history
 /// "sent before a date" (<c>offset_date</c> = the date, <c>limit</c> = what the caller asks for; "results are ordered by date
@@ -371,6 +372,12 @@ public sealed class WTelegramConnection : ITelegramConnection
     private TelegramMessagePage MessagePageOf(Messages_MessagesBase? result)
     {
         var (messages, users) = MessagesAndUsersOf(result);
+        var totalCount = result switch
+        {
+            Messages_MessagesSlice slice => slice.count,
+            Messages_ChannelMessages channel => channel.count,
+            _ => messages.Length,
+        };
         var returnedIds = messages.Select(IdOf).Where(id => id > NoOffset).ToList();
         return new TelegramMessagePage(
             messages.Select(message => TelegramMessageMapper.ToInfo(message, _request.SelfUserId, _request.WithPreview))
@@ -379,7 +386,8 @@ public sealed class WTelegramConnection : ITelegramConnection
             TelegramTlMapper.Users(users, _request.SelfUserId),
             messages.Length,
             returnedIds.DefaultIfEmpty(NoOffset).Min(),
-            returnedIds.DefaultIfEmpty(NoOffset).Max());
+            returnedIds.DefaultIfEmpty(NoOffset).Max(),
+            totalCount);
     }
 
     private static (MessageBase[] Messages, Dictionary<long, User>? Users) MessagesAndUsersOf(Messages_MessagesBase? result) => result switch

@@ -184,6 +184,13 @@ public sealed class TelegramChatReader(
 
         var (selected, skippedBacklog) = pass.Select();
         pass.UpdateWatermark();
+        if (pass.GivenUpMentions > 0)
+        {
+            logger.LogWarning(
+                "Telegram source account {AccountId}: at most {GivenUp} older mentions given up in groups with more piled up than one pass searches",
+                account.Id, pass.GivenUpMentions);
+        }
+
         logger.LogInformation(
             "Telegram source account {AccountId}: {Captured} captured, {Skipped} skipped by rule, {SkippedBacklog} backlog beyond the budget, {Calls} chat calls",
             account.Id, selected.Count, pass.SkippedByRule, skippedBacklog, pass.PeerCalls);
@@ -344,12 +351,14 @@ public sealed class TelegramChatReader(
         var below = 0;
         var complete = false;
         var searches = 0;
+        var totalCount = 0;
         while (searches < TelegramDefaults.MaxSearchCallsPerGroupPerPass && pass.TryCall(callLimit))
         {
             searches++;
             var page = await connection.SearchMentionsAsync(dialog.Peer, afterId, below, since, cancellationToken);
             pass.AddUsers(page.Users);
             found.AddRange(page.Messages);
+            totalCount = page.TotalCount;
             if (page.ReturnedCount < TelegramDefaults.HistoryPageSize)
             {
                 complete = true;
@@ -361,7 +370,7 @@ public sealed class TelegramChatReader(
 
         if (!complete && searches == TelegramDefaults.MaxSearchCallsPerGroupPerPass)
         {
-            pass.GiveUpBelow(cursor, below);
+            pass.GiveUpBelow(cursor, below, totalCount - found.DistinctBy(message => message.Id).Count());
         }
         else if (!complete)
         {

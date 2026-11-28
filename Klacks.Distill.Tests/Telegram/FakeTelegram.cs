@@ -15,7 +15,8 @@ namespace Klacks.Distill.Tests.Telegram;
 /// the real wrapper), a log of every call (name and peer key) and of every message a call handed out (<see cref="Fetched"/>). It
 /// follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
 /// <see cref="TelegramDefaults.DialogPageSize"/>, the history "newer than" a cursor as the next page oldest first, the history before a
-/// date as the newest messages sent strictly before it, newest first, the mention search newest first below an id and above a cursor. A channel is keyed <c>c</c> + id here
+/// date as the newest messages sent strictly before it, newest first, the mention search newest first below an id and above a cursor,
+/// with a total count of every match above the cursor (assumed: Telegram's count honours <c>min_id</c> and <c>min_date</c>). A channel is keyed <c>c</c> + id here
 /// only, because a channel has no peer key in Distill.
 /// </summary>
 internal sealed class FakeTelegram

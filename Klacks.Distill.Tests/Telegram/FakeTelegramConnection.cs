@@ -153,11 +153,12 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     {
         await PaceAsync(cancellationToken);
         Record(Search, peer.Key, cancellationToken);
-        var messages = _world.Chats[peer.Key].Messages
-            .Where(message => message.FoundByMentionSearch && message.Id > afterId && (belowId == 0 || message.Id < belowId)
-                && (sinceUtc is null || message.DateUtc >= sinceUtc))
+        var matching = _world.Chats[peer.Key].Messages
+            .Where(message => message.FoundByMentionSearch && message.Id > afterId && (sinceUtc is null || message.DateUtc >= sinceUtc))
+            .ToList();
+        var messages = matching.Where(message => belowId == 0 || message.Id < belowId)
             .OrderByDescending(message => message.Id).Take(TelegramDefaults.HistoryPageSize).ToList();
-        return PageOf(Search, peer.Key, messages);
+        return PageOf(Search, peer.Key, messages, matching.Count);
     }
 
     public async Task LogOutAsync(CancellationToken cancellationToken)
@@ -217,19 +218,17 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
             next,
             reachedEnd);
 
-    private TelegramMessagePage PageOf(string call, string peerKey, IReadOnlyList<FakeTelegramMessage> messages)
+    private TelegramMessagePage PageOf(string call, string peerKey, IReadOnlyList<FakeTelegramMessage> messages, int? totalCount = null)
     {
         _world.Fetched.AddRange(messages.Select(message => new FakeTelegramFetch(call, peerKey, message.Id, message.DateUtc)));
-        return PageOf(messages);
-    }
-
-    private TelegramMessagePage PageOf(IReadOnlyList<FakeTelegramMessage> messages) =>
-        new(
+        return new TelegramMessagePage(
             messages.Select(InfoOf).OfType<TelegramMessageInfo>().ToList(),
             new Dictionary<long, TelegramUserInfo>(_world.Users),
             messages.Count,
             messages.Select(message => message.Id).DefaultIfEmpty(0).Min(),
-            messages.Select(message => message.Id).DefaultIfEmpty(0).Max());
+            messages.Select(message => message.Id).DefaultIfEmpty(0).Max(),
+            totalCount ?? messages.Count);
+    }
 
     private TelegramMessageInfo? InfoOf(FakeTelegramMessage message) =>
         message.Raw is { } raw

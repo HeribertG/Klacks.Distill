@@ -117,6 +117,8 @@ internal sealed class TelegramPass
 
     internal int SkippedByRule { get; private set; }
 
+    internal int GivenUpMentions { get; private set; }
+
     internal DateTime ScanStopUtc =>
         DialogList.LastActivityUtc is { } watermark && watermark.AddMinutes(-TelegramDefaults.WatermarkMarginMinutes) > WindowStartUtc
             ? watermark.AddMinutes(-TelegramDefaults.WatermarkMarginMinutes)
@@ -259,8 +261,12 @@ internal sealed class TelegramPass
     internal void Block(ChatCursor cursor) =>
         ProgressOf(cursor).Add(new TelegramProgressItem(LastIdOf(cursor) + 1, DateTime.MaxValue, BlockMarker));
 
-    internal void GiveUpBelow(ChatCursor cursor, int oldestFoundId)
+    /// <param name="cursor">The group's cursor</param>
+    /// <param name="oldestFoundId">The oldest mention the search found</param>
+    /// <param name="givenUp">How many mentions Telegram counts beyond those found (at most that many are given up)</param>
+    internal void GiveUpBelow(ChatCursor cursor, int oldestFoundId, int givenUp)
     {
+        GivenUpMentions += Math.Max(0, givenUp);
         if (oldestFoundId - 1 > LastIdOf(cursor))
         {
             ProgressOf(cursor).Add(new TelegramProgressItem(oldestFoundId - 1, DateTime.MinValue, null));

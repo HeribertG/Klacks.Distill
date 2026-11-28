@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Infrastructure.Telegram;
 using Klacks.Distill.Tests.Application;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -35,7 +36,10 @@ internal sealed class TelegramReaderHarness
     /// <param name="world">The fake Telegram the reader talks to</param>
     /// <param name="createdUtc">When the account was connected (the backlog boundary comes from it)</param>
     /// <param name="readerLock">The session lock the reader takes, wrapping <see cref="SessionLock"/>; the real lock when null</param>
-    internal TelegramReaderHarness(FakeTelegram world, DateTime createdUtc, Func<ITelegramSessionLock, ITelegramSessionLock>? readerLock = null)
+    /// <param name="readerLogger">The reader's logger; none when null</param>
+    internal TelegramReaderHarness(
+        FakeTelegram world, DateTime createdUtc, Func<ITelegramSessionLock, ITelegramSessionLock>? readerLock = null,
+        ILogger<TelegramChatReader>? readerLogger = null)
     {
         World = world;
         Clock = new MovableClock(createdUtc);
@@ -53,7 +57,7 @@ internal sealed class TelegramReaderHarness
         Reader = new TelegramChatReader(
             new FakeTelegramConnectionFactory(world), readerLock?.Invoke(SessionLock) ?? SessionLock, FloodGate, Accounts, Credentials,
             new TelegramSessionKeeper(Accounts, _protector, NullLogger<TelegramSessionKeeper>.Instance), Clock,
-            NullLogger<TelegramChatReader>.Instance);
+            readerLogger ?? NullLogger<TelegramChatReader>.Instance);
     }
 
     internal Guid AuthorizationId { get; } = Guid.NewGuid();

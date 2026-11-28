@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Telegram;
 using Klacks.Distill.Tests.Telegram;
 using Shouldly;
 
@@ -434,6 +435,25 @@ public class TelegramInterruptionTests
 
         _harness.Delivered.Select(Id).ShouldBe([1, .. Enumerable.Range(2, 59).Where(id => id != 30)]);
         _harness.CursorOf("u2000")!.LastTs.ShouldBe("60");
+    }
+
+    [Test]
+    public async Task The_number_of_mentions_given_up_is_logged_with_the_account_id_only()
+    {
+        var capture = new LogCapture();
+        _harness = new TelegramReaderHarness(_world, Connected, readerLogger: new CapturingLogger<TelegramChatReader>(capture));
+        var team = await MentionGroupWithCursorAsync(4000);
+        AddMentions(team, 2, PiledUpMentions + 1, Connected.AddMinutes(10));
+        capture.Clear();
+
+        await _harness.PassAsync();
+
+        var searched = TelegramDefaults.MaxSearchCallsPerGroupPerPass * TelegramDefaults.HistoryPageSize;
+        var line = capture.Entries.Where(entry => entry.Template.Contains("given up", StringComparison.Ordinal)).ShouldHaveSingleItem();
+        System.Text.RegularExpressions.Regex.Matches(line.Template, @"\{(\w+)\}").Select(match => match.Groups[1].Value)
+            .ShouldBe(["AccountId", "GivenUp"], ignoreOrder: true);
+        line.Message.ShouldContain((PiledUpMentions - searched).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        line.Message.ShouldContain(_harness.Account.Id.ToString());
     }
 
     [Test]

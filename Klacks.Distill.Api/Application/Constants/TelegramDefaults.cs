@@ -9,8 +9,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// polled longest ago (the turn by priority stops at <see cref="MaxPriorityCallsPerPass"/>, checked before every call, also inside a
 /// chat; a group is entered only while all its search calls are left, so the reserve holds at least one whole group search), at most <see cref="MaxHistoryPagesPerChatPerPass"/> history calls for one private chat (its first read included), and at
 /// most <see cref="MaxSearchCallsPerGroupPerPass"/> mention searches for one group (when that cap ends a
-/// group's search before it reached the group's cursor, the older mentions are given up: more than that many pages of piled-up mentions
-/// in one group lose the oldest), so at most <see cref="MaxPacedCallsPerPass"/> paced calls in all (with the spacing below, the bound of the time a
+/// group's search before it reached the group's cursor, the older mentions are given up and their number, as Telegram counts it, is
+/// logged: a group is caught up at its share of a pass, at most <see cref="MaxNewMessagesPerPass"/> and fewer when other chats take
+/// turns; mentions beyond the newest that many pages above its cursor are given up, and while more keep arriving than are delivered
+/// this repeats), so at most <see cref="MaxPacedCallsPerPass"/> paced calls in all (with the spacing below, the bound of the time a
 /// pass holds the account's session lock, apart from the time Telegram takes to answer); it reads at most
 /// <see cref="MaxNewMessagesPerPass"/> new messages per chat and captures at most that many in all. Two calls of one account are at least
 /// <see cref="MinCallSpacingMilliseconds"/> apart; a flood wait up to <see cref="FloodRetryThresholdSeconds"/> is retried by the library,
