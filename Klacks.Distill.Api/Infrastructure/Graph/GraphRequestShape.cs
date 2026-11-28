@@ -7,8 +7,8 @@ namespace Klacks.Distill.Api.Infrastructure.Graph;
 
 /// <summary>
 /// The one Graph request shape Distill may send: GET, https, host and path of <see cref="GraphApiConstants"/>, the query keys exactly
-/// <c>$select</c>, <c>$top</c> and <c>$filter</c>, <c>$select</c> exactly the selected fields and <c>$top</c> exactly the match limit.
-/// Anything else is refused before it is sent.
+/// <c>$select</c>, <c>$top</c> and <c>$filter</c>, <c>$select</c> exactly the selected fields, <c>$top</c> exactly the match limit and
+/// <c>$filter</c> (decoded) a non-empty value in the form <c>internetMessageId eq '…'</c>. Anything else is refused before it is sent.
 /// </summary>
 internal static class GraphRequestShape
 {
@@ -39,6 +39,12 @@ internal static class GraphRequestShape
             && query.TryGetValue(SelectKey, out var select) && select.Count == 1 && select[0] == GraphApiConstants.SelectedFields
             && query.TryGetValue(TopKey, out var top) && top.Count == 1
                 && top[0] == GraphApiConstants.MaxMatches.ToString(CultureInfo.InvariantCulture)
-            && query.TryGetValue(FilterKey, out var filter) && filter.Count == 1 && !string.IsNullOrEmpty(filter[0]);
+            && query.TryGetValue(FilterKey, out var filter) && filter.Count == 1 && IsMessageIdComparison(filter[0]);
     }
+
+    private static bool IsMessageIdComparison(string? filter) =>
+        filter is not null
+        && filter.Length > GraphApiConstants.FilterPrefix.Length + GraphApiConstants.FilterSuffix.Length
+        && filter.StartsWith(GraphApiConstants.FilterPrefix, StringComparison.Ordinal)
+        && filter.EndsWith(GraphApiConstants.FilterSuffix, StringComparison.Ordinal);
 }

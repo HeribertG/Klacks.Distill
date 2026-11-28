@@ -14,7 +14,9 @@ internal static class GraphApiConstants
     internal const string SelectedFields = "id,webLink";
     internal const int MaxMatches = 2;
     internal const string QueryFormat = "?$select={0}&$top={1}&$filter={2}";
-    internal const string FilterFormat = "internetMessageId eq '{0}'";
+    internal const string FilterPrefix = "internetMessageId eq '";
+    internal const string FilterSuffix = SingleQuote;
+    internal const string FilterFormat = FilterPrefix + "{0}" + FilterSuffix;
     internal const string SingleQuote = "'";
     internal const string DoubledQuote = "''";
     internal const int HttpTimeoutSeconds = 30;
