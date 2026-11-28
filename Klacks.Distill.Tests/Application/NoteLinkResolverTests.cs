@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -75,6 +77,38 @@ public class NoteLinkResolverTests
         resolver.RefusalFor(new NoteLinkSource(
                 SourceKind.Imap, null, "7:1", null, account, SourceAuthKind.Password, "me@example.org", "imap.example.org", "<a@b>"))
             .ShouldBe(MailOpenLinkRefusal.NoOpenLink);
+    }
+
+    [Test]
+    public void A_blocked_note_gets_neither_a_link_nor_a_set_up_offer_from_either_method()
+    {
+        var blocker = Substitute.For<INoteLinkBlocker>();
+        blocker.Blocks(Arg.Any<NoteLinkSource>()).Returns(true);
+        var resolver = new NoteLinkResolver([new SlackNoteLinkBuilder(), new MailNoteLinkBuilder()], blocker);
+        var account = Guid.NewGuid();
+        var notSetUp = Microsoft(account, "<a@b>", MailOpenLinkState.NotSetUp);
+        var webmail = new NoteLinkSource(
+            SourceKind.Imap, null, "7:42", null, account, SourceAuthKind.Password, "me@gmx.net", "imap.gmx.net", "<a@b>");
+
+        resolver.LinkFor(webmail).ShouldBeNull();
+        resolver.For(webmail).ShouldBeNull();
+        resolver.LinkFor(Microsoft(account, "<a@b>", MailOpenLinkState.Enabled)).ShouldBeNull();
+        resolver.LinkFor(notSetUp).ShouldBeNull();
+        resolver.RefusalFor(notSetUp).ShouldBe(MailOpenLinkRefusal.NoOpenLink);
+        resolver.RefusalFor(Microsoft(account, "<a@b>", MailOpenLinkState.NeedsRenewal)).ShouldBe(MailOpenLinkRefusal.NoOpenLink);
+        blocker.Received().Blocks(notSetUp);
+    }
+
+    [Test]
+    public void Without_a_blocker_and_with_one_that_blocks_nothing_the_decisions_stay_as_they_are()
+    {
+        var blocker = Substitute.For<INoteLinkBlocker>();
+        var resolver = new NoteLinkResolver([new MailNoteLinkBuilder()], blocker);
+        var notSetUp = Microsoft(Guid.NewGuid(), "<a@b>", MailOpenLinkState.NotSetUp);
+
+        resolver.RefusalFor(notSetUp).ShouldBe(MailOpenLinkRefusal.OpenLinksNotSetUp);
+        new NoteLinkResolver([new MailNoteLinkBuilder()]).RefusalFor(notSetUp).ShouldBe(MailOpenLinkRefusal.OpenLinksNotSetUp);
+        resolver.IsBlocked(notSetUp).ShouldBeFalse();
     }
 
     private static NoteLinkSource Microsoft(Guid account, string? messageId, MailOpenLinkState state) => new(

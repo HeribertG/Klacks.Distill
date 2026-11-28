@@ -13,21 +13,30 @@ namespace Klacks.Distill.Api.Application.Services;
 /// rule that suppresses every open action (a mail that fails its authenticity check) belongs here and nowhere else. A kind without a
 /// builder or a missing source gives null, and the UI shows no open button. <see cref="For"/> gives the direct address only.
 /// <see cref="RefusalFor"/> names, for a source whose <see cref="LinkFor"/> is null, the refusal the open-link route answers; it never
-/// builds a link. A later rule that suppresses links (a mail that fails its authenticity check) must make both give no link and
-/// <c>NoOpenLink</c>. Registered as a singleton.
+/// builds a link. Both ask <see cref="IsBlocked"/> first, so a rule that suppresses links (a mail that fails its authenticity check)
+/// lives in one <see cref="INoteLinkBlocker"/> and makes both give no link and <c>NoOpenLink</c> (never a set-up offer). Registered
+/// as a singleton.
 /// </summary>
 /// <param name="builders">One builder per source kind</param>
-public sealed class NoteLinkResolver(IEnumerable<INoteLinkBuilder> builders)
+/// <param name="blocker">The rule that takes every open action away from a note; none (nothing blocked) when not registered</param>
+public sealed class NoteLinkResolver(IEnumerable<INoteLinkBuilder> builders, INoteLinkBlocker? blocker = null)
 {
     private readonly Dictionary<SourceKind, INoteLinkBuilder> _builders = builders.ToDictionary(builder => builder.Kind);
 
+    public bool IsBlocked(NoteLinkSource source) => blocker?.Blocks(source) == true;
+
     public NoteOpenLink? LinkFor(NoteLinkSource? source) =>
-        source is not null && _builders.TryGetValue(source.Kind, out var builder) ? builder.Link(source) : null;
+        source is not null && !IsBlocked(source) && _builders.TryGetValue(source.Kind, out var builder) ? builder.Link(source) : null;
 
     public string? For(NoteLinkSource? source) => LinkFor(source)?.Url;
 
     public MailOpenLinkRefusal RefusalFor(NoteLinkSource source)
     {
+        if (IsBlocked(source))
+        {
+            return MailOpenLinkRefusal.NoOpenLink;
+        }
+
         if (source.Kind != SourceKind.Imap)
         {
             return MailOpenLinkRefusal.NotMailNote;
