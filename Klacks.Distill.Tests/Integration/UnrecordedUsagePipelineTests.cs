@@ -260,6 +260,22 @@ public class UnrecordedUsagePipelineTests
         await usage.Received(1).AddAsync(yesterday, 2 * FakeDistiller.TokensPerCall, 0, Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public async Task A_failed_probe_does_not_count_toward_the_three_failed_writes_that_close_the_gate()
+    {
+        _breaker.RecordFailedWrite(Today, FakeDistiller.TokensPerCall, 0);
+        _breaker.RecordFailedWrite(Today, FakeDistiller.TokensPerCall, 0);
+        var mails = MailsFrom(FirstUid, LastUid);
+        _reader.MessagesByAccount[MailAccount] = mails;
+        await UsageTableRefusal.RefuseWritesAsync(UsageTableRefusal.DiskFullState);
+
+        var result = await CreatePipeline().RunOnceAsync(CancellationToken.None);
+
+        _distiller.DistilledUids.ShouldBe([FirstUid]);
+        (result.ModelGateCause, result.LlmUnavailable).ShouldBe((ModelGateCauses.UsageNotRecordable, mails.Count - 1));
+        (await NotedUidsAsync()).ShouldBe([FirstUid]);
+    }
+
     private void TripTheBreaker()
     {
         for (var failure = 0; failure < PipelineDefaults.FailedUsageWritesBeforeModelGateCloses; failure++)
