@@ -72,6 +72,9 @@ public partial class NoSendCodeGuardTests
         "Account_ResetAuthorization",
         "Auth_SignUp",
         "Upload_GetFile",
+        "sendMail",
+        "createReply",
+        "createForward",
     ];
 
     private static readonly string[] AllowedSlackMethods =
