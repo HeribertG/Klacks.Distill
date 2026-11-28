@@ -49,6 +49,10 @@ describe('ProviderEditDialogComponent', () => {
   const field = <T extends HTMLElement>(id: string): T => host.querySelector(`#${id}`) as T;
   const keyField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-key');
   const addressField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-address');
+  const nameField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-name');
+  const versionField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-api-version');
+  const priorityField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-priority');
+  const requiresKeyField = (): HTMLInputElement => field<HTMLInputElement>('provider-edit-requires-key');
   const submit = async (): Promise<void> => {
     field<HTMLButtonElement>('provider-edit-submit').click();
     await settle(fixture);
@@ -75,6 +79,7 @@ describe('ProviderEditDialogComponent', () => {
       expect(keyField().value).toBe('');
       expect(textOf(host)).toContain('Leave empty = keep the stored key');
       expect(textOf(host)).toContain('never shows a stored key again');
+      expect(textOf(host)).toContain('on the server');
     });
 
     it('makes the key field a password field with new-password, the opt-out attributes and a hidden identity of its own, never the owner', async () => {
@@ -110,6 +115,39 @@ describe('ProviderEditDialogComponent', () => {
       expect(addressField().value).toBe('https://api.deepseek.com/v1/');
       expect(addressField().getAttribute('maxlength')).toBe('500');
       expect(field<HTMLInputElement>('provider-edit-enabled').checked).toBe(false);
+    });
+
+    it('prefills name, API version, priority and "needs a key" from the provider', async () => {
+      await open(providerOf({ providerName: 'DeepSeek', apiVersion: '2024-06-01', priority: 7, requiresApiKey: false }));
+
+      expect(nameField().value).toBe('DeepSeek');
+      expect(nameField().getAttribute('maxlength')).toBe('100');
+      expect(versionField().value).toBe('2024-06-01');
+      expect(versionField().getAttribute('maxlength')).toBe('50');
+      expect(priorityField().value).toBe('7');
+      expect(priorityField().getAttribute('min')).toBe('1');
+      expect(priorityField().getAttribute('max')).toBe('100');
+      expect(requiresKeyField().checked).toBe(false);
+    });
+
+    it('shows an empty API version field for a provider without one', async () => {
+      await open(providerOf({ apiVersion: null }));
+
+      expect(versionField().value).toBe('');
+    });
+
+    it('has no field for the id, which cannot be changed', async () => {
+      await open();
+
+      expect(host.querySelector('#provider-edit-id')).toBeNull();
+    });
+
+    it('says that a stored key lives on the server and is never shown again', async () => {
+      await open();
+
+      expect(textOf(host.querySelector('#provider-edit-key-hint'))).toBe(
+        'Distill stores a key encrypted on the server and never shows a stored key again. Leave empty = keep the stored key.',
+      );
     });
 
     it('offers "delete the stored key" only when a key is stored', async () => {
@@ -178,7 +216,7 @@ describe('ProviderEditDialogComponent', () => {
       await submit();
       const request = updateRequest();
       expect(Object.keys(request.request.body as object)).not.toContain('apiKey');
-      expect(request.request.body).toEqual({ clearApiKey: false, isEnabled: true });
+      expect(request.request.body).toEqual({ clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true });
       request.flush(null, NO_CONTENT);
       flushReloads();
       await settle(fixture);
@@ -196,7 +234,7 @@ describe('ProviderEditDialogComponent', () => {
       await submit();
       expect(fixture.componentInstance.apiKey()).toBe('');
       const request = updateRequest();
-      expect(request.request.body).toEqual({ apiKey: SECRET_KEY, clearApiKey: false, isEnabled: true });
+      expect(request.request.body).toEqual({ apiKey: SECRET_KEY, clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true });
       expect(JSON.stringify(request.request.body)).not.toContain('api-key:');
       request.flush(null, NO_CONTENT);
       flushReloads();
@@ -244,7 +282,7 @@ describe('ProviderEditDialogComponent', () => {
 
       await submit();
       const request = updateRequest();
-      expect(request.request.body).toEqual({ clearApiKey: true, isEnabled: true });
+      expect(request.request.body).toEqual({ clearApiKey: true, requiresApiKey: true, priority: 10, isEnabled: true });
       request.flush(null, NO_CONTENT);
       flushReloads();
     });
@@ -260,9 +298,75 @@ describe('ProviderEditDialogComponent', () => {
       expect(request.request.body).toEqual({
         apiKey: SECRET_KEY,
         clearApiKey: false,
+        requiresApiKey: true,
         baseUrl: 'https://proxy.example.org/v1/',
+        priority: 10,
         isEnabled: true,
       });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('sends the changed name, API version, priority and "needs a key"', async () => {
+      await open();
+      typeInto(nameField(), ' DeepSeek EU ');
+      typeInto(versionField(), ' 2025-01-01 ');
+      typeInto(priorityField(), '55');
+      requiresKeyField().click();
+      await settle(fixture);
+
+      await submit();
+      const request = updateRequest();
+      expect(request.request.body).toEqual({
+        providerName: 'DeepSeek EU',
+        clearApiKey: false,
+        requiresApiKey: false,
+        apiVersion: '2025-01-01',
+        priority: 55,
+        isEnabled: true,
+      });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('hides the key field, wipes the typed key and sends no key while "needs a key" is off, and the field comes back empty', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+
+      requiresKeyField().click();
+      await settle(fixture);
+      expect(keyField()).toBeNull();
+      expect(fixture.componentInstance.apiKey()).toBe('');
+
+      requiresKeyField().click();
+      await settle(fixture);
+      expect(keyField()).not.toBeNull();
+      expect(keyField().value).toBe('');
+      expect(fixture.componentInstance.apiKey()).toBe('');
+
+      requiresKeyField().click();
+      await settle(fixture);
+      await submit();
+      const request = updateRequest();
+      expect(request.request.body).toEqual({ clearApiKey: false, requiresApiKey: false, priority: 10, isEnabled: true });
+      expect(JSON.stringify(request.request.body)).not.toContain(SECRET_KEY);
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('hides "delete the stored key" while "needs a key" is off and sends clearApiKey false', async () => {
+      await open(providerOf({ hasApiKey: true }));
+      field<HTMLInputElement>('provider-edit-clear').click();
+      await settle(fixture);
+
+      requiresKeyField().click();
+      await settle(fixture);
+      expect(field('provider-edit-clear')).toBeNull();
+
+      await submit();
+      const request = updateRequest();
+      expect(request.request.body).toEqual({ clearApiKey: false, requiresApiKey: false, priority: 10, isEnabled: true });
       request.flush(null, NO_CONTENT);
       flushReloads();
     });
@@ -315,6 +419,40 @@ describe('ProviderEditDialogComponent', () => {
   });
 
   describe('checks before sending', () => {
+    it('asks for a name when it was emptied, and sends nothing', async () => {
+      await open();
+      typeInto(nameField(), '   ');
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toBe('Enter the name of the provider.');
+    });
+
+    it.each(['0', '101', '', '1.5'])('refuses the priority "%s" and names the range', async (priority) => {
+      await open();
+      typeInto(priorityField(), priority);
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toBe('The priority must be a whole number from 1 to 100.');
+    });
+
+    it('keeps the typed key while the entries are refused (nothing was sent)', async () => {
+      await open();
+      typeInto(keyField(), SECRET_KEY);
+      typeInto(priorityField(), '0');
+      await settle(fixture);
+
+      await submit();
+
+      expect(fixture.componentInstance.apiKey()).toBe(SECRET_KEY);
+      expect(alertText()).not.toContain('Enter the key again');
+    });
+
     it('refuses an address that is no web address and sends nothing', async () => {
       await open();
       typeInto(addressField(), 'api.example.org');

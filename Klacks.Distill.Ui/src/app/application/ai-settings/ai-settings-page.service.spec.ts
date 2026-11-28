@@ -6,6 +6,7 @@ import { Signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ProviderAddForm } from '../../domain/models/llm/provider-add-form.interface';
 import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
 import { DistillSettings } from '../../domain/models/settings/distill-settings.interface';
 import { AiSettingsPageService } from './ai-settings-page.service';
@@ -17,6 +18,8 @@ const provider = (overrides: Partial<LlmProvider> = {}): LlmProvider => ({
   providerId: 'deepseek',
   providerName: 'DeepSeek',
   baseUrl: 'https://api.deepseek.com/v1/',
+  apiVersion: null,
+  priority: 10,
   requiresApiKey: true,
   hasApiKey: true,
   isEnabled: true,
@@ -36,10 +39,26 @@ const model = (overrides: Partial<LlmModel> = {}): LlmModel => ({
 const settings: DistillSettings = { noteLanguage: 'de', dailyTokenBudget: 250000, tokensUsedToday: 1200 };
 
 const form = (overrides: Partial<ProviderForm> = {}): ProviderForm => ({
+  providerName: 'DeepSeek',
   apiKey: '',
   clearApiKey: false,
+  requiresApiKey: true,
   baseUrl: 'https://api.deepseek.com/v1/',
+  apiVersion: '',
+  priority: 10,
   isEnabled: true,
+  ...overrides,
+});
+
+const addForm = (overrides: Partial<ProviderAddForm> = {}): ProviderAddForm => ({
+  providerId: 'my-ai',
+  providerName: 'My AI',
+  apiKey: '',
+  requiresApiKey: true,
+  baseUrl: 'https://api.example.org/v1/',
+  apiVersion: '',
+  isEnabled: false,
+  priority: 10,
   ...overrides,
 });
 
@@ -159,7 +178,7 @@ describe('AiSettingsPageService', () => {
       const outcome = outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET })));
 
       const request = one('PUT', '/api/llm/providers/deepseek');
-      expect(request.request.body).toEqual({ apiKey: SECRET, clearApiKey: false, isEnabled: true });
+      expect(request.request.body).toEqual({ apiKey: SECRET, clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true });
       request.flush(null, NO_CONTENT);
 
       expect(outcome.key).toBeNull();
@@ -184,7 +203,7 @@ describe('AiSettingsPageService', () => {
       outcomeOf(service.saveProvider(provider(), form({ apiKey: SECRET, clearApiKey: true })));
 
       const request = one('PUT', '/api/llm/providers/deepseek');
-      expect(request.request.body).toEqual({ clearApiKey: true, isEnabled: true });
+      expect(request.request.body).toEqual({ clearApiKey: true, requiresApiKey: true, priority: 10, isEnabled: true });
       request.flush(null, NO_CONTENT);
       http.match('/api/llm/providers').forEach((entry) => entry.flush([]));
       http.match('/api/llm/models').forEach((entry) => entry.flush([]));
@@ -195,7 +214,14 @@ describe('AiSettingsPageService', () => {
       outcomeOf(service.saveProvider(provider(), form({ baseUrl: 'https://proxy.example.org/v1/', apiKey: SECRET })));
 
       const request = one('PUT', '/api/llm/providers/deepseek');
-      expect(request.request.body).toEqual({ apiKey: SECRET, clearApiKey: false, baseUrl: 'https://proxy.example.org/v1/', isEnabled: true });
+      expect(request.request.body).toEqual({
+        apiKey: SECRET,
+        clearApiKey: false,
+        requiresApiKey: true,
+        baseUrl: 'https://proxy.example.org/v1/',
+        priority: 10,
+        isEnabled: true,
+      });
       request.flush(null, NO_CONTENT);
       http.match('/api/llm/providers').forEach((entry) => entry.flush([]));
       http.match('/api/llm/models').forEach((entry) => entry.flush([]));
@@ -254,6 +280,126 @@ describe('AiSettingsPageService', () => {
       settleReloads();
       expect(failed.key).not.toContain(SECRET);
       expect(signalSnapshot()).not.toContain(SECRET);
+    });
+  });
+
+  describe('addProvider', () => {
+    it('sends the request of the form, with the typed key, and reloads the providers and the models on success', () => {
+      loadAll();
+      const outcome = outcomeOf(service.addProvider(addForm({ apiKey: ` ${SECRET} ` })));
+
+      const request = one('POST', '/api/llm/providers');
+      expect(request.request.body).toEqual({
+        providerId: 'my-ai',
+        providerName: 'My AI',
+        apiKey: SECRET,
+        requiresApiKey: true,
+        baseUrl: 'https://api.example.org/v1/',
+        isEnabled: false,
+        priority: 10,
+      });
+      request.flush(null, NO_CONTENT);
+
+      expect(outcome).toEqual({ key: null, saved: true });
+      one('GET', '/api/llm/providers').flush([provider(), provider({ providerId: 'my-ai', providerName: 'My AI', isEnabled: false })]);
+      one('GET', '/api/llm/models').flush([model()]);
+      expect(service.providers().map((entry) => entry.providerId)).toEqual(['deepseek', 'my-ai']);
+    });
+
+    it.each([
+      [400, 'ai-settings.provider.error.add-invalid'],
+      [409, 'ai-settings.provider.error.exists'],
+      [500, 'errors.generic'],
+      [0, 'errors.unreachable'],
+    ])('answers status %i with the key %s', (status, key) => {
+      loadAll();
+      const outcome = outcomeOf(service.addProvider(addForm({ apiKey: SECRET })));
+
+      reply(one('POST', '/api/llm/providers'), status);
+
+      expect(outcome).toEqual({ key, saved: false });
+      settleReloads();
+    });
+
+    it('reloads the lists after a 409 (the list the owner saw is out of date) and not after a 400', () => {
+      loadAll();
+      outcomeOf(service.addProvider(addForm()));
+      reply(one('POST', '/api/llm/providers'), 400);
+      http.expectNone('/api/llm/providers');
+
+      outcomeOf(service.addProvider(addForm()));
+      reply(one('POST', '/api/llm/providers'), 409);
+      one('GET', '/api/llm/providers').flush([]);
+      one('GET', '/api/llm/models').flush([]);
+    });
+
+    it('says neither "saved" nor an error text when the session ended (401), and reloads nothing', () => {
+      loadAll();
+      const outcome = outcomeOf(service.addProvider(addForm({ apiKey: SECRET })));
+
+      reply(one('POST', '/api/llm/providers'), 401);
+
+      expect(outcome).toEqual({ key: null, saved: false });
+      http.expectNone('/api/llm/providers');
+      http.expectNone('/api/llm/models');
+    });
+
+    it('never keeps the key in any signal or in the answer, after success or failure', () => {
+      loadAll();
+      outcomeOf(service.addProvider(addForm({ apiKey: SECRET })));
+      expect(signalSnapshot()).not.toContain(SECRET);
+      one('POST', '/api/llm/providers').flush(null, NO_CONTENT);
+      http.match('/api/llm/providers').forEach((entry) => entry.flush([provider()]));
+      http.match('/api/llm/models').forEach((entry) => entry.flush([model()]));
+      expect(signalSnapshot()).not.toContain(SECRET);
+
+      const failed = outcomeOf(service.addProvider(addForm({ apiKey: SECRET })));
+      reply(one('POST', '/api/llm/providers'), 400);
+      expect(failed.key).not.toContain(SECRET);
+      expect(signalSnapshot()).not.toContain(SECRET);
+    });
+  });
+
+  describe('deleteProvider', () => {
+    it('deletes the provider and reloads the providers AND the models, because the models go with it', () => {
+      loadAll();
+      const outcome = result(service.deleteProvider('deepseek'));
+
+      one('DELETE', '/api/llm/providers/deepseek').flush(null, NO_CONTENT);
+
+      expect(outcome.key).toBeNull();
+      one('GET', '/api/llm/providers').flush([]);
+      one('GET', '/api/llm/models').flush([]);
+      expect(service.providers()).toEqual([]);
+      expect(service.models()).toEqual([]);
+    });
+
+    it.each([
+      [404, 'ai-settings.provider.error.gone'],
+      [409, 'ai-settings.provider.error.is-default'],
+      [500, 'errors.generic'],
+      [0, 'errors.unreachable'],
+    ])('maps status %i of deleting to %s', (status, key) => {
+      loadAll();
+      const outcome = result(service.deleteProvider('deepseek'));
+
+      reply(one('DELETE', '/api/llm/providers/deepseek'), status);
+
+      expect(outcome.key).toBe(key);
+      settleReloads();
+    });
+
+    it('reloads both lists after a 404 or 409 and none after a 500', () => {
+      loadAll();
+      result(service.deleteProvider('deepseek'));
+      reply(one('DELETE', '/api/llm/providers/deepseek'), 500);
+      http.expectNone('/api/llm/providers');
+      http.expectNone('/api/llm/models');
+
+      result(service.deleteProvider('deepseek'));
+      reply(one('DELETE', '/api/llm/providers/deepseek'), 409);
+      one('GET', '/api/llm/providers').flush([provider()]);
+      one('GET', '/api/llm/models').flush([model()]);
     });
   });
 

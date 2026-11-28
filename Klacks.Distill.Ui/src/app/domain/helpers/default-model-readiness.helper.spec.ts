@@ -8,6 +8,8 @@ const provider = (overrides: Partial<LlmProvider> = {}): LlmProvider => ({
   providerId: 'deepseek',
   providerName: 'DeepSeek',
   baseUrl: 'https://api.deepseek.com/v1/',
+  apiVersion: null,
+  priority: 10,
   requiresApiKey: true,
   hasApiKey: true,
   isEnabled: true,

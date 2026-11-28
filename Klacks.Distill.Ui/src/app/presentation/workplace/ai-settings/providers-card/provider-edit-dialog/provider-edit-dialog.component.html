@@ -5,6 +5,22 @@
     </h2>
   </div>
   <div class="modal-body">
+    <div class="field">
+      <label class="form-label" for="provider-edit-name">{{ 'ai-settings.provider.field.name' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="provider-edit-name"
+        name="provider-name"
+        autocomplete="off"
+        #nameInput
+        [value]="providerName()"
+        [attr.maxlength]="nameMaxLength"
+        aria-describedby="provider-edit-error"
+        (input)="providerName.set(nameInput.value)"
+      />
+    </div>
+
     <div class="form-check field">
       <input
         class="form-check-input"
@@ -17,7 +33,7 @@
       <label class="form-check-label" for="provider-edit-enabled">{{ 'ai-settings.provider.enabled' | translate }}</label>
     </div>
 
-    @if (!clearKey()) {
+    @if (!clearKey() && requiresApiKey()) {
       <div class="field">
         <app-username-hint [username]="identity()" />
         <label class="form-label" for="provider-edit-key">{{ 'ai-settings.provider.key' | translate }}</label>
@@ -36,7 +52,7 @@
       </div>
     }
 
-    @if (provider()?.hasApiKey) {
+    @if (provider()?.hasApiKey && requiresApiKey()) {
       <div class="form-check field">
         <input
           class="form-check-input"
@@ -74,6 +90,56 @@
       </div>
     </div>
 
+    <div class="field">
+      <label class="form-label" for="provider-edit-api-version">{{ 'ai-settings.provider.field.api-version' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="provider-edit-api-version"
+        name="provider-api-version"
+        autocomplete="off"
+        spellcheck="false"
+        #apiVersionInput
+        [value]="apiVersion()"
+        [attr.maxlength]="apiVersionMaxLength"
+        aria-describedby="provider-edit-api-version-hint provider-edit-error"
+        (input)="apiVersion.set(apiVersionInput.value)"
+      />
+      <div class="form-text" id="provider-edit-api-version-hint">{{ 'ai-settings.provider.field.api-version-hint' | translate }}</div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="provider-edit-priority">{{ 'ai-settings.provider.field.priority' | translate }}</label>
+      <input
+        class="form-control priority-input"
+        type="number"
+        id="provider-edit-priority"
+        name="provider-priority"
+        autocomplete="off"
+        inputmode="numeric"
+        step="1"
+        #priorityInput
+        [value]="priorityText()"
+        [attr.min]="priorityRange.min"
+        [attr.max]="priorityRange.max"
+        aria-describedby="provider-edit-priority-hint provider-edit-error"
+        (input)="priorityText.set(priorityInput.value)"
+      />
+      <div class="form-text" id="provider-edit-priority-hint">{{ 'ai-settings.provider.field.priority-hint' | translate: priorityRange }}</div>
+    </div>
+
+    <div class="form-check field">
+      <input
+        class="form-check-input"
+        type="checkbox"
+        id="provider-edit-requires-key"
+        #requiresKey
+        [checked]="requiresApiKey()"
+        (change)="toggleRequiresKey(requiresKey.checked)"
+      />
+      <label class="form-check-label" for="provider-edit-requires-key">{{ 'ai-settings.provider.field.requires-key' | translate }}</label>
+    </div>
+
     @if (showAddressWarning()) {
       <div class="alert alert-warning address-warning" role="status">
         {{ 'ai-settings.provider.address-change-warning' | translate }}
@@ -82,7 +148,7 @@
 
     <div class="field-error" id="provider-edit-error" role="alert" aria-live="assertive">
       @if (errorKey(); as key) {
-        <p class="error-text">{{ key | translate }}</p>
+        <p class="error-text">{{ key | translate: priorityRange }}</p>
         @if (keyEmptied()) {
           <p class="error-text">{{ 'ai-settings.provider.key-retype' | translate }}</p>
         }

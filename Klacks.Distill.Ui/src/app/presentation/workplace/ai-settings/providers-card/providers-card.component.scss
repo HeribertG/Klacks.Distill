@@ -22,6 +22,10 @@
   @include page.settings-card-note;
 }
 
+.action-error:empty {
+  display: none;
+}
+
 .empty {
   @include page.empty-state-single;
 }

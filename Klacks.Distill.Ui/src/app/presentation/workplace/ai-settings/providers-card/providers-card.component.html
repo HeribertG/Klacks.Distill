@@ -1,10 +1,19 @@
 <section class="card" aria-labelledby="providers-title">
   <div class="card-head">
     <h3 class="container-header" id="providers-title">{{ 'ai-settings.provider.title' | translate }}</h3>
+    <button appIconCommand type="button" class="add-provider" [label]="'ai-settings.provider.add' | translate" (click)="add()">
+      <fa-icon [icon]="icons.add" aria-hidden="true" />
+    </button>
   </div>
   <div class="container-line"></div>
 
   <div class="card-body">
+    <div class="action-error" role="alert" aria-live="assertive">
+      @if (actionErrorKey(); as key) {
+        <div class="alert alert-danger">{{ key | translate }}</div>
+      }
+    </div>
+
     <p class="privacy">{{ 'ai-settings.provider.privacy' | translate }}</p>
 
     @if (page.providers().length === 0) {
@@ -53,6 +62,18 @@
               (click)="edit(provider)"
             >
               <fa-icon [icon]="icons.edit" aria-hidden="true" />
+            </button>
+            @let isDefaultProvider = defaultProviderIds().has(provider.providerId);
+            <button
+              appIconCommand
+              type="button"
+              class="delete-button"
+              tone="danger"
+              [label]="(isDefaultProvider ? 'ai-settings.provider.delete-blocked-label' : 'ai-settings.provider.delete-label') | translate: { name: provider.providerName }"
+              [disabled]="isDefaultProvider || busyProviderId() !== null"
+              (click)="remove(provider)"
+            >
+              <fa-icon [icon]="icons.remove" aria-hidden="true" />
             </button>
           </li>
         }

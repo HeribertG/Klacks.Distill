@@ -4,9 +4,11 @@
  * Data flow of the section "KI" of the settings page: the providers, the models and the general settings. Each list loads on its
  * own, so one failing list does not hide the others. Every write returns null when it worked, else the i18n key of the
  * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date). Saving
- * a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the sign-in page
- * takes over and says nothing).
- * The API key typed for a provider only passes through saveProvider into the request body; it is never stored here.
+ * or adding a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the
+ * sign-in page takes over and says nothing). Adding or deleting a provider reloads the providers and the models, because the
+ * models of a provider go with it.
+ * The API key typed for a provider only passes through saveProvider and addProvider into the request body; it is never
+ * stored here.
  * Provided by the page component, so everything ends with the page.
  * @param providers - The AI providers, without keys (only whether a key is stored)
  * @param models - The configured models
@@ -20,12 +22,14 @@ import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { defaultModelProblem } from '../../domain/helpers/default-model-readiness.helper';
+import { providerAddRequest } from '../../domain/helpers/provider-add-request.helper';
 import { providerUpdateRequest } from '../../domain/helpers/provider-update-request.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
 import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ProviderAddForm } from '../../domain/models/llm/provider-add-form.interface';
 import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
 import { DistillSettings } from '../../domain/models/settings/distill-settings.interface';
 import { UpdateDistillSettingsRequest } from '../../domain/models/settings/update-distill-settings-request.interface';
@@ -35,6 +39,8 @@ import {
   MODEL_ADD_ERROR_KEYS,
   MODEL_DEFAULT_ERROR_KEYS,
   MODEL_DELETE_ERROR_KEYS,
+  PROVIDER_ADD_ERROR_KEYS,
+  PROVIDER_DELETE_ERROR_KEYS,
   PROVIDER_UPDATE_ERROR_KEYS,
   SETTINGS_UPDATE_ERROR_KEYS,
 } from './ai-settings-error-keys.constants';
@@ -42,6 +48,9 @@ import { LoadedResource } from '../shared/loaded-resource';
 import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
 import { ProviderSaveOutcome } from './provider-save-outcome.interface';
 import { WriteResult } from './write-result.interface';
+
+const outcomeOf = (result: WriteResult): ProviderSaveOutcome =>
+  result.sessionEnded ? { saved: false, errorKey: null } : { saved: result.errorKey === null, errorKey: result.errorKey };
 
 @Injectable()
 export class AiSettingsPageService {
@@ -77,12 +86,17 @@ export class AiSettingsPageService {
       this.llm.updateProvider(provider.providerId, providerUpdateRequest(provider, form)),
       PROVIDER_UPDATE_ERROR_KEYS,
       () => this.reloadProvidersAndModels(),
-    ).pipe(
-      map(
-        (result): ProviderSaveOutcome =>
-          result.sessionEnded ? { saved: false, errorKey: null } : { saved: result.errorKey === null, errorKey: result.errorKey },
-      ),
-    );
+    ).pipe(map(outcomeOf));
+  }
+
+  addProvider(form: ProviderAddForm): Observable<ProviderSaveOutcome> {
+    return this.attempt(this.llm.addProvider(providerAddRequest(form)), PROVIDER_ADD_ERROR_KEYS, () =>
+      this.reloadProvidersAndModels(),
+    ).pipe(map(outcomeOf));
+  }
+
+  deleteProvider(providerId: string): Observable<string | null> {
+    return this.write(this.llm.deleteProvider(providerId), PROVIDER_DELETE_ERROR_KEYS, () => this.reloadProvidersAndModels());
   }
 
   addModel(request: AddLlmModelRequest): Observable<string | null> {

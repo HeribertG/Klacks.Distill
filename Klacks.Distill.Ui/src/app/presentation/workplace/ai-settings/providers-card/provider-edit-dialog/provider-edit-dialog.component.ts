@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Dialog to change one AI provider: key, address and the enabled switch. The key is write-only: the field is empty when
+ * Dialog to change one AI provider: name, address, API version, priority, whether it needs a key, the key and the enabled
+ * switch (the id cannot be changed). The entries are checked before they are sent. The key is write-only: the field is empty when
  * the dialog opens (the server never returns a stored key), is emptied before every request and stays empty after a
  * success, a failure or a cancel, and an empty field keeps the stored key. A changed scheme, server or port makes the
  * server delete the stored key; the dialog warns before that happens. The key is also emptied when the dialog is destroyed,
@@ -11,9 +12,13 @@
  * openGuardedDialog and the injector of the page, so it shares the page service.
  * @param provider - The provider that is edited, set by configure()
  * @param identity - The hidden user name next to the key field: the fixed text api-key: and the provider id, never the owner
+ * @param providerName - The text of the name field
  * @param apiKey - The text of the key field; never kept after a save
  * @param clearKey - "Delete the stored key" is checked (the key field is hidden then)
  * @param baseUrl - The text of the address field
+ * @param apiVersion - The text of the API version field
+ * @param priorityText - The text of the priority field; parsed when it is sent
+ * @param requiresApiKey - The provider needs an API key (the key field and "delete the stored key" are hidden and the typed key is wiped when it does not)
  * @param isEnabled - The enabled switch
  * @param busy - True while the save runs
  */
@@ -22,16 +27,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
-import {
-  PROVIDER_ADDRESS_INVALID_KEY,
-  PROVIDER_ADDRESS_REQUIRED_KEY,
-} from '../../../../../application/ai-settings/ai-settings-error-keys.constants';
+import { PROVIDER_ADDRESS_REQUIRED_KEY } from '../../../../../application/ai-settings/ai-settings-error-keys.constants';
 import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
 import { ProviderSaveOutcome } from '../../../../../application/ai-settings/provider-save-outcome.interface';
 import { AiSettingsLimits } from '../../../../../domain/constants/ai-settings-limits.constants';
 import { endpointChanged, isAbsoluteHttpUrl } from '../../../../../domain/helpers/provider-address.helper';
+import { PROVIDER_ADDRESS_NOT_URL_KEY, parsePriority, providerCommonErrorKey } from '../../../../../domain/helpers/provider-entry.helper';
 import { apiKeyIdentity } from '../../../../../domain/helpers/secret-identity.helper';
 import { LlmProvider } from '../../../../../domain/models/llm/llm-provider.interface';
+import { ProviderForm } from '../../../../../domain/models/llm/provider-form.interface';
 import { PasswordInputComponent } from '../../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../../toast/toast.service';
@@ -55,11 +59,18 @@ export class ProviderEditDialogComponent {
 
   readonly keyMaxLength = AiSettingsLimits.API_KEY_MAX_LENGTH;
   readonly addressMaxLength = AiSettingsLimits.BASE_URL_MAX_LENGTH;
+  readonly nameMaxLength = AiSettingsLimits.PROVIDER_NAME_MAX_LENGTH;
+  readonly apiVersionMaxLength = AiSettingsLimits.API_VERSION_MAX_LENGTH;
+  readonly priorityRange = { min: AiSettingsLimits.PRIORITY_MIN, max: AiSettingsLimits.PRIORITY_MAX };
 
   readonly provider = signal<LlmProvider | null>(null);
+  readonly providerName = signal('');
   readonly apiKey = signal('');
   readonly clearKey = signal(false);
   readonly baseUrl = signal('');
+  readonly apiVersion = signal('');
+  readonly priorityText = signal(String(AiSettingsLimits.PRIORITY_DEFAULT));
+  readonly requiresApiKey = signal(true);
   readonly isEnabled = signal(true);
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
@@ -83,13 +94,24 @@ export class ProviderEditDialogComponent {
 
   configure(provider: LlmProvider): void {
     this.provider.set(provider);
+    this.providerName.set(provider.providerName);
     this.baseUrl.set(provider.baseUrl ?? '');
+    this.apiVersion.set(provider.apiVersion ?? '');
+    this.priorityText.set(String(provider.priority));
+    this.requiresApiKey.set(provider.requiresApiKey);
     this.isEnabled.set(provider.isEnabled);
   }
 
   toggleClearKey(checked: boolean): void {
     this.clearKey.set(checked);
     if (checked) {
+      this.apiKey.set('');
+    }
+  }
+
+  toggleRequiresKey(checked: boolean): void {
+    this.requiresApiKey.set(checked);
+    if (!checked) {
       this.apiKey.set('');
     }
   }
@@ -109,7 +131,16 @@ export class ProviderEditDialogComponent {
       this.keyEmptied.set(false);
       return;
     }
-    const form = { apiKey: this.apiKey(), clearApiKey: this.clearKey(), baseUrl: this.baseUrl(), isEnabled: this.isEnabled() };
+    const form: ProviderForm = {
+      providerName: this.providerName(),
+      apiKey: this.requiresApiKey() ? this.apiKey() : '',
+      clearApiKey: this.clearKey(),
+      requiresApiKey: this.requiresApiKey(),
+      baseUrl: this.baseUrl(),
+      apiVersion: this.apiVersion(),
+      priority: parsePriority(this.priorityText()) ?? AiSettingsLimits.PRIORITY_DEFAULT,
+      isEnabled: this.isEnabled(),
+    };
     this.keyEmptied.set(form.apiKey.trim() !== '');
     this.apiKey.set('');
     this.busy.set(true);
@@ -141,10 +172,16 @@ export class ProviderEditDialogComponent {
   }
 
   private clientCheckKey(provider: LlmProvider): string | null {
+    const common = providerCommonErrorKey({
+      providerName: this.providerName(),
+      apiVersion: this.apiVersion(),
+      priorityText: this.priorityText(),
+    });
+    if (common !== null) return common;
     const address = this.baseUrl().trim();
     if (address === '') {
       return provider.baseUrl === null ? PROVIDER_ADDRESS_REQUIRED_KEY : null;
     }
-    return isAbsoluteHttpUrl(address) ? null : PROVIDER_ADDRESS_INVALID_KEY;
+    return isAbsoluteHttpUrl(address) ? null : PROVIDER_ADDRESS_NOT_URL_KEY;
   }
 }

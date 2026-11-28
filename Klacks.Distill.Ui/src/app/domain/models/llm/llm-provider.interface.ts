@@ -4,6 +4,8 @@ export interface LlmProvider {
   readonly providerId: string;
   readonly providerName: string;
   readonly baseUrl: string | null;
+  readonly apiVersion: string | null;
+  readonly priority: number;
   readonly requiresApiKey: boolean;
   readonly hasApiKey: boolean;
   readonly isEnabled: boolean;

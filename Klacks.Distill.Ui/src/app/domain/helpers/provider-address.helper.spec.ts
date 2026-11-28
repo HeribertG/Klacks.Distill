@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { endpointChanged, isAbsoluteHttpUrl } from './provider-address.helper';
+import { endpointChanged, isAbsoluteHttpUrl, isAllowedNewProviderAddress, isThisComputer } from './provider-address.helper';
 
 describe('endpointChanged', () => {
   const stored = 'https://api.deepseek.com/v1/';
@@ -43,5 +43,36 @@ describe('isAbsoluteHttpUrl', () => {
     expect(isAbsoluteHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isAbsoluteHttpUrl('api.example.org/v1')).toBe(false);
     expect(isAbsoluteHttpUrl('')).toBe(false);
+  });
+});
+
+describe('isThisComputer', () => {
+  it('is true for localhost, the 127 range and the IPv6 loopback, in any case', () => {
+    expect(isThisComputer('localhost')).toBe(true);
+    expect(isThisComputer('LocalHost')).toBe(true);
+    expect(isThisComputer('127.0.0.1')).toBe(true);
+    expect(isThisComputer('127.1.2.3')).toBe(true);
+    expect(isThisComputer('[::1]')).toBe(true);
+  });
+
+  it('is false for other hosts', () => {
+    expect(isThisComputer('api.example.org')).toBe(false);
+    expect(isThisComputer('192.168.0.5')).toBe(false);
+    expect(isThisComputer('localhost.example.org')).toBe(false);
+  });
+});
+
+describe('isAllowedNewProviderAddress', () => {
+  it('allows https and http to this computer', () => {
+    expect(isAllowedNewProviderAddress('https://api.example.org/v1/')).toBe(true);
+    expect(isAllowedNewProviderAddress(' http://localhost:11434/v1/ ')).toBe(true);
+  });
+
+  it('refuses http to another host, user info, a fragment and anything that is no address', () => {
+    expect(isAllowedNewProviderAddress('http://api.example.org/')).toBe(false);
+    expect(isAllowedNewProviderAddress('https://u:p@api.example.org/')).toBe(false);
+    expect(isAllowedNewProviderAddress('https://api.example.org/#x')).toBe(false);
+    expect(isAllowedNewProviderAddress('https://api.example.org/#')).toBe(false);
+    expect(isAllowedNewProviderAddress('nope')).toBe(false);
   });
 });

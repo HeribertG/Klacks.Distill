@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Builds the body of the provider update from the dialog form. The apiKey property exists only when a key was typed and
- * "delete the stored key" is off; the address is sent only when it differs from the stored one.
+ * Builds the body of the provider update from the dialog form. The apiKey property exists only when a key was typed,
+ * "delete the stored key" is off and the provider requires a key (a provider that does not require one never gets a key
+ * sent, and clearApiKey is then sent as false); the address, the name and the API version are sent only when they differ from the stored
+ * ones (and are not blank); requiresApiKey and priority are always sent.
  * @param provider - The provider as the API listed it
  * @param form - The entries of the dialog
  */
@@ -13,10 +15,16 @@ import { UpdateLlmProviderRequest } from '../models/llm/update-llm-provider-requ
 export function providerUpdateRequest(provider: LlmProvider, form: ProviderForm): UpdateLlmProviderRequest {
   const apiKey = form.apiKey.trim();
   const baseUrl = form.baseUrl.trim();
+  const providerName = form.providerName.trim();
+  const apiVersion = form.apiVersion.trim();
   return {
-    ...(apiKey !== '' && !form.clearApiKey ? { apiKey } : {}),
-    clearApiKey: form.clearApiKey,
+    ...(providerName !== '' && providerName !== provider.providerName ? { providerName } : {}),
+    ...(form.requiresApiKey && apiKey !== '' && !form.clearApiKey ? { apiKey } : {}),
+    clearApiKey: form.requiresApiKey && form.clearApiKey,
+    requiresApiKey: form.requiresApiKey,
     ...(baseUrl !== '' && baseUrl !== (provider.baseUrl ?? '') ? { baseUrl } : {}),
+    ...(apiVersion !== '' && apiVersion !== (provider.apiVersion ?? '') ? { apiVersion } : {}),
+    priority: form.priority,
     isEnabled: form.isEnabled,
   };
 }

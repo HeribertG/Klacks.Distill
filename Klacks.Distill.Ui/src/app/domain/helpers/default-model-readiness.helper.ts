@@ -13,12 +13,8 @@
 import { DefaultModelProblem } from '../models/llm/default-model-problem.interface';
 import { LlmModel } from '../models/llm/llm-model.interface';
 import { LlmProvider } from '../models/llm/llm-provider.interface';
+import { HTTP, HTTPS, isThisComputer } from './provider-address.helper';
 
-const HTTPS = 'https:';
-const HTTP = 'http:';
-const LOCAL_HOST_NAME = 'localhost';
-const IPV6_LOOPBACK = '[::1]';
-const IPV4_LOOPBACK = /^127(?:\.\d{1,3}){3}$/;
 const REASON_KEYS = {
   noDefault: 'ai-settings.readiness.no-default',
   modelOff: 'ai-settings.readiness.model-off',
@@ -30,11 +26,6 @@ const REASON_KEYS = {
 } as const;
 
 const problem = (reasonKey: string, params: Readonly<Record<string, string>> = {}): DefaultModelProblem => ({ reasonKey, params });
-
-const isThisComputer = (hostname: string): boolean => {
-  const host = hostname.toLowerCase();
-  return host === LOCAL_HOST_NAME || host === IPV6_LOOPBACK || IPV4_LOOPBACK.test(host);
-};
 
 const addressAllowed = (provider: LlmProvider, address: URL): boolean => {
   if (address.username !== '' || address.password !== '') return false;

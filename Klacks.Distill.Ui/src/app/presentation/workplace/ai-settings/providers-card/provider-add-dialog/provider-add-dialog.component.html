@@ -1,0 +1,156 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="provider-add-title">{{ 'ai-settings.provider.add-title' | translate }}</h2>
+  </div>
+  <div class="modal-body">
+    <div class="field">
+      <label class="form-label" for="provider-add-id">{{ 'ai-settings.provider.field.id' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="provider-add-id"
+        name="provider-id"
+        autocomplete="off"
+        spellcheck="false"
+        #idInput
+        [value]="providerId()"
+        [attr.maxlength]="idMaxLength"
+        aria-describedby="provider-add-id-hint provider-add-error"
+        (input)="providerId.set(idInput.value)"
+      />
+      <div class="form-text" id="provider-add-id-hint">{{ 'ai-settings.provider.field.id-hint' | translate }}</div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="provider-add-name">{{ 'ai-settings.provider.field.name' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="provider-add-name"
+        name="provider-name"
+        autocomplete="off"
+        #nameInput
+        [value]="providerName()"
+        [attr.maxlength]="nameMaxLength"
+        aria-describedby="provider-add-error"
+        (input)="providerName.set(nameInput.value)"
+      />
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="provider-add-address">{{ 'ai-settings.provider.address' | translate }}</label>
+      <input
+        class="form-control"
+        type="url"
+        id="provider-add-address"
+        name="provider-address"
+        autocomplete="off"
+        spellcheck="false"
+        #address
+        [value]="baseUrl()"
+        [attr.maxlength]="addressMaxLength"
+        aria-describedby="provider-add-address-hint provider-add-error"
+        (input)="baseUrl.set(address.value)"
+      />
+      <div class="form-text" id="provider-add-address-hint">{{ 'ai-settings.provider.address-hint-add' | translate }}</div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="provider-add-api-version">{{ 'ai-settings.provider.field.api-version' | translate }}</label>
+      <input
+        class="form-control"
+        type="text"
+        id="provider-add-api-version"
+        name="provider-api-version"
+        autocomplete="off"
+        spellcheck="false"
+        #apiVersionInput
+        [value]="apiVersion()"
+        [attr.maxlength]="apiVersionMaxLength"
+        aria-describedby="provider-add-api-version-hint provider-add-error"
+        (input)="apiVersion.set(apiVersionInput.value)"
+      />
+      <div class="form-text" id="provider-add-api-version-hint">{{ 'ai-settings.provider.field.api-version-hint' | translate }}</div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="provider-add-priority">{{ 'ai-settings.provider.field.priority' | translate }}</label>
+      <input
+        class="form-control priority-input"
+        type="number"
+        id="provider-add-priority"
+        name="provider-priority"
+        autocomplete="off"
+        inputmode="numeric"
+        step="1"
+        #priorityInput
+        [value]="priorityText()"
+        [attr.min]="priorityRange.min"
+        [attr.max]="priorityRange.max"
+        aria-describedby="provider-add-priority-hint provider-add-error"
+        (input)="priorityText.set(priorityInput.value)"
+      />
+      <div class="form-text" id="provider-add-priority-hint">{{ 'ai-settings.provider.field.priority-hint' | translate: priorityRange }}</div>
+    </div>
+
+    <div class="form-check field">
+      <input
+        class="form-check-input"
+        type="checkbox"
+        id="provider-add-requires-key"
+        #requiresKey
+        [checked]="requiresApiKey()"
+        (change)="toggleRequiresKey(requiresKey.checked)"
+      />
+      <label class="form-check-label" for="provider-add-requires-key">{{ 'ai-settings.provider.field.requires-key' | translate }}</label>
+    </div>
+
+    @if (requiresApiKey()) {
+      <div class="field">
+        <app-username-hint [username]="identity()" />
+        <label class="form-label" for="provider-add-key">{{ 'ai-settings.provider.key' | translate }}</label>
+        <app-password-input
+          inputId="provider-add-key"
+          name="api-key"
+          autocomplete="new-password"
+          [passwordManagerOptOut]="true"
+          showLabelKey="ai-settings.provider.key-show"
+          hideLabelKey="ai-settings.provider.key-hide"
+          [maxLength]="keyMaxLength"
+          describedBy="provider-add-key-hint provider-add-error"
+          [(value)]="apiKey"
+        />
+        <div class="form-text" id="provider-add-key-hint">{{ 'ai-settings.provider.key-hint-add' | translate }}</div>
+      </div>
+    }
+
+    <div class="form-check field">
+      <input
+        class="form-check-input"
+        type="checkbox"
+        id="provider-add-enabled"
+        #enabled
+        [checked]="isEnabled()"
+        aria-describedby="provider-add-enabled-hint"
+        (change)="isEnabled.set(enabled.checked)"
+      />
+      <label class="form-check-label" for="provider-add-enabled">{{ 'ai-settings.provider.enabled' | translate }}</label>
+      <div class="form-text" id="provider-add-enabled-hint">{{ 'ai-settings.provider.enabled-hint-add' | translate }}</div>
+    </div>
+
+    <div class="field-error" id="provider-add-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate: priorityRange }}</p>
+        @if (keyEmptied()) {
+          <p class="error-text">{{ 'ai-settings.provider.key-retype-add' | translate }}</p>
+        }
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="provider-add-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" class="btn btn-primary save-btn" id="provider-add-submit" [disabled]="busy()">
+      {{ 'common.save' | translate }}
+    </button>
+  </div>
+</form>

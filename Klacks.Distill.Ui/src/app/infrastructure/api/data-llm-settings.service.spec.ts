@@ -24,22 +24,80 @@ describe('DataLlmSettingsService', () => {
     service.providers().subscribe((list) => (providers = list));
 
     http.expectOne({ method: 'GET', url: '/api/llm/providers' }).flush([
-      { providerId: 'deepseek', providerName: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1/', requiresApiKey: true, hasApiKey: false, isEnabled: false },
+      {
+        providerId: 'deepseek',
+        providerName: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1/',
+        apiVersion: '2024-06-01',
+        priority: 3,
+        requiresApiKey: true,
+        hasApiKey: false,
+        isEnabled: false,
+      },
     ]);
 
     expect(providers?.map((provider) => provider.providerId)).toEqual(['deepseek']);
+    expect(providers?.[0].apiVersion).toBe('2024-06-01');
+    expect(providers?.[0].priority).toBe(3);
+  });
+
+  it('treats a provider of an older API, without apiVersion and priority, as no API version and priority 10', () => {
+    let providers: readonly LlmProvider[] | undefined;
+    service.providers().subscribe((list) => (providers = list));
+
+    http.expectOne({ method: 'GET', url: '/api/llm/providers' }).flush([
+      { providerId: 'deepseek', providerName: 'DeepSeek', baseUrl: null, requiresApiKey: true, hasApiKey: false, isEnabled: false },
+    ]);
+
+    expect(providers?.[0].apiVersion).toBeNull();
+    expect(providers?.[0].priority).toBe(10);
+  });
+
+  it('keeps a priority of 0 sent by the API instead of replacing it with the default', () => {
+    let providers: readonly LlmProvider[] | undefined;
+    service.providers().subscribe((list) => (providers = list));
+
+    http.expectOne({ method: 'GET', url: '/api/llm/providers' }).flush([
+      { providerId: 'a', providerName: 'A', baseUrl: null, apiVersion: null, priority: 0, requiresApiKey: false, hasApiKey: false, isEnabled: true },
+    ]);
+
+    expect(providers?.[0].priority).toBe(0);
+  });
+
+  it('adds a provider with POST /api/llm/providers and exactly the given body', () => {
+    const body = {
+      providerId: 'my-ai',
+      providerName: 'My AI',
+      apiKey: 'sk-test',
+      requiresApiKey: true,
+      baseUrl: 'https://api.example.org/v1/',
+      apiVersion: '2024-06-01',
+      isEnabled: false,
+      priority: 10,
+    };
+    service.addProvider(body).subscribe();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/llm/providers' });
+    expect(request.request.body).toEqual(body);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('deletes a provider with DELETE /api/llm/providers/{id}, the id as one encoded segment', () => {
+    service.deleteProvider('my ai').subscribe();
+
+    http.expectOne({ method: 'DELETE', url: '/api/llm/providers/my%20ai' }).flush(null, { status: 204, statusText: 'No Content' });
   });
 
   it('updates a provider with PUT /api/llm/providers/{id} and exactly the given body', () => {
-    service.updateProvider('deepseek', { apiKey: 'sk-test', clearApiKey: false, isEnabled: true }).subscribe();
+    service.updateProvider('deepseek', { apiKey: 'sk-test', clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true }).subscribe();
 
     const request = http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' });
-    expect(request.request.body).toEqual({ apiKey: 'sk-test', clearApiKey: false, isEnabled: true });
+    expect(request.request.body).toEqual({ apiKey: 'sk-test', clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true });
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 
   it('puts the provider id into the path as one encoded segment', () => {
-    service.updateProvider('a/b c', { clearApiKey: false, isEnabled: true }).subscribe();
+    service.updateProvider('a/b c', { clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true }).subscribe();
 
     http.expectOne({ method: 'PUT', url: '/api/llm/providers/a%2Fb%20c' }).flush(null, { status: 204, statusText: 'No Content' });
   });

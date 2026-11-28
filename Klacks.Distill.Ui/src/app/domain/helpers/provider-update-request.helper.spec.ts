@@ -8,15 +8,21 @@ const provider: LlmProvider = {
   providerId: 'deepseek',
   providerName: 'DeepSeek',
   baseUrl: 'https://api.deepseek.com/v1/',
+  apiVersion: null,
+  priority: 10,
   requiresApiKey: true,
   hasApiKey: true,
   isEnabled: true,
 };
 
 const form = (overrides: Partial<ProviderForm> = {}): ProviderForm => ({
+  providerName: provider.providerName,
   apiKey: '',
   clearApiKey: false,
+  requiresApiKey: true,
   baseUrl: provider.baseUrl ?? '',
+  apiVersion: '',
+  priority: 10,
   isEnabled: true,
   ...overrides,
 });
@@ -26,7 +32,7 @@ describe('providerUpdateRequest', () => {
     const request = providerUpdateRequest(provider, form());
 
     expect(Object.keys(request)).not.toContain('apiKey');
-    expect(request).toEqual({ clearApiKey: false, isEnabled: true });
+    expect(request).toEqual({ clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true });
   });
 
   it('has no apiKey property for a blank key', () => {
@@ -42,6 +48,16 @@ describe('providerUpdateRequest', () => {
 
     expect(request.clearApiKey).toBe(true);
     expect(Object.keys(request)).not.toContain('apiKey');
+  });
+
+  it('never sends a key, typed or not, and clearApiKey false, when the provider does not require a key', () => {
+    const typed = providerUpdateRequest(provider, form({ requiresApiKey: false, apiKey: 'sk-test' }));
+    const cleared = providerUpdateRequest(provider, form({ requiresApiKey: false, apiKey: 'sk-test', clearApiKey: true }));
+
+    expect(Object.keys(typed)).not.toContain('apiKey');
+    expect(typed.clearApiKey).toBe(false);
+    expect(Object.keys(cleared)).not.toContain('apiKey');
+    expect(cleared.clearApiKey).toBe(false);
   });
 
   it('omits an unchanged address and sends a changed one trimmed', () => {
@@ -60,5 +76,27 @@ describe('providerUpdateRequest', () => {
 
   it('carries the enabled flag', () => {
     expect(providerUpdateRequest(provider, form({ isEnabled: false })).isEnabled).toBe(false);
+  });
+
+  it('always sends requiresApiKey and the priority', () => {
+    const request = providerUpdateRequest(provider, form({ requiresApiKey: false, priority: 42 }));
+
+    expect(request.requiresApiKey).toBe(false);
+    expect(request.priority).toBe(42);
+  });
+
+  it('sends the name only when it was changed, trimmed, and never a blank one', () => {
+    expect(Object.keys(providerUpdateRequest(provider, form()))).not.toContain('providerName');
+    expect(Object.keys(providerUpdateRequest(provider, form({ providerName: '   ' })))).not.toContain('providerName');
+    expect(providerUpdateRequest(provider, form({ providerName: ' DeepSeek EU ' })).providerName).toBe('DeepSeek EU');
+  });
+
+  it('sends the API version only when it was changed and is not blank', () => {
+    const versioned = { ...provider, apiVersion: '2024-06-01' };
+
+    expect(Object.keys(providerUpdateRequest(provider, form()))).not.toContain('apiVersion');
+    expect(Object.keys(providerUpdateRequest(versioned, form({ apiVersion: '2024-06-01' })))).not.toContain('apiVersion');
+    expect(Object.keys(providerUpdateRequest(versioned, form({ apiVersion: '  ' })))).not.toContain('apiVersion');
+    expect(providerUpdateRequest(provider, form({ apiVersion: ' 2025-01-01 ' })).apiVersion).toBe('2025-01-01');
   });
 });
