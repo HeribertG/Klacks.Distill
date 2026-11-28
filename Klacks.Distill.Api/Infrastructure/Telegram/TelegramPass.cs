@@ -1,0 +1,362 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+
+namespace Klacks.Distill.Api.Infrastructure.Telegram;
+
+/// <summary>
+/// The state of one read of one Telegram account (plan 1g1, section "Interruption, crash and scale"): the chat cursors by peer key and
+/// the dialog-list row (watermark), the chats the scan found and which of them changed, the candidates, what each cursor met, the call
+/// count and the stop state. The window starts seven days before the backlog boundary while backlog budget remains, at the boundary
+/// otherwise (<see cref="ChatBacklog"/>). A dialog is classified before anything is keyed: archived chats, channels, Saved Messages,
+/// Telegram's service account, bots while the account does not read them and chats the response did not name are left out, so a
+/// channel never gets a key. <see cref="Select"/> takes the new backlog candidates up to the remaining budget, then the later new ones
+/// up to the per-pass cap, both in turns across chats (<see cref="ChatTurns"/>; backlog newest first, later ones oldest first inside a
+/// chat), counts stored ones as handled without a place, and moves every cursor over its unbroken run of handled items, so no cursor
+/// passes an item it did not hand on. The watermark moves to the pass's start only when the scan was complete, nothing stopped, and
+/// every changed chat was finished.
+/// </summary>
+internal sealed class TelegramPass
+{
+    private const string BlockMarker = "";
+
+    private readonly Dictionary<string, ChatCursor> _cursors = new(StringComparer.Ordinal);
+    private readonly HashSet<ChatCursor> _dropped = [];
+    private readonly Dictionary<ChatCursor, List<TelegramProgressItem>> _progress = [];
+    private readonly Dictionary<string, TelegramCandidate> _candidates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _newPerChat = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TelegramChatEntry> _chats = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _goneKeys = new(StringComparer.Ordinal);
+
+    /// <param name="accountId">The account the cursors belong to</param>
+    /// <param name="selfUserId">The account's own Telegram user id</param>
+    /// <param name="includeBots">Whether bot messages are read (the account's switch at read time)</param>
+    /// <param name="backlog">The account's backlog state (boundary, taken count, closing)</param>
+    /// <param name="cursors">The stored cursors (untracked copies, changed in place)</param>
+    /// <param name="known">External ids already stored for the account</param>
+    /// <param name="nowUtc">The pass's start</param>
+    internal TelegramPass(
+        Guid accountId, long selfUserId, bool includeBots, SourceAccount backlog, IReadOnlyList<ChatCursor> cursors,
+        IReadOnlySet<string> known, DateTime nowUtc)
+    {
+        AccountId = accountId;
+        SelfUserId = selfUserId;
+        IncludeBots = includeBots;
+        Known = known;
+        NowUtc = nowUtc;
+        BoundaryUtc = ChatBacklog.BoundaryOf(backlog, nowUtc);
+        BacklogBudget = ChatBacklog.Remaining(backlog, nowUtc);
+        WindowStartUtc = BacklogBudget > 0 ? ChatBacklog.WindowStart(BoundaryUtc) : BoundaryUtc;
+        foreach (var cursor in cursors)
+        {
+            if (cursor.CursorKind == ChatCursorKind.DialogList)
+            {
+                DialogList = cursor;
+            }
+            else if (cursor.CursorKind == ChatCursorKind.Conversation)
+            {
+                _cursors[cursor.ConversationId] = cursor;
+            }
+        }
+
+        DialogList ??= new ChatCursor { Id = Guid.NewGuid(), SourceAccountId = accountId, CursorKind = ChatCursorKind.DialogList };
+    }
+
+    internal Guid AccountId { get; }
+
+    internal long SelfUserId { get; }
+
+    internal bool IncludeBots { get; }
+
+    internal IReadOnlySet<string> Known { get; }
+
+    internal DateTime NowUtc { get; }
+
+    internal DateTime BoundaryUtc { get; }
+
+    internal int BacklogBudget { get; }
+
+    internal DateTime WindowStartUtc { get; }
+
+    internal ChatCursor DialogList { get; }
+
+    internal Dictionary<long, TelegramUserInfo> Users { get; } = [];
+
+    internal int PeerCalls { get; private set; }
+
+    internal bool ScanComplete { get; set; }
+
+    internal bool Stopped { get; private set; }
+
+    internal bool SignInRequired { get; private set; }
+
+    internal int? FloodWaitSeconds { get; private set; }
+
+    internal string? LastError { get; private set; }
+
+    internal int SkippedByRule { get; private set; }
+
+    internal DateTime ScanStopUtc =>
+        DialogList.LastActivityUtc is { } watermark && watermark.AddMinutes(-TelegramDefaults.WatermarkMarginMinutes) > WindowStartUtc
+            ? watermark.AddMinutes(-TelegramDefaults.WatermarkMarginMinutes)
+            : WindowStartUtc;
+
+    internal bool IsBacklog(DateTime dateUtc) => dateUtc <= BoundaryUtc;
+
+    internal bool BeforeWindow(DateTime dateUtc) => dateUtc < WindowStartUtc;
+
+    internal bool ChatCapReached(string peerKey) => _newPerChat.GetValueOrDefault(peerKey) >= TelegramDefaults.MaxNewMessagesPerPass;
+
+    internal void AddUsers(IReadOnlyDictionary<long, TelegramUserInfo> users)
+    {
+        foreach (var (id, user) in users)
+        {
+            Users[id] = user;
+        }
+    }
+
+    internal void AddDialogs(TelegramDialogPage page)
+    {
+        AddUsers(page.Users);
+        foreach (var dialog in page.Dialogs)
+        {
+            if (LabelOf(dialog, page) is not { } label)
+            {
+                continue;
+            }
+
+            var key = dialog.Peer.Key;
+            if (_chats.ContainsKey(key))
+            {
+                continue;
+            }
+
+            _chats[key] = new TelegramChatEntry(dialog, key, label);
+            var cursor = CursorOf(key);
+            if (cursor is null && dialog.TopMessageUtc < WindowStartUtc)
+            {
+                cursor = CreateCursor(key, label, dialog.TopMessageId);
+            }
+            else if (cursor is not null)
+            {
+                cursor.ConversationLabel = Label(label);
+                cursor.LastActivityUtc = dialog.TopMessageUtc;
+            }
+
+            if (cursor is null || dialog.TopMessageId > LastIdOf(cursor))
+            {
+                _changed.Add(key);
+            }
+        }
+    }
+
+    internal IReadOnlyList<TelegramChatEntry> ChangedByPriority() =>
+        _changed.Select(key => _chats[key])
+            .OrderByDescending(entry => entry.Dialog.UnreadMentionsCount > 0)
+            .ThenByDescending(entry => entry.Dialog.TopMessageUtc)
+            .ThenBy(entry => entry.Key, StringComparer.Ordinal)
+            .ToList();
+
+    internal IReadOnlyList<TelegramChatEntry> ChangedByOldestPoll() =>
+        _changed.Select(key => _chats[key])
+            .OrderBy(entry => CursorOf(entry.Key)?.LastPolledUtc ?? DateTime.MinValue)
+            .ThenBy(entry => entry.Key, StringComparer.Ordinal)
+            .ToList();
+
+    internal ChatCursor? CursorOf(string peerKey) =>
+        _cursors.TryGetValue(peerKey, out var cursor) && !_dropped.Contains(cursor) ? cursor : null;
+
+    internal ChatCursor CreateCursor(string peerKey, string label, int? startId)
+    {
+        var cursor = new ChatCursor
+        {
+            Id = Guid.NewGuid(),
+            SourceAccountId = AccountId,
+            CursorKind = ChatCursorKind.Conversation,
+            ConversationId = peerKey,
+            ConversationLabel = Label(label),
+            LastTs = startId?.ToString(CultureInfo.InvariantCulture),
+        };
+        _cursors[peerKey] = cursor;
+        return cursor;
+    }
+
+    internal static int LastIdOf(ChatCursor cursor) =>
+        int.TryParse(cursor.LastTs, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0;
+
+    internal bool TryCall()
+    {
+        if (Stopped || PeerCalls >= TelegramDefaults.MaxPeerCallsPerPass)
+        {
+            return false;
+        }
+
+        PeerCalls++;
+        return true;
+    }
+
+    internal void Skip(ChatCursor cursor, int messageId, DateTime dateUtc)
+    {
+        SkippedByRule++;
+        ProgressOf(cursor).Add(new TelegramProgressItem(messageId, dateUtc, null));
+    }
+
+    internal void Block(ChatCursor cursor) =>
+        ProgressOf(cursor).Add(new TelegramProgressItem(LastIdOf(cursor) + 1, DateTime.MaxValue, BlockMarker));
+
+    internal void AddCandidate(ChatCursor cursor, TelegramCandidate candidate)
+    {
+        ProgressOf(cursor).Add(new TelegramProgressItem(candidate.MessageId, candidate.DateUtc, candidate.ExternalId));
+        if (_candidates.TryAdd(candidate.ExternalId, candidate) && !IsBacklog(candidate.DateUtc) && !Known.Contains(candidate.ExternalId))
+        {
+            _newPerChat[candidate.PeerKey] = _newPerChat.GetValueOrDefault(candidate.PeerKey) + 1;
+        }
+    }
+
+    internal void Drop(string peerKey)
+    {
+        _goneKeys.Add(peerKey);
+        if (_cursors.TryGetValue(peerKey, out var cursor))
+        {
+            _dropped.Add(cursor);
+        }
+    }
+
+    /// <returns>True when the pass goes on with the next chat (only for a chat that is gone), false when the account stops</returns>
+    internal bool Accept(TelegramCallException exception, string? peerKey)
+    {
+        switch (exception.Kind)
+        {
+            case TelegramErrorKind.PeerGone when peerKey is not null:
+                Drop(peerKey);
+                return true;
+            case TelegramErrorKind.FloodWait:
+                FloodWaitSeconds = exception.RetryAfterSeconds ?? TelegramDefaults.FloodRetryThresholdSeconds;
+                Stop(SourceAccountErrors.TelegramFloodWait);
+                return false;
+            case TelegramErrorKind.SignInRequired:
+                SignInRequired = true;
+                Stop(SourceAccountErrors.SignInRequired);
+                return false;
+            case TelegramErrorKind.MethodRefused:
+                Stop(SourceAccountErrors.TelegramMethodRefused);
+                return false;
+            default:
+                Stop(SourceAccountErrors.TelegramUnreachable);
+                return false;
+        }
+    }
+
+    internal void StopForTimeLimit() => Stop(SourceAccountErrors.TelegramTimeLimit);
+
+    internal (IReadOnlyList<TelegramCandidate> Selected, int SkippedBacklog) Select()
+    {
+        var all = _candidates.Values.ToList();
+        var backlog = all.Where(candidate => IsBacklog(candidate.DateUtc)).ToList();
+        var newBacklog = backlog.Where(candidate => !Known.Contains(candidate.ExternalId));
+        var takenBacklog = InTurns(newBacklog, newestFirst: true).Take(BacklogBudget).ToList();
+        var live = all.Where(candidate => !IsBacklog(candidate.DateUtc)).ToList();
+        var takenLive = InTurns(live.Where(candidate => !Known.Contains(candidate.ExternalId)), newestFirst: false)
+            .Take(TelegramDefaults.MaxNewMessagesPerPass - takenBacklog.Count)
+            .ToList();
+        var budgetUsedUp = takenBacklog.Count >= BacklogBudget;
+        var handled = new HashSet<string>(StringComparer.Ordinal);
+        handled.UnionWith(backlog.Select(candidate => candidate.ExternalId));
+        handled.UnionWith(live.Where(candidate => Known.Contains(candidate.ExternalId)).Select(candidate => candidate.ExternalId));
+        handled.UnionWith(takenLive.Select(candidate => candidate.ExternalId));
+        foreach (var (cursor, items) in _progress)
+        {
+            foreach (var item in items.OrderBy(item => item.MessageId))
+            {
+                var isHandled = item.ExternalId is null
+                    || handled.Contains(item.ExternalId)
+                    || (budgetUsedUp && item.ExternalId.Length > 0 && IsBacklog(item.DateUtc));
+                if (!isHandled)
+                {
+                    break;
+                }
+
+                cursor.LastTs = Math.Max(LastIdOf(cursor), item.MessageId).ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        var selected = takenBacklog.Concat(takenLive)
+            .OrderBy(candidate => candidate.DateUtc)
+            .ThenBy(candidate => candidate.PeerKey, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.MessageId)
+            .ToList();
+        return (selected, backlog.Count(candidate => !Known.Contains(candidate.ExternalId)) - takenBacklog.Count);
+    }
+
+    internal bool AllChangedFinished() =>
+        _changed.All(key => _goneKeys.Contains(key)
+            || (CursorOf(key) is { } cursor && LastIdOf(cursor) >= _chats[key].Dialog.TopMessageId));
+
+    internal void UpdateWatermark()
+    {
+        if (ScanComplete && !Stopped && AllChangedFinished())
+        {
+            DialogList.LastActivityUtc = NowUtc;
+        }
+    }
+
+    internal bool BacklogWalked() => BacklogBudget > 0 && ScanComplete && !Stopped && AllChangedFinished();
+
+    internal List<ChatCursor> Cursors() =>
+        _cursors.Values.Where(cursor => !_dropped.Contains(cursor)).Append(DialogList).ToList();
+
+    private static IEnumerable<TelegramCandidate> InTurns(IEnumerable<TelegramCandidate> candidates, bool newestFirst) =>
+        ChatTurns.InTurns(
+            candidates, candidate => candidate.PeerKey, candidate => (candidate.DateUtc, candidate.MessageId),
+            Comparer<(DateTime, int)>.Default, newestFirst);
+
+    private string? LabelOf(TelegramDialog dialog, TelegramDialogPage page)
+    {
+        if (dialog.FolderId == TelegramDefaults.ArchiveFolderId || dialog.Peer.Kind == TelegramPeerKind.Channel || dialog.Peer.Id <= 0)
+        {
+            return null;
+        }
+
+        if (dialog.Peer.Kind == TelegramPeerKind.User)
+        {
+            return Users.TryGetValue(dialog.Peer.Id, out var user)
+                && !user.IsSelf
+                && dialog.Peer.Id != SelfUserId
+                && dialog.Peer.Id != TelegramDefaults.ServiceAccountUserId
+                && (!user.IsBot || IncludeBots)
+                    ? CleanName(user.Name)
+                    : null;
+        }
+
+        return page.Chats.TryGetValue(TelegramMessageId.PeerKey(dialog.Peer.Kind, dialog.Peer.Id), out var chat) ? CleanName(chat.Title) : null;
+    }
+
+    internal static string CleanName(string? name) => TextSanitizer.CleanName(name, TelegramDefaults.MaxNameChars);
+
+    private void Stop(string error)
+    {
+        Stopped = true;
+        LastError ??= error;
+    }
+
+    private List<TelegramProgressItem> ProgressOf(ChatCursor cursor)
+    {
+        if (!_progress.TryGetValue(cursor, out var items))
+        {
+            items = [];
+            _progress[cursor] = items;
+        }
+
+        return items;
+    }
+
+    private static string Label(string label) => label.Length <= FieldLimits.NameLength ? label : label[..FieldLimits.NameLength];
+}

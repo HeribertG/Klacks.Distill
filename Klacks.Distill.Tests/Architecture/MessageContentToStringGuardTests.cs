@@ -60,6 +60,7 @@ public class MessageContentToStringGuardTests
         names.ShouldContain("SlackMessage");
         names.ShouldContain("SlackSearchMatch");
         names.ShouldContain("TelegramMessageInfo");
+        names.ShouldContain("TelegramCandidate");
     }
 
     private static IEnumerable<Type> ContentRecords() =>

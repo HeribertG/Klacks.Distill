@@ -6,7 +6,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// Bounds and fixed values of the Telegram source (design 3.3, 3.6 and 4.2, decisions D17 to D27 of plan 1g1). One pass reads at most
 /// <see cref="MaxDialogPages"/> pages of <see cref="DialogPageSize"/> dialogs plus one call for the pinned dialogs, and at most
 /// <see cref="MaxPeerCallsPerPass"/> history, probe and search calls, <see cref="ReservedOldestPolledCalls"/> of them for the chats
-/// polled longest ago; it captures at most <see cref="MaxNewMessagesPerPass"/> messages. Two calls of one account are at least
+/// polled longest ago, so at most <see cref="MaxPacedCallsPerPass"/> paced calls in all (with the spacing below, the bound of the time a
+/// pass holds the account's session lock, apart from the time Telegram takes to answer); it reads at most
+/// <see cref="MaxNewMessagesPerPass"/> new messages per chat and captures at most that many in all. Two calls of one account are at least
 /// <see cref="MinCallSpacingMilliseconds"/> apart; a flood wait up to <see cref="FloodRetryThresholdSeconds"/> is retried by the library,
 /// a longer one stops the account. The scan stops at the watermark less <see cref="WatermarkMarginMinutes"/>. User
 /// <see cref="ServiceAccountUserId"/> is Telegram's own service account (login codes, new-login alerts) and is never noted.
@@ -21,6 +23,8 @@ public static class TelegramDefaults
     public const int MaxDialogPages = 5;
     public const int MaxPeerCallsPerPass = 40;
     public const int ReservedOldestPolledCalls = 10;
+    public const int PinnedDialogCalls = 1;
+    public const int MaxPacedCallsPerPass = MaxDialogPages + PinnedDialogCalls + MaxPeerCallsPerPass;
     public const int HistoryPageSize = 50;
     public const int ProbeLimit = 1;
     public const int MinCallSpacingMilliseconds = 1000;

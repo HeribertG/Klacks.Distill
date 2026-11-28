@@ -8,7 +8,8 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Tests.Telegram;
 
 /// <summary>
-/// The world behind <see cref="FakeTelegramConnection"/>: chats, users, the sign-in answers, failures to inject, and a log of every
+/// The world behind <see cref="FakeTelegramConnection"/>: chats, users, the sign-in answers, failures to inject, a chat list whose
+/// pages name no chat to continue after (<see cref="ChatListWithoutOffsets"/>), and a log of every
 /// call (name and peer key). It follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
 /// <see cref="TelegramDefaults.DialogPageSize"/>, the history "newer than" a cursor as the next page oldest first, the probe as the
 /// newest id before a date, the mention search newest first below an id and above a cursor. A channel is keyed <c>c</c> + id here
@@ -30,6 +31,8 @@ internal sealed class FakeTelegram
     internal Dictionary<string, Queue<TelegramCallException>> Failures { get; } = new(StringComparer.Ordinal);
 
     internal Func<string, bool>? CancelWhen { get; set; }
+
+    internal bool ChatListWithoutOffsets { get; set; }
 
     internal byte[]? SessionAfterConnect { get; set; }
 

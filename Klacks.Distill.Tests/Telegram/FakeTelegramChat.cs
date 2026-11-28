@@ -5,7 +5,8 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Tests.Telegram;
 
 /// <summary>
-/// One chat of the fake Telegram: its peer, its title (groups) and its messages; pinned, archived or gone as a test sets it.
+/// One chat of the fake Telegram: its peer, its title (groups) and its messages; pinned, archived or gone as a test sets it, and a top
+/// message the chat list names although the history no longer has it (<see cref="TopOverride"/>, a message deleted meanwhile).
 /// </summary>
 internal sealed class FakeTelegramChat(TelegramPeer peer, string title = "")
 {
@@ -21,8 +22,10 @@ internal sealed class FakeTelegramChat(TelegramPeer peer, string title = "")
 
     internal bool Gone { get; set; }
 
-    internal int TopId => Messages.Count == 0 ? 0 : Messages.Max(message => message.Id);
+    internal (int Id, DateTime Utc)? TopOverride { get; set; }
 
-    internal DateTime TopUtc =>
-        Messages.Count == 0 ? DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc) : Messages.MaxBy(message => message.Id)!.DateUtc;
+    internal int TopId => TopOverride?.Id ?? (Messages.Count == 0 ? 0 : Messages.Max(message => message.Id));
+
+    internal DateTime TopUtc => TopOverride?.Utc
+        ?? (Messages.Count == 0 ? DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc) : Messages.MaxBy(message => message.Id)!.DateUtc);
 }

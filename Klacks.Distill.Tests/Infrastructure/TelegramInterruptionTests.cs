@@ -1,0 +1,291 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Tests.Telegram;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Infrastructure;
+
+/// <summary>
+/// The cases C2 to C14 of plan 1g1's section "Interruption, crash and scale" and the fairness cases of its Amendment A: nothing after
+/// the boundary is lost, nothing is delivered twice, the backlog budget holds, one busy chat never keeps the others out and the work
+/// per pass is bounded, however a pass ends.
+/// </summary>
+[TestFixture]
+public class TelegramInterruptionTests
+{
+    private static readonly DateTime Connected = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+
+    private FakeTelegram _world = null!;
+    private TelegramReaderHarness _harness = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _world = new FakeTelegram();
+        _harness = new TelegramReaderHarness(_world, Connected);
+    }
+
+    [Test]
+    public async Task A_pass_cut_by_the_time_limit_keeps_every_cursor_in_front_of_what_it_did_not_handle()
+    {
+        AddChat(2000, "Anna", 1, 20, minutesAfterConnecting: 30);
+        AddChat(2001, "Bert", 1, 20, minutesAfterConnecting: 20);
+        var historyCalls = 0;
+        _world.CancelWhen = call => call == FakeTelegramConnection.History && ++historyCalls == 2;
+
+        var cut = await _harness.PassAsync();
+
+        cut.LastError.ShouldBe(SourceAccountErrors.TelegramTimeLimit);
+        cut.Messages.ShouldAllBe(message => message.ExternalId.StartsWith("u2000:", StringComparison.Ordinal));
+        cut.Messages.Count.ShouldBe(20);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("20");
+        _harness.CursorOf("u2001")!.LastTs.ShouldBe("0");
+        _world.OpenConnections.ShouldBe(0);
+        _world.CancelWhen = null;
+        await DrainAsync();
+        _harness.Delivered.Count.ShouldBe(40);
+        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(40);
+    }
+
+    [Test]
+    public async Task A_flood_wait_stops_the_account_closes_the_gate_and_keeps_the_handled_cursors()
+    {
+        AddChat(2000, "Anna", 1, 10);
+        AddChat(2001, "Bert", 1, 10);
+        _world.FailNext(FakeTelegramConnection.History, new TelegramCallException(TelegramErrorKind.FloodWait, 300));
+
+        var result = await _harness.PassAsync();
+
+        result.LastError.ShouldBe(SourceAccountErrors.TelegramFloodWait);
+        _harness.FloodGate.ClosedUntil(_harness.Account.Id, _harness.Clock.UtcNow).ShouldBe(_harness.Clock.UtcNow.AddSeconds(300));
+        _harness.Delivered.Count.ShouldBeLessThan(20);
+        _harness.Clock.UtcNow = _harness.Clock.UtcNow.AddSeconds(301);
+        await DrainAsync();
+        _harness.Delivered.Count.ShouldBe(20);
+        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(20);
+    }
+
+    [Test]
+    public async Task A_closed_flood_gate_makes_no_call_at_all()
+    {
+        AddChat(2000, "Anna", 1, 3);
+        _harness.FloodGate.Close(_harness.Account.Id, Connected.AddMinutes(30));
+
+        var result = await _harness.PassAsync();
+
+        result.LastError.ShouldBe(SourceAccountErrors.TelegramFloodWait);
+        _world.Calls.ShouldBeEmpty();
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_account_off_for_weeks_reads_on_from_its_cursors_oldest_first_fifty_per_pass_without_a_new_backlog()
+    {
+        var anna = AddChat(2000, "Anna", 1, 2);
+        await _harness.PassAsync();
+        _harness.Clock.UtcNow = _harness.Clock.UtcNow.AddDays(30);
+        for (var id = 3; id <= 132; id++)
+        {
+            anna.Messages.Add(new FakeTelegramMessage(id, _harness.Clock.UtcNow.AddMinutes(-200 + id), 2000, "while off"));
+        }
+
+        var first = await _harness.PassAsync();
+
+        _harness.Account.ChatBacklogClosedUtc.ShouldNotBeNull();
+        first.Messages.Count.ShouldBe(TelegramDefaults.MaxNewMessagesPerPass);
+        first.Messages.Select(Id).ShouldBe(Enumerable.Range(3, 50));
+        first.Messages.ShouldAllBe(message => !message.IsChatBacklog);
+        await DrainAsync();
+        _harness.Delivered.Select(Id).ShouldBe(Enumerable.Range(1, 132));
+    }
+
+    [Test]
+    public async Task Three_thousand_dialogs_cost_at_most_six_list_calls_and_forty_peer_calls()
+    {
+        for (var user = 0; user < 3000; user++)
+        {
+            AddChat(10_000 + user, $"User {user}", 1, 1, minutesAfterConnecting: 10 + user);
+        }
+
+        await _harness.PassAsync();
+
+        (_world.CallCount(FakeTelegramConnection.Dialogs) + _world.CallCount(FakeTelegramConnection.Pinned))
+            .ShouldBeLessThanOrEqualTo(TelegramDefaults.MaxDialogPages + TelegramDefaults.PinnedDialogCalls);
+        (_world.CallCount(FakeTelegramConnection.Probe) + _world.CallCount(FakeTelegramConnection.History) + _world.CallCount(FakeTelegramConnection.Search))
+            .ShouldBeLessThanOrEqualTo(TelegramDefaults.MaxPeerCallsPerPass);
+    }
+
+    [Test]
+    public async Task A_chat_with_thousands_of_new_messages_is_delivered_completely_and_in_order_over_several_passes()
+    {
+        var anna = AddChat(2000, "Anna", 1, 1);
+        await _harness.PassAsync();
+        for (var id = 2; id <= 2001; id++)
+        {
+            anna.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(10).AddSeconds(id), 2000, "burst"));
+        }
+
+        await DrainAsync(maxPasses: 60);
+
+        _harness.Delivered.Select(Id).ShouldBe(Enumerable.Range(1, 2001));
+    }
+
+    [Test]
+    public async Task A_flood_in_one_chat_does_not_delay_a_message_in_another_and_drains_without_loss_or_duplicates()
+    {
+        var bot = _world.AddPrivate(2100, "Ada Bot", isBot: true);
+        for (var id = 1; id <= 400; id++)
+        {
+            bot.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(10).AddSeconds(id), 2100, "alert"));
+        }
+
+        _world.AddPrivate(2000, "Anna").Messages.Add(new FakeTelegramMessage(1, Connected.AddMinutes(12), 2000, "are you there?"));
+
+        var first = await _harness.PassAsync();
+
+        first.Messages.ShouldContain(message => message.ExternalId == "u2000:1");
+        await DrainAsync();
+        _harness.Delivered.Count.ShouldBe(401);
+        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(401);
+        _harness.Delivered.Where(message => message.ExternalId.StartsWith("u2100:", StringComparison.Ordinal)).Select(Id)
+            .ShouldBe(Enumerable.Range(1, 400));
+    }
+
+    [Test]
+    public async Task Many_backlog_messages_in_one_chat_leave_room_in_the_budget_for_another_chat()
+    {
+        AddChat(2000, "Anna", 1, 60, minutesAfterConnecting: -60 * 24 * 2);
+        AddChat(2001, "Bert", 1, 5, minutesAfterConnecting: -60 * 24 * 3);
+
+        await DrainAsync();
+
+        _harness.Delivered.Count(message => message.ExternalId.StartsWith("u2001:", StringComparison.Ordinal)).ShouldBe(5);
+        _harness.Delivered.Count(message => message.IsChatBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _harness.Account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+    }
+
+    [Test]
+    public async Task A_group_he_left_drops_its_cursor_and_the_pass_goes_on()
+    {
+        var team = _world.AddGroup(TelegramPeerKind.Supergroup, 4000, "Team");
+        _world.AddUser(2002, "Cora");
+        team.Messages.Add(new FakeTelegramMessage(1, Connected.AddMinutes(1), 2002, "@owner", MentionsSelf: true, FoundByMentionSearch: true));
+        AddChat(2000, "Anna", 1, 1);
+        await _harness.PassAsync();
+        team.Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(5), 2002, "@owner again", MentionsSelf: true, FoundByMentionSearch: true));
+        team.Gone = true;
+        _world.Chats["u2000"].Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(6), 2000, "next"));
+
+        var result = await _harness.PassAsync();
+
+        result.LastError.ShouldBeNull();
+        _harness.CursorOf("s4000").ShouldBeNull();
+        result.Messages.Select(message => message.ExternalId).ShouldBe(["u2000:2"]);
+    }
+
+    [Test]
+    public async Task The_watermark_does_not_move_after_an_unfinished_pass()
+    {
+        for (var user = 0; user < 45; user++)
+        {
+            AddChat(10_000 + user, $"User {user}", 1, 2, minutesAfterConnecting: 10 + user);
+        }
+
+        await _harness.PassAsync();
+
+        _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldBeNull();
+        await DrainAsync();
+        _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldNotBeNull();
+        _harness.Delivered.Count.ShouldBe(90);
+    }
+
+    [Test]
+    public async Task The_backlog_budget_holds_across_passes_and_a_full_walk_closes_it()
+    {
+        for (var user = 0; user < 30; user++)
+        {
+            AddChat(10_000 + user, $"User {user}", 1, 3, minutesAfterConnecting: -60 * 24 * 2 + user);
+        }
+
+        await DrainAsync();
+
+        _harness.Delivered.Count(message => message.IsChatBacklog).ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        _harness.Account.ChatBacklogTaken.ShouldBe(SlackDefaults.FirstRunBacklogMessages);
+        ChatBacklog.IsOpen(_harness.Account, _harness.Clock.UtcNow).ShouldBeFalse();
+
+        var small = new TelegramReaderHarness(new FakeTelegram(), Connected);
+        var chat = small.World.AddPrivate(2000, "Anna");
+        chat.Messages.Add(new FakeTelegramMessage(1, Connected.AddDays(-1), 2000, "one"));
+        chat.Messages.Add(new FakeTelegramMessage(2, Connected.AddDays(-1).AddMinutes(1), 2000, "two"));
+
+        var walked = await small.PassAsync();
+
+        walked.BacklogWalked.ShouldBeTrue();
+        small.Account.ChatBacklogClosedUtc.ShouldNotBeNull();
+        small.Delivered.Count.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task A_rotated_session_is_kept_and_the_lock_released_when_the_pass_fails()
+    {
+        AddChat(2000, "Anna", 1, 3);
+        _world.SessionAfterConnect = [42, 43];
+        _world.FailNext(FakeTelegramConnection.Pinned, new TelegramCallException(TelegramErrorKind.Unreachable));
+
+        var result = await _harness.PassAsync();
+
+        result.LastError.ShouldBe(SourceAccountErrors.TelegramUnreachable);
+        _world.OpenConnections.ShouldBe(0);
+        _world.DisposeCalls[_harness.Account.Id].ShouldBe(1);
+        TelegramStoredSecret.TryParse(_harness.CredentialJson(), out var stored).ShouldBeTrue();
+        stored!.Session.ShouldBe(new byte[] { 42, 43 });
+        stored.AuthorizationId.ShouldBe(_harness.AuthorizationId);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        using var lease = await _harness.SessionLock.AcquireAsync(_harness.Account.Id, timeout.Token);
+    }
+
+    [Test]
+    public async Task A_lost_session_stores_no_cursor_and_asks_for_a_new_sign_in()
+    {
+        AddChat(2000, "Anna", 1, 3);
+        _world.FailNext(FakeTelegramConnection.History, new TelegramCallException(TelegramErrorKind.SignInRequired));
+
+        var result = await _harness.PassAsync();
+
+        result.SignInRequired.ShouldBeTrue();
+        _harness.Cursors.ShouldBeEmpty();
+        _harness.Delivered.ShouldBeEmpty();
+    }
+
+    private FakeTelegramChat AddChat(long userId, string name, int firstId, int lastId, int minutesAfterConnecting = 10)
+    {
+        var chat = _world.AddPrivate(userId, name);
+        for (var id = firstId; id <= lastId; id++)
+        {
+            chat.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(minutesAfterConnecting).AddSeconds(id), userId, $"m{id}"));
+        }
+
+        return chat;
+    }
+
+    private async Task DrainAsync(int maxPasses = 20)
+    {
+        for (var pass = 0; pass < maxPasses; pass++)
+        {
+            var before = _harness.Delivered.Count;
+            await _harness.PassAsync();
+            if (_harness.Delivered.Count == before && _harness.Cursors.Count > 0)
+            {
+                return;
+            }
+        }
+    }
+
+    private static int Id(SourceMessage message) =>
+        int.Parse(message.ExternalId[(message.ExternalId.IndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+}
