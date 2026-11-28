@@ -15,7 +15,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// the two-step password, cancel. Every route is a POST behind the owner session and the request guard header; a body over
 /// <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read. Nothing is sent to Telegram before the body is
 /// valid. A 422 carries only <c>{ "kind": … }</c> of Distill's own refusal kinds; no answer carries Telegram's text, the code, the
-/// password, the api_hash or the phone number. A Retry-After is at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds.
+/// password, the api_hash or the phone number. A Retry-After is at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds;
+/// a 429 with a Retry-After has no body, unless the wait is longer than that cap: then its body is <c>{ "kind": "TryMuchLater" }</c>,
+/// so the client does not offer an automatic retry.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
 [ApiController]
@@ -118,13 +120,18 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         return new EmptyResult();
     }
 
-    private StatusCodeResult TooManyRequests(int? retryAfterSeconds)
+    private IActionResult TooManyRequests(int? retryAfterSeconds)
     {
         if (retryAfterSeconds is { } seconds)
         {
             Response.Headers.RetryAfter = Math.Clamp(seconds, 0, SecretRequestLimits.MaxRetryAfterSeconds).ToString(CultureInfo.InvariantCulture);
+            if (seconds > SecretRequestLimits.MaxRetryAfterSeconds)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new TelegramSignInRefused(TelegramSignInRefusal.TryMuchLater));
+            }
         }
 
-        return StatusCode(StatusCodes.Status429TooManyRequests);
+        Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return new EmptyResult();
     }
 }

@@ -3,7 +3,8 @@
 namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
-/// Why a Telegram sign-in step was refused, as the 422 body names it (<c>{ "kind": … }</c>); never Telegram's own text.
+/// The body kind of a refused or failed sign-in step (<c>{ "kind": … }</c>); never Telegram's own text. Most are a 422;
+/// <see cref="TryMuchLater"/> is the body of a 429 whose wait is longer than the capped Retry-After.
 /// </summary>
 public enum TelegramSignInRefusal
 {
@@ -17,4 +18,5 @@ public enum TelegramSignInRefusal
     WrongAccount = 7,
     AccountAlreadyExists = 8,
     EmailLoginRequired = 9,
+    TryMuchLater = 10,
 }

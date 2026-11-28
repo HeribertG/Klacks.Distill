@@ -229,6 +229,22 @@ public class TelegramSignInApiTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         response.Headers.GetValues("Retry-After").Single().ShouldBe("3600");
+        (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"TryMuchLater\"}");
+    }
+
+    [TestCase(120)]
+    [TestCase(3600)]
+    public async Task A_flood_wait_up_to_the_cap_is_a_429_with_its_retry_after_and_no_body(int seconds)
+    {
+        _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(TelegramErrorKind.FloodWait, seconds));
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var response = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        response.Headers.GetValues("Retry-After").Single().ShouldBe(seconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        (await response.Content.ReadAsStringAsync()).ShouldBeEmpty();
     }
 
     [Test]
