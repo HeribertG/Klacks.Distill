@@ -24,6 +24,9 @@ public sealed class SlackNoteLinkBuilder : INoteLinkBuilder
 
     public SourceKind Kind => SourceKind.Slack;
 
+    public NoteOpenLink? Link(NoteLinkSource source) =>
+        Build(source) is { } url ? NoteOpenLink.Direct(NoteOpenLinkKind.Exact, url) : null;
+
     public string? Build(NoteLinkSource source)
     {
         var workspace = SlackWorkspaceUrlRule.Normalize(source.WorkspaceUrl);

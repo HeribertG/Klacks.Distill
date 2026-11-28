@@ -22,6 +22,9 @@ public sealed class TelegramNoteLinkBuilder : INoteLinkBuilder
 
     public SourceKind Kind => SourceKind.Telegram;
 
+    public NoteOpenLink? Link(NoteLinkSource source) =>
+        Build(source) is { } url ? NoteOpenLink.Direct(NoteOpenLinkKind.Exact, url) : null;
+
     public string? Build(NoteLinkSource source) =>
         TelegramMessageId.TryParse(source.ExternalId, out var kind, out var peerId, out var messageId) && kind == TelegramPeerKind.Supergroup
             ? string.Format(CultureInfo.InvariantCulture, SupergroupMessageLinkFormat, peerId, messageId)

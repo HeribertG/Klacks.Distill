@@ -30,4 +30,6 @@ public sealed record NoteListItem(
     DateTime? DoneUtc = null,
     DateTime? KeptOpenUtc = null,
     SourceReadState SourceReadState = SourceReadState.Unknown,
-    DateTime? SourceReadUtc = null);
+    DateTime? SourceReadUtc = null,
+    NoteOpenLinkKind? OpenLinkKind = null,
+    NoteOpenVia? OpenVia = null);

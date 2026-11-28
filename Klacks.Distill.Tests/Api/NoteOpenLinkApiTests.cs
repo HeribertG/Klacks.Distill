@@ -73,6 +73,124 @@ public class NoteOpenLinkApiTests
         OpenUrlOf(items, privateChat.Id).ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
+    [Test]
+    public async Task Each_note_tells_the_kind_of_its_link_and_how_the_ui_gets_it()
+    {
+        var slack = Account(SourceKind.Slack, "https://example.slack.com/");
+        var gmx = MailAccount("imap.gmx.net", "me@gmx.net", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var gmailSearch = MailAccount("imap.gmail.com", "me@gmail.com", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var gmailMailbox = MailAccount("imap.gmail.com", "you@gmail.com", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var microsoftEnabled = MailAccount("outlook.office365.com", "me@hotmail.com", SourceAuthKind.MicrosoftOAuth, MailOpenLinkState.Enabled);
+        var microsoftNotSetUp = MailAccount("outlook.office365.com", "me@outlook.com", SourceAuthKind.MicrosoftOAuth, MailOpenLinkState.NotSetUp);
+        var microsoftNeedsRenewal =
+            MailAccount("outlook.office365.com", "me@live.com", SourceAuthKind.MicrosoftOAuth, MailOpenLinkState.NeedsRenewal);
+        var microsoftByPassword = MailAccount("outlook.office365.com", "me@msn.com", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var unknown = MailAccount("imap.unknown.example", "me@unknown.example", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var supergroup = TelegramAccount("111111");
+        var privateChat = TelegramAccount("222222");
+        await SeedAsync(
+            (slack, Ref(slack.Id, "C0CHAN01:1764230500.000200", null)),
+            (gmx, MailRef(gmx.Id, null)),
+            (gmailSearch, MailRef(gmailSearch.Id, "<abc.123@mail.example.org>")),
+            (gmailMailbox, MailRef(gmailMailbox.Id, null)),
+            (microsoftEnabled, MailRef(microsoftEnabled.Id, "<abc.123@mail.example.org>")),
+            (microsoftNotSetUp, MailRef(microsoftNotSetUp.Id, "<abc.123@mail.example.org>")),
+            (microsoftNeedsRenewal, MailRef(microsoftNeedsRenewal.Id, "<abc.123@mail.example.org>")),
+            (microsoftByPassword, MailRef(microsoftByPassword.Id, "<abc.123@mail.example.org>")),
+            (unknown, MailRef(unknown.Id, "<abc.123@mail.example.org>")),
+            (supergroup, TelegramRef(supergroup.Id, "s1234567890:88", ChatContext.Mention)),
+            (privateChat, TelegramRef(privateChat.Id, "u123456789:4521", ChatContext.DirectMessage)));
+
+        var items = await ListAsync();
+
+        AssertLink(items, slack.Id, "Exact", "Direct");
+        AssertLink(items, supergroup.Id, "Exact", "Direct");
+        AssertLink(items, gmx.Id, "Mailbox", "Direct");
+        AssertLink(items, gmailSearch.Id, "Search", "Direct");
+        AssertLink(items, gmailMailbox.Id, "Mailbox", "Direct");
+        AssertLink(items, microsoftEnabled.Id, "Exact", "OnRequest");
+        AssertNoLink(items, microsoftNotSetUp.Id);
+        AssertNoLink(items, microsoftNeedsRenewal.Id);
+        AssertNoLink(items, microsoftByPassword.Id);
+        AssertNoLink(items, unknown.Id);
+        AssertNoLink(items, privateChat.Id);
+        OpenUrlOf(items, gmx.Id).GetString().ShouldBe("https://www.gmx.net/mail/");
+        OpenUrlOf(items, gmailMailbox.Id).GetString().ShouldBe("https://mail.google.com/mail/u/?authuser=you%40gmail.com");
+        OpenUrlOf(items, gmailSearch.Id).GetString().ShouldBe(
+            "https://mail.google.com/mail/u/?authuser=me%40gmail.com#search/in%3Aanywhere%20rfc822msgid%3Aabc.123%40mail.example.org");
+        OpenUrlOf(items, microsoftEnabled.Id).ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task The_message_id_never_appears_in_the_list_except_encoded_inside_the_gmail_search_address()
+    {
+        var gmx = MailAccount("imap.gmx.net", "me@gmx.net", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var unknown = MailAccount("imap.unknown.example", "me@unknown.example", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var gmailUnsafe = MailAccount("imap.gmail.com", "you@gmail.com", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var gmailSearch = MailAccount("imap.gmail.com", "me@gmail.com", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var microsoftEnabled = MailAccount("outlook.office365.com", "me@hotmail.com", SourceAuthKind.MicrosoftOAuth, MailOpenLinkState.Enabled);
+        var microsoftNotSetUp = MailAccount("outlook.office365.com", "me@outlook.com", SourceAuthKind.MicrosoftOAuth, MailOpenLinkState.NotSetUp);
+        var microsoftByPassword = MailAccount("outlook.office365.com", "me@msn.com", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        await SeedAsync(
+            (gmx, MailRef(gmx.Id, "<leak-marker-gmx@example.org>")),
+            (unknown, MailRef(unknown.Id, "<leak-marker-unknown@example.org>")),
+            (gmailUnsafe, MailRef(gmailUnsafe.Id, "<leak-marker-gmail{x}@example.org>")),
+            (gmailSearch, MailRef(gmailSearch.Id, "<gmail-marker-search@example.org>")),
+            (microsoftEnabled, MailRef(microsoftEnabled.Id, "<leak-marker-ms-on@example.org>")),
+            (microsoftNotSetUp, MailRef(microsoftNotSetUp.Id, "<leak-marker-ms-off@example.org>")),
+            (microsoftByPassword, MailRef(microsoftByPassword.Id, "<leak-marker-ms-pw@example.org>")));
+
+        var body = await ListBodyAsync();
+
+        body.ShouldNotContain("leak-marker");
+        body.ShouldNotContain("<gmail-marker");
+        body.ShouldNotContain("gmail-marker-search@");
+        body.ShouldNotContain("u003cgmail-marker", Case.Insensitive);
+        var items = JsonDocument.Parse(body).RootElement.GetProperty("items").EnumerateArray().ToList();
+        foreach (var item in items)
+        {
+            foreach (var property in item.EnumerateObject().Where(property => property.Name != "openUrl"))
+            {
+                property.Value.GetRawText().ShouldNotContain("gmail-marker", Case.Insensitive);
+            }
+        }
+
+        OpenUrlOf(items, gmailSearch.Id).GetString()!.ShouldContain("rfc822msgid%3Agmail-marker-search%40example.org");
+    }
+
+    private static void AssertLink(List<JsonElement> items, Guid accountId, string kind, string via)
+    {
+        var item = items.Single(candidate => candidate.GetProperty("sourceAccountId").GetGuid() == accountId);
+        item.GetProperty("openLinkKind").GetString().ShouldBe(kind);
+        item.GetProperty("openVia").GetString().ShouldBe(via);
+    }
+
+    private static void AssertNoLink(List<JsonElement> items, Guid accountId)
+    {
+        var item = items.Single(candidate => candidate.GetProperty("sourceAccountId").GetGuid() == accountId);
+        item.GetProperty("openUrl").ValueKind.ShouldBe(JsonValueKind.Null);
+        item.GetProperty("openLinkKind").ValueKind.ShouldBe(JsonValueKind.Null);
+        item.GetProperty("openVia").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    private static SourceAccount MailAccount(string host, string address, SourceAuthKind authKind, MailOpenLinkState state)
+    {
+        var account = Account(SourceKind.Imap, null);
+        account.DisplayName = address;
+        account.Host = host;
+        account.UserName = address;
+        account.AuthKind = authKind;
+        account.MailOpenLinkState = state;
+        return account;
+    }
+
+    private static MessageRef MailRef(Guid accountId, string? internetMessageId)
+    {
+        var messageRef = Ref(accountId, "7:42", null);
+        messageRef.InternetMessageId = internetMessageId;
+        return messageRef;
+    }
+
     private static SourceAccount TelegramAccount(string telegramUserId) => new()
     {
         Id = Guid.NewGuid(), Kind = SourceKind.Telegram, AuthKind = SourceAuthKind.TelegramSession, DisplayName = "Telegram",
@@ -86,12 +204,15 @@ public class NoteOpenLinkApiTests
         CreatedUtc = Now, ChatContext = context, Platform = MessagePlatform.Telegram, ExcludedFromAi = true,
     };
 
-    private static async Task<List<JsonElement>> ListAsync()
+    private static async Task<string> ListBodyAsync()
     {
         using var factory = new DistillApiFactory();
         using var client = await factory.CreateSignedInClientAsync();
-        return JsonDocument.Parse(await client.GetStringAsync("/api/notes?sort=Received")).RootElement.GetProperty("items").EnumerateArray().ToList();
+        return await client.GetStringAsync("/api/notes?sort=Received");
     }
+
+    private static async Task<List<JsonElement>> ListAsync() =>
+        JsonDocument.Parse(await ListBodyAsync()).RootElement.GetProperty("items").EnumerateArray().ToList();
 
     private static JsonElement OpenUrlOf(List<JsonElement> items, Guid accountId) =>
         items.Single(item => item.GetProperty("sourceAccountId").GetGuid() == accountId).GetProperty("openUrl");

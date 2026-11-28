@@ -21,6 +21,39 @@ public class NoteLinkResolverTests
     }
 
     [Test]
+    public void A_slack_link_is_exact_and_direct_and_a_mail_source_goes_to_the_mail_builder()
+    {
+        var resolver = new NoteLinkResolver([new SlackNoteLinkBuilder(), new MailNoteLinkBuilder()]);
+
+        resolver.LinkFor(new NoteLinkSource(SourceKind.Slack, "https://example.slack.com/", "D0CONV01:1.000001", null))
+            .ShouldBe(new NoteOpenLink(NoteOpenLinkKind.Exact, NoteOpenVia.Direct, "https://example.slack.com/archives/D0CONV01/p1000001"));
+        resolver.LinkFor(new NoteLinkSource(
+                SourceKind.Imap, null, "7:42", null, Guid.NewGuid(), SourceAuthKind.Password, "me@gmx.net", "imap.gmx.net"))
+            .ShouldBe(new NoteOpenLink(NoteOpenLinkKind.Mailbox, NoteOpenVia.Direct, "https://www.gmx.net/mail/"));
+    }
+
+    [Test]
+    public void The_direct_address_of_a_link_comes_from_the_same_decision_and_an_on_request_link_has_none()
+    {
+        var resolver = new NoteLinkResolver([new MailNoteLinkBuilder()]);
+
+        resolver.For(new NoteLinkSource(
+                SourceKind.Imap, null, "7:42", null, Guid.NewGuid(), SourceAuthKind.Password, "me@gmx.net", "imap.gmx.net"))
+            .ShouldBe("https://www.gmx.net/mail/");
+        resolver.For(new NoteLinkSource(
+                SourceKind.Imap, null, "7:42", null, Guid.NewGuid(), SourceAuthKind.MicrosoftOAuth, "me@hotmail.com", "outlook.office365.com",
+                "<a@b.example>", MailOpenLinkState.Enabled))
+            .ShouldBeNull();
+    }
+
+    [Test]
+    public void A_missing_source_and_a_kind_without_a_builder_give_no_link_of_any_kind()
+    {
+        _resolver.LinkFor(null).ShouldBeNull();
+        _resolver.LinkFor(new NoteLinkSource(SourceKind.Imap, null, "7:42", null)).ShouldBeNull();
+    }
+
+    [Test]
     public void A_slack_source_goes_to_the_slack_builder()
     {
         _resolver.For(new NoteLinkSource(SourceKind.Slack, "https://example.slack.com/", "D0CONV01:1.000001", null))

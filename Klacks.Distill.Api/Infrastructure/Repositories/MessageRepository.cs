@@ -101,7 +101,8 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
                     row.Message.SenderAddress, row.Message.Subject, row.Message.ReceivedUtc, row.Note.Topic, row.Note.Gist,
                     row.Note.ExpectedAction, row.Note.Deadline, row.Note.Importance, row.Note.Kind, row.Note.Reason,
                     row.Note.GistKind, row.Message.ChatContext, row.Note.WithoutAi, null, row.Message.SenderIsBot,
-                    NoteState.Open, null, row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Note.SourceReadUtc),
+                    NoteState.Open, null, row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Note.SourceReadUtc,
+                    null, null),
                 Facts = new NoteStateFacts(
                     row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Account.StepBackWhenRead,
                     row.Note.ExpectedAction, row.Note.Deadline),
@@ -249,9 +250,16 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         var rows = await (from message in context.MessageRefs.AsNoTracking()
                           join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
                           where messageRefIds.Contains(message.Id)
-                          select new { message.Id, account.Kind, account.SlackWorkspaceUrl, message.ExternalId, message.ChatThreadTs })
+                          select new
+                          {
+                              message.Id, account.Kind, account.SlackWorkspaceUrl, message.ExternalId, message.ChatThreadTs,
+                              AccountId = account.Id, account.AuthKind, account.UserName, account.Host, message.InternetMessageId,
+                              account.MailOpenLinkState,
+                          })
             .ToListAsync(cancellationToken);
-        return rows.ToDictionary(row => row.Id, row => new NoteLinkSource(row.Kind, row.SlackWorkspaceUrl, row.ExternalId, row.ChatThreadTs));
+        return rows.ToDictionary(row => row.Id, row => new NoteLinkSource(
+            row.Kind, row.SlackWorkspaceUrl, row.ExternalId, row.ChatThreadTs, row.AccountId, row.AuthKind, row.UserName, row.Host,
+            row.InternetMessageId, row.MailOpenLinkState));
     }
 
     private void KeepAiExclusion()

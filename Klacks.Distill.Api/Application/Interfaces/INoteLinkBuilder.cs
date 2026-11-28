@@ -14,4 +14,9 @@ public interface INoteLinkBuilder
     SourceKind Kind { get; }
 
     string? Build(NoteLinkSource source);
+
+    /// <summary>
+    /// The open link with its kind and how the UI gets it; null when the source gives none.
+    /// </summary>
+    NoteOpenLink? Link(NoteLinkSource source);
 }

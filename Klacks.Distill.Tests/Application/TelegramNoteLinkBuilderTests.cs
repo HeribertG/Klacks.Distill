@@ -40,5 +40,13 @@ public class TelegramNoteLinkBuilderTests
         _builder.Kind.ShouldBe(SourceKind.Telegram);
     }
 
+    [Test]
+    public void A_supergroup_link_is_exact_and_direct_and_a_private_chat_has_none()
+    {
+        _builder.Link(Source("s1234567890:88"))
+            .ShouldBe(new NoteOpenLink(NoteOpenLinkKind.Exact, NoteOpenVia.Direct, "https://t.me/c/1234567890/88"));
+        _builder.Link(Source("u123456789:4521")).ShouldBeNull();
+    }
+
     private static NoteLinkSource Source(string externalId) => new(SourceKind.Telegram, null, externalId, null);
 }
