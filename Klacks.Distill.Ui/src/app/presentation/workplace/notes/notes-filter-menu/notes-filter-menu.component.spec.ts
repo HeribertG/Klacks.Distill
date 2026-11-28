@@ -7,7 +7,9 @@ import { DEFAULT_NOTE_FILTER } from '../../../../application/notes/notes-page.se
 import { SourceAccountSummary } from '../../../../domain/models/mailboxes/source-account-summary.interface';
 import { NoteFilterChange } from '../../../../domain/models/notes/note-filter-selection.type';
 import { NoteListFilter } from '../../../../domain/models/notes/note-list-filter.interface';
+import { RECEIVED_OLDER_THAN_DAYS } from '../../../../domain/constants/note-state.constants';
 import { BundledTranslateLoader } from '../../../../testing/bundled-translate-loader.testing';
+import { OLDER_THAN_KEYS } from '../note-state-keys.constants';
 import { NotesFilterMenuComponent } from './notes-filter-menu.component';
 
 const ACCOUNT: SourceAccountSummary = {
@@ -88,5 +90,40 @@ describe('NotesFilterMenuComponent', () => {
     select.dispatchEvent(new Event('change'));
 
     expect(changes).toEqual([{ sort: 'Received' }]);
+  });
+
+  it('offers the ages, emits the chosen one and none for "all"', async () => {
+    await create({});
+    const changes: NoteFilterChange[] = [];
+    fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+    const select = host.querySelector('#notes-filter-older') as HTMLSelectElement;
+
+    expect(Array.from(select.options).slice(1).map((option) => option.textContent?.trim())).toEqual([
+      'more than 1 day ago',
+      'more than 7 days ago',
+      'more than 30 days ago',
+    ]);
+    select.value = '7';
+    select.dispatchEvent(new Event('change'));
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+
+    expect(changes).toEqual([{ olderThanDays: 7 }, { olderThanDays: null }]);
+  });
+
+  it('names the age in the summary', async () => {
+    await create({ olderThanDays: 30 });
+
+    expect(summary()).toBe('more than 30 days ago');
+  });
+
+  it('selects the age of the filter', async () => {
+    await create({ olderThanDays: 7 });
+
+    expect((host.querySelector('#notes-filter-older') as HTMLSelectElement).value).toBe('7');
+  });
+
+  it.each([...RECEIVED_OLDER_THAN_DAYS])('has a text for %s days', (days) => {
+    expect(Object.hasOwn(OLDER_THAN_KEYS, days)).toBe(true);
   });
 });

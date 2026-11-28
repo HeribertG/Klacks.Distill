@@ -2,7 +2,8 @@
 
 /**
  * The page "Abruf": starts a pass in the background, says in plain words whether a pass is running, what the last pass did
- * (each counter that is not zero with one sentence, zeros folded away) and, per account (mailbox or chat account), its name,
+ * (each counter that is not zero with one sentence, zeros folded away, and one sentence when the model gate was closed, for
+ * example because the token usage could not be stored) and, per account (mailbox or chat account), its name,
  * its kind, the last sync and the last error; a warning is not shown as a failed attempt. An account is named by the rule of
  * accountName, so a raw Slack team id is never shown.
  * The status text is a live region; real errors are in an alert region. The state and the polling live in the page
@@ -16,7 +17,7 @@ import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface
 import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { RunPageService } from '../../../application/run/run-page.service';
-import { COUNTER_EXPLAIN_KEYS, COUNTER_KEYS, NO_RESULT_KEY, OUTCOME_KEYS, RESULT_KEYS } from '../../../application/run/run-text-keys.constants';
+import { COUNTER_EXPLAIN_KEYS, COUNTER_KEYS, MODEL_GATE_CAUSE_KEYS, NO_RESULT_KEY, OUTCOME_KEYS, RESULT_KEYS } from '../../../application/run/run-text-keys.constants';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { groupCounters } from '../../../domain/helpers/counter-groups.helper';
@@ -79,6 +80,11 @@ export class RunComponent implements OnInit {
 
   protected nameOf(account: SourceAccountSummary): string | null {
     return accountName(account);
+  }
+
+  protected modelGateKey(pass: PipelineLastPass): string | null {
+    const cause = pass.counters?.modelGateCause ?? null;
+    return cause !== null && Object.hasOwn(MODEL_GATE_CAUSE_KEYS, cause) ? MODEL_GATE_CAUSE_KEYS[cause] : null;
   }
 
   protected kindKey(account: SourceAccountSummary): string {

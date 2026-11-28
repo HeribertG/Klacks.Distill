@@ -8,6 +8,8 @@ export const ApiRoutes = {
   SESSION_LOGOUT: '/api/session/logout',
   SESSION_PASSWORD: '/api/session/password',
   NOTES: '/api/notes',
+  NOTES_COUNTS: '/api/notes/counts',
+  NOTES_DONE: '/api/notes/done',
   SOURCE_ACCOUNTS: '/api/source-accounts',
   MAILBOX_PROPOSAL: '/api/mailbox-settings/proposal',
   MICROSOFT_SIGN_INS: '/api/microsoft-sign-ins',
@@ -33,6 +35,8 @@ export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
 const segment = (value: string): string => encodeURIComponent(value);
 
 export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCOUNTS}/${segment(id)}`;
+export const noteDoneUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/done`;
+export const noteKeptOpenUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/kept-open`;
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
 export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceAccountUrl(id)}/processing-mode`;

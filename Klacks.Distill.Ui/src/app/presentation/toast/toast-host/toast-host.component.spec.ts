@@ -36,4 +36,30 @@ describe('ToastHostComponent', () => {
     expect(service.toasts()).toEqual([]);
     expect(host.querySelectorAll('ngb-toast').length).toBe(0);
   });
+
+  it('renders the action of a toast as a button that runs it once and removes the toast', () => {
+    const { fixture, service, host } = create();
+    const action = vi.fn();
+
+    service.showAction('Erledigt.', 'Rückgängig', action, 8000);
+    fixture.detectChanges();
+    const button = host.querySelector('ngb-toast button.toast-action') as HTMLButtonElement;
+    expect(button.textContent?.trim()).toBe('Rückgängig');
+    button.click();
+    fixture.detectChanges();
+
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(service.toasts()).toEqual([]);
+    expect(host.querySelectorAll('ngb-toast').length).toBe(0);
+  });
+
+  it('shows no button for a toast without an action', async () => {
+    const { fixture, service, host } = create();
+
+    service.showSuccess('Gespeichert.');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.querySelector('button.toast-action')).toBeNull();
+  });
 });

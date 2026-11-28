@@ -1,0 +1,24 @@
+<div class="state-commands">
+  @for (action of actions(); track action) {
+    @let filled = isFilled(action);
+    <button
+      type="button"
+      class="state-command"
+      [class.pin]="isPin(action)"
+      [class.check]="!isPin(action)"
+      [class.filled]="filled"
+      [attr.data-action]="action"
+      [attr.aria-disabled]="busy() ? true : null"
+      [attr.title]="titleKeys[action] | translate"
+      [attr.aria-label]="labelKeys[action] | translate: { topic: note().topic }"
+      [attr.aria-keyshortcuts]="action === doneAction ? shortcutKey : null"
+      (click)="choose(action)"
+    >
+      @if (isPin(action)) {
+        <app-icon-pin [filled]="filled" [size]="iconSize" />
+      } @else {
+        <app-icon-check-circle [filled]="filled" [size]="iconSize" />
+      }
+    </button>
+  }
+</div>

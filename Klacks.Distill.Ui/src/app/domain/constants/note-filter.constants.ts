@@ -18,4 +18,6 @@ export const NOTE_FILTER_QUERY = {
   account: 'account',
   deadline: 'deadline',
   sort: 'sort',
+  state: 'state',
+  older: 'older',
 } as const;

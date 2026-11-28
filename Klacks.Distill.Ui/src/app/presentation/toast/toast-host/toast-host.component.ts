@@ -2,6 +2,7 @@
 
 /**
  * Shows the toasts of the ToastService in the top right corner of the window. Each toast hides itself after its own delay.
+ * A toast with an action shows it as a button; a click removes the toast first and then runs the action once.
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { NgbToast } from '@ng-bootstrap/ng-bootstrap';
@@ -25,5 +26,10 @@ export class ToastHostComponent {
 
   remove(toast: Toast): void {
     this.toastService.remove(toast);
+  }
+
+  act(toast: Toast): void {
+    this.toastService.remove(toast);
+    toast.action?.();
   }
 }

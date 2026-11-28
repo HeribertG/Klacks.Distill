@@ -1,9 +1,11 @@
 <section class="notes-page" aria-labelledby="notes-title" #notesPage>
-  <h1 class="notes-title" id="notes-title">{{ 'notes.title' | translate }}</h1>
+  <h1 class="notes-title" id="notes-title" tabindex="-1" #notesTitle>{{ 'notes.title' | translate }}</h1>
 
   <ng-template #filterMenu>
     <app-notes-filter-menu [filter]="notes.filter()" [accounts]="notes.accounts()" (changed)="choose($event)" (resetRequested)="resetFilters()" />
   </ng-template>
+
+  <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" (chosen)="chooseState($event)" />
 
   <div class="status" role="status" aria-live="polite">
     @if (notes.loading()) {
@@ -17,11 +19,11 @@
       <button type="button" class="btn btn-sm normal-btn" (click)="notes.reload()">{{ 'notes.reload' | translate }}</button>
     </div>
   } @else if (notes.result(); as result) {
-    @if (result.totalCount === 0) {
+    @if (result.totalCount === 0 || (notes.items().length === 0 && notes.filter().page === firstPage)) {
       @if (!notes.loading()) {
         <app-note-writing-hint />
         <div class="empty">
-          <p>{{ (filtersActive() ? 'notes.empty-filtered' : 'notes.empty') | translate }}</p>
+          <p>{{ emptyKey() | translate }}</p>
           @if (filtersActive()) {
             <button type="button" class="btn normal-btn" (click)="resetFilters()">{{ 'notes.filter.reset' | translate }}</button>
           }
@@ -29,8 +31,14 @@
       }
     } @else {
       <div class="note-list">
-        @for (note of result.items; track note.messageRefId) {
-          <article class="note-card">
+        @for (note of notes.items(); track note.messageRefId) {
+          <article
+            class="note-card"
+            tabindex="0"
+            [id]="cardId(note)"
+            [attr.aria-labelledby]="topicId(note)"
+            (keydown)="onCardKeydown($event, note)"
+          >
             <header class="note-head">
               @let accountName = noteAccountName(note) | shownAccountName;
               <div class="note-head-main">
@@ -38,7 +46,7 @@
                   <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="accountIconSize" />
                 </span>
                 <div class="note-head-text">
-                  <h2 class="note-title">{{ note.topic }}</h2>
+                  <h2 class="note-title" [id]="topicId(note)">{{ note.topic }}</h2>
                   <div class="note-meta">
                     <span class="mailbox">
                       <span class="visually-hidden">{{ 'notes.mailbox' | translate: { name: accountName } }}</span>
@@ -52,6 +60,12 @@
                     </time>
                   </div>
                 </div>
+                <app-note-state-actions
+                  class="note-commands"
+                  [note]="note"
+                  [busy]="notes.busy().has(note.messageRefId)"
+                  (acted)="act(note, $event)"
+                />
               </div>
               <div class="note-badges">
                 <span [class]="'importance ' + importanceClass(note.importance)">
@@ -66,6 +80,9 @@
                   <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
                     {{ deadlineKeys[state] | translate: { date: (note.deadline | calendarDate: language()) } }}
                   </span>
+                }
+                @if (reasonKey(note); as key) {
+                  <span class="state-reason">{{ key | translate }}</span>
                 }
               </div>
             </header>

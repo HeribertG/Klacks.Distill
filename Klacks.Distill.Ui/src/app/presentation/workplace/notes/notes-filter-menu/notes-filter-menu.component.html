@@ -58,6 +58,14 @@
         <option [value]="deadlineNoValue" [selected]="filter().hasDeadline === false">{{ 'notes.filter.deadline-no' | translate }}</option>
       </select>
 
+      <label class="form-label" for="notes-filter-older">{{ 'notes.filter.older' | translate }}</label>
+      <select id="notes-filter-older" class="form-select form-select-sm" #older (change)="chooseOlder(older.value)">
+        <option [value]="anyValue" [selected]="filter().olderThanDays === null">{{ 'notes.filter.any' | translate }}</option>
+        @for (option of olderOptions; track option) {
+          <option [value]="option" [selected]="filter().olderThanDays === option">{{ olderKeys[option] | translate }}</option>
+        }
+      </select>
+
       <hr class="filter-separator" />
 
       <label class="form-label" for="notes-filter-sort">{{ 'notes.sort.label' | translate }}</label>

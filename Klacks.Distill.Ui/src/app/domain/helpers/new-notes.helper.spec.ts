@@ -25,6 +25,12 @@ const note = (id: string, receivedUtc: string, importance = 3): NoteListItem => 
   chatContext: null,
   withoutAi: false,
   openUrl: null,
+  state: 'Open',
+  stateReason: null,
+  doneUtc: null,
+  keptOpenUtc: null,
+  sourceReadState: 'Unknown',
+  sourceReadUtc: null,
 });
 
 const page = (items: NoteListItem[], totalCount = items.length): PagedList<NoteListItem> => ({ items, totalCount, page: 1, pageSize: 100 });

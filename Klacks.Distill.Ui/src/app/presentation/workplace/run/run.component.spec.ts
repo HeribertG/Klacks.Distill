@@ -12,7 +12,7 @@ import { LanguageService } from '../../../application/preferences/language.servi
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
 import { formatTime, formatTimestamp } from '../../../domain/helpers/date-format.helper';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
-import { PipelineCounters } from '../../../domain/models/pipeline/pipeline-counters.interface';
+import { PipelinePassCounters } from '../../../domain/models/pipeline/pipeline-pass-counters.interface';
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
 import { PipelineStatus } from '../../../domain/models/pipeline/pipeline-status.interface';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
@@ -28,7 +28,7 @@ const SINCE = '2026-11-26T10:00:00Z';
 const START_SENT_AT = Date.parse('2026-11-26T10:00:00Z');
 const IDLE: PipelineStatus = { running: false, runningSinceUtc: null, lastPass: null, pollingEnabled: true, pollIntervalMinutes: 5 };
 const RUNNING: PipelineStatus = { ...IDLE, running: true, runningSinceUtc: SINCE };
-const ZEROS: PipelineCounters = {
+const ZEROS: PipelinePassCounters = {
   fetched: 0,
   distilled: 0,
   bulk: 0,
@@ -44,6 +44,7 @@ const ZEROS: PipelineCounters = {
   bulkRecheckGivenUp: 0,
   bulkRecheckGone: 0,
   notified: 0,
+  modelGateCause: null,
 };
 
 const lastPass = (overrides: Partial<PipelineLastPass> = {}): PipelineLastPass => ({
@@ -408,6 +409,29 @@ describe('RunComponent', () => {
       const zero = host.querySelector('details.zero-counters') as HTMLElement;
       expect(text(zero.querySelector('summary'))).toBe('No hits (11)');
       expect(Array.from(zero.querySelectorAll('li')).map((item) => text(item))).toContain('Given up');
+    });
+
+    it('says in one sentence that no AI call is made while the token usage cannot be stored, and nothing when the gate is open', async () => {
+      await open({ ...IDLE, lastPass: lastPass({ counters: { ...ZEROS, llmUnavailable: 4, modelGateCause: 'UsageNotRecordable' } }) });
+
+      expect(text(host.querySelector('.last-pass .model-gate'))).toBe(
+        'The token usage cannot be stored; Distill makes no AI calls until the database accepts writes again. The messages wait meanwhile. Check the disk space, rights and connection of the database; the next pass tries again by itself.',
+      );
+    });
+
+    it.each<[string]>([['SomethingNew'], ['toString']])('shows no model gate box for the cause %s this UI does not know', async (cause) => {
+      await open({
+        ...IDLE,
+        lastPass: lastPass({ counters: { ...ZEROS, modelGateCause: cause as PipelinePassCounters['modelGateCause'] } }),
+      });
+
+      expect(host.querySelector('.model-gate')).toBeNull();
+    });
+
+    it('shows no model gate sentence for a pass with the gate open', async () => {
+      await open({ ...IDLE, lastPass: lastPass({ counters: { ...ZEROS, llmUnavailable: 4 } }) });
+
+      expect(host.querySelector('.model-gate')).toBeNull();
     });
 
     it('speaks of messages, not mails, for the counters that count mails and chat messages alike', async () => {

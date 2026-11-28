@@ -1,5 +1,8 @@
 @for (toast of toasts(); track toast.id) {
   <ngb-toast [class]="toast.classname ?? ''" [autohide]="true" [delay]="toast.delay ?? defaultDelayMs" (hidden)="remove(toast)">
-    {{ toast.textOrTpl }}
+    <span class="toast-text">{{ toast.textOrTpl }}</span>
+    @if (toast.action && toast.actionText) {
+      <button type="button" class="btn btn-sm btn-light toast-action" (click)="act(toast)">{{ toast.actionText }}</button>
+    }
   </ngb-toast>
 }

@@ -42,6 +42,23 @@ describe('ToastService', () => {
     expect(service.toasts().length).toBe(1);
   });
 
+  it('showAction adds a toast with an action, and replaces a toast with the same text instead of dropping the new one', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+
+    const old = service.showAction('Erledigt.', 'Rückgängig', first, 8000);
+    const replacement = service.showAction('Erledigt.', 'Rückgängig', second, 8000);
+
+    expect(service.toasts().length).toBe(1);
+    expect(service.toasts()[0].id).toBe(replacement?.id);
+    expect(service.toasts()[0].id).not.toBe(old?.id);
+    expect(service.toasts()[0].actionText).toBe('Rückgängig');
+    expect(service.toasts()[0].delay).toBe(8000);
+    service.toasts()[0].action?.();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   it('showSuccess adds a green, short-lived toast with the text as given', () => {
     service.showSuccess('Gespeichert.');
 

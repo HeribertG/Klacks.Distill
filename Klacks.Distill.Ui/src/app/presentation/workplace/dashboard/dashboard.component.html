@@ -210,20 +210,20 @@
     <section class="tile tile-chart" aria-labelledby="dashboard-chart-title">
       <h2 class="tile-title" id="dashboard-chart-title">
         <fa-icon [icon]="icons.chart" aria-hidden="true" />
-        <a [routerLink]="links.notes" [queryParams]="newNotesQuery">{{ 'dashboard.chart.title' | translate }}</a>
+        <a [routerLink]="links.notes" [queryParams]="writtenNotesQuery">{{ 'dashboard.chart.title' | translate }}</a>
       </h2>
       <p class="tile-status" role="status" aria-live="polite">
-        @if (page.newestNotes.errorKey() === null && page.dailyCounts() === null) {
+        @if (page.writtenNotes.errorKey() === null && page.dailyCounts() === null) {
           {{ 'common.loading' | translate }}
         }
       </p>
-      @if (page.newestNotes.errorKey(); as key) {
+      @if (page.writtenNotes.errorKey(); as key) {
         <app-tile-error [errorKey]="key" (retry)="page.loadNoteCounts()" />
       } @else if (page.dailyCounts(); as days) {
         <app-day-bar-chart [days]="days" [todayKey]="todayKey()" [language]="language()" />
         @if (chartPartial()) {
           <p class="tile-note chart-partial">
-            {{ 'dashboard.chart.partial' | translate: { count: count(page.newestNotes.value()?.items?.length ?? 0) } }}
+            {{ 'dashboard.chart.partial' | translate: { count: count(page.writtenNotes.value()?.items?.length ?? 0) } }}
           </p>
         }
       }

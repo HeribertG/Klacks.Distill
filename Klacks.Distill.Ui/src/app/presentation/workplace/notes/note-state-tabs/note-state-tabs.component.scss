@@ -1,0 +1,17 @@
+.state-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+
+.state-tab {
+  border: 1px solid var(--cardBorderColor);
+  background-color: var(--backgroundColorCard);
+  color: var(--standartTextColor);
+}
+
+.state-tab.active {
+  border-color: var(--colorLabel);
+  font-weight: 600;
+}

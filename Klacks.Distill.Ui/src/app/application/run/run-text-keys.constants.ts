@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { ModelGateCause } from '../../domain/models/pipeline/model-gate-cause.type';
 import { PipelineCounters } from '../../domain/models/pipeline/pipeline-counters.interface';
 import { PipelineOutcome } from '../../domain/models/pipeline/pipeline-outcome.type';
 
@@ -16,6 +17,10 @@ export const RESULT_KEYS: Readonly<Record<PipelineOutcome, string>> = {
   Completed: 'run.result.completed',
   Failed: 'run.result.failed',
   Cancelled: 'run.result.cancelled',
+};
+
+export const MODEL_GATE_CAUSE_KEYS: Readonly<Record<ModelGateCause, string>> = {
+  UsageNotRecordable: 'run.last.model-gate.usage-not-recordable',
 };
 
 export const COUNTER_KEYS: Readonly<Record<keyof PipelineCounters, string>> = {

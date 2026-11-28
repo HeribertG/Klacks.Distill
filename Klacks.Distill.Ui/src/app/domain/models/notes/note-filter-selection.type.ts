@@ -2,6 +2,6 @@
 
 import { NoteListFilter } from './note-list-filter.interface';
 
-export type NoteFilterSelection = Omit<NoteListFilter, 'page' | 'pageSize'>;
+export type NoteFilterSelection = Omit<NoteListFilter, 'page' | 'pageSize' | 'receivedBefore'>;
 
 export type NoteFilterChange = Partial<Omit<NoteFilterSelection, 'search'>>;

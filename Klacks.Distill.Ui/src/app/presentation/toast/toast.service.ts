@@ -8,6 +8,8 @@
  * @param show - Adds a new toast unless an identical text is already shown
  * @param showSuccess - Shows a short-lived success toast with the given text
  * @param showError - Shows a longer-lived error toast with the given text
+ * @param showAction - Shows a toast with one action button (already translated text); it replaces a toast with the same
+ * text, so a second "done" in a row keeps its own undo
  * @param remove - Removes a toast from display
  */
 
@@ -18,6 +20,7 @@ import { Toast } from './toast.interface';
 
 const SUCCESS_TOAST_CLASS = 'bg-success text-light';
 const ERROR_TOAST_CLASS = 'bg-danger text-light';
+const ACTION_TOAST_CLASS = 'bg-dark text-light';
 const SUCCESS_TOAST_DELAY_MS = 3000;
 const ERROR_TOAST_DELAY_MS = 8000;
 const SESSION_ENDED: SessionState = 'SignedOut';
@@ -58,6 +61,11 @@ export class ToastService {
 
   showError(text: string): void {
     this.show(text, { classname: ERROR_TOAST_CLASS, delay: ERROR_TOAST_DELAY_MS });
+  }
+
+  showAction(text: string, actionText: string, action: () => void, delay: number): Toast | null {
+    this.remove(this.toasts().find((toast) => toast.textOrTpl === text));
+    return this.show(text, { classname: ACTION_TOAST_CLASS, delay, actionText, action });
   }
 
   remove(toast: Toast | undefined): void {

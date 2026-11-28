@@ -1,0 +1,525 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, importProvidersFrom, inject, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { CLOCK } from '../../../application/polling/clock.token';
+import { MILLISECONDS_PER_DAY } from '../../../domain/constants/time.constants';
+import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
+import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
+import { NoteStateCounts } from '../../../domain/models/notes/note-state-counts.interface';
+import { PagedList } from '../../../domain/models/shared/paged-list.interface';
+import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
+import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
+import { HeaderSlotService } from '../../surface/header/header-slot.service';
+import { ToastService } from '../../toast/toast.service';
+import { NotesComponent } from './notes.component';
+
+@Component({
+  selector: 'app-page-with-header',
+  imports: [NgTemplateOutlet, NotesComponent],
+  template: `<div class="test-header"><ng-container *ngTemplateOutlet="slot.template()" /></div>@if (open()) {<app-notes />}`,
+})
+class PageWithHeaderComponent {
+  readonly slot = inject(HeaderSlotService);
+  readonly open = signal(true);
+}
+
+const TODAY_LOCAL_MS = new Date(2026, 10, 27, 10, 0).getTime();
+const LISTED = '2026-11-27T09:00:00.000Z';
+const counts = (open: number, steppedBack: number, done: number): NoteStateCounts => ({ open, steppedBack, done, listedAtUtc: LISTED });
+const COUNTS = counts(2, 0, 1);
+const MARKED = '2026-11-27T08:00:00Z';
+const NO_CONTENT = { status: 204, statusText: 'No Content' };
+
+const ACCOUNT: SourceAccountSummary = {
+  id: 'a-1',
+  displayName: 'Privat',
+  host: 'imap.example.org',
+  userName: 'me@example.org',
+  folder: 'INBOX',
+  isEnabled: true,
+  lastSyncUtc: null,
+  lastError: null,
+  authKind: 'Password',
+  needsSignIn: false,
+  kind: 'Imap',
+  processingMode: 'Distill',
+  aiAllowed: true,
+  notifyPreviewEnabled: true,
+  includeBotMessages: true,
+};
+
+const note = (topic: string, overrides: Partial<NoteListItem> = {}): NoteListItem => ({
+  messageRefId: `ref-${topic}`,
+  sourceAccountId: 'a-1',
+  sourceAccountName: 'Privat',
+  platform: 'Mail',
+  senderName: 'Anna Muster',
+  senderAddress: 'anna@example.org',
+  subject: 'Offerte',
+  receivedUtc: '2026-11-26T08:30:00Z',
+  topic,
+  gist: 'Anna wartet.',
+  expectedAction: null,
+  deadline: null,
+  importance: 4,
+  kind: 'Request',
+  reason: 'Weil',
+  gistKind: 'Summary',
+  chatContext: null,
+  withoutAi: false,
+  openUrl: null,
+  state: 'Open',
+  stateReason: null,
+  doneUtc: null,
+  keptOpenUtc: null,
+  sourceReadState: 'Unknown',
+  sourceReadUtc: null,
+  ...overrides,
+});
+
+const pageOf = (items: readonly NoteListItem[]): PagedList<NoteListItem> => ({ items, totalCount: items.length, page: 1, pageSize: 50 });
+
+describe('NotesComponent: note state', () => {
+  let fixture: ComponentFixture<PageWithHeaderComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let router: Router;
+  let toasts: ToastService;
+
+  const settle = async (): Promise<void> => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  const only = (url: string): TestRequest => {
+    const requests = http.match((candidate) => candidate.url === url);
+    expect(requests.length).toBe(1);
+    return requests[0];
+  };
+
+  const answer = async (list: PagedList<NoteListItem>, shown: NoteStateCounts = COUNTS): Promise<void> => {
+    only('/api/notes').flush(list);
+    only('/api/notes/counts').flush(shown);
+    await settle();
+  };
+
+  const open = async (list: PagedList<NoteListItem>, shown: NoteStateCounts = COUNTS, url = '/'): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [PageWithHeaderComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: CLOCK, useValue: () => TODAY_LOCAL_MS },
+        { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } },
+        importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
+      ],
+    });
+    TestBed.inject(TranslateService).use('en');
+    http = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    toasts = TestBed.inject(ToastService);
+    await router.navigateByUrl(url);
+    fixture = TestBed.createComponent(PageWithHeaderComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle();
+    http.expectOne('/api/source-accounts').flush([ACCOUNT]);
+    await answer(list, shown);
+  };
+
+  const cards = (): HTMLElement[] => Array.from(host.querySelectorAll('article'));
+  const text = (element: Element | null): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const action = (card: Element, name: string): HTMLButtonElement => card.querySelector(`button[data-action="${name}"]`) as HTMLButtonElement;
+  const topics = (): string[] => cards().map((card) => text(card.querySelector('h2')));
+  const toastTexts = (): string[] => toasts.toasts().map((toast) => toast.textOrTpl);
+
+  const markFirstDone = async (): Promise<void> => {
+    await open(pageOf([note('a'), note('b')]));
+    action(cards()[0], 'done').click();
+    await settle();
+    only('/api/notes/ref-a/done').flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('b')]), counts(1, 0, 2));
+  };
+
+  afterEach(() => {
+    try {
+      http
+        .match((candidate) => candidate.url === '/api/notes/counts')
+        .filter((request) => !request.cancelled)
+        .forEach((request) => request.flush(COUNTS));
+      http.verify();
+    } finally {
+      vi.restoreAllMocks();
+      document.documentElement.removeAttribute('lang');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('shows the tabs with their counts and presses the open tab; each card can take focus and is named by its topic', async () => {
+    await open(pageOf([note('a'), note('b')]));
+
+    expect(Array.from(host.querySelectorAll('.state-tab')).map(text)).toEqual(['Open (2)', 'Stepped back (0)', 'Done (1)', 'All']);
+    expect(text(host.querySelector('.state-tab[aria-pressed="true"]'))).toBe('Open (2)');
+    const card = cards()[0];
+    expect(card.getAttribute('tabindex')).toBe('0');
+    expect(card.getAttribute('aria-labelledby')).toBe(card.querySelector('h2')?.id);
+  });
+
+  it('puts the state commands into the top right of the card header, beside the topic', async () => {
+    await open(pageOf([note('a')]));
+
+    const top = cards()[0].querySelector('.note-head .note-head-main') as HTMLElement;
+    expect(top.lastElementChild?.tagName.toLowerCase()).toBe('app-note-state-actions');
+    expect(action(cards()[0], 'done').getAttribute('aria-label')).toBe('Mark "a" as done');
+    expect(action(cards()[0], 'done').getAttribute('title')).toBe('Done (E key)');
+  });
+
+  it('writes the chosen tab into the address, asks for that tab and shows reopen and the reason on a done note', async () => {
+    await open(pageOf([note('a')]));
+
+    (host.querySelectorAll('.state-tab')[2] as HTMLButtonElement).click();
+    await settle();
+
+    expect(router.url).toContain('state=Done');
+    const list = only('/api/notes');
+    expect(list.request.params.get('state')).toBe('Done');
+    list.flush(pageOf([note('c', { state: 'Done', stateReason: 'DoneByYou', doneUtc: MARKED })]));
+    only('/api/notes/counts').flush(COUNTS);
+    await settle();
+    expect(text(cards()[0].querySelector('.state-reason'))).toBe('Done by you');
+    expect(action(cards()[0], 'reopen').getAttribute('title')).toBe('Reopen');
+    expect(action(cards()[0], 'done')).toBeNull();
+  });
+
+  it('keeps the tab when the filters are reset', async () => {
+    await open(pageOf([note('a')]), COUNTS, '/?state=Done&kind=Reply');
+
+    (host.querySelector('.reset-filters') as HTMLButtonElement).click();
+    await settle();
+
+    expect(router.url).toContain('state=Done');
+    expect(router.url).not.toContain('kind=');
+    await answer(pageOf([note('a')]));
+  });
+
+  it('marks a note done: the card leaves at once, the focus moves to the next card, and the toast offers undo for 8 seconds', async () => {
+    await open(pageOf([note('a'), note('b')]));
+    action(cards()[0], 'done').focus();
+
+    action(cards()[0], 'done').click();
+    await settle();
+
+    expect(topics()).toEqual(['b']);
+    expect(document.activeElement).toBe(cards()[0]);
+    const write = only('/api/notes/ref-a/done');
+    expect(write.request.method).toBe('PUT');
+    write.flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('b')]), counts(1, 0, 2));
+    const toast = toasts.toasts()[0];
+    expect([toast.textOrTpl, toast.actionText, toast.delay]).toEqual(['Done.', 'Undo', 8000]);
+    expect(text(host.querySelector('.state-tab'))).toBe('Open (1)');
+  });
+
+  it('moves the focus to the previous card when the last card of the list leaves', async () => {
+    await open(pageOf([note('a'), note('b')]));
+
+    action(cards()[1], 'done').click();
+    await settle();
+
+    expect(document.activeElement).toBe(cards()[0]);
+    only('/api/notes/ref-b/done').flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('a')]), counts(1, 0, 2));
+  });
+
+  it('moves the focus to the page title when the only card leaves', async () => {
+    await open(pageOf([note('a')]), counts(1, 0, 0));
+
+    action(cards()[0], 'done').click();
+    await settle();
+
+    expect(document.activeElement).toBe(host.querySelector('h1'));
+    only('/api/notes/ref-a/done').flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([]), counts(0, 0, 1));
+  });
+
+  it('undo in the toast reopens the note and shows it again', async () => {
+    await markFirstDone();
+
+    toasts.toasts()[0].action?.();
+    await settle();
+
+    const undo = only('/api/notes/ref-a/done');
+    expect(undo.request.method).toBe('DELETE');
+    undo.flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('a'), note('b')]));
+    expect(topics()).toEqual(['a', 'b']);
+    expect(toastTexts()).toContain('Reopened.');
+  });
+
+  it('keeps only the newest undo when two notes are marked done in a row', async () => {
+    await markFirstDone();
+
+    action(cards()[0], 'done').click();
+    await settle();
+    only('/api/notes/ref-b/done').flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([]), counts(0, 0, 3));
+
+    expect(toastTexts()).toEqual(['Done.']);
+    toasts.toasts()[0].action?.();
+    await settle();
+    only('/api/notes/ref-b/done').flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('b')]), counts(1, 0, 2));
+  });
+
+  it('puts the card back and says so when done fails, and reads the list again', async () => {
+    await open(pageOf([note('a'), note('b')]));
+
+    action(cards()[0], 'done').click();
+    await settle();
+    only('/api/notes/ref-a/done').flush(null, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(topics()).toEqual(['a', 'b']);
+    expect(toastTexts()).toEqual(['That did not work. Please try again.']);
+    await answer(pageOf([note('a'), note('b')]));
+  });
+
+  it('says a note is gone when the API no longer knows it', async () => {
+    await open(pageOf([note('a'), note('b')]));
+
+    action(cards()[0], 'done').click();
+    await settle();
+    only('/api/notes/ref-a/done').flush(null, { status: 404, statusText: 'Not Found' });
+    await settle();
+    await answer(pageOf([note('b')]), counts(1, 0, 0));
+
+    expect(topics()).toEqual(['b']);
+    expect(toastTexts()).toEqual(['This note no longer exists.']);
+  });
+
+  it('marks the focused card done with E, but not with a modifier, a repeated key, while composing or while typing in a field', async () => {
+    await open(pageOf([note('a'), note('b')]));
+    const card = cards()[0];
+    const field = document.createElement('input');
+    card.appendChild(field);
+
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true, bubbles: true }));
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', metaKey: true, bubbles: true }));
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', altKey: true, bubbles: true }));
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', repeat: true, bubbles: true }));
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', isComposing: true, bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+    field.remove();
+    expect(http.match((candidate) => candidate.url === '/api/notes/ref-a/done').length).toBe(0);
+
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+    await settle();
+
+    only('/api/notes/ref-a/done').flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('b')]));
+  });
+
+  it('takes a capital E (Shift or Caps Lock) for E as well', async () => {
+    await open(pageOf([note('a'), note('b')]));
+
+    cards()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'E', shiftKey: true, bubbles: true }));
+    await settle();
+
+    only('/api/notes/ref-a/done').flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('b')]));
+  });
+
+  it.each<[string, string, Partial<NoteListItem>]>([
+    ['/?state=All', 'done', {}],
+    ['/?state=All', 'keep-open', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED }],
+    ['/', 'release', { stateReason: 'KeptOpenByYou', keptOpenUtc: MARKED }],
+  ])('keeps the focus on the card in %s when the command %s leaves it there', async (url, name, overrides) => {
+    await open(pageOf([note('a', overrides), note('b')]), COUNTS, url);
+    action(cards()[0], name).focus();
+
+    action(cards()[0], name).click();
+    await settle();
+
+    expect(document.activeElement).toBe(cards()[0]);
+    expect(action(cards()[0], name)?.disabled ?? false).toBe(false);
+    http
+      .match((candidate) => candidate.url.startsWith('/api/notes/ref-a/'))
+      .forEach((request) => request.flush(null, NO_CONTENT));
+    await settle();
+    await answer(pageOf([note('a', overrides), note('b')]));
+  });
+
+  it('says nothing for an answer that comes after the page ended', async () => {
+    await open(pageOf([note('a'), note('b')]));
+    action(cards()[0], 'done').click();
+    await settle();
+
+    fixture.componentInstance.open.set(false);
+    await settle();
+    only('/api/notes/ref-a/done').flush(null, NO_CONTENT);
+    await settle();
+
+    expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('does nothing on E for a done note', async () => {
+    await open(pageOf([note('a', { state: 'Done', stateReason: 'DoneByYou', doneUtc: MARKED })]), COUNTS, '/?state=Done');
+
+    cards()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+    await settle();
+
+    expect(http.match((candidate) => candidate.url === '/api/notes/ref-a/done').length).toBe(0);
+  });
+
+  it('reopens a done note from the done tab: the card leaves the tab at once and a plain confirmation follows', async () => {
+    await open(pageOf([note('a', { state: 'Done', stateReason: 'DoneByYou', doneUtc: MARKED })]), COUNTS, '/?state=Done');
+
+    action(cards()[0], 'reopen').click();
+    await settle();
+    expect(cards().length).toBe(0);
+    const reopen = only('/api/notes/ref-a/done');
+    expect(reopen.request.method).toBe('DELETE');
+    reopen.flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([]), counts(3, 0, 0));
+
+    expect(toastTexts()).toEqual(['Reopened.']);
+    expect(toasts.toasts()[0].action).toBeUndefined();
+  });
+
+  it('keeps a stepped-back note open and confirms it', async () => {
+    await open(pageOf([note('a', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED })]), COUNTS, '/?state=SteppedBack');
+
+    expect(text(cards()[0].querySelector('.state-reason'))).toBe('Read in your mailbox');
+    action(cards()[0], 'keep-open').click();
+    await settle();
+    expect(cards().length).toBe(0);
+    const keep = only('/api/notes/ref-a/kept-open');
+    expect(keep.request.method).toBe('PUT');
+    keep.flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([]), counts(3, 0, 1));
+
+    expect(toastTexts()).toEqual(['Kept open.']);
+  });
+
+  it('shows the reason badge of a held note and of a note kept open, and none on an ordinary open note', async () => {
+    await open(
+      pageOf([
+        note('a', { stateReason: 'HeldByDeadline', sourceReadState: 'Read', sourceReadUtc: MARKED, deadline: '2026-12-01' }),
+        note('b', { stateReason: 'KeptOpenByYou', keptOpenUtc: MARKED }),
+        note('c'),
+      ]),
+      counts(3, 0, 0),
+    );
+
+    expect(cards().map((card) => text(card.querySelector('.state-reason')))).toEqual(['Read, deadline open', 'Kept open by you', '']);
+    expect(action(cards()[1], 'release').getAttribute('title')).toBe('Stop keeping open');
+  });
+
+  it('says all is done when the open tab is empty and other tabs have notes, and asks nothing about the AI', async () => {
+    await open(pageOf([]), counts(0, 0, 4));
+
+    expect(text(host.querySelector('.empty'))).toContain('All done. Stepped-back and done notes are in the other tabs.');
+    expect(http.match((candidate) => candidate.url.startsWith('/api/llm')).length).toBe(0);
+  });
+
+  it.each<[string, string]>([
+    ['/?state=SteppedBack', 'No stepped-back notes.'],
+    ['/?state=Done', 'No done notes yet.'],
+  ])('has its own empty text in %s', async (url, expected) => {
+    await open(pageOf([]), counts(2, 0, 0), url);
+
+    expect(text(host.querySelector('.empty'))).toContain(expected);
+  });
+
+  it('keeps the text of the tab when the counts could not be read', async () => {
+    await open(pageOf([note('a')]));
+
+    (host.querySelectorAll('.state-tab')[1] as HTMLButtonElement).click();
+    await settle();
+    only('/api/notes').flush(pageOf([]));
+    only('/api/notes/counts').flush(null, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(text(host.querySelector('.empty'))).toContain('No stepped-back notes.');
+  });
+
+  it('removes the undo toast when the page ends, so an undo never runs without its page', async () => {
+    await markFirstDone();
+    expect(toasts.toasts().length).toBe(1);
+
+    fixture.componentInstance.open.set(false);
+    await settle();
+
+    expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('asks for notes received more than 7 days ago with one instant, in the list and the counts', async () => {
+    await open(pageOf([note('a')]), COUNTS, '/?older=7');
+
+    (host.querySelectorAll('.state-tab')[3] as HTMLButtonElement).click();
+    await settle();
+
+    const expected = new Date(TODAY_LOCAL_MS - 7 * MILLISECONDS_PER_DAY).toISOString();
+    const list = only('/api/notes');
+    const shown = only('/api/notes/counts');
+    expect(list.request.params.get('receivedBefore')).toBe(expected);
+    expect(shown.request.params.get('receivedBefore')).toBe(expected);
+    list.flush(pageOf([note('a')]));
+    shown.flush(COUNTS);
+    await settle();
+  });
+
+  it('keeps the pagination instead of the empty text when the last card of a later page leaves, and then shows the last page', async () => {
+    const many = (items: readonly NoteListItem[], totalCount: number, page: number): PagedList<NoteListItem> => ({ items, totalCount, page, pageSize: 50 });
+    await open(many([note('a')], 51, 1), counts(51, 0, 0));
+    const links = Array.from(host.querySelectorAll('ngb-pagination a.page-link'));
+    (links.find((link) => text(link) === '2') as HTMLElement).click();
+    await settle();
+    only('/api/notes').flush(many([note('z')], 51, 2));
+    await settle();
+
+    action(cards()[0], 'done').click();
+    await settle();
+
+    expect(cards().length).toBe(0);
+    expect(host.querySelector('.empty')).toBeNull();
+    expect(host.querySelector('app-simple-pagination')).not.toBeNull();
+    only('/api/notes/ref-z/done').flush(null, NO_CONTENT);
+    await settle();
+    only('/api/notes').flush(many([], 50, 2));
+    await settle();
+    const last = only('/api/notes');
+    expect(last.request.params.get('page')).toBe('1');
+    last.flush(many([note('a')], 50, 1));
+    only('/api/notes/counts').flush(counts(50, 0, 1));
+    await settle();
+
+    expect(topics()).toEqual(['a']);
+    expect(host.querySelector('.empty')).toBeNull();
+  });
+
+  it('offers no command to mark all shown notes done yet', async () => {
+    await open(pageOf([note('a'), note('b')]));
+
+    expect(host.querySelector('.mark-all-shown')).toBeNull();
+    expect(http.match((candidate) => candidate.url === '/api/notes/done').length).toBe(0);
+  });
+});

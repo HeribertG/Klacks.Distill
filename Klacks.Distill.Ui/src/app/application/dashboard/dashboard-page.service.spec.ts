@@ -14,10 +14,12 @@ import {
   deadlineRequest,
   FAILED_URL,
   newestRequest,
+  NOTES_URL,
   pagedOf,
   SETTINGS_URL,
   START_URL,
   STATUS_URL,
+  writtenRequest,
 } from '../../testing/dashboard.testing';
 import { ManualWait } from '../../testing/manual-wait.testing';
 import { NoteWritingReadinessService } from '../ai-settings/note-writing-readiness.service';
@@ -103,6 +105,7 @@ describe('DashboardPageService', () => {
       service.loadNoteCounts();
       newestRequest(http).flush(pagedOf([dashboardNote('a', '2026-11-28T11:00:00Z')]));
       deadlineRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
 
       expect(service.seenMark()).toEqual({ sinceMs: Date.UTC(2026, 10, 28, 9, 0), remembered: true });
       expect(service.newSummary()?.count).toBe(1);
@@ -136,14 +139,24 @@ describe('DashboardPageService', () => {
   });
 
   describe('the tiles', () => {
-    it('asks for the newest 100 notes, the notes with a deadline and only the totals of the queue', () => {
+    it('asks for the newest 100 open notes, the newest 100 notes of every state, the open notes with a deadline and only the totals of the queue', () => {
       const service = open();
 
-      const newest = newestRequest(http);
+      const notes = http.match((request) => request.url === NOTES_URL);
+      expect(notes.map((request) => [request.request.params.get('sort'), request.request.params.get('state')])).toEqual([
+        ['Received', 'Open'],
+        ['Received', 'All'],
+        ['Importance', 'Open'],
+      ]);
+      const [newest, written, deadlines] = notes;
       expect(newest.request.params.get('pageSize')).toBe('100');
       expect(newest.request.params.get('page')).toBe('1');
-      const deadlines = deadlineRequest(http);
+      expect(written.request.params.get('pageSize')).toBe('100');
+      expect(written.request.params.get('page')).toBe('1');
+      expect(written.request.params.has('hasDeadline')).toBe(false);
       expect(deadlines.request.params.get('pageSize')).toBe('100');
+      expect(deadlines.request.params.get('hasDeadline')).toBe('true');
+      written.flush(pagedOf([]));
       const bulk = http.expectOne((request) => request.url === BULK_URL);
       expect(bulk.request.params.get('waitingOnly')).toBe('true');
       expect(bulk.request.params.get('pageSize')).toBe('1');
@@ -189,6 +202,7 @@ describe('DashboardPageService', () => {
       const service = open();
       newestRequest(http).flush(null, { status: 500, statusText: 'Server Error' });
       deadlineRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
       http.expectOne(ACCOUNTS_URL).flush([]);
       http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([], 3));
       http.expectOne((request) => request.url === FAILED_URL).error(new ProgressEvent('error'));
@@ -285,23 +299,49 @@ describe('DashboardPageService', () => {
     });
   });
   describe('the counts of the new notes', () => {
-    it('splits the new notes by importance, counts them per account and counts the notes per day', () => {
+    it('splits the new open notes by importance and counts them per account, and counts the notes of every state per day', () => {
       const service = open();
-      answerTiles(http, {
-        newest: pagedOf([
-          dashboardNote('a', '2026-11-28T11:00:00Z', { importance: 5, sourceAccountId: 'x' }),
-          dashboardNote('b', '2026-11-28T10:00:00Z', { importance: 3, sourceAccountId: 'x' }),
-          dashboardNote('c', '2026-11-27T13:00:00Z', { importance: 1, sourceAccountId: 'y' }),
-          dashboardNote('old', '2026-11-20T10:00:00Z', { importance: 5, sourceAccountId: 'y' }),
-        ]),
-      });
+      const openNotes = [
+        dashboardNote('a', '2026-11-28T11:00:00Z', { importance: 5, sourceAccountId: 'x' }),
+        dashboardNote('b', '2026-11-28T10:00:00Z', { importance: 3, sourceAccountId: 'x' }),
+        dashboardNote('c', '2026-11-27T13:00:00Z', { importance: 1, sourceAccountId: 'y' }),
+        dashboardNote('old', '2026-11-20T10:00:00Z', { importance: 5, sourceAccountId: 'y' }),
+      ];
+      const done = dashboardNote('done', '2026-11-28T09:00:00Z', { importance: 5, sourceAccountId: 'x', state: 'Done', stateReason: 'DoneByYou' });
+      answerTiles(http, { newest: pagedOf(openNotes), written: pagedOf([...openNotes.slice(0, 3), done, openNotes[3]]) });
       http.expectOne(STATUS_URL).flush(dashboardStatus());
 
       expect(service.importance()).toEqual({ high: 1, mid: 1, low: 1 });
       expect(service.newPerAccount().get('x')).toBe(2);
       expect(service.newPerAccount().get('y')).toBe(1);
+      expect(service.newSummary()?.count).toBe(3);
       expect(service.dailyCounts()?.length).toBe(14);
-      expect(service.dailyCounts()?.reduce((sum, day) => sum + (day.count ?? 0), 0)).toBe(4);
+      expect(service.dailyCounts()?.reduce((sum, day) => sum + (day.count ?? 0), 0)).toBe(5);
+    });
+
+    it('keeps the chart apart from the tiles: a failed read of every state leaves the new notes and a failed read of the open notes leaves the chart', () => {
+      const service = open();
+      newestRequest(http).flush(pagedOf([dashboardNote('a', '2026-11-28T11:00:00Z')]));
+      writtenRequest(http).flush(null, { status: 500, statusText: 'Server Error' });
+      deadlineRequest(http).flush(pagedOf([]));
+      http.expectOne(ACCOUNTS_URL).flush([]);
+      http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([]));
+      http.expectOne((request) => request.url === FAILED_URL).flush(pagedOf([]));
+      http.expectOne(SETTINGS_URL).flush({ noteLanguage: 'de', dailyTokenBudget: 0, tokensUsedToday: 0 });
+      http.expectOne(STATUS_URL).flush(dashboardStatus());
+
+      expect(service.writtenNotes.errorKey()).toBe('errors.generic');
+      expect(service.dailyCounts()).toBeNull();
+      expect(service.newSummary()?.count).toBe(1);
+
+      service.loadNoteCounts();
+      newestRequest(http).flush(null, { status: 500, statusText: 'Server Error' });
+      writtenRequest(http).flush(pagedOf([dashboardNote('a', '2026-11-28T11:00:00Z')]));
+      deadlineRequest(http).flush(pagedOf([]));
+
+      expect(service.newestNotes.errorKey()).toBe('errors.generic');
+      expect(service.writtenNotes.errorKey()).toBeNull();
+      expect(service.dailyCounts()?.reduce((sum, day) => sum + (day.count ?? 0), 0)).toBe(1);
     });
 
     it('has no counts before the answer', () => {

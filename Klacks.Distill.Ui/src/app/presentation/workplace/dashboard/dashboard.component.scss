@@ -2,7 +2,7 @@
 @use "dashboard-controls" as controls;
 
 $grid-gap: 16px;
-$hero-min-width: 240px;
+$hero-min-width: 200px;
 $wide-min-width: 460px;
 $tile-padding-block: 18px;
 $tile-padding-inline: 20px;
@@ -103,8 +103,9 @@ $stack-height: 22px;
 
 .hero {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   min-width: 0;
 }
 

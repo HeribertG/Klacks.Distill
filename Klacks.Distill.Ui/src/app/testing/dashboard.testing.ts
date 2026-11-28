@@ -45,6 +45,12 @@ export const dashboardNote = (id: string, receivedUtc: string, change: Partial<N
   chatContext: null,
   withoutAi: false,
   openUrl: null,
+  state: 'Open',
+  stateReason: null,
+  doneUtc: null,
+  keptOpenUtc: null,
+  sourceReadState: 'Unknown',
+  sourceReadUtc: null,
   ...change,
 });
 
@@ -91,6 +97,7 @@ export const dashboardStatus = (change: Partial<PipelineStatus> = {}): PipelineS
       bulkRecheckGivenUp: 0,
       bulkRecheckGone: 0,
       notified: 2,
+      modelGateCause: null,
     },
   },
   pollingEnabled: true,
@@ -102,6 +109,7 @@ export const pagedOf = <T>(items: readonly T[], totalCount = items.length): Page
 
 export interface DashboardAnswers {
   readonly newest?: PagedList<NoteListItem>;
+  readonly written?: PagedList<NoteListItem>;
   readonly deadlines?: PagedList<NoteListItem>;
   readonly accounts?: readonly SourceAccountSummary[];
   readonly waiting?: number;
@@ -110,13 +118,17 @@ export interface DashboardAnswers {
 }
 
 export const newestRequest = (http: HttpTestingController): TestRequest =>
-  http.expectOne((request) => request.url === NOTES_URL && request.params.get('sort') === NEWEST_NOTE_SORT);
+  http.expectOne((request) => request.url === NOTES_URL && request.params.get('sort') === NEWEST_NOTE_SORT && request.params.get('state') === 'Open');
+
+export const writtenRequest = (http: HttpTestingController): TestRequest =>
+  http.expectOne((request) => request.url === NOTES_URL && request.params.get('sort') === NEWEST_NOTE_SORT && request.params.get('state') === 'All');
 
 export const deadlineRequest = (http: HttpTestingController): TestRequest =>
   http.expectOne((request) => request.url === NOTES_URL && request.params.get('hasDeadline') === 'true');
 
 export function answerTiles(http: HttpTestingController, answers: DashboardAnswers = {}): void {
   newestRequest(http).flush(answers.newest ?? pagedOf([]));
+  writtenRequest(http).flush(answers.written ?? pagedOf([]));
   deadlineRequest(http).flush(answers.deadlines ?? pagedOf([]));
   http.expectOne(ACCOUNTS_URL).flush(answers.accounts ?? [dashboardAccount()]);
   http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([], answers.waiting ?? 0));

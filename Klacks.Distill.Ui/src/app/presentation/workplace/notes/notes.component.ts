@@ -25,8 +25,20 @@
  * and keeps the order. Each card starts with a header band: the account with its icon (the default of the kind while the
  * account list is not there) and the received time in short form (the full time as tooltip and for screen readers) with
  * the open link, below them importance, kind, "without AI" and the deadline. The "App" badge stands next to the sender.
+ * The state of a note (Open, Stepped back, Done) has toggle tabs above the list with their counts (NoteStateTabsComponent; the
+ * tab lives in the address as "state" and is not a filter, so "reset filters" keeps it), a reason badge among the badges of
+ * the header and the state commands as icons in the top right of the header (NoteStateActionsComponent). "Erledigt" hides
+ * the card at once, moves the focus to the next card (else the previous one, else the page title) and offers "Rückgängig"
+ * for 8 seconds; only the newest undo stays. An action that leaves the card in its tab gives the focus to that card. E (also
+ * with Shift or Caps Lock) on a card that has focus is "Erledigt", never while typing in a field, while composing, on a
+ * repeated key or with Ctrl, Alt or Meta. A failed action puts the card back and says so; a note that is gone says so;
+ * every answer reads the list and the counts again; an answer that comes after the page ended says nothing. The empty text
+ * says whether there are no notes at all (only then is the AI readiness checked), everything is done, a tab is empty, or
+ * nothing matches the filter; it shows only when the list has no note at all or the first page is empty, otherwise the
+ * pagination stays. The undo toast ends with the page.
  */
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -34,6 +46,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   OnInit,
   TemplateRef,
   untracked,
@@ -41,12 +54,16 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
+import { NoteActionResult } from '../../../application/notes/note-action-result.type';
 import { NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SLACK_PLATFORM, TELEGRAM_PLATFORM } from '../../../domain/constants/chat-platforms.constants';
+import { HttpStatus } from '../../../domain/constants/http-status.constants';
+import { NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN } from '../../../domain/constants/note-state.constants';
+import { FIRST_PAGE } from '../../../domain/constants/paging.constants';
 import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
@@ -54,12 +71,15 @@ import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
 import { importanceClassOf } from '../../../domain/helpers/importance-class.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
 import { hasActiveNoteFilter, NOTE_FILTER_RESET_QUERY, noteFilterFromQuery, noteFilterQuery, QueryValues } from '../../../domain/helpers/note-filter-query.helper';
+import { leavesStateTab, noteActionsFor } from '../../../domain/helpers/note-state-action.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
 import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
 import { safeTelegramOpenUrl } from '../../../domain/helpers/telegram-open-url.helper';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
+import { NoteAction } from '../../../domain/models/notes/note-action.type';
 import { NoteFilterChange } from '../../../domain/models/notes/note-filter-selection.type';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
+import { NoteStateFilter } from '../../../domain/models/notes/note-state-filter.type';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
 import { IconOpenExternalComponent } from '../../icons/icon-open-external.component';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
@@ -70,17 +90,40 @@ import { ShortTimestampPipe } from '../../shared/pipes/short-timestamp.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { HeaderSlotService } from '../../surface/header/header-slot.service';
+import { Toast } from '../../toast/toast.interface';
+import { ToastService } from '../../toast/toast.service';
 import { DEADLINE_KEYS } from './deadline-keys.constants';
 import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from './gist-display.constants';
 import { GistDisplay } from './gist-display.type';
 import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.component';
 import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constants';
+import { NoteStateActionsComponent } from './note-state-actions/note-state-actions.component';
+import {
+  DONE_SHORTCUT_KEY,
+  DONE_TOAST_KEY,
+  EMPTY_FILTERED_KEY,
+  EMPTY_KEY,
+  EMPTY_STATE_KEYS,
+  FAILED_TOAST_KEY,
+  GONE_TOAST_KEY,
+  KEPT_OPEN_TOAST_KEY,
+  RELEASED_TOAST_KEY,
+  REOPENED_TOAST_KEY,
+  UNDO_ACTION_KEY,
+  UNDO_TOAST_DELAY_MS,
+} from './note-state-keys.constants';
+import { noteStateReasonKey } from './note-state-reason-key.helper';
+import { NoteStateTabsComponent } from './note-state-tabs/note-state-tabs.component';
+import { isTypingTarget } from './typing-target.helper';
 
 const OPEN_IN_SLACK_LABEL_KEY = 'notes.open-original-label';
 const OPEN_IN_TELEGRAM_LABEL_KEY = 'notes.open-original-label-telegram';
 const NOTE_ACCOUNT_ICON_SIZE = 32;
 const OPEN_IN_SLACK_TEXT_KEY = 'notes.open-in-slack';
 const OPEN_IN_TELEGRAM_TEXT_KEY = 'notes.open-in-telegram';
+const CARD_ID_PREFIX = 'note-card-';
+const TOPIC_ID_PREFIX = 'note-topic-';
+const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRefId}`;
 
 @Component({
   selector: 'app-notes',
@@ -96,6 +139,8 @@ const OPEN_IN_TELEGRAM_TEXT_KEY = 'notes.open-in-telegram';
     NotesFilterMenuComponent,
     AccountIconComponent,
     IconOpenExternalComponent,
+    NoteStateTabsComponent,
+    NoteStateActionsComponent,
   ],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
@@ -117,12 +162,26 @@ export class NotesComponent implements OnInit {
   protected readonly now = this.clock();
   protected readonly accountIconSize = NOTE_ACCOUNT_ICON_SIZE;
   protected readonly deadlineKeys = DEADLINE_KEYS;
+  protected readonly firstPage = FIRST_PAGE;
 
   protected readonly filtersActive = computed(() => hasActiveNoteFilter(this.notes.filter()));
 
+  private readonly injector = inject(Injector);
+  private readonly translate = inject(TranslateService);
+  private readonly toast = inject(ToastService);
+  private readonly notesTitle = viewChild.required<ElementRef<HTMLElement>>('notesTitle');
+  private actionToast: Toast | null = null;
+  private destroyed = false;
+
+  protected readonly emptyKey = computed(() => {
+    if (this.filtersActive()) return EMPTY_FILTERED_KEY;
+    if (this.notes.noNotesAtAll()) return EMPTY_KEY;
+    return EMPTY_STATE_KEYS[this.notes.filter().state];
+  });
+
   constructor() {
     effect(() => {
-      const emptyWithoutFilter = this.notes.result()?.totalCount === 0 && !this.filtersActive() && !this.notes.loading();
+      const emptyWithoutFilter = this.notes.noNotesAtAll() && !this.filtersActive() && !this.notes.loading();
       if (emptyWithoutFilter) untracked(() => this.readiness.check());
     });
     let shownMenu: TemplateRef<unknown> | null = null;
@@ -132,6 +191,8 @@ export class NotesComponent implements OnInit {
       untracked(() => this.headerSlot.show(template));
     });
     this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.toast.remove(this.actionToast ?? undefined);
       if (shownMenu) this.headerSlot.clear(shownMenu);
     });
   }
@@ -205,6 +266,80 @@ export class NotesComponent implements OnInit {
 
   protected resetFilters(): void {
     this.writeQuery(NOTE_FILTER_RESET_QUERY);
+  }
+
+  protected chooseState(state: NoteStateFilter): void {
+    this.writeQuery(noteFilterQuery({ state }));
+  }
+
+  protected cardId(note: NoteListItem): string {
+    return cardIdOf(note.messageRefId);
+  }
+
+  protected topicId(note: NoteListItem): string {
+    return `${TOPIC_ID_PREFIX}${note.messageRefId}`;
+  }
+
+  protected reasonKey(note: NoteListItem): string | null {
+    return noteStateReasonKey(note);
+  }
+
+  protected onCardKeydown(event: KeyboardEvent, note: NoteListItem): void {
+    if (event.key.toLowerCase() !== DONE_SHORTCUT_KEY || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.repeat) return;
+    if (isTypingTarget(event.target) || !noteActionsFor(note).includes(NOTE_ACTION_DONE)) return;
+    event.preventDefault();
+    this.act(note, NOTE_ACTION_DONE);
+  }
+
+  protected act(note: NoteListItem, action: NoteAction): void {
+    if (this.notes.busy().has(note.messageRefId)) return;
+    const leaves = leavesStateTab(this.notes.filter().state, action);
+    const focusTarget = leaves ? this.neighbourOf(note) : note.messageRefId;
+    this.notes.act(note, action).subscribe((result) => this.afterAct(note, action, result));
+    this.focusAfterRender(focusTarget);
+  }
+
+  private neighbourOf(note: NoteListItem): string | null {
+    const items = this.notes.items();
+    const index = items.findIndex((item) => item.messageRefId === note.messageRefId);
+    return (items[index + 1] ?? items[index - 1])?.messageRefId ?? null;
+  }
+
+  private focusAfterRender(messageRefId: string | null): void {
+    afterNextRender(
+      () => {
+        const card = messageRefId === null ? null : this.notesPage().nativeElement.querySelector<HTMLElement>(`#${cardIdOf(messageRefId)}`);
+        (card ?? this.notesTitle().nativeElement).focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private afterAct(note: NoteListItem, action: NoteAction, result: NoteActionResult): void {
+    if (this.destroyed) return;
+    if (result.kind === 'gone') {
+      this.toast.showError(this.translate.instant(GONE_TOAST_KEY));
+      return;
+    }
+    if (result.kind === 'failed') {
+      if (result.status !== HttpStatus.UNAUTHORIZED) this.toast.showError(this.translate.instant(FAILED_TOAST_KEY));
+      return;
+    }
+    if (action === NOTE_ACTION_DONE) {
+      this.showUndoToast(() => this.act(note, NOTE_ACTION_REOPEN));
+      return;
+    }
+    this.toast.showSuccess(this.translate.instant(this.confirmationKeyOf(action)));
+  }
+
+  private confirmationKeyOf(action: NoteAction): string {
+    if (action === NOTE_ACTION_REOPEN) return REOPENED_TOAST_KEY;
+    return action === NOTE_ACTION_KEEP_OPEN ? KEPT_OPEN_TOAST_KEY : RELEASED_TOAST_KEY;
+  }
+
+  private showUndoToast(undo: () => void): void {
+    this.toast.remove(this.actionToast ?? undefined);
+    this.actionToast = this.toast.showAction(this.translate.instant(DONE_TOAST_KEY), this.translate.instant(UNDO_ACTION_KEY), undo, UNDO_TOAST_DELAY_MS);
   }
 
   private writeQuery(queryParams: QueryValues): void {

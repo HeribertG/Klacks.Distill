@@ -1,0 +1,17 @@
+<div class="state-tabs" role="group" [attr.aria-label]="'notes.state.tabs-label' | translate">
+  @for (option of states; track option) {
+    @let shown = countOf(option);
+    <button
+      type="button"
+      class="btn btn-sm state-tab"
+      [class.active]="option === state()"
+      [attr.aria-pressed]="option === state()"
+      (click)="chosen.emit(option)"
+    >
+      {{ labelKeys[option] | translate }}
+      @if (shown !== null) {
+        <span class="tab-count">{{ 'notes.state.tab-count' | translate: { count: shown } }}</span>
+      }
+    </button>
+  }
+</div>

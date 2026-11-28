@@ -21,6 +21,7 @@ import {
   deadlineRequest,
   FAILED_URL,
   newestRequest,
+  writtenRequest,
   pagedOf,
   SETTINGS_URL,
   START_URL,
@@ -116,7 +117,7 @@ describe('DashboardComponent', () => {
       '/messages',
       '/ai-settings',
       '/run',
-      '/notes?sort=Received',
+      '/notes?sort=Received&state=All',
       '/notes?sort=Received',
       '/mailboxes',
     ]);
@@ -194,10 +195,11 @@ describe('DashboardComponent', () => {
       expect(router.url).toBe('/notes?sort=Received');
     });
 
-    it('shows an error in the note tiles only, with a retry icon', async () => {
+    it('shows an error in the tiles of the open notes only, not in the chart of every state, with a retry icon', async () => {
       await create();
       newestRequest(http).flush(null, { status: 500, statusText: 'Server Error' });
       deadlineRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
       http.expectOne(ACCOUNTS_URL).flush([dashboardAccount()]);
       http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([], 3));
       http.expectOne((request) => request.url === FAILED_URL).flush(pagedOf([], 1));
@@ -206,8 +208,9 @@ describe('DashboardComponent', () => {
       await settle(fixture);
 
       expect(textOf(tile('new').querySelector('.tile-error'))).toContain('That did not work. Please try again.');
-      expect(['new', 'chart', 'importance'].every((name) => tile(name).querySelector('.tile-error') !== null)).toBe(true);
-      expect(host.querySelectorAll('.tile-error').length).toBe(3);
+      expect(['new', 'importance'].every((name) => tile(name).querySelector('.tile-error') !== null)).toBe(true);
+      expect(host.querySelectorAll('.tile-error').length).toBe(2);
+      expect(tile('chart').querySelector('.tile-error')).toBeNull();
       expect(tile('new').querySelector('.tile-error')?.getAttribute('role')).toBe('status');
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(textOf(tile('queue').querySelector('.queue-waiting'))).toBe('3');
@@ -217,6 +220,7 @@ describe('DashboardComponent', () => {
       retry.click();
       newestRequest(http).flush(pagedOf([]));
       deadlineRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
       await settle(fixture);
 
       expect(textOf(tile('new').querySelector('.tile-empty'))).toBe('Nothing new.');
@@ -251,6 +255,7 @@ describe('DashboardComponent', () => {
       await create();
       newestRequest(http).flush(pagedOf([]));
       deadlineRequest(http).flush(null, { status: 500, statusText: 'Server Error' });
+      writtenRequest(http).flush(pagedOf([]));
       http.expectOne(ACCOUNTS_URL).flush([]);
       http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([]));
       http.expectOne((request) => request.url === FAILED_URL).flush(pagedOf([]));
@@ -262,6 +267,7 @@ describe('DashboardComponent', () => {
       (tile('deadlines').querySelector('.tile-retry') as HTMLButtonElement).click();
       newestRequest(http).flush(pagedOf([]));
       deadlineRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
       await settle(fixture);
 
       expect(textOf(tile('deadlines').querySelector('.deadline-due'))).toBe('0');
@@ -290,6 +296,7 @@ describe('DashboardComponent', () => {
       await create();
       newestRequest(http).flush(pagedOf([]));
       deadlineRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
       http.expectOne(ACCOUNTS_URL).flush([]);
       http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([], 3));
       http.expectOne((request) => request.url === FAILED_URL).error(new ProgressEvent('error'));
@@ -458,9 +465,42 @@ describe('DashboardComponent', () => {
   });
 
   describe('the chart of the last 14 days', () => {
+    it('shows an error in the chart only when the notes of every state cannot be read, and reads them again on retry', async () => {
+      await create();
+      newestRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(null, { status: 500, statusText: 'Server Error' });
+      deadlineRequest(http).flush(pagedOf([]));
+      http.expectOne(ACCOUNTS_URL).flush([dashboardAccount()]);
+      http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([]));
+      http.expectOne((request) => request.url === FAILED_URL).flush(pagedOf([]));
+      http.expectOne(SETTINGS_URL).flush({ noteLanguage: 'en', dailyTokenBudget: 1000, tokensUsedToday: 10 });
+      http.expectOne(STATUS_URL).flush(dashboardStatus());
+      await settle(fixture);
+
+      expect(tile('chart').querySelector('.tile-error')).not.toBeNull();
+      expect(host.querySelectorAll('.tile-error').length).toBe(1);
+
+      (tile('chart').querySelector('.tile-retry') as HTMLButtonElement).click();
+      newestRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
+      deadlineRequest(http).flush(pagedOf([]));
+      await settle(fixture);
+
+      expect(tile('chart').querySelector('.tile-error')).toBeNull();
+    });
+
+    it('is titled as the notes written, done ones included, and links to the tab of every state', async () => {
+      await open({ written: pagedOf([dashboardNote('d', new Date(NOW - HOUR).toISOString(), { state: 'Done', stateReason: 'DoneByYou' })]) });
+
+      const title = tile('chart').querySelector('.tile-title a');
+      expect(textOf(title)).toBe('Notes written in the last 14 days');
+      expect(title?.getAttribute('href')).toBe('/notes?sort=Received&state=All');
+      expect(textOf(tile('chart').querySelector('.bar-value'))).toBe('1');
+    });
+
     it('draws one bar per day with today highlighted and its number', async () => {
       await open({
-        newest: pagedOf([
+        written: pagedOf([
           dashboardNote('a', new Date(NOW - HOUR).toISOString()),
           dashboardNote('b', new Date(NOW - 2 * HOUR).toISOString()),
           dashboardNote('c', new Date(NOW - 3 * 24 * HOUR).toISOString()),
@@ -477,7 +517,7 @@ describe('DashboardComponent', () => {
     it('draws the days before the oldest listed note as unknown when the page is not complete, and says so once', async () => {
       const recent = Array.from({ length: 100 }, (_, index) => dashboardNote(`n${index}`, new Date(NOW - (index % 3) * 24 * HOUR).toISOString()));
 
-      await open({ newest: pagedOf(recent, 400) });
+      await open({ written: pagedOf(recent, 400) });
 
       expect(tile('chart').querySelectorAll('.bar-unknown').length).toBe(11);
       expect(textOf(tile('chart').querySelector('.chart-partial'))).toBe('Counted from the newest 100 notes');
@@ -579,6 +619,7 @@ describe('DashboardComponent', () => {
       await create();
       newestRequest(http).flush(pagedOf([]));
       deadlineRequest(http).flush(pagedOf([]));
+      writtenRequest(http).flush(pagedOf([]));
       http.expectOne(ACCOUNTS_URL).flush(null, { status: 500, statusText: 'Server Error' });
       http.expectOne((request) => request.url === BULK_URL).flush(pagedOf([]));
       http.expectOne((request) => request.url === FAILED_URL).flush(pagedOf([]));

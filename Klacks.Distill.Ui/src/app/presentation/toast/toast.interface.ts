@@ -5,4 +5,6 @@ export interface Toast {
   textOrTpl: string;
   classname?: string;
   delay?: number;
+  actionText?: string;
+  action?: () => void;
 }

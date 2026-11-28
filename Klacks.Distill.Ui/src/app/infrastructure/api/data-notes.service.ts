@@ -1,14 +1,31 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the notes list (GET /api/notes): filters that are null are not sent, the search text is sent trimmed and only when it is not blank.
+ * HTTP client of the notes:
+ * - the list (GET /api/notes) in a state tab;
+ * - the counts of the tabs with their list time (GET /api/notes/counts);
+ * - the owner's two facts per note (PUT/DELETE …/done and …/kept-open), which answer 204 without a state;
+ * - "mark all shown done" (POST /api/notes/done) with the tab, the count and the list time of one counts answer.
+ *
+ * Filters that are null are not sent. The search text is sent normalised and only when it is not blank; in the bulk body a blank
+ * search is null. The age filter goes out only as the instant the page service computed (receivedBefore).
+ * @param filter - Filter, tab, order and page of the list
+ * @param messageRefId - The message reference id of a note
+ * @param action - Which fact to set or clear
+ * @param target - Tab, count and list time of the counts answer the owner confirmed; the list time is sent unchanged
  */
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiRoutes } from '../../domain/constants/api-routes.constants';
+import { ApiRoutes, noteDoneUrl, noteKeptOpenUrl } from '../../domain/constants/api-routes.constants';
+import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
+import { BulkDoneTarget } from '../../domain/models/notes/bulk-done-target.interface';
+import { MarkShownDoneAnswer } from '../../domain/models/notes/mark-shown-done-answer.interface';
+import { MarkShownDoneRequest } from '../../domain/models/notes/mark-shown-done-request.interface';
+import { NoteAction } from '../../domain/models/notes/note-action.type';
 import { NoteListFilter } from '../../domain/models/notes/note-list-filter.interface';
 import { NoteListItem } from '../../domain/models/notes/note-list-item.interface';
+import { NoteStateCounts } from '../../domain/models/notes/note-state-counts.interface';
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
 import { withSearch } from './search-params.helper';
 
@@ -17,11 +34,51 @@ export class DataNotesService {
   private readonly http = inject(HttpClient);
 
   list(filter: NoteListFilter): Observable<PagedList<NoteListItem>> {
-    let params = new HttpParams().set('sort', filter.sort).set('page', filter.page).set('pageSize', filter.pageSize);
-    if (filter.minImportance !== null) params = params.set('minImportance', filter.minImportance);
-    if (filter.kind !== null) params = params.set('kind', filter.kind);
-    if (filter.accountId !== null) params = params.set('accountId', filter.accountId);
-    if (filter.hasDeadline !== null) params = params.set('hasDeadline', filter.hasDeadline);
-    return this.http.get<PagedList<NoteListItem>>(ApiRoutes.NOTES, { params: withSearch(params, filter.search) });
+    const params = new HttpParams().set('sort', filter.sort).set('page', filter.page).set('pageSize', filter.pageSize).set('state', filter.state);
+    return this.http.get<PagedList<NoteListItem>>(ApiRoutes.NOTES, { params: this.withSelection(params, filter) });
+  }
+
+  counts(filter: NoteListFilter): Observable<NoteStateCounts> {
+    return this.http.get<NoteStateCounts>(ApiRoutes.NOTES_COUNTS, { params: this.withSelection(new HttpParams(), filter) });
+  }
+
+  act(messageRefId: string, action: NoteAction): Observable<void> {
+    switch (action) {
+      case 'done':
+        return this.http.put<void>(noteDoneUrl(messageRefId), null);
+      case 'reopen':
+        return this.http.delete<void>(noteDoneUrl(messageRefId));
+      case 'keep-open':
+        return this.http.put<void>(noteKeptOpenUrl(messageRefId), null);
+      case 'release':
+        return this.http.delete<void>(noteKeptOpenUrl(messageRefId));
+    }
+  }
+
+  markShownDone(filter: NoteListFilter, target: BulkDoneTarget): Observable<MarkShownDoneAnswer> {
+    const body: MarkShownDoneRequest = {
+      filter: {
+        minImportance: filter.minImportance,
+        kind: filter.kind,
+        accountId: filter.accountId,
+        hasDeadline: filter.hasDeadline,
+        search: normalizeSearchText(filter.search ?? '') || null,
+        receivedBefore: filter.receivedBefore,
+        state: target.state,
+      },
+      count: target.count,
+      listedAtUtc: target.listedAtUtc,
+    };
+    return this.http.post<MarkShownDoneAnswer>(ApiRoutes.NOTES_DONE, body);
+  }
+
+  private withSelection(params: HttpParams, filter: NoteListFilter): HttpParams {
+    let result = params;
+    if (filter.minImportance !== null) result = result.set('minImportance', filter.minImportance);
+    if (filter.kind !== null) result = result.set('kind', filter.kind);
+    if (filter.accountId !== null) result = result.set('accountId', filter.accountId);
+    if (filter.hasDeadline !== null) result = result.set('hasDeadline', filter.hasDeadline);
+    if (filter.receivedBefore !== null) result = result.set('receivedBefore', filter.receivedBefore);
+    return withSearch(result, filter.search);
   }
 }

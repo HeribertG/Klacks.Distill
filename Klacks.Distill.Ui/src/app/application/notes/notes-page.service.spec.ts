@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { NoteFilterSelection } from '../../domain/models/notes/note-filter-selection.type';
 import { NoteListItem } from '../../domain/models/notes/note-list-item.interface';
+import { NoteStateCounts } from '../../domain/models/notes/note-state-counts.interface';
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
 import { DataNotesService } from '../../infrastructure/api/data-notes.service';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
@@ -31,6 +32,12 @@ const note = (topic: string): NoteListItem => ({
   chatContext: null,
   withoutAi: false,
   openUrl: null,
+  state: 'Open',
+  stateReason: null,
+  doneUtc: null,
+  keptOpenUtc: null,
+  sourceReadState: 'Unknown',
+  sourceReadUtc: null,
 });
 
 const pageOf = (topic: string, totalCount = 1, page = 1): PagedList<NoteListItem> => ({
@@ -45,8 +52,10 @@ const selection = (change: Partial<NoteFilterSelection> = {}): NoteFilterSelecti
   kind: null,
   accountId: null,
   hasDeadline: null,
+  olderThanDays: null,
   sort: 'Importance',
   search: '',
+  state: 'Open',
   ...change,
 });
 
@@ -62,7 +71,13 @@ describe('NotesPageService', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http
+      .match((candidate) => candidate.url === '/api/notes/counts')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush({ open: 0, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z' }));
+    http.verify();
+  });
 
   const notesRequests = (): TestRequest[] => http.match((candidate) => candidate.url === '/api/notes');
   const onlyNotesRequest = (): TestRequest => {
@@ -215,6 +230,7 @@ describe('NotesPageService with answers in the wrong order', () => {
               answers.push(answer);
               return answer;
             },
+            counts: () => new Subject<NoteStateCounts>(),
           },
         },
         { provide: DataSourceAccountsService, useValue: { list: () => new Subject() } },

@@ -4,6 +4,9 @@ import { ChatContext } from '../shared/chat-context.type';
 import { MessagePlatform } from '../shared/message-platform.type';
 import { GistKind } from './gist-kind.type';
 import { NoteKind } from './note-kind.type';
+import { NoteStateReason } from './note-state-reason.type';
+import { NoteState } from './note-state.type';
+import { SourceReadState } from './source-read-state.type';
 
 export interface NoteListItem {
   readonly messageRefId: string;
@@ -26,4 +29,10 @@ export interface NoteListItem {
   readonly withoutAi: boolean;
   readonly openUrl: string | null;
   readonly senderIsBot?: boolean;
+  readonly state: NoteState;
+  readonly stateReason: NoteStateReason | null;
+  readonly doneUtc: string | null;
+  readonly keptOpenUtc: string | null;
+  readonly sourceReadState: SourceReadState;
+  readonly sourceReadUtc: string | null;
 }

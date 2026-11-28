@@ -13,6 +13,7 @@ import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
 import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
+import { NoteStateCounts } from '../../../domain/models/notes/note-state-counts.interface';
 import { PagedList } from '../../../domain/models/shared/paged-list.interface';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
@@ -31,6 +32,7 @@ class PageWithHeaderComponent {
 }
 
 const TODAY_LOCAL_MS = new Date(2026, 10, 27, 10, 0).getTime();
+const LISTED_AT = '2026-11-28T09:00:00.000Z';
 
 const ACCOUNT: SourceAccountSummary = {
   id: 'a-1',
@@ -70,6 +72,12 @@ const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
   chatContext: null,
   withoutAi: false,
   openUrl: null,
+  state: 'Open',
+  stateReason: null,
+  doneUtc: null,
+  keptOpenUtc: null,
+  sourceReadState: 'Unknown',
+  sourceReadUtc: null,
   ...overrides,
 });
 
@@ -123,10 +131,17 @@ describe('NotesComponent', () => {
     return requests[0];
   };
 
+  const answerCounts = (counts: NoteStateCounts = { open: 0, steppedBack: 0, done: 0, listedAtUtc: LISTED_AT }): void =>
+    http
+      .match((candidate) => candidate.url === '/api/notes/counts')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush(counts));
+
   const open = async (list: PagedList<NoteListItem>, accounts: readonly SourceAccountSummary[] = [ACCOUNT]): Promise<void> => {
     await create();
     http.expectOne('/api/source-accounts').flush(accounts);
     notesRequest().flush(list);
+    answerCounts({ open: list.totalCount, steppedBack: 0, done: 0, listedAtUtc: LISTED_AT });
     await settle();
   };
 
@@ -147,6 +162,10 @@ describe('NotesComponent', () => {
   const text = (element: Element | null): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
   afterEach(() => {
+    http
+      .match((candidate) => candidate.url === '/api/notes/counts')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush({ open: 1, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z' }));
     http.verify();
     vi.restoreAllMocks();
     storedLanguage = 'en';
@@ -930,6 +949,7 @@ describe('NotesComponent', () => {
       expect(text(status)).toBe('Loading …');
       http.expectOne('/api/source-accounts').flush([]);
       notesRequest().flush(pageOf([]));
+      answerCounts();
       await settle();
       await answerReadiness(true);
       expect(text(host.querySelector('[role="status"]'))).toBe('');
@@ -1065,6 +1085,10 @@ describe('NotesComponent with the search term of the address', () => {
   };
 
   afterEach(() => {
+    http
+      .match((candidate) => candidate.url === '/api/notes/counts')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush({ open: 1, steppedBack: 0, done: 0, listedAtUtc: '2026-11-28T09:00:00.000Z' }));
     http.verify();
     vi.restoreAllMocks();
     document.documentElement.removeAttribute('lang');

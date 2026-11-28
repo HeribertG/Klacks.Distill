@@ -6,7 +6,8 @@
  * since the mark, "100+" when it is only a lower bound, with "ansehen" and "als gesehen markieren"), "Fristen" (due today
  * or overdue, a red pill for the overdue), "Warteschlange" (waiting, a red pill for the given up), "KI heute" (a ring of
  * today's token use) and "Abruf" (a ring of the time to the next pass and the outcome of the last); the icon "Jetzt
- * abrufen" in the page head starts a pass. Below: a bar chart of the notes of the last 14 days, the importance of the new
+ * abrufen" in the page head starts a pass. Below: a bar chart of the notes written in the last 14 days (every state, done ones too;
+ * its link opens the tab "All"), the importance of the new
  * notes as a stacked bar with the most important ones, and the accounts as large icons with a count of their new notes and
  * a status dot. Each tile shows its own loading, error and retry; state, polling and requests live in the page service.
  */
@@ -40,7 +41,7 @@ import { ShortTimestampPipe } from '../../shared/pipes/short-timestamp.pipe';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
 import { RingGaugeComponent } from '../../shared/ring-gauge/ring-gauge.component';
 import { DASHBOARD_ICON_SIZES, DASHBOARD_ICONS, STATUS_DOT_ICONS } from './dashboard-icons.constants';
-import { DASHBOARD_LINKS, DEADLINE_NOTES_QUERY, NEW_NOTES_QUERY } from './dashboard-links.constants';
+import { DASHBOARD_LINKS, DEADLINE_NOTES_QUERY, NEW_NOTES_QUERY, WRITTEN_NOTES_QUERY } from './dashboard-links.constants';
 import { ACCOUNT_LABEL_KEY, ACCOUNT_LABEL_NEW_KEY, IMPORTANCE_LEVELS, UNKNOWN_OUTCOME_KEY } from './dashboard-text-keys.constants';
 import { DayBarChartComponent } from './day-bar-chart/day-bar-chart.component';
 import { TileErrorComponent } from './tile-error/tile-error.component';
@@ -75,6 +76,7 @@ export class DashboardComponent implements OnInit {
   protected readonly links = DASHBOARD_LINKS;
   protected readonly newNotesQuery = NEW_NOTES_QUERY;
   protected readonly deadlineQuery = DEADLINE_NOTES_QUERY;
+  protected readonly writtenNotesQuery = WRITTEN_NOTES_QUERY;
   protected readonly icons = DASHBOARD_ICONS;
   protected readonly iconSizes = DASHBOARD_ICON_SIZES;
   protected readonly importanceLevels = IMPORTANCE_LEVELS;

@@ -77,9 +77,15 @@ $open-button-size: 44px;
 
 .note-head-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+}
+
+.note-commands {
+  margin-inline-start: auto;
+  margin-block-start: -4px;
 }
 
 .note-title {
@@ -128,6 +134,7 @@ $open-button-size: 44px;
 .kind,
 .without-ai,
 .app-badge,
+.state-reason,
 .deadline {
   padding: 2px 10px;
   border: 1px solid var(--cardBorderColor);
@@ -160,7 +167,8 @@ $open-button-size: 44px;
 }
 
 .without-ai,
-.app-badge {
+.app-badge,
+.state-reason {
   background-color: var(--alertNeutralBackground);
   color: var(--alertNeutralText);
 }
@@ -257,4 +265,9 @@ $open-button-size: 44px;
   height: $open-button-size;
   padding: 0;
   border-radius: 50%;
+}
+
+.note-card:focus-visible {
+  outline: 2px solid var(--colorFocus);
+  outline-offset: 2px;
 }

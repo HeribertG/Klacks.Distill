@@ -92,6 +92,10 @@
           <dd>{{ outcomeKeys[pass.outcome] | translate }}</dd>
         </dl>
 
+        @if (modelGateKey(pass); as key) {
+          <p class="alert alert-warning model-gate">{{ key | translate }}</p>
+        }
+
         @if (counterGroups(); as groups) {
           <h3 class="counters-title">{{ 'run.last.counters-title' | translate }}</h3>
           @if (groups.active.length === 0) {

@@ -2,8 +2,10 @@
 
 /**
  * State of the dashboard ("Übersicht"): every tile loads on its own through a LoadedResource of its own, so a failing read
- * gives an error key in that tile only: the newest notes and the notes with a deadline (both from loadNoteCounts, the one
- * place that counts notes), the accounts, the queue (totals of the waiting bulk mail and of the given-up messages) and the
+ * gives an error key in that tile only: the newest open notes and the open notes with a deadline (both from loadNoteCounts,
+ * the one place that counts notes; done notes are left out, the notes behind the tile links are the same open tab), the newest
+ * notes of every state for the 14-day chart (also from loadNoteCounts: the chart counts the notes Distill wrote, done or not),
+ * the accounts, the queue (totals of the waiting bulk mail and of the given-up messages) and the
  * general settings with today's token use; the readiness of the default model is read once. The pipeline status is read on
  * open and then every 30 seconds while the page lives; when a pass has finished since the last read (another finishedUtc),
  * the other tiles are read again once. runNow starts a pass in the background and then reads the status at once (a 409, a
@@ -20,7 +22,9 @@
  * @param newNotes - The new notes among the newest page (one rule of "new" for the counts below); null before the answer
  * @param importance - The new notes split into high, middle and low importance; null before the answer
  * @param newPerAccount - The number of new notes per account id; empty before the answer
- * @param dailyCounts - The notes per local day of the last 14 days, null for a day the page says nothing about
+ * @param writtenNotes - The newest notes of every state (done ones included), only for the 14-day chart
+ * @param dailyCounts - The notes written per local day of the last 14 days, done or not, null for a day the page says nothing
+ * about
  * @param starting - True while the request "read now" (runNow) is open
  * @param runErrorKey - i18n key of the error of the last runNow; null when it worked, a pass already ran or the session ended
  */
@@ -60,7 +64,7 @@ import { statusOf } from '../shared/http-status.helper';
 import { errorKeyOfLoad, toLoadAnswer } from '../shared/load-answer.helper';
 import { LoadAnswer } from '../shared/load-answer.type';
 import { LoadedResource } from '../shared/loaded-resource';
-import { DEADLINE_NOTES_FILTER, NEWEST_NOTES_FILTER, WAITING_COUNT_QUERY } from './dashboard-queries.constants';
+import { DEADLINE_NOTES_FILTER, NEWEST_NOTES_FILTER, WAITING_COUNT_QUERY, WRITTEN_NOTES_FILTER } from './dashboard-queries.constants';
 
 @Injectable()
 export class DashboardPageService {
@@ -99,6 +103,11 @@ export class DashboardPageService {
     null,
     this.destroyRef,
   );
+  readonly writtenNotes = new LoadedResource<PagedList<NoteListItem> | null>(
+    () => this.notesApi.list(WRITTEN_NOTES_FILTER),
+    null,
+    this.destroyRef,
+  );
   readonly deadlineNotes = new LoadedResource<PagedList<NoteListItem> | null>(
     () => this.notesApi.list(DEADLINE_NOTES_FILTER),
     null,
@@ -131,7 +140,7 @@ export class DashboardPageService {
   });
   readonly newPerAccount = computed(() => countNotesPerAccount(this.newNotes() ?? []));
   readonly dailyCounts = computed(() => {
-    const page = this.newestNotes.value();
+    const page = this.writtenNotes.value();
     return page === null ? null : countNotesPerDay(page, this.now());
   });
   readonly deadlineCounts = computed(() => {
@@ -161,6 +170,7 @@ export class DashboardPageService {
 
   loadNoteCounts(): void {
     this.newestNotes.load();
+    this.writtenNotes.load();
     this.deadlineNotes.load();
   }
 
