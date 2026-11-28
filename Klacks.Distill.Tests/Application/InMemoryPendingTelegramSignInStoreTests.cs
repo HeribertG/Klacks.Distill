@@ -308,9 +308,16 @@ public class InMemoryPendingTelegramSignInStoreTests
     }
 
     [Test]
-    public async Task A_sign_in_that_still_waits_keeps_its_pacing_entry()
+    public async Task A_sign_in_that_still_waits_keeps_its_pacing_entry_through_lookups_reservations_and_sweeps()
     {
-        var (_, pacer, pending) = await PacedAsync(Now.AddMinutes(10));
+        var (store, pacer, pending) = await PacedAsync(Now.AddMinutes(10));
+
+        store.Find(pending.Id).ShouldBe(pending);
+        store.Find(pending.Id, Now, out var expired).ShouldBe(pending);
+        expired.ShouldBeFalse();
+        store.TryReserve(Now, null).ShouldBe(TelegramSignInReservation.Reserved);
+        await store.SweepExpiredAsync(Now);
+        store.Remove(Guid.NewGuid()).ShouldBeNull();
 
         pacer.WaitTurnAsync(pending.Id, CancellationToken.None).IsCompleted.ShouldBeFalse();
     }
