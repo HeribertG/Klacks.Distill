@@ -597,13 +597,13 @@ describe('MessagesComponent', () => {
       expect(subject).toBe('Mention: a conversation');
     });
 
-    it('says in the explanation of the tab that a Slack message lands there after three attempts', async () => {
+    it('says in the explanation of the tab that a Slack or Telegram message lands there after three attempts', async () => {
       await open(pageOf([bulk()]));
 
       await openFailedTab(pageOf([failed()]));
 
       expect(text(host.querySelector('.tab-intro'))).toContain(
-        'A Slack message lands here when, after three attempts, Distill could not write a note for it or could not read it again, or at once when it no longer exists in Slack.',
+        'A Slack or Telegram message lands here when, after three attempts, Distill could not write a note for it or could not read it again, or at once when a waiting message no longer exists there.',
       );
     });
 
