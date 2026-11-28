@@ -2,7 +2,8 @@
 
 /**
  * Reads the answer bodies of the Telegram sign-in without a cast. A started sign-in has a non-empty signInId and the strings
- * codeDelivery and expiresUtc; a completed one has a non-empty accountId, the boolean renewed and the string displayName. The
+ * codeDelivery and expiresUtc (the signInId alone is read apart, so an answer with a usable id and unusable rest can still be
+ * cancelled); a completed one has a non-empty accountId, the boolean renewed and the string displayName. The
  * resend wait (resendAfterSeconds of a started sign-in and of a sent new code) is read only as a whole number from 0 to 3600;
  * anything else gives null, so no countdown is invented. The refusal kind is read only from a body { kind } whose kind is one of
  * the 15 names of the API (TelegramSignInRefusal 0 to 14); a ProblemDetails body, an empty body, a number or an unknown kind gives
@@ -39,6 +40,10 @@ const isFilledText = (value: unknown): value is string => typeof value === 'stri
 
 export function isTelegramSignInStarted(body: unknown): body is TelegramSignInStarted {
   return isRecord(body) && isFilledText(body['signInId']) && typeof body['codeDelivery'] === 'string' && typeof body['expiresUtc'] === 'string';
+}
+
+export function telegramSignInIdOf(body: unknown): string | null {
+  return isRecord(body) && isFilledText(body['signInId']) ? body['signInId'] : null;
 }
 
 export function isTelegramSignInCompleted(body: unknown): body is TelegramSignInCompleted {

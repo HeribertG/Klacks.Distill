@@ -17,7 +17,7 @@
  * answer and of every resend answer (none when that value is missing or out of range), and a 429 of the resend replaces it with
  * the server's wait; it ticks through WAIT and CLOCK. An expiry that is missing, unreadable, past or more than 660 seconds ahead
  * is refused (the sign-in is cancelled), and when the expiry passes while no request is open the sign-in is cancelled as
- * expired. A cancel is subscribed outside every lifetime, so it reaches the server also when the dialog or the page ends; it is
+ * expired. A start answer with a non-empty signInId but an unusable rest is unclear and keeps the id, so leaving cancels it. A cancel is subscribed outside every lifetime, so it reaches the server also when the dialog or the page ends; it is
  * sent at most once per sign-in, never after the account was created or renewed, never after an answer that ended the sign-in,
  * always when an answer ends the dialog's sign-in while the server still waits, and also when the service ends. After a
  * created or renewed account, after an unclear or final outcome and after a restart whose session may remain at Telegram the
@@ -41,7 +41,12 @@ import { TelegramConstants } from '../../domain/constants/telegram.constants';
 import { MILLISECONDS_PER_SECOND } from '../../domain/constants/time.constants';
 import { parseTimestamp } from '../../domain/helpers/date-format.helper';
 import { remoteLogoutOf } from '../../domain/helpers/remote-logout.helper';
-import { isTelegramSignInCompleted, isTelegramSignInStarted, resendAfterSecondsOf } from '../../domain/helpers/telegram-answer-body.helper';
+import {
+  isTelegramSignInCompleted,
+  isTelegramSignInStarted,
+  resendAfterSecondsOf,
+  telegramSignInIdOf,
+} from '../../domain/helpers/telegram-answer-body.helper';
 import { RemoteLogout } from '../../domain/models/telegram/remote-logout.type';
 import { TelegramSignInCompleted } from '../../domain/models/telegram/telegram-sign-in-completed.interface';
 import { TelegramSignInStarted } from '../../domain/models/telegram/telegram-sign-in-started.interface';
@@ -185,6 +190,7 @@ export class TelegramSignInService {
   private onCodeRequested(response: HttpResponse<unknown>): void {
     const body = response.body;
     if (!isTelegramSignInStarted(body)) {
+      this.pendingId = telegramSignInIdOf(body);
       this.onSubmitted(response);
       return;
     }

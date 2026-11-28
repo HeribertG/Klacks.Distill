@@ -151,6 +151,33 @@ describe('TelegramSignInService', () => {
       expect(page.load).toHaveBeenCalled();
     });
 
+    it.each([
+      ['a delivery that is not text', { signInId: 's-1', codeDelivery: 5, expiresUtc: '2026-11-28T10:10:00Z' }],
+      ['an expiry that is missing', { signInId: 's-1', codeDelivery: 'App' }],
+      ['an expiry that is not text', { signInId: 's-1', codeDelivery: 'App', expiresUtc: null }],
+    ])('keeps the sign-in id of a start answer with %s, takes it for unclear and cancels it exactly once on leaving', (_label, body) => {
+      start(body);
+
+      expect(service.phase()).toBe('unclear');
+      expect(service.problem()?.key).toBe('telegram-sign-in.error.unclear');
+      expect(service.started()).toBeNull();
+      http.expectNone(CANCEL_URL);
+
+      service.abandon();
+      http.expectOne({ method: 'POST', url: CANCEL_URL }).flush(null, NO_CONTENT);
+      service.abandon();
+      service.stop();
+      http.expectNone(CANCEL_URL);
+    });
+
+    it('sends no cancel for an unclear start answer without a sign-in id', () => {
+      start({ codeDelivery: 'App', expiresUtc: '2026-11-28T10:10:00Z' });
+
+      expect(service.phase()).toBe('unclear');
+      service.abandon();
+      http.expectNone(CANCEL_URL);
+    });
+
     it('restarts at the entry after wrong credentials, with the sentence of the table', () => {
       service.requestCode(NEW);
       fail(http.expectOne(START_URL), 422, refused('ApiCredentialsInvalid'));

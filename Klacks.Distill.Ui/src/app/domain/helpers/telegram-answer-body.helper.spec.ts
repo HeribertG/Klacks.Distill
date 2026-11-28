@@ -1,6 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { isTelegramSignInCompleted, isTelegramSignInStarted, resendAfterSecondsOf, telegramRefusalKindOf } from './telegram-answer-body.helper';
+import {
+  isTelegramSignInCompleted,
+  isTelegramSignInStarted,
+  resendAfterSecondsOf,
+  telegramRefusalKindOf,
+  telegramSignInIdOf,
+} from './telegram-answer-body.helper';
 
 describe('telegram answer bodies', () => {
   it('recognises a started sign-in, also with a delivery this UI does not know or without a resend wait', () => {
@@ -39,6 +45,21 @@ describe('telegram answer bodies', () => {
   ])('does not take %j for a started sign-in', (body) => {
     expect(isTelegramSignInStarted(body)).toBe(false);
   });
+
+  it.each([
+    [{ signInId: 's-1', codeDelivery: 5, expiresUtc: null }, 's-1'],
+    [{ signInId: 's-2' }, 's-2'],
+    [{ signInId: 's-1', codeDelivery: 'App', expiresUtc: 'x' }, 's-1'],
+  ])('reads the sign-in id of %j whatever else the body holds', (body, id) => {
+    expect(telegramSignInIdOf(body)).toBe(id);
+  });
+
+  it.each([null, 'text', [], {}, { signInId: '' }, { signInId: 1 }, { signInId: null }, { accountId: 'a-1' }])(
+    'reads no sign-in id from %j',
+    (body) => {
+      expect(telegramSignInIdOf(body)).toBeNull();
+    },
+  );
 
   it('recognises a completed sign-in', () => {
     expect(isTelegramSignInCompleted({ accountId: 'a-1', renewed: false, displayName: 'Telegram' })).toBe(true);
