@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Identity;
@@ -237,6 +238,26 @@ public class UnrecordedUsagePipelineTests
         await Should.ThrowAsync<OperationCanceledException>(() => pipeline.RunOnceAsync(cancellation.Token));
 
         logs.Messages.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_probe_over_two_days_opens_the_gate_with_the_first_day_even_when_the_second_days_write_fails()
+    {
+        var yesterday = Today.AddDays(-1);
+        _breaker.RecordFailedWrite(yesterday, FakeDistiller.TokensPerCall, 0);
+        _breaker.RecordFailedWrite(yesterday, FakeDistiller.TokensPerCall, 0);
+        _breaker.RecordFailedWrite(Today, FakeDistiller.TokensPerCall, 0);
+        var usage = Substitute.For<ILlmUsageRepository>();
+        usage.GetTotalTokensAsync(Arg.Any<DateOnly>(), Arg.Any<CancellationToken>()).Returns(0);
+        usage.AddAsync(Today, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new UsageStorageException(new InvalidOperationException(ProbeFailureText))));
+
+        var result = await CreatePipeline(usageRepository: usage).RunOnceAsync(CancellationToken.None);
+
+        _breaker.GateClosed.ShouldBeFalse();
+        result.ModelGateCause.ShouldBeNull();
+        _breaker.Unwritten().ShouldBe([new UnwrittenUsage(Today, FakeDistiller.TokensPerCall, 0)]);
+        await usage.Received(1).AddAsync(yesterday, 2 * FakeDistiller.TokensPerCall, 0, Arg.Any<CancellationToken>());
     }
 
     private void TripTheBreaker()
