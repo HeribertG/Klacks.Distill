@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Text;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
@@ -28,10 +30,12 @@ namespace Klacks.Distill.Tests.Api;
 /// logged out and one whose old-session log-out fails, a sign-in whose session may remain, the periodic sweep of an abandoned sign-in,
 /// a refused and a malformed start) over the fake Telegram, and once the sign-in routes through the real wrapper over a scripted client
 /// (a wrong code, the password step, a password that cannot be computed, a created account, a resend and a failing resend, a failing
-/// code request with its own error text, a renewal with the old session logged out, a cancel), and scans every response (headers,
+/// code request with its own error text, a renewal with the old session logged out, a cancel; and, in a test of its own, a flood answer
+/// on a start, a connection test, a flood answer on a connection test and a removal), and scans every response (headers,
 /// content headers and body), every log line with its exception text, every exception message and the string form of every sign-in object for the
 /// api_hash, the phone number (as typed, normalised and as bare digits), the login codes, the two-step passwords, Telegram's code hash
-/// and the session bytes (the first, now replaced, session and both renewed ones). The signed-in user's first name may appear only in the account list's user name, the other user's never.
+/// and the session bytes (the first, now replaced, session and both renewed ones, also as hex and base64url), each also percent-encoded,
+/// as base64url and hex of its text and in any letter case (<see cref="SecretLeakScan"/>). The signed-in user's first name may appear only in the account list's user name, the other user's never.
 /// The stored secret must not show the api_hash or the session in clear. The sign-in state header holds only one of its two fixed values.
 /// </summary>
 [TestFixture]
@@ -64,6 +68,10 @@ public class TelegramSecretLeakApiTests
     private const int BadRequest = 400;
     private const int Unauthorized = 401;
     private const int NoNumber = -1;
+    private const int FloodCode = 420;
+    private const int FloodSeconds = 30;
+    private const string SignInFloodMarker = "TELEGRAM_SIGN_IN_FLOOD_MARKER_4e2a";
+    private const string TestFloodMarker = "TELEGRAM_TEST_FLOOD_MARKER_8d5c";
     private static readonly byte[] Session = [201, 202, 203, 204, 205, 206, 207, 208];
     private static readonly byte[] RenewedSession = [211, 212, 213, 214, 215, 216, 217, 218];
     private static readonly byte[] ThirdSession = [221, 222, 223, 224, 225, 226, 227, 228];
@@ -196,6 +204,9 @@ public class TelegramSecretLeakApiTests
             ("Telegram session without padding", Convert.ToBase64String(Session).TrimEnd('=')),
             ("Telegram renewed session", Convert.ToBase64String(RenewedSession).TrimEnd('=')),
             ("Telegram third session", Convert.ToBase64String(ThirdSession).TrimEnd('=')),
+            ("Telegram session as hex", Convert.ToHexString(Session)), ("Telegram session as base64url", Base64Url.EncodeToString(Session)),
+            ("Telegram renewed session as hex", Convert.ToHexString(RenewedSession)),
+            ("Telegram third session as hex", Convert.ToHexString(ThirdSession)),
             ("Telegram phone number as typed", Phone), ("Telegram phone number normalised", NormalizedPhone),
             ("Telegram phone digits", PhoneDigits), ("Telegram local phone digits", PhoneLocalDigits),
             ("Telegram wrong code one", WrongCodeOne), ("Telegram wrong code two", WrongCodeTwo),
@@ -305,6 +316,7 @@ public class TelegramSecretLeakApiTests
             ("Telegram api_hash", ApiHash), ("Telegram library session", firstSession),
             ("Telegram library session without padding", firstSession.TrimEnd('=')),
             ("Telegram renewed library session", renewedSession.TrimEnd('=')),
+            ("Telegram library session as hex", HexOf(firstSession)), ("Telegram renewed library session as hex", HexOf(renewedSession)),
             ("Telegram phone number as typed", Phone), ("Telegram phone number normalised", NormalizedPhone),
             ("Telegram phone digits", PhoneDigits), ("Telegram local phone digits", PhoneLocalDigits),
             ("Telegram wrong code", WrongCodeOne), ("Telegram code", PasswordCode), ("Telegram direct code", DirectCode),
@@ -315,6 +327,80 @@ public class TelegramSecretLeakApiTests
             .ShouldBeNull();
         factory.Logs.Entries.ShouldContain(entry => entry.Category.Contains(nameof(WTelegramConnection), StringComparison.Ordinal));
     }
+
+    [Test]
+    public async Task No_secret_or_telegram_error_text_leaves_a_flood_answer_the_connection_test_or_the_removal_through_the_real_wrapper()
+    {
+        var time = new AdjustableTimeProvider(new DateTimeOffset(2026, 11, 28, 9, 0, 0, TimeSpan.Zero));
+        var self = new TL.User { id = FakeTelegram.SelfUserId, first_name = FirstName, phone = PhoneDigits, access_hash = 1 };
+        var script = new TelegramScript()
+            .Answer<TL.Methods.Auth_SendCode>(_ => SentCode(CodeHash))
+            .Fail<TL.Methods.Auth_SendCode>(new TL.RpcException(FloodCode, SignInFloodMarker, FloodSeconds))
+            .Answer<TL.Methods.Auth_SignIn>(_ => new TL.Auth_Authorization { user = self })
+            .Answer<TL.Methods.Users_GetUsers>(_ => new TL.UserBase[] { self })
+            .Answer<TL.Methods.Users_GetUsers>(_ => new TL.UserBase[] { self })
+            .Fail<TL.Methods.Users_GetUsers>(new TL.RpcException(FloodCode, TestFloodMarker, FloodSeconds))
+            .Answer<TL.Methods.Auth_LogOut>(_ => new TL.Auth_LoggedOut());
+        using var factory = new DistillApiFactory(services =>
+        {
+            services.RemoveAll<ITelegramConnectionFactory>();
+            services.AddSingleton<ITelegramConnectionFactory>(provider =>
+                new ScriptedTelegramConnectionFactory(script, provider.GetRequiredService<ILogger<WTelegramConnection>>()));
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(time);
+            services.AddLogging(logging =>
+            {
+                logging.SetMinimumLevel(LogLevel.Trace);
+                foreach (var category in TraceCategories)
+                {
+                    logging.AddFilter(category, LogLevel.Trace);
+                }
+            });
+        });
+        using var client = await factory.CreateSignedInClientAsync();
+        var responses = new List<string>();
+
+        var direct = await StartAsync(client, responses);
+        var created = await client.PostAsJsonAsync($"{Path}/{direct}/code", new { code = DirectCode });
+        var createdText = await Collect(created);
+        var accountId = JsonDocument.Parse(createdText[createdText.IndexOf('{')..]).RootElement.GetProperty("accountId").GetGuid();
+        var session = StoredSession(factory, accountId);
+        var flooded = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = Phone });
+        var tested = await client.PostAsync($"/api/source-accounts/{accountId}/test", null);
+        var testFlooded = await client.PostAsync($"/api/source-accounts/{accountId}/test", null);
+        var removed = await client.DeleteAsync($"/api/source-accounts/{accountId}");
+
+        created.StatusCode.ShouldBe(System.Net.HttpStatusCode.Created);
+        flooded.StatusCode.ShouldBe(System.Net.HttpStatusCode.TooManyRequests);
+        flooded.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromSeconds(FloodSeconds));
+        tested.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
+        (await tested.Content.ReadAsStringAsync()).ShouldContain(nameof(SourceConnectionTestKind.Connected));
+        (await testFlooded.Content.ReadAsStringAsync()).ShouldContain(nameof(SourceConnectionTestKind.TelegramFloodWait));
+        removed.StatusCode.ShouldBe(System.Net.HttpStatusCode.NoContent);
+        removed.Headers.GetValues(RemoteLogoutHeader).Single().ShouldBe("done");
+        script.Sent.ShouldContain(request => request is TL.Methods.Auth_LogOut);
+        responses.Add(createdText);
+        foreach (var response in new[] { flooded, tested, testFlooded, removed })
+        {
+            responses.Add(await Collect(response));
+        }
+
+        var secrets = new[]
+        {
+            ("Telegram api_hash", ApiHash), ("Telegram library session", session),
+            ("Telegram library session without padding", session.TrimEnd('=')), ("Telegram library session as hex", HexOf(session)),
+            ("Telegram phone number as typed", Phone), ("Telegram phone number normalised", NormalizedPhone),
+            ("Telegram phone digits", PhoneDigits), ("Telegram local phone digits", PhoneLocalDigits),
+            ("Telegram direct code", DirectCode), ("Telegram code hash", CodeHash),
+            ("Telegram error text of the sign-in flood", SignInFloodMarker), ("Telegram error text of the test flood", TestFloodMarker),
+        };
+        SecretLeakScan.FindLeak([.. secrets, ("Telegram first name", FirstName)], [], [.. responses, .. factory.Logs.Exceptions], factory.Logs.Entries)
+            .ShouldBeNull();
+        factory.Logs.Entries.ShouldContain(entry => entry.Category.Contains(nameof(TelegramAccountSession), StringComparison.Ordinal));
+        factory.Logs.Entries.ShouldContain(entry => entry.Category.Contains(nameof(StartTelegramSignInCommandHandler), StringComparison.Ordinal));
+    }
+
+    private static string HexOf(string base64) => Convert.ToHexString(Convert.FromBase64String(base64));
 
     private static TL.Auth_SentCode SentCode(string codeHash) => new() { phone_code_hash = codeHash, type = new TL.Auth_SentCodeTypeApp() };
 

@@ -234,7 +234,7 @@ Status shape: `lastPass` is null or `{ startedUtc, finishedUtc, outcome ("Comple
 - Whether Telegram ever answers a resend with an authorization (the code handles it by ending the sign-in); whether one process-wide gate is the right scope for a sign-in flood wait.
 - That the entry `Klacks Distill (read-only)` disappears from Telegram's device list after a removal and after a renewal's log-out.
 - That the `https://t.me/c/<supergroup id>/<message id>` link opens the message in a real Telegram client.
-- Test gaps: the re-read after a renewal write that threw is tested only against the in-memory repository, not against the database after a failed update; the check that no secret leaks does not cover a successful two-step password and matches exact text only.
+- Test gaps: the re-read after a renewal write that threw is tested only against the in-memory repository, not against the database after a failed update; the check that no secret leaks through the real Telegram wrapper does not cover a successful two-step password (it covers the sign-in routes, a flood answer on a start, the connection test with and without a flood answer, and the removal), and it matches each secret as given, percent-encoded, as base64url and as hex, in any letter case.
 
 Every route in these three tables needs the session: without it the answer is 401 with an empty body, never a redirect.
 
