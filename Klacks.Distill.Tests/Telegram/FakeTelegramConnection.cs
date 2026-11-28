@@ -12,7 +12,8 @@ namespace Klacks.Distill.Tests.Telegram;
 /// <summary>
 /// A Telegram connection over the in-memory <see cref="FakeTelegram"/>. It never reaches the network. It applies the preview rule of
 /// the real mapper (<see cref="NotifyPreview.Build"/> only when the request allows previews; a message with a raw TL message goes
-/// through the real <see cref="TelegramMessageMapper"/>), waits for the world's pacer before every chat-list, history and search call
+/// through the real <see cref="TelegramMessageMapper"/>, and one it cannot map still counts in the page's returned count and ids, as
+/// a slot Telegram returned), waits for the world's pacer before every chat-list, history and search call
 /// when one is set, and counts open connections, so a test can
 /// prove that one session is never used twice at the same time. Like the real wrapper, a call after disposal throws
 /// <see cref="ObjectDisposedException"/>; reading <see cref="LatestSession"/> stays possible.
@@ -217,7 +218,10 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     private TelegramMessagePage PageOf(IReadOnlyList<FakeTelegramMessage> messages) =>
         new(
             messages.Select(InfoOf).OfType<TelegramMessageInfo>().ToList(),
-            new Dictionary<long, TelegramUserInfo>(_world.Users));
+            new Dictionary<long, TelegramUserInfo>(_world.Users),
+            messages.Count,
+            messages.Select(message => message.Id).DefaultIfEmpty(0).Min(),
+            messages.Select(message => message.Id).DefaultIfEmpty(0).Max());
 
     private TelegramMessageInfo? InfoOf(FakeTelegramMessage message) =>
         message.Raw is { } raw

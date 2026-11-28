@@ -126,6 +126,40 @@ public class WTelegramConnectionTests
     }
 
     [Test]
+    public async Task A_history_page_carries_what_telegram_returned_before_mapping_and_filtering()
+    {
+        var script = Script().Answer<TL.Methods.Messages_GetHistory>(_ => new Messages_Messages
+        {
+            messages = [new MessageEmpty { id = 14 }, Text(13), Text(12), Text(10)], users = [], chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetHistoryAfterAsync(AnnaPeer, 10, CancellationToken.None);
+
+        page.Messages.Select(message => message.Id).ShouldBe([12, 13]);
+        page.ReturnedCount.ShouldBe(4);
+        page.LowestReturnedId.ShouldBe(10);
+        page.HighestReturnedId.ShouldBe(14);
+    }
+
+    [Test]
+    public async Task A_full_search_page_filtered_to_nothing_still_says_that_it_was_full()
+    {
+        var script = Script().Answer<TL.Methods.Messages_Search>(_ => new Messages_ChannelMessages
+        {
+            messages = Enumerable.Range(90, 50).Select(id => (MessageBase)Text(id)).ToArray(), users = [], chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.SearchMentionsAsync(Supergroup, 30, 90, null, CancellationToken.None);
+
+        page.Messages.ShouldBeEmpty();
+        page.ReturnedCount.ShouldBe(50);
+        page.LowestReturnedId.ShouldBe(90);
+        page.HighestReturnedId.ShouldBe(139);
+    }
+
+    [Test]
     public async Task The_chat_list_is_the_main_folder_without_pinned_chats_and_a_full_slice_has_a_next_page()
     {
         var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerUser { user_id = id }, top_message = id }).ToArray();

@@ -226,6 +226,74 @@ public class TelegramInterruptionTests
     }
 
     [Test]
+    public async Task A_full_search_page_holding_an_unmappable_item_does_not_end_the_search()
+    {
+        var team = await MentionGroupWithCursorAsync(4000);
+        AddMentions(team, 2, 101, Connected.AddMinutes(10));
+        team.Messages[team.Messages.FindIndex(message => message.Id == 60)] = Unmappable(60, Connected.AddMinutes(10), inMentionSearch: true);
+
+        await DrainAsync();
+
+        _harness.Delivered.Select(Id).ShouldBe([1, .. Enumerable.Range(2, 100).Where(id => id != 60)]);
+        ShouldHaveNoDuplicate();
+    }
+
+    [Test]
+    public async Task A_full_search_page_whose_items_all_map_to_nothing_is_not_the_end()
+    {
+        var team = await MentionGroupWithCursorAsync(4000);
+        AddMentions(team, 2, 51, Connected.AddMinutes(10));
+        for (var id = 52; id <= 101; id++)
+        {
+            team.Messages.Add(Unmappable(id, Connected.AddMinutes(20), inMentionSearch: true));
+        }
+
+        await DrainAsync();
+
+        _harness.Delivered.Select(Id).ShouldBe(Enumerable.Range(1, 51));
+        _harness.CursorOf("s4000")!.LastTs.ShouldBe("101");
+    }
+
+    [Test]
+    public async Task A_full_history_page_of_messages_that_map_to_nothing_does_not_end_the_walk()
+    {
+        var anna = AddChat(2000, "Anna", 1, 1);
+        await _harness.PassAsync();
+        for (var id = 2; id <= 51; id++)
+        {
+            anna.Messages.Add(Unmappable(id, Connected.AddMinutes(20), inMentionSearch: false));
+        }
+
+        for (var id = 52; id <= 60; id++)
+        {
+            anna.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(30).AddSeconds(id), 2000, "after the gap"));
+        }
+
+        await DrainAsync();
+
+        _harness.Delivered.Select(Id).ShouldBe([1, .. Enumerable.Range(52, 9)]);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("60");
+    }
+
+    [Test]
+    public async Task A_full_history_page_holding_one_unmappable_item_does_not_end_the_walk()
+    {
+        var anna = AddChat(2000, "Anna", 1, 1);
+        await _harness.PassAsync();
+        for (var id = 2; id <= 60; id++)
+        {
+            anna.Messages.Add(id == 30
+                ? Unmappable(id, Connected.AddMinutes(20), inMentionSearch: false)
+                : new FakeTelegramMessage(id, Connected.AddMinutes(20).AddSeconds(id), 2000, "m"));
+        }
+
+        await DrainAsync();
+
+        _harness.Delivered.Select(Id).ShouldBe([1, .. Enumerable.Range(2, 59).Where(id => id != 30)]);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("60");
+    }
+
+    [Test]
     public async Task A_group_search_cut_by_the_time_limit_gives_up_no_mention()
     {
         var team = await MentionGroupWithCursorAsync(4000);
@@ -442,6 +510,9 @@ public class TelegramInterruptionTests
             }
         }
     }
+
+    private static FakeTelegramMessage Unmappable(int id, DateTime sentUtc, bool inMentionSearch) =>
+        new(id, sentUtc, 0, FoundByMentionSearch: inMentionSearch, Raw: new TL.MessageEmpty { id = id });
 
     private void ShouldHaveNoDuplicate() =>
         _harness.Returned.Select(message => message.ExternalId).Distinct(StringComparer.Ordinal).Count().ShouldBe(_harness.Returned.Count);

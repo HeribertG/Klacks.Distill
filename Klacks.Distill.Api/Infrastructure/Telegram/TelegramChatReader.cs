@@ -21,7 +21,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// the read quietly with the cursors unchanged, a flagged or unusable session asks for a new sign-in, a flood gate closed meanwhile is
 /// answered without a connection. The stored session read under the lock is the one used (the credential handed over by the chat
 /// pass is not, since it may be older); the bot switch and the preview switch are
-/// those of the account handed over at read time and of the stored account, both of which must allow them. Each changed private chat
+/// those of the account handed over at read time and of the stored account, both of which must allow them. The end of a list is decided
+/// on what Telegram returned, never on what could be mapped: a history walk ends when Telegram returns nothing above the cursor (slots
+/// it returned that cannot be mapped are passed over), a mention search is complete when Telegram returned fewer than a page. Each changed private chat
 /// is read up to <see cref="TelegramDefaults.MaxNewMessagesPerPass"/> new messages, so a flood in one chat never keeps the others
 /// out; a group's mention search takes at most <see cref="TelegramDefaults.MaxSearchCallsPerGroupPerPass"/> calls, and when that cap
 /// (not the time limit, a flood wait or the pass's call cap) ends it before it reached the cursor, the older mentions are given up, so
@@ -288,7 +290,7 @@ public sealed class TelegramChatReader(
         {
             var page = await connection.GetHistoryAfterAsync(dialog.Peer, after, cancellationToken);
             pass.AddUsers(page.Users);
-            if (page.Messages.Count == 0)
+            if (page.HighestReturnedId <= after)
             {
                 pass.Skip(cursor, dialog.TopMessageId, dialog.TopMessageUtc);
                 return;
@@ -299,7 +301,8 @@ public sealed class TelegramChatReader(
                 Handle(pass, cursor, entry, message, ChatContext.DirectMessage);
             }
 
-            after = page.Messages.Max(message => message.Id);
+            pass.PassOver(cursor, page.HighestReturnedId);
+            after = page.HighestReturnedId;
         }
     }
 
@@ -321,13 +324,13 @@ public sealed class TelegramChatReader(
             var page = await connection.SearchMentionsAsync(dialog.Peer, afterId, below, since, cancellationToken);
             pass.AddUsers(page.Users);
             found.AddRange(page.Messages);
-            if (page.Messages.Count < TelegramDefaults.HistoryPageSize)
+            if (page.ReturnedCount < TelegramDefaults.HistoryPageSize)
             {
                 complete = true;
                 break;
             }
 
-            below = page.Messages.Min(message => message.Id);
+            below = page.LowestReturnedId;
         }
 
         if (!complete && searches == TelegramDefaults.MaxSearchCallsPerGroupPerPass)

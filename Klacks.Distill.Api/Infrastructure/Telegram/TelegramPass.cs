@@ -212,6 +212,13 @@ internal sealed class TelegramPass
         ProgressOf(cursor).Add(new TelegramProgressItem(messageId, dateUtc, null));
     }
 
+    /// <summary>
+    /// Marks a message slot Telegram returned that holds nothing to hand on (it could not be mapped) as handled, so the cursor can move
+    /// over it once everything before it was handled.
+    /// </summary>
+    internal void PassOver(ChatCursor cursor, int messageId) =>
+        ProgressOf(cursor).Add(new TelegramProgressItem(messageId, DateTime.MinValue, null));
+
     internal void Block(ChatCursor cursor) =>
         ProgressOf(cursor).Add(new TelegramProgressItem(LastIdOf(cursor) + 1, DateTime.MaxValue, BlockMarker));
 
