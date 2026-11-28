@@ -15,7 +15,8 @@ Postfach nicht erreichbar, misslungener Versuch), bleibt das Urteil gespeichert,
 noch einmal (nach drei misslungenen Versuchen gilt die Mail als aufgegeben). Liegt sie nicht mehr im Postfach, bleibt sie abgelegt; gibt
 die Vorprüfung auch beim dritten Versuch keine brauchbare Antwort, wird sie nicht mehr geprüft. Die Notizen liefert eine lokale API (`http://127.0.0.1:5080`, nur vom eigenen
 Rechner erreichbar, mit Anmeldung: ein Konto, ein Passwort, beim ersten Start festgelegt). Die Notizen sind immer in einer festen Sprache geschrieben: in der Sprache, die du in den KI-Einstellungen wählst (`PUT /api/settings`), sonst in der Einstellung `Distill:NoteLanguage` (Standard `en`;
-`start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Ebenso das Tageslimit an Tokens (`dailyTokenBudget`, Standard 2 000 000; 0 hält jeden KI-Aufruf an, einen Wert für unbegrenzt gibt es nicht). Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
+`start-distill.ps1` setzt `de`), egal in welcher Sprache die Mail ist; das Feld `language` nennt die Sprache der Mail. Ebenso das Tageslimit an Tokens (`dailyTokenBudget`, Standard 2 000 000; 0 hält jeden KI-Aufruf an, einen Wert für unbegrenzt gibt es nicht). Postfach-Passwörter, Microsoft-Anmeldungen (Erneuerungs-Token), Slack-Schlüssel, die Telegram-Anmeldung (mit dem api_hash) und KI-Schlüssel werden verschlüsselt gespeichert und nie zurückgegeben.
+Freiwillig kommen Slack-Konten und Telegram-Konten dazu (Abschnitte «Slack-Konto» und «Telegram verbinden (freiwillig)» weiter unten); Telegram-Nachrichten gehen nie an eine KI.
 Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
 
 ## Weboberfläche
@@ -33,10 +34,11 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 2. Warte. Beim ersten Mal steht im Fenster «Weboberfläche: Sie wird zum ersten Mal gebaut», das dauert ein paar Minuten. Schliesse das Fenster nicht; danach startet die API (noch einmal bis zu einer Minute). Die Meldungen im Fenster sind auf Deutsch; was schiefgeht, steht dort mit dem nächsten Schritt.
 3. Der Browser öffnet sich von selbst, sobald Distill bereit ist (im Fenster steht «Now listening on»). Öffnet er sich nicht, tippe `http://127.0.0.1:5080/` in die Adresszeile.
 4. Beim allerersten Öffnen legst du dein Passwort fest: mindestens 12 und höchstens 128 Zeichen, zweimal eingeben, dann «Passwort speichern und anmelden». Das ist das einzige Passwort von Distill; es gibt keine E-Mail zum Zurücksetzen. Vergessen? Siehe «Passwort vergessen» weiter unten.
-5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails und Chat-Nachrichten, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Konten** (deine Postfächer und Slack-Konten: Verbindung prüfen, Passwort ändern oder Schlüssel erneuern, Modus ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails und Slack-Nachrichten, die es aufgegeben hat: nach drei Versuchen oder, bei einer Slack-Nachricht, die es in Slack nicht mehr gibt, sofort; die Suchleiste sucht hier nach Absender oder Betreff), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
+5. Danach siehst du links die Seiten: **Notizen** (die verdichteten Mails und Chat-Nachrichten, nach Wichtigkeit oder Datum, mit Filtern; die Suchleiste oben in der Kopfzeile sucht in Absender, Betreff und Text), **Konten** (deine Postfächer, Slack-Konten und Telegram-Konten: Verbindung prüfen, Passwort ändern, Schlüssel erneuern oder neu anmelden, Modus ändern, löschen), **Abgelegt und aufgegeben** (Massenmails, die Distill nur abgelegt hat, und Mails und Chat-Nachrichten, die es aufgegeben hat: nach drei Versuchen oder, bei einer Slack-Nachricht, die es in Slack nicht mehr gibt, sofort; die Suchleiste sucht hier nach Absender oder Betreff), **KI-Einstellungen** (Anbieter und Schlüssel, Modell, Sprache der Notizen, Tageslimit) und **Abruf** (der Knopf «Abruf jetzt starten» und was dabei passiert ist); unten links **Mein Profil** (Farbschema, Sprache der Oberfläche: Deutsch, English, Français, Italiano, und Passwort ändern).
 6. **Zuerst die KI einstellen:** Auf der Seite «KI-Einstellungen» beim gewünschten Anbieter «Bearbeiten», den Schlüssel eintragen und «Anbieter eingeschaltet» ankreuzen, speichern; dann «Modell hinzufügen» und beim neuen Modell «Als Standard verwenden». Ohne eingeschalteten Anbieter mit Schlüssel und ohne Standardmodell entstehen keine Notizen.
 7. **Ein Postfach hinzufügen:** Seite «Konten», «Konto hinzufügen», «Postfach (E-Mail)». Du tippst nur die Mail-Adresse; Distill schlägt den Mailserver vor, du bestätigst oder korrigierst ihn und gibst dann das Passwort des Postfachs ein. Distill testet die Verbindung sofort. Bei Outlook.com, Hotmail, Live und Microsoft 365 zeigt Distill stattdessen einen Code und eine Adresse von Microsoft; dort meldest du dich an. Das geht erst, wenn einmal die Microsoft-Anwendungs-ID eingetragen ist (`start-distill.ps1 -MicrosoftEinrichten`, Anleitung weiter unten). Danach auf der Seite «Abruf» «Abruf jetzt starten».
 8. **Slack verbinden (freiwillig):** Seite «Konten», «Konto hinzufügen», «Slack». Der Dialog führt dich in vier Schritten durch; was Distill dabei liest und was an die KI geht, steht im Abschnitt «Slack-Konto» weiter unten.
+9. **Telegram verbinden (freiwillig):** Seite «Konten», «Konto hinzufügen», «Telegram». Das Risiko steht im Abschnitt «Telegram verbinden (freiwillig)» weiter unten; die Schritte in [`docs/telegram-setup.md`](docs/telegram-setup.md).
 
 **Die Adresse.** Öffne Distill immer unter `http://127.0.0.1:5080/` (nicht unter `localhost`). Der Browser merkt sich deine Anmeldung zu genau diesem Namen; unter `localhost` müsstest du dich noch einmal anmelden. Ein Lesezeichen sollte also diese Adresse tragen. Die Anmeldung gilt 14 Tage ohne Nutzung; «Abmelden» beendet sie überall.
 
@@ -49,6 +51,7 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 - Distill ist nur auf diesem Computer erreichbar: Die API lauscht nur auf `127.0.0.1`. Vom Handy, vom Tablet oder von einem anderen Rechner aus geht es nicht.
 - Nimmst du einen KI-Anbieter in der Cloud, gehen die Inhalte deiner Mails an diesen Anbieter. Von Massenmails gehen nur Absender und Betreff zur Vorprüfung.
 - Bei einem Slack-Konto im Modus «Mit KI verdichten» gehen an den KI-Anbieter: der Text der Nachricht, bis zu drei frühere Nachrichten des Gesprächs mit den Namen ihrer Absender, der Name des Absenders, der Zeitpunkt und die Art des Gesprächs, bei Antworten in Threads und Erwähnungen auch der Name des Gesprächs (etwa des Kanals). Im Modus «Nur melden» geht nichts an eine KI. Einzelheiten im Abschnitt «Slack-Konto».
+- Telegram-Nachrichten gehen nie an eine KI, auch nicht mit einem eingeschalteten Anbieter. Dafür meldet sich Distill bei einem Telegram-Konto als inoffizielles zusätzliches Gerät an; das Risiko und die Einzelheiten stehen im Abschnitt «Telegram verbinden (freiwillig)».
 - Die Oberfläche speichert im Browser nur zwei Vorlieben (Sprache und Farbschema), nie ein Passwort und nie einen Schlüssel.
 - Die Oberfläche ist gebaut, mit automatischen Tests geprüft und von einem KI-Agenten einmal im Browser durchgeklickt (mit Testdaten, ohne echtes Postfach und ohne echten KI-Anbieter), aber noch nicht von einem Menschen. Was dir auffällt, ist willkommen.
 
@@ -116,15 +119,15 @@ damit eine fremde Webseite Distill nicht über einen anderen Namen ansprechen ka
 `/api` und für jeden Schreibaufruf, damit sich die Oberfläche auch über einen Link aus einer Mail öffnen lässt. Der Ordner `wwwroot` ist nicht im Git.
 Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (Antwort: `ok`, `kind` und `messageCount`; `kind` ist
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
-`SignInNotConfigured` oder `SignInServiceUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
-unbekannter Id). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
+`SignInNotConfigured`, `SignInServiceUnreachable`, `SlackMissingScope`, `SlackRateLimited`, `TelegramFloodWait` oder `TelegramUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
+unbekannter Id; bei einem Telegram-Konto bittet es Telegram vorher einmal, seine eigene Anmeldung zu beenden, und meldet im Header `X-Distill-Remote-Logout`, ob das geklappt hat). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
 `POST /api/mailbox-settings/proposal` schlägt zu einer Mail-Adresse den Weg vor: Microsoft-Anmeldung (Outlook.com, Hotmail, Live, MSN), einen bekannten Anbieter aus einer eingebauten Liste (`docs/mailbox-providers.md`, mit Quelle und Datum je Eintrag) oder geraten `imap.<domain>` auf Port 993. Distill fragt dafür niemanden im Internet; ob ein Firmenpostfach bei Microsoft 365 liegt, sieht man der Adresse nicht an.
 `POST /api/source-accounts` legt kein zweites Passwort-Postfach für denselben Server und denselben Benutzernamen an (Gross- und Kleinschreibung und
 Leerzeichen am Rand zählen nicht; Antwort 422): sonst würde jede Mail doppelt gelesen. Ein Microsoft-Postfach auf demselben Server zählt mit. Prüfen und
 Speichern laufen hinter einer gemeinsamen Sperre (auch beim Anlegen über die Microsoft-Anmeldung): Kommen zwei gleiche Aufrufe im selben Moment an,
 wird genau ein Postfach gespeichert und der andere Aufruf bekommt 422. Die Sperre gilt innerhalb des laufenden Distill-Prozesses; einen eindeutigen
 Index in der Datenbank gibt es noch nicht (er folgt mit der Auslieferung). Das Passwort eines Passwort-Postfachs änderst du mit `PUT /api/source-accounts/{id}/password` (Body `password`, 1 bis 800 Zeichen, nie
-gekürzt, nie im Protokoll; Antwort 204, 404 bei unbekannter Id, 409 bei einem Microsoft-Postfach, 400 bei ungültiger Eingabe). Distill testet die Verbindung
+gekürzt, nie im Protokoll; Antwort 204, 404 bei unbekannter Id, 409 bei einem Microsoft-, Slack- oder Telegram-Konto, 400 bei ungültiger Eingabe). Distill testet die Verbindung
 dabei nicht und lässt den letzten Fehler des Postfachs stehen; den Test rufst du danach selbst auf (`POST /api/source-accounts/{id}/test`).
 `GET /api/notes` liefert die Notizen seitenweise (`items`, `totalCount`, `page`, `pageSize`; höchstens 100 je Seite), standardmässig die wichtigsten
 zuerst; Filter `minImportance`, `kind`, `accountId`, `hasDeadline`, Sortierung `sort=Received` für die neuesten zuerst.
@@ -270,7 +273,7 @@ die App in einem Firmen-Slack freigibt, sieht diese Liste.
    gibt es schon.
 5. Danach auf der Seite «Abruf» «Abruf jetzt starten», oder auf den automatischen Abruf warten.
 
-**Wie viel ein Abruf liest.** Ein Abruf liest zuerst alle Postfächer und danach die Slack-Konten; ein langsames Slack hält deine Mails also
+**Wie viel ein Abruf liest.** Ein Abruf liest zuerst alle Postfächer und danach die Chat-Konten (Slack und Telegram); ein langsames Slack hält deine Mails also
 nicht auf. Distill holt höchstens 50 Nachrichten aus den 7 Tagen vor dem Verbinden nach: die neuesten aus den Gesprächen und
 Erwähnungen, die es zuerst erreicht. Den Rest dieser Woche holt es nicht nach. Was ab dem Verbinden neu kommt, liest Distill laufend,
 höchstens 50 Nachrichten pro Abruf: Direktnachrichten, Gruppennachrichten, Erwähnungen und Antworten in Threads, denen es folgt. Dabei
@@ -354,3 +357,55 @@ bleibt in deinem Arbeitsbereich und ihr Schlüssel gültig, bis du die App dort 
 - Enterprise Grid (Slack-Organisationen mit mehreren Arbeitsbereichen) ist nicht ausprobiert.
 - Distill gilt bei Slack als eigene, interne App, solange jede Person ihre App selbst aus der Vorlage anlegt, niemand einen
   Installations-Link oder eine Client-ID weitergibt und Distill nichts kostet. Das Repository liefert nur die Vorlage, keine fertige App.
+
+## Telegram verbinden (freiwillig)
+
+**Was es ist.** Distill kann dir melden, wenn dir jemand auf Telegram schreibt: in einem privaten Chat, und in einer Gruppe mit einer
+Erwähnung von dir oder (soweit Telegrams Suche sie liefert) einer Antwort auf deine Nachricht. Es liest dafür dein eigenes Telegram-Konto
+nur lesend, mit einem eigenen Zugang (api_id und api_hash), den du bei `my.telegram.org` selbst holst. Das Verbinden ist freiwillig, und
+Aus Telegram-Nachrichten macht Distill Notizen immer nach einer festen Regel, nie mit einer KI.
+
+**Stand:** gebaut und mit Test-Attrappen geprüft, noch nicht an einem echten Telegram-Konto. Der erste Lauf damit wird zusammen
+gemacht und am Handy geprüft; was bis dahin offen ist, steht am Ende von [`docs/telegram-setup.md`](docs/telegram-setup.md).
+
+**Das Risiko zuerst.**
+
+- Distill meldet sich bei Telegram mit deinem Konto an, als **zusätzliches Gerät**, mit einem **inoffiziellen** Programm (der
+  Bibliothek WTelegramClient). Diese Anmeldung hat **vollen Zugriff auf die Nachrichten deines Kontos**. Distill nutzt davon nur
+  Anfragen aus einer festen Erlaubnisliste, aber die Anmeldung selbst könnte mehr.
+- Distill speichert die Anmeldung **verschlüsselt in seiner Datenbank auf deinem Rechner**. Wer die Datenbank und den Schlüssel dazu
+  hat, kann so lesen und schreiben wie du.
+- **Telegram kann dein Konto einschränken.** Telegrams API-Bedingungen verlangen von Programmen Dritter, sie einzuhalten («all
+  third-party client apps must comply with the following Terms of Service», `https://core.telegram.org/api/terms`). Auf Telegrams
+  Seite zum Zugang steht: «all accounts that log in using unofficial Telegram API clients are automatically put under observation»,
+  und bei Missbrauch der Schnittstelle (genannt werden Fluten, Spam und gefälschte Zähler) droht Telegram einen dauerhaften Bann an
+  (`https://core.telegram.org/api/obtaining_api_id`). Die Bedingungen selbst enthalten keine Regel, wann Telegram ein Nutzerkonto
+  einschränkt; eine Aussage von Telegram dazu wurde nicht gefunden (Seiten gelesen am 2026-11-28). Dass Telegram dein Konto einschränkt, kann
+  also niemand ausschliessen. **Das Risiko trägst du.**
+- Eine zweite offene Frage betrifft Klausel 1.4 der Bedingungen, die verbietet, dass Online-Anzeige («last seen and online
+  statuses») und Lesestatus verfälscht werden. Distill ändert beides nicht; ob Telegram trotzdem etwas beanstandet, ist offen.
+- **Distill nutzt Telegram nie mit KI**, weil Telegram es verbietet: «you are prohibited from using, accessing or aggregating data
+  obtained from the Telegram platform to train, fine-tune or otherwise engage in the development, enhancement or deployment of
+  artificial intelligence, machine learning models and similar technologies» (Klausel 1.5, `https://core.telegram.org/api/terms`).
+  Ein Telegram-Konto läuft darum immer im Modus «nur melden, ohne KI»; das lässt sich nicht ändern.
+- Distill ist kein offizielles Telegram-Programm; es benutzt Telegrams Schnittstelle.
+
+**Was es liest, und was nie.**
+
+- Liest: private Chats, und in Gruppen nur Erwähnungen von dir und Antworten auf deine Nachrichten; ab dem Verbinden, dazu beim
+  Verbinden höchstens 50 Nachrichten aus den 7 Tagen davor.
+- Liest nie: Kanäle, archivierte und geheime Chats, deine «Gespeicherten Nachrichten», dein eigenes Geschriebenes.
+- Tut nie: eine Nachricht senden, etwas als gelesen markieren, eine Anfrage stellen, die deinen Online-Status setzt. Die einzige
+  Anfrage, mit der Distill bei Telegram etwas ändert, ist das Beenden seiner eigenen Anmeldung. Ob Telegram dich trotzdem als online
+  zeigt, solange Distill verbunden ist, ist nicht geprüft.
+- Eine Notiz ist ein fester Satz von Distill (wer dir wo geschrieben hat). Mit der **Vorschau**, die am Anfang an ist, zeigt sie
+  auch höchstens 280 Zeichen vom Anfang der Nachricht, und Distill speichert diesen Text in seiner Datenbank auf deinem Rechner. Du
+  kannst die Vorschau pro Konto ausschalten («Modus ändern»).
+
+**Wo die Anmeldung liegt, und wie du sie beendest.** Die Anmeldung (Sitzung und api_hash) liegt verschlüsselt in der Datenbank von
+Distill, die Telefonnummer, der Anmeldecode und das Passwort der zweistufigen Bestätigung werden nicht gespeichert. Beenden kannst du
+sie jederzeit in der Telegram-App unter «Einstellungen › Geräte» (bei Telegram: «Settings > Devices»): Dort sollte ein Eintrag
+`Klacks Distill (read-only)` stehen. Oder du entfernst das Konto in Distill (Seite «Konten», «Löschen»): Distill bittet Telegram dann
+einmal, seine Anmeldung zu beenden, und sagt dir, wenn es das nicht bestätigen konnte; beende den Eintrag dann selbst.
+
+**Die Schritte, ausführlich:** [`docs/telegram-setup.md`](docs/telegram-setup.md). **Die Technik und alle Grenzen:** [`docs/api.md`](docs/api.md).
