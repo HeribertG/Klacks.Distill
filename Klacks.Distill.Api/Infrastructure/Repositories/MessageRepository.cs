@@ -249,7 +249,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
     {
         var rows = await (from message in context.MessageRefs.AsNoTracking()
                           join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
-                          where messageRefIds.Contains(message.Id)
+                          where messageRefIds.Contains(message.Id) && context.MessageNotes.Any(note => note.MessageRefId == message.Id)
                           select new
                           {
                               message.Id, account.Kind, account.SlackWorkspaceUrl, message.ExternalId, message.ChatThreadTs,

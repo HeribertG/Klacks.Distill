@@ -90,7 +90,8 @@ public interface IMessageRepository
     /// Returns, per message reference id, what an open link may be built from: the account's kind and stored workspace URL and the
     /// reference's external id and thread timestamp, and for a mail the account's id, sign-in kind, login name, server and open-link
     /// state and the reference's Message-ID. Single columns only, never an entity (no secret is read). Display only, never handed to
-    /// a model. Unknown ids are left out.
+    /// a model. Unknown ids are left out. Only references that have a note are returned (a failed or skipped reference has none, so it
+    /// has no open link).
     /// </summary>
     Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken);
 }

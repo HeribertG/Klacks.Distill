@@ -59,4 +59,24 @@ public class NoteLinkResolverTests
         _resolver.For(new NoteLinkSource(SourceKind.Slack, "https://example.slack.com/", "D0CONV01:1.000001", null))
             .ShouldBe("https://example.slack.com/archives/D0CONV01/p1000001");
     }
+
+    [Test]
+    public void A_note_without_a_link_gets_the_refusal_the_ui_can_word()
+    {
+        var resolver = new NoteLinkResolver([new SlackNoteLinkBuilder(), new TelegramNoteLinkBuilder(), new MailNoteLinkBuilder()]);
+        var account = Guid.NewGuid();
+
+        resolver.RefusalFor(new NoteLinkSource(SourceKind.Telegram, null, "u123456789:4521", null)).ShouldBe(MailOpenLinkRefusal.NotMailNote);
+        resolver.RefusalFor(new NoteLinkSource(SourceKind.Slack, "https://evil.test/", "C0CHAN01:1.000001", null))
+            .ShouldBe(MailOpenLinkRefusal.NotMailNote);
+        resolver.RefusalFor(Microsoft(account, "<a@b>", MailOpenLinkState.NotSetUp)).ShouldBe(MailOpenLinkRefusal.OpenLinksNotSetUp);
+        resolver.RefusalFor(Microsoft(account, "<a@b>", MailOpenLinkState.NeedsRenewal)).ShouldBe(MailOpenLinkRefusal.OpenLinksNeedRenewal);
+        resolver.RefusalFor(Microsoft(account, null, MailOpenLinkState.NotSetUp)).ShouldBe(MailOpenLinkRefusal.NoOpenLink);
+        resolver.RefusalFor(new NoteLinkSource(
+                SourceKind.Imap, null, "7:1", null, account, SourceAuthKind.Password, "me@example.org", "imap.example.org", "<a@b>"))
+            .ShouldBe(MailOpenLinkRefusal.NoOpenLink);
+    }
+
+    private static NoteLinkSource Microsoft(Guid account, string? messageId, MailOpenLinkState state) => new(
+        SourceKind.Imap, null, "7:42", null, account, SourceAuthKind.MicrosoftOAuth, "me@hotmail.com", "outlook.office365.com", messageId, state);
 }

@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Tests.Integration;
 using Shouldly;
 
@@ -156,6 +157,26 @@ public class NoteOpenLinkApiTests
         }
 
         OpenUrlOf(items, gmailSearch.Id).GetString()!.ShouldContain("rfc822msgid%3Agmail-marker-search%40example.org");
+    }
+
+    [Test]
+    public async Task A_reference_without_a_note_has_no_link_source()
+    {
+        var gmx = Account(SourceKind.Imap, null);
+        gmx.Host = "imap.gmx.net";
+        gmx.UserName = "me@gmx.net";
+        var withoutNote = Ref(gmx.Id, "7:99", null);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(gmx);
+            context.MessageRefs.Add(withoutNote);
+            await context.SaveChangesAsync();
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var sources = await new MessageRepository(check).ListLinkSourcesAsync([withoutNote.Id], CancellationToken.None);
+
+        sources.ShouldBeEmpty();
     }
 
     private static void AssertLink(List<JsonElement> items, Guid accountId, string kind, string via)

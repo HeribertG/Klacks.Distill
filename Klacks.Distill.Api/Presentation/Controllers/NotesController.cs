@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
@@ -17,13 +19,16 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// message reference id: 204, also when nothing changed (the first time stays); 404 when there is no such note. POST /api/notes/done
 /// marks done every note of the Open or Stepped-back tab under the filters that was created up to the list time sent back, when
 /// exactly the shown set still matches (its count and the digest of the tab from the same counts answer): 200 with the number, 409 when
-/// the list changed, 400 for another tab, a count out of range, a missing or invalid list time or a missing or malformed digest.
+/// the list changed, 400 for another tab, a count out of range, a missing or invalid list time or a missing or malformed digest. And,
+/// for one note, the address that opens its message in the original application, resolved at click time (POST …/open-link).
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
 [Route("api/notes")]
 public sealed class NotesController(IMediator mediator) : ControllerBase
 {
+    private const int MinRetryAfterSeconds = 1;
+
     [HttpGet]
     public Task<PagedList<NoteListItem>> List([FromQuery] NoteListFilter filter, CancellationToken cancellationToken) =>
         mediator.Send(new ListNotesQuery(filter), cancellationToken);
@@ -67,6 +72,57 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
     [HttpDelete("{messageRefId:guid}/kept-open")]
     public Task<IActionResult> ReleaseKeptOpen(Guid messageRefId, CancellationToken cancellationToken) =>
         ChangeFactAsync(messageRefId, NoteFact.KeptOpen, false, cancellationToken);
+
+    /// <summary>
+    /// Resolves, at the moment of the click, the address that opens the message of a note in its original application. No body.
+    /// A direct link (Slack, Telegram, Gmail, a webmail start page) is answered as the list has it; for a Microsoft mail note Distill
+    /// asks Microsoft Graph once for the web address of the mail with the stored Message-ID and answers it only when it is on an
+    /// Outlook on the web host. The browser is never redirected by the server, and no answer but 200 carries an address. Every answer
+    /// but 200 and 404 has the body <c>{ "kind": … }</c> (<see cref="MailOpenLinkRefusal"/>).
+    /// </summary>
+    /// <response code="200">Body <c>{ linkKind, url }</c>.</response>
+    /// <response code="404">No such note (also a reference without a note, or one whose account was deleted). Problem details without detail.</response>
+    /// <response code="409">Kind <c>Ambiguous</c>: two mails in the mailbox have this Message-ID.</response>
+    /// <response code="410">Kind <c>MessageGone</c>: Microsoft found no mail with this Message-ID.</response>
+    /// <response code="412">Kind <c>OpenLinksNotSetUp</c> or <c>OpenLinksNeedRenewal</c>.</response>
+    /// <response code="422">Kind <c>NoOpenLink</c> (nothing can be offered for this mail) or <c>NotMailNote</c>.</response>
+    /// <response code="424">Kind <c>MailboxNeedsSignIn</c> or <c>MicrosoftNotConfigured</c>.</response>
+    /// <response code="429">Kind <c>GraphThrottled</c>; header <c>Retry-After</c> (1 to 3600 seconds) when known.</response>
+    /// <response code="502">Kind <c>MicrosoftUnavailable</c> or <c>MicrosoftAnswerRefused</c>.</response>
+    [HttpPost("{messageRefId:guid}/open-link")]
+    public async Task<IActionResult> ResolveOpenLink(Guid messageRefId, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new ResolveMailOpenLinkCommand(messageRefId), cancellationToken);
+        return outcome.Result switch
+        {
+            ResolveMailOpenLinkResult.Resolved => Ok(new MailOpenLinkResolved(outcome.LinkKind!.Value, outcome.Url!)),
+            ResolveMailOpenLinkResult.NoteNotFound => NotFound(),
+            ResolveMailOpenLinkResult.Refused => Refused(outcome.Refusal!.Value, outcome.RetryAfterSeconds),
+            _ => throw new ArgumentOutOfRangeException(nameof(messageRefId), outcome.Result, null),
+        };
+    }
+
+    private ObjectResult Refused(MailOpenLinkRefusal refusal, int? retryAfterSeconds)
+    {
+        var status = refusal switch
+        {
+            MailOpenLinkRefusal.MessageGone => StatusCodes.Status410Gone,
+            MailOpenLinkRefusal.Ambiguous => StatusCodes.Status409Conflict,
+            MailOpenLinkRefusal.OpenLinksNotSetUp or MailOpenLinkRefusal.OpenLinksNeedRenewal => StatusCodes.Status412PreconditionFailed,
+            MailOpenLinkRefusal.MailboxNeedsSignIn or MailOpenLinkRefusal.MicrosoftNotConfigured => StatusCodes.Status424FailedDependency,
+            MailOpenLinkRefusal.NoOpenLink or MailOpenLinkRefusal.NotMailNote => StatusCodes.Status422UnprocessableEntity,
+            MailOpenLinkRefusal.GraphThrottled => StatusCodes.Status429TooManyRequests,
+            MailOpenLinkRefusal.MicrosoftUnavailable or MailOpenLinkRefusal.MicrosoftAnswerRefused => StatusCodes.Status502BadGateway,
+            _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, null),
+        };
+        if (refusal == MailOpenLinkRefusal.GraphThrottled && retryAfterSeconds is { } seconds)
+        {
+            Response.Headers.RetryAfter = Math.Clamp(seconds, MinRetryAfterSeconds, MailOpenLinkDefaults.MaxRetryAfterSeconds)
+                .ToString(CultureInfo.InvariantCulture);
+        }
+
+        return StatusCode(status, new MailOpenLinkRefused(refusal));
+    }
 
     private async Task<IActionResult> ChangeFactAsync(Guid messageRefId, NoteFact fact, bool set, CancellationToken cancellationToken)
     {
