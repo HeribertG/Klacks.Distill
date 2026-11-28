@@ -35,6 +35,12 @@ internal sealed class FakeTelegram
 
     internal int LogOuts { get; set; }
 
+    internal List<Guid> LoggedOutPacingKeys { get; } = [];
+
+    internal Dictionary<Guid, int> DisposeCalls { get; } = [];
+
+    internal Task? HoldSignIn { get; set; }
+
     internal TelegramCallException? LogOutFailure { get; set; }
 
     internal TelegramSelf Self { get; set; } = new(SelfUserId, "Owner", "42");

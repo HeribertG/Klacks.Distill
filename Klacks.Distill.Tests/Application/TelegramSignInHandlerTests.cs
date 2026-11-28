@@ -1,0 +1,737 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Concurrency;
+using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Api.Infrastructure.Telegram;
+using Klacks.Distill.Tests.Integration;
+using Klacks.Distill.Tests.Telegram;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The sign-in state machine over the fake Telegram (design 4.2 and the error table of Task 5): what each step sends, what each
+/// Telegram answer becomes, the bounds, the duplicate and wrong-account cases with the log-out of the new session, that a dropped
+/// request never strands an authorized session, that every connection is disposed exactly once, and that the code and the password
+/// are never kept.
+/// </summary>
+[TestFixture]
+public class TelegramSignInHandlerTests
+{
+    private const string ApiHash = "0123456789abcdef0123456789abcdef";
+    private const string Phone = "+41 79 000 00 42";
+    private const string Code = "12345";
+    private const string Password = "two-step-password-marker-5b1e";
+    private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly byte[] SessionBytes = [9, 8, 7, 6];
+
+    private FakeTelegram _world = null!;
+    private InMemorySourceAccountRepository _accounts = null!;
+    private InMemoryPendingTelegramSignInStore _store = null!;
+    private DataProtectionSecretProtector _protector = null!;
+    private MovableClock _clock = null!;
+    private MailboxCreationLock _creationLock = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _world = new FakeTelegram { SessionAfterConnect = SessionBytes };
+        _accounts = new InMemorySourceAccountRepository(conditionalWrites: true);
+        _store = new InMemoryPendingTelegramSignInStore();
+        _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
+        _clock = new MovableClock(Now);
+        _creationLock = new MailboxCreationLock();
+    }
+
+    [TearDown]
+    public void TearDown() => _store.Dispose();
+
+    [Test]
+    public async Task Start_requests_a_code_and_keeps_the_sign_in_waiting()
+    {
+        var outcome = await StartAsync();
+
+        outcome.Result.ShouldBe(StartTelegramSignInResult.Started);
+        outcome.Started!.CodeDelivery.ShouldBe(TelegramCodeDelivery.App);
+        outcome.Started.ExpiresUtc.ShouldBe(Now.AddSeconds(TelegramDefaults.SignInLifetimeSeconds));
+        _world.Calls.ShouldBe([FakeTelegramConnection.Connect, FakeTelegramConnection.SendCode]);
+        var request = _world.Requests.Single();
+        request.Purpose.ShouldBe(TelegramConnectionPurpose.SignIn);
+        request.Session.ShouldBeNull();
+        request.WithPreview.ShouldBeFalse();
+        request.PacingKey.ShouldBe(outcome.Started.SignInId);
+        var pending = _store.Find(outcome.Started.SignInId)!;
+        pending.PhoneNumber.ShouldBe("+41790000042");
+        pending.PhoneCodeHash.ShouldBe("hash-1");
+        _world.OpenConnections.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_third_waiting_sign_in_is_refused_without_asking_telegram()
+    {
+        await StartAsync();
+        await StartAsync();
+        _world.Calls.Clear();
+
+        (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.TooManyPending);
+        _world.Calls.ShouldBeEmpty();
+        _world.Requests.Count.ShouldBe(TelegramDefaults.MaxPendingSignIns);
+    }
+
+    [Test]
+    public async Task An_expired_sign_in_is_swept_when_a_new_one_starts_and_its_connection_disposed()
+    {
+        var first = (await StartAsync()).Started!.SignInId;
+        await StartAsync();
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.SignInLifetimeSeconds);
+
+        (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.Started);
+
+        _store.Find(first).ShouldBeNull();
+        _world.DisposeCalls[first].ShouldBe(1);
+        _world.OpenConnections.ShouldBe(1);
+    }
+
+    [TestCase(TelegramErrorKind.ApiCredentialsInvalid, TelegramSignInRefusal.ApiCredentialsInvalid)]
+    [TestCase(TelegramErrorKind.ApiIdPublished, TelegramSignInRefusal.ApiIdPublished)]
+    [TestCase(TelegramErrorKind.PhoneNumberInvalid, TelegramSignInRefusal.PhoneNumberInvalid)]
+    [TestCase(TelegramErrorKind.PhoneNumberBanned, TelegramSignInRefusal.PhoneNumberBanned)]
+    [TestCase(TelegramErrorKind.NotRegistered, TelegramSignInRefusal.NotRegistered)]
+    public async Task A_refusal_of_the_code_request_is_its_kind_and_frees_the_place(TelegramErrorKind error, TelegramSignInRefusal expected)
+    {
+        _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(error));
+
+        var outcome = await StartAsync();
+
+        outcome.Result.ShouldBe(StartTelegramSignInResult.Refused);
+        outcome.Refusal.ShouldBe(expected);
+        _world.OpenConnections.ShouldBe(0);
+        _world.LogOuts.ShouldBe(0);
+        _world.DisposeCalls.Values.ShouldBe([1]);
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_flood_wait_of_the_code_request_is_rate_limited_with_the_wait()
+    {
+        _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(TelegramErrorKind.FloodWait, 120));
+
+        var outcome = await StartAsync();
+
+        outcome.Result.ShouldBe(StartTelegramSignInResult.RateLimited);
+        outcome.RetryAfterSeconds.ShouldBe(120);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [TestCase(TelegramErrorKind.Unreachable)]
+    [TestCase(TelegramErrorKind.SignInFailed)]
+    [TestCase(TelegramErrorKind.Other)]
+    public async Task Another_failure_of_the_code_request_is_unavailable_and_the_new_session_is_logged_out(TelegramErrorKind error)
+    {
+        _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(error));
+
+        var outcome = await StartAsync();
+
+        outcome.Result.ShouldBe(StartTelegramSignInResult.TelegramUnavailable);
+        _world.LogOuts.ShouldBe(1);
+        _world.OpenConnections.ShouldBe(0);
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_connection_that_cannot_reach_telegram_is_unavailable_and_disposed()
+    {
+        _world.FailNext(FakeTelegramConnection.Connect, new TelegramCallException(TelegramErrorKind.Unreachable));
+
+        (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.TelegramUnavailable);
+        _world.DisposeCalls.Values.ShouldBe([1]);
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_code_request_that_times_out_logs_the_new_session_out()
+    {
+        _world.SendCode = _ => throw new OperationCanceledException();
+
+        (await StartAsync()).Result.ShouldBe(StartTelegramSignInResult.TelegramUnavailable);
+        _world.LogOuts.ShouldBe(1);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_number_that_must_set_up_a_login_email_first_is_refused_and_no_email_is_sent()
+    {
+        _world.SendCode = _ => new TelegramSentCode("hash", TelegramCodeDelivery.Other, emailSetupRequired: true);
+
+        var outcome = await StartAsync();
+
+        outcome.Refusal.ShouldBe(TelegramSignInRefusal.EmailLoginRequired);
+        _world.Calls.ShouldBe([FakeTelegramConnection.Connect, FakeTelegramConnection.SendCode]);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_code_request_that_signs_the_session_in_by_itself_creates_the_account_without_a_code()
+    {
+        _world.SendCode = _ => new TelegramSentCode(string.Empty, TelegramCodeDelivery.Other, false, alreadyAuthorized: true);
+
+        var outcome = await StartAsync();
+
+        outcome.Result.ShouldBe(StartTelegramSignInResult.Completed);
+        outcome.Completion!.Result.ShouldBe(SubmitTelegramSignInResult.Created);
+        var account = _accounts.Read(outcome.Completion.Completed!.AccountId);
+        account.ExternalUserId.ShouldBe(FakeTelegram.SelfUserId.ToString(CultureInfo.InvariantCulture));
+        _world.CallCount(FakeTelegramConnection.SignIn).ShouldBe(0);
+        _world.CallCount(FakeTelegramConnection.GetSelf).ShouldBe(1);
+        _world.OpenConnections.ShouldBe(0);
+        _world.DisposeCalls.Values.ShouldBe([1]);
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_code_request_that_signs_a_known_user_in_by_itself_is_refused_and_logs_the_new_session_out()
+    {
+        var existing = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var before = _accounts.Read(existing).ProtectedSecret;
+        _world.SendCode = _ => new TelegramSentCode(string.Empty, TelegramCodeDelivery.Other, false, alreadyAuthorized: true);
+
+        var outcome = await StartAsync();
+
+        outcome.Completion!.Refusal.ShouldBe(TelegramSignInRefusal.AccountAlreadyExists);
+        _world.LoggedOutPacingKeys.ShouldBe([_world.Requests[^1].PacingKey]);
+        _accounts.Read(existing).ProtectedSecret.ShouldBe(before);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_right_code_creates_the_account_with_the_protected_session_and_keeps_no_code()
+    {
+        var started = await StartAsync();
+
+        var outcome = await SubmitCodeAsync(started.Started!.SignInId, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Created);
+        outcome.Completed!.Renewed.ShouldBeFalse();
+        var account = _accounts.Read(outcome.Completed.AccountId);
+        account.Kind.ShouldBe(SourceKind.Telegram);
+        account.AuthKind.ShouldBe(SourceAuthKind.TelegramSession);
+        account.ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
+        account.NotifyPreviewEnabled.ShouldBeTrue();
+        account.ExternalUserId.ShouldBe(FakeTelegram.SelfUserId.ToString(CultureInfo.InvariantCulture));
+        account.TelegramApiId.ShouldBe(12345);
+        account.UserName.ShouldBe("Owner (…42)");
+        account.DisplayName.ShouldBe(TelegramDefaults.DefaultDisplayName);
+        account.IconKey.ShouldBeNull();
+        account.CreatedUtc.ShouldBe(Now);
+        account.ProtectedSecret.ShouldNotContain(ApiHash);
+        TelegramStoredSecret.TryParse(_protector.Unprotect(account.ProtectedSecret), out var secret).ShouldBeTrue();
+        secret!.ApiHash.ShouldBe(ApiHash);
+        secret.Session.ShouldBe(SessionBytes);
+        account.ProtectedSecret.ShouldNotContain(Code);
+        _store.Find(started.Started.SignInId).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+        _world.DisposeCalls[started.Started.SignInId].ShouldBe(1);
+        _world.LogOuts.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_cleaned_name_and_the_icon_of_the_start_reach_the_new_account()
+    {
+        var input = Input();
+        input.DisplayName = "  Private‮ chats  ";
+        input.IconKey = "chat-dots";
+        var started = await StartHandler().Handle(new StartTelegramSignInCommand(input, null, Phone), CancellationToken.None);
+
+        var outcome = await SubmitCodeAsync(started.Started!.SignInId, Code);
+
+        var account = _accounts.Read(outcome.Completed!.AccountId);
+        account.DisplayName.ShouldBe("Private chats");
+        account.IconKey.ShouldBe("chat-dots");
+        outcome.Completed.DisplayName.ShouldBe("Private chats");
+    }
+
+    [Test]
+    public async Task A_name_that_is_empty_after_cleaning_is_refused_before_anything_is_reserved_or_sent()
+    {
+        var input = Input();
+        input.DisplayName = "‮​";
+
+        var outcome = await StartHandler().Handle(new StartTelegramSignInCommand(input, null, Phone), CancellationToken.None);
+
+        outcome.Result.ShouldBe(StartTelegramSignInResult.InvalidName);
+        _world.Requests.ShouldBeEmpty();
+        _store.TryReserve(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task An_authorized_sign_in_without_session_bytes_logs_the_new_session_out_and_saves_nothing()
+    {
+        _world.SessionAfterConnect = null;
+        var signInId = (await StartAsync()).Started!.SignInId;
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        (await _accounts.ListAsync(CancellationToken.None)).ShouldBeEmpty();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_protected_session_over_the_limit_logs_the_new_session_out_and_saves_nothing()
+    {
+        _world.SessionAfterConnect = new byte[FieldLimits.MaxProtectedSecretLength];
+        var signInId = (await StartAsync()).Started!.SignInId;
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _accounts.Calls.ShouldNotContain(call => call.StartsWith("AddTelegram", StringComparison.Ordinal));
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_failure_to_read_the_signed_in_user_logs_the_new_session_out()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.FailNext(FakeTelegramConnection.GetSelf, new TelegramCallException(TelegramErrorKind.Unreachable));
+
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_wrong_code_keeps_the_sign_in_until_the_third_try_ends_it_and_no_further_code_reaches_telegram()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.CodeInvalid);
+
+        (await SubmitCodeAsync(signInId, "11111")).Refusal.ShouldBe(TelegramSignInRefusal.CodeInvalid);
+        _store.Find(signInId).ShouldNotBeNull();
+        (await SubmitCodeAsync(signInId, "22222")).Refusal.ShouldBe(TelegramSignInRefusal.CodeInvalid);
+        _store.Find(signInId).ShouldNotBeNull();
+        (await SubmitCodeAsync(signInId, "33333")).Refusal.ShouldBe(TelegramSignInRefusal.CodeInvalid);
+
+        _store.Find(signInId).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.UnknownSignIn);
+        _world.CallCount(FakeTelegramConnection.SignIn).ShouldBe(TelegramDefaults.MaxCodeTries);
+        _world.LogOuts.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_expired_code_ends_the_sign_in()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.CodeExpired);
+
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.Expired);
+        _store.Find(signInId).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_flood_wait_on_the_code_ends_the_sign_in_with_the_wait()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.FloodWait, 90);
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.RateLimited);
+        outcome.RetryAfterSeconds.ShouldBe(90);
+        _store.Find(signInId).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Another_failure_of_the_code_logs_the_new_session_out_and_ends_the_sign_in()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.SignInFailed);
+
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _store.Find(signInId).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_code_call_that_times_out_logs_the_new_session_out_and_ends_the_sign_in()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => throw new OperationCanceledException();
+
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_sign_in_past_its_lifetime_is_expired_without_asking_telegram()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.SignInLifetimeSeconds);
+        _world.Calls.Clear();
+
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.Expired);
+        _world.Calls.ShouldBeEmpty();
+        _world.OpenConnections.ShouldBe(0);
+        _store.Find(signInId).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_number_without_an_account_ends_the_sign_in_and_registers_nothing()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => TelegramAuthorizationStep.SignUpRequired;
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        outcome.Refusal.ShouldBe(TelegramSignInRefusal.NotRegistered);
+        _accounts.Calls.ShouldNotContain(call => call.StartsWith("AddTelegram", StringComparison.Ordinal));
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_code_for_an_account_with_a_two_step_password_asks_for_it_and_the_password_completes()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.PasswordRequired);
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.WrongPhase);
+        _world.CallCount(FakeTelegramConnection.SignIn).ShouldBe(1);
+        var outcome = await SubmitPasswordAsync(signInId, Password);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Created);
+        _accounts.Read(outcome.Completed!.AccountId).ProtectedSecret.ShouldNotContain(Password);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_password_route_before_the_password_phase_is_the_wrong_phase()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+
+        (await SubmitPasswordAsync(signInId, Password)).Result.ShouldBe(SubmitTelegramSignInResult.WrongPhase);
+        _world.CallCount(FakeTelegramConnection.Password).ShouldBe(0);
+        _store.Find(signInId).ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task A_wrong_password_three_times_ends_the_sign_in_and_no_further_password_reaches_telegram()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        _world.CheckPassword = _ => throw new TelegramCallException(TelegramErrorKind.PasswordInvalid);
+        await SubmitCodeAsync(signInId, Code);
+
+        for (var attempt = 0; attempt < TelegramDefaults.MaxPasswordTries; attempt++)
+        {
+            _store.Find(signInId).ShouldNotBeNull();
+            (await SubmitPasswordAsync(signInId, Password)).Refusal.ShouldBe(TelegramSignInRefusal.PasswordInvalid);
+        }
+
+        _store.Find(signInId).ShouldBeNull();
+        (await SubmitPasswordAsync(signInId, Password)).Result.ShouldBe(SubmitTelegramSignInResult.UnknownSignIn);
+        _world.CallCount(FakeTelegramConnection.Password).ShouldBe(TelegramDefaults.MaxPasswordTries);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_flood_wait_on_the_password_ends_the_sign_in_with_the_wait()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        _world.CheckPassword = _ => throw new TelegramCallException(TelegramErrorKind.FloodWait, 30);
+        await SubmitCodeAsync(signInId, Code);
+
+        var outcome = await SubmitPasswordAsync(signInId, Password);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.RateLimited);
+        outcome.RetryAfterSeconds.ShouldBe(30);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_password_call_that_times_out_logs_the_new_session_out()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        _world.CheckPassword = _ => throw new OperationCanceledException();
+        await SubmitCodeAsync(signInId, Code);
+
+        (await SubmitPasswordAsync(signInId, Password)).Result.ShouldBe(SubmitTelegramSignInResult.TelegramUnavailable);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Two_codes_sent_at_the_same_time_for_one_sign_in_never_both_reach_telegram()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        var hold = new TaskCompletionSource();
+        _world.HoldSignIn = hold.Task;
+
+        var first = SubmitCodeAsync(signInId, Code);
+        var second = SubmitCodeAsync(signInId, Code);
+
+        first.IsCompleted.ShouldBeFalse();
+        second.IsCompleted.ShouldBeFalse();
+        _world.CallCount(FakeTelegramConnection.SignIn).ShouldBe(1);
+        hold.SetResult();
+        (await first).Result.ShouldBe(SubmitTelegramSignInResult.Created);
+        (await second).Result.ShouldBe(SubmitTelegramSignInResult.UnknownSignIn);
+        _world.CallCount(FakeTelegramConnection.SignIn).ShouldBe(1);
+        (await _accounts.ListAsync(CancellationToken.None)).Count.ShouldBe(1);
+        _world.DisposeCalls[signInId].ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_request_dropped_while_telegram_signs_the_session_in_still_stores_the_account()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        var hold = new TaskCompletionSource();
+        _world.HoldSignIn = hold.Task;
+        using var dropped = new CancellationTokenSource();
+
+        var submit = new SubmitTelegramCodeCommandHandler(_store, Completion(), _clock, NullLogger<SubmitTelegramCodeCommandHandler>.Instance)
+            .Handle(new SubmitTelegramCodeCommand(signInId, Code), dropped.Token);
+        await dropped.CancelAsync();
+        hold.SetResult();
+
+        (await submit).Result.ShouldBe(SubmitTelegramSignInResult.Created);
+        (await _accounts.ListAsync(CancellationToken.None)).Count.ShouldBe(1);
+        _world.LogOuts.ShouldBe(0);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_cancel_while_a_code_is_running_waits_for_it_and_disposes_nothing_twice()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        var hold = new TaskCompletionSource();
+        _world.HoldSignIn = hold.Task;
+
+        var submit = SubmitCodeAsync(signInId, Code);
+        var cancel = new CancelTelegramSignInCommandHandler(_store).Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None);
+
+        cancel.IsCompleted.ShouldBeFalse();
+        _world.OpenConnections.ShouldBe(1);
+        hold.SetResult();
+        (await submit).Result.ShouldBe(SubmitTelegramSignInResult.Created);
+        (await cancel).ShouldBeFalse();
+        _world.DisposeCalls[signInId].ShouldBe(1);
+        _world.LogOuts.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_second_sign_in_of_the_same_telegram_user_logs_only_the_new_session_out_and_keeps_the_existing_account()
+    {
+        var existing = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var before = _accounts.Read(existing).ProtectedSecret;
+        _world.SessionAfterConnect = [5, 5, 5];
+        var secondId = (await StartAsync()).Started!.SignInId;
+
+        var second = await SubmitCodeAsync(secondId, Code);
+
+        second.Result.ShouldBe(SubmitTelegramSignInResult.Refused);
+        second.Refusal.ShouldBe(TelegramSignInRefusal.AccountAlreadyExists);
+        _world.LogOuts.ShouldBe(1);
+        _world.LoggedOutPacingKeys.ShouldBe([secondId]);
+        (await _accounts.ListAsync(CancellationToken.None)).Count.ShouldBe(1);
+        _accounts.Read(existing).ProtectedSecret.ShouldBe(before);
+        _world.OpenConnections.ShouldBe(0);
+        _world.DisposeCalls[secondId].ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Renewal_with_another_telegram_user_logs_the_new_session_out_and_changes_nothing()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var before = _accounts.Read(accountId).ProtectedSecret;
+        _world.Self = new TelegramSelf(5555, "Mallory", "99");
+
+        var renewal = await RenewAsync(accountId);
+        var outcome = await SubmitCodeAsync(renewal.Started!.SignInId, Code);
+
+        outcome.Refusal.ShouldBe(TelegramSignInRefusal.WrongAccount);
+        _world.LoggedOutPacingKeys.ShouldBe([renewal.Started.SignInId]);
+        var account = _accounts.Read(accountId);
+        account.ProtectedSecret.ShouldBe(before);
+        account.ExternalUserId.ShouldBe(FakeTelegram.SelfUserId.ToString(CultureInfo.InvariantCulture));
+        account.UserName.ShouldBe("Owner (…42)");
+        (await _accounts.ListAsync(CancellationToken.None)).Count.ShouldBe(1);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Renewal_with_the_same_user_replaces_the_session_with_the_stored_api_credentials_and_clears_the_flag()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var stored = _accounts.Read(accountId);
+        await _accounts.MarkNeedsSignInAsync(accountId, stored.ProtectedSecret, CancellationToken.None);
+        _world.SessionAfterConnect = [1, 1, 1];
+        _world.Requests.Clear();
+
+        var renewal = await RenewAsync(accountId);
+        var outcome = await SubmitCodeAsync(renewal.Started!.SignInId, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        outcome.Completed!.Renewed.ShouldBeTrue();
+        outcome.Completed.AccountId.ShouldBe(accountId);
+        _world.Requests.Single().ApiId.ShouldBe(12345);
+        _world.Requests.Single().ApiHash.ShouldBe(ApiHash);
+        _world.Requests.Single().Session.ShouldBeNull();
+        var renewed = _accounts.Read(accountId);
+        renewed.NeedsSignIn.ShouldBeFalse();
+        TelegramStoredSecret.TryParse(_protector.Unprotect(renewed.ProtectedSecret), out var secret).ShouldBeTrue();
+        secret!.Session.ShouldBe(new byte[] { 1, 1, 1 });
+        _world.LogOuts.ShouldBe(0);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_renewal_for_a_mail_account_is_refused_before_telegram_is_asked()
+    {
+        var mail = new SourceAccount { Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.Password, CreatedUtc = Now };
+        await _accounts.AddAsync(mail, CancellationToken.None);
+
+        (await RenewAsync(mail.Id)).Result.ShouldBe(StartTelegramSignInResult.NotTelegramAccount);
+        (await RenewAsync(Guid.NewGuid())).Result.ShouldBe(StartTelegramSignInResult.UnknownAccount);
+        _world.Calls.ShouldBeEmpty();
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_new_code_is_refused_within_sixty_seconds_and_sent_after()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        var handler = ResendHandler();
+        _world.SendCode = _ => new TelegramSentCode("hash-2", TelegramCodeDelivery.Sms, false);
+
+        var early = await handler.Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        var later = await handler.Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+
+        early.Result.ShouldBe(ResendTelegramCodeResult.TooEarly);
+        early.RetryAfterSeconds.ShouldBe(TelegramDefaults.CodeResendAfterSeconds);
+        later.Result.ShouldBe(ResendTelegramCodeResult.Resent);
+        _world.CallCount(FakeTelegramConnection.ResendCode).ShouldBe(1);
+        _store.Find(signInId)!.PhoneCodeHash.ShouldBe("hash-2");
+    }
+
+    [Test]
+    public async Task A_resend_that_signs_the_session_in_ends_the_sign_in_after_a_log_out_and_creates_nothing()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        _world.SendCode = _ => new TelegramSentCode(string.Empty, TelegramCodeDelivery.Other, false, alreadyAuthorized: true);
+
+        (await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None)).Result
+            .ShouldBe(ResendTelegramCodeResult.TelegramUnavailable);
+        _world.LoggedOutPacingKeys.ShouldBe([signInId]);
+        _store.Find(signInId).ShouldBeNull();
+        (await _accounts.ListAsync(CancellationToken.None)).ShouldBeEmpty();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_flood_wait_on_a_resend_keeps_the_sign_in()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        _world.FailNext(FakeTelegramConnection.ResendCode, new TelegramCallException(TelegramErrorKind.FloodWait, 45));
+
+        var outcome = await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+
+        outcome.Result.ShouldBe(ResendTelegramCodeResult.RateLimited);
+        outcome.RetryAfterSeconds.ShouldBe(45);
+        _store.Find(signInId).ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task A_resend_for_an_unknown_or_expired_sign_in_is_unknown_without_a_call()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.SignInLifetimeSeconds);
+        _world.Calls.Clear();
+
+        (await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None)).Result
+            .ShouldBe(ResendTelegramCodeResult.UnknownSignIn);
+        (await ResendHandler().Handle(new ResendTelegramCodeCommand(Guid.NewGuid()), CancellationToken.None)).Result
+            .ShouldBe(ResendTelegramCodeResult.UnknownSignIn);
+        _world.Calls.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Cancel_ends_the_sign_in_and_disposes_its_connection_once()
+    {
+        var signInId = (await StartAsync()).Started!.SignInId;
+        var handler = new CancelTelegramSignInCommandHandler(_store);
+
+        (await handler.Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None)).ShouldBeTrue();
+        (await handler.Handle(new CancelTelegramSignInCommand(signInId), CancellationToken.None)).ShouldBeFalse();
+        _world.OpenConnections.ShouldBe(0);
+        _world.DisposeCalls[signInId].ShouldBe(1);
+        _world.LogOuts.ShouldBe(0);
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.UnknownSignIn);
+    }
+
+    [Test]
+    public void The_commands_and_the_inputs_never_print_the_code_the_password_the_api_hash_or_the_phone_number()
+    {
+        new SubmitTelegramCodeCommand(Guid.NewGuid(), Code).ToString().ShouldNotContain(Code);
+        new SubmitTelegramPasswordCommand(Guid.NewGuid(), Password).ToString().ShouldNotContain(Password);
+        var start = new StartTelegramSignInCommand(Input(), null, Phone).ToString();
+        start.ShouldNotContain(ApiHash);
+        start.ShouldNotContain("000 00 42");
+        new TelegramSentCode("hash-marker-9d", TelegramCodeDelivery.App, false).ToString()!.ShouldNotContain("hash-marker-9d");
+    }
+
+    private Task<StartTelegramSignInOutcome> StartAsync() =>
+        StartHandler().Handle(new StartTelegramSignInCommand(Input(), null, Phone), CancellationToken.None);
+
+    private Task<StartTelegramSignInOutcome> RenewAsync(Guid accountId) =>
+        StartHandler().Handle(new StartTelegramSignInCommand(null, accountId, Phone), CancellationToken.None);
+
+    private Task<SubmitTelegramSignInOutcome> SubmitCodeAsync(Guid signInId, string code) =>
+        new SubmitTelegramCodeCommandHandler(_store, Completion(), _clock, NullLogger<SubmitTelegramCodeCommandHandler>.Instance)
+            .Handle(new SubmitTelegramCodeCommand(signInId, code), CancellationToken.None);
+
+    private Task<SubmitTelegramSignInOutcome> SubmitPasswordAsync(Guid signInId, string password) =>
+        new SubmitTelegramPasswordCommandHandler(_store, Completion(), _clock, NullLogger<SubmitTelegramPasswordCommandHandler>.Instance)
+            .Handle(new SubmitTelegramPasswordCommand(signInId, password), CancellationToken.None);
+
+    private ResendTelegramCodeCommandHandler ResendHandler() =>
+        new(_store, Completion(), _clock, NullLogger<ResendTelegramCodeCommandHandler>.Instance);
+
+    private StartTelegramSignInCommandHandler StartHandler() =>
+        new(_accounts, new FakeTelegramConnectionFactory(_world), _store, Completion(), _protector, _clock,
+            NullLogger<StartTelegramSignInCommandHandler>.Instance);
+
+    private TelegramSignInCompletion Completion() =>
+        new(_accounts, _store, _protector, _clock, _creationLock, NullLogger<TelegramSignInCompletion>.Instance);
+
+    private static TelegramSignInInput Input() => new() { ApiId = "12345", ApiHash = ApiHash, PhoneNumber = Phone };
+}

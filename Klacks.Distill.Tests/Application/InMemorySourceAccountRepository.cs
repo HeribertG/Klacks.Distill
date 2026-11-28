@@ -130,6 +130,35 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(found);
     }
 
+    public Task<bool> AddTelegramAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var exists = _accounts.Values.Any(stored => stored.Kind == SourceKind.Telegram && stored.ExternalUserId == account.ExternalUserId);
+        if (!exists)
+        {
+            _accounts[account.Id] = Copy(account);
+        }
+
+        Calls.Add($"AddTelegram:{!exists}");
+        return Task.FromResult(!exists);
+    }
+
+    public Task<bool> SaveRenewedTelegramSessionAsync(
+        Guid accountId, string telegramUserId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account)
+            && account.Kind == SourceKind.Telegram
+            && account.ExternalUserId == telegramUserId;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.NeedsSignIn = false;
+            account.LastError = null;
+        }
+
+        Calls.Add($"RenewTelegram:{found}");
+        return Task.FromResult(found);
+    }
+
     public Task<bool> SaveProcessingModeAsync(
         Guid accountId, SourceProcessingMode mode, bool notifyPreviewEnabled, bool includeBotMessages, CancellationToken cancellationToken)
     {
@@ -202,6 +231,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         ProcessingMode = account.ProcessingMode, NotifyPreviewEnabled = account.NotifyPreviewEnabled, IconKey = account.IconKey,
         ExternalTeamId = account.ExternalTeamId, ExternalUserId = account.ExternalUserId, SlackWorkspaceUrl = account.SlackWorkspaceUrl,
         ChatBacklogBoundaryUtc = account.ChatBacklogBoundaryUtc, ChatBacklogTaken = account.ChatBacklogTaken,
-        ChatBacklogClosedUtc = account.ChatBacklogClosedUtc,
+        ChatBacklogClosedUtc = account.ChatBacklogClosedUtc, IncludeBotMessages = account.IncludeBotMessages,
+        TelegramApiId = account.TelegramApiId,
     };
 }

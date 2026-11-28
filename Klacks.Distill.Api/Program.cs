@@ -61,6 +61,8 @@ builder.Services.AddSingleton(provider => new TelegramCallPacer(
 builder.Services.AddSingleton<ITelegramSessionLock, TelegramSessionLock>();
 builder.Services.AddSingleton<ITelegramFloodGate, TelegramFloodGate>();
 builder.Services.AddSingleton<ITelegramConnectionFactory, WTelegramConnectionFactory>();
+builder.Services.AddSingleton<IPendingTelegramSignInStore, InMemoryPendingTelegramSignInStore>();
+builder.Services.AddScoped<TelegramSignInCompletion>();
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();

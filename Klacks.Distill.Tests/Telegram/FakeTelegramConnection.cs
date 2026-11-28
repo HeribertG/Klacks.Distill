@@ -62,10 +62,17 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         return Task.FromResult(_world.SendCode(phoneNumber));
     }
 
-    public Task<TelegramAuthorizationStep> SignInAsync(string phoneNumber, string phoneCodeHash, string code, CancellationToken cancellationToken)
+    public async Task<TelegramAuthorizationStep> SignInAsync(
+        string phoneNumber, string phoneCodeHash, string code, CancellationToken cancellationToken)
     {
         _world.Record(SignIn, string.Empty, cancellationToken);
-        return Task.FromResult(_world.SignIn(code));
+        if (_world.HoldSignIn is { } hold)
+        {
+            await hold;
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return _world.SignIn(code);
     }
 
     public Task<TelegramAuthorizationStep> CheckPasswordAsync(string password, CancellationToken cancellationToken)
@@ -134,11 +141,13 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         }
 
         _world.LogOuts++;
+        _world.LoggedOutPacingKeys.Add(_request.PacingKey);
         return Task.CompletedTask;
     }
 
     public ValueTask DisposeAsync()
     {
+        _world.DisposeCalls[_request.PacingKey] = _world.DisposeCalls.GetValueOrDefault(_request.PacingKey) + 1;
         if (_open)
         {
             _open = false;

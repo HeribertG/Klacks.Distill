@@ -1,0 +1,106 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Infrastructure.Mediator;
+
+namespace Klacks.Distill.Api.Application.Handlers;
+
+/// <summary>
+/// Sends the two-step password of a waiting Telegram sign-in that is in the password phase (otherwise: the wrong phase, nothing sent),
+/// one step at a time per sign-in. The clock is read first; one past its lifetime ends as expired without asking Telegram. The password
+/// call is bounded by <see cref="TelegramSignInRules.CallTimeoutSeconds"/>, not by the request. A wrong password counts a try (the
+/// <see cref="TelegramDefaults.MaxPasswordTries"/>th ends the sign-in, and no later password reaches Telegram); a flood wait ends it;
+/// a timeout or any other failure end it after a log-out of the new session; signed in, <see cref="TelegramSignInCompletion"/>
+/// finishes it. The password goes straight to the SRP check and is kept nowhere.
+/// </summary>
+/// <param name="store">Holds the waiting sign-ins</param>
+/// <param name="completion">Finishes or ends a sign-in</param>
+/// <param name="clock">Expiry check</param>
+/// <param name="logger">Logs kinds only</param>
+public sealed class SubmitTelegramPasswordCommandHandler(
+    IPendingTelegramSignInStore store,
+    TelegramSignInCompletion completion,
+    IDistillClock clock,
+    ILogger<SubmitTelegramPasswordCommandHandler> logger) : IRequestHandler<SubmitTelegramPasswordCommand, SubmitTelegramSignInOutcome>
+{
+    public async Task<SubmitTelegramSignInOutcome> Handle(SubmitTelegramPasswordCommand request, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        if (store.Find(request.SignInId) is not { } pending)
+        {
+            return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.UnknownSignIn);
+        }
+
+        await pending.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (store.Find(pending.Id) is null)
+            {
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.UnknownSignIn);
+            }
+
+            if (pending.ExpiresUtc <= now)
+            {
+                await completion.EndAsync(pending);
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.Expired);
+            }
+
+            if (pending.Phase != TelegramSignInPhase.PasswordRequired)
+            {
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.WrongPhase);
+            }
+
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds)))
+            {
+                try
+                {
+                    await pending.Connection.CheckPasswordAsync(request.Password, timeout.Token);
+                }
+                catch (TelegramCallException exception)
+                {
+                    logger.LogWarning("Telegram sign-in {SignInId}: the password was not accepted ({Kind})", pending.Id, exception.Kind);
+                    return await FailureAsync(pending, exception);
+                }
+                catch (OperationCanceledException)
+                {
+                    logger.LogWarning("Telegram sign-in {SignInId}: the password call timed out; its session is ended", pending.Id);
+                    await completion.AbandonAsync(pending);
+                    return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.TelegramUnavailable);
+                }
+            }
+
+            return await completion.CompleteAsync(pending);
+        }
+        finally
+        {
+            pending.Gate.Release();
+        }
+    }
+
+    private async Task<SubmitTelegramSignInOutcome> FailureAsync(PendingTelegramSignIn pending, TelegramCallException exception)
+    {
+        switch (exception.Kind)
+        {
+            case TelegramErrorKind.PasswordInvalid:
+                pending.PasswordTries++;
+                if (pending.PasswordTries >= TelegramDefaults.MaxPasswordTries)
+                {
+                    await completion.EndAsync(pending);
+                }
+
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.Refused, Refusal: TelegramSignInRefusal.PasswordInvalid);
+            case TelegramErrorKind.FloodWait:
+                await completion.EndAsync(pending);
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.RateLimited, RetryAfterSeconds: exception.RetryAfterSeconds);
+            default:
+                await completion.AbandonAsync(pending);
+                return new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.TelegramUnavailable);
+        }
+    }
+}

@@ -82,6 +82,24 @@ public interface ISourceAccountRepository
         Guid accountId, string teamId, string userId, string protectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Inserts a Telegram account unless one for the same Telegram user exists. The filtered unique index on kind and user id decides
+    /// a race: the loser gets false and nothing is written. A protected secret over <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/>
+    /// characters is refused with an <see cref="ArgumentException"/> before anything is written.
+    /// </summary>
+    /// <returns>False when such an account exists already</returns>
+    Task<bool> AddTelegramAsync(SourceAccount account, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores a renewed Telegram session (the protected stored secret), and only for the Telegram account with this id whose stored
+    /// Telegram user id is the given one; clears the "needs sign-in" flag and the last error. Cursors, references and notes stay. A
+    /// protected secret over <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/> characters is refused with an
+    /// <see cref="ArgumentException"/> before anything is written.
+    /// </summary>
+    /// <returns>False when no such Telegram account exists; nothing is written then</returns>
+    Task<bool> SaveRenewedTelegramSessionAsync(
+        Guid accountId, string telegramUserId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores the processing mode of an account, whether its notify-only notes show a text preview (design Amendment A) and whether
     /// messages from bots and apps are read. Existing references keep their AI flag.
     /// </summary>

@@ -1,0 +1,122 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Presentation.Constants;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Klacks.Distill.Api.Presentation.Controllers;
+
+/// <summary>
+/// The Telegram sign-in in steps (design 4.2 and 7.4): start for a new account or to renew one, send the code, ask for a new code, send
+/// the two-step password, cancel. Every route is a POST behind the owner session and the request guard header; a body over
+/// <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read. Nothing is sent to Telegram before the body is
+/// valid. A 422 carries only <c>{ "kind": … }</c> of Distill's own refusal kinds; no answer carries Telegram's text, the code, the
+/// password, the api_hash or the phone number. A Retry-After is at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds.
+/// </summary>
+/// <param name="mediator">Dispatches the commands</param>
+[ApiController]
+[Route("api/telegram-sign-ins")]
+[RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
+public sealed class TelegramSignInsController(IMediator mediator) : ControllerBase
+{
+    /// <response code="200">Code sent. Body: <c>signInId</c>, <c>codeDelivery</c>, <c>expiresUtc</c>. (Also 200 with the body of a
+    /// renewal when Telegram signed the session in without a code; the body tells the two apart.)</response>
+    /// <response code="201">Telegram signed the session in without a code and the account was created (body as for the code).</response>
+    /// <response code="400">Malformed body, an unknown icon key, or a given name that is empty after cleaning; nothing was sent to Telegram.</response>
+    /// <response code="422">Body <c>{ kind }</c>: ApiCredentialsInvalid, ApiIdPublished, PhoneNumberInvalid, PhoneNumberBanned, NotRegistered,
+    /// EmailLoginRequired (and AccountAlreadyExists when Telegram signed the session in without a code).</response>
+    /// <response code="429">Two sign-ins are already waiting, or Telegram asked to wait (header Retry-After).</response>
+    /// <response code="502">Telegram could not be reached or failed.</response>
+    [HttpPost]
+    public async Task<IActionResult> Start([FromBody] TelegramSignInInput input, CancellationToken cancellationToken) =>
+        Started(await mediator.Send(new StartTelegramSignInCommand(input, null, input.PhoneNumber), cancellationToken));
+
+    /// <response code="200">Code sent for the renewal; same body as a start.</response>
+    /// <response code="400">Malformed body, or the account is not a Telegram account.</response>
+    /// <response code="404">No account has this id.</response>
+    [HttpPost("accounts/{accountId:guid}")]
+    public async Task<IActionResult> Renew(Guid accountId, [FromBody] TelegramRenewSignInInput input, CancellationToken cancellationToken) =>
+        Started(await mediator.Send(new StartTelegramSignInCommand(null, accountId, input.PhoneNumber), cancellationToken));
+
+    /// <response code="201">New account. Body: <c>accountId</c>, <c>renewed</c> (false), <c>displayName</c>.</response>
+    /// <response code="200">Renewed. Same body, <c>renewed</c> true.</response>
+    /// <response code="202">The two-step password is needed next. Body: <c>{ "next": "Password" }</c>.</response>
+    /// <response code="409">The sign-in waits for the password.</response>
+    /// <response code="410">The code or the sign-in expired; it ended.</response>
+    /// <response code="404">Unknown sign-in, or one that ended.</response>
+    [HttpPost("{signInId:guid}/code")]
+    public async Task<IActionResult> SubmitCode(Guid signInId, [FromBody] TelegramCodeInput input, CancellationToken cancellationToken) =>
+        Submitted(await mediator.Send(new SubmitTelegramCodeCommand(signInId, input.Code), cancellationToken));
+
+    /// <response code="204">A new code was sent.</response>
+    /// <response code="404">Unknown, ended or expired sign-in, or one that waits for the password.</response>
+    /// <response code="429">Too early (header Retry-After with the seconds left) or Telegram asked to wait.</response>
+    /// <response code="502">Telegram could not be reached or failed.</response>
+    [HttpPost("{signInId:guid}/code/resend")]
+    public async Task<IActionResult> Resend(Guid signInId, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new ResendTelegramCodeCommand(signInId), cancellationToken);
+        return outcome.Result switch
+        {
+            ResendTelegramCodeResult.Resent => NoContent(),
+            ResendTelegramCodeResult.UnknownSignIn => NotFound(),
+            ResendTelegramCodeResult.TooEarly or ResendTelegramCodeResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
+            ResendTelegramCodeResult.TelegramUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+            _ => throw new ArgumentOutOfRangeException(nameof(signInId), outcome.Result, null),
+        };
+    }
+
+    /// <response code="201">New account (as for the code).</response>
+    /// <response code="200">Renewed.</response>
+    /// <response code="409">The sign-in is not waiting for the password.</response>
+    [HttpPost("{signInId:guid}/password")]
+    public async Task<IActionResult> SubmitPassword(Guid signInId, [FromBody] TelegramPasswordInput input, CancellationToken cancellationToken) =>
+        Submitted(await mediator.Send(new SubmitTelegramPasswordCommand(signInId, input.Password), cancellationToken));
+
+    /// <response code="204">Cancelled.</response>
+    /// <response code="404">Unknown or ended sign-in.</response>
+    [HttpPost("{signInId:guid}/cancel")]
+    public async Task<IActionResult> Cancel(Guid signInId, CancellationToken cancellationToken) =>
+        await mediator.Send(new CancelTelegramSignInCommand(signInId), cancellationToken) ? NoContent() : NotFound();
+
+    private IActionResult Started(StartTelegramSignInOutcome outcome) => outcome.Result switch
+    {
+        StartTelegramSignInResult.Started => Ok(outcome.Started),
+        StartTelegramSignInResult.Completed => Submitted(outcome.Completion!),
+        StartTelegramSignInResult.TooManyPending => StatusCode(StatusCodes.Status429TooManyRequests),
+        StartTelegramSignInResult.UnknownAccount => NotFound(),
+        StartTelegramSignInResult.NotTelegramAccount or StartTelegramSignInResult.InvalidName => BadRequest(),
+        StartTelegramSignInResult.Refused => UnprocessableEntity(new TelegramSignInRefused(outcome.Refusal!.Value)),
+        StartTelegramSignInResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
+        StartTelegramSignInResult.TelegramUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
+    };
+
+    private IActionResult Submitted(SubmitTelegramSignInOutcome outcome) => outcome.Result switch
+    {
+        SubmitTelegramSignInResult.Created => StatusCode(StatusCodes.Status201Created, outcome.Completed),
+        SubmitTelegramSignInResult.Renewed => Ok(outcome.Completed),
+        SubmitTelegramSignInResult.PasswordRequired => StatusCode(StatusCodes.Status202Accepted, new TelegramSignInNext(TelegramSignInNext.Password)),
+        SubmitTelegramSignInResult.Refused => UnprocessableEntity(new TelegramSignInRefused(outcome.Refusal!.Value)),
+        SubmitTelegramSignInResult.Expired => StatusCode(StatusCodes.Status410Gone),
+        SubmitTelegramSignInResult.UnknownSignIn => NotFound(),
+        SubmitTelegramSignInResult.WrongPhase => Conflict(),
+        SubmitTelegramSignInResult.RateLimited => TooManyRequests(outcome.RetryAfterSeconds),
+        SubmitTelegramSignInResult.TelegramUnavailable => StatusCode(StatusCodes.Status502BadGateway),
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
+    };
+
+    private StatusCodeResult TooManyRequests(int? retryAfterSeconds)
+    {
+        if (retryAfterSeconds is { } seconds)
+        {
+            Response.Headers.RetryAfter = Math.Clamp(seconds, 0, SecretRequestLimits.MaxRetryAfterSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+}

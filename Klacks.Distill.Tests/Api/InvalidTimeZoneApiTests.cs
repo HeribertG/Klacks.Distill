@@ -2,10 +2,13 @@
 
 using System.Net;
 using System.Net.Http.Json;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Tests.Integration;
+using Klacks.Distill.Tests.Telegram;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -20,16 +23,24 @@ public class InvalidTimeZoneApiTests
     private const string SourceAccountsPath = "/api/source-accounts";
     private const string RunPath = "/api/pipeline/run";
     private const string MicrosoftSignInsPath = "/api/microsoft-sign-ins";
+    private const string TelegramSignInsPath = "/api/telegram-sign-ins";
     private const string NewPassword = "another-owner-password-3b9c";
 
     private DistillApiFactory _factory = null!;
+    private FakeTelegram _telegram = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
         await TestDatabase.RemoveOwnerAsync();
-        _factory = new DistillApiFactory(services => services.Configure<DistillOptions>(options => options.TimeZoneId = UnknownTimeZone));
+        _telegram = new FakeTelegram();
+        _factory = new DistillApiFactory(services =>
+        {
+            services.Configure<DistillOptions>(options => options.TimeZoneId = UnknownTimeZone);
+            services.RemoveAll<ITelegramConnectionFactory>();
+            services.AddSingleton<ITelegramConnectionFactory>(new FakeTelegramConnectionFactory(_telegram));
+        });
     }
 
     [TearDown]
@@ -71,6 +82,19 @@ public class InvalidTimeZoneApiTests
         (await client.PostAsync($"{MicrosoftSignInsPath}/{Guid.NewGuid()}/complete", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsJsonAsync("/api/slack-accounts", new { userToken = "xoxp-1111-2222-time-zone-test" })).StatusCode
             .ShouldBe(HttpStatusCode.InternalServerError);
+        var telegram = new { apiId = "12345", apiHash = "0123456789abcdef0123456789abcdef", phoneNumber = "+41790000042" };
+        (await client.PostAsJsonAsync(TelegramSignInsPath, telegram)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsJsonAsync($"{TelegramSignInsPath}/accounts/{Guid.NewGuid()}", new { phoneNumber = "+41790000042" }))
+            .StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsJsonAsync($"{TelegramSignInsPath}/{Guid.NewGuid()}/code", new { code = "12345" }))
+            .StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsJsonAsync($"{TelegramSignInsPath}/{Guid.NewGuid()}/password", new { password = "pw" }))
+            .StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync($"{TelegramSignInsPath}/{Guid.NewGuid()}/code/resend", null))
+            .StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync($"{TelegramSignInsPath}/{Guid.NewGuid()}/cancel", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        _telegram.Requests.ShouldBeEmpty();
+        _telegram.Calls.ShouldBeEmpty();
 
         (await client.PutAsJsonAsync($"/api/slack-accounts/{Guid.NewGuid()}/token", new { userToken = "xoxp-1111-2222-time-zone-test" }))
             .StatusCode.ShouldNotBe(HttpStatusCode.InternalServerError);

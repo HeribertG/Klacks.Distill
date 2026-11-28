@@ -1,0 +1,449 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Tests.Integration;
+using Klacks.Distill.Tests.Telegram;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Api;
+
+/// <summary>
+/// The Telegram sign-in routes end to end over the fake Telegram: status codes and bodies of design 7.4, validation before any call,
+/// the session and request-guard requirement, the capped Retry-After, expiry, renewal, and that no connection outlives the application.
+/// </summary>
+[TestFixture]
+public class TelegramSignInApiTests
+{
+    private const string Path = "/api/telegram-sign-ins";
+    private const string ApiHash = "0123456789abcdef0123456789abcdef";
+    private const string JsonMediaType = "application/json";
+    private static readonly DateTimeOffset Start = new(2026, 11, 27, 8, 0, 0, TimeSpan.Zero);
+
+    private FakeTelegram _world = null!;
+    private AdjustableTimeProvider _time = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _world = new FakeTelegram { SessionAfterConnect = [1, 2, 3] };
+        _time = new AdjustableTimeProvider(Start);
+    }
+
+    [TearDown]
+    public async Task TearDown() => await TestDatabase.RemoveOwnerAsync();
+
+    [Test]
+    public async Task A_new_account_is_created_in_two_steps()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var started = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41 79 000 00 42" });
+        started.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement;
+        body.GetProperty("codeDelivery").GetString().ShouldBe("App");
+        body.GetProperty("expiresUtc").GetDateTime().ShouldBe(Start.UtcDateTime.AddSeconds(TelegramDefaults.SignInLifetimeSeconds));
+        body.EnumerateObject().Select(property => property.Name).ShouldBe(["signInId", "codeDelivery", "expiresUtc"], ignoreOrder: true);
+        var signInId = body.GetProperty("signInId").GetGuid();
+
+        var completed = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        completed.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var account = JsonDocument.Parse(await completed.Content.ReadAsStringAsync()).RootElement;
+        account.GetProperty("renewed").GetBoolean().ShouldBeFalse();
+        account.GetProperty("displayName").GetString().ShouldBe(TelegramDefaults.DefaultDisplayName);
+        var list = await client.GetStringAsync("/api/source-accounts");
+        list.ShouldContain("\"kind\":\"Telegram\"");
+        list.ShouldContain("\"processingMode\":\"NotifyOnly\"");
+        list.ShouldContain("\"aiAllowed\":false");
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_icon_and_the_name_of_the_start_reach_the_account_and_an_unknown_icon_starts_nothing()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var unknown = await client.PostAsJsonAsync(
+            Path, new { displayName = "Chats", iconKey = "no-such-icon", apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+        var emptyName = await client.PostAsJsonAsync(
+            Path, new { displayName = "‮", apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        emptyName.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        _world.Requests.ShouldBeEmpty();
+
+        var started = await client.PostAsJsonAsync(
+            Path, new { displayName = " Chats ", iconKey = "chat-dots", apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+        var signInId = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        await using var context = TestDatabase.CreateContext();
+        var stored = await context.SourceAccounts.AsNoTracking().SingleAsync();
+        stored.DisplayName.ShouldBe("Chats");
+        stored.IconKey.ShouldBe("chat-dots");
+    }
+
+    [TestCase("{\"apiId\":\"12345\",\"apiHash\":\"0123\",\"phoneNumber\":\"+41790000042\"}")]
+    [TestCase("{\"apiId\":\"12a45\",\"apiHash\":\"0123456789abcdef0123456789abcdef\",\"phoneNumber\":\"+41790000042\"}")]
+    [TestCase("{\"apiId\":\"12345\",\"apiHash\":\"0123456789abcdef0123456789abcdef\",\"phoneNumber\":\"41790000042\"}")]
+    [TestCase("{\"apiId\":\"12345\",\"apiHash\":\"0123456789abcdef0123456789abcdef\",\"phoneNumber\":\"+4179\"}")]
+    [TestCase("{\"apiId\":\"12345\",\"apiHash\":\"0123456789ABCDEF0123456789ABCDEF\",\"phoneNumber\":\"+41790000042\"}")]
+    [TestCase("{\"apiId\":\"12345678901\",\"apiHash\":\"0123456789abcdef0123456789abcdef\",\"phoneNumber\":\"+41790000042\"}")]
+    [TestCase("{\"apiId\":\"9999999999\",\"apiHash\":\"0123456789abcdef0123456789abcdef\",\"phoneNumber\":\"+41790000042\"}")]
+    [TestCase("{\"apiId\":\"12345\",\"apiHash\":\"0123456789abcdef0123456789abcdef\",\"phoneNumber\":\"+41  790000042\"}")]
+    [TestCase("{\"apiHash\":\"0123456789abcdef0123456789abcdef\",\"phoneNumber\":\"+41790000042\"}")]
+    [TestCase("")]
+    public async Task A_malformed_start_is_refused_before_telegram_is_asked(string json)
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var response = await client.PostAsync(Path, new StringContent(json, Encoding.UTF8, JsonMediaType));
+
+        response.StatusCode.ShouldBeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnprocessableEntity);
+        _world.Calls.ShouldBeEmpty();
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase("")]
+    [TestCase("12 34")]
+    [TestCase("abcde")]
+    [TestCase("12345678901")]
+    public async Task An_empty_or_malformed_code_is_refused_without_a_call(string code)
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _world.Calls.Clear();
+
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        _world.Calls.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_wrong_code_is_a_422_with_the_kind_only_and_the_third_ends_the_sign_in()
+    {
+        _world.SignIn = _ => throw new TelegramCallException(TelegramErrorKind.CodeInvalid);
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+
+        for (var attempt = 0; attempt < TelegramDefaults.MaxCodeTries; attempt++)
+        {
+            var response = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "11111" });
+            response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"CodeInvalid\"}");
+        }
+
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "11111" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        _world.CallCount(FakeTelegramConnection.SignIn).ShouldBe(TelegramDefaults.MaxCodeTries);
+    }
+
+    [Test]
+    public async Task The_password_step_is_a_202_and_the_password_completes()
+    {
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "pw" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var next = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+        next.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await next.Content.ReadAsStringAsync()).ShouldBe("{\"next\":\"Password\"}");
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = new string('p', TelegramSignInRules.PasswordMaxLength + 1) }))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        _world.CallCount(FakeTelegramConnection.Password).ShouldBe(0);
+
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "pw" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Test]
+    public async Task A_wrong_password_is_a_422_with_the_kind_only()
+    {
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        _world.CheckPassword = _ => throw new TelegramCallException(TelegramErrorKind.PasswordInvalid);
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        var response = await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "wrong" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"PasswordInvalid\"}");
+    }
+
+    [Test]
+    public async Task A_refused_start_is_a_422_with_the_kind_only()
+    {
+        _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(TelegramErrorKind.ApiIdPublished));
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var response = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await response.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"ApiIdPublished\"}");
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_payment_demand_or_an_outage_is_a_502()
+    {
+        _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(TelegramErrorKind.SignInFailed));
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var response = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain("SignInFailed");
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_long_flood_wait_is_a_429_with_a_capped_retry_after()
+    {
+        _world.FailNext(FakeTelegramConnection.SendCode, new TelegramCallException(TelegramErrorKind.FloodWait, 86400));
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var response = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        response.Headers.GetValues("Retry-After").Single().ShouldBe("3600");
+    }
+
+    [Test]
+    public async Task A_third_waiting_sign_in_is_a_429_without_retry_after()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        await StartAsync(client);
+        await StartAsync(client);
+
+        var third = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        third.Headers.Contains("Retry-After").ShouldBeFalse();
+        _world.Requests.Count.ShouldBe(TelegramDefaults.MaxPendingSignIns);
+    }
+
+    [Test]
+    public async Task A_resend_is_a_429_with_the_seconds_left_and_a_204_after_the_wait()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _time.Advance(TimeSpan.FromSeconds(10));
+
+        var early = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+        var later = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+
+        early.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        early.Headers.GetValues("Retry-After").Single().ShouldBe("50");
+        later.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.PostAsync($"{Path}/{Guid.NewGuid()}/code/resend", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        _world.CallCount(FakeTelegramConnection.ResendCode).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_sign_in_past_its_lifetime_is_a_410_and_then_unknown()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.SignInLifetimeSeconds));
+
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.Gone);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        _world.CallCount(FakeTelegramConnection.SignIn).ShouldBe(0);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Renewal_of_an_existing_account_answers_200_and_keeps_the_account()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var created = await client.PostAsJsonAsync($"{Path}/{await StartAsync(client)}/code", new { code = "12345" });
+        var accountId = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("accountId").GetGuid();
+        _world.SessionAfterConnect = [7, 7, 7];
+
+        var started = await client.PostAsJsonAsync($"{Path}/accounts/{accountId}", new { phoneNumber = "+41790000042" });
+        started.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var signInId = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+        var renewed = await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+
+        renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = JsonDocument.Parse(await renewed.Content.ReadAsStringAsync()).RootElement;
+        body.GetProperty("renewed").GetBoolean().ShouldBeTrue();
+        body.GetProperty("accountId").GetGuid().ShouldBe(accountId);
+        await using var context = TestDatabase.CreateContext();
+        (await context.SourceAccounts.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Renewal_of_an_unknown_or_a_non_telegram_account_starts_nothing()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var mail = await client.PostAsync(
+            "/api/source-accounts",
+            new StringContent(
+                "{\"displayName\":\"A\",\"host\":\"imap.telegram-test.example\",\"port\":993,\"useSsl\":true,\"userName\":\"u\",\"password\":\"p\"}",
+                Encoding.UTF8,
+                JsonMediaType));
+        var mailId = Guid.Parse((await mail.Content.ReadAsStringAsync()).Trim('"'));
+
+        (await client.PostAsJsonAsync($"{Path}/accounts/{Guid.NewGuid()}", new { phoneNumber = "+41790000042" })).StatusCode
+            .ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync($"{Path}/accounts/{mailId}", new { phoneNumber = "+41790000042" })).StatusCode
+            .ShouldBe(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync($"{Path}/accounts/{mailId}", new { phoneNumber = "0790000042" })).StatusCode
+            .ShouldBe(HttpStatusCode.BadRequest);
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_second_account_for_the_same_telegram_user_is_a_422_and_the_new_session_is_logged_out()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        await client.PostAsJsonAsync($"{Path}/{await StartAsync(client)}/code", new { code = "12345" });
+        var secondId = await StartAsync(client);
+
+        var second = await client.PostAsJsonAsync($"{Path}/{secondId}/code", new { code = "12345" });
+
+        second.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await second.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"AccountAlreadyExists\"}");
+        _world.LoggedOutPacingKeys.ShouldBe([secondId]);
+        await using var context = TestDatabase.CreateContext();
+        (await context.SourceAccounts.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_code_request_that_signs_the_session_in_by_itself_is_a_201_with_the_account()
+    {
+        _world.SendCode = _ => new TelegramSentCode(string.Empty, TelegramCodeDelivery.Other, false, alreadyAuthorized: true);
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var response = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        body.GetProperty("renewed").GetBoolean().ShouldBeFalse();
+        body.TryGetProperty("signInId", out _).ShouldBeFalse();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Cancel_and_unknown_sign_ins()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+
+        (await client.PostAsync($"{Path}/{signInId}/cancel", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        _world.OpenConnections.ShouldBe(0);
+        (await client.PostAsync($"{Path}/{signInId}/cancel", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "pw" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsync($"{Path}/not-a-guid/cancel", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task Without_a_session_every_route_is_401_and_nothing_is_sent()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateGuardedClient();
+        var id = Guid.NewGuid();
+
+        (await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" })).StatusCode
+            .ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.PostAsJsonAsync($"{Path}/accounts/{id}", new { phoneNumber = "+41790000042" })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.PostAsJsonAsync($"{Path}/{id}/code", new { code = "12345" })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.PostAsync($"{Path}/{id}/code/resend", null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.PostAsJsonAsync($"{Path}/{id}/password", new { password = "pw" })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.PostAsync($"{Path}/{id}/cancel", null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _world.Calls.ShouldBeEmpty();
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Without_the_request_guard_header_every_route_is_403_with_an_empty_body_and_nothing_is_sent()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync(guarded: false);
+        var id = Guid.NewGuid();
+
+        var responses = new[]
+        {
+            await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" }),
+            await client.PostAsJsonAsync($"{Path}/accounts/{id}", new { phoneNumber = "+41790000042" }),
+            await client.PostAsJsonAsync($"{Path}/{id}/code", new { code = "12345" }),
+            await client.PostAsync($"{Path}/{id}/code/resend", null),
+            await client.PostAsJsonAsync($"{Path}/{id}/password", new { password = "pw" }),
+            await client.PostAsync($"{Path}/{id}/cancel", null),
+        };
+
+        foreach (var response in responses)
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await response.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        }
+
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task No_waiting_sign_in_keeps_its_connection_open_after_the_application_stops()
+    {
+        var factory = CreateFactory();
+        using (var client = await factory.CreateSignedInClientAsync())
+        {
+            await StartAsync(client);
+            await StartAsync(client);
+        }
+
+        _world.OpenConnections.ShouldBe(2);
+        factory.Dispose();
+
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    private static async Task<Guid> StartAsync(HttpClient client)
+    {
+        var started = await client.PostAsJsonAsync(Path, new { apiId = "12345", apiHash = ApiHash, phoneNumber = "+41790000042" });
+        started.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement.GetProperty("signInId").GetGuid();
+    }
+
+    private DistillApiFactory CreateFactory() =>
+        new(services =>
+        {
+            services.RemoveAll<ITelegramConnectionFactory>();
+            services.AddSingleton<ITelegramConnectionFactory>(new FakeTelegramConnectionFactory(_world));
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(_time);
+        });
+}

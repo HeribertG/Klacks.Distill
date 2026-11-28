@@ -70,6 +70,11 @@ public class RefusedBodyEchoTests
         yield return new TestCaseData("PUT", "/api/llm/providers/deepseek", "apiKey");
         yield return new TestCaseData("POST", "/api/slack-accounts", "userToken");
         yield return new TestCaseData("PUT", "/api/slack-accounts/{id}/token", "userToken");
+        yield return new TestCaseData("POST", "/api/telegram-sign-ins", "apiHash");
+        yield return new TestCaseData("POST", "/api/telegram-sign-ins", "phoneNumber");
+        yield return new TestCaseData("POST", "/api/telegram-sign-ins/accounts/{id}", "phoneNumber");
+        yield return new TestCaseData("POST", "/api/telegram-sign-ins/11111111-2222-3333-4444-555555555555/code", "code");
+        yield return new TestCaseData("POST", "/api/telegram-sign-ins/11111111-2222-3333-4444-555555555555/password", "password");
     }
 
     [TestCaseSource(nameof(Routes))]

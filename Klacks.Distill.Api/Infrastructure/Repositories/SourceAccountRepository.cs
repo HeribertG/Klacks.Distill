@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -15,13 +16,18 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// Stores source accounts and their sync state. Every write commits immediately. A Slack account is added only once per workspace
 /// and Slack user; the unique index decides a race; one without both ids or with another sign-in kind is refused before the database.
 /// A processing mode other than Distill is never stored for a mail account (mail offers no choice,
-/// <see cref="SourceProcessingRules.AllowsModeChoice"/>), and an undefined mode is never stored at all.
+/// <see cref="SourceProcessingRules.AllowsModeChoice"/>), and an undefined mode is never stored at all. A Telegram account is added
+/// only once per Telegram user (filtered unique index); its protected secret (api_hash and session) is refused before the database
+/// when it is longer than <see cref="FieldLimits.MaxProtectedSecretLength"/>.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SourceAccountRepository(DistillDbContext context) : ISourceAccountRepository
 {
     private const string NotSlackMessage = "Only a Slack account with a Slack user token can be added as a Slack account.";
     private const string MissingSlackIdsMessage = "A Slack account needs both its team id and its user id.";
+    private const string NotTelegramMessage = "The account is not a Telegram account.";
+    private const string MissingTelegramIdsMessage = "A Telegram account needs its api_id and its Telegram user id.";
+    private const string ProtectedSecretTooLongMessage = "The protected secret is longer than the stored column allows.";
 
     public async Task AddAsync(SourceAccount account, CancellationToken cancellationToken)
     {
@@ -146,6 +152,57 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         }
     }
 
+    public async Task<bool> AddTelegramAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsTelegram(account))
+        {
+            throw new ArgumentException(NotTelegramMessage, nameof(account));
+        }
+
+        if (string.IsNullOrWhiteSpace(account.ExternalUserId) || account.TelegramApiId is not > 0)
+        {
+            throw new ArgumentException(MissingTelegramIdsMessage, nameof(account));
+        }
+
+        RefuseOverlongSecret(account.ProtectedSecret, nameof(account));
+        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
+            stored => stored.Kind == SourceKind.Telegram && stored.ExternalUserId == account.ExternalUserId, cancellationToken);
+        if (exists)
+        {
+            return false;
+        }
+
+        context.SourceAccounts.Add(account);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            context.Entry(account).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public async Task<bool> SaveRenewedTelegramSessionAsync(
+        Guid accountId, string telegramUserId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        RefuseOverlongSecret(protectedSecret, nameof(protectedSecret));
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId
+                && account.Kind == SourceKind.Telegram
+                && account.AuthKind == SourceAuthKind.TelegramSession
+                && account.ExternalUserId == telegramUserId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.NeedsSignIn, false)
+                    .SetProperty(account => account.LastError, (string?)null),
+                cancellationToken);
+        return updated > 0;
+    }
+
     public async Task<bool> SaveRenewedSlackTokenAsync(
         Guid accountId, string teamId, string userId, string protectedSecret, CancellationToken cancellationToken)
     {
@@ -210,5 +267,13 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         await context.SourceAccounts
             .Where(account => account.Id == accountId && account.ChatBacklogClosedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ChatBacklogClosedUtc, closedUtc), cancellationToken);
+    }
+
+    private static void RefuseOverlongSecret(string? protectedSecret, string parameterName)
+    {
+        if (protectedSecret?.Length > FieldLimits.MaxProtectedSecretLength)
+        {
+            throw new ArgumentException(ProtectedSecretTooLongMessage, parameterName);
+        }
     }
 }
