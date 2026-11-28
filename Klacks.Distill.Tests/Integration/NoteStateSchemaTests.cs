@@ -10,7 +10,10 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// The schema of Stage A of the note state: a note starts with no facts, an account steps back read notes by default, the database
-/// keeps the read time in step with the read state, and the open list has its partial index.
+/// keeps the read time in step with the read state. The partial index over the notes not done that Stage A first created is gone
+/// again: it duplicated the unique index on the same column (every note list joins on <c>message_ref_id</c>, which the unique index
+/// serves), and because its predicate reads <c>done_utc</c>, every done and reopen was an update PostgreSQL cannot do in place (no
+/// HOT update), so every index of the row was written again; only the unique index remains.
 /// </summary>
 [TestFixture]
 public class NoteStateSchemaTests
@@ -18,6 +21,7 @@ public class NoteStateSchemaTests
     private const string CheckViolation = "23514";
     private const string AccountId = "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1";
     private const string MessageId = "b2b2b2b2-b2b2-b2b2-b2b2-b2b2b2b2b2b2";
+    private const string NotDoneIndexName = "ix_message_note_not_done";
 
     private static readonly DateTime Seen = new(2026, 11, 28, 7, 0, 0, DateTimeKind.Utc);
 
@@ -78,16 +82,18 @@ public class NoteStateSchemaTests
     }
 
     [Test]
-    public async Task The_open_list_has_a_partial_index_over_the_notes_not_done()
+    public async Task The_notes_have_no_partial_index_over_the_notes_not_done_and_keep_the_unique_one_on_the_message_reference()
     {
         await using var context = TestDatabase.CreateContext();
 
-        var definition = await context.Database.SqlQueryRaw<string>(
-                $"SELECT indexdef AS \"Value\" FROM pg_indexes WHERE indexname = '{MessageNoteCheckConstraints.NotDoneIndexName}'")
-            .SingleAsync();
+        var definitions = await context.Database.SqlQueryRaw<string>(
+                "SELECT indexdef AS \"Value\" FROM pg_indexes WHERE tablename = 'message_note' AND indexdef LIKE '%(message_ref_id)%'")
+            .ToListAsync();
 
-        definition.ShouldContain("(message_ref_id)");
-        definition.ShouldContain("WHERE (done_utc IS NULL)");
+        definitions.ShouldHaveSingleItem().ShouldStartWith("CREATE UNIQUE INDEX");
+        (await context.Database.SqlQueryRaw<int>(
+                $"SELECT count(*)::int AS \"Value\" FROM pg_indexes WHERE indexname = '{NotDoneIndexName}'")
+            .SingleAsync()).ShouldBe(0);
     }
 
     [Test]

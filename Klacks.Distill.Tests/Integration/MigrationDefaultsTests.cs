@@ -41,6 +41,9 @@ public class MigrationDefaultsTests
     private const string FailingMailCounterMigration = "20261128120000_FailingMailCounter";
     private const string MigrationBeforeNoteState = "20261128120140_MessageFailureReason";
     private const string MigrationBeforeMailOpenLinks = "20261128143939_NoteState";
+    private const string MigrationBeforeDropNotDoneIndex = "20261128154143_MailOpenLinks";
+    private const string NotDoneIndexDefinition =
+        "CREATE INDEX ix_message_note_not_done ON public.message_note USING btree (message_ref_id) WHERE (done_utc IS NULL)";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
     private const string TelegramRefId = "bcbcbcbc-bcbc-bcbc-bcbc-bcbcbcbcbcbc";
     private const int LongSessionLength = 20000;
@@ -543,6 +546,30 @@ public class MigrationDefaultsTests
         (await RowsAsync(context, ReferenceRowsQuery)).ShouldBe(referencesBefore);
         (await RowsAsync(context, NoteRowsQuery)).ShouldBe(notesBefore);
     }
+
+    [Test]
+    public async Task Going_back_before_dropping_the_not_done_index_recreates_it_exactly_and_the_newest_schema_has_none()
+    {
+        var context = _context;
+        await InsertOldRowsAsync(context);
+        (await NotDoneIndexDefinitionsAsync(context)).ShouldBeEmpty();
+        var notesBefore = await RowsAsync(context, NoteRowsQuery);
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeDropNotDoneIndex);
+
+        (await NotDoneIndexDefinitionsAsync(context)).ShouldBe([NotDoneIndexDefinition]);
+        (await RowsAsync(context, NoteRowsQuery)).ShouldBe(notesBefore);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await NotDoneIndexDefinitionsAsync(context)).ShouldBeEmpty();
+        (await RowsAsync(context, NoteRowsQuery)).ShouldBe(notesBefore);
+    }
+
+    private static Task<List<string>> NotDoneIndexDefinitionsAsync(DbContext context) =>
+        context.Database.SqlQueryRaw<string>(
+                "SELECT indexdef AS \"Value\" FROM pg_indexes WHERE indexname = 'ix_message_note_not_done'")
+            .ToListAsync();
 
     private static Task<int> MailOpenLinkColumnsAsync(DbContext context) =>
         context.Database.SqlQueryRaw<int>(

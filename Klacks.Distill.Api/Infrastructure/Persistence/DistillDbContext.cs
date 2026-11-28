@@ -84,9 +84,6 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                     MessageNoteCheckConstraints.SourceReadUtcMatchesStateName, MessageNoteCheckConstraints.SourceReadUtcMatchesState);
             });
             entity.HasIndex(note => note.MessageRefId).IsUnique();
-            entity.HasIndex(note => note.MessageRefId, MessageNoteCheckConstraints.NotDoneIndexName)
-                .HasDatabaseName(MessageNoteCheckConstraints.NotDoneIndexName)
-                .HasFilter("\"done_utc\" IS NULL");
             entity.HasOne<MessageRef>()
                 .WithMany()
                 .HasForeignKey(note => note.MessageRefId)

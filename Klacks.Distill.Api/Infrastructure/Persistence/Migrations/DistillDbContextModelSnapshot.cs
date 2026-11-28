@@ -331,10 +331,6 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_message_note_message_ref_id");
 
-                    b.HasIndex(new[] { "MessageRefId" }, "ix_message_note_not_done")
-                        .HasDatabaseName("ix_message_note_not_done")
-                        .HasFilter("\"done_utc\" IS NULL");
-
                     b.ToTable("message_note", null, t =>
                         {
                             t.HasCheckConstraint("ck_message_note_gist_kind_matches_ai", "(without_ai = false AND gist_kind = 0) OR (without_ai = true AND gist_kind <> 0)");
