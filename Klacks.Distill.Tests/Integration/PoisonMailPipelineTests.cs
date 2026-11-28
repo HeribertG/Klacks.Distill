@@ -44,6 +44,7 @@ public class PoisonMailPipelineTests
     private const string DiskFullState = "53100";
     private const string UniqueViolationState = "23505";
     private const string DeadlockState = "40P01";
+    private const string ConnectionFailureState = "08006";
 
     private static readonly DateTime Now = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime MailDate = new(2026, 11, 26, 17, 30, 0, DateTimeKind.Utc);
@@ -290,69 +291,104 @@ public class PoisonMailPipelineTests
     }
 
     [Test]
-    public async Task A_database_that_refuses_every_write_for_three_passes_counts_nothing_and_skips_nothing()
+    public async Task A_lost_database_connection_on_every_reference_write_for_three_passes_counts_nothing_and_skips_nothing()
     {
         _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(LastUid)];
         var outage = true;
-        var unavailable = new InvalidOperationException("the database is unavailable");
-        var realAccounts = new SourceAccountRepository(_context);
-        var accounts = Substitute.For<ISourceAccountRepository>();
-        accounts.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns(call => realAccounts.ListEnabledAsync(call.Arg<CancellationToken>()));
-        accounts.SaveSyncStateAsync(default, default, default, default, default, default).ReturnsForAnyArgs(call => outage
-            ? Task.FromException(unavailable)
-            : realAccounts.SaveSyncStateAsync(
-                call.ArgAt<Guid>(0), call.ArgAt<long?>(1), call.ArgAt<long?>(2), call.ArgAt<string?>(3), call.ArgAt<DateTime>(4),
-                call.ArgAt<CancellationToken>(5)));
-        accounts.SaveFailingMailAsync(default, default, default, default).ReturnsForAnyArgs(call => outage
-            ? Task.FromException(unavailable)
-            : realAccounts.SaveFailingMailAsync(call.ArgAt<Guid>(0), call.ArgAt<string?>(1), call.ArgAt<int>(2), call.ArgAt<CancellationToken>(3)));
         var messages = Substitute.For<IMessageRepository>();
         messages.FindRefAsync(default, default!, default).ReturnsForAnyArgs(call =>
             _messages.FindRefAsync(call.ArgAt<Guid>(0), call.ArgAt<string>(1), call.ArgAt<CancellationToken>(2)));
         messages.AddRefAsync(default!, default).ReturnsForAnyArgs(call => outage
-            ? Task.FromException(new MessageStorageException(unavailable))
+            ? Task.FromException(Stored(Postgres(ConnectionFailureState)))
             : _messages.AddRefAsync(call.ArgAt<MessageRef>(0), call.ArgAt<CancellationToken>(1)));
         messages.SaveStateAsync(default!, default, default).ReturnsForAnyArgs(call => outage
-            ? Task.FromException(new MessageStorageException(unavailable))
+            ? Task.FromException(Stored(Postgres(ConnectionFailureState)))
             : _messages.SaveStateAsync(call.ArgAt<MessageRef>(0), call.ArgAt<MessageNote?>(1), call.ArgAt<CancellationToken>(2)));
         messages.ListUncheckedBulkAsync(default, default, default!, default, default).ReturnsForAnyArgs(call =>
             _messages.ListUncheckedBulkAsync(
                 call.ArgAt<Guid>(0), call.ArgAt<int>(1), call.ArgAt<IReadOnlyCollection<Guid>>(2), call.ArgAt<int>(3),
                 call.ArgAt<CancellationToken>(4)));
         messages.When(repository => repository.DiscardUnsavedChanges()).Do(_ => _messages.DiscardUnsavedChanges());
-        var pipeline = CreatePipeline(messages, accounts);
+        var pipeline = CreatePipeline(messages);
 
         for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
         {
-            await Should.ThrowAsync<InvalidOperationException>(() => pipeline.RunOnceAsync(CancellationToken.None));
-        }
+            await pipeline.RunOnceAsync(CancellationToken.None);
 
-        var account = await ReadAccountAsync();
-        account.FailingMailExternalId.ShouldBeNull();
-        account.FailingMailPasses.ShouldBe(0);
-        account.LastSeenUid.ShouldBeNull();
-        await using (var check = TestDatabase.CreateContext())
-        {
+            var account = await ReadAccountAsync();
+            account.LastError.ShouldBe(nameof(MessageStorageException));
+            account.LastSeenUid.ShouldBeNull();
+            account.FailingMailExternalId.ShouldBeNull();
+            account.FailingMailPasses.ShouldBe(0);
+            await using var check = TestDatabase.CreateContext();
             (await check.MessageRefs.CountAsync()).ShouldBe(0);
         }
 
         outage = false;
-        _messages.PoisonedExternalIds.Add(ExternalOf(FirstUid));
-        await pipeline.RunOnceAsync(CancellationToken.None);
-
-        (await RefOfAsync(FirstUid)).ShouldBeNull();
-        var afterOutage = await ReadAccountAsync();
-        afterOutage.FailingMailExternalId.ShouldBe(ExternalOf(FirstUid));
-        afterOutage.FailingMailPasses.ShouldBe(1);
-        afterOutage.LastSeenUid.ShouldBeNull();
-
-        _messages.PoisonedExternalIds.Clear();
         await pipeline.RunOnceAsync(CancellationToken.None);
 
         _distiller.DistilledUids.ShouldBe([FirstUid, PoisonUid, LastUid]);
         await using var after = TestDatabase.CreateContext();
         (await after.MessageRefs.CountAsync(reference => reference.State == ProcessingState.Failed)).ShouldBe(0);
-        (await ReadAccountAsync()).LastSeenUid.ShouldBe(LastUid);
+        var recovered = await ReadAccountAsync();
+        recovered.LastSeenUid.ShouldBe(LastUid);
+        recovered.LastError.ShouldBeNull();
+        recovered.FailingMailExternalId.ShouldBeNull();
+        recovered.FailingMailPasses.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_cancellation_in_the_middle_of_a_mail_counts_nothing()
+    {
+        await SeedAccountAsync(FirstUid, ExternalOf(PoisonUid), PipelineDefaults.MaxFailedPassesPerMail - 1);
+        _reader.MessagesByAccount[MailAccount] = [Mail(FirstUid), Mail(PoisonUid), Mail(LastUid)];
+        using var stopping = new CancellationTokenSource();
+        var usage = Substitute.For<ILlmUsageRepository>();
+        usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
+        usage.AddAsync(default, default, default, default).ReturnsForAnyArgs(_ =>
+        {
+            stopping.Cancel();
+            return Task.FromException(new OperationCanceledException(stopping.Token));
+        });
+        var pipeline = CreatePipeline(usage: usage);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => pipeline.RunOnceAsync(stopping.Token));
+
+        var account = await ReadAccountAsync();
+        account.LastSeenUid.ShouldBe(FirstUid);
+        account.FailingMailExternalId.ShouldBe(ExternalOf(PoisonUid));
+        account.FailingMailPasses.ShouldBe(PipelineDefaults.MaxFailedPassesPerMail - 1);
+        await StateShouldBeAsync(PoisonUid, ProcessingState.Pending);
+        (await FailedItemsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_counted_failure_whose_count_cannot_be_written_skips_nothing()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid), Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new FormatException();
+        var realAccounts = new SourceAccountRepository(_context);
+        var accounts = Substitute.For<ISourceAccountRepository>();
+        accounts.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns(call => realAccounts.ListEnabledAsync(call.Arg<CancellationToken>()));
+        accounts.SaveSyncStateAsync(default, default, default, default, default, default).ReturnsForAnyArgs(call =>
+            realAccounts.SaveSyncStateAsync(
+                call.ArgAt<Guid>(0), call.ArgAt<long?>(1), call.ArgAt<long?>(2), call.ArgAt<string?>(3), call.ArgAt<DateTime>(4),
+                call.ArgAt<CancellationToken>(5)));
+        accounts.SaveFailingMailAsync(default, default, default, default).ReturnsForAnyArgs(
+            Task.FromException(new DbUpdateException("x", Postgres(ConnectionFailureState))));
+        var pipeline = CreatePipeline(accounts: accounts);
+
+        for (var pass = 1; pass <= SixPasses; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+
+            var account = await ReadAccountAsync();
+            account.LastError.ShouldBe(nameof(DbUpdateException));
+            account.LastSeenUid.ShouldBeNull();
+            (await RefOfAsync(PoisonUid)).ShouldBeNull();
+        }
+
+        _distiller.DistilledUids.ShouldBeEmpty();
     }
 
     [Test]
