@@ -8,8 +8,8 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// No record that carries untrusted message content prints it: for every record of the domain models, the Slack infrastructure and
-/// the application services with a string property whose name ends in Body, Text, Preview, Context or Gist, the generated
+/// No record that carries untrusted message content prints it: for every record of the domain models, the Slack and Telegram
+/// infrastructure and the application services with a string property whose name ends in Body, Text, Preview, Context or Gist, the generated
 /// <c>ToString()</c> must not contain the property's value (an exception message or a log line built from the record would otherwise
 /// carry message text). Boundary: the application's resources (<c>Application.Resources</c>: the note list, the bulk and failed list
 /// items and the inputs) are left out on purpose: they are the API's own answers and requests, meant to be returned to the owner, and
@@ -29,6 +29,7 @@ public class MessageContentToStringGuardTests
     [
         "Klacks.Distill.Api.Domain.Models",
         "Klacks.Distill.Api.Infrastructure.Slack",
+        "Klacks.Distill.Api.Infrastructure.Telegram",
         "Klacks.Distill.Api.Application.Services",
     ];
 
@@ -58,6 +59,7 @@ public class MessageContentToStringGuardTests
         names.ShouldContain("SlackCandidate");
         names.ShouldContain("SlackMessage");
         names.ShouldContain("SlackSearchMatch");
+        names.ShouldContain("TelegramMessageInfo");
     }
 
     private static IEnumerable<Type> ContentRecords() =>

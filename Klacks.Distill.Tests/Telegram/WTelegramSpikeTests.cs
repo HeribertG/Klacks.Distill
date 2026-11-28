@@ -64,7 +64,7 @@ public class WTelegramSpikeTests
         "set_TcpHandler", "set_MaxAutoReconnects", "set_FloodRetryThreshold", "set_PingInterval",
     ];
 
-    private static readonly string[] DistillGeneratedHelpers =
+    internal static readonly string[] DistillGeneratedHelpers =
     [
         "Messages_GetDialogs", "Messages_GetPinnedDialogs", "Messages_GetHistory", "Messages_Search", "Users_GetUsers",
         "Auth_SendCode", "Auth_ResendCode", "Auth_SignIn", "Account_GetPassword", "Auth_CheckPassword", "Auth_LogOut",
@@ -76,7 +76,7 @@ public class WTelegramSpikeTests
 
     private static readonly Type[] NeverConstructedTypes = [typeof(UpdateManager), typeof(SecretChats)];
 
-    private static readonly string[] DeserializerMethods = ["ReadTL"];
+    internal static readonly string[] DeserializerMethods = ["ReadTL"];
 
     private static readonly string[] BareHandshakeHelpers = ["ReqDHParams", "ReqPq", "ReqPqMulti", "SetClientDHParams"];
 
@@ -464,7 +464,7 @@ public class WTelegramSpikeTests
         clientFlag.ShouldBeNull();
     }
 
-    private static IEnumerable<string> DistillEntryNodes() =>
+    internal static IEnumerable<string> DistillEntryNodes() =>
         DistillClientEntryPoints.Select(method => IlRequestScanner.Node(typeof(Client), method))
             .Concat(DistillGeneratedHelpers.Select(method => IlRequestScanner.Node(typeof(SchemaExtensions), method)))
             .Append(IlRequestScanner.Node(typeof(Helpers), "set_Log"));

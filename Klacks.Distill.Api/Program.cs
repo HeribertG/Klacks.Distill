@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
@@ -14,6 +15,7 @@ using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Slack;
+using Klacks.Distill.Api.Infrastructure.Telegram;
 using Klacks.Distill.Api.Infrastructure.Time;
 using Klacks.Distill.Api.Presentation.Hosting;
 using Klacks.Distill.Api.Presentation.Middleware;
@@ -54,6 +56,10 @@ builder.Services.AddSingleton<IChatNameCache>(provider => provider.GetRequiredSe
 builder.Services.AddSingleton<IChatSourceReader, SlackChatReader>();
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, TelegramNoteLinkBuilder>();
+builder.Services.AddSingleton(provider => new TelegramCallPacer(
+    provider.GetRequiredService<TimeProvider>(), TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds)));
+builder.Services.AddSingleton<ITelegramSessionLock, TelegramSessionLock>();
+builder.Services.AddSingleton<ITelegramFloodGate, TelegramFloodGate>();
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();
@@ -94,6 +100,8 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<Pipeli
 builder.Services.AddHostedService<DistillPollingService>();
 
 var app = builder.Build();
+
+TelegramLogSink.Install(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(TelegramLogSink.CategoryName));
 
 if (!EF.IsDesignTime)
 {

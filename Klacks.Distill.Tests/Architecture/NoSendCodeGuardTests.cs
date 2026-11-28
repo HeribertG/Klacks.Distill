@@ -50,6 +50,28 @@ public partial class NoSendCodeGuardTests
         "users.profile.set",
         "users.setPresence",
         "dnd.setSnooze",
+        "Messages_SendMessage",
+        "Messages_SendMedia",
+        "Messages_SendMultiMedia",
+        "Messages_ForwardMessages",
+        "Messages_EditMessage",
+        "Messages_DeleteMessages",
+        "Messages_SaveDraft",
+        "Messages_ReadHistory",
+        "Channels_ReadHistory",
+        "Messages_ReadMentions",
+        "Messages_ReadMessageContents",
+        "Channels_ReadMessageContents",
+        "Messages_ReadReactions",
+        "Messages_ReadEncryptedHistory",
+        "Messages_ReceivedMessages",
+        "Messages_ReceivedQueue",
+        "Messages_GetMessagesViews",
+        "Messages_SetTyping",
+        "Account_UpdateStatus",
+        "Account_ResetAuthorization",
+        "Auth_SignUp",
+        "Upload_GetFile",
     ];
 
     private static readonly string[] AllowedSlackMethods =
@@ -92,6 +114,14 @@ public partial class NoSendCodeGuardTests
     public void The_guard_detects_a_forbidden_token()
     {
         FindForbiddenTokens("using var client = new SmtpClient();").ShouldBe(["SmtpClient"]);
+    }
+
+    [TestCase("await client.Messages_ReadHistory(peer, 1);", "Messages_ReadHistory")]
+    [TestCase("await client.Account_UpdateStatus(false);", "Account_UpdateStatus")]
+    [TestCase("var request = new TL.Methods.Messages_ReceivedMessages();", "Messages_ReceivedMessages")]
+    public void The_guard_detects_a_telegram_write_method(string source, string expected)
+    {
+        FindForbiddenTokens(source).ShouldBe([expected]);
     }
 
     [TestCase("StoreAsync")]

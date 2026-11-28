@@ -8,8 +8,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// No record of the application or domain layer prints a secret: for every record with a string property whose name ends in
-/// Password, Token, Secret, ApiKey or Code (directly, or on a class or record it holds), the generated <c>ToString()</c> must not
+/// No record of the application or domain layer or of the Telegram infrastructure prints a secret: for every record with a string
+/// property whose name ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber or PhoneCodeHash
+/// (directly, or on a class or record it holds), the generated <c>ToString()</c> must not
 /// contain the property's value. A record that carries a secret overrides <c>PrintMembers</c> and leaves the secret out.
 /// </summary>
 [TestFixture]
@@ -18,8 +19,11 @@ public class SecretToStringGuardTests
     private const string Marker = "secret-value-marker-7f3e";
     private const string CloneMethodName = "<Clone>$";
 
-    private static readonly string[] SecretSuffixes = ["Password", "Token", "Secret", "ApiKey", "Code"];
-    private static readonly string[] ScannedNamespaces = ["Klacks.Distill.Api.Application", "Klacks.Distill.Api.Domain"];
+    private static readonly string[] SecretSuffixes =
+        ["Password", "Token", "Secret", "ApiKey", "Code", "ApiHash", "Session", "SessionBase64", "PhoneNumber", "PhoneCodeHash"];
+
+    private static readonly string[] ScannedNamespaces =
+        ["Klacks.Distill.Api.Application", "Klacks.Distill.Api.Domain", "Klacks.Distill.Api.Infrastructure.Telegram"];
 
     [Test]
     public void No_record_prints_a_secret_in_its_string_form()

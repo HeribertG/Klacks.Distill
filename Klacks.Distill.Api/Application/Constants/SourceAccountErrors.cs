@@ -6,7 +6,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// Values a pass writes to <c>LastError</c> of an account that was not read because its credential could not be produced. The
 /// owner scripts show a hint for each. An unreadable stored password keeps the earlier value, the type name
 /// <c>CryptographicException</c>. For Slack accounts a pass also writes <c>SlackRateLimited</c> and <c>SlackSearchUnavailable</c>
-/// (warnings: the next pass tries again), <c>SlackMissingScope</c> and <c>SlackUnavailable</c>. An account whose pair of source kind
+/// (warnings: the next pass tries again), <c>SlackMissingScope</c> and <c>SlackUnavailable</c>. For Telegram accounts a pass also
+/// writes <c>TelegramFloodWait</c> and <c>TelegramTimeLimit</c> (warnings: the next pass tries again), <c>TelegramUnreachable</c>, and
+/// <c>TelegramMethodRefused</c> (a request the read-only allow-list refused: a defect, never expected). An account whose pair of source kind
 /// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read.
 /// </summary>
 public static class SourceAccountErrors
@@ -18,5 +20,9 @@ public static class SourceAccountErrors
     public const string SlackMissingScope = "SlackMissingScope";
     public const string SlackSearchUnavailable = "SlackSearchUnavailable";
     public const string SlackUnavailable = "SlackUnavailable";
+    public const string TelegramFloodWait = "TelegramFloodWait";
+    public const string TelegramUnreachable = "TelegramUnreachable";
+    public const string TelegramTimeLimit = "TelegramTimeLimit";
+    public const string TelegramMethodRefused = "TelegramMethodRefused";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
 }
