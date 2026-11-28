@@ -18,7 +18,7 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// starts or stays before the window (a stored one is moved up to it, because everything before it counts as handled). A cursor
 /// created in this pass may be moved back to an earlier start within the window (<see cref="StartNoLaterThan"/>); a stored cursor never
 /// is. <see cref="Select"/> takes the backlog candidates (at or before the boundary, not yet stored) up to the remaining budget, then
-/// the later ones up to the per-pass cap, both in turns across conversations: each turn takes the next candidate of every conversation
+/// the later ones not yet stored up to the per-pass cap (a stored one takes no place and counts as handled), both in turns across conversations: each turn takes the next candidate of every conversation
 /// that has one (backlog newest first, later ones oldest first inside a conversation; within a turn by the time of that candidate in
 /// the same direction, then by conversation id), so one busy conversation never keeps the others out; it moves every cursor over its unbroken run of handled items
 /// (decision D15): every backlog candidate counts as handled (taken or beyond the budget), a later one only when taken. An item put
@@ -221,12 +221,14 @@ internal sealed class SlackPass
         var backlog = all.Where(candidate => IsBacklog(candidate.Ts)).ToList();
         var newBacklog = backlog.Where(candidate => !Known.Contains(candidate.ExternalId)).ToList();
         var takenBacklog = InTurns(newBacklog, newestFirst: true).Take(BacklogBudget).ToList();
-        var live = InTurns(all.Where(candidate => !IsBacklog(candidate.Ts)), newestFirst: false)
+        var later = all.Where(candidate => !IsBacklog(candidate.Ts)).ToList();
+        var live = InTurns(later.Where(candidate => !Known.Contains(candidate.ExternalId)), newestFirst: false)
             .Take(SlackDefaults.MaxNewMessagesPerPass - takenBacklog.Count)
             .ToList();
         var budgetUsedUp = takenBacklog.Count >= BacklogBudget;
         var handled = new HashSet<string>(StringComparer.Ordinal);
         handled.UnionWith(backlog.Select(candidate => candidate.ExternalId));
+        handled.UnionWith(later.Where(candidate => Known.Contains(candidate.ExternalId)).Select(candidate => candidate.ExternalId));
         handled.UnionWith(live.Select(candidate => candidate.ExternalId));
         foreach (var (cursor, items) in _progress)
         {

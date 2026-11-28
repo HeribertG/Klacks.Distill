@@ -1134,6 +1134,33 @@ public class SlackChatReaderTests
     }
 
     [Test]
+    public async Task Stored_messages_behind_a_held_back_message_take_no_place_and_a_new_one_behind_them_is_delivered()
+    {
+        const int storedCount = 60;
+        const int heldBackMinutesAgo = 190;
+        const int newMinutesAgo = 100;
+        _slack.On(SlackApiMethods.UsersInfo, request => request.Form["user"] == Carl
+            ? FakeSlackAnswer.Error("fatal_error")
+            : FakeSlackAnswer.Json(SlackJson.User(null, $"Name {request.Form["user"]}", "x")));
+        Conversations(SlackJson.Im(DirectChannel, Anna));
+        var stored = Enumerable.Range(heldBackMinutesAgo - storedCount, storedCount).ToList();
+        History(DirectChannel,
+        [
+            Message(newMinutesAgo, Anna, "new"),
+            .. stored.Select(minutes => Message(minutes, Anna, $"stored {minutes}")),
+            Message(heldBackMinutesAgo, Carl, "through an app", botId: AppBot, botProfileName: "Workflow App"),
+        ]);
+
+        var result = await FetchAsync(
+            [ConversationCursor(DirectChannel, 200), MentionCursor(60)],
+            known: stored.Select(minutes => ChatMessageId.Build(DirectChannel, Ts(minutes))).ToList(), closedBacklogMinutesAgo: 300,
+            includeBots: false);
+
+        result.Messages.Select(message => message.ExternalId).ShouldBe([ChatMessageId.Build(DirectChannel, Ts(newMinutesAgo))]);
+        result.Cursors.Single(cursor => cursor.ConversationId == DirectChannel).LastTs.ShouldBe(Ts(200));
+    }
+
+    [Test]
     public async Task A_mention_left_out_by_the_turns_arrives_next_pass_and_a_newer_mention_taken_first_is_neither_delivered_nor_read_again()
     {
         const string channelX = "C0CHANXX";
