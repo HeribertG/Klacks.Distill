@@ -982,6 +982,45 @@ public class TelegramSignInHandlerTests
     }
 
     [Test]
+    public async Task A_renewal_whose_write_committed_but_threw_goes_on_as_a_success()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        _accounts.FailAfterTelegramRenewal = new InvalidOperationException("the answer of the database was lost");
+
+        SubmitTelegramSignInOutcome? submitted = null;
+        await Should.NotThrowAsync(async () => submitted = await SubmitCodeAsync(renewal, Code));
+
+        var outcome = submitted!;
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        outcome.RemoteLogout.ShouldBe(RemoteLogoutResult.Done);
+        outcome.State.ShouldBe(TelegramSignInState.Ended);
+        _world.LoggedOutPacingKeys.ShouldBe([accountId]);
+        TelegramStoredSecret.TryParse(_protector.Unprotect(_accounts.Read(accountId).ProtectedSecret), out var stored).ShouldBeTrue();
+        stored!.Session.ShouldBe(new byte[] { 1, 1, 1 });
+        stored.AuthorizationId.ShouldBe(renewal);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_renewal_whose_write_threw_without_writing_logs_the_new_session_out_and_fails_as_before()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var before = _accounts.Read(accountId).ProtectedSecret;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        _accounts.FailBeforeTelegramRenewal = new InvalidOperationException("the database is gone");
+
+        await Should.ThrowAsync<InvalidOperationException>(() => SubmitCodeAsync(renewal, Code));
+
+        _world.LoggedOutPacingKeys.ShouldBe([renewal]);
+        _accounts.Read(accountId).ProtectedSecret.ShouldBe(before);
+        _store.Find(renewal).ShouldBeNull();
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
     public async Task The_connection_with_the_new_session_is_disposed_before_the_account_lock_is_released()
     {
         var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;

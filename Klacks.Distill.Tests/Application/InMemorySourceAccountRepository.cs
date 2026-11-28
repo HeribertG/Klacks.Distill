@@ -9,7 +9,9 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// A repository that keeps accounts in memory and records every write that changes a secret or the flag, in the order it happens.
 /// It hands out copies, like the untracked reads of the real repository. With <c>conditionalWrites</c> off, rotation and flagging
-/// ignore the secret they are given, which shows that a lock alone orders the writes correctly.
+/// ignore the secret they are given, which shows that a lock alone orders the writes correctly. The Telegram renewal write can be made
+/// to throw before it writes (<see cref="FailBeforeTelegramRenewal"/>) or after it committed (<see cref="FailAfterTelegramRenewal"/>, a
+/// lost answer of the database).
 /// </summary>
 /// <param name="conditionalWrites">Whether rotation and flagging match the stored secret like the real repository</param>
 internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : ISourceAccountRepository
@@ -17,6 +19,10 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     private readonly Dictionary<Guid, SourceAccount> _accounts = [];
 
     internal List<string> Calls { get; } = [];
+
+    internal Exception? FailBeforeTelegramRenewal { get; set; }
+
+    internal Exception? FailAfterTelegramRenewal { get; set; }
 
     internal SourceAccount Read(Guid accountId) => Copy(_accounts[accountId]);
 
@@ -147,6 +153,11 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     public Task<bool> SaveRenewedTelegramSessionAsync(
         Guid accountId, string telegramUserId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
     {
+        if (FailBeforeTelegramRenewal is { } before)
+        {
+            throw before;
+        }
+
         var found = Matches(accountId, usedProtectedSecret, out var account)
             && account!.Kind == SourceKind.Telegram
             && account.ExternalUserId == telegramUserId;
@@ -158,6 +169,11 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         }
 
         Calls.Add($"RenewTelegram:{found}");
+        if (FailAfterTelegramRenewal is { } after)
+        {
+            throw after;
+        }
+
         return Task.FromResult(found);
     }
 
