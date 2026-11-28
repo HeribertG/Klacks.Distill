@@ -399,7 +399,9 @@ internal sealed class MessageProcessor(
     /// to that day's usage row (the tokens of calls whose usage could not be stored), or, with an empty tally, adds 0 tokens to today's
     /// row. Each is one real database write (the usage write always sends its statement, also for 0 tokens) and never a model call. A
     /// write that succeeds opens the gate and takes its tokens out of the tally; a failure leaves the tally and the gate as they were.
-    /// Then the counters of the pass take the gate's state.
+    /// The probe never ends the pass: a refused write (<see cref="UsageStorageException"/>) and any other exception except the
+    /// cancellation of the pass are logged by type, counted nowhere and leave the gate as it is, so that every account is still read
+    /// (a NotifyOnly account needs no model). Then the counters of the pass take the gate's state.
     /// </summary>
     internal async Task ProbeUsageAsync(PipelineCounters counters, CancellationToken cancellationToken)
     {
@@ -419,6 +421,11 @@ internal sealed class MessageProcessor(
             {
                 logger.LogWarning(
                     "The token usage could not be stored at the start of the pass ({ExceptionType})", exception.InnerException?.GetType().Name);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    "The probe write of the token usage at the start of the pass failed ({ExceptionType})", exception.GetType().Name);
             }
         }
 

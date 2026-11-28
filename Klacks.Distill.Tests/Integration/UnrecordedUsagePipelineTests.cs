@@ -8,12 +8,15 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Tests.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -36,6 +39,10 @@ public class UnrecordedUsagePipelineTests
     private const string MailboxPassword = "mailbox-secret-4b1e";
     private const long FirstUid = 10;
     private const long SecondNewUid = 11;
+    private const string ProbeFailureText = "probe broke";
+    private const string SlackToken = "xoxp-1111-2222-token-marker-5f6a";
+    private const string SlackConversation = "D0CONV01";
+    private const string SlackTs = "1795766400.000001";
     private const long LastUid = 14;
     private const long BulkUid = 13;
     private const long StoredBulkUid = 5;
@@ -45,9 +52,11 @@ public class UnrecordedUsagePipelineTests
     private static readonly DateTime Now = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
     private static readonly DateOnly Today = DateOnly.FromDateTime(Now);
     private static readonly Guid MailAccount = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid SlackAccount = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     private readonly DataProtectionSecretProtector _protector = new(new EphemeralDataProtectionProvider());
     private FakeSourceReader _reader = null!;
+    private FakeChatSourceReader _chatReader = null!;
     private FakeDistiller _distiller = null!;
     private FakeBulkChecker _bulkChecker = null!;
     private UsageRecordingBreaker _breaker = null!;
@@ -59,6 +68,7 @@ public class UnrecordedUsagePipelineTests
         await TestDatabase.ResetAsync();
         await UsageTableRefusal.AcceptWritesAsync();
         _reader = new FakeSourceReader();
+        _chatReader = new FakeChatSourceReader();
         _distiller = new FakeDistiller();
         _bulkChecker = new FakeBulkChecker();
         _breaker = new UsageRecordingBreaker();
@@ -186,6 +196,74 @@ public class UnrecordedUsagePipelineTests
             .ShouldBe((ModelGateCauses.UsageNotRecordable, 1, 0, 1));
     }
 
+    [Test]
+    public async Task A_probe_that_fails_with_any_other_exception_leaves_the_gate_as_it_is_and_the_pass_still_reads_every_account()
+    {
+        TripTheBreaker();
+        _reader.MessagesByAccount[MailAccount] = MailsFrom(FirstUid, SecondNewUid);
+        _chatReader.MessagesByAccount[SlackAccount] = [SlackMessage()];
+        await AddNotifyOnlySlackAccountAsync();
+        var usage = Substitute.For<ILlmUsageRepository>();
+        usage.GetTotalTokensAsync(Arg.Any<DateOnly>(), Arg.Any<CancellationToken>()).Returns(0);
+        usage.AddAsync(default, default, default, default)
+            .ReturnsForAnyArgs(_ => Task.FromException(new InvalidOperationException(ProbeFailureText)));
+        var pipeline = CreatePipeline(usageRepository: usage);
+
+        PipelineRunResult result = null!;
+        await Should.NotThrowAsync(async () => result = await pipeline.RunOnceAsync(CancellationToken.None));
+
+        _breaker.GateClosed.ShouldBeTrue();
+        (result.ModelGateCause, result.Notified, result.LlmUnavailable).ShouldBe((ModelGateCauses.UsageNotRecordable, 1, 2));
+        _distiller.DistilledUids.ShouldBeEmpty();
+        await usage.Received(1).AddAsync(Arg.Any<DateOnly>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageNotes.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_cancellation_of_the_pass_during_the_probe_still_ends_the_pass()
+    {
+        TripTheBreaker();
+        using var cancellation = new CancellationTokenSource();
+        var usage = Substitute.For<ILlmUsageRepository>();
+        usage.AddAsync(default, default, default, default).ReturnsForAnyArgs(_ =>
+        {
+            cancellation.Cancel();
+            return Task.FromException(new OperationCanceledException(cancellation.Token));
+        });
+        var logs = new LogCapture();
+        var pipeline = CreatePipeline(usageRepository: usage, logger: new CapturingLogger<DistillPipeline>(logs));
+
+        await Should.ThrowAsync<OperationCanceledException>(() => pipeline.RunOnceAsync(cancellation.Token));
+
+        logs.Messages.ShouldBeEmpty();
+    }
+
+    private void TripTheBreaker()
+    {
+        for (var failure = 0; failure < PipelineDefaults.FailedUsageWritesBeforeModelGateCloses; failure++)
+        {
+            _breaker.RecordFailedWrite(Today, FakeDistiller.TokensPerCall, 0);
+        }
+    }
+
+    private async Task AddNotifyOnlySlackAccountAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        context.SourceAccounts.Add(new SourceAccount
+        {
+            Id = SlackAccount, Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack",
+            Host = "example.slack.com", UseSsl = true, UserName = "anna", ProtectedSecret = _protector.Protect(SlackToken),
+            ProcessingMode = SourceProcessingMode.NotifyOnly, IsEnabled = true, CreatedUtc = Now,
+            ExternalTeamId = "T0TEAM01", ExternalUserId = "U0SELF01",
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private static SourceMessage SlackMessage() => new(
+        0, ChatMessageId.Build(SlackConversation, SlackTs), "Anna", "U0ANNA01", "Anna", Now, "Hallo", false, MessagePlatform.Slack,
+        ChatContext.DirectMessage, [], null);
+
     private async Task SeedStoredBulkAsync(long uid, bool promoted)
     {
         await using var seed = TestDatabase.CreateContext();
@@ -235,12 +313,13 @@ public class UnrecordedUsagePipelineTests
         return await check.MessageRefs.AsNoTracking().SingleOrDefaultAsync(reference => reference.ExternalId == ExternalOf(uid));
     }
 
-    private DistillPipeline CreatePipeline(int budget = Budget) => new(
+    private DistillPipeline CreatePipeline(
+        int budget = Budget, ILlmUsageRepository? usageRepository = null, ILogger<DistillPipeline>? logger = null) => new(
         new SourceAccountRepository(_context),
         new MessageRepository(_context),
-        new LlmUsageRepository(_context),
+        usageRepository ?? new LlmUsageRepository(_context),
         _reader,
-        new FakeChatSourceReader(),
+        _chatReader,
         new ChatCursorRepository(_context),
         _distiller,
         _bulkChecker,
@@ -254,6 +333,6 @@ public class UnrecordedUsagePipelineTests
         new FixedClock(Now),
         new FakeLlmProviderFactory(),
         new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget)),
-        NullLogger<DistillPipeline>.Instance,
+        logger ?? NullLogger<DistillPipeline>.Instance,
         usageBreaker: _breaker);
 }
