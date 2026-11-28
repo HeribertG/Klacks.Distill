@@ -76,18 +76,26 @@
         </div>
         <div class="field">
           <label class="form-label" for="telegram-sign-in-api-hash">{{ 'telegram-sign-in.entry.api-hash-label' | translate }}</label>
-          <app-password-input
-            inputId="telegram-sign-in-api-hash"
+          <input
+            #apiHashInput
+            id="telegram-sign-in-api-hash"
+            class="form-control"
+            type="text"
             name="telegram-api-hash"
             autocomplete="off"
-            showLabelKey="telegram-sign-in.entry.api-hash-show"
-            hideLabelKey="telegram-sign-in.entry.api-hash-hide"
-            describedBy="telegram-sign-in-api-hash-hint telegram-sign-in-entry-stored telegram-sign-in-error"
-            [passwordManagerOptOut]="true"
-            [maxLength]="apiHashMaxLength"
-            [required]="true"
+            spellcheck="false"
+            autocapitalize="off"
+            autocorrect="off"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            data-form-type="other"
+            aria-required="true"
+            [value]="apiHash()"
             [disabled]="busy()"
-            [(value)]="apiHash"
+            [attr.maxlength]="apiHashMaxLength"
+            aria-describedby="telegram-sign-in-api-hash-hint telegram-sign-in-entry-stored telegram-sign-in-error"
+            (input)="apiHash.set(apiHashInput.value)"
           />
           <small id="telegram-sign-in-api-hash-hint" class="hint">{{ 'telegram-sign-in.entry.api-hash-hint' | translate }}</small>
         </div>

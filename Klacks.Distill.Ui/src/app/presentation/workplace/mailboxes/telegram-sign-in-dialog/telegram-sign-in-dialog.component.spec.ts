@@ -208,14 +208,33 @@ describe('TelegramSignInDialogComponent', () => {
       http.expectNone(START_URL);
     });
 
-    it('hides the api_hash, keeps password managers away from it, and says how both are stored', async () => {
+    it('shows the api_hash as a plain text field that browsers and password managers leave alone, and says how both are stored', async () => {
       await toEntry();
 
       const hash = el<HTMLInputElement>('#telegram-sign-in-api-hash');
-      expect(hash.type).toBe('password');
+      expect(hash.type).toBe('text');
       expect(hash.getAttribute('autocomplete')).toBe('off');
+      expect(hash.getAttribute('spellcheck')).toBe('false');
+      expect(hash.getAttribute('autocapitalize')).toBe('off');
+      expect(hash.getAttribute('autocorrect')).toBe('off');
       expect(hash.hasAttribute('data-1p-ignore')).toBe(true);
+      expect(hash.getAttribute('data-lpignore')).toBe('true');
+      expect(hash.hasAttribute('data-bwignore')).toBe(true);
+      expect(hash.getAttribute('data-form-type')).toBe('other');
+      expect(has('#telegram-sign-in-api-hash-toggle')).toBe(false);
       expect(text()).toContain('stores the api_hash encrypted and the api_id as a number');
+    });
+
+    it('has no password field on the access screen and the entry screen, so no browser offers to save the api_hash', async () => {
+      await openNew();
+      await click('#telegram-sign-in-understood');
+      await click('#telegram-sign-in-next');
+      expect(textOf(el('#telegram-sign-in-step-heading'))).toBe('Get your own access from Telegram');
+      expect(has('input[type="password"]')).toBe(false);
+
+      await click('#telegram-sign-in-next');
+      expect(has('#telegram-sign-in-api-hash')).toBe(true);
+      expect(has('input[type="password"]')).toBe(false);
     });
   });
 

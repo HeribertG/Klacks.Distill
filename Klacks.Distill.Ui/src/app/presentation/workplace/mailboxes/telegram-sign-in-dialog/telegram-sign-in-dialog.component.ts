@@ -7,7 +7,8 @@
  * - intro: what Distill reads and leaves out, what it never does, no AI, the preview, the extra device, the full access of the
  *   sign-in, and the risk; going on needs the tick "read and understood";
  * - access: the steps on my.telegram.org, with a fixed link opening a new tab without opener and referrer;
- * - entry: api_id, api_hash (a hidden field that password managers leave alone) and an optional name;
+ * - entry: api_id, api_hash (a plain text field, never a password field, that browsers and password managers leave alone) and
+ *   an optional name;
  * - phone: the phone number;
  * - code: the login code (a one-time-code field for digits), the delivery (after a new code: that it may come another way), the
  *   validity, the warning against forwarding it, and a new code after the server's countdown, never again once Telegram said it
