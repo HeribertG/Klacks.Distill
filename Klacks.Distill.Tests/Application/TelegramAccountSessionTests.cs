@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
@@ -30,6 +31,7 @@ public class TelegramAccountSessionTests
     private const string ApiHash = "0123456789abcdef0123456789abcdef";
     private const string PreviousError = "previous-error";
     private const int ApiId = 12345;
+    private const int RealWaitLimitSeconds = 3;
 
     private static readonly DateTime Now = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
 
@@ -198,6 +200,52 @@ public class TelegramAccountSessionTests
         _world.CallCount(FakeTelegramConnection.LogOut).ShouldBe(1);
         (await _accounts.FindAsync(_account.Id, CancellationToken.None)).ShouldBeNull();
         _gate.ClosedUntil(_account.Id, Now).ShouldBe(Now.AddSeconds(waitSeconds));
+    }
+
+    [Test]
+    public async Task A_test_that_telegram_does_not_answer_ends_within_its_own_limit_and_releases_the_lock()
+    {
+        _world.HoldSelf = new TaskCompletionSource().Task;
+        var bounded = _time.NextTimerCreated();
+
+        var test = Session().TestAsync(_account.Id, CancellationToken.None);
+        await ShouldFinishAsync(bounded);
+        _time.Advance(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds));
+        await ShouldFinishAsync(test);
+
+        (await test)!.Kind.ShouldBe(SourceConnectionTestKind.TelegramUnreachable);
+        _world.ConnectTokenCanBeCancelled.ShouldBe([true]);
+        _world.OpenConnections.ShouldBe(0);
+        _accounts.Read(_account.Id).NeedsSignIn.ShouldBeFalse();
+        (await _lock.AcquireAsync(_account.Id, CancellationToken.None)).Dispose();
+    }
+
+    [Test]
+    public async Task A_test_dropped_by_its_request_while_telegram_does_not_answer_ends_as_cancelled()
+    {
+        _world.HoldSelf = new TaskCompletionSource().Task;
+        using var dropped = new CancellationTokenSource();
+
+        var test = Session().TestAsync(_account.Id, dropped.Token);
+        await dropped.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => test);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_log_out_limit_of_a_removal_runs_on_the_injected_clock()
+    {
+        _world.HoldLogOut = new TaskCompletionSource().Task;
+        var bounded = _time.NextTimerCreated();
+
+        var removal = Session().LogOutAndRemoveAsync(_account.Id, CancellationToken.None);
+        await ShouldFinishAsync(bounded);
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.LogOutTimeoutSeconds));
+        await ShouldFinishAsync(removal);
+
+        (await removal).ShouldBe(new(true, RemoteLogoutResult.Failed));
+        (await _accounts.FindAsync(_account.Id, CancellationToken.None)).ShouldBeNull();
     }
 
     [Test]
@@ -412,6 +460,9 @@ public class TelegramAccountSessionTests
         (await Session().LogOutAndRemoveAsync(_account.Id, CancellationToken.None)).ShouldBe(new(false, RemoteLogoutResult.NotNeeded));
         _world.Requests.ShouldBeEmpty();
     }
+
+    private static async Task ShouldFinishAsync(Task task) =>
+        (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(RealWaitLimitSeconds)))).ShouldBe(task);
 
     private TelegramStoredSecret StoredSecret()
     {

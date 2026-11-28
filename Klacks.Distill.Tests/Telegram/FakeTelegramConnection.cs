@@ -15,7 +15,9 @@ namespace Klacks.Distill.Tests.Telegram;
 /// through the real <see cref="TelegramMessageMapper"/>, and one it cannot map still counts in the page's returned count and ids, as
 /// a slot Telegram returned), waits for the world's pacer before every chat-list, history and search call
 /// when one is set, and counts open connections, so a test can
-/// prove that one session is never used twice at the same time. Like the real wrapper, a call after disposal throws
+/// prove that one session is never used twice at the same time. A held own-user or log-out call ends with a cancellation when the
+/// caller's token is cancelled, as the real wrapper's wait on the library's request does (the held sign-in and password calls do not:
+/// they are awaited without a token). Like the real wrapper, a call after disposal throws
 /// <see cref="ObjectDisposedException"/>; reading <see cref="LatestSession"/> stays possible.
 /// </summary>
 internal sealed class FakeTelegramConnection : ITelegramConnection
@@ -48,6 +50,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
 
     public Task ConnectAsync(CancellationToken cancellationToken)
     {
+        _world.ConnectTokenCanBeCancelled.Add(cancellationToken.CanBeCanceled);
         Record(Connect, string.Empty, cancellationToken);
         _open = true;
         _world.OpenConnections++;
@@ -98,8 +101,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         Record(GetSelf, string.Empty, cancellationToken);
         if (_world.HoldSelf is { } hold)
         {
-            await hold;
-            cancellationToken.ThrowIfCancellationRequested();
+            await hold.WaitAsync(cancellationToken);
         }
 
         return _world.Self;
@@ -169,8 +171,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         Record(LogOut, string.Empty, cancellationToken);
         if (_world.HoldLogOut is { } hold)
         {
-            await hold;
-            cancellationToken.ThrowIfCancellationRequested();
+            await hold.WaitAsync(cancellationToken);
         }
 
         if (_world.LogOutFailure is { } failure)

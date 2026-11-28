@@ -21,7 +21,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// Failed; the last error is left as it is. While the account's flood gate (<see cref="ITelegramFloodGate"/>, the one a pass consults)
 /// is closed, the test answers a flood wait without any Telegram call (after the checks that need no call: gone, not Telegram, no
 /// usable session); a flood answer to a test, a removal or the log-out of a replaced session closes that gate. The removal never
-/// consults the gate, so deleting stays possible: it tries its log-out once and reports Failed on a flood wait. The removal ends the
+/// consults the gate, so deleting stays possible: it tries its log-out once and reports Failed on a flood wait. Connecting and reading
+/// the own user in a test are bounded by <see cref="TelegramSignInRules.CallTimeoutSeconds"/> together with the request's token, so
+/// a Telegram that does not answer holds the account lock no longer than that: past the limit the test answers TelegramUnreachable (a
+/// request dropped by the caller still ends as cancelled). The removal ends the
 /// account's own Telegram session first (purpose Removal, at most
 /// <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>; an account that needs a new sign-in or has no readable session is not
 /// contacted) and then removes the rows while still holding the lock, so no waiting pass connects with the ended session. Only the
@@ -37,7 +40,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="sessionLock">One user of a session at a time</param>
 /// <param name="floodGate">Skips the test of an account while a flood wait runs; a flood answer closes it</param>
 /// <param name="keeper">Keeps a rotated session</param>
-/// <param name="timeProvider">"Now" for the flood gate</param>
+/// <param name="timeProvider">"Now" for the flood gate; drives the limits of the test and of the log-out</param>
 /// <param name="logger">Logs kinds</param>
 public sealed class TelegramAccountSession(
     ISourceAccountRepository accounts,
@@ -89,12 +92,14 @@ public sealed class TelegramAccountSession(
             return SourceConnectionTestResult.Failure(SourceConnectionTestKind.TelegramFloodWait);
         }
 
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds), timeProvider);
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         var connection = connections.Create(new TelegramConnectionRequest(
             account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Test, false, selfId));
         try
         {
-            await connection.ConnectAsync(cancellationToken);
-            var self = await connection.GetSelfAsync(cancellationToken);
+            await connection.ConnectAsync(bounded.Token);
+            var self = await connection.GetSelfAsync(bounded.Token);
             if (self.UserId == selfId)
             {
                 return SourceConnectionTestResult.ConnectedWithoutCount();
@@ -110,6 +115,11 @@ public sealed class TelegramAccountSession(
             return exception.Kind == TelegramErrorKind.SignInRequired
                 ? await FlagLostSessionAsync(account)
                 : SourceConnectionTestResult.Failure(KindOf(exception.Kind));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Connection test of Telegram source account {AccountId} got no answer in time", account.Id);
+            return SourceConnectionTestResult.Failure(SourceConnectionTestKind.TelegramUnreachable);
         }
         finally
         {
@@ -153,7 +163,7 @@ public sealed class TelegramAccountSession(
             return RemoteLogoutResult.Failed;
         }
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramDefaults.LogOutTimeoutSeconds));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramDefaults.LogOutTimeoutSeconds), timeProvider);
         var connection = connections.Create(new TelegramConnectionRequest(
             account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Removal, false, 0));
         try
