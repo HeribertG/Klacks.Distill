@@ -226,6 +226,76 @@ public class TelegramInterruptionTests
     }
 
     [Test]
+    public async Task A_private_chat_reads_at_most_its_page_cap_in_a_pass_and_the_rest_follows_later()
+    {
+        var anna = AddChat(2000, "Anna", 1, 1, minutesAfterConnecting: 1);
+        var bert = AddChat(2001, "Bert", 1, 1, minutesAfterConnecting: 2);
+        await DrainAsync();
+        for (var id = 2; id <= 2001; id++)
+        {
+            anna.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(60).AddSeconds(id), FakeTelegram.SelfUserId, "own", Outgoing: true));
+        }
+
+        anna.Messages.Add(new FakeTelegramMessage(2002, Connected.AddMinutes(120), 2000, "after my own"));
+        bert.Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(30), 2001, "older but waiting"));
+        var callsBefore = _world.Calls.Count;
+
+        var result = await _harness.PassAsync();
+
+        _world.Calls.Skip(callsBefore).Count(call => call == $"{FakeTelegramConnection.History}:u2000")
+            .ShouldBe(TelegramDefaults.MaxHistoryPagesPerChatPerPass);
+        result.Messages.Select(message => message.ExternalId).ShouldBe(["u2001:2"]);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe(
+            (1 + (TelegramDefaults.MaxHistoryPagesPerChatPerPass * TelegramDefaults.HistoryPageSize)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var passes = 1;
+        while (!_harness.Delivered.Any(message => message.ExternalId == "u2000:2002") && passes < 20)
+        {
+            await _harness.PassAsync();
+            passes++;
+        }
+
+        passes.ShouldBe(9);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("2002");
+        ShouldHaveNoDuplicate();
+    }
+
+    [Test]
+    public async Task The_priority_turn_never_spends_the_calls_reserved_for_the_chats_polled_longest_ago()
+    {
+        const int busyChats = 28;
+        const int lateChats = TelegramDefaults.ReservedOldestPolledCalls;
+        var busy = Enumerable.Range(0, busyChats).Select(user => AddChat(10_000 + user, $"Busy {user}", 1, 1)).ToList();
+        var heavy = AddChat(20_000, "Heavy", 1, 1);
+        var late = Enumerable.Range(0, lateChats).Select(user => AddChat(30_000 + user, $"Late {user}", 1, 1)).ToList();
+        await DrainAsync();
+        _harness.Cursors.Count(cursor => cursor.CursorKind == ChatCursorKind.Conversation).ShouldBe(busyChats + 1 + lateChats);
+        for (var user = 0; user < busyChats; user++)
+        {
+            busy[user].Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(200 + user), 10_000 + user, "busy"));
+        }
+
+        for (var id = 2; id <= 301; id++)
+        {
+            heavy.Messages.Add(new FakeTelegramMessage(id, Connected.AddMinutes(150).AddSeconds(id), FakeTelegram.SelfUserId, "own", Outgoing: true));
+        }
+
+        for (var user = 0; user < lateChats; user++)
+        {
+            late[user].Messages.Add(new FakeTelegramMessage(2, Connected.AddMinutes(100 + user), 30_000 + user, "late"));
+        }
+
+        var callsBefore = _world.Calls.Count;
+
+        var result = await _harness.PassAsync();
+
+        var calls = _world.Calls.Skip(callsBefore).ToList();
+        calls.Count(call => call == $"{FakeTelegramConnection.History}:u20000")
+            .ShouldBe(TelegramDefaults.MaxPriorityCallsPerPass - busyChats);
+        result.Messages.Count(message => message.ExternalId.StartsWith("u3", StringComparison.Ordinal)).ShouldBe(lateChats);
+        calls.Count(call => call.StartsWith(FakeTelegramConnection.History, StringComparison.Ordinal)).ShouldBe(TelegramDefaults.MaxPeerCallsPerPass);
+    }
+
+    [Test]
     public async Task A_full_search_page_holding_an_unmappable_item_does_not_end_the_search()
     {
         var team = await MentionGroupWithCursorAsync(4000);
@@ -332,8 +402,8 @@ public class TelegramInterruptionTests
 
         await _harness.PassAsync();
 
-        _world.Calls.Skip(callsBefore).Count(call => call == $"{FakeTelegramConnection.Search}:s4003").ShouldBeLessThan(TelegramDefaults.MaxSearchCallsPerGroupPerPass);
-        _harness.CursorOf("s4003")!.LastTs.ShouldBe("1");
+        _world.Calls.Skip(callsBefore).Count(call => call == $"{FakeTelegramConnection.Search}:s4002").ShouldBeLessThan(TelegramDefaults.MaxSearchCallsPerGroupPerPass);
+        _harness.CursorOf("s4002")!.LastTs.ShouldBe("1");
     }
 
     [Test]

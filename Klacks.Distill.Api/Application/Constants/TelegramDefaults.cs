@@ -6,7 +6,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// Bounds and fixed values of the Telegram source (design 3.3, 3.6 and 4.2, decisions D17 to D27 of plan 1g1). One pass reads at most
 /// <see cref="MaxDialogPages"/> pages of <see cref="DialogPageSize"/> dialogs plus one call for the pinned dialogs, and at most
 /// <see cref="MaxPeerCallsPerPass"/> history, probe and search calls, <see cref="ReservedOldestPolledCalls"/> of them for the chats
-/// polled longest ago, and at most <see cref="MaxSearchCallsPerGroupPerPass"/> mention searches for one group (when that cap ends a
+/// polled longest ago (the turn by priority stops at <see cref="MaxPriorityCallsPerPass"/>, checked before every call, also inside a
+/// chat), at most <see cref="MaxHistoryPagesPerChatPerPass"/> history calls for one private chat (its first read included), and at
+/// most <see cref="MaxSearchCallsPerGroupPerPass"/> mention searches for one group (when that cap ends a
 /// group's search before it reached the group's cursor, the older mentions are given up: more than that many pages of piled-up mentions
 /// in one group lose the oldest), so at most <see cref="MaxPacedCallsPerPass"/> paced calls in all (with the spacing below, the bound of the time a
 /// pass holds the account's session lock, apart from the time Telegram takes to answer); it reads at most
@@ -26,6 +28,8 @@ public static class TelegramDefaults
     public const int MaxPeerCallsPerPass = 40;
     public const int ReservedOldestPolledCalls = 10;
     public const int MaxSearchCallsPerGroupPerPass = 10;
+    public const int MaxHistoryPagesPerChatPerPass = 5;
+    public const int MaxPriorityCallsPerPass = MaxPeerCallsPerPass - ReservedOldestPolledCalls;
     public const int PinnedDialogCalls = 1;
     public const int MaxPacedCallsPerPass = MaxDialogPages + PinnedDialogCalls + MaxPeerCallsPerPass;
     public const int HistoryPageSize = 50;

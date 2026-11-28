@@ -195,9 +195,11 @@ internal sealed class TelegramPass
     internal static int LastIdOf(ChatCursor cursor) =>
         int.TryParse(cursor.LastTs, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0;
 
-    internal bool TryCall()
+    /// <param name="callLimit">The most chat calls the current turn may have made in all (never above the pass's cap)</param>
+    /// <returns>True when one more chat call may be made; it is then counted</returns>
+    internal bool TryCall(int callLimit)
     {
-        if (Stopped || PeerCalls >= TelegramDefaults.MaxPeerCallsPerPass)
+        if (Stopped || PeerCalls >= Math.Min(callLimit, TelegramDefaults.MaxPeerCallsPerPass))
         {
             return false;
         }

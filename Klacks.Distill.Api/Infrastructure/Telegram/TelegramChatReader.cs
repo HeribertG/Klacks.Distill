@@ -24,8 +24,10 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// those of the account handed over at read time and of the stored account, both of which must allow them. The end of a list is decided
 /// on what Telegram returned, never on what could be mapped: a history walk ends when Telegram returns nothing above the cursor (slots
 /// it returned that cannot be mapped are passed over), a mention search is complete when Telegram returned fewer than a page. Each changed private chat
-/// is read up to <see cref="TelegramDefaults.MaxNewMessagesPerPass"/> new messages, so a flood in one chat never keeps the others
-/// out; a group's mention search takes at most <see cref="TelegramDefaults.MaxSearchCallsPerGroupPerPass"/> calls, and when that cap
+/// is read up to <see cref="TelegramDefaults.MaxNewMessagesPerPass"/> new messages and at most
+/// <see cref="TelegramDefaults.MaxHistoryPagesPerChatPerPass"/> history calls (its first read included), so a flood in one chat never
+/// keeps the others out; the turn by priority may make at most <see cref="TelegramDefaults.MaxPriorityCallsPerPass"/> calls, checked
+/// before every call, so the calls reserved for the chats polled longest ago always stay for them; a group's mention search takes at most <see cref="TelegramDefaults.MaxSearchCallsPerGroupPerPass"/> calls, and when that cap
 /// (not the time limit, a flood wait or the pass's call cap) ends it before it reached the cursor, the older mentions are given up, so
 /// a group never stays blocked and never uses up the calls of the others; the calls are bounded by <see cref="TelegramDefaults.MaxPacedCallsPerPass"/>, which bounds the time the lock is held. A
 /// failure is a result: a lost session asks for a new sign-in, a flood wait closes the flood gate and stops the account, a chat that is
@@ -228,13 +230,13 @@ public sealed class TelegramChatReader(
         var read = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in pass.ChangedByPriority())
         {
-            if (pass.Stopped || pass.PeerCalls >= TelegramDefaults.MaxPeerCallsPerPass - TelegramDefaults.ReservedOldestPolledCalls)
+            if (pass.Stopped || pass.PeerCalls >= TelegramDefaults.MaxPriorityCallsPerPass)
             {
                 break;
             }
 
             read.Add(entry.Key);
-            await ReadChatAsync(pass, connection, entry, cancellationToken);
+            await ReadChatAsync(pass, connection, entry, TelegramDefaults.MaxPriorityCallsPerPass, cancellationToken);
         }
 
         foreach (var entry in pass.ChangedByOldestPoll().Where(entry => !read.Contains(entry.Key)))
@@ -244,22 +246,22 @@ public sealed class TelegramChatReader(
                 break;
             }
 
-            await ReadChatAsync(pass, connection, entry, cancellationToken);
+            await ReadChatAsync(pass, connection, entry, TelegramDefaults.MaxPeerCallsPerPass, cancellationToken);
         }
     }
 
     private static async Task ReadChatAsync(
-        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, CancellationToken cancellationToken)
+        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, int callLimit, CancellationToken cancellationToken)
     {
         try
         {
             if (entry.Dialog.Peer.Kind == TelegramPeerKind.User)
             {
-                await ReadPrivateAsync(pass, connection, entry, cancellationToken);
+                await ReadPrivateAsync(pass, connection, entry, callLimit, cancellationToken);
             }
             else
             {
-                await ReadGroupAsync(pass, connection, entry, cancellationToken);
+                await ReadGroupAsync(pass, connection, entry, callLimit, cancellationToken);
             }
         }
         catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.PeerGone)
@@ -269,25 +271,29 @@ public sealed class TelegramChatReader(
     }
 
     private static async Task ReadPrivateAsync(
-        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, CancellationToken cancellationToken)
+        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, int callLimit, CancellationToken cancellationToken)
     {
         var dialog = entry.Dialog;
         var cursor = pass.CursorOf(entry.Key);
+        var pages = 0;
         if (cursor is null)
         {
-            if (!pass.TryCall())
+            if (!pass.TryCall(callLimit))
             {
                 return;
             }
 
+            pages++;
             var startId = await connection.GetLastIdBeforeAsync(dialog.Peer, pass.WindowStartUtc, cancellationToken);
             cursor = pass.CreateCursor(entry.Key, entry.Label, startId);
         }
 
         cursor.LastPolledUtc = pass.NowUtc;
         var after = TelegramPass.LastIdOf(cursor);
-        while (after < dialog.TopMessageId && !pass.ChatCapReached(entry.Key) && pass.TryCall())
+        while (after < dialog.TopMessageId && !pass.ChatCapReached(entry.Key) && pages < TelegramDefaults.MaxHistoryPagesPerChatPerPass
+            && pass.TryCall(callLimit))
         {
+            pages++;
             var page = await connection.GetHistoryAfterAsync(dialog.Peer, after, cancellationToken);
             pass.AddUsers(page.Users);
             if (page.HighestReturnedId <= after)
@@ -307,7 +313,7 @@ public sealed class TelegramChatReader(
     }
 
     private static async Task ReadGroupAsync(
-        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, CancellationToken cancellationToken)
+        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, int callLimit, CancellationToken cancellationToken)
     {
         var dialog = entry.Dialog;
         var cursor = pass.CursorOf(entry.Key) ?? pass.CreateCursor(entry.Key, entry.Label, null);
@@ -318,7 +324,7 @@ public sealed class TelegramChatReader(
         var below = 0;
         var complete = false;
         var searches = 0;
-        while (searches < TelegramDefaults.MaxSearchCallsPerGroupPerPass && pass.TryCall())
+        while (searches < TelegramDefaults.MaxSearchCallsPerGroupPerPass && pass.TryCall(callLimit))
         {
             searches++;
             var page = await connection.SearchMentionsAsync(dialog.Peer, afterId, below, since, cancellationToken);
