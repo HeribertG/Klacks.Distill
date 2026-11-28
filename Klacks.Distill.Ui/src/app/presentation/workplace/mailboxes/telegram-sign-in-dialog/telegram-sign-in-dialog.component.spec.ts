@@ -148,7 +148,7 @@ describe('TelegramSignInDialogComponent', () => {
       expect(text()).toContain('Distill never sends a message, never marks anything as read and does not itself send a request that sets your online status.');
       expect(text()).not.toContain('makes no request that sets your online status');
       expect(text()).toContain('has not been checked with a real account yet');
-      expect(text()).toContain('Distill asks Telegram to end its sign-in not only when you remove the account but also when you sign in again (the replaced one) or a sign-in fails.');
+      expect(text()).toContain('Distill asks Telegram to end its sign-in not only when you remove the account but also when you sign in again (the replaced one) or a sign-in fails that Telegram may already have accepted.');
       expect(text()).toContain('Telegram messages never reach an AI');
       expect(text()).toContain(DEVICE);
       expect(text()).toContain('The risk is yours.');

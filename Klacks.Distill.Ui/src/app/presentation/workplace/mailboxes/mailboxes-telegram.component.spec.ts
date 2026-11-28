@@ -81,7 +81,7 @@ describe('MailboxesComponent: Telegram accounts', () => {
       await open([telegram()]);
 
       const intro = textOf(host.querySelector('.intro'));
-      expect(intro).toContain('asks Telegram to end a sign-in of its own when you remove the account, when you sign in again (it then ends the replaced one) and when a sign-in fails');
+      expect(intro).toContain('asks Telegram to end a sign-in of its own when you remove the account, when you sign in again (it then ends the replaced one) and when a sign-in fails that Telegram may already have accepted');
       expect(intro).toContain('Telegram messages never go to an AI.');
     });
   });
