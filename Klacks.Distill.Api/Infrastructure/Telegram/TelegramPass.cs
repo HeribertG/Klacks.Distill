@@ -134,7 +134,11 @@ internal sealed class TelegramPass
     /// </summary>
     internal bool ScanStopsBefore(TelegramDialogOffset next) => HasDate(next.DateUtc) && next.DateUtc < ScanStopUtc;
 
-    internal bool IsBacklog(DateTime dateUtc) => dateUtc <= BoundaryUtc;
+    /// <summary>
+    /// Whether a message is backlog: sent strictly before the boundary, the same comparison as the first read's history call (whose date
+    /// offset returns messages sent before it), so a message sent in the boundary second is a later message, never backlog.
+    /// </summary>
+    internal bool IsBacklog(DateTime dateUtc) => dateUtc < BoundaryUtc;
 
     internal bool BeforeWindow(DateTime dateUtc) => dateUtc < WindowStartUtc;
 

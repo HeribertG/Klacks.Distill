@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -145,6 +146,20 @@ public class TelegramChatReaderTests
 
         second.Messages.Select(message => message.ExternalId).ShouldBe(["u2000:62"]);
         second.Messages.Single().IsChatBacklog.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_message_sent_in_the_boundary_second_is_a_later_message_and_is_noted_without_backlog_budget()
+    {
+        var boundary = ChatBacklog.BoundaryFor(Connected);
+        _harness.Account.ChatBacklogTaken = SlackDefaults.FirstRunBacklogMessages;
+        var anna = _world.AddPrivate(2000, "Anna");
+        anna.Messages.Add(new FakeTelegramMessage(1, boundary.AddSeconds(-1), 2000, "just before"));
+        anna.Messages.Add(new FakeTelegramMessage(2, boundary, 2000, "in the boundary second"));
+
+        var result = await _harness.PassAsync();
+
+        result.Messages.Select(message => (message.ExternalId, message.IsChatBacklog)).ShouldBe([("u2000:2", false)]);
     }
 
     [Test]
