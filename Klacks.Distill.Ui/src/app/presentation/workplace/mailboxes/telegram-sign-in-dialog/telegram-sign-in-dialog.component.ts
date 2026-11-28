@@ -31,7 +31,8 @@
  * Closing (also Esc) while a request is open waits for its answer: a code that was just accepted may have created the account.
  * Then it closes with the result, or cancels the waiting sign-in and is dismissed. When the session ends (401) it closes by
  * itself. When the page behind it ends it closes like a click on Cancel. On every step change the focus moves to the heading or
- * to the field of the new step. "Weiter" and "Zurück" name the step they were shown for, so a second click before the new step
+ * to the field of the new step; when a problem appears and no request is open (a refusal that keeps the screen), it moves to the
+ * first field of the shown screen, because the field was disabled while the request ran. "Weiter" and "Zurück" name the step they were shown for, so a second click before the new step
  * is shown does not move again. Open it with openGuardedDialog, the page's injector, a static backdrop, dismissWhenOwnerEnds
  * false and canLeave = allowDismiss(), then configure() it.
  * @param request - New account, or renewal with the account id and the shown name; set by configure()
@@ -376,6 +377,11 @@ export class TelegramSignInDialogComponent {
   private focusEachNewStep(): void {
     const hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const injector = inject(Injector);
+    const focusStep = (step: TelegramDialogStep): void => {
+      const id = STEP_FOCUS_IDS[step];
+      if (id === undefined) return;
+      afterNextRender(() => hostElement.querySelector<HTMLElement>(`#${id}`)?.focus(), { injector });
+    };
     let firstStep = true;
     effect(() => {
       const step = this.step();
@@ -383,9 +389,11 @@ export class TelegramSignInDialogComponent {
         firstStep = false;
         return;
       }
-      const id = STEP_FOCUS_IDS[step];
-      if (id === undefined) return;
-      afterNextRender(() => hostElement.querySelector<HTMLElement>(`#${id}`)?.focus(), { injector });
+      focusStep(step);
+    });
+    effect(() => {
+      if (this.signIn.problem() === null || this.signIn.requestOpen()) return;
+      focusStep(untracked(() => this.step()));
     });
   }
 }

@@ -657,6 +657,49 @@ describe('TelegramSignInDialogComponent', () => {
 
       expect(focusedId()).toBe('telegram-sign-in-api-id');
     });
+
+    it('puts the focus back into the code field after a wrong code, which keeps the same screen', async () => {
+      await toCode();
+      await type('#telegram-sign-in-code', CODE);
+      el<HTMLButtonElement>('#telegram-sign-in-submit-code').focus();
+      await click('#telegram-sign-in-submit-code');
+      const request = http.expectOne({ method: 'POST', url: CODE_URL });
+      expect(focusedId()).not.toBe('telegram-sign-in-code');
+
+      await answer(request, { kind: 'CodeInvalid' }, 422, WAITING);
+
+      expect(errorText()).toBe('The code is wrong. Try again.');
+      expect(focusedId()).toBe('telegram-sign-in-code');
+    });
+
+    it('puts the focus back into the password field after a wrong password', async () => {
+      await toCode();
+      await answer(await sendCode(), { next: 'Password' }, 202, WAITING);
+      await type('#telegram-sign-in-password', PASSWORD);
+      el<HTMLButtonElement>('#telegram-sign-in-submit-password').focus();
+      await click('#telegram-sign-in-submit-password');
+      const request = http.expectOne({ method: 'POST', url: PASSWORD_URL });
+      expect(focusedId()).not.toBe('telegram-sign-in-password');
+
+      await answer(request, { kind: 'PasswordInvalid' }, 422, WAITING);
+
+      expect(errorText()).toBe('The password is wrong. Try again.');
+      expect(focusedId()).toBe('telegram-sign-in-password');
+    });
+
+    it('puts the focus back into the phone field after a start that Distill refuses on the same screen', async () => {
+      await toPhone();
+      await type('#telegram-sign-in-phone', PHONE_TYPED);
+      el<HTMLButtonElement>('#telegram-sign-in-request-code').focus();
+      await click('#telegram-sign-in-request-code');
+      const request = http.expectOne({ method: 'POST', url: START_URL });
+      expect(focusedId()).not.toBe('telegram-sign-in-phone');
+
+      await answer(request, { kind: 'TooManyWaiting' }, 429);
+
+      expect(errorText()).toContain('Two Telegram sign-ins are already waiting.');
+      expect(focusedId()).toBe('telegram-sign-in-phone');
+    });
   });
 
   describe('closing', () => {
