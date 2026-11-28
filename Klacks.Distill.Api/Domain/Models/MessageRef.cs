@@ -12,7 +12,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// name and its conversation label never reach the distiller, the bulk checker, an embedding model, the command loop, the MCP
 /// server or any model-written digest. The flag is set at capture from the account's effective mode and never cleared.
 /// <see cref="SenderIsBot"/> says that a bot or an app sent the chat message (its name is chosen by the app and proves nothing about
-/// who wrote it); false for mail and for every reference stored before the flag existed.
+/// who wrote it); false for mail and for every reference stored before the flag existed. <see cref="FailureReason"/> says why a
+/// failed reference failed (<see cref="MessageFailureReason.Other"/> unless it was skipped after failed passes).
 /// </summary>
 public class MessageRef
 {
@@ -39,6 +40,8 @@ public class MessageRef
     public ProcessingState State { get; set; }
 
     public int Attempts { get; set; }
+
+    public MessageFailureReason FailureReason { get; set; }
 
     public bool BulkPreChecked { get; set; }
 

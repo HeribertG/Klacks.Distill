@@ -39,12 +39,14 @@ public class PoisonMailPipelineTests
     private const long BehindUid = 12;
     private const long LastUid = 13;
     private const int SixPasses = 6;
+    private const int HeaderWriteAtTheSkip = 1;
     private const string PostgresSeverity = "ERROR";
     private const string DiskFullState = "53100";
     private const string UniqueViolationState = "23505";
     private const string DeadlockState = "40P01";
 
     private static readonly DateTime Now = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime MailDate = new(2026, 11, 26, 17, 30, 0, DateTimeKind.Utc);
     private static readonly Guid MailAccount = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly FailedListFilter AllFailed = new() { PageSize = ListPaging.MaxPageSize };
 
@@ -117,7 +119,104 @@ public class PoisonMailPipelineTests
         await pipeline.RunOnceAsync(CancellationToken.None);
 
         (await ReadAccountAsync()).LastError.ShouldBeNull();
-        _messages.RefusedAdds.ShouldBe(PipelineDefaults.MaxFailedPassesPerMail);
+        _messages.RefusedAdds.ShouldBe(PipelineDefaults.MaxFailedPassesPerMail + HeaderWriteAtTheSkip);
+    }
+
+    [Test]
+    public async Task A_poison_mail_whose_header_data_can_be_stored_is_listed_with_its_sender_subject_date_and_external_id()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { ReceivedUtc = MailDate }, Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new FormatException();
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        var item = (await FailedItemsAsync()).ShouldHaveSingleItem();
+        (item.SenderName, item.SenderAddress, item.Subject, item.ReceivedUtc, item.Platform)
+            .ShouldBe(("Anna", "anna@example.org", $"Subject {PoisonUid}", MailDate, MessagePlatform.Mail));
+        (item.ExternalId, item.FailureReason, item.Attempts)
+            .ShouldBe((ExternalOf(PoisonUid), MessageFailureReason.SkippedAfterFailedPasses, PipelineDefaults.MaxFailedPassesPerMail));
+    }
+
+    [Test]
+    public async Task A_poison_mail_whose_header_data_is_refused_too_falls_back_to_the_bare_form_and_is_still_listed()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { ReceivedUtc = MailDate }, Mail(LastUid)];
+        _messages.PoisonedExternalIds.Add(ExternalOf(PoisonUid));
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        var item = (await FailedItemsAsync()).ShouldHaveSingleItem();
+        (item.SenderName, item.SenderAddress, item.Subject, item.ReceivedUtc).ShouldBe((string.Empty, string.Empty, string.Empty, MailDate));
+        (item.ExternalId, item.FailureReason).ShouldBe((ExternalOf(PoisonUid), MessageFailureReason.SkippedAfterFailedPasses));
+        _distiller.DistilledUids.ShouldBe([LastUid]);
+    }
+
+    [Test]
+    public async Task A_skipped_mail_whose_received_time_is_not_utc_is_recorded_bare_with_the_time_of_the_skip()
+    {
+        var notUtc = DateTime.SpecifyKind(MailDate, DateTimeKind.Unspecified);
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { ReceivedUtc = notUtc }, Mail(LastUid)];
+        _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new FormatException();
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        var item = (await FailedItemsAsync()).ShouldHaveSingleItem();
+        (item.Subject, item.ReceivedUtc, item.FailureReason).ShouldBe((string.Empty, Now, MessageFailureReason.SkippedAfterFailedPasses));
+        (await ReadAccountAsync()).LastSeenUid.ShouldBe(LastUid);
+    }
+
+    [Test]
+    public async Task A_mail_with_a_platform_its_mailbox_cannot_carry_is_listed_with_its_header_data_under_the_mail_platform()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { Platform = MessagePlatform.Slack }, Mail(LastUid)];
+        var pipeline = CreatePipeline();
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        var item = (await FailedItemsAsync()).ShouldHaveSingleItem();
+        (item.SenderName, item.Subject, item.Platform, item.FailureReason)
+            .ShouldBe(("Anna", $"Subject {PoisonUid}", MessagePlatform.Mail, MessageFailureReason.SkippedAfterFailedPasses));
+    }
+
+    [Test]
+    public async Task A_mail_already_captured_whose_later_step_fails_with_a_constraint_error_is_marked_skipped_with_its_header_data()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { ReceivedUtc = MailDate }, Mail(LastUid)];
+        var usage = Substitute.For<ILlmUsageRepository>();
+        usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
+        usage.AddAsync(default, default, default, default).ReturnsForAnyArgs(
+            Task.FromException(new DbUpdateException("x", Postgres(UniqueViolationState))));
+        var pipeline = CreatePipeline(usage: usage);
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+        }
+
+        var item = (await FailedItemsAsync()).ShouldHaveSingleItem();
+        (item.Subject, item.ReceivedUtc, item.FailureReason, item.Attempts)
+            .ShouldBe(($"Subject {PoisonUid}", MailDate, MessageFailureReason.SkippedAfterFailedPasses, PipelineDefaults.MaxFailedPassesPerMail));
+    }
+
+    private static async Task<IReadOnlyList<FailedMessageItem>> FailedItemsAsync()
+    {
+        await using var check = TestDatabase.CreateContext();
+        return (await new MessageRepository(check).ListFailedAsync(AllFailed, CancellationToken.None)).Items;
     }
 
     [Test]

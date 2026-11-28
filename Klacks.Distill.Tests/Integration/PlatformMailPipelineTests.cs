@@ -142,7 +142,8 @@ public class PlatformMailPipelineTests
         skipped.ShouldNotBeNull();
         skipped.State.ShouldBe(ProcessingState.Failed);
         skipped.Platform.ShouldBe(MessagePlatform.Mail);
-        skipped.Subject.ShouldBeEmpty();
+        skipped.Subject.ShouldBe("Subject");
+        skipped.FailureReason.ShouldBe(MessageFailureReason.SkippedAfterFailedPasses);
         _distiller.DistilledUids.ShouldBe([PlatformUid]);
         var account = await after.SourceAccounts.AsNoTracking().SingleAsync(stored => stored.Id == MailAccount);
         account.LastSeenUid.ShouldBe(PlatformUid);

@@ -4,6 +4,10 @@ using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
+/// <summary>
+/// One entry of the failed list: the header data as stored, the attempts, the stored external id (for a mail
+/// <c>&lt;UIDVALIDITY&gt;:&lt;UID&gt;</c>, so the mail can be found on the server) and why it failed.
+/// </summary>
 public sealed record FailedMessageItem(
     Guid MessageRefId,
     Guid SourceAccountId,
@@ -14,4 +18,6 @@ public sealed record FailedMessageItem(
     string Subject,
     DateTime ReceivedUtc,
     int Attempts,
+    string ExternalId,
+    MessageFailureReason FailureReason,
     ChatContext? ChatContext = null);

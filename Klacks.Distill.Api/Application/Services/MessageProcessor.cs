@@ -465,6 +465,24 @@ internal sealed class MessageProcessor(
             ? ChatNoteTextSelector.For((await settings.GetAsync(cancellationToken)).NoteLanguage).GroupMessageLabel
             : message.Subject;
 
+    /// <summary>
+    /// The reference of a mail skipped after failed passes, built from the mail's header data cleaned as for any mail, already failed:
+    /// the platform is the mail's own when the account may carry it, otherwise <see cref="MessagePlatform.Mail"/> (a claimed chat
+    /// platform is not stored).
+    /// </summary>
+    internal MessageRef NewSkippedRef(SourceAccount account, SourceMessage message, string externalId)
+    {
+        var skipped = NewRef(account, message, message.Subject, readWithoutAi: false);
+        skipped.ExternalId = externalId;
+        skipped.Platform = SourceAccountKinds.PlatformsOf(account) is { } platforms && platforms.Contains(message.Platform)
+            ? message.Platform
+            : MessagePlatform.Mail;
+        skipped.State = ProcessingState.Failed;
+        skipped.Attempts = PipelineDefaults.MaxFailedPassesPerMail;
+        skipped.FailureReason = MessageFailureReason.SkippedAfterFailedPasses;
+        return skipped;
+    }
+
     private MessageRef NewRef(SourceAccount account, SourceMessage message, string subject, bool readWithoutAi) => new()
     {
         Id = Guid.NewGuid(),

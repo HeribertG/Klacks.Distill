@@ -38,6 +38,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeAccountIcon = "20261127215430_MessageSenderIsBot";
     private const string MigrationBeforeTelegramSource = "20261127222522_SourceAccountIcon";
     private const string TelegramSourceMigration = "20261127235157_TelegramSource";
+    private const string FailingMailCounterMigration = "20261128120000_FailingMailCounter";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
     private const string TelegramRefId = "bcbcbcbc-bcbc-bcbc-bcbc-bcbcbcbcbcbc";
     private const int LongSessionLength = 20000;
@@ -405,6 +406,32 @@ public class MigrationDefaultsTests
         (await RowsAsync(context, AccountRowsQuery)).ShouldBe(accountsBefore);
         (await FailingMailColumnsAsync(context)).ShouldBe(0);
     }
+
+    [Test]
+    public async Task Stored_references_get_the_other_failure_reason_and_going_back_drops_it_and_keeps_every_row()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(FailingMailCounterMigration);
+        (await FailureReasonColumnsAsync(context)).ShouldBe(0);
+        await InsertOldRowsAsync(context);
+        var referencesBefore = await RowsAsync(context, ReferenceRowsQuery);
+        referencesBefore.ShouldNotBeEmpty();
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<int>("SELECT failure_reason AS \"Value\" FROM message_ref").ToListAsync())
+            .ShouldAllBe(reason => reason == (int)MessageFailureReason.Other);
+
+        await context.GetService<IMigrator>().MigrateAsync(FailingMailCounterMigration);
+
+        (await RowsAsync(context, ReferenceRowsQuery)).ShouldBe(referencesBefore);
+        (await FailureReasonColumnsAsync(context)).ShouldBe(0);
+    }
+
+    private static Task<int> FailureReasonColumnsAsync(DbContext context) =>
+        context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'message_ref' AND column_name = 'failure_reason'")
+            .SingleAsync();
 
     private static Task<int> FailingMailColumnsAsync(DbContext context) =>
         context.Database.SqlQueryRaw<int>(

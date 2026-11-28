@@ -188,7 +188,7 @@ public sealed class DistillPipeline(
             {
                 messages.DiscardUnsavedChanges();
                 if (!MailFailureClassifier.CountsAgainstMail(exception)
-                    || !await SkipAfterFailedPassesAsync(account, externalId, exception, counters, cancellationToken))
+                    || !await SkipAfterFailedPassesAsync(account, message, externalId, exception, counters, cancellationToken))
                 {
                     throw;
                 }
@@ -250,8 +250,9 @@ public sealed class DistillPipeline(
     /// classes 22 and 23, an HTTP, socket, I/O or timeout failure, a cancellation) never gets here and ends the pass as before, with the
     /// old mailbox position, its type name as the last error and the stored count untouched. Below
     /// <see cref="PipelineDefaults.MaxFailedPassesPerMail"/> the count is written and nothing is skipped: the caller rethrows, so the pass
-    /// ends as before with the old mailbox position. At that number the mail is recorded as an unreadable mail is (a reference without
-    /// text, listed under the failed messages) and the caller moves past it. The dividing line: only this method counts, and it counts
+    /// ends as before with the old mailbox position. At that number the mail is recorded as failed with
+    /// <see cref="MessageFailureReason.SkippedAfterFailedPasses"/> (a reference without text, with the mail's header data when the
+    /// database takes them, otherwise bare; listed under the failed messages) and the caller moves past it. The dividing line: only this method counts, and it counts
     /// only through its own database write; a failure before a mail is identified (the credential, the IMAP server, listing the
     /// accounts) never gets here, and when the write of the count or of the failed reference itself fails, that exception leaves instead,
     /// so nothing is counted and nothing is skipped. A database that refuses every write therefore never skips a mail.
@@ -259,7 +260,8 @@ public sealed class DistillPipeline(
     /// </summary>
     /// <returns>True when the mail was recorded as failed and the pass may go on behind it</returns>
     private async Task<bool> SkipAfterFailedPassesAsync(
-        SourceAccount account, string externalId, Exception failure, PipelineCounters counters, CancellationToken cancellationToken)
+        SourceAccount account, SourceMessage message, string externalId, Exception failure, PipelineCounters counters,
+        CancellationToken cancellationToken)
     {
         var passes = (string.Equals(account.FailingMailExternalId, externalId, StringComparison.Ordinal) ? account.FailingMailPasses : 0) + 1;
         logger.LogWarning(
@@ -274,15 +276,13 @@ public sealed class DistillPipeline(
         var messageRef = await messages.FindRefAsync(account.Id, externalId, cancellationToken);
         if (messageRef is null)
         {
-            messageRef = NewUnreadableRef(account.Id, externalId);
-            messageRef.State = ProcessingState.Failed;
-            messageRef.Attempts = PipelineDefaults.MaxFailedPassesPerMail;
-            await messages.AddRefAsync(messageRef, cancellationToken);
+            await AddSkippedRefAsync(account, message, externalId, cancellationToken);
             counters.Failed++;
         }
         else if (messageRef.State == ProcessingState.Pending)
         {
             messageRef.State = ProcessingState.Failed;
+            messageRef.FailureReason = MessageFailureReason.SkippedAfterFailedPasses;
             messageRef.Attempts = Math.Max(messageRef.Attempts, PipelineDefaults.MaxFailedPassesPerMail);
             await messages.SaveStateAsync(messageRef, null, cancellationToken);
             counters.Failed++;
@@ -290,6 +290,35 @@ public sealed class DistillPipeline(
 
         logger.LogWarning("A mail of source account {AccountId} was recorded as failed and skipped", account.Id);
         return true;
+    }
+
+    /// <summary>
+    /// Stores the failed reference of a skipped mail with its header data; when the database refuses that write, the bare form without
+    /// sender and subject is stored instead, with the mail's received time when it is a UTC time and the time of the skip otherwise.
+    /// A failure of the bare write leaves, so nothing is skipped.
+    /// </summary>
+    private async Task AddSkippedRefAsync(
+        SourceAccount account, SourceMessage message, string externalId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await messages.AddRefAsync(Processor.NewSkippedRef(account, message, externalId), cancellationToken);
+            return;
+        }
+        catch (MessageStorageException exception)
+        {
+            messages.DiscardUnsavedChanges();
+            logger.LogWarning(
+                "The header data of a skipped mail of source account {AccountId} could not be stored ({ExceptionType}); it is recorded without them",
+                account.Id, exception.InnerException?.GetType().Name);
+        }
+
+        var bare = NewUnreadableRef(account.Id, externalId);
+        bare.ReceivedUtc = message.ReceivedUtc.Kind == DateTimeKind.Utc ? message.ReceivedUtc : clock.UtcNow;
+        bare.State = ProcessingState.Failed;
+        bare.Attempts = PipelineDefaults.MaxFailedPassesPerMail;
+        bare.FailureReason = MessageFailureReason.SkippedAfterFailedPasses;
+        await messages.AddRefAsync(bare, cancellationToken);
     }
 
     private async Task<T?> ReadMailboxAsync<T>(

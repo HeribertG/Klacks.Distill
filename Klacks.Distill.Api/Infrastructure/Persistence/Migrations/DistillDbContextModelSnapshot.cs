@@ -363,6 +363,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("external_id");
 
+                    b.Property<int>("FailureReason")
+                        .HasColumnType("integer")
+                        .HasColumnName("failure_reason");
+
                     b.Property<int>("Platform")
                         .HasColumnType("integer")
                         .HasColumnName("platform");

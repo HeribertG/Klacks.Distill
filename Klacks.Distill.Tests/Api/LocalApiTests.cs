@@ -35,7 +35,8 @@ public class LocalApiTests
         ["providerId", "providerName", "baseUrl", "requiresApiKey", "hasApiKey", "isEnabled"];
 
     private static readonly string[] FailedMessageProperties =
-        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts", "chatContext"];
+        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts", "externalId",
+         "failureReason", "chatContext"];
 
     private static readonly string[] BulkMessageProperties =
         ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked", "promoted", "chatContext"];
@@ -380,6 +381,8 @@ public class LocalApiTests
         items.Select(item => item.GetProperty("sourceAccountId").GetGuid()).ShouldAllBe(id => id == accountId);
         items.Select(item => item.GetProperty("sourceAccountName").GetString()).ShouldAllBe(name => name == "Private");
         items[0].GetProperty("platform").GetString().ShouldBe("Mail");
+        items.Select(item => item.GetProperty("externalId").GetString()).ShouldBe(["7:2", "7:1"]);
+        items.Select(item => item.GetProperty("failureReason").GetString()).ShouldAllBe(reason => reason == "Other");
     }
 
     [Test]

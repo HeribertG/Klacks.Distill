@@ -164,7 +164,8 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .Take(filter.PageSize)
             .Select(row => new FailedMessageItem(
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
-                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.Attempts, row.message.ChatContext))
+                row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.Attempts, row.message.ExternalId,
+                row.message.FailureReason, row.message.ChatContext))
             .ToListAsync(cancellationToken);
 
         return new PagedList<FailedMessageItem>(items, total, filter.Page, filter.PageSize);
