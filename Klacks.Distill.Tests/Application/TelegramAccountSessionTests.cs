@@ -104,7 +104,8 @@ public class TelegramAccountSessionTests
         {
             if (call == FakeTelegramConnection.GetSelf)
             {
-                _accounts.SaveRenewedTelegramSessionAsync(_account.Id, _account.ExternalUserId!, renewed, CancellationToken.None)
+                _accounts.SaveRenewedTelegramSessionAsync(
+                        _account.Id, _account.ExternalUserId!, _account.ProtectedSecret, renewed, CancellationToken.None)
                     .GetAwaiter().GetResult();
             }
 

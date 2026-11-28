@@ -60,6 +60,20 @@ public class TelegramSessionKeeperTests
     }
 
     [Test]
+    public async Task A_rotated_session_keeps_the_authorization_id_of_the_session_it_rotates()
+    {
+        var protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
+        var authorization = Guid.NewGuid();
+
+        (await Keeper(protector).SaveAsync(_account, TelegramStoredSecret.From(ApiHash, UsedSession, authorization), RotatedSession))
+            .ShouldBeTrue();
+
+        TelegramStoredSecret.TryParse(protector.Unprotect(_accounts.Read(_account.Id).ProtectedSecret), out var secret).ShouldBeTrue();
+        secret!.AuthorizationId.ShouldBe(authorization);
+        secret.Session.ShouldBe(RotatedSession);
+    }
+
+    [Test]
     public async Task No_session_an_empty_one_or_the_unchanged_one_is_not_written_or_even_protected()
     {
         var protector = Substitute.For<ISecretProtector>();

@@ -48,6 +48,7 @@ public class TelegramSignInHandlerTests
     private MovableClock _clock = null!;
     private ManualTimeProvider _time = null!;
     private MailboxCreationLock _creationLock = null!;
+    private TelegramSessionLock _lock = null!;
 
     [SetUp]
     public void SetUp()
@@ -59,6 +60,7 @@ public class TelegramSignInHandlerTests
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _clock = new MovableClock(Now);
         _creationLock = new MailboxCreationLock();
+        _lock = new TelegramSessionLock();
     }
 
     [TearDown]
@@ -875,6 +877,62 @@ public class TelegramSignInHandlerTests
     }
 
     [Test]
+    public async Task A_renewal_after_a_pass_rotated_the_old_session_still_succeeds()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        _world.SessionAfterConnect = [1, 1, 1];
+        var renewal = (await RenewAsync(accountId)).Started!.SignInId;
+        var stored = _accounts.Read(accountId).ProtectedSecret;
+        TelegramStoredSecret.TryParse(_protector.Unprotect(stored), out var old).ShouldBeTrue();
+        var rotated = _protector.Protect(old!.WithSession([3, 3, 3]).Serialize());
+        (await _accounts.SaveRotatedSecretAsync(accountId, stored, rotated, CancellationToken.None)).ShouldBeTrue();
+
+        var outcome = await SubmitCodeAsync(renewal, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        TelegramStoredSecret.TryParse(_protector.Unprotect(_accounts.Read(accountId).ProtectedSecret), out var renewed).ShouldBeTrue();
+        renewed!.Session.ShouldBe(new byte[] { 1, 1, 1 });
+        renewed.AuthorizationId.ShouldBe(renewal);
+    }
+
+    [Test]
+    public async Task A_second_completion_for_one_account_never_overwrites_the_first_and_logs_only_its_own_session_out_once()
+    {
+        var accountId = (await SubmitCodeAsync((await StartAsync()).Started!.SignInId, Code)).Completed!.AccountId;
+        var first = (await RenewAsync(accountId)).Started!.SignInId;
+        var second = await AddRenewalBypassingTheStoreCheckAsync(accountId, _store.Find(first)!);
+        (await SubmitCodeAsync(first, Code)).Result.ShouldBe(SubmitTelegramSignInResult.Renewed);
+        var afterFirst = _accounts.Read(accountId).ProtectedSecret;
+
+        var outcome = await SubmitCodeAsync(second, Code);
+
+        outcome.Result.ShouldBe(SubmitTelegramSignInResult.Refused);
+        outcome.Refusal.ShouldBe(TelegramSignInRefusal.RenewalSuperseded);
+        _accounts.Read(accountId).ProtectedSecret.ShouldBe(afterFirst);
+        _world.LoggedOutPacingKeys.Count(key => key == second).ShouldBe(1);
+        _world.LoggedOutPacingKeys.ShouldNotContain(first);
+        _world.OpenConnections.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_session_saved_at_disposal_never_overwrites_a_secret_that_changed_after_the_completion()
+    {
+        _world.SessionAfterDispose = [4, 4, 4, 4];
+        var signInId = (await StartAsync()).Started!.SignInId;
+        _world.WhenDisposed = key =>
+        {
+            var account = _accounts.ListAsync(CancellationToken.None).GetAwaiter().GetResult().Single();
+            _accounts.SaveRotatedSecretAsync(account.Id, account.ProtectedSecret, "rotated-by-a-pass", CancellationToken.None)
+                .GetAwaiter().GetResult();
+        };
+
+        var outcome = await SubmitCodeAsync(signInId, Code);
+
+        _accounts.Read(outcome.Completed!.AccountId).ProtectedSecret.ShouldBe("rotated-by-a-pass");
+        _accounts.Calls.ShouldContain("RenewTelegram:False");
+    }
+
+    [Test]
     public async Task A_renewal_for_a_mail_account_is_refused_before_telegram_is_asked()
     {
         var mail = new SourceAccount { Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.Password, CreatedUtc = Now };
@@ -1009,7 +1067,32 @@ public class TelegramSignInHandlerTests
             NullLogger<StartTelegramSignInCommandHandler>.Instance);
 
     private TelegramSignInCompletion Completion() =>
-        new(_accounts, _store, _protector, _clock, _creationLock, _time, NullLogger<TelegramSignInCompletion>.Instance);
+        new(_accounts, _store, _protector, _clock, _creationLock, _lock, _time, NullLogger<TelegramSignInCompletion>.Instance);
+
+    private async Task<Guid> AddRenewalBypassingTheStoreCheckAsync(Guid accountId, PendingTelegramSignIn twin)
+    {
+        var id = Guid.NewGuid();
+        var pending = new PendingTelegramSignIn
+        {
+            Id = id,
+            Connection = new FakeTelegramConnectionFactory(_world).Create(
+                new TelegramConnectionRequest(id, twin.ApiId, twin.ApiHash, null, TelegramConnectionPurpose.SignIn, false, 0)),
+            ApiId = twin.ApiId,
+            ApiHash = twin.ApiHash,
+            PhoneNumber = twin.PhoneNumber,
+            PhoneCodeHash = twin.PhoneCodeHash,
+            DisplayName = twin.DisplayName,
+            AccountId = accountId,
+            ReplacedProtectedSecret = twin.ReplacedProtectedSecret,
+            ReplacedAuthorizationId = twin.ReplacedAuthorizationId,
+            ExpiresUtc = twin.ExpiresUtc,
+            CodeSentUtc = twin.CodeSentUtc,
+            Phase = TelegramSignInPhase.CodeRequired,
+        };
+        await pending.Connection.ConnectAsync(CancellationToken.None);
+        _store.AddReserved(pending);
+        return id;
+    }
 
     private static TelegramSignInInput Input() => new() { ApiId = "12345", ApiHash = ApiHash, PhoneNumber = Phone };
 }

@@ -91,6 +91,8 @@ public sealed class StartTelegramSignInCommandHandler(
                 DisplayName = displayName.Length > 0 ? displayName : TelegramDefaults.DefaultDisplayName,
                 IconKey = request.AccountId is null ? request.Input?.IconKey : null,
                 AccountId = request.AccountId,
+                ReplacedProtectedSecret = found.ReplacedProtectedSecret,
+                ReplacedAuthorizationId = found.ReplacedAuthorizationId,
                 ExpiresUtc = now.AddSeconds(TelegramDefaults.SignInLifetimeSeconds),
                 CodeSentUtc = now,
                 Phase = TelegramSignInPhase.CodeRequired,
@@ -173,13 +175,15 @@ public sealed class StartTelegramSignInCommandHandler(
             StartTelegramSignInResult.Started, new TelegramSignInStarted(pending.Id, sent.Delivery, pending.ExpiresUtc));
     }
 
-    private async Task<((int ApiId, string ApiHash)? Credentials, StartTelegramSignInOutcome? Failure)> CredentialsOfAsync(
-        StartTelegramSignInCommand request, CancellationToken cancellationToken)
+    private async Task<(
+            (int ApiId, string ApiHash, string? ReplacedProtectedSecret, Guid? ReplacedAuthorizationId)? Credentials,
+            StartTelegramSignInOutcome? Failure)>
+        CredentialsOfAsync(StartTelegramSignInCommand request, CancellationToken cancellationToken)
     {
         if (request.AccountId is not { } accountId)
         {
             return int.TryParse(request.Input?.ApiId, NumberStyles.None, CultureInfo.InvariantCulture, out var apiId) && apiId > 0
-                ? ((apiId, request.Input!.ApiHash), null)
+                ? ((apiId, request.Input!.ApiHash, null, null), null)
                 : (null, Refused(TelegramSignInRefusal.ApiCredentialsInvalid));
         }
 
@@ -197,7 +201,7 @@ public sealed class StartTelegramSignInCommandHandler(
         try
         {
             return TelegramStoredSecret.TryParse(protector.Unprotect(account.ProtectedSecret), out var secret)
-                ? ((account.TelegramApiId.Value, secret.ApiHash), null)
+                ? ((account.TelegramApiId.Value, secret.ApiHash, account.ProtectedSecret, secret.AuthorizationId), null)
                 : (null, Refused(TelegramSignInRefusal.ApiCredentialsInvalid));
         }
         catch (CryptographicException)

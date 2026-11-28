@@ -186,14 +186,15 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     }
 
     public async Task<bool> SaveRenewedTelegramSessionAsync(
-        Guid accountId, string telegramUserId, string protectedSecret, CancellationToken cancellationToken)
+        Guid accountId, string telegramUserId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
     {
         RefuseOverlongSecret(protectedSecret, nameof(protectedSecret));
         var updated = await context.SourceAccounts
             .Where(account => account.Id == accountId
                 && account.Kind == SourceKind.Telegram
                 && account.AuthKind == SourceAuthKind.TelegramSession
-                && account.ExternalUserId == telegramUserId)
+                && account.ExternalUserId == telegramUserId
+                && account.ProtectedSecret == usedProtectedSecret)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(account => account.ProtectedSecret, protectedSecret)

@@ -63,14 +63,16 @@ public class TelegramAccountRepositoryTests
 
         await using var write = TestDatabase.CreateContext();
         var repository = new SourceAccountRepository(write);
-        (await repository.SaveRenewedTelegramSessionAsync(account.Id, "999", "other", CancellationToken.None)).ShouldBeFalse();
-        (await repository.SaveRenewedTelegramSessionAsync(Guid.NewGuid(), "111", "other", CancellationToken.None)).ShouldBeFalse();
+        (await repository.SaveRenewedTelegramSessionAsync(account.Id, "999", "protected", "other", CancellationToken.None)).ShouldBeFalse();
+        (await repository.SaveRenewedTelegramSessionAsync(Guid.NewGuid(), "111", "protected", "other", CancellationToken.None)).ShouldBeFalse();
+        (await repository.SaveRenewedTelegramSessionAsync(account.Id, "111", "replaced-meanwhile", "other", CancellationToken.None))
+            .ShouldBeFalse();
         await using (var unchanged = TestDatabase.CreateContext())
         {
             (await unchanged.SourceAccounts.AsNoTracking().SingleAsync()).ProtectedSecret.ShouldBe("protected");
         }
 
-        (await repository.SaveRenewedTelegramSessionAsync(account.Id, "111", "renewed", CancellationToken.None)).ShouldBeTrue();
+        (await repository.SaveRenewedTelegramSessionAsync(account.Id, "111", "protected", "renewed", CancellationToken.None)).ShouldBeTrue();
 
         await using var check = TestDatabase.CreateContext();
         var stored = await check.SourceAccounts.AsNoTracking().SingleAsync();
@@ -97,7 +99,7 @@ public class TelegramAccountRepositoryTests
         }
 
         await using var write = TestDatabase.CreateContext();
-        (await new SourceAccountRepository(write).SaveRenewedTelegramSessionAsync(slack.Id, "111", "renewed", CancellationToken.None))
+        (await new SourceAccountRepository(write).SaveRenewedTelegramSessionAsync(slack.Id, "111", "slack-secret", "renewed", CancellationToken.None))
             .ShouldBeFalse();
         await using var check = TestDatabase.CreateContext();
         (await check.SourceAccounts.AsNoTracking().SingleAsync()).ProtectedSecret.ShouldBe("slack-secret");
@@ -120,7 +122,7 @@ public class TelegramAccountRepositoryTests
         await using (var write = TestDatabase.CreateContext())
         {
             await Should.ThrowAsync<ArgumentException>(
-                () => new SourceAccountRepository(write).SaveRenewedTelegramSessionAsync(account.Id, "111", tooLong, CancellationToken.None));
+                () => new SourceAccountRepository(write).SaveRenewedTelegramSessionAsync(account.Id, "111", "protected", tooLong, CancellationToken.None));
         }
 
         await using var check = TestDatabase.CreateContext();

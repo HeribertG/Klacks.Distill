@@ -31,6 +31,24 @@ public class TelegramStoredSecretTests
         secret.ToString()!.ShouldNotContain(secret.SessionBase64);
     }
 
+    [Test]
+    public void The_authorization_id_round_trips_survives_a_rotation_and_is_absent_from_a_value_stored_before_it_existed()
+    {
+        var authorization = Guid.NewGuid();
+        var secret = TelegramStoredSecret.From(ApiHash, [1, 2, 3], authorization);
+
+        TelegramStoredSecret.TryParse(secret.Serialize(), out var parsed).ShouldBeTrue();
+        parsed!.AuthorizationId.ShouldBe(authorization);
+        var rotated = parsed.WithSession([4, 5]);
+        rotated.AuthorizationId.ShouldBe(authorization);
+        rotated.ApiHash.ShouldBe(ApiHash);
+        rotated.Session.ShouldBe(new byte[] { 4, 5 });
+        TelegramStoredSecret.TryParse("{\"apiHash\":\"x\",\"session\":\"AQID\"}", out var legacy).ShouldBeTrue();
+        legacy!.AuthorizationId.ShouldBeNull();
+        TelegramStoredSecret.From(ApiHash, [1]).Serialize().ShouldNotContain("authorization");
+        secret.ToString()!.ShouldNotContain(authorization.ToString());
+    }
+
     [TestCase(null)]
     [TestCase("")]
     [TestCase("not json")]

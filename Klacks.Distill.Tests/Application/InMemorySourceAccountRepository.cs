@@ -143,10 +143,10 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     }
 
     public Task<bool> SaveRenewedTelegramSessionAsync(
-        Guid accountId, string telegramUserId, string protectedSecret, CancellationToken cancellationToken)
+        Guid accountId, string telegramUserId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
     {
-        var found = _accounts.TryGetValue(accountId, out var account)
-            && account.Kind == SourceKind.Telegram
+        var found = Matches(accountId, usedProtectedSecret, out var account)
+            && account!.Kind == SourceKind.Telegram
             && account.ExternalUserId == telegramUserId;
         if (found)
         {

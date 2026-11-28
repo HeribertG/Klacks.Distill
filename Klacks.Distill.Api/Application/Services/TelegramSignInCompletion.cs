@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
@@ -17,11 +18,16 @@ namespace Klacks.Distill.Api.Application.Services;
 /// disposed by whoever removed it). Every method expects the caller to hold the sign-in's <see cref="PendingTelegramSignIn.Gate"/>.
 /// Nothing here takes the caller's request token: the Telegram calls are bounded by <see cref="TelegramSignInRules.CallTimeoutSeconds"/>
 /// and the database writes run to their end, because a dropped request must not leave an authorized session that is neither stored
-/// nor ended. It reads the signed-in user, protects <c>{ api_hash, session }</c> (refusing a value over
-/// <see cref="FieldLimits.MaxProtectedSecretLength"/>, logged by length only), and then either renews the account being renewed (only
-/// when the Telegram user is the stored one; otherwise the new session is logged out and nothing changes: <c>WrongAccount</c>; the old
-/// stored session is not logged out remotely) or, under the application-wide creation lock, adds a new account (a second account of the
-/// same Telegram user is refused, the new session is logged out and the existing account is untouched: <c>AccountAlreadyExists</c>).
+/// nor ended. It reads the signed-in user, protects <c>{ api_hash, session, authorization }</c> (the authorization id is this
+/// sign-in's id; a value over <see cref="FieldLimits.MaxProtectedSecretLength"/> is refused, logged by length only), and then either
+/// renews the account being renewed or, under the application-wide creation lock, adds a new account (a second account of the same
+/// Telegram user is refused, the new session is logged out and the existing account is untouched: <c>AccountAlreadyExists</c>).
+/// A renewal runs under the account's session lock (<see cref="ITelegramSessionLock"/>, the same one a pass, a connection test and a
+/// removal hold) and re-reads the account there: only the same Telegram user (otherwise <c>WrongAccount</c>), and only while the
+/// account still holds the authorization this sign-in set out to replace, that is the protected secret read at the start or a rotation
+/// of it (same authorization id; a pass may rotate the old session while the user types the code). When another sign-in renewed the
+/// account meanwhile, nothing is written, the new session is logged out and the sign-in ends as <c>RenewalSuperseded</c>. The write
+/// itself is conditional on the secret re-read under the lock.
 /// Every way out after Telegram authorized the session that does not store it (no session bytes, a value over the limit, a Telegram
 /// failure, a timeout, a refusal, an unexpected exception) tries to log the new session out first. That log-out is best effort,
 /// bounded by <see cref="TelegramDefaults.LogOutTimeoutSeconds"/>: it counts as confirmed only when Telegram ended the session or
@@ -29,14 +35,18 @@ namespace Klacks.Distill.Api.Application.Services;
 /// (also instead of a refusal, a flood wait or an unexpected exception), so the user is told to look in Telegram's device list. It
 /// never claims that no session can be left behind (a crash between the authorization and the write, for one, leaves it). A new
 /// account is NotifyOnly with the preview on, with the name and icon chosen at the start, its user name the first name and the last two
-/// phone digits. After a stored account the connection's session is read once more after disposal; newer bytes replace the stored
-/// ones through the same checked renewal write. Log lines carry ids and kinds only.
+/// phone digits. After a stored account the connection's session is read once more after the connection is disposed: the library hands
+/// out the session only through its save callback, whenever it writes the session (not because of the disposal), so bytes it saved
+/// after the completion read them would otherwise be lost; newer bytes replace the stored ones through the same conditional renewal
+/// write, conditional on the secret this completion stored (a pass that rotated the session meanwhile wins). Log lines carry ids and
+/// kinds only.
 /// </summary>
 /// <param name="accounts">Reads, adds and renews the account</param>
 /// <param name="store">Ends the sign-in</param>
-/// <param name="protector">Protects the stored secret</param>
+/// <param name="protector">Protects the stored secret and reads the one being replaced</param>
 /// <param name="clock">Creation time</param>
 /// <param name="creationLock">Serialises the duplicate check and the insert with every other account creation</param>
+/// <param name="sessionLock">One user of an account's session at a time; held across the renewal</param>
 /// <param name="timeProvider">Drives the bounds of the Telegram calls</param>
 /// <param name="logger">Logs results by kind</param>
 public sealed class TelegramSignInCompletion(
@@ -45,25 +55,49 @@ public sealed class TelegramSignInCompletion(
     ISecretProtector protector,
     IDistillClock clock,
     IMailboxCreationLock creationLock,
+    ITelegramSessionLock sessionLock,
     TimeProvider timeProvider,
     ILogger<TelegramSignInCompletion> logger)
 {
     private static readonly SubmitTelegramSignInOutcome Unavailable = new(SubmitTelegramSignInResult.TelegramUnavailable);
     private static readonly SubmitTelegramSignInOutcome SessionMayRemain = new(SubmitTelegramSignInResult.SessionMayRemain);
+    private static readonly SubmitTelegramSignInOutcome UnknownSignIn = new(SubmitTelegramSignInResult.UnknownSignIn);
 
     public async Task<SubmitTelegramSignInOutcome> CompleteAsync(PendingTelegramSignIn pending)
     {
         var (outcome, stored) = await StoreAuthorizedAsync(pending);
-        if (outcome.Completed is { } completed && stored is { } session)
+        if (outcome.Completed is { } completed && stored is { } written)
         {
-            await KeepSessionSavedOnDisposeAsync(pending, completed.AccountId, session.TelegramUserId, session.Bytes);
+            await KeepSessionSavedAfterDisposalAsync(pending, completed.AccountId, written);
         }
 
         return outcome;
     }
 
-    private async Task<(SubmitTelegramSignInOutcome Outcome, (string TelegramUserId, byte[] Bytes)? Stored)> StoreAuthorizedAsync(
-        PendingTelegramSignIn pending)
+    /// <summary>
+    /// Ends a sign-in that may already be authorized without storing it: logs its session out (best effort), then ends it.
+    /// </summary>
+    /// <returns>True when the log-out was confirmed (Telegram ended the session, or answered that the key was never signed in);
+    /// false when the session may remain</returns>
+    public async Task<bool> AbandonAsync(PendingTelegramSignIn pending)
+    {
+        var loggedOut = await LogOutQuietlyAsync(pending);
+        await EndAsync(pending);
+        return loggedOut;
+    }
+
+    /// <summary>
+    /// Removes the sign-in from the store and disposes its connection, once: only when this call removed it.
+    /// </summary>
+    public async Task EndAsync(PendingTelegramSignIn pending)
+    {
+        if (store.Remove(pending.Id) is { } removed)
+        {
+            await removed.Connection.DisposeAsync();
+        }
+    }
+
+    private async Task<(SubmitTelegramSignInOutcome Outcome, TelegramWrittenSession? Stored)> StoreAuthorizedAsync(PendingTelegramSignIn pending)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramSignInRules.CallTimeoutSeconds), timeProvider);
         try
@@ -75,7 +109,7 @@ public sealed class TelegramSignInCompletion(
                 return (await EndUnstoredAsync(pending, Unavailable), null);
             }
 
-            var protectedSecret = protector.Protect(TelegramStoredSecret.From(pending.ApiHash, session).Serialize());
+            var protectedSecret = protector.Protect(TelegramStoredSecret.From(pending.ApiHash, session, pending.Id).Serialize());
             if (protectedSecret.Length > FieldLimits.MaxProtectedSecretLength)
             {
                 logger.LogError(
@@ -85,11 +119,11 @@ public sealed class TelegramSignInCompletion(
                 return (await EndUnstoredAsync(pending, Unavailable), null);
             }
 
-            var telegramUserId = self.UserId.ToString(CultureInfo.InvariantCulture);
+            var stored = new TelegramWrittenSession(self.UserId.ToString(CultureInfo.InvariantCulture), session, protectedSecret);
             var outcome = pending.AccountId is { } accountId
-                ? await RenewAsync(pending, accountId, telegramUserId, protectedSecret)
-                : await CreateAsync(pending, self, telegramUserId, protectedSecret);
-            return (outcome, (telegramUserId, session));
+                ? await RenewAsync(pending, accountId, stored)
+                : await CreateAsync(pending, self, stored);
+            return (outcome, stored);
         }
         catch (TelegramCallException exception)
         {
@@ -122,73 +156,53 @@ public sealed class TelegramSignInCompletion(
         }
     }
 
-    /// <summary>
-    /// Ends a sign-in that may already be authorized without storing it: logs its session out (best effort), then ends it.
-    /// </summary>
-    /// <returns>True when the log-out was confirmed (Telegram ended the session, or answered that the key was never signed in);
-    /// false when the session may remain</returns>
-    public async Task<bool> AbandonAsync(PendingTelegramSignIn pending)
+    private async Task KeepSessionSavedAfterDisposalAsync(PendingTelegramSignIn pending, Guid accountId, TelegramWrittenSession stored)
     {
-        var loggedOut = await LogOutQuietlyAsync(pending);
-        await EndAsync(pending);
-        return loggedOut;
-    }
-
-    /// <summary>
-    /// Removes the sign-in from the store and disposes its connection, once: only when this call removed it.
-    /// </summary>
-    public async Task EndAsync(PendingTelegramSignIn pending)
-    {
-        if (store.Remove(pending.Id) is { } removed)
-        {
-            await removed.Connection.DisposeAsync();
-        }
-    }
-
-    private async Task KeepSessionSavedOnDisposeAsync(PendingTelegramSignIn pending, Guid accountId, string telegramUserId, byte[] stored)
-    {
-        if (pending.Connection.LatestSession is not { Length: > 0 } latest || latest.AsSpan().SequenceEqual(stored))
+        if (pending.Connection.LatestSession is not { Length: > 0 } latest || latest.AsSpan().SequenceEqual(stored.Bytes))
         {
             return;
         }
 
-        var protectedSecret = protector.Protect(TelegramStoredSecret.From(pending.ApiHash, latest).Serialize());
+        var protectedSecret = protector.Protect(TelegramStoredSecret.From(pending.ApiHash, latest, pending.Id).Serialize());
         if (protectedSecret.Length > FieldLimits.MaxProtectedSecretLength)
         {
             logger.LogError(
-                "The Telegram session of source account {AccountId} saved at disposal has {Length} characters, over the limit; the first one is kept",
+                "The Telegram session of source account {AccountId} saved after disposal has {Length} characters, over the limit; the first one is kept",
                 accountId,
                 protectedSecret.Length);
             return;
         }
 
-        if (!await accounts.SaveRenewedTelegramSessionAsync(accountId, telegramUserId, protectedSecret, CancellationToken.None))
+        if (!await accounts.SaveRenewedTelegramSessionAsync(
+                accountId, stored.TelegramUserId, stored.ProtectedSecret, protectedSecret, CancellationToken.None))
         {
-            logger.LogWarning("The Telegram session of source account {AccountId} saved at disposal could not be stored", accountId);
+            logger.LogWarning(
+                "The Telegram session of source account {AccountId} saved after disposal was not stored: the secret changed meanwhile", accountId);
         }
     }
 
-    private async Task<SubmitTelegramSignInOutcome> RenewAsync(
-        PendingTelegramSignIn pending, Guid accountId, string telegramUserId, string protectedSecret)
+    private async Task<SubmitTelegramSignInOutcome> RenewAsync(PendingTelegramSignIn pending, Guid accountId, TelegramWrittenSession stored)
     {
+        using var lease = await sessionLock.AcquireAsync(accountId, CancellationToken.None);
         var account = await accounts.FindAsync(accountId, CancellationToken.None);
         if (account is null || !SourceAccountKinds.IsTelegram(account))
         {
             logger.LogWarning("Telegram sign-in for source account {AccountId} ended: the account is gone", accountId);
-            return await EndUnstoredAsync(pending, new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.UnknownSignIn));
+            return await EndUnstoredAsync(pending, UnknownSignIn);
         }
 
-        if (!string.Equals(account.ExternalUserId, telegramUserId, StringComparison.Ordinal))
+        if (!string.Equals(account.ExternalUserId, stored.TelegramUserId, StringComparison.Ordinal))
         {
             logger.LogWarning("Telegram sign-in for source account {AccountId} was another Telegram user; nothing changed", accountId);
-            return await EndUnstoredAsync(
-                pending, new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.Refused, Refusal: TelegramSignInRefusal.WrongAccount));
+            return await EndUnstoredAsync(pending, Refused(TelegramSignInRefusal.WrongAccount));
         }
 
-        if (!await accounts.SaveRenewedTelegramSessionAsync(accountId, telegramUserId, protectedSecret, CancellationToken.None))
+        if (!StillHoldsTheReplacedAuthorization(pending, account)
+            || !await accounts.SaveRenewedTelegramSessionAsync(
+                accountId, stored.TelegramUserId, account.ProtectedSecret, stored.ProtectedSecret, CancellationToken.None))
         {
-            logger.LogWarning("Telegram sign-in for source account {AccountId} ended: the account is gone", accountId);
-            return await EndUnstoredAsync(pending, new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.UnknownSignIn));
+            logger.LogWarning("Telegram sign-in for source account {AccountId} ended: another sign-in renewed it meanwhile", accountId);
+            return await EndUnstoredAsync(pending, Refused(TelegramSignInRefusal.RenewalSuperseded));
         }
 
         logger.LogInformation("Telegram session of source account {AccountId} was renewed", accountId);
@@ -196,8 +210,26 @@ public sealed class TelegramSignInCompletion(
             SubmitTelegramSignInResult.Renewed, new TelegramSignInCompleted(accountId, true, account.DisplayName));
     }
 
-    private async Task<SubmitTelegramSignInOutcome> CreateAsync(
-        PendingTelegramSignIn pending, TelegramSelf self, string telegramUserId, string protectedSecret)
+    private bool StillHoldsTheReplacedAuthorization(PendingTelegramSignIn pending, SourceAccount account)
+    {
+        if (string.Equals(account.ProtectedSecret, pending.ReplacedProtectedSecret, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        try
+        {
+            return TelegramStoredSecret.TryParse(protector.Unprotect(account.ProtectedSecret), out var current)
+                && current.AuthorizationId == pending.ReplacedAuthorizationId;
+        }
+        catch (CryptographicException)
+        {
+            logger.LogWarning("The stored secret of source account {AccountId} cannot be decrypted", account.Id);
+            return false;
+        }
+    }
+
+    private async Task<SubmitTelegramSignInOutcome> CreateAsync(PendingTelegramSignIn pending, TelegramSelf self, TelegramWrittenSession stored)
     {
         var account = new SourceAccount
         {
@@ -208,13 +240,13 @@ public sealed class TelegramSignInCompletion(
             Host = string.Empty,
             UseSsl = true,
             UserName = UserNameOf(self),
-            ProtectedSecret = protectedSecret,
+            ProtectedSecret = stored.ProtectedSecret,
             Folder = string.Empty,
             IsEnabled = true,
             ProcessingMode = SourceProcessingMode.NotifyOnly,
             NotifyPreviewEnabled = true,
             IconKey = pending.IconKey,
-            ExternalUserId = telegramUserId,
+            ExternalUserId = stored.TelegramUserId,
             TelegramApiId = pending.ApiId,
             CreatedUtc = clock.UtcNow,
         };
@@ -228,8 +260,7 @@ public sealed class TelegramSignInCompletion(
         if (!added)
         {
             logger.LogWarning("Telegram account was not created: {Refusal}", TelegramSignInRefusal.AccountAlreadyExists);
-            return await EndUnstoredAsync(
-                pending, new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.Refused, Refusal: TelegramSignInRefusal.AccountAlreadyExists));
+            return await EndUnstoredAsync(pending, Refused(TelegramSignInRefusal.AccountAlreadyExists));
         }
 
         logger.LogInformation("Telegram source account {AccountId} was created", account.Id);
@@ -262,6 +293,9 @@ public sealed class TelegramSignInCompletion(
             return false;
         }
     }
+
+    private static SubmitTelegramSignInOutcome Refused(TelegramSignInRefusal refusal) =>
+        new(SubmitTelegramSignInResult.Refused, Refusal: refusal);
 
     private static string UserNameOf(TelegramSelf self) =>
         TextSanitizer.CleanName(

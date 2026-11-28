@@ -43,6 +43,8 @@ internal sealed class FakeTelegram
 
     internal TaskCompletionSource<Guid> FirstDispose { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    internal Action<Guid>? WhenDisposed { get; set; }
+
     internal Task? HoldSignIn { get; set; }
 
     internal Task? HoldPassword { get; set; }

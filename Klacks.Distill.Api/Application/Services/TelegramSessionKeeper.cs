@@ -8,7 +8,7 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// Stores a Telegram session the library rotated during a connection (design 7.2 "Session rotation", decision D14): only when the bytes
-/// changed, protected together with the unchanged api_hash, never over <see cref="FieldLimits.MaxProtectedSecretLength"/> (refused
+/// changed, protected together with the unchanged api_hash and authorization id (a rotation is the same authorization), never over <see cref="FieldLimits.MaxProtectedSecretLength"/> (refused
 /// without a write, logged by length only), with <see cref="ISourceAccountRepository.SaveRotatedSecretAsync"/> conditional on the
 /// protected secret the connection started from (a renewal meanwhile wins), and without the caller's token, so a cancelled pass still
 /// keeps it. On success the account object carries the new protected secret, so a later conditional write of the same caller matches.
@@ -30,7 +30,7 @@ public sealed class TelegramSessionKeeper(ISourceAccountRepository accounts, ISe
             return false;
         }
 
-        var protectedSecret = protector.Protect(TelegramStoredSecret.From(used.ApiHash, latestSession).Serialize());
+        var protectedSecret = protector.Protect(used.WithSession(latestSession).Serialize());
         if (protectedSecret.Length > FieldLimits.MaxProtectedSecretLength)
         {
             logger.LogError(

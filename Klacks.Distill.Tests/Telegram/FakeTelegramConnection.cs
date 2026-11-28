@@ -167,6 +167,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     {
         _world.DisposeCalls[_request.PacingKey] = _world.DisposeCalls.GetValueOrDefault(_request.PacingKey) + 1;
         _world.FirstDispose.TrySetResult(_request.PacingKey);
+        _world.WhenDisposed?.Invoke(_request.PacingKey);
         if (_world.SessionAfterDispose is { } saved)
         {
             LatestSession = saved.ToArray();
