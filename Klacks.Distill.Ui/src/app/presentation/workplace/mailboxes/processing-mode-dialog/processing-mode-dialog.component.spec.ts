@@ -192,12 +192,11 @@ describe('ProcessingModeDialogComponent', () => {
     answerList();
   });
 
-  it('locks the mode with the reason when this kind of account may not use AI, and only the preview switch can change', async () => {
+  it('offers no mode at all when this kind of account may not use AI, and sends "NotifyOnly"', async () => {
     await open({ ...TARGET, aiAllowed: false });
 
-    expect(input('processing-mode-distill').disabled).toBe(true);
-    expect(input('processing-mode-notify-only').disabled).toBe(true);
-    expect(input('processing-mode-preview').disabled).toBe(false);
+    expect(host.querySelector('#processing-mode-distill')).toBeNull();
+    expect(host.querySelector('#processing-mode-notify-only')).toBeNull();
     expect(textOf(host)).toContain('Distill allows no AI for this kind of account.');
 
     input('processing-mode-preview').click();
@@ -208,6 +207,55 @@ describe('ProcessingModeDialogComponent', () => {
     expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true });
     request.flush(null, NO_CONTENT);
     answerList();
+  });
+
+  describe('a Telegram account', () => {
+    const TELEGRAM: ProcessingModeTarget = {
+      accountId: 's-1',
+      displayName: 'Mein Telegram',
+      kind: 'Telegram',
+      mode: 'NotifyOnly',
+      notifyPreviewEnabled: true,
+      includeBotMessages: true,
+      aiAllowed: false,
+    };
+
+    it('says why there is no AI in one sentence, with the Telegram preview, bot and intro texts', async () => {
+      await open(TELEGRAM);
+
+      expect(host.querySelector('#processing-mode-distill')).toBeNull();
+      expect(textOf(el('#processing-mode-no-ai'))).toBe(
+        'Distill never passes Telegram content to an AI, because Telegram\'s terms rule that out for apps like Distill; so this account always runs in "Only notify" mode.',
+      );
+      expect(textOf(el('.hint'))).toBe('A change of the preview or the bots applies from the next pass at the latest. Telegram messages never go to an AI.');
+      expect(textOf(el(`#${BOTS_ID}-hint`))).toContain('private chats with bots');
+      expect(textOf(el(`#${BOTS_ID}-timing`))).toContain('from the next pass at the latest');
+      expect(textOf(host)).not.toContain('switch back to "Summarise with AI"');
+      expect(textOf(host)).not.toContain('threads');
+    });
+
+    it('sends "NotifyOnly", the preview switch and a changed bot switch, never "Distill"', async () => {
+      await open(TELEGRAM);
+      input('processing-mode-preview').click();
+      input(BOTS_ID).click();
+      await settle(fixture);
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: false, includeBotMessages: false });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+
+    it('still sends "NotifyOnly" when the API reported a mode it should not have', async () => {
+      await open({ ...TELEGRAM, mode: 'Distill' });
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
   });
 
   it.each([

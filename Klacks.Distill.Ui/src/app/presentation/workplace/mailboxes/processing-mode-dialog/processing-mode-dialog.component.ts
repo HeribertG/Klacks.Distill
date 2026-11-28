@@ -5,9 +5,10 @@
  * with one honest sentence (ProcessingModeChoiceComponent), preset to what the API reports (a mode this UI does not know
  * starts on "Nur melden", the safe choice), and the note that the change
  * applies at once, also during a running pass, and that a message Distill noted without AI never goes to an AI later. When
- * this kind of account may not use AI, the mode is locked, the reason is said and only the preview switch can change.
- * A Slack account also shows the switch for messages from bots and apps (in both modes, never locked by the AI permission)
- * with when a change takes effect. Saving sends the mode and the preview switch, and the bot switch only when it differs
+ * this kind of account may not use AI, no mode is offered, one sentence says why, only the preview switch can change, and
+ * NotifyOnly is always sent. A chat account (Slack or Telegram) also shows the switch for messages from bots and apps (in
+ * both modes, never locked by the AI permission) with when a change takes effect; a Telegram account gets its own intro,
+ * reason, preview and bot texts (no threads, no switch back to AI). Saving sends the mode and the preview switch, and the bot switch only when it differs
  * from what the API reported (left out means unchanged); when it worked, a toast says so and the dialog closes; a refusal is said in the dialog; when the
  * account is gone or the session ended, the dialog closes by itself. While the request runs it cannot be closed or sent
  * again; the answer is handled only after busy is false again, because closing asks the opener, which refuses while busy()
@@ -27,16 +28,30 @@ import { finalize } from 'rxjs';
 import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { ProcessingModeChange } from '../../../../application/mailboxes/processing-mode-change.interface';
-import { DISTILL_MODE, NOTIFY_ONLY_MODE, SLACK_KIND } from '../../../../domain/constants/source-kinds.constants';
+import { DISTILL_MODE, NOTIFY_ONLY_MODE, SLACK_KIND, TELEGRAM_KIND } from '../../../../domain/constants/source-kinds.constants';
+import { SourceKind } from '../../../../domain/models/mailboxes/source-kind.type';
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
 import { UpdateProcessingModeRequest } from '../../../../domain/models/mailboxes/update-processing-mode-request.interface';
 import { ToastService } from '../../../toast/toast.service';
 import { BotMessagesSwitchComponent } from '../bot-messages-switch/bot-messages-switch.component';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
+import {
+  AI_NOT_ALLOWED_KEY,
+  BOT_MESSAGES_HINT_KEY,
+  BOT_MESSAGES_TIMING_KEY,
+  PREVIEW_HINT_KEY,
+  PROCESSING_MODE_INTRO_KEY,
+  TELEGRAM_BOT_MESSAGES_HINT_KEY,
+  TELEGRAM_BOT_MESSAGES_TIMING_KEY,
+  TELEGRAM_NO_AI_KEY,
+  TELEGRAM_PREVIEW_HINT_KEY,
+  TELEGRAM_PROCESSING_MODE_INTRO_KEY,
+} from '../processing-mode-text-keys.constants';
 import { ProcessingModeTarget } from './processing-mode-target.interface';
 
 const DONE_KEY = 'processing-mode.done';
 const KNOWN_MODES: readonly SourceProcessingMode[] = [DISTILL_MODE, NOTIFY_ONLY_MODE];
+const CHAT_KINDS: readonly SourceKind[] = [SLACK_KIND, TELEGRAM_KIND];
 
 @Component({
   selector: 'app-processing-mode-dialog',
@@ -60,7 +75,16 @@ export class ProcessingModeDialogComponent {
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly aiAllowed = computed(() => this.target()?.aiAllowed ?? true);
-  readonly botSwitchShown = computed(() => this.target()?.kind === SLACK_KIND);
+  readonly telegram = computed(() => this.target()?.kind === TELEGRAM_KIND);
+  readonly botSwitchShown = computed(() => {
+    const kind = this.target()?.kind;
+    return kind !== undefined && CHAT_KINDS.includes(kind);
+  });
+  readonly introKey = computed(() => (this.telegram() ? TELEGRAM_PROCESSING_MODE_INTRO_KEY : PROCESSING_MODE_INTRO_KEY));
+  readonly noAiReasonKey = computed(() => (this.telegram() ? TELEGRAM_NO_AI_KEY : AI_NOT_ALLOWED_KEY));
+  readonly previewHintKey = computed(() => (this.telegram() ? TELEGRAM_PREVIEW_HINT_KEY : PREVIEW_HINT_KEY));
+  readonly botHintKey = computed(() => (this.telegram() ? TELEGRAM_BOT_MESSAGES_HINT_KEY : BOT_MESSAGES_HINT_KEY));
+  readonly botTimingKey = computed(() => (this.telegram() ? TELEGRAM_BOT_MESSAGES_TIMING_KEY : BOT_MESSAGES_TIMING_KEY));
 
   configure(target: ProcessingModeTarget): void {
     this.target.set(target);
@@ -92,7 +116,8 @@ export class ProcessingModeDialogComponent {
   }
 
   private requestFor(target: ProcessingModeTarget): UpdateProcessingModeRequest {
-    const request: UpdateProcessingModeRequest = { mode: this.mode(), notifyPreviewEnabled: this.previewEnabled() };
+    const mode = this.aiAllowed() ? this.mode() : NOTIFY_ONLY_MODE;
+    const request: UpdateProcessingModeRequest = { mode, notifyPreviewEnabled: this.previewEnabled() };
     const includeBotMessages = this.includeBotMessages();
     if (!this.botSwitchShown() || includeBotMessages === target.includeBotMessages) return request;
     return { ...request, includeBotMessages };

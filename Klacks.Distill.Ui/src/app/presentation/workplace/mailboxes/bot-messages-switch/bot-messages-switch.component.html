@@ -11,8 +11,8 @@
     (change)="set(bots.checked)"
   />
   <label class="form-check-label" [for]="switchId()">{{ 'processing-mode.bot-messages' | translate }}</label>
-  <small class="hint" [id]="hintId()">{{ 'processing-mode.bot-messages-hint' | translate }}</small>
+  <small class="hint" [id]="hintId()">{{ hintKey() | translate }}</small>
   @if (timingNote()) {
-    <small class="hint" [id]="timingId()">{{ 'processing-mode.bot-messages-timing' | translate }}</small>
+    <small class="hint" [id]="timingId()">{{ timingKey() | translate }}</small>
   }
 </div>

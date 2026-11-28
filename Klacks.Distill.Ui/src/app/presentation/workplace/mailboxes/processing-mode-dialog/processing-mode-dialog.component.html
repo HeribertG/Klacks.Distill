@@ -3,16 +3,25 @@
     <h2 class="modal-title h5" id="processing-mode-title">{{ 'processing-mode.title' | translate: { name: target()?.displayName } }}</h2>
   </div>
   <div class="modal-body">
-    <p class="hint">{{ 'processing-mode.intro' | translate }}</p>
+    <p class="hint">{{ introKey() | translate }}</p>
     <app-processing-mode-choice
       idPrefix="processing-mode"
       [aiAllowed]="aiAllowed()"
+      [noAiReasonKey]="noAiReasonKey()"
+      [previewHintKey]="previewHintKey()"
       [disabled]="busy()"
       [(mode)]="mode"
       [(previewEnabled)]="previewEnabled"
     />
     @if (botSwitchShown()) {
-      <app-bot-messages-switch idPrefix="processing-mode" [timingNote]="true" [disabled]="busy()" [(includeBotMessages)]="includeBotMessages" />
+      <app-bot-messages-switch
+        idPrefix="processing-mode"
+        [timingNote]="true"
+        [hintKey]="botHintKey()"
+        [timingKey]="botTimingKey()"
+        [disabled]="busy()"
+        [(includeBotMessages)]="includeBotMessages"
+      />
     }
     <div class="field-status" id="processing-mode-status" role="status" aria-live="polite">
       @if (busy()) {

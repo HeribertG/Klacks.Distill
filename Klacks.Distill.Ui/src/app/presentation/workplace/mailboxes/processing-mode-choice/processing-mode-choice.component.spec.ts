@@ -72,14 +72,27 @@ describe('ProcessingModeChoiceComponent', () => {
     expect(input('test-preview').disabled).toBe(false);
   });
 
-  it('locks the mode with the reason when this kind of account may not use AI, and leaves the preview switch free', async () => {
+  it('offers no mode at all when this kind of account may never use AI, says why, and leaves the preview switch free', async () => {
     await show({ aiAllowed: false, mode: 'NotifyOnly' });
 
-    expect(input('test-distill').disabled).toBe(true);
-    expect(input('test-notify-only').disabled).toBe(true);
-    expect(textOf(host)).toContain('Distill allows no AI for this kind of account.');
-    expect(input('test-notify-only').checked).toBe(true);
+    expect(host.querySelector('fieldset')).toBeNull();
+    expect(host.querySelector('#test-distill')).toBeNull();
+    expect(host.querySelector('#test-notify-only')).toBeNull();
+    expect(textOf(host.querySelector('#test-no-ai'))).toBe('Distill allows no AI for this kind of account. It stays on "Only notify".');
     expect(input('test-preview').disabled).toBe(false);
+  });
+
+  it('says the reason and the preview hint it is given', async () => {
+    await show({
+      aiAllowed: false,
+      mode: 'NotifyOnly',
+      noAiReasonKey: 'processing-mode.telegram-no-ai',
+      previewHintKey: 'processing-mode.preview-hint-telegram',
+    });
+
+    expect(textOf(host.querySelector('#test-no-ai'))).toContain('Distill never passes Telegram content to an AI');
+    expect(textOf(host.querySelector('#test-preview-hint'))).toContain('a Telegram note shows at most 280 characters');
+    expect(input('test-preview').getAttribute('aria-describedby')).toBe('test-preview-hint');
   });
 
   it('disables everything while the dialog saves', async () => {

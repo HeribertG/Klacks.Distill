@@ -45,6 +45,17 @@ describe('BotMessagesSwitchComponent', () => {
     expect(input().getAttribute('aria-describedby')).toBe('test-bot-messages-hint test-bot-messages-timing');
   });
 
+  it('says the hint and the timing it is given', async () => {
+    await show({
+      timingNote: true,
+      hintKey: 'processing-mode.bot-messages-hint-telegram',
+      timingKey: 'processing-mode.bot-messages-timing-telegram',
+    });
+
+    expect(textOf(host.querySelector('#test-bot-messages-hint'))).toContain('private chats with bots');
+    expect(textOf(host.querySelector('#test-bot-messages-timing'))).toContain('Switching off takes effect from the next pass at the latest.');
+  });
+
   it('shows the value it is given and hands a change back', async () => {
     await show({ includeBotMessages: false });
     expect(input().checked).toBe(false);
