@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Telegram;
 using Klacks.Distill.Tests.Telegram;
 using Shouldly;
 
@@ -16,6 +17,8 @@ namespace Klacks.Distill.Tests.Infrastructure;
 [TestFixture]
 public class TelegramChatReaderTests
 {
+    private const int ForumTopicTopId = 900;
+
     private static readonly DateTime Connected = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
 
     private FakeTelegram _world = null!;
@@ -182,9 +185,28 @@ public class TelegramChatReaderTests
     {
         var team = _world.AddGroup(TelegramPeerKind.Supergroup, 4000, "Team");
         _world.AddUser(2002, "Cora");
-        team.Messages.Add(Msg(1, 10, 2002, "@owner in the topic") with { FoundByMentionSearch = true });
+        var sent = Connected.AddMinutes(10);
+        var inTopic = new TL.Message
+        {
+            id = 1,
+            date = sent,
+            message = "@owner in the topic",
+            flags = TL.Message.Flags.mentioned,
+            from_id = new TL.PeerUser { user_id = 2002 },
+            peer_id = new TL.PeerChannel { channel_id = 4000 },
+            entities = [new TL.MessageEntityMention { offset = 0, length = 6 }],
+            reply_to = new TL.MessageReplyHeader
+            {
+                flags = TL.MessageReplyHeader.Flags.forum_topic | TL.MessageReplyHeader.Flags.has_reply_to_msg_id,
+                reply_to_msg_id = ForumTopicTopId,
+            },
+        };
+        team.Messages.Add(new FakeTelegramMessage(1, sent, 2002, FoundByMentionSearch: true, Raw: inTopic));
 
-        (await _harness.PassAsync()).Messages.Single().ChatContext.ShouldBe(ChatContext.Mention);
+        var noted = (await _harness.PassAsync()).Messages.Single();
+
+        noted.ExternalId.ShouldBe("s4000:1");
+        noted.ChatContext.ShouldBe(ChatContext.Mention);
     }
 
     [Test]
@@ -407,6 +429,11 @@ public class TelegramChatReaderTests
     [Test]
     public async Task The_time_a_pass_holds_the_session_lock_is_bounded_by_its_call_caps_and_the_pacer()
     {
+        var spacing = TimeSpan.FromMilliseconds(TelegramDefaults.MinCallSpacingMilliseconds);
+        var time = new SteppingTimeProvider(new DateTimeOffset(Connected));
+        _world.Pacer = new TelegramCallPacer(time, spacing);
+        TimedTelegramSessionLock? timed = null;
+        _harness = new TelegramReaderHarness(_world, Connected, inner => timed = new TimedTelegramSessionLock(inner, time));
         for (var user = 0; user < 600; user++)
         {
             var chat = _world.AddPrivate(10_000 + user, $"User {user}");
@@ -430,8 +457,9 @@ public class TelegramChatReaderTests
 
         var pacedCalls = _world.Calls.Count(call => !call.StartsWith(FakeTelegramConnection.Connect, StringComparison.Ordinal));
         pacedCalls.ShouldBeLessThanOrEqualTo(TelegramDefaults.MaxPacedCallsPerPass);
-        TimeSpan.FromMilliseconds((double)TelegramDefaults.MaxPacedCallsPerPass * TelegramDefaults.MinCallSpacingMilliseconds)
-            .ShouldBeLessThan(SlackDefaults.AccountReadTimeLimit);
+        var held = timed!.HeldFor.Single();
+        held.ShouldBe(spacing * (pacedCalls - 1));
+        held.ShouldBeLessThan(SlackDefaults.AccountReadTimeLimit);
     }
 
     [Test]

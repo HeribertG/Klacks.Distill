@@ -4,13 +4,15 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Telegram;
 
 namespace Klacks.Distill.Tests.Telegram;
 
 /// <summary>
-/// The world behind <see cref="FakeTelegramConnection"/>: chats, users, the sign-in answers, failures to inject, a chat list whose
-/// pages name no chat to continue after (<see cref="ChatListWithoutOffsets"/>), and a log of every
-/// call (name and peer key). It follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
+/// The world behind <see cref="FakeTelegramConnection"/>: chats, users, the sign-in answers, failures to inject (the next call of a
+/// kind, or its n-th call counted over all connections: <see cref="FailOn"/>), a chat list whose pages name no chat to continue after
+/// (<see cref="ChatListWithoutOffsets"/>), an optional <see cref="Pacer"/> every chat-list, history and search call waits for (as in
+/// the real wrapper), and a log of every call (name and peer key). It follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
 /// <see cref="TelegramDefaults.DialogPageSize"/>, the history "newer than" a cursor as the next page oldest first, the probe as the
 /// newest id before a date, the mention search newest first below an id and above a cursor. A channel is keyed <c>c</c> + id here
 /// only, because a channel has no peer key in Distill.
@@ -29,6 +31,12 @@ internal sealed class FakeTelegram
     internal List<TelegramConnectionRequest> Requests { get; } = [];
 
     internal Dictionary<string, Queue<TelegramCallException>> Failures { get; } = new(StringComparer.Ordinal);
+
+    internal Dictionary<(string Call, int Occurrence), TelegramCallException> FailuresAt { get; } = [];
+
+    internal Dictionary<string, int> CallCounts { get; } = new(StringComparer.Ordinal);
+
+    internal TelegramCallPacer? Pacer { get; set; }
 
     internal Func<string, bool>? CancelWhen { get; set; }
 
@@ -100,6 +108,8 @@ internal sealed class FakeTelegram
         queue.Enqueue(exception);
     }
 
+    internal void FailOn(string call, int occurrence, TelegramCallException exception) => FailuresAt[(call, occurrence)] = exception;
+
     internal int CallCount(string call) => Calls.Count(entry => entry.StartsWith(call, StringComparison.Ordinal));
 
     internal static string KeyOf(TelegramPeer peer) => peer.Kind == TelegramPeerKind.Channel ? ChannelKeyPrefix + peer.Id : peer.Key;
@@ -107,6 +117,8 @@ internal sealed class FakeTelegram
     internal void Record(string call, string peerKey, CancellationToken cancellationToken)
     {
         Calls.Add(peerKey.Length == 0 ? call : $"{call}:{peerKey}");
+        var occurrence = CallCounts.GetValueOrDefault(call) + 1;
+        CallCounts[call] = occurrence;
         if (CancelWhen?.Invoke(call) == true)
         {
             throw new OperationCanceledException(cancellationToken);
@@ -116,6 +128,11 @@ internal sealed class FakeTelegram
         if (Failures.TryGetValue(call, out var queue) && queue.Count > 0)
         {
             throw queue.Dequeue();
+        }
+
+        if (FailuresAt.Remove((call, occurrence), out var failure))
+        {
+            throw failure;
         }
 
         if (Chats.TryGetValue(peerKey, out var chat) && chat.Gone)

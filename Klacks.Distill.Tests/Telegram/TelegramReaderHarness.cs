@@ -19,7 +19,9 @@ namespace Klacks.Distill.Tests.Telegram;
 
 /// <summary>
 /// Runs the real Telegram reader over the fake Telegram pass after pass and keeps, in memory, what the chat pass would store: the
-/// cursors (replaced only when a result is not a lost session), the external ids of delivered messages, the backlog boundary (from the
+/// cursors (replaced only when a result is not a lost session), every message any pass returned (<see cref="Returned"/>, so a message
+/// returned twice is visible), the external ids of delivered messages (<see cref="Delivered"/>: first returns only, as the chat pass
+/// stores a reference once), the backlog boundary (from the
 /// creation time at the first pass), the backlog count and its closing (by a full walk or by time). Before each pass the switches of
 /// <see cref="Account"/> are written to the stored account, as the chat pass refreshes the account from the database right before the
 /// read. It is the chat pass's storing rule without the database; the database path itself is tested in the pipeline tests.
@@ -30,7 +32,10 @@ internal sealed class TelegramReaderHarness
 
     private readonly DataProtectionSecretProtector _protector = new(new EphemeralDataProtectionProvider());
 
-    internal TelegramReaderHarness(FakeTelegram world, DateTime createdUtc)
+    /// <param name="world">The fake Telegram the reader talks to</param>
+    /// <param name="createdUtc">When the account was connected (the backlog boundary comes from it)</param>
+    /// <param name="readerLock">The session lock the reader takes, wrapping <see cref="SessionLock"/>; the real lock when null</param>
+    internal TelegramReaderHarness(FakeTelegram world, DateTime createdUtc, Func<ITelegramSessionLock, ITelegramSessionLock>? readerLock = null)
     {
         World = world;
         Clock = new MovableClock(createdUtc);
@@ -46,7 +51,7 @@ internal sealed class TelegramReaderHarness
             Accounts, _protector, Substitute.For<IMicrosoftTokenClient>(), Substitute.For<IMicrosoftAccessTokenCache>(),
             Options.Create(new MicrosoftSignInOptions()), NullLogger<MailboxCredentialResolver>.Instance);
         Reader = new TelegramChatReader(
-            new FakeTelegramConnectionFactory(world), SessionLock, FloodGate, Accounts, Credentials,
+            new FakeTelegramConnectionFactory(world), readerLock?.Invoke(SessionLock) ?? SessionLock, FloodGate, Accounts, Credentials,
             new TelegramSessionKeeper(Accounts, _protector, NullLogger<TelegramSessionKeeper>.Instance), Clock,
             NullLogger<TelegramChatReader>.Instance);
     }
@@ -77,6 +82,8 @@ internal sealed class TelegramReaderHarness
 
     internal List<SourceMessage> Delivered { get; } = [];
 
+    internal List<SourceMessage> Returned { get; } = [];
+
     internal async Task<ChatFetchResult> PassAsync(CancellationToken cancellationToken = default)
     {
         if (Account.ChatBacklogBoundaryUtc is null)
@@ -96,6 +103,7 @@ internal sealed class TelegramReaderHarness
         var result = await Reader.FetchNewAsync(
             Account, credential, SourceProcessingMode.NotifyOnly, Cursors.Select(Copy).ToList(), Known,
             new HashSet<string>(StringComparer.Ordinal), cancellationToken);
+        Returned.AddRange(result.Messages);
         if (result.SignInRequired)
         {
             return result;

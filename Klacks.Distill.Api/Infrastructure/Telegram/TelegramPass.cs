@@ -42,7 +42,8 @@ internal sealed class TelegramPass
     /// <param name="selfUserId">The account's own Telegram user id</param>
     /// <param name="includeBots">Whether bot messages are read (the account's switch at read time)</param>
     /// <param name="backlog">The account's backlog state (boundary, taken count, closing)</param>
-    /// <param name="cursors">The stored cursors (untracked copies, changed in place)</param>
+    /// <param name="cursors">The stored cursors; the pass works on copies, so the handed list stays as it was stored (a lost session
+    /// hands it back unchanged)</param>
     /// <param name="known">External ids already stored for the account</param>
     /// <param name="nowUtc">The pass's start</param>
     internal TelegramPass(
@@ -61,11 +62,11 @@ internal sealed class TelegramPass
         {
             if (cursor.CursorKind == ChatCursorKind.DialogList)
             {
-                DialogList = cursor;
+                DialogList = Copy(cursor);
             }
             else if (cursor.CursorKind == ChatCursorKind.Conversation)
             {
-                _cursors[cursor.ConversationId] = cursor;
+                _cursors[cursor.ConversationId] = Copy(cursor);
             }
         }
 
@@ -367,6 +368,13 @@ internal sealed class TelegramPass
 
         return items;
     }
+
+    private static ChatCursor Copy(ChatCursor cursor) => new()
+    {
+        Id = cursor.Id, SourceAccountId = cursor.SourceAccountId, CursorKind = cursor.CursorKind, ConversationId = cursor.ConversationId,
+        ThreadTs = cursor.ThreadTs, ConversationLabel = cursor.ConversationLabel, LastTs = cursor.LastTs,
+        LastActivityUtc = cursor.LastActivityUtc, LastPolledUtc = cursor.LastPolledUtc, FollowUntilUtc = cursor.FollowUntilUtc,
+    };
 
     private static string Label(string label) => label.Length <= FieldLimits.NameLength ? label : label[..FieldLimits.NameLength];
 }

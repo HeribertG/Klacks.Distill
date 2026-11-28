@@ -52,25 +52,31 @@ public class TelegramInterruptionTests
         _world.CancelWhen = null;
         await DrainAsync();
         _harness.Delivered.Count.ShouldBe(40);
-        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(40);
+        _harness.Returned.Count.ShouldBe(40);
+        ShouldHaveNoDuplicate();
     }
 
     [Test]
     public async Task A_flood_wait_stops_the_account_closes_the_gate_and_keeps_the_handled_cursors()
     {
-        AddChat(2000, "Anna", 1, 10);
-        AddChat(2001, "Bert", 1, 10);
-        _world.FailNext(FakeTelegramConnection.History, new TelegramCallException(TelegramErrorKind.FloodWait, 300));
+        AddChat(2000, "Anna", 1, 10, minutesAfterConnecting: 30);
+        AddChat(2001, "Bert", 1, 10, minutesAfterConnecting: 20);
+        _world.FailOn(FakeTelegramConnection.History, 2, new TelegramCallException(TelegramErrorKind.FloodWait, 300));
 
         var result = await _harness.PassAsync();
 
         result.LastError.ShouldBe(SourceAccountErrors.TelegramFloodWait);
+        _world.Calls.ShouldContain($"{FakeTelegramConnection.History}:u2001");
         _harness.FloodGate.ClosedUntil(_harness.Account.Id, _harness.Clock.UtcNow).ShouldBe(_harness.Clock.UtcNow.AddSeconds(300));
-        _harness.Delivered.Count.ShouldBeLessThan(20);
+        result.Messages.Select(Id).ShouldBe(Enumerable.Range(1, 10));
+        result.Messages.ShouldAllBe(message => message.ExternalId.StartsWith("u2000:", StringComparison.Ordinal));
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("10");
+        _harness.CursorOf("u2001")!.LastTs.ShouldBe("0");
         _harness.Clock.UtcNow = _harness.Clock.UtcNow.AddSeconds(301);
         await DrainAsync();
         _harness.Delivered.Count.ShouldBe(20);
-        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(20);
+        _harness.Returned.Count.ShouldBe(20);
+        ShouldHaveNoDuplicate();
     }
 
     [Test]
@@ -154,7 +160,8 @@ public class TelegramInterruptionTests
         first.Messages.ShouldContain(message => message.ExternalId == "u2000:1");
         await DrainAsync();
         _harness.Delivered.Count.ShouldBe(401);
-        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(401);
+        _harness.Returned.Count.ShouldBe(401);
+        ShouldHaveNoDuplicate();
         _harness.Delivered.Where(message => message.ExternalId.StartsWith("u2100:", StringComparison.Ordinal)).Select(Id)
             .ShouldBe(Enumerable.Range(1, 400));
     }
@@ -201,7 +208,7 @@ public class TelegramInterruptionTests
 
         await DrainAsync(maxPasses: 30);
 
-        _harness.Delivered.Select(message => message.ExternalId).Distinct().Count().ShouldBe(_harness.Delivered.Count);
+        ShouldHaveNoDuplicate();
         _harness.CursorOf("s4000")!.LastTs.ShouldBe((PiledUpMentions + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -372,14 +379,25 @@ public class TelegramInterruptionTests
     [Test]
     public async Task A_lost_session_stores_no_cursor_and_asks_for_a_new_sign_in()
     {
-        AddChat(2000, "Anna", 1, 3);
-        _world.FailNext(FakeTelegramConnection.History, new TelegramCallException(TelegramErrorKind.SignInRequired));
+        var anna = AddChat(2000, "Anna", 1, 3, minutesAfterConnecting: 5);
+        var bert = AddChat(2001, "Bert", 1, 2, minutesAfterConnecting: 6);
+        await _harness.PassAsync();
+        var stored = _harness.Cursors.Select(Snapshot).ToList();
+        var deliveredBefore = _harness.Delivered.Count;
+        _harness.Clock.UtcNow = _harness.Clock.UtcNow.AddMinutes(30);
+        anna.Messages.Add(new FakeTelegramMessage(4, Connected.AddMinutes(40), 2000, "new"));
+        bert.Messages.Add(new FakeTelegramMessage(3, Connected.AddMinutes(41), 2001, "new too"));
+        _world.FailOn(
+            FakeTelegramConnection.History, _world.CallCounts[FakeTelegramConnection.History] + 2,
+            new TelegramCallException(TelegramErrorKind.SignInRequired));
 
         var result = await _harness.PassAsync();
 
         result.SignInRequired.ShouldBeTrue();
-        _harness.Cursors.ShouldBeEmpty();
-        _harness.Delivered.ShouldBeEmpty();
+        result.Messages.ShouldBeEmpty();
+        _world.Calls.ShouldContain($"{FakeTelegramConnection.History}:u2001");
+        result.Cursors.Select(Snapshot).ShouldBe(stored, ignoreOrder: true);
+        _harness.Delivered.Count.ShouldBe(deliveredBefore);
     }
 
     private FakeTelegramChat AddChat(long userId, string name, int firstId, int lastId, int minutesAfterConnecting = 10)
@@ -424,6 +442,15 @@ public class TelegramInterruptionTests
             }
         }
     }
+
+    private void ShouldHaveNoDuplicate() =>
+        _harness.Returned.Select(message => message.ExternalId).Distinct(StringComparer.Ordinal).Count().ShouldBe(_harness.Returned.Count);
+
+    private static string Snapshot(ChatCursor cursor) =>
+        string.Join(
+            '|', cursor.Id, cursor.CursorKind, cursor.ConversationId, cursor.ConversationLabel, cursor.LastTs,
+            cursor.LastActivityUtc?.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+            cursor.LastPolledUtc?.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
 
     private static int Id(SourceMessage message) =>
         int.Parse(message.ExternalId[(message.ExternalId.IndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture);

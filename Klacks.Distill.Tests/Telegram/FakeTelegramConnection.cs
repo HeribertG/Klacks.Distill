@@ -5,12 +5,15 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Telegram;
 
 namespace Klacks.Distill.Tests.Telegram;
 
 /// <summary>
 /// A Telegram connection over the in-memory <see cref="FakeTelegram"/>. It never reaches the network. It applies the preview rule of
-/// the real mapper (<see cref="NotifyPreview.Build"/> only when the request allows previews) and counts open connections, so a test can
+/// the real mapper (<see cref="NotifyPreview.Build"/> only when the request allows previews; a message with a raw TL message goes
+/// through the real <see cref="TelegramMessageMapper"/>), waits for the world's pacer before every chat-list, history and search call
+/// when one is set, and counts open connections, so a test can
 /// prove that one session is never used twice at the same time. Like the real wrapper, a call after disposal throws
 /// <see cref="ObjectDisposedException"/>; reading <see cref="LatestSession"/> stays possible.
 /// </summary>
@@ -101,8 +104,9 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         return _world.Self;
     }
 
-    public Task<TelegramDialogPage> GetDialogsAsync(TelegramDialogOffset? offset, CancellationToken cancellationToken)
+    public async Task<TelegramDialogPage> GetDialogsAsync(TelegramDialogOffset? offset, CancellationToken cancellationToken)
     {
+        await PaceAsync(cancellationToken);
         Record(Dialogs, string.Empty, cancellationToken);
         var ordered = MainList().Where(chat => !chat.IsPinned)
             .OrderByDescending(chat => chat.TopUtc).ThenByDescending(chat => chat.TopId).ThenBy(chat => chat.Peer.Kind).ThenBy(chat => chat.Peer.Id)
@@ -114,39 +118,43 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         var next = !reachedEnd && last is not null && !_world.ChatListWithoutOffsets
             ? new TelegramDialogOffset(last.TopUtc, last.TopId, last.Peer)
             : null;
-        return Task.FromResult(PageOf(page, next, reachedEnd));
+        return PageOf(page, next, reachedEnd);
     }
 
-    public Task<TelegramDialogPage> GetPinnedDialogsAsync(CancellationToken cancellationToken)
+    public async Task<TelegramDialogPage> GetPinnedDialogsAsync(CancellationToken cancellationToken)
     {
+        await PaceAsync(cancellationToken);
         Record(Pinned, string.Empty, cancellationToken);
-        return Task.FromResult(PageOf(MainList().Where(chat => chat.IsPinned).ToList(), null, true));
+        return PageOf(MainList().Where(chat => chat.IsPinned).ToList(), null, true);
     }
 
-    public Task<int> GetLastIdBeforeAsync(TelegramPeer peer, DateTime beforeUtc, CancellationToken cancellationToken)
+    public async Task<int> GetLastIdBeforeAsync(TelegramPeer peer, DateTime beforeUtc, CancellationToken cancellationToken)
     {
+        await PaceAsync(cancellationToken);
         Record(Probe, peer.Key, cancellationToken);
         var chat = _world.Chats[peer.Key];
-        return Task.FromResult(chat.Messages.Where(message => message.DateUtc < beforeUtc).Select(message => message.Id).DefaultIfEmpty(0).Max());
+        return chat.Messages.Where(message => message.DateUtc < beforeUtc).Select(message => message.Id).DefaultIfEmpty(0).Max();
     }
 
-    public Task<TelegramMessagePage> GetHistoryAfterAsync(TelegramPeer peer, int afterId, CancellationToken cancellationToken)
+    public async Task<TelegramMessagePage> GetHistoryAfterAsync(TelegramPeer peer, int afterId, CancellationToken cancellationToken)
     {
+        await PaceAsync(cancellationToken);
         Record(History, peer.Key, cancellationToken);
         var messages = _world.Chats[peer.Key].Messages.Where(message => message.Id > afterId)
             .OrderBy(message => message.Id).Take(TelegramDefaults.HistoryPageSize).ToList();
-        return Task.FromResult(PageOf(messages));
+        return PageOf(messages);
     }
 
-    public Task<TelegramMessagePage> SearchMentionsAsync(
+    public async Task<TelegramMessagePage> SearchMentionsAsync(
         TelegramPeer peer, int afterId, int belowId, DateTime? sinceUtc, CancellationToken cancellationToken)
     {
+        await PaceAsync(cancellationToken);
         Record(Search, peer.Key, cancellationToken);
         var messages = _world.Chats[peer.Key].Messages
             .Where(message => message.FoundByMentionSearch && message.Id > afterId && (belowId == 0 || message.Id < belowId)
                 && (sinceUtc is null || message.DateUtc >= sinceUtc))
             .OrderByDescending(message => message.Id).Take(TelegramDefaults.HistoryPageSize).ToList();
-        return Task.FromResult(PageOf(messages));
+        return PageOf(messages);
     }
 
     public async Task LogOutAsync(CancellationToken cancellationToken)
@@ -208,9 +216,17 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
 
     private TelegramMessagePage PageOf(IReadOnlyList<FakeTelegramMessage> messages) =>
         new(
-            messages.Select(message => new TelegramMessageInfo(
+            messages.Select(InfoOf).OfType<TelegramMessageInfo>().ToList(),
+            new Dictionary<long, TelegramUserInfo>(_world.Users));
+
+    private TelegramMessageInfo? InfoOf(FakeTelegramMessage message) =>
+        message.Raw is { } raw
+            ? TelegramMessageMapper.ToInfo(raw, _request.SelfUserId, _request.WithPreview)
+            : new TelegramMessageInfo(
                 message.Id, message.DateUtc, message.SenderUserId, message.Outgoing, message.IsService, message.MentionsSelf, message.IsReply,
                 _request.WithPreview ? NotifyPreview.Build(message.Text) : string.Empty,
-                NotifyPreview.Build(message.Text).Length == 0 ? message.ContentLabel : null)).ToList(),
-            new Dictionary<long, TelegramUserInfo>(_world.Users));
+                NotifyPreview.Build(message.Text).Length == 0 ? message.ContentLabel : null);
+
+    private Task PaceAsync(CancellationToken cancellationToken) =>
+        _world.Pacer?.WaitTurnAsync(_request.PacingKey, cancellationToken) ?? Task.CompletedTask;
 }
