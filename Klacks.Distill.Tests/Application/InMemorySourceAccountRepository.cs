@@ -76,7 +76,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.CompletedTask;
     }
 
-    public Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    public Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, bool mailboxVerified, CancellationToken cancellationToken)
     {
         var found = _accounts.TryGetValue(accountId, out var account) && account.AuthKind == SourceAuthKind.MicrosoftOAuth;
         if (found)
@@ -84,6 +84,10 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
             account!.ProtectedSecret = protectedSecret;
             account.NeedsSignIn = false;
             account.LastError = null;
+            if (!mailboxVerified && account.MailOpenLinkState == MailOpenLinkState.Enabled)
+            {
+                account.MailOpenLinkState = MailOpenLinkState.NeedsRenewal;
+            }
         }
 
         Calls.Add($"SaveRenewedSignIn:{found}");

@@ -27,7 +27,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// the timeout of the HTTP client, the mail server check by its own timeout. The access token of the sign-in itself is not kept. Declined, expired and failed sign-ins end and are forgotten, also one whose application Microsoft rejected; a
 /// poll that got no usable answer from Microsoft does not end the sign-in, it is asked again after the interval. Log lines carry the
 /// result kind and the account id, never a code, a token or a mailbox address. A renewal also drops the cached Graph token of the
-/// account (its open-link state stays: the consent stays at Microsoft). An open-link sign-in is handed to
+/// account; a verified renewal keeps its open-link state (the consent stays at Microsoft), an unverified one turns enabled open links
+/// into "needs renewal" in the same write, because another Microsoft account may have signed in and the links would then search its
+/// mailbox. An open-link sign-in is handed to
 /// <see cref="IOpenLinkConsentCompleter"/> once Microsoft issued the tokens; everything before (expiry, interval, poll, decline) is the same.
 /// </summary>
 /// <param name="repository">Stores the new account or the renewed sign-in</param>
@@ -127,7 +129,7 @@ public sealed class CompleteMicrosoftSignInCommandHandler(
         bool renewed;
         using (await tokenCache.LockAsync(accountId, CancellationToken.None))
         {
-            renewed = await repository.SaveRenewedSignInAsync(accountId, protectedSecret, CancellationToken.None);
+            renewed = await repository.SaveRenewedSignInAsync(accountId, protectedSecret, verified, CancellationToken.None);
             tokenCache.Forget(accountId);
             graphTokens.Forget(accountId);
         }

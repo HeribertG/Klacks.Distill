@@ -228,7 +228,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Failed);
         _store.Find(signIn.Id).ShouldBeNull();
         await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
-        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default, default);
     }
 
     [Test]
@@ -237,7 +237,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         var accountId = Guid.NewGuid();
         var signIn = Hold(accountId);
         PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
-        _repository.SaveRenewedSignInAsync(accountId, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+        _repository.SaveRenewedSignInAsync(accountId, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
         _tokenCache.Store(accountId, "old-chain-access-token", TokenLifetimeSeconds);
 
         var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
@@ -245,7 +245,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.Completed);
         outcome.AccountId.ShouldBe(accountId);
         await _repository.Received(1).SaveRenewedSignInAsync(
-            accountId, Arg.Is<string>(value => _protector.Unprotect(value) == RefreshToken), Arg.Any<CancellationToken>());
+            accountId, Arg.Is<string>(value => _protector.Unprotect(value) == RefreshToken), Arg.Any<bool>(), Arg.Any<CancellationToken>());
         await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
         _tokenCache.TryGet(accountId).ShouldBeNull();
         _tokenCache.LockCount.ShouldBe(0);
@@ -257,7 +257,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
     {
         var signIn = Hold(Guid.NewGuid());
         PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
-        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(false);
+        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(false);
 
         var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
 
@@ -359,7 +359,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         outcome.Result.ShouldBe(CompleteMicrosoftSignInResult.MailboxRefusedLogin);
         outcome.AccountId.ShouldBeNull();
         _store.Find(signIn.Id).ShouldBeNull();
-        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default, default);
         await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
         _tokenCache.TryGet(accountId).ShouldBe("old-chain-access-token");
         _tokenCache.LockCount.ShouldBe(0);
@@ -397,7 +397,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         var signIn = Hold(accountId);
         PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken)));
         MailServerAnswers(answer);
-        _repository.SaveRenewedSignInAsync(accountId, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+        _repository.SaveRenewedSignInAsync(accountId, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
 
         var outcome = await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
 
@@ -405,6 +405,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         outcome.AccountId.ShouldBe(accountId);
         outcome.Renewed.ShouldBeTrue();
         outcome.MailboxVerified.ShouldBe(verified);
+        await _repository.Received(1).SaveRenewedSignInAsync(accountId, Arg.Any<string>(), verified, Arg.Any<CancellationToken>());
         LogShowsNoSecret();
     }
 
@@ -488,7 +489,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
             Arg.Is<PendingMicrosoftSignIn>(held => held.Id == signIn.Id && held.Purpose == MicrosoftSignInPurpose.OpenLinks),
             Arg.Is<MicrosoftTokens>(issued => issued.RefreshToken == RefreshToken && issued.AccessToken == AccessToken));
         await _tester.DidNotReceiveWithAnyArgs().TestAsync(default!, default!, default);
-        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().SaveRenewedSignInAsync(default, default!, default, default);
         await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
@@ -497,12 +498,12 @@ public class CompleteMicrosoftSignInCommandHandlerTests
     {
         var signIn = Hold(Guid.NewGuid());
         PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken, TokenLifetimeSeconds)));
-        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
 
         await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
 
         await _openLinkConsent.DidNotReceiveWithAnyArgs().CompleteAsync(default!, default!);
-        await _repository.Received(1).SaveRenewedSignInAsync(signIn.AccountId!.Value, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _repository.Received(1).SaveRenewedSignInAsync(signIn.AccountId!.Value, Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -512,7 +513,7 @@ public class CompleteMicrosoftSignInCommandHandlerTests
         var signIn = Hold(accountId);
         _graphTokens.Store(accountId, "graph-token-marker", TokenLifetimeSeconds, "graph-source-marker");
         PollAnswers(MicrosoftTokenPollResult.Succeeded(new MicrosoftTokens(AccessToken, RefreshToken, TokenLifetimeSeconds)));
-        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+        _repository.SaveRenewedSignInAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(true);
 
         await _handler.Handle(new CompleteMicrosoftSignInCommand(signIn.Id), CancellationToken.None);
 

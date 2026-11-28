@@ -44,9 +44,16 @@ public interface ISourceAccountRepository
     /// <summary>
     /// Stores the refresh token of a new Microsoft sign-in for an existing Microsoft account, clears the "needs new sign-in" flag and the
     /// last error, pins the mail server to the fixed Microsoft host with TLS (an access token goes only there), and keeps everything else (mailbox position, message references, notes).
+    /// A renewal the mail server could not verify sets enabled open links to <see cref="Domain.Enums.MailOpenLinkState.NeedsRenewal"/> in
+    /// the same write (another Microsoft account may have signed in, and the links would search its mailbox); any other open-link state,
+    /// and every state after a verified renewal, stays.
     /// </summary>
+    /// <param name="accountId">The renewed account</param>
+    /// <param name="protectedSecret">The encrypted new refresh token</param>
+    /// <param name="mailboxVerified">Whether the mail server accepted the new sign-in for this mailbox</param>
+    /// <param name="cancellationToken">Cancels the write</param>
     /// <returns>False when no Microsoft account has this id</returns>
-    Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
+    Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, bool mailboxVerified, CancellationToken cancellationToken);
 
     /// <summary>
     /// Replaces only the stored secret of a password account (its encrypted password). Flag, last error and mailbox position stay as

@@ -71,7 +71,7 @@ public class SourceAccountSignInStateTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new SourceAccountRepository(context).SaveRenewedSignInAsync(id, NewSecret, CancellationToken.None)).ShouldBeTrue();
+            (await new SourceAccountRepository(context).SaveRenewedSignInAsync(id, NewSecret, true, CancellationToken.None)).ShouldBeTrue();
         }
 
         var stored = await ReadAsync(id);
@@ -80,6 +80,30 @@ public class SourceAccountSignInStateTests
         stored.LastError.ShouldBeNull();
         stored.UidValidity.ShouldBe(UidValidity);
         stored.LastSeenUid.ShouldBe(LastSeenUid);
+    }
+
+    [TestCase(MailOpenLinkState.Enabled, false, MailOpenLinkState.NeedsRenewal)]
+    [TestCase(MailOpenLinkState.Enabled, true, MailOpenLinkState.Enabled)]
+    [TestCase(MailOpenLinkState.NotSetUp, false, MailOpenLinkState.NotSetUp)]
+    [TestCase(MailOpenLinkState.NeedsRenewal, false, MailOpenLinkState.NeedsRenewal)]
+    [TestCase(MailOpenLinkState.NeedsRenewal, true, MailOpenLinkState.NeedsRenewal)]
+    public async Task A_renewal_the_mail_server_could_not_verify_puts_enabled_open_links_up_for_renewal(
+        MailOpenLinkState before, bool mailboxVerified, MailOpenLinkState after)
+    {
+        var id = Guid.NewGuid();
+        var account = NewAccount(id, SourceAuthKind.MicrosoftOAuth, OldSecret);
+        account.MailOpenLinkState = before;
+        await SeedAsync(account);
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new SourceAccountRepository(context).SaveRenewedSignInAsync(id, NewSecret, mailboxVerified, CancellationToken.None))
+                .ShouldBeTrue();
+        }
+
+        var stored = await ReadAsync(id);
+        stored.MailOpenLinkState.ShouldBe(after);
+        stored.ProtectedSecret.ShouldBe(NewSecret);
     }
 
     [Test]
@@ -94,7 +118,7 @@ public class SourceAccountSignInStateTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new SourceAccountRepository(context).SaveRenewedSignInAsync(id, NewSecret, CancellationToken.None)).ShouldBeTrue();
+            (await new SourceAccountRepository(context).SaveRenewedSignInAsync(id, NewSecret, true, CancellationToken.None)).ShouldBeTrue();
         }
 
         var stored = await ReadAsync(id);
@@ -112,8 +136,8 @@ public class SourceAccountSignInStateTests
         await using (var context = TestDatabase.CreateContext())
         {
             var repository = new SourceAccountRepository(context);
-            (await repository.SaveRenewedSignInAsync(Guid.NewGuid(), NewSecret, CancellationToken.None)).ShouldBeFalse();
-            (await repository.SaveRenewedSignInAsync(passwordId, NewSecret, CancellationToken.None)).ShouldBeFalse();
+            (await repository.SaveRenewedSignInAsync(Guid.NewGuid(), NewSecret, true, CancellationToken.None)).ShouldBeFalse();
+            (await repository.SaveRenewedSignInAsync(passwordId, NewSecret, false, CancellationToken.None)).ShouldBeFalse();
         }
 
         (await ReadAsync(passwordId)).ProtectedSecret.ShouldBe(OldSecret);
@@ -160,7 +184,7 @@ public class SourceAccountSignInStateTests
         await SeedAsync(NewAccount(id, SourceAuthKind.MicrosoftOAuth, OldSecret));
         await using (var renewal = TestDatabase.CreateContext())
         {
-            (await new SourceAccountRepository(renewal).SaveRenewedSignInAsync(id, RenewedSecret, CancellationToken.None)).ShouldBeTrue();
+            (await new SourceAccountRepository(renewal).SaveRenewedSignInAsync(id, RenewedSecret, true, CancellationToken.None)).ShouldBeTrue();
         }
 
         await using (var lateOldChain = TestDatabase.CreateContext())

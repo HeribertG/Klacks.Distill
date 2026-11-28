@@ -87,7 +87,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
                 cancellationToken);
     }
 
-    public async Task<bool> SaveRenewedSignInAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken)
+    public async Task<bool> SaveRenewedSignInAsync(
+        Guid accountId, string protectedSecret, bool mailboxVerified, CancellationToken cancellationToken)
     {
         var updated = await context.SourceAccounts
             .Where(account => account.Id == accountId && account.Kind == SourceKind.Imap && account.AuthKind == SourceAuthKind.MicrosoftOAuth)
@@ -98,7 +99,12 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
                     .SetProperty(account => account.Port, MicrosoftMailboxDefaults.ImapPort)
                     .SetProperty(account => account.UseSsl, true)
                     .SetProperty(account => account.NeedsSignIn, false)
-                    .SetProperty(account => account.LastError, (string?)null),
+                    .SetProperty(account => account.LastError, (string?)null)
+                    .SetProperty(
+                        account => account.MailOpenLinkState,
+                        account => !mailboxVerified && account.MailOpenLinkState == MailOpenLinkState.Enabled
+                            ? MailOpenLinkState.NeedsRenewal
+                            : account.MailOpenLinkState),
                 cancellationToken);
         return updated > 0;
     }
