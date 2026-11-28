@@ -71,7 +71,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
         modelBuilder.Entity<MessageRef>(entity =>
         {
             entity.ToTable("message_ref", table =>
-                table.HasCheckConstraint(MessageRefCheckConstraints.TelegramExcludedName, MessageRefCheckConstraints.TelegramExcluded));
+            {
+                table.HasCheckConstraint(MessageRefCheckConstraints.TelegramExcludedName, MessageRefCheckConstraints.TelegramExcluded);
+                table.HasCheckConstraint(MessageRefCheckConstraints.ExpiredHoldsNoTextName, MessageRefCheckConstraints.ExpiredHoldsNoText);
+            });
             entity.HasIndex(message => new { message.SourceAccountId, message.ExternalId }).IsUnique();
             entity.HasOne<SourceAccount>()
                 .WithMany()

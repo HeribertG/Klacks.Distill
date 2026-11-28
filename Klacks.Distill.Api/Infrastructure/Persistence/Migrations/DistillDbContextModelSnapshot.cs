@@ -441,6 +441,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("message_ref", null, t =>
                         {
+                            t.HasCheckConstraint("ck_message_ref_expired_holds_no_text", "state <> 4 OR (sender_name = '' AND sender_address = '' AND subject = '' AND chat_thread_ts IS NULL AND internet_message_id IS NULL AND chat_context IS NULL)");
+
                             t.HasCheckConstraint("ck_message_ref_telegram_excluded", "platform <> 4 OR excluded_from_ai = true");
                         });
                 });

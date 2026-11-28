@@ -7,7 +7,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// <summary>
 /// The check constraints of <c>message_ref</c>. <see cref="TelegramExcluded"/> stores a Telegram reference only with
 /// <c>excluded_from_ai = true</c>, so no code path can make a Telegram message eligible for a model (the trigger of the messenger
-/// migration already keeps the flag from being cleared).
+/// migration already keeps the flag from being cleared). <see cref="ExpiredHoldsNoText"/> keeps a bare reference (state Expired, a
+/// mail reference the retention purge keeps until the mailbox position has passed it) free of sender name, sender address, subject,
+/// thread timestamp, Message-ID and chat context.
 /// </summary>
 public static class MessageRefCheckConstraints
 {
@@ -15,4 +17,9 @@ public static class MessageRefCheckConstraints
 
     public static string TelegramExcluded { get; } =
         $"platform <> {(int)MessagePlatform.Telegram} OR excluded_from_ai = true";
+
+    public const string ExpiredHoldsNoTextName = "ck_message_ref_expired_holds_no_text";
+
+    public static string ExpiredHoldsNoText { get; } =
+        $"state <> {(int)ProcessingState.Expired} OR (sender_name = '' AND sender_address = '' AND subject = '' AND chat_thread_ts IS NULL AND internet_message_id IS NULL AND chat_context IS NULL)";
 }
