@@ -109,15 +109,17 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     {
         await PaceAsync(cancellationToken);
         Record(Dialogs, string.Empty, cancellationToken);
+        _world.DialogOffsets.Add(offset);
         var ordered = MainList().Where(chat => !chat.IsPinned)
             .OrderByDescending(chat => chat.TopUtc).ThenByDescending(chat => chat.TopId).ThenBy(chat => chat.Peer.Kind).ThenBy(chat => chat.Peer.Id)
             .ToList();
-        var start = offset is null ? 0 : ordered.FindIndex(chat => chat.Peer == offset.Peer) + 1;
+        var start = offset is null || offset.DateUtc == DateTime.MinValue ? 0 : ordered.FindIndex(chat => ComesAfter(chat, offset));
+        start = start < 0 ? ordered.Count : start;
         var page = ordered.Skip(start).Take(TelegramDefaults.DialogPageSize).ToList();
-        var last = page.LastOrDefault();
+        var lastDated = page.LastOrDefault(chat => !chat.TopDateMissing);
         var reachedEnd = start + page.Count >= ordered.Count;
-        var next = !reachedEnd && last is not null && !_world.ChatListWithoutOffsets
-            ? new TelegramDialogOffset(last.ReportedTopUtc, last.TopId, last.Peer)
+        var next = !reachedEnd && lastDated is not null && !_world.ChatListWithoutOffsets
+            ? new TelegramDialogOffset(lastDated.TopUtc, lastDated.TopId, lastDated.Peer)
             : null;
         return PageOf(page, next, reachedEnd);
     }
@@ -205,6 +207,12 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         ObjectDisposedException.ThrowIf(_disposed, this);
         _world.Record(call, peerKey, cancellationToken);
     }
+
+    private static bool ComesAfter(FakeTelegramChat chat, TelegramDialogOffset offset) =>
+        chat.TopUtc < offset.DateUtc
+        || (chat.TopUtc == offset.DateUtc && chat.TopId < offset.MessageId)
+        || (chat.TopUtc == offset.DateUtc && chat.TopId == offset.MessageId
+            && (chat.Peer.Kind > offset.Peer.Kind || (chat.Peer.Kind == offset.Peer.Kind && chat.Peer.Id > offset.Peer.Id)));
 
     private IEnumerable<FakeTelegramChat> MainList() =>
         _world.Chats.Values.Where(chat => chat.Messages.Count > 0);

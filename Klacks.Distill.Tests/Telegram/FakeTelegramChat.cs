@@ -8,7 +8,7 @@ namespace Klacks.Distill.Tests.Telegram;
 /// One chat of the fake Telegram: its peer, its title (groups) and its messages; pinned, archived or gone as a test sets it, and a top
 /// message the chat list names although the history no longer has it (<see cref="TopOverride"/>, a message deleted meanwhile), and a
 /// top message whose date the chat list does not carry (<see cref="TopDateMissing"/>: the chat keeps its place in the list, but its
-/// dialog and the offset after it show no date, as the real wrapper reports a top message missing from the answer).
+/// dialog shows no date, as the real wrapper reports a top message missing from the answer, and no next page starts after it).
 /// </summary>
 internal sealed class FakeTelegramChat(TelegramPeer peer, string title = "")
 {

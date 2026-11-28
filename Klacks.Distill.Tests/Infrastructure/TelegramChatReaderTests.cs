@@ -271,7 +271,30 @@ public class TelegramChatReaderTests
         var result = await _harness.PassAsync();
 
         _world.CallCount(FakeTelegramConnection.Dialogs).ShouldBe(2);
-        result.Messages.Select(message => message.ExternalId).ShouldContain("u2001:1");
+        _world.DialogOffsets.Skip(1).ShouldAllBe(offset => offset != null && offset.DateUtc != DateTime.MinValue);
+        result.Messages.Select(message => message.ExternalId).ShouldBe(["u2001:1", "u2002:1"], ignoreOrder: true);
+        _world.CallCount($"{FakeTelegramConnection.Backlog}:u2002").ShouldBe(1);
+        _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldBe(Connected);
+    }
+
+    [Test]
+    public async Task A_chat_list_page_without_any_dated_dialog_ends_the_scan_incomplete_and_the_watermark_stays()
+    {
+        for (var channel = 1; channel <= TelegramDefaults.DialogPageSize; channel++)
+        {
+            var news = _world.AddGroup(TelegramPeerKind.Channel, 5000 + channel, $"News {channel}");
+            news.Messages.Add(Msg(1, 20 + channel, 7000, "post"));
+            news.TopDateMissing = true;
+        }
+
+        _world.AddPrivate(2000, "Anna").Messages.Add(Msg(1, 5, 2000, "below the channels"));
+
+        var result = await _harness.PassAsync();
+
+        result.Messages.ShouldBeEmpty();
+        result.LastError.ShouldBeNull();
+        _world.CallCount(FakeTelegramConnection.Dialogs).ShouldBe(1);
+        _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldBeNull();
     }
 
     [Test]

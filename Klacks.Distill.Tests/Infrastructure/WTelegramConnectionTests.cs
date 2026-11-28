@@ -263,6 +263,54 @@ public class WTelegramConnectionTests
     }
 
     [Test]
+    public async Task A_full_slice_whose_last_chats_have_no_date_continues_after_the_last_dated_chat()
+    {
+        const int lastDated = 97;
+        var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerUser { user_id = id }, top_message = id }).ToArray();
+        var script = Script().Answer<TL.Methods.Messages_GetDialogs>(_ => new Messages_DialogsSlice
+        {
+            count = 300,
+            dialogs = dialogs,
+            messages = dialogs.Take(lastDated)
+                .Select(dialog => (MessageBase)new Message { id = dialog.top_message, date = Sent, peer_id = dialog.peer })
+                .ToArray(),
+            users = dialogs.ToDictionary(dialog => ((PeerUser)dialog.peer).user_id, dialog => new User { id = ((PeerUser)dialog.peer).user_id, access_hash = 1 }),
+            chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetDialogsAsync(null, CancellationToken.None);
+
+        page.Dialogs.Count.ShouldBe(100);
+        page.Next.ShouldNotBeNull();
+        page.Next.Peer.Id.ShouldBe(lastDated);
+        page.Next.MessageId.ShouldBe(lastDated);
+        page.Next.DateUtc.ShouldBe(Sent);
+        page.ReachedEnd.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_full_slice_without_any_dated_chat_has_no_next_page_but_has_not_reached_the_end()
+    {
+        var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerUser { user_id = id }, top_message = id }).ToArray();
+        var script = Script().Answer<TL.Methods.Messages_GetDialogs>(_ => new Messages_DialogsSlice
+        {
+            count = 300,
+            dialogs = dialogs,
+            messages = [],
+            users = dialogs.ToDictionary(dialog => ((PeerUser)dialog.peer).user_id, dialog => new User { id = ((PeerUser)dialog.peer).user_id, access_hash = 1 }),
+            chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetDialogsAsync(null, CancellationToken.None);
+
+        page.Dialogs.Count.ShouldBe(100);
+        page.Next.ShouldBeNull();
+        page.ReachedEnd.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task A_full_slice_of_channels_only_has_a_next_page()
     {
         var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerChannel { channel_id = id }, top_message = id }).ToArray();

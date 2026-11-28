@@ -31,7 +31,9 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// "sent before a date" (<c>offset_date</c> = the date, <c>limit</c> = what the caller asks for; "results are ordered by date
 /// (descending)", so these are the newest messages before it), the mention search with <c>inputMessagesFilterMyMentions</c> and an empty query,
 /// the chat list of folder 0 without pinned chats (a page is the end of the list only when Telegram answers with the whole list or a
-/// short slice; the next page starts after the last chat of the page Distill can address), the pinned chats of folder 0, the own user
+/// short slice; the next page starts after the last chat of the page Distill can address whose top message came with a date, since a
+/// date offset of 0 asks Telegram for the top of the list again; a page without such a chat has no next page and is not the end), the
+/// pinned chats of folder 0, the own user
 /// by an explicit <c>inputUserSelf</c>. The
 /// sign-in is explicit (decision D4): send code (a finished authorization in its answer counts as signed in, a payment demand is a
 /// refusal), resend, sign in (a <c>SESSION_PASSWORD_NEEDED</c> answer is the password step; a sign-up answer is never followed), the
@@ -361,7 +363,10 @@ public sealed class WTelegramConnection : ITelegramConnection
                 dialog.folder_id,
                 dialog.unread_mentions_count,
                 pinned || dialog.flags.HasFlag(Dialog.Flags.pinned)));
-            next = new TelegramDialogOffset(topUtc, dialog.top_message, peer);
+            if (topUtc != DateTime.MinValue)
+            {
+                next = new TelegramDialogOffset(topUtc, dialog.top_message, peer);
+            }
         }
 
         var hasMore = mayHaveMore && rawDialogs.Length >= TelegramDefaults.DialogPageSize;

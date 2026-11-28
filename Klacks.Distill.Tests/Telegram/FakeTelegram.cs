@@ -12,9 +12,11 @@ namespace Klacks.Distill.Tests.Telegram;
 /// The world behind <see cref="FakeTelegramConnection"/>: chats, users, the sign-in answers, failures to inject (the next call of a
 /// kind, or its n-th call counted over all connections: <see cref="FailOn"/>), a chat list whose pages name no chat to continue after
 /// (<see cref="ChatListWithoutOffsets"/>), an optional <see cref="Pacer"/> every chat-list, history and search call waits for (as in
-/// the real wrapper), a log of every call (name and peer key) and of every message a call handed out (<see cref="Fetched"/>). It
-/// follows the documented semantics the real wrapper relies on: the chat list newest first in pages of
-/// <see cref="TelegramDefaults.DialogPageSize"/>, the history "newer than" a cursor as the next page oldest first, the history before a
+/// the real wrapper), a log of every call (name and peer key), of every chat-list offset (<see cref="DialogOffsets"/>) and of every
+/// message a call handed out (<see cref="Fetched"/>). It follows the documented semantics the real wrapper relies on: the chat list
+/// newest first in pages of <see cref="TelegramDefaults.DialogPageSize"/>, paged as Telegram pages it (assumed): strictly after the
+/// offset's top date, then its top id, then its chat, by the real top date even where the list shows none, and from the top again for
+/// an offset date of 0; the next page starts after the last chat of a page that shows a date, as the real wrapper does, the history "newer than" a cursor as the next page oldest first, the history before a
 /// date as the newest messages sent strictly before it, newest first, the mention search newest first below an id and above a cursor,
 /// with a total count of every match above the cursor (assumed: Telegram's count honours <c>min_id</c> and <c>min_date</c>). A channel is keyed <c>c</c> + id here
 /// only, because a channel has no peer key in Distill.
@@ -33,6 +35,8 @@ internal sealed class FakeTelegram
     internal List<FakeTelegramFetch> Fetched { get; } = [];
 
     internal List<TelegramConnectionRequest> Requests { get; } = [];
+
+    internal List<TelegramDialogOffset?> DialogOffsets { get; } = [];
 
     internal Dictionary<string, Queue<TelegramCallException>> Failures { get; } = new(StringComparer.Ordinal);
 
