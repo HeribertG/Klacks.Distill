@@ -28,6 +28,7 @@ public class TelegramSignInApiTests
     private const string Path = "/api/telegram-sign-ins";
     private const string ApiHash = "0123456789abcdef0123456789abcdef";
     private const string JsonMediaType = "application/json";
+    private const string ProblemMediaType = "application/problem+json";
     private const string SignInHeader = "X-Distill-Sign-In";
     private const string Waiting = "waiting";
     private const string Ended = "ended";
@@ -580,6 +581,25 @@ public class TelegramSignInApiTests
         }
 
         states.ShouldBe([Waiting, Waiting, Ended]);
+    }
+
+    [Test]
+    public async Task A_resend_in_the_password_phase_is_the_wrong_phase_and_says_waiting()
+    {
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var signInId = await StartAsync(client);
+        await client.PostAsJsonAsync($"{Path}/{signInId}/code", new { code = "12345" });
+        _time.Advance(TimeSpan.FromSeconds(TelegramDefaults.CodeResendAfterSeconds));
+
+        var response = await client.PostAsync($"{Path}/{signInId}/code/resend", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        SignInState(response).ShouldBe(Waiting);
+        response.Content.Headers.ContentType!.MediaType.ShouldBe(ProblemMediaType);
+        _world.CallCount(FakeTelegramConnection.ResendCode).ShouldBe(0);
+        (await client.PostAsJsonAsync($"{Path}/{signInId}/password", new { password = "pw" })).StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
     [Test]

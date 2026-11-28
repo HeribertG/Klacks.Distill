@@ -10,4 +10,5 @@ public enum ResendTelegramCodeResult
     RateLimited = 3,
     TelegramUnavailable = 4,
     SessionMayRemain = 5,
+    WrongPhase = 6,
 }

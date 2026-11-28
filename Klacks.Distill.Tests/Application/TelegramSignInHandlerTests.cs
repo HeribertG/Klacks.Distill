@@ -1147,6 +1147,22 @@ public class TelegramSignInHandlerTests
     }
 
     [Test]
+    public async Task A_resend_in_the_password_phase_is_the_wrong_phase_without_a_call_and_keeps_the_sign_in()
+    {
+        _world.SignIn = _ => TelegramAuthorizationStep.PasswordRequired;
+        var signInId = (await StartAsync()).Started!.SignInId;
+        (await SubmitCodeAsync(signInId, Code)).Result.ShouldBe(SubmitTelegramSignInResult.PasswordRequired);
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+
+        var outcome = await ResendHandler().Handle(new ResendTelegramCodeCommand(signInId), CancellationToken.None);
+
+        outcome.Result.ShouldBe(ResendTelegramCodeResult.WrongPhase);
+        outcome.State.ShouldBe(TelegramSignInState.Waiting);
+        _world.CallCount(FakeTelegramConnection.ResendCode).ShouldBe(0);
+        _store.Find(signInId).ShouldNotBeNull();
+    }
+
+    [Test]
     public async Task A_resend_for_an_unknown_or_expired_sign_in_is_unknown_without_a_call()
     {
         var signInId = (await StartAsync()).Started!.SignInId;

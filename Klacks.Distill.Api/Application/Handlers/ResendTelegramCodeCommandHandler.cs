@@ -13,8 +13,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Asks Telegram for a new code of a waiting sign-in in the code phase, not before <see cref="TelegramDefaults.CodeResendAfterSeconds"/>
-/// after the last one (then too early, with the seconds left). An unknown, ended, expired sign-in or one in the password phase is
-/// unknown. The new code hash replaces the old one. A flood wait is rate-limited and the sign-in stays until it expires. Any other
+/// after the last one (then too early, with the seconds left). An unknown, ended or expired sign-in is unknown; one in the password
+/// phase is the wrong phase (nothing sent, the sign-in stays). The new code hash replaces the old one. A flood wait is rate-limited and the sign-in stays until it expires. Any other
 /// Telegram failure, a call that times out (awaited through <see cref="TelegramAuthorizingCall"/>) and an answer that unexpectedly
 /// authorizes the session end the sign-in after a log-out of the new session, as the start does (Telegram may have authorized the
 /// session before the failure; unavailable, and when that log-out is not confirmed: the session may remain): a resend never creates
@@ -38,7 +38,7 @@ public sealed class ResendTelegramCodeCommandHandler(
     private async Task<ResendTelegramCodeOutcome> StepAsync(ResendTelegramCodeCommand request, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        if (store.Find(request.SignInId, now, out _) is not { } pending || pending.ExpiresUtc <= now || pending.Phase != TelegramSignInPhase.CodeRequired)
+        if (store.Find(request.SignInId, now, out _) is not { } pending || pending.ExpiresUtc <= now)
         {
             return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.UnknownSignIn);
         }
@@ -46,9 +46,14 @@ public sealed class ResendTelegramCodeCommandHandler(
         await pending.Gate.WaitAsync(cancellationToken);
         try
         {
-            if (store.Find(pending.Id) is null || pending.Phase != TelegramSignInPhase.CodeRequired)
+            if (store.Find(pending.Id) is null)
             {
                 return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.UnknownSignIn);
+            }
+
+            if (pending.Phase != TelegramSignInPhase.CodeRequired)
+            {
+                return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.WrongPhase);
             }
 
             var allowedFrom = pending.CodeSentUtc.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
