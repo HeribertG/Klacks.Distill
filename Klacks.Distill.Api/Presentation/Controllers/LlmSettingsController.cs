@@ -38,6 +38,10 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         };
     }
 
+    [HttpPost("providers/discover")]
+    public Task<LlmProviderDiscovery> DiscoverProviders(CancellationToken cancellationToken) =>
+        mediator.Send(new DiscoverLlmProvidersQuery(), cancellationToken);
+
     [HttpPut("providers/{providerId}")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> UpdateProvider(

@@ -261,6 +261,37 @@ public class LlmProviderApiTests
         (await unguarded.DeleteAsync($"{ProvidersPath}/{ProviderId}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    [Test]
+    public async Task Discovery_offers_the_catalog_providers_not_stored_yet_with_their_probe_result_and_no_web_search()
+    {
+        await _client.PostAsJsonAsync(ProvidersPath, NewProvider());
+
+        var response = await _client.PostAsync($"{ProvidersPath}/discover", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var discovery = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        discovery.EnumerateObject().Select(property => property.Name).ShouldBe(["webSearch", "candidates"], ignoreOrder: true);
+        discovery.GetProperty("webSearch").GetString().ShouldBe("NotAvailable");
+        var candidates = discovery.GetProperty("candidates").EnumerateArray().ToList();
+        candidates.Select(candidate => candidate.GetProperty("providerId").GetString()).ShouldNotContain(ProviderId);
+        candidates.Count.ShouldBe(Klacks.Distill.Api.Application.Constants.KnownLlmProviderCatalog.Entries.Count - 1);
+        candidates[0].EnumerateObject().Select(property => property.Name).ShouldBe(
+            ["providerId", "providerName", "baseUrl", "apiVersion", "requiresApiKey", "docsUrl", "source", "connectivity"], ignoreOrder: true);
+        candidates.ShouldAllBe(candidate =>
+            candidate.GetProperty("source").GetString() == "Catalog" && candidate.GetProperty("connectivity").GetString() == "Unreachable");
+    }
+
+    [Test]
+    public async Task Discovery_needs_the_request_guard_header_and_the_session()
+    {
+        using var unguarded = _factory.CreateClient();
+        await DistillApiFactory.SignInAsync(unguarded);
+        using var anonymous = _factory.CreateGuardedClient();
+
+        (await unguarded.PostAsync($"{ProvidersPath}/discover", null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await anonymous.PostAsync($"{ProvidersPath}/discover", null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
     private static object NewProvider(
         string providerId = ProviderId, string providerName = "Groq", string? apiKey = ApiKey,
         string baseUrl = "https://api.groq.com/openai/v1", string apiVersion = "v1", int priority = 7) => new

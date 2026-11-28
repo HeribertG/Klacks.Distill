@@ -46,6 +46,8 @@ builder.Services.AddSingleton<ILoginThrottle, InMemoryLoginThrottle>();
 builder.Services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository>();
 
 builder.Services.AddLlmHttpClient();
+builder.Services.AddLlmDiscoveryHttpClient();
+builder.Services.AddSingleton<IProviderConnectivityProbe, ProviderConnectivityProbe>();
 builder.Services.Configure<MicrosoftSignInOptions>(builder.Configuration.GetSection(MicrosoftSignInOptions.SectionName));
 builder.Services.AddMicrosoftLoginHttpClient();
 builder.Services.AddSlackHttpClient();
