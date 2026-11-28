@@ -25,6 +25,7 @@ describe('ChatOriginComponent', () => {
     ['ThreadReply', '#general (Thread)', 'Thread reply: #general'],
     ['ThreadReply', 'Anna Muster (Thread)', 'Thread reply: Anna Muster'],
     ['Mention', '#general', 'Mention: #general'],
+    ['Reply', 'Team Chat', 'Reply: Team Chat'],
   ] as const)('says the kind %s and the label', async (chatContext, label, expected) => {
     await show(chatContext, label);
 

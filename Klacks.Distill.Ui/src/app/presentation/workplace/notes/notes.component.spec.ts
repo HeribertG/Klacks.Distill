@@ -642,6 +642,55 @@ describe('NotesComponent', () => {
       expect(text(article.querySelector('.gist'))).toBe('Eine Sprachnachricht');
       expect(text(article.querySelector('a.open-original-link'))).toBe('Im Original öffnen');
     });
+
+    const telegramChat = (overrides: Partial<NoteListItem> = {}): NoteListItem =>
+      chat({ platform: 'Telegram', sourceAccountId: 't-1', sourceAccountName: 'Mein Telegram', senderAddress: 'u123456789', ...overrides });
+
+    it('shows a Telegram reply with its context and never the Telegram user id', async () => {
+      await open(pageOf([telegramChat({ chatContext: 'Reply', subject: 'Team Chat' })]));
+
+      const article = text(articles()[0]);
+      expect(article).toContain('Reply: Team Chat');
+      expect(article).not.toContain('u123456789');
+    });
+
+    it('offers "Open the original" for a Telegram supergroup message, labelled for Telegram', async () => {
+      await open(pageOf([telegramChat({ chatContext: 'Mention', subject: 'Team Chat', openUrl: 'https://t.me/c/1234567890/88' })]));
+
+      const link = articles()[0].querySelector('header.note-head .head-end a.open-original-link') as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe('https://t.me/c/1234567890/88');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute('aria-label')).toBe('Open "Offerte bis Dezember" in Telegram (new tab)');
+    });
+
+    it.each([
+      'https://t.me/annamuster',
+      'https://t.me/c/1234567890/88?single',
+      'https://t.me/c/1234567890/88/',
+      'https://t.me/c/1234567890/88#top',
+      'https://t.me:8443/c/1234567890/88',
+      'https://anna:secret@t.me/c/1234567890/88',
+      'http://t.me/c/1234567890/88',
+      'https://t.me.evil.example/c/1234567890/88',
+      'https://evil-t.me/c/1234567890/88',
+      'https://team.slack.com/archives/D1/p1',
+      'tg://user?id=1',
+      'javascript:alert(1)',
+    ])('offers no link on a Telegram note for the address %s', async (openUrl) => {
+      await open(pageOf([telegramChat({ openUrl })]));
+
+      expect(articles()[0].querySelector('a.open-original-link')).toBeNull();
+    });
+
+    it('never takes a Telegram address for a Slack note, and keeps the Slack link and label of a Slack note', async () => {
+      await open(pageOf([chat({ messageRefId: 'r-1', openUrl: 'https://t.me/c/1234567890/88' }), chat({ messageRefId: 'r-2', openUrl: SLACK_LINK })]));
+
+      expect(articles()[0].querySelector('a.open-original-link')).toBeNull();
+      const slack = articles()[1].querySelector('a.open-original-link') as HTMLAnchorElement;
+      expect(slack.getAttribute('href')).toBe(SLACK_LINK);
+      expect(slack.getAttribute('aria-label')).toBe('Open "Offerte bis Dezember" in Slack (new tab)');
+    });
   });
 
   describe('filters and order', () => {

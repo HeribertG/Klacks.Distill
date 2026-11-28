@@ -51,7 +51,7 @@
                       [href]="link"
                       target="_blank"
                       rel="noopener noreferrer"
-                      [attr.aria-label]="'notes.open-original-label' | translate: { topic: note.topic }"
+                      [attr.aria-label]="openLabelKey(note) | translate: { topic: note.topic }"
                       >{{ 'notes.open-original' | translate }}</a
                     >
                   }

@@ -508,6 +508,7 @@
   "notes.mailbox": "Konto: {{name}}",
   "notes.open-original": "Im Original öffnen",
   "notes.open-original-label": "«{{topic}}» in Slack öffnen (neuer Tab)",
+  "notes.open-original-label-telegram": "«{{topic}}» in Telegram öffnen (neuer Tab)",
   "notes.preview.file": "Eine Datei",
   "notes.preview.location": "Ein Standort",
   "notes.preview.other": "Eine Nachricht ohne Text",

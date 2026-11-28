@@ -8,8 +8,9 @@
  * the API gives (gistKind): a summary as it is, the start of the other person's message as a labelled quotation in the
  * quotation marks of the language, Distill's own sentence as a labelled notice without quotation marks, and a label value
  * of a message without text as its translated label (one of the eight known values, otherwise the label "other", never the
- * raw value). A kind this UI does not know is shown like a summary. It offers "open the original" in a new tab only for an address that passes safeSlackOpenUrl, bound as the
- * check returns it. An account name that is only a raw Slack team id is never shown (see accountName). Every text of a
+ * raw value). A kind this UI does not know is shown like a summary. It offers "open the original" in a new tab only for an address that passes the check of its platform
+ * (safeTelegramOpenUrl for a Telegram note, which accepts only the supergroup message link https://t.me/c/<digits>/<digits>;
+ * safeSlackOpenUrl for every other note), bound as the check returns it. Its label names the platform. An account name that is only a raw Slack team id is never shown (see accountName). Every text of a
  * note is shown as plain text, never as HTML. A past deadline says "overdue" and today's says "today" in words, compared
  * with the browser's local calendar day (CLOCK). State and requests live in the page service, which ends with the page.
  * A page change brings the top of the page into view, so the new page starts at its first note. When the list is empty
@@ -42,6 +43,7 @@ import { NoteWritingReadinessService } from '../../../application/ai-settings/no
 import { NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
+import { TELEGRAM_PLATFORM } from '../../../domain/constants/chat-platforms.constants';
 import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
@@ -51,6 +53,7 @@ import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
 import { hasActiveNoteFilter, NOTE_FILTER_RESET_QUERY, noteFilterFromQuery, noteFilterQuery, QueryValues } from '../../../domain/helpers/note-filter-query.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
 import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
+import { safeTelegramOpenUrl } from '../../../domain/helpers/telegram-open-url.helper';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { NoteFilterChange } from '../../../domain/models/notes/note-filter-selection.type';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
@@ -68,6 +71,9 @@ import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from '.
 import { GistDisplay } from './gist-display.type';
 import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.component';
 import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constants';
+
+const OPEN_IN_SLACK_LABEL_KEY = 'notes.open-original-label';
+const OPEN_IN_TELEGRAM_LABEL_KEY = 'notes.open-original-label-telegram';
 
 @Component({
   selector: 'app-notes',
@@ -149,7 +155,11 @@ export class NotesComponent implements OnInit {
   }
 
   protected openLink(note: NoteListItem): string | null {
-    return safeSlackOpenUrl(note.openUrl);
+    return note.platform === TELEGRAM_PLATFORM ? safeTelegramOpenUrl(note.openUrl) : safeSlackOpenUrl(note.openUrl);
+  }
+
+  protected openLabelKey(note: NoteListItem): string {
+    return note.platform === TELEGRAM_PLATFORM ? OPEN_IN_TELEGRAM_LABEL_KEY : OPEN_IN_SLACK_LABEL_KEY;
   }
 
   protected noteAccountName(note: NoteListItem): string | null {
