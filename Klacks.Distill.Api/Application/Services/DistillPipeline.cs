@@ -39,8 +39,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// The distiller and the bulk checker get each message's reference and account and refuse one that may not reach a model
 /// (<see cref="AiExcludedMessageException"/>); that is a programming error: it is logged as an error with the reference id only, the
 /// message is marked failed at once and never handed to a model again.
-/// A mail account (<see cref="SourceAccountKinds.IsMailbox"/>) goes through the mail rules above; a Slack account
-/// (<see cref="SourceAccountKinds.IsSlack"/>) through <see cref="ChatAccountPass"/> with the same per-message rules
+/// A mail account (<see cref="SourceAccountKinds.IsMailbox"/>) goes through the mail rules above; a chat account
+/// (<see cref="SourceAccountKinds.IsChat"/>: Slack or Telegram) through <see cref="ChatAccountPass"/> with the same per-message rules
 /// (<see cref="MessageProcessor"/>); no account is ever handed to the reader of another kind, an account with an unknown pair of kinds
 /// is neither resolved nor read (its last error becomes <see cref="SourceAccountErrors.UnsupportedSourceKind"/>), and the stored-bulk re-check covers mail accounts only. Mail accounts are handled before all other
 /// accounts (each group in the stored order), so a slow chat source never delays mail; a chat account's reading is bounded by
@@ -50,7 +50,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="messages">Message references and notes</param>
 /// <param name="usage">Daily token counter for the budget</param>
 /// <param name="reader">Reads new messages of an account, or one stored message again</param>
-/// <param name="chatReader">Reads chat accounts (Slack)</param>
+/// <param name="chatReader">Reads chat accounts (Slack and Telegram, routed by kind)</param>
 /// <param name="cursors">Chat cursors</param>
 /// <param name="distiller">Turns one message into a note</param>
 /// <param name="bulkChecker">Decides from sender and subject alone whether a bulk message deserves a full look</param>
@@ -108,7 +108,7 @@ public sealed class DistillPipeline(
                         readAccounts.Add((account, uidValidity));
                     }
                 }
-                else if (SourceAccountKinds.IsSlack(account))
+                else if (SourceAccountKinds.IsChat(account))
                 {
                     await ChatPass.ProcessAsync(account, llm, counters, cancellationToken);
                 }

@@ -121,16 +121,21 @@ public class ChatPipelineTests
     }
 
     [Test]
-    public async Task A_telegram_account_is_neither_resolved_nor_read_until_its_reader_is_wired()
+    public async Task A_telegram_account_is_handed_to_the_chat_reader_in_notify_only_mode_and_never_to_the_mail_reader()
     {
         var account = NewMailAccount();
         account.Kind = SourceKind.Telegram;
         account.AuthKind = SourceAuthKind.TelegramSession;
+        account.ProcessingMode = SourceProcessingMode.NotifyOnly;
+        account.ProtectedSecret = _protector.Protect(TelegramStoredSecret.From("0123456789abcdef0123456789abcdef", [1]).Serialize());
         var accounts = Substitute.For<ISourceAccountRepository>();
         accounts.ListEnabledAsync(Arg.Any<CancellationToken>()).Returns([account]);
+        accounts.FindProcessingStateAsync(account.Id, Arg.Any<CancellationToken>()).Returns(new AccountProcessingState(
+            SourceKind.Telegram, SourceProcessingMode.NotifyOnly, true, true, false));
         var credentials = Substitute.For<IMailboxCredentialResolver>();
+        credentials.ResolveAsync(account, Arg.Any<CancellationToken>())
+            .Returns(MailboxCredentialResolution.Resolved(MailboxCredential.AccessToken("{}")));
         _mailReader.MessagesByAccount[MailAccount] = [MailMessage(10)];
-        _chatReader.MessagesByAccount[MailAccount] = [Chat(1, ChatContext.DirectMessage)];
         var pipeline = new DistillPipeline(
             accounts, new MessageRepository(_context), new LlmUsageRepository(_context), _mailReader, _chatReader,
             new ChatCursorRepository(_context), _distiller, _bulkChecker, credentials, new FixedClock(Now), _llmFactory,
@@ -140,10 +145,10 @@ public class ChatPipelineTests
         await pipeline.RunOnceAsync(CancellationToken.None);
 
         _mailReader.ReadAccountIds.ShouldBeEmpty();
-        _chatReader.ReadAccountIds.ShouldBeEmpty();
-        await credentials.DidNotReceiveWithAnyArgs().ResolveAsync(default!, default);
-        await accounts.Received(1).SaveSyncStateAsync(
-            account.Id, account.UidValidity, account.LastSeenUid, SourceAccountErrors.UnsupportedSourceKind, Now, Arg.Any<CancellationToken>());
+        _chatReader.ReadAccountIds.ShouldBe([account.Id]);
+        _chatReader.Modes.ShouldBe([SourceProcessingMode.NotifyOnly]);
+        await accounts.DidNotReceive().SaveSyncStateAsync(
+            account.Id, Arg.Any<long?>(), Arg.Any<long?>(), SourceAccountErrors.UnsupportedSourceKind, Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

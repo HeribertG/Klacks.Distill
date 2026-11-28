@@ -9,16 +9,13 @@ namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
 /// The tripwire for a new source kind: every defined <see cref="SourceKind"/> is either read by a pass (it has a valid pair with a
-/// sign-in kind and that pair is a mailbox or a Slack account) or listed below as "not read yet" with a reason. A third kind added to
-/// the enum without either fails here, before its accounts are silently skipped.
+/// sign-in kind and that pair is a mailbox or a chat account, Slack or Telegram) or listed below as "not read yet" with a reason. A
+/// kind added to the enum without either fails here, before its accounts are silently skipped.
 /// </summary>
 [TestFixture]
 public class SourceKindCoverageTests
 {
-    private static readonly Dictionary<SourceKind, string> NotReadYet = new()
-    {
-        [SourceKind.Telegram] = "The Telegram reader is wired into the pass in Task 8 of plan 1g1; until then the pass records UnsupportedSourceKind.",
-    };
+    private static readonly Dictionary<SourceKind, string> NotReadYet = [];
 
     [Test]
     public void Every_defined_source_kind_is_read_by_a_pass_or_listed_as_not_read_yet()
@@ -30,9 +27,16 @@ public class SourceKindCoverageTests
         uncovered.ShouldBeEmpty("Give the kind a pass (mail or chat) or list it in NotReadYet with the reason.");
     }
 
+    [Test]
+    public void Telegram_is_read_by_the_chat_pass()
+    {
+        IsReadByAPass(SourceKind.Telegram).ShouldBeTrue();
+        NotReadYet.ShouldBeEmpty();
+    }
+
     private static bool IsReadByAPass(SourceKind kind) =>
         SourceAccountKinds.ValidPairs
             .Where(pair => pair.Kind == kind)
             .Select(pair => new SourceAccount { Kind = pair.Kind, AuthKind = pair.AuthKind })
-            .Any(account => SourceAccountKinds.IsMailbox(account) || SourceAccountKinds.IsSlack(account));
+            .Any(account => SourceAccountKinds.IsMailbox(account) || SourceAccountKinds.IsChat(account));
 }

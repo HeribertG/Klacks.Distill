@@ -6,7 +6,9 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Api.Application.Interfaces;
 
 /// <summary>
-/// Reads what is addressed to the owner in a chat account, read-only, and never touches the database. A failure is a result, never an
+/// Reads what is addressed to the owner in a chat account, read-only, and never touches the database, except that the Telegram
+/// reader reads the account again under its session lock and stores a session the library rotated (through
+/// <c>TelegramSessionKeeper</c>). A failure is a result, never an
 /// exception; only a cancellation by the caller propagates. With <see cref="SourceProcessingMode.NotifyOnly"/> no message text beyond
 /// the preview and no context leaves the reader.
 /// </summary>

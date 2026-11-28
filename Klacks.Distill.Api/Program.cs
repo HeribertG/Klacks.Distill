@@ -53,7 +53,10 @@ builder.Services.AddSingleton<SlackApiClient>();
 builder.Services.AddSingleton<ISlackTokenVerifier, SlackTokenVerifier>();
 builder.Services.AddSingleton<SlackUserNameCache>();
 builder.Services.AddSingleton<IChatNameCache>(provider => provider.GetRequiredService<SlackUserNameCache>());
-builder.Services.AddSingleton<IChatSourceReader, SlackChatReader>();
+builder.Services.AddSingleton<SlackChatReader>();
+builder.Services.AddScoped<TelegramChatReader>();
+builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRouter(
+    provider.GetRequiredService<SlackChatReader>(), provider.GetRequiredService<TelegramChatReader>()));
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, TelegramNoteLinkBuilder>();
 builder.Services.AddSingleton(provider => new TelegramCallPacer(
