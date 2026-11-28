@@ -108,6 +108,21 @@ public class CreateLlmProviderCommandHandlerTests
     }
 
     [Test]
+    public async Task A_provider_that_needs_no_key_stores_no_key_and_may_use_plain_http_in_the_home_network()
+    {
+        var input = NewInput();
+        input.RequiresApiKey = false;
+        input.BaseUrl = "http://192.168.1.20:11434/v1";
+
+        var result = await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+
+        result.ShouldBe(CreateLlmProviderResult.Created);
+        var added = _added.ShouldNotBeNull();
+        added.ProtectedApiKey.ShouldBeNull();
+        added.BaseUrl.ShouldBe("http://192.168.1.20:11434/v1/");
+    }
+
+    [Test]
     public async Task A_provider_without_an_endpoint_is_stored_without_one()
     {
         var input = NewInput();

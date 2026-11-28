@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Changes key, endpoint, enabled flag, and (when sent) name, key requirement, API version and priority of one stored provider; a
 /// field left out (null) keeps its stored value. The name is cleaned like an untrusted name; one that is empty after cleaning is
-/// <see cref="UpdateLlmProviderResult.InvalidProviderName"/> and nothing changes. The key is encrypted before it is stored.
+/// <see cref="UpdateLlmProviderResult.InvalidProviderName"/> and nothing changes. The key is encrypted before it is stored. A request
+/// that sets <c>RequiresApiKey</c> to false deletes the stored key and stores no key it carries (no secret is kept that is never needed).
+/// A sent endpoint goes through <see cref="ProviderBaseUrlRule"/>, the rule of the create route too.
 /// A new endpoint on another scheme, host or port clears the stored key unless a key comes with the same request, so a key never
 /// travels to a host it was not entered for.
 /// Returns <see cref="UpdateLlmProviderResult.UnknownProvider"/> for an unknown provider id and
@@ -41,13 +43,17 @@ public sealed class UpdateLlmProviderCommandHandler(
         }
 
         var baseUrlSent = !string.IsNullOrWhiteSpace(input.BaseUrl);
-        var resultingBaseUrl = baseUrlSent ? input.BaseUrl!.Trim() : provider.BaseUrl;
         var resultingRequiresApiKey = input.RequiresApiKey ?? provider.RequiresApiKey;
-        var endpointChanged = baseUrlSent && !LlmProviderEndpointRule.IsSameEndpoint(provider.BaseUrl, resultingBaseUrl);
-        var newKeySent = !input.ClearApiKey && !string.IsNullOrWhiteSpace(input.ApiKey);
-        var storedKeyStays = !input.ClearApiKey && !endpointChanged && !string.IsNullOrEmpty(provider.ProtectedApiKey);
+        var keyDropped = input.ClearApiKey || input.RequiresApiKey == false;
+        var endpointChanged = baseUrlSent && !LlmProviderEndpointRule.IsSameEndpoint(provider.BaseUrl, input.BaseUrl!.Trim());
+        var newKeySent = !keyDropped && !string.IsNullOrWhiteSpace(input.ApiKey);
+        var storedKeyStays = !keyDropped && !endpointChanged && !string.IsNullOrEmpty(provider.ProtectedApiKey);
         var resultingHasApiKey = newKeySent || storedKeyStays;
-        if (!LlmProviderEndpointRule.IsAllowed(resultingBaseUrl, resultingRequiresApiKey, resultingHasApiKey))
+        var resultingBaseUrl = baseUrlSent
+            ? ProviderBaseUrlRule.Normalize(input.BaseUrl, resultingRequiresApiKey, resultingHasApiKey)
+            : provider.BaseUrl;
+        if (resultingBaseUrl is null
+            || !LlmProviderEndpointRule.IsAllowed(resultingBaseUrl, resultingRequiresApiKey, resultingHasApiKey))
         {
             return UpdateLlmProviderResult.InvalidBaseUrl;
         }

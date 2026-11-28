@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Adds a provider the owner names. The name is cleaned like an untrusted name (<see cref="TextSanitizer.CleanName"/>); the endpoint
-/// must pass <see cref="NewProviderBaseUrlRule"/> and is stored normalised; the key is encrypted before it is stored. Nothing is stored
+/// must pass <see cref="ProviderBaseUrlRule"/> and is stored normalised; the key is encrypted before it is stored, and a provider that
+/// needs no key stores none (a key sent with it is dropped). Nothing is stored
 /// for a name that is empty after cleaning, a refused endpoint, or an id that exists in any letter case.
 /// </summary>
 /// <param name="repository">Stores the provider</param>
@@ -31,10 +32,11 @@ public sealed class CreateLlmProviderCommandHandler(
             return CreateLlmProviderResult.InvalidProviderName;
         }
 
+        var apiKey = input.RequiresApiKey && !string.IsNullOrWhiteSpace(input.ApiKey) ? input.ApiKey.Trim() : null;
         string? baseUrl = null;
         if (input.BaseUrl is not null)
         {
-            baseUrl = NewProviderBaseUrlRule.Normalize(input.BaseUrl);
+            baseUrl = ProviderBaseUrlRule.Normalize(input.BaseUrl, input.RequiresApiKey, apiKey is not null);
             if (baseUrl is null)
             {
                 return CreateLlmProviderResult.InvalidBaseUrl;
@@ -46,7 +48,7 @@ public sealed class CreateLlmProviderCommandHandler(
             Id = Guid.NewGuid(),
             ProviderId = input.ProviderId,
             ProviderName = name,
-            ProtectedApiKey = string.IsNullOrWhiteSpace(input.ApiKey) ? null : protector.Protect(input.ApiKey.Trim()),
+            ProtectedApiKey = apiKey is null ? null : protector.Protect(apiKey),
             BaseUrl = baseUrl,
             ApiVersion = string.IsNullOrEmpty(input.ApiVersion) ? null : input.ApiVersion,
             RequiresApiKey = input.RequiresApiKey,

@@ -338,6 +338,60 @@ public class UpdateLlmProviderCommandHandlerTests
     }
 
     [Test]
+    public async Task Setting_the_key_requirement_to_false_deletes_the_stored_key_and_stores_no_new_one()
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        var cleared = await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, IsEnabled = true }),
+            CancellationToken.None);
+        var notStored = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, ApiKey = NewApiKey, IsEnabled = true }),
+            CancellationToken.None);
+
+        (cleared, notStored).ShouldBe((UpdateLlmProviderResult.Updated, UpdateLlmProviderResult.Updated));
+        _provider.ProtectedApiKey.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Turning_the_key_requirement_off_allows_plain_http_in_the_home_network_because_the_key_goes()
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, BaseUrl = HomeNetworkUrl, IsEnabled = true }),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.Updated);
+        (_provider.BaseUrl, _provider.ProtectedApiKey).ShouldBe((HomeNetworkUrl, (string?)null));
+    }
+
+    [TestCase("https://llm.example.org/v1/?key=abc")]
+    [TestCase("https://llm.example.org/v1/#part")]
+    public async Task A_sent_endpoint_with_a_query_or_fragment_is_refused(string baseUrl)
+    {
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
+        _provider.BaseUrl.ShouldBe(StoredBaseUrl);
+    }
+
+    [Test]
+    public async Task A_sent_endpoint_is_stored_with_a_trailing_slash()
+    {
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://api.deepseek.com/v2", IsEnabled = true }),
+            CancellationToken.None);
+
+        _provider.BaseUrl.ShouldBe("https://api.deepseek.com/v2/");
+    }
+
+    [Test]
     public async Task An_empty_api_version_clears_the_stored_one()
     {
         _provider.ApiVersion = "v1";

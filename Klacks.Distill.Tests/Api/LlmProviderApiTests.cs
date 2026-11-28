@@ -62,6 +62,19 @@ public class LlmProviderApiTests
         string.Join("\n", _factory.Logs.AllText).ShouldNotContain(ApiKey);
     }
 
+    [Test]
+    public async Task The_list_is_ordered_by_priority_lowest_number_first_then_by_id()
+    {
+        await _client.PostAsJsonAsync(ProvidersPath, NewProvider(providerId: "b-late", priority: 9));
+        await _client.PostAsJsonAsync(ProvidersPath, NewProvider(providerId: "c-early", priority: 2));
+        await _client.PostAsJsonAsync(ProvidersPath, NewProvider(providerId: "a-late", priority: 9));
+
+        var ids = JsonDocument.Parse(await _client.GetStringAsync(ProvidersPath)).RootElement.EnumerateArray()
+            .Select(provider => provider.GetProperty("providerId").GetString()).ToList();
+
+        ids.ShouldBe(["c-early", "a-late", "b-late"]);
+    }
+
     [TestCase(ProviderId)]
     [TestCase("GroQ")]
     public async Task An_id_that_exists_in_any_letter_case_is_a_conflict(string secondId)
@@ -162,7 +175,7 @@ public class LlmProviderApiTests
         provider.GetProperty("apiVersion").GetString().ShouldBe("v2");
         provider.GetProperty("priority").GetInt32().ShouldBe(3);
         provider.GetProperty("isEnabled").GetBoolean().ShouldBeFalse();
-        provider.GetProperty("hasApiKey").GetBoolean().ShouldBeTrue();
+        provider.GetProperty("hasApiKey").GetBoolean().ShouldBeFalse();
     }
 
     [Test]
@@ -212,6 +225,7 @@ public class LlmProviderApiTests
         await ShouldHaveNoProviderAsync();
         await using var check = TestDatabase.CreateContext();
         (await check.LlmModelSettings.CountAsync()).ShouldBe(0);
+        (await check.LlmProviderSettings.CountAsync(provider => provider.ProtectedApiKey != null)).ShouldBe(0);
         (await check.LlmUsageDays.SingleAsync()).InputTokens.ShouldBe(40);
     }
 

@@ -21,7 +21,10 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettingsRepository
 {
     public Task<List<LlmProviderSetting>> ListProvidersAsync(CancellationToken cancellationToken) =>
-        context.LlmProviderSettings.AsNoTracking().OrderBy(provider => provider.ProviderId).ToListAsync(cancellationToken);
+        context.LlmProviderSettings.AsNoTracking()
+            .OrderBy(provider => provider.Priority)
+            .ThenBy(provider => provider.ProviderId)
+            .ToListAsync(cancellationToken);
 
     public Task<LlmProviderSetting?> FindProviderAsync(string providerId, CancellationToken cancellationToken) =>
         context.LlmProviderSettings.FirstOrDefaultAsync(provider => provider.ProviderId == providerId, cancellationToken);
