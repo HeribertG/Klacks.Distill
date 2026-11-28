@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Telegram;
 using Klacks.Distill.Tests.Telegram;
@@ -331,9 +332,46 @@ public class TelegramChatReaderTests
         var result = await _harness.PassAsync();
 
         result.Messages.ShouldBeEmpty();
-        result.LastError.ShouldBeNull();
+        result.LastError.ShouldBe(SourceAccountErrors.TelegramListIncomplete);
         _world.CallCount(FakeTelegramConnection.Dialogs).ShouldBe(1);
         _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_scan_that_cannot_be_continued_still_delivers_what_it_read_and_warns()
+    {
+        AddPinnedAnnaBehindAnUndatedFullPage();
+
+        var result = await _harness.PassAsync();
+
+        result.Messages.Select(message => message.ExternalId).ShouldBe(["u2000:1"]);
+        result.LastError.ShouldBe(SourceAccountErrors.TelegramListIncomplete);
+        _harness.CursorOf("u2000")!.LastTs.ShouldBe("1");
+    }
+
+    [Test]
+    public async Task A_stop_after_an_incomplete_scan_names_the_stop_not_the_warning()
+    {
+        AddPinnedAnnaBehindAnUndatedFullPage();
+        _world.FailNext(FakeTelegramConnection.Backlog, new TelegramCallException(TelegramErrorKind.Unreachable));
+
+        var result = await _harness.PassAsync();
+
+        result.LastError.ShouldBe(SourceAccountErrors.TelegramUnreachable);
+    }
+
+    private void AddPinnedAnnaBehindAnUndatedFullPage()
+    {
+        for (var channel = 1; channel <= TelegramDefaults.DialogPageSize + 1; channel++)
+        {
+            var news = _world.AddGroup(TelegramPeerKind.Channel, 5000 + channel, $"News {channel}");
+            news.Messages.Add(Msg(1, 20 + channel, 7000, "post"));
+            news.TopDateMissing = true;
+        }
+
+        var anna = _world.AddPrivate(2000, "Anna");
+        anna.Messages.Add(Msg(1, 5, 2000, "pinned chat"));
+        anna.IsPinned = true;
     }
 
     [Test]
@@ -366,7 +404,7 @@ public class TelegramChatReaderTests
         var result = await _harness.PassAsync();
 
         result.Messages.ShouldBeEmpty();
-        result.LastError.ShouldBeNull();
+        result.LastError.ShouldBe(SourceAccountErrors.TelegramListIncomplete);
         _world.CallCount(FakeTelegramConnection.Dialogs).ShouldBe(1);
         _harness.Cursors.Single(cursor => cursor.CursorKind == ChatCursorKind.DialogList).LastActivityUtc.ShouldBeNull();
     }

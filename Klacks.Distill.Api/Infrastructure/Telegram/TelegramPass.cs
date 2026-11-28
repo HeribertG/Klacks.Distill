@@ -38,6 +38,8 @@ internal sealed class TelegramPass
     private readonly Dictionary<string, TelegramChatEntry> _chats = new(StringComparer.Ordinal);
     private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
     private readonly HashSet<string> _goneKeys = new(StringComparer.Ordinal);
+    private string? _stopError;
+    private string? _warning;
 
     /// <param name="accountId">The account the cursors belong to</param>
     /// <param name="selfUserId">The account's own Telegram user id</param>
@@ -111,7 +113,10 @@ internal sealed class TelegramPass
 
     internal int? FloodWaitSeconds { get; private set; }
 
-    internal string? LastError { get; private set; }
+    /// <summary>
+    /// The error of the stop, when the pass stopped; otherwise the warning of an incomplete scan (<see cref="ScanIncomplete"/>), or null.
+    /// </summary>
+    internal string? LastError => _stopError ?? _warning;
 
     internal int SkippedByRule { get; private set; }
 
@@ -326,6 +331,12 @@ internal sealed class TelegramPass
     /// </summary>
     internal void CompleteScan() => ScanComplete = true;
 
+    /// <summary>
+    /// Records that the scan of the chat list could not be continued (a page named no dated chat to continue after, or the list stopped
+    /// without saying it ended): a warning, the pass goes on and delivers what it read.
+    /// </summary>
+    internal void ScanIncomplete() => _warning = SourceAccountErrors.TelegramListIncomplete;
+
     internal (IReadOnlyList<TelegramCandidate> Selected, int SkippedBacklog) Select()
     {
         var all = _candidates.Values.ToList();
@@ -418,7 +429,7 @@ internal sealed class TelegramPass
     private void Stop(string error)
     {
         Stopped = true;
-        LastError ??= error;
+        _stopError ??= error;
     }
 
     private List<TelegramProgressItem> ProgressOf(ChatCursor cursor)

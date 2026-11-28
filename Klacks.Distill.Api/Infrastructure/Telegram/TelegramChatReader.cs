@@ -228,6 +228,7 @@ public sealed class TelegramChatReader(
 
             if (dialogs.Next is not { } next)
             {
+                pass.ScanIncomplete();
                 return;
             }
 

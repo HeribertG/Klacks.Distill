@@ -28,6 +28,7 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.TelegramUnreachable] = false,
         [SourceAccountErrors.TelegramTimeLimit] = false,
         [SourceAccountErrors.TelegramMethodRefused] = false,
+        [SourceAccountErrors.TelegramListIncomplete] = true,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
     };
 

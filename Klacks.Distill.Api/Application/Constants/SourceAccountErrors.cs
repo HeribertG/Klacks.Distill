@@ -8,7 +8,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <c>CryptographicException</c>. For Slack accounts a pass also writes <c>SlackRateLimited</c> and <c>SlackSearchUnavailable</c>
 /// (warnings: the next pass tries again), <c>SlackMissingScope</c> and <c>SlackUnavailable</c>. For Telegram accounts a pass also
 /// writes <c>TelegramFloodWait</c> and <c>TelegramTimeLimit</c> (warnings: the next pass tries again), <c>TelegramUnreachable</c>, and
-/// <c>TelegramMethodRefused</c> (a request the read-only allow-list refused: a defect, never expected). An account whose pair of source kind
+/// <c>TelegramMethodRefused</c> (a request the read-only allow-list refused: a defect, never expected), and
+/// <c>TelegramListIncomplete</c> (a warning: the chat list could not be followed to its end in this pass, because a page named no dated
+/// chat to continue after or the list stopped without saying it ended; the pass still delivered what it read, and an account that keeps
+/// showing it never has its chat list walked to the end). An account whose pair of source kind
 /// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read.
 /// </summary>
 public static class SourceAccountErrors
@@ -24,5 +27,6 @@ public static class SourceAccountErrors
     public const string TelegramUnreachable = "TelegramUnreachable";
     public const string TelegramTimeLimit = "TelegramTimeLimit";
     public const string TelegramMethodRefused = "TelegramMethodRefused";
+    public const string TelegramListIncomplete = "TelegramListIncomplete";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
 }
