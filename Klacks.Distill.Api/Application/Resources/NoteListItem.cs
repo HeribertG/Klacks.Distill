@@ -1,9 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
+/// <summary>
+/// One note of the note list as the API returns it. The string form shows every member except <see cref="OpenUrl"/>: a Gmail search
+/// URL carries the mailbox address and the Message-ID.
+/// </summary>
 public sealed record NoteListItem(
     Guid MessageRefId,
     Guid SourceAccountId,
@@ -32,4 +37,43 @@ public sealed record NoteListItem(
     SourceReadState SourceReadState = SourceReadState.Unknown,
     DateTime? SourceReadUtc = null,
     NoteOpenLinkKind? OpenLinkKind = null,
-    NoteOpenVia? OpenVia = null);
+    NoteOpenVia? OpenVia = null)
+{
+    private const string MemberSeparator = ", ";
+    private const string Assignment = " = ";
+
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(nameof(MessageRefId)).Append(Assignment).Append(MessageRefId);
+        Append(builder, nameof(SourceAccountId), SourceAccountId);
+        Append(builder, nameof(SourceAccountName), SourceAccountName);
+        Append(builder, nameof(Platform), Platform);
+        Append(builder, nameof(SenderName), SenderName);
+        Append(builder, nameof(SenderAddress), SenderAddress);
+        Append(builder, nameof(Subject), Subject);
+        Append(builder, nameof(ReceivedUtc), ReceivedUtc);
+        Append(builder, nameof(Topic), Topic);
+        Append(builder, nameof(Gist), Gist);
+        Append(builder, nameof(ExpectedAction), ExpectedAction);
+        Append(builder, nameof(Deadline), Deadline);
+        Append(builder, nameof(Importance), Importance);
+        Append(builder, nameof(Kind), Kind);
+        Append(builder, nameof(Reason), Reason);
+        Append(builder, nameof(GistKind), GistKind);
+        Append(builder, nameof(ChatContext), ChatContext);
+        Append(builder, nameof(WithoutAi), WithoutAi);
+        Append(builder, nameof(SenderIsBot), SenderIsBot);
+        Append(builder, nameof(State), State);
+        Append(builder, nameof(StateReason), StateReason);
+        Append(builder, nameof(DoneUtc), DoneUtc);
+        Append(builder, nameof(KeptOpenUtc), KeptOpenUtc);
+        Append(builder, nameof(SourceReadState), SourceReadState);
+        Append(builder, nameof(SourceReadUtc), SourceReadUtc);
+        Append(builder, nameof(OpenLinkKind), OpenLinkKind);
+        Append(builder, nameof(OpenVia), OpenVia);
+        return true;
+    }
+
+    private static void Append(StringBuilder builder, string name, object? value) =>
+        builder.Append(MemberSeparator).Append(name).Append(Assignment).Append(value);
+}

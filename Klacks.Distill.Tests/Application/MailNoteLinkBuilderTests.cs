@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -158,7 +159,17 @@ public class MailNoteLinkBuilderTests
         var source = Password("marker-address@gmail.com", "imap.gmail.com", "<marker-id@example.org>");
 
         source.ToString().ShouldNotContain("marker");
-        _builder.Link(source)!.ToString().ShouldNotContain("marker");
+        var link = _builder.Link(source)!;
+        link.ToString().ShouldNotContain("marker");
+        var resolved = new MailOpenLinkResolved(link.Kind, link.Url!);
+        resolved.ToString().ShouldNotContain("marker");
+        resolved.ToString().ShouldContain(nameof(MailOpenLinkResolved.LinkKind));
+        var listed = new NoteListItem(
+            Guid.NewGuid(), Guid.NewGuid(), "Account", MessagePlatform.Mail, "Sender", "sender@example.org", "Subject",
+            DateTime.UnixEpoch, "Topic", "Gist", null, null, 3, NoteKind.Notification, "Reason", NoteGistKind.Summary,
+            OpenUrl: link.Url, OpenLinkKind: link.Kind, OpenVia: link.Via);
+        listed.ToString().ShouldNotContain("marker");
+        listed.ToString().ShouldContain(nameof(NoteListItem.OpenLinkKind));
     }
 
     private static NoteLinkSource Microsoft(string? messageId, MailOpenLinkState state) => new(
