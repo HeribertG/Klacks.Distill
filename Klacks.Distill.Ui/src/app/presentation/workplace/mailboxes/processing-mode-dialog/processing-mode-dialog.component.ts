@@ -6,7 +6,8 @@
  * starts on "Nur melden", the safe choice), and the note that the change
  * applies at once, also during a running pass, and that a message Distill noted without AI never goes to an AI later. When
  * this kind of account may not use AI, no mode is offered, one sentence says why, only the preview switch can change, and
- * NotifyOnly is always sent. A chat account (Slack or Telegram) also shows the switch for messages from bots and apps (in
+ * NotifyOnly is always sent; a Telegram account is never offered AI and never sent "Distill", whatever the API reports for
+ * aiAllowed. A chat account (Slack or Telegram) also shows the switch for messages from bots and apps (in
  * both modes, never locked by the AI permission) with when a change takes effect; a Telegram account gets its own intro,
  * reason, preview and bot texts (no threads, no switch back to AI). Saving sends the mode and the preview switch, and the bot switch only when it differs
  * from what the API reported (left out means unchanged); when it worked, a toast says so and the dialog closes; a refusal is said in the dialog; when the
@@ -74,8 +75,8 @@ export class ProcessingModeDialogComponent {
   readonly includeBotMessages = signal(true);
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
-  readonly aiAllowed = computed(() => this.target()?.aiAllowed ?? true);
   readonly telegram = computed(() => this.target()?.kind === TELEGRAM_KIND);
+  readonly aiAllowed = computed(() => (this.target()?.aiAllowed ?? true) && !this.telegram());
   readonly botSwitchShown = computed(() => {
     const kind = this.target()?.kind;
     return kind !== undefined && CHAT_KINDS.includes(kind);

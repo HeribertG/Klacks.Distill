@@ -247,6 +247,23 @@ describe('ProcessingModeDialogComponent', () => {
       answerList();
     });
 
+    it.each([
+      ['missing', undefined],
+      ['true', true],
+    ])('offers no mode and sends "NotifyOnly" although the API reported aiAllowed as %s', async (_label, aiAllowed) => {
+      await open({ ...TELEGRAM, mode: 'Distill', aiAllowed: aiAllowed as boolean });
+
+      expect(host.querySelector('#processing-mode-distill')).toBeNull();
+      expect(host.querySelector('#processing-mode-notify-only')).toBeNull();
+      expect(el('#processing-mode-no-ai')).not.toBeNull();
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+
     it('still sends "NotifyOnly" when the API reported a mode it should not have', async () => {
       await open({ ...TELEGRAM, mode: 'Distill' });
       await submit();
