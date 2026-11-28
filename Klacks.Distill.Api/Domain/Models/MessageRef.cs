@@ -15,8 +15,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// who wrote it); false for mail and for every reference stored before the flag existed. <see cref="FailureReason"/> says why a
 /// failed reference failed (<see cref="MessageFailureReason.Other"/> unless it was skipped after failed passes).
 /// <see cref="InternetMessageId"/> is the mail's Message-ID in the form of <see cref="Services.InternetMessageIdRule"/>, null for
-/// chat messages, for mails without a usable header and for mails captured before stage 1h; it is used only to build an open link
-/// and is never logged.
+/// chat messages, for mails without a usable header, for mails captured before stage 1h and for references that ended without a note
+/// (<see cref="Services.MessageIdRetention"/>); it is used only to build an open link and is never logged.
 /// </summary>
 public class MessageRef
 {

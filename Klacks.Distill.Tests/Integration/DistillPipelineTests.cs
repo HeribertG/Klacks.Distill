@@ -41,6 +41,7 @@ public class DistillPipelineTests
     private const long StoredPosition = 100;
     private const string StoredSenderName = "Bulk sender";
     private const string StoredSenderAddress = "news@example.org";
+    private const string KeptMessageId = "<kept-marker@example.org>";
     private const string ValidNoteJson =
         """{"topic":"T","gist":"G","expectedAction":null,"deadline":null,"importance":3,"reason":"R","language":"en","kind":"Notification"}""";
 
@@ -178,6 +179,126 @@ public class DistillPipelineTests
 
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.SingleAsync()).InternetMessageId.ShouldBe("<capture-marker@example.org>");
+    }
+
+    [Test]
+    public async Task A_mail_keeps_its_message_id_while_attempts_remain_and_drops_it_when_its_last_attempt_fails()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10) with { InternetMessageId = KeptMessageId }];
+        _distiller.UidsThatThrow.Add(10);
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxMessageAttempts; pass++)
+        {
+            await _pipeline.RunOnceAsync(CancellationToken.None);
+
+            var stored = await SingleRefAsync();
+            stored.State.ShouldBe(pass < PipelineDefaults.MaxMessageAttempts ? ProcessingState.Pending : ProcessingState.Failed);
+            stored.InternetMessageId.ShouldBe(pass < PipelineDefaults.MaxMessageAttempts ? KeptMessageId : null);
+        }
+    }
+
+    [Test]
+    public async Task A_mail_the_distiller_refuses_as_excluded_from_ai_drops_its_message_id()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10) with { InternetMessageId = KeptMessageId }];
+        _distiller.UidsRefusedAsExcluded.Add(10);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await SingleRefAsync();
+        stored.State.ShouldBe(ProcessingState.Failed);
+        stored.InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_bulk_mail_the_checker_refuses_as_excluded_from_ai_drops_its_message_id()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true) with { InternetMessageId = KeptMessageId }];
+        _bulkChecker.UidsRefusedAsExcluded.Add(10);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await SingleRefAsync();
+        stored.State.ShouldBe(ProcessingState.Failed);
+        stored.InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_bulk_mail_the_precheck_finds_not_relevant_drops_its_message_id()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true) with { InternetMessageId = KeptMessageId }];
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await SingleRefAsync();
+        (stored.State, stored.BulkPreChecked).ShouldBe((ProcessingState.Bulk, true));
+        stored.InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_bulk_mail_stored_unchecked_keeps_its_message_id_because_a_recheck_can_still_make_it_a_note()
+    {
+        _llmFactory.Configured = false;
+        _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true) with { InternetMessageId = KeptMessageId }];
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await SingleRefAsync();
+        (stored.State, stored.BulkPreChecked).ShouldBe((ProcessingState.Bulk, false));
+        stored.InternetMessageId.ShouldBe(KeptMessageId);
+    }
+
+    [Test]
+    public async Task A_stored_bulk_mail_the_recheck_rejects_drops_its_message_id()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, internetMessageId: KeptMessageId);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await SingleRefAsync();
+        (stored.State, stored.BulkPreChecked).ShouldBe((ProcessingState.Bulk, true));
+        stored.InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_stored_bulk_mail_whose_recheck_is_given_up_drops_its_message_id_only_at_the_last_try()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, internetMessageId: KeptMessageId);
+        _bulkChecker.UidsWithoutAnswer.Add(5);
+
+        for (var pass = 1; pass <= BulkCheckDefaults.MaxCheckTries; pass++)
+        {
+            await _pipeline.RunOnceAsync(CancellationToken.None);
+
+            (await SingleRefAsync()).InternetMessageId.ShouldBe(pass < BulkCheckDefaults.MaxCheckTries ? KeptMessageId : null);
+        }
+    }
+
+    [Test]
+    public async Task A_relevant_stored_bulk_mail_that_is_gone_from_the_mailbox_drops_its_message_id()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, internetMessageId: KeptMessageId);
+        _bulkChecker.RelevantUids.Add(5);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await SingleRefAsync();
+        (stored.State, stored.BulkPreChecked, stored.BulkPromoted).ShouldBe((ProcessingState.Bulk, true, false));
+        stored.InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_relevant_stored_bulk_mail_that_becomes_a_note_keeps_its_message_id()
+    {
+        await StoreUncheckedBulkAsync(AccountA, 5, internetMessageId: KeptMessageId);
+        _bulkChecker.RelevantUids.Add(5);
+        _reader.MessagesByAccount[AccountA] = [Message(5, isBulk: true)];
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        var stored = await SingleRefAsync();
+        stored.State.ShouldBe(ProcessingState.Distilled);
+        stored.InternetMessageId.ShouldBe(KeptMessageId);
     }
 
     [TestCase("not an id")]
@@ -1692,8 +1813,15 @@ public class DistillPipelineTests
         await _context.SaveChangesAsync();
     }
 
+    private static async Task<MessageRef> SingleRefAsync()
+    {
+        await using var check = TestDatabase.CreateContext();
+        return await check.MessageRefs.AsNoTracking().SingleAsync();
+    }
+
     private async Task StoreUncheckedBulkAsync(
-        Guid accountId, long uid, long uidValidity = FakeSourceReader.UidValidity, DateTime? receivedUtc = null)
+        Guid accountId, long uid, long uidValidity = FakeSourceReader.UidValidity, DateTime? receivedUtc = null,
+        string? internetMessageId = null)
     {
         await _context.SourceAccounts.Where(account => account.Id == accountId).ExecuteUpdateAsync(setters => setters
             .SetProperty(account => account.UidValidity, FakeSourceReader.UidValidity)
@@ -1702,7 +1830,7 @@ public class DistillPipelineTests
         {
             Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = $"{uidValidity}:{uid}", Platform = MessagePlatform.Mail,
             SenderName = StoredSenderName, SenderAddress = StoredSenderAddress, Subject = $"Stored subject {uid}",
-            ReceivedUtc = receivedUtc ?? Now, State = ProcessingState.Bulk, CreatedUtc = Now,
+            ReceivedUtc = receivedUtc ?? Now, State = ProcessingState.Bulk, CreatedUtc = Now, InternetMessageId = internetMessageId,
         });
         await _context.SaveChangesAsync();
     }

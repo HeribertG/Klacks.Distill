@@ -134,6 +134,7 @@ internal sealed class MessageProcessor(
                     RegisterNoAnswer(messageRef, counters);
                 }
 
+                MessageIdRetention.ForgetWhenNoNoteCanFollow(messageRef);
                 if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
                 {
                     return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
@@ -480,6 +481,7 @@ internal sealed class MessageProcessor(
             "Message {MessageRefId} was handed to a model-facing component although it may not reach a model; it is marked failed",
             messageRef.Id);
         messageRef.State = ProcessingState.Failed;
+        MessageIdRetention.ForgetWhenNoNoteCanFollow(messageRef);
         counters.Failed++;
         await messages.SaveStateAsync(messageRef, null, cancellationToken);
     }
@@ -492,6 +494,7 @@ internal sealed class MessageProcessor(
         if (exhausted)
         {
             messageRef.State = ProcessingState.Failed;
+            MessageIdRetention.ForgetWhenNoNoteCanFollow(messageRef);
             counters.Failed++;
         }
         else
@@ -564,7 +567,7 @@ internal sealed class MessageProcessor(
     /// <summary>
     /// The reference of a mail skipped after failed passes, built from the mail's header data cleaned as for any mail, already failed:
     /// the platform is the mail's own when the account may carry it, otherwise <see cref="MessagePlatform.Mail"/> (a claimed chat
-    /// platform is not stored).
+    /// platform is not stored). It carries no Message-ID, because it never gets a note (<see cref="MessageIdRetention"/>).
     /// </summary>
     internal MessageRef NewSkippedRef(SourceAccount account, SourceMessage message, string externalId)
     {
@@ -576,6 +579,7 @@ internal sealed class MessageProcessor(
         skipped.State = ProcessingState.Failed;
         skipped.Attempts = PipelineDefaults.MaxFailedPassesPerMail;
         skipped.FailureReason = MessageFailureReason.SkippedAfterFailedPasses;
+        MessageIdRetention.ForgetWhenNoNoteCanFollow(skipped);
         return skipped;
     }
 

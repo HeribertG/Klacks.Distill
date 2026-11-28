@@ -316,6 +316,7 @@ public sealed class DistillPipeline(
             messageRef.State = ProcessingState.Failed;
             messageRef.FailureReason = MessageFailureReason.SkippedAfterFailedPasses;
             messageRef.Attempts = Math.Max(messageRef.Attempts, PipelineDefaults.MaxFailedPassesPerMail);
+            MessageIdRetention.ForgetWhenNoNoteCanFollow(messageRef);
             await messages.SaveStateAsync(messageRef, null, cancellationToken);
         }
 
@@ -490,6 +491,7 @@ public sealed class DistillPipeline(
                 messageRef.BulkPreChecked = true;
             }
 
+            MessageIdRetention.ForgetWhenNoNoteCanFollow(messageRef);
             await messages.SaveStateAsync(messageRef, null, cancellationToken);
         }
     }
@@ -546,6 +548,7 @@ public sealed class DistillPipeline(
     {
         messageRef.BulkPreChecked = true;
         messageRef.BulkPromoted = false;
+        MessageIdRetention.ForgetWhenNoNoteCanFollow(messageRef);
         await messages.SaveStateAsync(messageRef, null, cancellationToken);
         counters.BulkRecheckGone++;
     }

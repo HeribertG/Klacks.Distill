@@ -148,7 +148,7 @@ public class PoisonMailPipelineTests
     }
 
     [Test]
-    public async Task A_skipped_mail_whose_header_data_can_be_stored_keeps_its_message_id()
+    public async Task A_skipped_mail_whose_header_data_can_be_stored_has_no_message_id_because_it_never_gets_a_note()
     {
         _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { InternetMessageId = "<skipped-marker@example.org>" }, Mail(LastUid)];
         _messages.ThrownOnCapture[ExternalOf(PoisonUid)] = new FormatException();
@@ -159,7 +159,31 @@ public class PoisonMailPipelineTests
             await pipeline.RunOnceAsync(CancellationToken.None);
         }
 
-        (await StateShouldBeAsync(PoisonUid, ProcessingState.Failed)).InternetMessageId.ShouldBe("<skipped-marker@example.org>");
+        var skipped = await StateShouldBeAsync(PoisonUid, ProcessingState.Failed);
+        skipped.Subject.ShouldBe($"Subject {PoisonUid}");
+        skipped.InternetMessageId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_mail_already_captured_with_its_message_id_drops_it_when_it_is_skipped_after_failed_passes()
+    {
+        _reader.MessagesByAccount[MailAccount] = [Mail(PoisonUid) with { InternetMessageId = "<captured-marker@example.org>" }, Mail(LastUid)];
+        var usage = Substitute.For<ILlmUsageRepository>();
+        usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
+        usage.AddAsync(default, default, default, default).ReturnsForAnyArgs(
+            Task.FromException(UsageRefused(Postgres(UniqueViolationState))));
+        var pipeline = CreatePipeline(usage: usage);
+
+        for (var pass = 1; pass <= PipelineDefaults.MaxFailedPassesPerMail; pass++)
+        {
+            await pipeline.RunOnceAsync(CancellationToken.None);
+
+            var stored = await RefOfAsync(PoisonUid);
+            stored.ShouldNotBeNull();
+            stored.InternetMessageId.ShouldBe(pass < PipelineDefaults.MaxFailedPassesPerMail ? "<captured-marker@example.org>" : null);
+        }
+
+        (await StateShouldBeAsync(PoisonUid, ProcessingState.Failed)).FailureReason.ShouldBe(MessageFailureReason.SkippedAfterFailedPasses);
     }
 
     [Test]
