@@ -10,6 +10,7 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// put into a Job Object with kill-on-close right after it started; when that fails, the child is killed and the start throws.
 /// <see cref="AllowedEnvironment"/> is the complete environment of a helper: on Windows the system folder variables the Go runtime
 /// needs, an HTTPS proxy only when the owner configured one, nothing else (no secret, no proxy variable of Distill's own environment).
+/// The caller passes the verified real path and holds the binary's <see cref="HelperBinaryPin"/> until this method has returned.
 /// </summary>
 public sealed class HelperProcessLauncher : IHelperProcessLauncher
 {

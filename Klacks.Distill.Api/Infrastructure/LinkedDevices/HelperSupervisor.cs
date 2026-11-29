@@ -332,39 +332,45 @@ public sealed class HelperSupervisor(
             slot.RejectedSha256 = null;
         }
 
-        var binary = verifier.Verify(binaryOptions);
-        if (!binary.IsUsable)
-        {
-            slot.NextStartUtc = Now.AddSeconds(LinkedDeviceDefaults.MissingHelperRecheckSeconds);
-            await WriteErrorAsync(slot, binary.Reason is HelperUnavailableReason.NotConfigured or HelperUnavailableReason.PathNotAbsolute
-                or HelperUnavailableReason.FileMissing ? SourceAccountErrors.HelperMissing : SourceAccountErrors.HelperRejected);
-            return;
-        }
-
-        if (!TryReadSecret(account.ProtectedSecret, out var secret) || !folders.Exists(account.Id, secret.LinkId))
-        {
-            await MarkUnlinkedAsync(slot, account.ProtectedSecret);
-            return;
-        }
-
+        LinkedDeviceStoredSecret? secret;
         byte[] idKey;
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            idKey = await scope.ServiceProvider.GetRequiredService<ILinkedDeviceIdKeyStore>().GetAsync(cancellationToken);
-        }
-
-        var storePath = folders.StorePathOf(account.Id, secret.LinkId);
+        string storePath;
         IHelperProcess process;
-        try
+        using (var pin = verifier.Pin(binaryOptions))
         {
-            process = launcher.Start(new HelperLaunchRequest(binary.VerifiedPath!, Path.GetDirectoryName(storePath)!, environment()));
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
-        {
-            CryptographicOperations.ZeroMemory(idKey);
-            logger.LogWarning("Helper of account {AccountId} could not be started ({ExceptionType})", slot.AccountId, exception.GetType().Name);
-            await CrashedAsync(slot);
-            return;
+            var binary = pin.Check;
+            if (!binary.IsUsable)
+            {
+                slot.NextStartUtc = Now.AddSeconds(LinkedDeviceDefaults.MissingHelperRecheckSeconds);
+                await WriteErrorAsync(slot, binary.Reason is HelperUnavailableReason.NotConfigured or HelperUnavailableReason.PathNotAbsolute
+                    or HelperUnavailableReason.FileMissing ? SourceAccountErrors.HelperMissing : SourceAccountErrors.HelperRejected);
+                return;
+            }
+
+            if (!TryReadSecret(account.ProtectedSecret, out secret) || !folders.Exists(account.Id, secret.LinkId))
+            {
+                await MarkUnlinkedAsync(slot, account.ProtectedSecret);
+                return;
+            }
+
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                idKey = await scope.ServiceProvider.GetRequiredService<ILinkedDeviceIdKeyStore>().GetAsync(cancellationToken);
+            }
+
+            storePath = folders.StorePathOf(account.Id, secret.LinkId);
+            try
+            {
+                process = launcher.Start(new HelperLaunchRequest(binary.VerifiedPath!, Path.GetDirectoryName(storePath)!, environment()));
+            }
+            catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
+            {
+                CryptographicOperations.ZeroMemory(idKey);
+                CryptographicOperations.ZeroMemory(secret.StoreKey);
+                logger.LogWarning("Helper of account {AccountId} could not be started ({ExceptionType})", slot.AccountId, exception.GetType().Name);
+                await CrashedAsync(slot);
+                return;
+            }
         }
 
         var storeKey = secret.StoreKey;

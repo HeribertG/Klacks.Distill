@@ -566,6 +566,33 @@ public class HelperSupervisorTests
         _harness.Fakes.Started.Count.ShouldBe(1);
     }
 
+    [Test]
+    [Platform(Include = "Win")]
+    public async Task The_binary_cannot_be_opened_for_writing_from_its_check_until_the_helper_started_and_can_afterwards_on_windows()
+    {
+        await _harness.SeedAsync();
+        bool? lockedAtStart = null;
+        _harness.Fakes.OnStart = request => lockedAtStart = !CanOpenForWriting(request.FileName);
+
+        await _harness.TickAsync();
+
+        lockedAtStart.ShouldBe(true);
+        CanOpenForWriting(_harness.Options.WhatsApp.Path!).ShouldBeTrue();
+    }
+
+    private static bool CanOpenForWriting(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
     private FakeHelper AnsweringStartWith(string state, bool outage = false, string hello = FakeHelper.DefaultHello)
     {
         var helper = new FakeHelper(hello);
