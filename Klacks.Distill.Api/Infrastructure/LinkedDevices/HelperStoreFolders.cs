@@ -8,10 +8,11 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 
 /// <summary>
 /// The store folders of the helpers (design D14, decision P5): <c>&lt;data&gt;/&lt;accountId:N&gt;/&lt;linkId:N&gt;/store.db</c>. Every
-/// folder this class creates is private: on Windows an ACL without inheritance that grants only the current account and SYSTEM; on
-/// Unix mode <c>0700</c>. Deleting a link or an account removes its folder with everything in it. The helper itself checks the store
-/// file's rights again (contract error <c>storeModeTooWide</c>). The data root is made private only when this class creates it; a
-/// root the owner created beforehand keeps its rights.
+/// account and link folder is private: on Windows an ACL without inheritance that grants only the current account and SYSTEM; on
+/// Unix mode <c>0700</c>; an account or link folder that already exists gets these rights again (whatever it had), and one whose
+/// rights cannot be set makes the preparation throw. Deleting a link or an account removes its folder with everything in it. The
+/// helper itself checks the store file's rights again (contract error <c>storeModeTooWide</c>). The data root is made private only
+/// when this class creates it; a root the owner created beforehand keeps its rights.
 /// </summary>
 /// <param name="dataPath">The resolved <c>Helpers:DataPath</c></param>
 public sealed class HelperStoreFolders(string dataPath)
@@ -26,9 +27,21 @@ public sealed class HelperStoreFolders(string dataPath)
         var root = Path.GetFullPath(dataPath);
         var account = Path.Combine(root, accountId.ToString(FolderFormat));
         var link = Path.Combine(account, linkId.ToString(FolderFormat));
-        foreach (var folder in new[] { root, account, link })
+        if (!Directory.Exists(root))
         {
-            CreatePrivate(folder);
+            CreatePrivate(root);
+        }
+
+        foreach (var folder in new[] { account, link })
+        {
+            if (Directory.Exists(folder))
+            {
+                MakePrivate(folder);
+            }
+            else
+            {
+                CreatePrivate(folder);
+            }
         }
 
         return Path.Combine(link, StoreFileName);
@@ -46,14 +59,9 @@ public sealed class HelperStoreFolders(string dataPath)
 
     private static void CreatePrivate(string folder)
     {
-        if (Directory.Exists(folder))
-        {
-            return;
-        }
-
         if (OperatingSystem.IsWindows())
         {
-            CreateWindows(folder);
+            new DirectoryInfo(folder).Create(PrivateSecurity());
         }
         else
         {
@@ -61,8 +69,20 @@ public sealed class HelperStoreFolders(string dataPath)
         }
     }
 
+    private static void MakePrivate(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            new DirectoryInfo(folder).SetAccessControl(PrivateSecurity());
+        }
+        else
+        {
+            File.SetUnixFileMode(folder, PrivateMode);
+        }
+    }
+
     [SupportedOSPlatform("windows")]
-    private static void CreateWindows(string folder)
+    private static DirectorySecurity PrivateSecurity()
     {
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
@@ -72,7 +92,7 @@ public sealed class HelperStoreFolders(string dataPath)
         security.AddAccessRule(new FileSystemAccessRule(
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, inheritance, PropagationFlags.None,
             AccessControlType.Allow));
-        new DirectoryInfo(folder).Create(security);
+        return security;
     }
 
     private static void DeleteIfExists(string folder)

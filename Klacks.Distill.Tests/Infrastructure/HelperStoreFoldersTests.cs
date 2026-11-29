@@ -61,6 +61,50 @@ public class HelperStoreFoldersTests
     }
 
     [Test]
+    [Platform(Include = "Win")]
+    [SupportedOSPlatform("windows")]
+    public void An_account_and_a_link_folder_that_already_exist_with_inherited_rights_are_made_private_on_windows()
+    {
+        var folders = new HelperStoreFolders(_root);
+        var account = Guid.NewGuid();
+        var link = Guid.NewGuid();
+        var accountFolder = Path.Combine(_root, account.ToString("N"));
+        var linkFolder = Path.Combine(accountFolder, link.ToString("N"));
+        Directory.CreateDirectory(linkFolder);
+
+        folders.PrepareLinkFolder(account, link);
+
+        foreach (var folder in new[] { accountFolder, linkFolder })
+        {
+            var security = new DirectoryInfo(folder).GetAccessControl();
+            security.AreAccessRulesProtected.ShouldBeTrue(folder);
+            security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+                .Select(rule => rule.IdentityReference).Distinct().ToList()
+                .ShouldBe([WindowsIdentity.GetCurrent().User!, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null)], ignoreOrder: true);
+        }
+    }
+
+    [Test]
+    [Platform(Include = "Linux")]
+    [UnsupportedOSPlatform("windows")]
+    public void An_account_and_a_link_folder_that_already_exist_open_to_others_are_made_0700_on_linux()
+    {
+        var folders = new HelperStoreFolders(_root);
+        var account = Guid.NewGuid();
+        var link = Guid.NewGuid();
+        var accountFolder = Path.Combine(_root, account.ToString("N"));
+        var linkFolder = Path.Combine(accountFolder, link.ToString("N"));
+        Directory.CreateDirectory(linkFolder);
+        File.SetUnixFileMode(accountFolder, (UnixFileMode)Convert.ToInt32("777", 8));
+        File.SetUnixFileMode(linkFolder, (UnixFileMode)Convert.ToInt32("777", 8));
+
+        folders.PrepareLinkFolder(account, link);
+
+        File.GetUnixFileMode(accountFolder).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        File.GetUnixFileMode(linkFolder).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    [Test]
     [Platform(Include = "Linux")]
     [UnsupportedOSPlatform("windows")]
     public void The_store_folder_is_0700_on_linux()
