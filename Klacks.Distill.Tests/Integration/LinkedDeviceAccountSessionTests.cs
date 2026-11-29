@@ -38,14 +38,16 @@ public class LinkedDeviceAccountSessionTests
 
     private SupervisorHarness _harness = null!;
     private LinkedDeviceLinking _linking = null!;
+    private InMemoryPendingLinkStore _store = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
         _harness = new SupervisorHarness();
+        _store = new InMemoryPendingLinkStore();
         _linking = new LinkedDeviceLinking(
-            _harness.ScopeFactory, _harness.Supervisor, new InMemoryPendingLinkStore(), _harness.Protector, new MailboxCreationLock(),
+            _harness.ScopeFactory, _harness.Supervisor, _store, _harness.Protector, new MailboxCreationLock(),
             _harness.Lock, _harness.Clock, new CapturingLogger<LinkedDeviceLinking>(_harness.Logs));
     }
 
@@ -287,7 +289,7 @@ public class LinkedDeviceAccountSessionTests
         await fake.WaitForTypeAsync("link");
         var held = await _harness.Lock.AcquireAsync(account, CancellationToken.None);
         await fake.SendAsync(OwnerLinked);
-        await Task.Delay(200);
+        await WaitUntilAsync(() => _store.Find(link)!.Gate.CurrentCount == 0);
 
         var removing = Session().UnlinkAndRemoveAsync(account, CancellationToken.None);
         await Task.Delay(200);
