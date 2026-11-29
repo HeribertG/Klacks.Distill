@@ -11,7 +11,8 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// The per-message rules of a pass, shared by every source kind: find or add the reference, the NotifyOnly branch, the bulk pre-check,
+/// The per-message rules of a pass, shared by every source kind: find or add the reference, the warning of a forged service mail, the
+/// NotifyOnly branch, the bulk pre-check,
 /// the LLM gates (no usable model, provider down, budget used up), distilling and storing the note, and the attempt counting (three
 /// attempts, then failed; a storage failure uses an attempt). A message whose platform is not among the platforms of its account's kind
 /// (<see cref="SourceAccountKinds.PlatformsOf"/>, the kind read again right before: Slack only for Slack, Telegram only for Telegram,
@@ -26,8 +27,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// LLM gate: no model, a budget of 0 or a provider that is down never blocks it, no token is counted, and it uses no attempt unless
 /// storing fails. A new mail reference stores the service verdict (<see cref="ServiceAuthenticityRule"/>, decided once from the
 /// reader's facts and the provider row of the account's host; a reference found again keeps its verdict). A reference whose stored
-/// verdict is Failed gets the fixed warning note right after the NotifyOnly branch, before the bulk check and every LLM gate, and
-/// keeps no Message-ID; a verified notification of a known service skips the bulk check (<see cref="ServiceNotificationRule"/>). Before anything is handed to the distiller or the bulk checker, the reference is checked with
+/// verdict is Failed gets the fixed warning note right before the NotifyOnly branch (also when it is read without AI), before the
+/// bulk check and every LLM gate, and keeps no Message-ID; a verified notification of a known service skips the bulk check (<see cref="ServiceNotificationRule"/>). Before anything is handed to the distiller or the bulk checker, the reference is checked with
 /// <see cref="AiExclusionGuard"/>; a reference that may not reach a model (here, or refused by a model-facing component with
 /// <see cref="AiExcludedMessageException"/>) is a programming error: it is logged as an error with its id only and marked failed at
 /// once. Right before a chat message with context is distilled, the context ids are checked again against the references excluded
@@ -132,14 +133,14 @@ internal sealed class MessageProcessor(
             return MessageStep.Passed;
         }
 
-        if (readWithoutAi || RequiresNotifyOnly(account, messageRef))
-        {
-            return await NotifyAsync(account, messageRef, message, counters, cancellationToken);
-        }
-
         if (messageRef.ServiceAuthenticity == ServiceAuthenticity.Failed)
         {
             return await WarnAsync(messageRef, counters, cancellationToken);
+        }
+
+        if (readWithoutAi || RequiresNotifyOnly(account, messageRef))
+        {
+            return await NotifyAsync(account, messageRef, message, counters, cancellationToken);
         }
 
         if (message.IsBulk && !messageRef.BulkPreChecked && !ServiceNotificationRule.SkipsBulkCheck(messageRef))
