@@ -1,0 +1,192 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+// Package sessiontest has a scripted fake adapter and a pipe harness for the engine's tests.
+package sessiontest
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
+)
+
+const readTimeout = 2 * time.Second
+
+// Fake is an adapter whose behaviour is given by functions; nil functions do nothing.
+type Fake struct {
+	mu        sync.Mutex
+	Events    session.Events
+	Self      *contract.Self
+	OpenErr   error
+	OnLink    func(f *Fake, method, phone string)
+	OnCancel  func(f *Fake)
+	OnConnect func(f *Fake)
+	OnUnlink  func(f *Fake) bool
+	AfterOpen func(f *Fake)
+	Calls     []string
+	gates     map[string]chan struct{}
+}
+
+func (f *Fake) record(call string) {
+	f.mu.Lock()
+	f.Calls = append(f.Calls, call)
+	f.mu.Unlock()
+}
+
+// CallList returns a copy of the recorded adapter calls (safe while the engine runs).
+func (f *Fake) CallList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.Calls...)
+}
+
+func (f *Fake) Open(_ context.Context, _ session.StartParams, ev session.Events) (*contract.Self, error) {
+	f.record("open")
+	f.Events = ev
+	if f.AfterOpen != nil && f.OpenErr == nil {
+		go f.AfterOpen(f)
+	}
+	return f.Self, f.OpenErr
+}
+
+func (f *Fake) Link(_ context.Context, method, phone string) {
+	f.record("link")
+	if f.OnLink != nil {
+		f.OnLink(f, method, phone)
+	}
+}
+
+func (f *Fake) CancelLink() {
+	f.record("cancelLink")
+	if f.OnCancel != nil {
+		f.OnCancel(f)
+	}
+}
+
+func (f *Fake) Connect(context.Context) {
+	f.record("connect")
+	if f.OnConnect != nil {
+		f.OnConnect(f)
+	}
+}
+
+func (f *Fake) Disconnect() { f.record("disconnect") }
+
+func (f *Fake) Unlink(context.Context) bool {
+	f.record("unlink")
+	return f.OnUnlink != nil && f.OnUnlink(f)
+}
+
+func (f *Fake) Close() { f.record("close") }
+
+// Gate returns a channel a script can wait on; Release(name) releases it.
+func (f *Fake) Gate(name string) chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gates == nil {
+		f.gates = map[string]chan struct{}{}
+	}
+	if f.gates[name] == nil {
+		f.gates[name] = make(chan struct{})
+	}
+	return f.gates[name]
+}
+
+func (f *Fake) Release(name string) { close(f.Gate(name)) }
+
+// Harness runs an engine over pipes. Timers: durations listed in Fire fire at once, others never.
+type Harness struct {
+	T     *testing.T
+	In    *io.PipeWriter
+	Out   *bufio.Reader
+	Ticks chan time.Time
+	Done  chan int
+	Fake  *Fake
+}
+
+var FixedNow = time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+
+func Start(t *testing.T, fake *Fake, hello contract.Hello, fire ...time.Duration) *Harness {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ticks := make(chan time.Time)
+	fires := map[time.Duration]bool{}
+	for _, d := range fire {
+		fires[d] = true
+	}
+	cfg := session.Config{
+		Hello: hello,
+		Now:   func() time.Time { return FixedNow },
+		After: func(d time.Duration) <-chan time.Time {
+			c := make(chan time.Time, 1)
+			if fires[d] {
+				c <- FixedNow.Add(d)
+			}
+			return c
+		},
+		HeartbeatTicks: ticks,
+		CheckStore:     func(string) error { return nil },
+		Log:            nil,
+	}
+	h := &Harness{T: t, In: inW, Out: bufio.NewReader(outR), Ticks: ticks, Done: make(chan int, 1), Fake: fake}
+	go func() {
+		code := session.New(cfg, fake, contract.NewWriter(outW)).Run(context.Background(), inR)
+		_ = outW.Close()
+		h.Done <- code
+	}()
+	t.Cleanup(func() { _ = inW.Close() })
+	return h
+}
+
+func (h *Harness) Send(line string) {
+	h.T.Helper()
+	if _, err := h.In.Write([]byte(line + "\n")); err != nil {
+		h.T.Fatalf("write: %v", err)
+	}
+}
+
+// Next reads the next helper line within two seconds and returns it decoded.
+func (h *Harness) Next() map[string]any {
+	h.T.Helper()
+	type result struct {
+		line string
+		err  error
+	}
+	c := make(chan result, 1)
+	go func() {
+		l, err := h.Out.ReadString('\n')
+		c <- result{l, err}
+	}()
+	select {
+	case r := <-c:
+		if r.err != nil {
+			h.T.Fatalf("read: %v", r.err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(r.line), &m); err != nil {
+			h.T.Fatalf("not json: %q", r.line)
+		}
+		return m
+	case <-time.After(readTimeout):
+		h.T.Fatal("no helper line within 2 s")
+		return nil
+	}
+}
+
+func (h *Harness) Exit() int {
+	h.T.Helper()
+	select {
+	case code := <-h.Done:
+		return code
+	case <-time.After(readTimeout):
+		h.T.Fatal("helper did not exit")
+		return -1
+	}
+}
