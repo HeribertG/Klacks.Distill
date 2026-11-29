@@ -84,6 +84,7 @@ public sealed class HelperSupervisor(
     ], StringComparer.Ordinal);
 
     private const string ProbeFolderPrefix = "distill-probe-";
+    private const string ForeignLinkSessionMessage = "Only a link session this supervisor opened can be adopted.";
 
     private readonly ConcurrentDictionary<Guid, HelperSlot> _slots = new();
     private readonly ConcurrentDictionary<Task, bool> _background = new();
@@ -402,7 +403,11 @@ public sealed class HelperSupervisor(
 
     public async Task AdoptAsync(Guid accountId, HelperNetwork network, ILinkedDeviceLinkSession session, string protectedSecret)
     {
-        var link = (HelperLinkSession)session;
+        if (session is not HelperLinkSession link)
+        {
+            throw new ArgumentException(ForeignLinkSessionMessage, nameof(session));
+        }
+
         if (!_slots.TryGetValue(accountId, out var slot))
         {
             await RefuseAdoptionAsync(accountId, null, link);

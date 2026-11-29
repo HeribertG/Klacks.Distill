@@ -362,6 +362,17 @@ public class LinkedDeviceAccountSessionTests
     }
 
     [Test]
+    public async Task Adopting_a_session_the_supervisor_did_not_open_is_refused_with_an_argument_exception()
+    {
+        var foreign = Substitute.For<ILinkedDeviceLinkSession>();
+
+        var refused = await Should.ThrowAsync<ArgumentException>(
+            _harness.Supervisor.AdoptAsync(Guid.NewGuid(), HelperNetwork.WhatsApp, foreign, "protected"));
+
+        refused.ParamName.ShouldBe("session");
+    }
+
+    [Test]
     public async Task A_probe_that_got_no_hello_in_time_is_not_kept_and_the_next_call_probes_again()
     {
         _harness.Fakes.Create = index => index == 0 ? new FakeHelper(hello: null) : new FakeHelper();
