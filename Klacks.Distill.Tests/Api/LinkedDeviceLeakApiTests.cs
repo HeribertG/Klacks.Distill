@@ -17,8 +17,8 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// One linking conversation with a pairing code, a linked account, a delivered message, a connection test and a delete, through the
-/// real application with the in-process fake: the phone number appears in no response and no log line; the pairing code and the
-/// message text appear in no log line (they appear only in the answers meant to show them: the step and the note list).
+/// real application with the in-process fake: the phone number, the store key and the id key (as base64 and as hex of their bytes, read
+/// from the fake's <c>start</c> line) appear in no response and no log line; the pairing code and the message text appear in no log line (they appear only in the answers meant to show them: the step and the note list).
 /// </summary>
 [TestFixture]
 public class LinkedDeviceLeakApiTests
@@ -70,6 +70,9 @@ public class LinkedDeviceLeakApiTests
         var linkId = JsonDocument.Parse(responses[^1]).RootElement.GetProperty("linkId").GetGuid();
         var fake = factory.HelperLauncher.Last;
         await fake.WaitForTypeAsync("link");
+        var start = JsonDocument.Parse(await fake.WaitForTypeAsync("start")).RootElement;
+        var storeKey = start.GetProperty("storeKey").GetString()!;
+        var idKey = start.GetProperty("idKey").GetString()!;
         await fake.SendAsync("{\"t\":\"linked\",\"self\":{\"key\":\"" + LinkedDeviceTestData.SelfKey + "\",\"name\":\"Owner\",\"phoneLast2\":\"42\"}}");
         await fake.WaitForTypeAsync("connect");
         await fake.SendAsync(HelperSessionTests.Line(1, "LEAK1"));
@@ -86,7 +89,11 @@ public class LinkedDeviceLeakApiTests
         deleted.Headers.GetValues(RemoteLogoutHeaders.HeaderName).Single().ShouldBe(RemoteLogoutHeaders.Done);
         fake.ReceivedTypes.ShouldContain("unlink");
         var leak = SecretLeakScan.FindLeak(
-            [("phone", Phone), ("phone digits", Phone[1..])],
+            [
+                ("phone", Phone), ("phone digits", Phone[1..]),
+                ("store key", storeKey), ("store key bytes", Convert.ToHexString(Convert.FromBase64String(storeKey))),
+                ("id key", idKey), ("id key bytes", Convert.ToHexString(Convert.FromBase64String(idKey))),
+            ],
             [("pairing code", PairingCode), ("preview", LinkedDeviceTestData.PreviewMarker), ("sender key", LinkedDeviceTestData.AnnaKey)],
             responses,
             factory.Logs.Entries);
