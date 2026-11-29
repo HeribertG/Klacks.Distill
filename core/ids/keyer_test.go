@@ -16,7 +16,7 @@ func TestTheDistillVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	var file struct {
-		IDKey   string `json:"idKey"`
+		IDKey   string                                       `json:"idKey"`
 		Vectors []struct{ Network, CanonicalID, Key string } `json:"vectors"`
 	}
 	if err := json.Unmarshal(raw, &file); err != nil {
