@@ -103,6 +103,43 @@ public class HelperSessionTests
     }
 
     [Test]
+    public async Task An_unlink_does_not_wait_behind_a_running_drain_and_the_drain_gives_null()
+    {
+        var fake = new FakeHelper();
+        await using var session = Session(fake, HelperNetwork.WhatsApp);
+        await session.OpenAsync(CancellationToken.None);
+        var respond = fake.Respond;
+        fake.Respond = line => FakeHelper.TypeOf(line) == "connect" ? [] : respond(line);
+        var drain = session.DrainAsync(90, CancellationToken.None);
+        await fake.WaitForTypeAsync("connect");
+
+        var unlinked = await session.UnlinkAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        unlinked.ShouldBe(true);
+        (await drain.WaitAsync(TimeSpan.FromSeconds(10))).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_status_queued_behind_a_drain_when_an_unlink_arrives_gives_null_without_being_sent()
+    {
+        var fake = new FakeHelper();
+        await using var session = Session(fake, HelperNetwork.WhatsApp);
+        await session.OpenAsync(CancellationToken.None);
+        var respond = fake.Respond;
+        fake.Respond = line => FakeHelper.TypeOf(line) is "connect" or "status" ? [] : respond(line);
+        var drain = session.DrainAsync(90, CancellationToken.None);
+        await fake.WaitForTypeAsync("connect");
+        var status = session.StatusAsync(CancellationToken.None);
+
+        var unlinked = await session.UnlinkAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        unlinked.ShouldBe(true);
+        (await status.WaitAsync(TimeSpan.FromSeconds(10))).ShouldBeNull();
+        (await drain.WaitAsync(TimeSpan.FromSeconds(10))).ShouldBeNull();
+        fake.ReceivedTypes.ShouldNotContain("status");
+    }
+
+    [Test]
     public async Task A_status_without_answer_gives_null_after_its_fake_time()
     {
         var fake = new FakeHelper();

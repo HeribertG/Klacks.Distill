@@ -26,7 +26,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// another network or major (it sends <c>shutdown</c>, never <c>start</c>), writes <c>start</c> and waits for the first <c>state</c>
 /// (<see cref="LinkedDeviceDefaults.StartAnswerTimeoutSeconds"/>); an observer that throws on that first state ends the session the
 /// same way (<c>handlerFailed</c>). Requests (<see cref="StatusAsync"/>, <see cref="DrainAsync"/>,
-/// <see cref="UnlinkAsync"/>) run one at a time and give null when no answer came in time. <see cref="ShutdownAsync"/> waits for the
+/// <see cref="UnlinkAsync"/>) run one at a time and give null when no answer came in time; an unlink does not queue behind a running
+/// request: that request (and one that starts while the unlink waits) stops waiting for its answer and gives null. <see cref="ShutdownAsync"/> waits for the
 /// message in flight (at most <see cref="LinkedDeviceDefaults.IntakeDeadlineSeconds"/>), writes <c>shutdown</c>, waits
 /// <see cref="LinkedDeviceDefaults.ShutdownGraceSeconds"/> (not when <c>shutdown</c> could not be written), then signals
 /// termination, waits <see cref="LinkedDeviceDefaults.TerminateGraceSeconds"/> and kills; on a session that has ended already it
@@ -58,6 +59,8 @@ public sealed class HelperSession(
     private readonly Lock _gate = new();
     private HelperSessionEnd? _endReason;
     private (string Type, TaskCompletionSource<HelperLine> Answer)? _awaited;
+    private TaskCompletionSource? _yieldingRequest;
+    private int _unlinksWaiting;
     private TaskCompletionSource _idle = CompletedIdle();
     private int _unanswered;
     private int _notified;
@@ -159,8 +162,27 @@ public sealed class HelperSession(
 
     public async Task<bool?> UnlinkAsync(CancellationToken cancellationToken)
     {
-        var line = await RequestAsync(
-            token => _writer.UnlinkAsync(token), HelperContract.Unlinked, LinkedDeviceDefaults.UnlinkTimeoutSeconds, cancellationToken);
+        lock (_gate)
+        {
+            _unlinksWaiting++;
+            _yieldingRequest?.TrySetResult();
+        }
+
+        HelperLine? line;
+        try
+        {
+            line = await RequestAsync(
+                token => _writer.UnlinkAsync(token), HelperContract.Unlinked, LinkedDeviceDefaults.UnlinkTimeoutSeconds, cancellationToken,
+                yieldsToUnlink: false);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _unlinksWaiting--;
+            }
+        }
+
         return line is not null && HelperLineParser.TryReadUnlinked(line, out var confirmed) is null ? confirmed : null;
     }
 
@@ -428,15 +450,29 @@ public sealed class HelperSession(
     }
 
     private async Task<HelperLine?> RequestAsync(
-        Func<CancellationToken, Task> send, string answerType, int waitSeconds, CancellationToken cancellationToken)
+        Func<CancellationToken, Task> send, string answerType, int waitSeconds, CancellationToken cancellationToken, bool yieldsToUnlink = true)
     {
         await _requestGate.WaitAsync(cancellationToken);
         try
         {
             var answer = new TaskCompletionSource<HelperLine>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var yielded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_gate)
             {
                 _awaited = (answerType, answer);
+                if (yieldsToUnlink)
+                {
+                    _yieldingRequest = yielded;
+                    if (_unlinksWaiting > 0)
+                    {
+                        yielded.TrySetResult();
+                    }
+                }
+            }
+
+            if (yielded.Task.IsCompleted)
+            {
+                return null;
             }
 
             if (!await TryWriteAsync(send))
@@ -447,7 +483,7 @@ public sealed class HelperSession(
 
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(waitSeconds), timeProvider);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
-            var finished = await Task.WhenAny(answer.Task, _ended.Task, Task.Delay(Timeout.Infinite, linked.Token));
+            var finished = await Task.WhenAny(answer.Task, _ended.Task, yielded.Task, Task.Delay(Timeout.Infinite, linked.Token));
             return finished == answer.Task ? await answer.Task : null;
         }
         finally
@@ -455,6 +491,7 @@ public sealed class HelperSession(
             lock (_gate)
             {
                 _awaited = null;
+                _yieldingRequest = null;
             }
 
             _requestGate.Release();

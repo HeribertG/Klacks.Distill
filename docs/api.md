@@ -236,7 +236,9 @@ Existing routes for these accounts:
   10 s): `Connected` (`messageCount` null), `HelperOutdated`, `SignInRequired` (logged out), `NetworkTemporaryBan`, `DeviceKeysInUse`;
   a Signal helper that is not connected answers `NetworkUnreachable`; a WhatsApp helper that is not connected drains for at most 20 s
   (`Connected` when the drain completes, `NetworkUnreachable` otherwise; Distill waits for the drain's answer up to 35 s, so the whole
-  test can take about 45 s); no answer is `NetworkUnreachable`. Without a running helper
+  test can take about 45 s). The helper answers one request at a time: when the test arrives during the supervisor's own drain
+  (every 15 minutes, up to 90 s plus 15 s for its answer), its `status` waits for that drain first, so in the worst case the test
+  takes about 150 s. No answer is `NetworkUnreachable`, and so is a test that a delete of the account interrupts. Without a running helper
   it answers from what stopped it (`HelperCrashing`, `HelperRejected`, `HelperOutdated`, `NetworkTemporaryBan`, `DeviceKeysInUse`,
   `SignInRequired`, `HelperMissing`), else from the binary check (`HelperMissing` when not installed, `HelperRejected` when not
   verified, `NetworkUnreachable` when it is usable but not running yet). The test writes no `lastError`.
@@ -251,7 +253,8 @@ Existing routes for these accounts:
   (the store key goes with the row, so a remaining copy of the store is unreadable) and the helper is stopped and its store folders
   deleted (a folder that cannot be deleted, for example a file still held open on Windows, is logged by the exception type and left
   on disk, unreadable without the removed row). The rows are removed whatever the logout did. A delete can take up to about a minute when a helper has to be started for
-  the logout (10 s for its `hello`, 30 s for its first state, 10 s for the logout). A link that completes while its account is being
+  the logout (10 s for its `hello`, 30 s for its first state, 10 s for the logout). The logout does not wait for a drain or a
+  connection test that is running on the helper: that request stops waiting for its answer. A link that completes while its account is being
   removed is not taken over: its new device is unlinked, and the delete reports that answer; that link still answers `Done` with its
   `accountId` for its last 60 s, although the account is gone (a later request for that account answers 404). When the delete fails before the rows are
   gone (a database error: 500) or its request is cancelled, the account stays and its helper may start again. The installation's id

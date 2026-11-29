@@ -65,7 +65,9 @@ and shows "helper rejected".
 | `shutdown` | – | Disconnect, answer `bye`, exit 0. |
 
 There is no command that sends, marks as read, reacts, shows presence or typing, or changes a group, a profile or the device name.
-`unlink` and `shutdown` are honoured while a message waits for its `ack`; that message is then not acknowledged.
+`unlink` and `shutdown` are honoured while a message waits for its `ack`; that message is then not acknowledged. `unlink` is also
+honoured while a `connect drain` or a `status` is running: Distill then sends it without waiting for `drained` or `state`, and
+ignores a `drained` that still follows.
 
 ## 4. Helper → Distill
 
