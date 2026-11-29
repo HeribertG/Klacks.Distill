@@ -23,7 +23,7 @@
       "type": "object",
       "required": ["t", "contract", "storePath", "storeKey", "idKey", "deviceName", "previewEnabled", "logLevel"],
       "properties": {
-        "t": { "const": "start" },
+        "t": { "enum": ["start"] },
         "contract": { "$ref": "#/definitions/contractVersion" },
         "storePath": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "storeKey": { "$ref": "#/definitions/key32Base64" },
@@ -37,32 +37,32 @@
       "type": "object",
       "required": ["t", "method"],
       "properties": {
-        "t": { "const": "link" },
+        "t": { "enum": ["link"] },
         "method": { "enum": ["qr", "code"] },
         "phone": { "type": "string", "pattern": "^\\+[0-9]{8,15}$" }
       }
     },
-    "cancelLink": { "type": "object", "required": ["t"], "properties": { "t": { "const": "cancelLink" } } },
+    "cancelLink": { "type": "object", "required": ["t"], "properties": { "t": { "enum": ["cancelLink"] } } },
     "connect": {
       "type": "object",
       "required": ["t", "mode"],
       "properties": {
-        "t": { "const": "connect" },
+        "t": { "enum": ["connect"] },
         "mode": { "enum": ["drain", "stay"] },
         "maxSeconds": { "type": "integer", "minimum": 1, "maximum": 600 }
       }
     },
-    "disconnect": { "type": "object", "required": ["t"], "properties": { "t": { "const": "disconnect" } } },
+    "disconnect": { "type": "object", "required": ["t"], "properties": { "t": { "enum": ["disconnect"] } } },
     "ack": {
       "type": "object",
       "required": ["t", "seq"],
-      "properties": { "t": { "const": "ack" }, "seq": { "$ref": "#/definitions/seq" } }
+      "properties": { "t": { "enum": ["ack"] }, "seq": { "$ref": "#/definitions/seq" } }
     },
     "nack": {
       "type": "object",
       "required": ["t", "seq", "reason"],
       "properties": {
-        "t": { "const": "nack" },
+        "t": { "enum": ["nack"] },
         "seq": { "$ref": "#/definitions/seq" },
         "reason": { "enum": ["invalid", "storage", "accountGone"] }
       }
@@ -70,10 +70,10 @@
     "configure": {
       "type": "object",
       "required": ["t", "previewEnabled"],
-      "properties": { "t": { "const": "configure" }, "previewEnabled": { "type": "boolean" } }
+      "properties": { "t": { "enum": ["configure"] }, "previewEnabled": { "type": "boolean" } }
     },
-    "status": { "type": "object", "required": ["t"], "properties": { "t": { "const": "status" } } },
-    "unlink": { "type": "object", "required": ["t"], "properties": { "t": { "const": "unlink" } } },
-    "shutdown": { "type": "object", "required": ["t"], "properties": { "t": { "const": "shutdown" } } }
+    "status": { "type": "object", "required": ["t"], "properties": { "t": { "enum": ["status"] } } },
+    "unlink": { "type": "object", "required": ["t"], "properties": { "t": { "enum": ["unlink"] } } },
+    "shutdown": { "type": "object", "required": ["t"], "properties": { "t": { "enum": ["shutdown"] } } }
   }
 }

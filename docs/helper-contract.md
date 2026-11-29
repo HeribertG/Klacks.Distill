@@ -10,6 +10,11 @@ draft-07) are the source of truth for the shapes; the fixtures in `helper-contra
 sides validate in their tests; `helper-contract/invalid` holds messages both sides must refuse; `helper-contract/id-key-vectors.json`
 pins the id hashing.
 
+The schemas pin the discriminator `t` of each message with a one-value `enum` (`{ "enum": ["ack"] }`), never with the JSON Schema
+keyword `const`. The two are equivalent in JSON Schema, but NJsonSchema 11.6.2, the validator of Distill's contract tests, ignores
+`const`: with it every `oneOf` branch matches and a wrong message is accepted. A guard test refuses the key `const` in both schemas.
+A helper built on another JSON Schema validator may rely on either form.
+
 ## 1. Process and transport
 
 - Distill starts one helper process per linked account, with **no command-line arguments** and an allow-listed environment

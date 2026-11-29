@@ -33,7 +33,7 @@
       "type": "object",
       "required": ["t", "contract", "network", "helperVersion", "libraryVersion", "builtUtc"],
       "properties": {
-        "t": { "const": "hello" },
+        "t": { "enum": ["hello"] },
         "contract": { "$ref": "#/definitions/contractVersion" },
         "network": { "enum": ["whatsapp", "signal"] },
         "helperVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
@@ -45,7 +45,7 @@
       "type": "object",
       "required": ["t", "state"],
       "properties": {
-        "t": { "const": "state" },
+        "t": { "enum": ["state"] },
         "state": {
           "enum": ["notLinked", "linking", "idle", "connecting", "connected", "outdated", "loggedOut", "tempBanned", "keysInUse", "primaryIdle", "unreachable"]
         },
@@ -57,7 +57,7 @@
       "type": "object",
       "required": ["t", "display", "data", "expiresUtc"],
       "properties": {
-        "t": { "const": "linkStep" },
+        "t": { "enum": ["linkStep"] },
         "display": { "enum": ["qr", "code"] },
         "data": { "type": "string", "minLength": 1, "maxLength": 4096 },
         "expiresUtc": { "$ref": "#/definitions/utc" }
@@ -66,13 +66,13 @@
     "linked": {
       "type": "object",
       "required": ["t", "self"],
-      "properties": { "t": { "const": "linked" }, "self": { "$ref": "#/definitions/self" } }
+      "properties": { "t": { "enum": ["linked"] }, "self": { "$ref": "#/definitions/self" } }
     },
     "linkFailed": {
       "type": "object",
       "required": ["t", "reason"],
       "properties": {
-        "t": { "const": "linkFailed" },
+        "t": { "enum": ["linkFailed"] },
         "reason": { "enum": ["expired", "cancelled", "businessAccount", "alreadyLinked", "networkRefused", "outdated"] }
       }
     },
@@ -80,7 +80,7 @@
       "type": "object",
       "required": ["t", "seq", "externalId", "chat", "sender", "context", "sentUtc", "serverUtc", "flags", "contentKind"],
       "properties": {
-        "t": { "const": "message" },
+        "t": { "enum": ["message"] },
         "seq": { "type": "integer", "minimum": 1 },
         "externalId": { "type": "string", "pattern": "^[A-Z2-7]{26}:([0-9A-Za-z]{1,64}|[1-9][0-9]{0,18})$" },
         "chat": {
@@ -123,20 +123,20 @@
       "type": "object",
       "required": ["t", "externalId"],
       "properties": {
-        "t": { "const": "revoked" },
+        "t": { "enum": ["revoked"] },
         "externalId": { "type": "string", "pattern": "^[A-Z2-7]{26}:([0-9A-Za-z]{1,64}|[1-9][0-9]{0,18})$" }
       }
     },
     "drained": {
       "type": "object",
       "required": ["t", "count", "completed"],
-      "properties": { "t": { "const": "drained" }, "count": { "type": "integer", "minimum": 0 }, "completed": { "type": "boolean" } }
+      "properties": { "t": { "enum": ["drained"] }, "count": { "type": "integer", "minimum": 0 }, "completed": { "type": "boolean" } }
     },
     "heartbeat": {
       "type": "object",
       "required": ["t", "connected"],
       "properties": {
-        "t": { "const": "heartbeat" },
+        "t": { "enum": ["heartbeat"] },
         "connected": { "type": "boolean" },
         "lastServerTrafficUtc": { "$ref": "#/definitions/utc" }
       }
@@ -144,16 +144,16 @@
     "unlinked": {
       "type": "object",
       "required": ["t", "confirmed"],
-      "properties": { "t": { "const": "unlinked" }, "confirmed": { "type": "boolean" } }
+      "properties": { "t": { "enum": ["unlinked"] }, "confirmed": { "type": "boolean" } }
     },
     "error": {
       "type": "object",
       "required": ["t", "code"],
       "properties": {
-        "t": { "const": "error" },
+        "t": { "enum": ["error"] },
         "code": { "enum": ["unknownCommand", "badCommand", "notStarted", "storeLocked", "storeUnreadable", "storeModeTooWide", "internal"] }
       }
     },
-    "bye": { "type": "object", "required": ["t"], "properties": { "t": { "const": "bye" } } }
+    "bye": { "type": "object", "required": ["t"], "properties": { "t": { "enum": ["bye"] } } }
   }
 }
