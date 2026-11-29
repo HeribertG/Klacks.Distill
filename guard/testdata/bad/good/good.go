@@ -47,6 +47,10 @@ func read(ctx context.Context, cli *whatsmeow.Client, jid types.JID) {
 	_ = cli.Store.ID
 }
 
+func deviceName(name string) {
+	store.DeviceProps.Os = &name
+}
+
 func version(ctx context.Context) {
 	if v, err := whatsmeow.GetLatestVersion(ctx, nil); err == nil {
 		store.SetWAVersion(*v)

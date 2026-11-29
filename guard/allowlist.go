@@ -68,6 +68,7 @@ var AllowedFields = map[string]string{
 	"go.mau.fi/whatsmeow.Client.SendReportingTokens":                "false",
 	"go.mau.fi/whatsmeow.Client.UseRetryMessageStore":               "false",
 	"go.mau.fi/whatsmeow.Client.EnableAutoReconnect":                "false",
+	"go.mau.fi/whatsmeow/store.DeviceProps.Os":                      "&name",
 }
 
 // DataPackages are library packages of pure data (protobuf types, ids, events); their functions and methods are allowed

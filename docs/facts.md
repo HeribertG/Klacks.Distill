@@ -224,3 +224,36 @@ any of them. The things the library does send by itself are listed under H9.
   `crypto/tls`, the websocket package or the client package. `NetworkPackages` is unchanged. The plan's remedy (move one data package out of
   `DataPackages`) cannot help, because the importers are leaves of the closure. Instead `TypeOnlyNetImporters` excuses exactly the import of `net`
   by exactly these four packages; an unlisted importer fails, and a stale entry fails too (shrink-only). Deviation V5, reported to the coordinator.
+
+## Task 19: adapter facts (whatsmeow `3fe87b2`, source read in the module cache, nothing run against the network)
+
+- Date: 2026-11-29.
+- **Device name (binding item 6).** `store.DeviceProps.Os` is the companion's OS string in the registration payload (`store/clientpayload.go:174`
+  marshals `DeviceProps`); its default is `whatsmeow`. `PlatformType` (default `UNKNOWN`) only selects the client type of the QR
+  (`getQRClientType`, `pair.go:94-117`) and the passkey device type. Decision: the helper sets `DeviceProps.Os` and nothing else, as
+  `store.DeviceProps.Os = &name` in `setDeviceName` (guard entry `go.mau.fi/whatsmeow/store.DeviceProps.Os` = `&name`, pinned by
+  `TestTheDeviceNameEntryAcceptsOnlyItsExactValue`; `PlatformType`, `Version`, `HistorySyncConfig` stay refused). Not `store.SetOSInfo`: it also
+  rewrites `DeviceProps.Version` and the user agent's `OsVersion`/`OsBuildNumber` (`"0.1"` becomes `"0.1.0"`), a change of fingerprint without any use.
+  The unit test pins that platform type and version stay at the library defaults. **Whether the phone then lists `Klacks Distill (read-only)`
+  on the QR path is not verified (it needs a phone); R2 measures it.** The default `HistorySyncConfig` still announces history support; the helper
+  never downloads history (`ManualHistorySyncDownload`), and shrinking the announcement was not part of the decision.
+- **`Connect()` when connected.** `unlockedConnect` returns `ErrAlreadyConnected` (`client.go:586`) when a connected socket exists; the adapter treats that
+  as connected (no `state unreachable`). It never calls `ConnectContext`.
+- **`Disconnect()`** sets `expectedDisconnect` (`client.go:714-716`), which makes `WaitForConnection` return false (`client.go:517`), and waits up to
+  5 s for the handler queue to end (`unlockedDisconnect`, `client.go:741-749`). `Logout` sends the IQ, calls `Disconnect()` and `Store.Delete`; it emits no event.
+- **515 after pairing** (`connectionevents.go:26-35`): `go func(){ cli.Disconnect(); cli.connect(ctx) }()`. The `Disconnect()` sets `expectedDisconnect`,
+  so a `WaitForConnection` started at `PairSuccess` returns false. The business-account path therefore waits for the first `Connected` that follows
+  (handler flag `businessWaiting`), then unlinks in its own goroutine with its own 10 s, because `closeSocketWaitChan` runs only after the `Connected`
+  handler returned. A 30 s timer covers a reconnect that never comes (the unlink then connects by itself). Not unit-tested through a library
+  client (a fake client interface would hide the calls from the guard); the flag logic is tested with an injected unlink; R2 measures the real thing.
+  **Known gap:** if neither the reconnect nor the timer's own connect gets a logged-in connection within 10 s, the store keeps the business device id and the next start treats it as linked.
+- **Panics in the handler.** `dispatchEvent` (`client.go:1033-1048`) recovers a panic, logs it and returns `handlerFailed = false`; the message path then
+  acknowledges the message. `Adapter.handle` therefore recovers itself, writes `protocolError` and returns true (P9: a deterministic panic with `false` would redeliver forever).
+- **Undecryptable stanzas with `SynchronousAck`** (plan [check 7]): when the handler returns false, the unavailable and undecryptable paths return before the
+  ack and the delivery receipt (`message.go:312-315`, `:426-429`), the same as the message path (`:465-468`). With true they are acknowledged. The adapter returns the `Deliver` result for the view-once note and true for everything it drops.
+- **Tripwire (binding item 7), H9 follow-up.** Every writer of a frame after the handshake: `sendNodeAndGetData` (`client.go:1025`, logs the node on `sendLog` first),
+  `retryFrame` (`request.go:212`, re-sends an IQ that went through `sendNodeAndGetData` before) and the handshake frames (`handshake.go:45,124`, before login). So a
+  presence, chat state, receipt or message node cannot reach the socket without the `Send` log call first; an exit inside it prevents the write. The node text
+  is `Node.String()` with a value receiver, so `fmt.Sprint(&node)` works, attributes sorted, quotes `"`, leading `<tag`; `TestForbiddenOutgoing` builds real `binary.Node` values.
+  Not provable here: that no library path writes through some other function in a later version (the pin is exact; the grep must be repeated on every bump).
+- **Group label reads.** `GetGroupInfo` is called with a 10 s timeout, at most once per group and 24 h; a failed read is cached for 10 min (otherwise every message of a group would ask WhatsApp again).

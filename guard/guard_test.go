@@ -395,6 +395,22 @@ func TestAFieldOfALibraryPackageVariableNeedsItsExactEntry(t *testing.T) {
 	}
 }
 
+func TestTheDeviceNameEntryAcceptsOnlyItsExactValue(t *testing.T) {
+	const key = "go.mau.fi/whatsmeow/store.DeviceProps.Os"
+	if AllowedFields[key] != "&name" {
+		t.Fatalf("the device name is set from the start line's name only, as &name: %q", AllowedFields[key])
+	}
+	f := Findings(t, "testdata/bad", "./devname")
+	if len(f) != 1 || !strings.Contains(f[0], "field "+key) || !strings.Contains(f[0], "devname.go:13") {
+		t.Fatalf("only the second assignment (another value text) must be refused: %v", f)
+	}
+	for _, other := range []string{"PlatformType", "RequireFullSync", "Version", "HistorySyncConfig"} {
+		if _, ok := AllowedFields["go.mau.fi/whatsmeow/store.DeviceProps."+other]; ok {
+			t.Errorf("DeviceProps.%s is not needed for the device name and stays refused", other)
+		}
+	}
+}
+
 func TestKnownLimitInterfaceConversionIsNotCaught(t *testing.T) {
 	for _, f := range Findings(t, "testdata/bad", ".") {
 		if strings.HasPrefix(f, "limit.go:") {
