@@ -1,0 +1,60 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Klacks.Distill.Api.Infrastructure.Repositories;
+
+/// <summary>
+/// Stores the single speech settings row. An insert that loses a race against another insert is repeated once as an update.
+/// </summary>
+/// <param name="context">Database context of the current scope</param>
+public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeechSettingsRepository
+{
+    public Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken) =>
+        context.SpeechSettings.AsNoTracking().FirstOrDefaultAsync(setting => setting.Id == SingleRowIds.SpeechSetting, cancellationToken);
+
+    public async Task SaveAsync(
+        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, DateTime updatedUtc, CancellationToken cancellationToken)
+    {
+        if (await UpdateAsync(engine, localSttUrl, protectedApiKey, updatedUtc, cancellationToken))
+        {
+            return;
+        }
+
+        var entry = context.SpeechSettings.Add(new SpeechSetting
+        {
+            Id = SingleRowIds.SpeechSetting,
+            Engine = engine,
+            LocalSttUrl = localSttUrl,
+            ProtectedApiKey = protectedApiKey,
+            UpdatedUtc = updatedUtc,
+        });
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            entry.State = EntityState.Detached;
+            await UpdateAsync(engine, localSttUrl, protectedApiKey, updatedUtc, cancellationToken);
+        }
+    }
+
+    private async Task<bool> UpdateAsync(
+        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        await context.SpeechSettings
+            .Where(setting => setting.Id == SingleRowIds.SpeechSetting)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(setting => setting.Engine, engine)
+                    .SetProperty(setting => setting.LocalSttUrl, localSttUrl)
+                    .SetProperty(setting => setting.ProtectedApiKey, protectedApiKey)
+                    .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+                cancellationToken) == 1;
+}

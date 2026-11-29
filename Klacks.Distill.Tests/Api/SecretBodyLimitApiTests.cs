@@ -58,6 +58,7 @@ public class SecretBodyLimitApiTests
         yield return new TestCaseData(HttpMethod.Put, $"/api/source-accounts/{Guid.NewGuid()}/password", "password").SetName("{m}(change mailbox password)");
         yield return new TestCaseData(HttpMethod.Put, "/api/llm/providers/deepseek", "apiKey").SetName("{m}(update LLM provider key)");
         yield return new TestCaseData(HttpMethod.Post, "/api/llm/providers", "apiKey").SetName("{m}(create LLM provider)");
+        yield return new TestCaseData(HttpMethod.Put, "/api/speech/settings", "apiKey").SetName("{m}(speech settings key)");
         yield return new TestCaseData(HttpMethod.Post, "/api/telegram-sign-ins", "apiHash").SetName("{m}(start Telegram sign-in)");
         yield return new TestCaseData(HttpMethod.Post, $"/api/telegram-sign-ins/accounts/{Guid.NewGuid()}", "phoneNumber")
             .SetName("{m}(renew Telegram sign-in)");

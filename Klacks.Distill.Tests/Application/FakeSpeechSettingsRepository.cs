@@ -1,0 +1,30 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// Holds the single speech settings row in memory and counts the saves, so a handler test sees what was stored without a database.
+/// </summary>
+internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
+{
+    internal SpeechSetting? Stored { get; set; }
+
+    internal int SaveCount { get; private set; }
+
+    public Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Stored);
+
+    public Task SaveAsync(
+        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, DateTime updatedUtc, CancellationToken cancellationToken)
+    {
+        SaveCount++;
+        Stored = new SpeechSetting
+        {
+            Id = 1, Engine = engine, LocalSttUrl = localSttUrl, ProtectedApiKey = protectedApiKey, UpdatedUtc = updatedUtc,
+        };
+        return Task.CompletedTask;
+    }
+}

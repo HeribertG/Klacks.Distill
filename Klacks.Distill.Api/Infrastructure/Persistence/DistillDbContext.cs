@@ -40,6 +40,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<ProfilePicture> ProfilePictures => Set<ProfilePicture>();
 
+    public DbSet<SpeechSetting> SpeechSettings => Set<SpeechSetting>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -178,6 +180,13 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("profile_picture", table =>
                 table.HasCheckConstraint("ck_profile_picture_single_row", $"id = {SingleRowIds.ProfilePicture}"));
             entity.Property(picture => picture.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<SpeechSetting>(entity =>
+        {
+            entity.ToTable("speech_setting", table =>
+                table.HasCheckConstraint("ck_speech_setting_single_row", $"id = {SingleRowIds.SpeechSetting}"));
+            entity.Property(setting => setting.Id).ValueGeneratedNever();
         });
     }
 }

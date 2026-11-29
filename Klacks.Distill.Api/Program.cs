@@ -140,6 +140,7 @@ builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
 builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository>();
 builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
 builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>();
+builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
 builder.Services.AddSingleton<IPipelineStatusStore, InMemoryPipelineStatusStore>();
 builder.Services.AddSingleton<UsageRecordingBreaker>();
 builder.Services.AddScoped<DistillPipeline>();
