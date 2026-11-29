@@ -269,12 +269,12 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
                           {
                               message.Id, account.Kind, account.SlackWorkspaceUrl, message.ExternalId, message.ChatThreadTs,
                               AccountId = account.Id, account.AuthKind, account.UserName, account.Host, message.InternetMessageId,
-                              account.MailOpenLinkState,
+                              account.MailOpenLinkState, message.ServiceAuthenticity,
                           })
             .ToListAsync(cancellationToken);
         return rows.ToDictionary(row => row.Id, row => new NoteLinkSource(
             row.Kind, row.SlackWorkspaceUrl, row.ExternalId, row.ChatThreadTs, row.AccountId, row.AuthKind, row.UserName, row.Host,
-            row.InternetMessageId, row.MailOpenLinkState));
+            row.InternetMessageId, row.MailOpenLinkState, row.ServiceAuthenticity));
     }
 
     private void KeepAiExclusion()

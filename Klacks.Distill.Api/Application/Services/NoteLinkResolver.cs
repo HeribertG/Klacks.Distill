@@ -18,7 +18,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// as a singleton.
 /// </summary>
 /// <param name="builders">One builder per source kind</param>
-/// <param name="blocker">The rule that takes every open action away from a note; none (nothing blocked) when not registered</param>
+/// <param name="blocker">The rule that takes every open action away from a note; the registered <see cref="ForgedServiceMailLinkBlocker"/>; none (nothing blocked) when a test constructs the resolver without one</param>
 public sealed class NoteLinkResolver(IEnumerable<INoteLinkBuilder> builders, INoteLinkBlocker? blocker = null)
 {
     private readonly Dictionary<SourceKind, INoteLinkBuilder> _builders = builders.ToDictionary(builder => builder.Kind);
