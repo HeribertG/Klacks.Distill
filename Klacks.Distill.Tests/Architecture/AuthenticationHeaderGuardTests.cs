@@ -7,7 +7,7 @@ namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
 /// The raw Authentication-Results and ARC-Authentication-Results headers are read in exactly one file, the facts reader; no other
-/// API file names them, so no raw header value can reach a log line, a stored column or a prompt by another path (design 11.1).
+/// API file names them, in any letter case, so no raw header value can reach a log line, a stored column or a prompt by another path (design 11.1).
 /// </summary>
 [TestFixture]
 public partial class AuthenticationHeaderGuardTests
@@ -26,8 +26,18 @@ public partial class AuthenticationHeaderGuardTests
         offenders.ShouldBeEmpty();
     }
 
+    [TestCase("\"Authentication-Results\"")]
+    [TestCase("\"authentication-results\"")]
+    [TestCase("\"arc-authentication-results\"")]
+    [TestCase("HeaderId.AuthenticationResults")]
+    [TestCase("authenticationresults.tryparse")]
+    public void The_guard_finds_a_header_reference_in_any_case(string sample)
+    {
+        HeaderReference().IsMatch(sample).ShouldBeTrue();
+    }
+
     [GeneratedRegex(
         @"HeaderId\.(Arc)?AuthenticationResults\b|\bAuthenticationResults\.(Try)?Parse\b|""(ARC-)?Authentication-Results""",
-        RegexOptions.CultureInvariant)]
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex HeaderReference();
 }
