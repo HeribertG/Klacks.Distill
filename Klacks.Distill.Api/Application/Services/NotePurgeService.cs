@@ -18,8 +18,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// reference once its message is older than the retention floor. <see cref="NotePurgeRule"/> decides per reference with the floor of
 /// this run: removed (with its note and its Message-ID), bare (a mail reference beyond its mailbox position: ids and times only), or
 /// only its note deleted (a chat reference whose message is not yet older than the floor). It works in batches until nothing is due or
-/// the cap of batches is reached, pausing between two full batches, and at the end tries to remove the bare mail references the
-/// mailbox position has passed meanwhile. The log carries counts only, and only when something was done.
+/// the cap of batches is reached, pausing between two full batches, and at the end removes the bare mail references the mailbox
+/// position has passed meanwhile: it pages through the bare references, oldest first, until it has a batch of removable ones, the
+/// list ends or the cap of pages (the cap of batches) is reached, so bare references the position has not passed yet never block the
+/// ones behind them. The log carries counts only, and only when something was done.
 /// </summary>
 /// <param name="repository">Selects what is due and applies a batch</param>
 /// <param name="clock">UTC now; the one clock of the installation</param>
@@ -109,11 +111,19 @@ public sealed class NotePurgeService(
 
     private async Task<NotePurgeResult> RemovePassedBareMailAsync(DateTime floorUtc, CancellationToken cancellationToken)
     {
-        var bare = await repository.ListBareMailAsync(batchSize, cancellationToken);
-        var removeIds = bare
-            .Where(candidate => NotePurgeRule.ActionFor(candidate, floorUtc) == PurgeAction.Remove)
-            .Select(candidate => candidate.MessageRefId)
-            .ToList();
+        var removeIds = new List<Guid>();
+        for (var page = 0; page < maxBatches && removeIds.Count < batchSize; page++)
+        {
+            var bare = await repository.ListBareMailAsync(page * batchSize, batchSize, cancellationToken);
+            removeIds.AddRange(bare
+                .Where(candidate => NotePurgeRule.ActionFor(candidate, floorUtc) == PurgeAction.Remove)
+                .Select(candidate => candidate.MessageRefId));
+            if (bare.Count < batchSize)
+            {
+                break;
+            }
+        }
+
         if (removeIds.Count == 0)
         {
             return NotePurgeResult.None;

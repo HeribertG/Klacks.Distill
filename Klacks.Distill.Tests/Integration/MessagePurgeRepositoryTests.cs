@@ -148,7 +148,7 @@ public class MessagePurgeRepositoryTests
             SlackAccount, PurgeSeed.ChatId, ProcessingState.Pending, now.AddDays(-120), ChatContext.DirectMessage, MessagePlatform.Slack);
         await using var context = TestDatabase.CreateContext();
 
-        var bare = await new MessagePurgeRepository(context).ListBareMailAsync(10, CancellationToken.None);
+        var bare = await new MessagePurgeRepository(context).ListBareMailAsync(0, 10, CancellationToken.None);
 
         bare.Select(candidate => candidate.ExternalId).ShouldBe(["7:20"]);
     }
@@ -163,7 +163,7 @@ public class MessagePurgeRepositoryTests
         await PurgeSeed.AddWaitingRefAsync(MailAccount, "7:31", ProcessingState.Expired, now.AddDays(-120));
         await using var context = TestDatabase.CreateContext();
 
-        var bare = await new MessagePurgeRepository(context).ListBareMailAsync(1, CancellationToken.None);
+        var bare = await new MessagePurgeRepository(context).ListBareMailAsync(0, 1, CancellationToken.None);
 
         bare.Select(candidate => candidate.ExternalId).ShouldBe(["7:31"]);
     }

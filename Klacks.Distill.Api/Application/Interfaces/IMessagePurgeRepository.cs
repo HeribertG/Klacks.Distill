@@ -27,11 +27,11 @@ public interface IMessagePurgeRepository
         DateTime createdAtOrBeforeUtc, DateTime floorUtc, int take, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lists up to <paramref name="take"/> bare mail references (state expired) of enabled accounts, oldest first, so a later run can
-    /// remove those the mailbox position has passed meanwhile (a disabled account's position does not move, so its bare references
-    /// would only fill the batch).
+    /// Lists up to <paramref name="take"/> bare mail references (state expired) of enabled accounts, oldest first, after skipping the
+    /// first <paramref name="skip"/> of that order, so a later run can page through them and remove those the mailbox position has
+    /// passed meanwhile (a disabled account's position does not move, so its bare references would only fill the pages).
     /// </summary>
-    Task<List<PurgeCandidate>> ListBareMailAsync(int take, CancellationToken cancellationToken);
+    Task<List<PurgeCandidate>> ListBareMailAsync(int skip, int take, CancellationToken cancellationToken);
 
     /// <summary>
     /// In one transaction: deletes the notes of <paramref name="bareIds"/> and <paramref name="noteOnlyIds"/>, turns the references of

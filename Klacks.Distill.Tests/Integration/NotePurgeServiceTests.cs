@@ -293,6 +293,24 @@ public class NotePurgeServiceTests
     }
 
     [Test]
+    public async Task More_bare_mail_references_beyond_the_position_than_one_batch_never_block_a_removable_one_behind_them()
+    {
+        var now = Written.AddDays(200);
+        foreach (var uid in Enumerable.Range(1, 3))
+        {
+            await PurgeSeed.AddWaitingRefAsync(MailAccount, MailId(Position + uid), ProcessingState.Expired, Written.AddDays(uid));
+        }
+
+        await PurgeSeed.AddWaitingRefAsync(MailAccount, MailId(5), ProcessingState.Expired, Written.AddDays(10));
+
+        var result = await RunAsync(now, batchSize: 2, maxBatches: 10);
+
+        result.ShouldBe(new NotePurgeResult(0, 1, 0));
+        (await PurgeSeed.RefsAsync()).Select(message => message.ExternalId)
+            .ShouldBe([MailId(Position + 1), MailId(Position + 2), MailId(Position + 3)], ignoreOrder: true);
+    }
+
+    [Test]
     public async Task The_log_line_names_counts_only_and_a_run_that_finds_nothing_logs_nothing()
     {
         await PurgeSeed.AddNoteAsync(MailAccount, MailId(10), Written);

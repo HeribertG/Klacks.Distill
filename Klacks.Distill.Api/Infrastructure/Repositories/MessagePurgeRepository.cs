@@ -49,7 +49,7 @@ public sealed class MessagePurgeRepository(DistillDbContext context) : IMessageP
             .ToListAsync(cancellationToken);
     }
 
-    public Task<List<PurgeCandidate>> ListBareMailAsync(int take, CancellationToken cancellationToken) =>
+    public Task<List<PurgeCandidate>> ListBareMailAsync(int skip, int take, CancellationToken cancellationToken) =>
         (from message in context.MessageRefs.AsNoTracking()
          join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
          where message.State == ProcessingState.Expired && account.IsEnabled
@@ -57,6 +57,7 @@ public sealed class MessagePurgeRepository(DistillDbContext context) : IMessageP
          select new PurgeCandidate(
              message.Id, message.State, account.Kind, message.ExternalId, message.ReceivedUtc, false, account.UidValidity,
              account.LastSeenUid))
+        .Skip(skip)
         .Take(take)
         .ToListAsync(cancellationToken);
 
