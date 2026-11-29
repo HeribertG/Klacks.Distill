@@ -10,8 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// a link, the last reconnect and sync times, the preview switch last sent, the last error written, the notes of earlier sessions, and
 /// whether a link of the account is pending (<see cref="Linking"/>: the tick then starts no helper of its own and keeps the slot),
 /// whether the slot was made by a removal (<see cref="MadeForRemoval"/>: a removal that is taken back drops it again, so the next tick
-/// makes it from the stored account), whether it was made by a link start (<see cref="MadeForLink"/>: a start that finds no usable
-/// helper drops it again) and the unlink answer a refused adoption got during the removal (<see cref="RemovalUnlink"/>).
+/// makes it from the stored account), whether it was made by a link start and not adopted yet (<see cref="MadeForLink"/>: a start
+/// that finds no usable helper drops it again) and the unlink answer a refused adoption got during the removal (<see cref="RemovalUnlink"/>).
 /// Changed only under <see cref="Gate"/>, except the fields a session's observer sets and the two flags (single writes read by the next
 /// tick).
 /// </summary>
@@ -76,7 +76,7 @@ public sealed class HelperSlot(Guid accountId, HelperNetwork network, string? la
 
     public bool MadeForRemoval { get; init; }
 
-    public bool MadeForLink { get; init; }
+    public bool MadeForLink { get; set; }
 
     public RemoteLogoutResult? RemovalUnlink { get; set; }
 }

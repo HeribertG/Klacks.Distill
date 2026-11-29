@@ -308,6 +308,26 @@ public class LinkedDeviceLinkingTests
     }
 
     [Test]
+    public async Task A_failed_relink_of_an_account_a_link_created_keeps_its_session_entry()
+    {
+        _harness.Fakes.Create = index => index == 0
+            ? LinkingHelper()
+            : new FakeHelper(FakeHelper.DefaultHello.Replace("\"whatsapp\"", "\"signal\""));
+        var link = (await _linking.StartAsync(Input(), CancellationToken.None)).LinkId!.Value;
+        await _harness.Fakes.Last.SendAsync(OwnerLinked);
+        await WaitForPhaseAsync(link, LinkPhase.Done);
+        var account = (await _linking.GetAsync(link))!.AccountId!.Value;
+        await MarkNeedsSignInAsync(account, true);
+        await _harness.TickAsync();
+        await _harness.Supervisor.WhenSessionEndedAsync(account).WaitAsync(TimeSpan.FromSeconds(10));
+
+        (await _linking.StartRelinkAsync(account, new RelinkInput { Method = LinkMethod.Qr }, CancellationToken.None)).Result
+            .ShouldBe(StartLinkResult.HelperUnavailable);
+
+        _harness.Supervisor.Snapshot().Select(item => item.AccountId).ShouldContain(account);
+    }
+
+    [Test]
     public async Task A_relink_replaces_the_secret_and_the_old_store_and_keeps_the_account()
     {
         var (account, oldLink, _) = await _harness.SeedAsync();

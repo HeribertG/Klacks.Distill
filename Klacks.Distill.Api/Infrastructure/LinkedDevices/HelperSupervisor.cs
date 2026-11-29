@@ -418,6 +418,7 @@ public sealed class HelperSupervisor(
         try
         {
             slot.Linking = false;
+            slot.MadeForLink = false;
             if (slot.Removing)
             {
                 await RefuseAdoptionAsync(accountId, slot, link);
