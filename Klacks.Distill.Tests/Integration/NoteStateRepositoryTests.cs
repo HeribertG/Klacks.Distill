@@ -410,6 +410,25 @@ public class NoteStateRepositoryTests
         }
     }
 
+    [Test]
+    public async Task A_deadlock_with_a_concurrent_delete_during_the_bulk_is_a_conflict_and_marks_nothing()
+    {
+        var shownIds = await SeedOpenAsync(await NoteStateSeed.AccountAsync(), ShownNotes);
+        var deadlocking = new DeadlockingUpdateInterceptor();
+        var digest = await DigestAsync(new NoteSelection(), NoteStateFilter.Open);
+        await using var context = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(deadlocking).Options);
+
+        var outcome = await new NoteStateRepository(context).MarkShownDoneAsync(
+            new NoteSelection(), NoteStateFilter.Open, ShownNotes, digest, Listed, Marked, CancellationToken.None);
+
+        deadlocking.Fired.ShouldBeTrue();
+        outcome.ShouldBe(new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.CountChanged, 0));
+        foreach (var id in shownIds)
+        {
+            (await StoredAsync(id)).DoneUtc.ShouldBeNull();
+        }
+    }
+
     private static List<string> SqlStatesOf(Exception? exception)
     {
         var states = new List<string>();

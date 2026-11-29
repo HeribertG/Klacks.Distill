@@ -83,9 +83,16 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         }
     }
 
-    public async Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken)
+    public async Task<PagedList<NoteListItem>> ListNotesAsync(
+        NoteListFilter filter, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null)
     {
-        var rows = NoteRowQuery.InState(NoteRowQuery.Filtered(context, filter), filter.State);
+        var filtered = NoteRowQuery.Filtered(context, filter);
+        if (hideExpiredAtUtc is { } atUtc)
+        {
+            filtered = NoteRowQuery.NotExpiredAt(filtered, atUtc);
+        }
+
+        var rows = NoteRowQuery.InState(filtered, filter.State);
         var total = await rows.CountAsync(cancellationToken);
         var ordered = filter.Sort == NoteSort.Received
             ? rows.OrderByDescending(row => row.Message.ReceivedUtc).ThenBy(row => row.Message.Id)

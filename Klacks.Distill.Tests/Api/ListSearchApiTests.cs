@@ -21,7 +21,7 @@ public class ListSearchApiTests
     private const string ErrorKey = "Search";
     private const int NoteLifetimeDays = 30;
 
-    private static readonly DateTime Start = new(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Start = DateTime.UtcNow;
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;

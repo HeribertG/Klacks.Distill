@@ -77,8 +77,9 @@ internal sealed class PoisonMailMessageRepository(IMessageRepository inner) : IM
         Guid accountId, int maxTries, IReadOnlyCollection<Guid> excludedIds, int take, CancellationToken cancellationToken) =>
         inner.ListUncheckedBulkAsync(accountId, maxTries, excludedIds, take, cancellationToken);
 
-    public Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken) =>
-        inner.ListNotesAsync(filter, cancellationToken);
+    public Task<PagedList<NoteListItem>> ListNotesAsync(
+        NoteListFilter filter, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
+        inner.ListNotesAsync(filter, cancellationToken, hideExpiredAtUtc);
 
     public Task<List<MessageRef>> ListPendingChatAsync(
         Guid accountId, IReadOnlyCollection<string> excludedExternalIds, DateTime floorUtc, int take, CancellationToken cancellationToken) =>

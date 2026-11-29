@@ -454,7 +454,7 @@ public class LocalApiTests
     public async Task The_notes_name_their_mailbox_and_enums_are_written_as_strings()
     {
         var accountId = Guid.NewGuid();
-        var received = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        var received = DateTime.UtcNow;
         var failedRef = FailedRef(accountId, "7:1", ProcessingState.Distilled, received, "Offer");
         await using (var context = TestDatabase.CreateContext())
         {
@@ -485,7 +485,7 @@ public class LocalApiTests
     public async Task A_note_of_a_message_from_a_bot_or_an_app_says_so_in_the_list()
     {
         var accountId = Guid.NewGuid();
-        var received = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        var received = DateTime.UtcNow;
         var botRef = FailedRef(accountId, "7:2", ProcessingState.Distilled, received, "Alert");
         botRef.SenderIsBot = true;
         await using (var context = TestDatabase.CreateContext())

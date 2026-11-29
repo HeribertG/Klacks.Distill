@@ -37,8 +37,9 @@ internal sealed class KnownSinceRecordingMessageRepository(IMessageRepository in
 
     public void DiscardUnsavedChanges() => inner.DiscardUnsavedChanges();
 
-    public Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken) =>
-        inner.ListNotesAsync(filter, cancellationToken);
+    public Task<PagedList<NoteListItem>> ListNotesAsync(
+        NoteListFilter filter, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
+        inner.ListNotesAsync(filter, cancellationToken, hideExpiredAtUtc);
 
     public Task<PagedList<FailedMessageItem>> ListFailedAsync(FailedListFilter filter, CancellationToken cancellationToken) =>
         inner.ListFailedAsync(filter, cancellationToken);

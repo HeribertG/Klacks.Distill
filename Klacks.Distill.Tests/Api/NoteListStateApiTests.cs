@@ -4,13 +4,15 @@ using System.Net;
 using System.Text.Json;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Tests.Integration;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// The note list by state: open by default, an unknown state or a received-before that is no instant is refused, and every item
-/// carries its state, reason and facts.
+/// carries its state, reason and facts. The application's clock is pinned a few days after the seeded notes, so the retention purge
+/// (on by default) never hides them.
 /// </summary>
 [TestFixture]
 public class NoteListStateApiTests
@@ -19,6 +21,7 @@ public class NoteListStateApiTests
     private const string ErrorsProperty = "errors";
 
     private static readonly DateTime Marked = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTimeOffset ListedAt = new(2026, 11, 28, 10, 0, 0, TimeSpan.Zero);
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -27,7 +30,7 @@ public class NoteListStateApiTests
     public async Task OneTimeSetUp()
     {
         await TestDatabase.ResetAsync();
-        _factory = new DistillApiFactory();
+        _factory = new DistillApiFactory(services => services.AddSingleton<TimeProvider>(new AdjustableTimeProvider(ListedAt)));
         _client = await _factory.CreateSignedInClientAsync();
     }
 

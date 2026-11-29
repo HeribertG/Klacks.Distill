@@ -20,7 +20,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// count and the digest of the same set in one statement and updates in one REPEATABLE READ transaction, over one query of the notes
 /// created up to the list time the UI sends back: any other count or digest means the set changed (also a swap of equal size, or a
 /// note stamped before the list time but committed after the counts), and a concurrent change or removal of one of its notes
-/// (<c>40001</c>) means the same; nothing is marked then. References are read only through <see cref="NoteRowQuery.All"/> (display
+/// (<c>40001</c>) means the same, and so does a deadlock with a concurrent delete such as the retention purge (<c>40P01</c>); nothing
+/// is marked then. While the retention purge is on, the counts and the bulk both leave out the notes whose 90 days are over at the list
+/// time, so they read the same set. References are read only through <see cref="NoteRowQuery.All"/> (display
 /// only).
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
@@ -49,10 +51,16 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
         return updated > 0;
     }
 
-    public async Task<NoteStateCounts> CountByStateAsync(NoteSelection selection, DateTime listedAtUtc, CancellationToken cancellationToken)
+    public async Task<NoteStateCounts> CountByStateAsync(
+        NoteSelection selection, DateTime listedAtUtc, CancellationToken cancellationToken, bool hideExpired = false)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var rows = NoteRowQuery.CreatedUpTo(NoteRowQuery.Filtered(context, selection), listedAtUtc);
+        if (hideExpired)
+        {
+            rows = NoteRowQuery.NotExpiredAt(rows, listedAtUtc);
+        }
+
         var open = await Summarize(NoteRowQuery.InState(rows, NoteStateFilter.Open)).SingleAsync(cancellationToken);
         var steppedBack = await Summarize(NoteRowQuery.InState(rows, NoteStateFilter.SteppedBack)).SingleAsync(cancellationToken);
         var done = await NoteRowQuery.InState(rows, NoteStateFilter.Done).CountAsync(cancellationToken);
@@ -62,12 +70,18 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
 
     public async Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
         NoteSelection selection, NoteStateFilter state, int shownCount, string shownDigest, DateTime listedAtUtc, DateTime doneUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool hideExpired = false)
     {
         try
         {
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
-            var shown = NoteRowQuery.InState(NoteRowQuery.CreatedUpTo(NoteRowQuery.Filtered(context, selection), listedAtUtc), state);
+            var listed = NoteRowQuery.CreatedUpTo(NoteRowQuery.Filtered(context, selection), listedAtUtc);
+            if (hideExpired)
+            {
+                listed = NoteRowQuery.NotExpiredAt(listed, listedAtUtc);
+            }
+
+            var shown = NoteRowQuery.InState(listed, state);
             var now = await Summarize(shown).SingleAsync(cancellationToken);
             if (now.Count != shownCount || !string.Equals(now.Digest, shownDigest, StringComparison.Ordinal))
             {
@@ -82,7 +96,7 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
             await transaction.CommitAsync(cancellationToken);
             return new MarkShownNotesDoneOutcome(MarkShownNotesDoneResult.Marked, marked);
         }
-        catch (Exception exception) when (IsSerializationFailure(exception))
+        catch (Exception exception) when (IsConcurrencyFailure(exception))
         {
             return ListChanged;
         }
@@ -96,11 +110,11 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
                     .Select(all => string.Join(IdSeparator, all.OrderBy(row => row.Note.Id).Select(row => row.Note.Id.ToString())))
                     .FirstOrDefault() ?? string.Empty)));
 
-    private static bool IsSerializationFailure(Exception exception)
+    private static bool IsConcurrencyFailure(Exception exception)
     {
         for (var current = exception; current is not null; current = current.InnerException)
         {
-            if (current is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })
+            if (current is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected })
             {
                 return true;
             }

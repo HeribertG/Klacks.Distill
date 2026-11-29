@@ -12,7 +12,7 @@ namespace Klacks.Distill.Tests.Api;
 [TestFixture]
 public class NoteOpenLinkApiTests
 {
-    private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Now = DateTime.UtcNow;
 
     [SetUp]
     public Task SetUp() => TestDatabase.ResetAsync();

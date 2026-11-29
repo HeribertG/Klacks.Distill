@@ -33,8 +33,13 @@ public interface IMessageRepository
 
     /// <summary>
     /// Lists one page of notes with the header data of their messages, filtered and ordered as the filter says, in the filter's state tab (Open by default); each item carries its computed state and reason.
+    /// With <paramref name="hideExpiredAtUtc"/> set, a note whose <c>expires_utc</c> is at or before that time is not listed and not counted.
     /// </summary>
-    Task<PagedList<NoteListItem>> ListNotesAsync(NoteListFilter filter, CancellationToken cancellationToken);
+    /// <param name="filter">Filters, state tab, sort order and page</param>
+    /// <param name="cancellationToken">Cancels the query</param>
+    /// <param name="hideExpiredAtUtc">The time at which a note counts as expired; null lists every note</param>
+    Task<PagedList<NoteListItem>> ListNotesAsync(
+        NoteListFilter filter, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null);
 
     /// <summary>
     /// Lists one page of the references marked failed, newest received first, narrowed by the search text. <c>TotalCount</c> counts all matches.

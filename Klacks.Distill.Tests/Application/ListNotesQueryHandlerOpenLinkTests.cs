@@ -2,11 +2,13 @@
 
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -58,8 +60,7 @@ public class ListNotesQueryHandlerOpenLinkTests
         repository.ListLinkSourcesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, NoteLinkSource>());
 
-        var page = await new ListNotesQueryHandler(repository, new NoteLinkResolver([builder]))
-            .Handle(new ListNotesQuery(new NoteListFilter()), CancellationToken.None);
+        var page = await Handler(repository, builder).Handle(new ListNotesQuery(new NoteListFilter()), CancellationToken.None);
 
         page.Items.Single().OpenLinkKind.ShouldBeNull();
         page.Items.Single().OpenVia.ShouldBeNull();
@@ -77,11 +78,14 @@ public class ListNotesQueryHandlerOpenLinkTests
         repository.ListLinkSourcesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, NoteLinkSource> { [note.MessageRefId] = new(SourceKind.Imap, null, "7:42", null) });
 
-        var page = await new ListNotesQueryHandler(repository, new NoteLinkResolver([builder]))
-            .Handle(new ListNotesQuery(new NoteListFilter()), CancellationToken.None);
+        var page = await Handler(repository, builder).Handle(new ListNotesQuery(new NoteListFilter()), CancellationToken.None);
 
         return page.Items.Single();
     }
+
+    private static ListNotesQueryHandler Handler(IMessageRepository repository, INoteLinkBuilder builder) => new(
+        repository, new NoteLinkResolver([builder]), TimeProvider.System,
+        Options.Create(new DistillOptions { NotePurgeEnabled = false }));
 
     private static NoteListItem Item() => new(
         Guid.NewGuid(), Guid.NewGuid(), "Mail", MessagePlatform.Mail, "Sender", "sender@example.org", "Subject", Now, "Topic", "Gist",
