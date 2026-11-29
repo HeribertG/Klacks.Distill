@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Repositories;
+using Klacks.Distill.Tests.LinkedDevices;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 
@@ -25,6 +26,9 @@ public class MessagePurgeRepositoryTests
     private static readonly TimeSpan Retention = TimeSpan.FromDays(PipelineDefaults.NoteRetentionDays);
     private static readonly Guid MailAccount = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid SlackAccount = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid LinkedDeviceAccount = Guid.Parse("55555555-5555-5555-5555-555555555555");
+    private static readonly string LinkedDeviceOldId = $"{LinkedDeviceTestData.AnnaKey}:3EB0A1";
+    private static readonly string LinkedDeviceYoungId = $"{LinkedDeviceTestData.AnnaKey}:3EB0A2";
 
     [SetUp]
     public async Task SetUp()
@@ -101,6 +105,28 @@ public class MessagePurgeRepositoryTests
 
         due.Select(candidate => candidate.ExternalId).ShouldBe([PurgeSeed.ChatId]);
         due.Single().AccountKind.ShouldBe(SourceKind.Slack);
+    }
+
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    public async Task A_linked_device_reference_without_a_note_is_listed_only_once_its_message_is_older_than_the_floor(SourceKind kind)
+    {
+        var now = Written.AddDays(100);
+        var floor = now.AddDays(-PipelineDefaults.NoteRetentionDays);
+        var platform = PurgeSeed.LinkedDevicePlatformOf(kind);
+        await PurgeSeed.AddLinkedDeviceAccountAsync(LinkedDeviceAccount, kind);
+        await PurgeSeed.AddWaitingRefAsync(
+            LinkedDeviceAccount, LinkedDeviceOldId, ProcessingState.Distilled, now.AddDays(-95), ChatContext.DirectMessage, platform,
+            receivedUtc: floor);
+        await PurgeSeed.AddWaitingRefAsync(
+            LinkedDeviceAccount, LinkedDeviceYoungId, ProcessingState.Distilled, now.AddDays(-95), ChatContext.DirectMessage, platform,
+            receivedUtc: floor.AddSeconds(1));
+        await using var context = TestDatabase.CreateContext();
+
+        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, 10, CancellationToken.None);
+
+        due.Select(candidate => candidate.ExternalId).ShouldBe([LinkedDeviceOldId]);
+        due.Single().AccountKind.ShouldBe(kind);
     }
 
     [Test]
@@ -190,6 +216,22 @@ public class MessagePurgeRepositoryTests
     public async Task Removing_a_chat_reference_deletes_its_note_with_it()
     {
         var removed = await PurgeSeed.AddNoteAsync(SlackAccount, PurgeSeed.ChatId, Written, ChatContext.GroupMessage, MessagePlatform.Slack);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new MessagePurgeRepository(context).ApplyAsync([removed], [], [], CancellationToken.None);
+        }
+
+        (await PurgeSeed.RefsAsync()).ShouldBeEmpty();
+        (await PurgeSeed.NoteCountAsync()).ShouldBe(0);
+    }
+
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    public async Task Removing_a_linked_device_reference_deletes_its_note_with_it(SourceKind kind)
+    {
+        await PurgeSeed.AddLinkedDeviceAccountAsync(LinkedDeviceAccount, kind);
+        var removed = await PurgeSeed.AddNoteAsync(
+            LinkedDeviceAccount, LinkedDeviceOldId, Written, ChatContext.DirectMessage, PurgeSeed.LinkedDevicePlatformOf(kind));
         await using (var context = TestDatabase.CreateContext())
         {
             await new MessagePurgeRepository(context).ApplyAsync([removed], [], [], CancellationToken.None);

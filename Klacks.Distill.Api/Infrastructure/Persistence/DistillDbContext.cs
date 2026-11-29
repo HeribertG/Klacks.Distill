@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// <summary>
 /// EF Core context of Klacks.Distill. Message bodies are never stored; a message is kept as a
 /// reference (sender, subject, time) plus the distilled note. Slack positions live in <c>chat_cursor</c>; a Slack message is kept
-/// like a mail, as a reference plus its note.
+/// like a mail, as a reference plus its note. WhatsApp and Signal accounts keep no cursors and no backlog; the installation's id key
+/// for their helpers is the single row of <c>linked_device_key</c>.
 /// </summary>
 /// <param name="options">Provider and connection configuration</param>
 public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbContext(options)
@@ -35,6 +36,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<DistillSetting> DistillSettings => Set<DistillSetting>();
 
+    public DbSet<LinkedDeviceKeyRow> LinkedDeviceKeys => Set<LinkedDeviceKeyRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -50,6 +53,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint(SourceAccountCheckConstraints.MailModeName, SourceAccountCheckConstraints.MailMode);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.TelegramModeName, SourceAccountCheckConstraints.TelegramMode);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.TelegramIdsName, SourceAccountCheckConstraints.TelegramIds);
+                table.HasCheckConstraint(SourceAccountCheckConstraints.LinkedDeviceModeName, SourceAccountCheckConstraints.LinkedDeviceMode);
+                table.HasCheckConstraint(SourceAccountCheckConstraints.LinkedDeviceIdsName, SourceAccountCheckConstraints.LinkedDeviceIds);
+                table.HasCheckConstraint(
+                    SourceAccountCheckConstraints.LinkedDeviceNoBacklogName, SourceAccountCheckConstraints.LinkedDeviceNoBacklog);
             });
             entity.HasIndex(account => new { account.Kind, account.ExternalTeamId, account.ExternalUserId })
                 .IsUnique()
@@ -58,6 +65,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 .IsUnique()
                 .HasFilter($"\"kind\" = {(int)SourceKind.Telegram}")
                 .HasDatabaseName(SourceAccountCheckConstraints.TelegramUserIndexName);
+            entity.HasIndex(account => new { account.Kind, account.ExternalUserId }, SourceAccountCheckConstraints.LinkedDeviceUserIndexName)
+                .IsUnique()
+                .HasFilter(SourceAccountCheckConstraints.LinkedDeviceUserFilter)
+                .HasDatabaseName(SourceAccountCheckConstraints.LinkedDeviceUserIndexName);
         });
 
         modelBuilder.Entity<ChatCursor>(entity =>
@@ -84,6 +95,7 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                     MessageRefCheckConstraints.ServiceAuthenticityKnownName, MessageRefCheckConstraints.ServiceAuthenticityKnown);
                 table.HasCheckConstraint(
                     MessageRefCheckConstraints.FailedKeepsNoMessageIdName, MessageRefCheckConstraints.FailedKeepsNoMessageId);
+                table.HasCheckConstraint(MessageRefCheckConstraints.LinkedDeviceExcludedName, MessageRefCheckConstraints.LinkedDeviceExcluded);
             });
             entity.HasIndex(message => new { message.SourceAccountId, message.ExternalId }).IsUnique();
             entity.HasOne<SourceAccount>()
@@ -150,6 +162,13 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("distill_setting", table =>
                 table.HasCheckConstraint("ck_distill_setting_single_row", $"id = {SingleRowIds.DistillSetting}"));
             entity.Property(setting => setting.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<LinkedDeviceKeyRow>(entity =>
+        {
+            entity.ToTable("linked_device_key", table =>
+                table.HasCheckConstraint("ck_linked_device_key_single_row", $"id = {SingleRowIds.LinkedDeviceKey}"));
+            entity.Property(row => row.Id).ValueGeneratedNever();
         });
     }
 }

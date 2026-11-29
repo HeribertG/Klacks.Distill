@@ -10,17 +10,22 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// Stores message references and their notes. Every write commits immediately; a database error becomes a
 /// <see cref="MessageStorageException"/>. No write turns <see cref="MessageRef.ExcludedFromAi"/> from true to false: the save path
-/// puts a cleared flag back to true before it writes (the database refuses such an update as well).
+/// puts a cleared flag back to true before it writes (the database refuses such an update as well). <see cref="AddNotifiedRefAsync"/>
+/// commits a linked-device reference and its note together or not at all; a duplicate or a removed account is an answer there, not an
+/// exception.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class MessageRepository(DistillDbContext context) : IMessageRepository
 {
+    private const string ExternalIdIndexName = "ix_message_ref_source_account_id_external_id";
+
     public Task<MessageRef?> FindRefAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
         context.MessageRefs.FirstOrDefaultAsync(
             message => message.SourceAccountId == accountId && message.ExternalId == externalId, cancellationToken);
@@ -110,7 +115,7 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
                     row.Note.GistKind, row.Message.ChatContext, row.Note.WithoutAi, null, row.Message.SenderIsBot,
                     NoteState.Open, null, row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Note.SourceReadUtc,
                     null, null, row.Message.ServiceKey, null,
-                    row.Message.ServiceKey == null ? null : (ServiceAuthenticity?)row.Message.ServiceAuthenticity),
+                    row.Message.ServiceKey == null ? null : (ServiceAuthenticity?)row.Message.ServiceAuthenticity, row.Note.Notice),
                 Facts = new NoteStateFacts(
                     row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Account.StepBackWhenRead,
                     row.Note.ExpectedAction, row.Note.Deadline),
@@ -278,6 +283,67 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
         return rows.ToDictionary(row => row.Id, row => new NoteLinkSource(
             row.Kind, row.SlackWorkspaceUrl, row.ExternalId, row.ChatThreadTs, row.AccountId, row.AuthKind, row.UserName, row.Host,
             row.InternetMessageId, row.MailOpenLinkState, row.ServiceAuthenticity));
+    }
+
+    public async Task<NotifiedRefWrite> AddNotifiedRefAsync(MessageRef messageRef, MessageNote note, CancellationToken cancellationToken)
+    {
+        note.MessageRefId = messageRef.Id;
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        context.MessageRefs.Add(messageRef);
+        context.MessageNotes.Add(note);
+        try
+        {
+            KeepAiExclusion();
+            await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+        {
+            Detach(messageRef, note);
+            return exception.InnerException switch
+            {
+                PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ExternalIdIndexName } => NotifiedRefWrite.Duplicate,
+                PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } => NotifiedRefWrite.AccountGone,
+                _ => throw new MessageStorageException(exception),
+            };
+        }
+        catch
+        {
+            Detach(messageRef, note);
+            throw;
+        }
+
+        context.ChangeTracker.AcceptAllChanges();
+        return NotifiedRefWrite.Added;
+    }
+
+    public Task<bool> HasNoteAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
+        (from note in context.MessageNotes.AsNoTracking()
+         join message in context.MessageRefs.AsNoTracking() on note.MessageRefId equals message.Id
+         where message.SourceAccountId == accountId && message.ExternalId == externalId
+         select note.Id).AnyAsync(cancellationToken);
+
+    public async Task<bool> MarkNoteDeletedBySenderAsync(
+        Guid accountId, string externalId, string templateGist, CancellationToken cancellationToken)
+    {
+        var refIds = context.MessageRefs
+            .Where(message => message.SourceAccountId == accountId && message.ExternalId == externalId && message.ExcludedFromAi)
+            .Select(message => message.Id);
+        var updated = await context.MessageNotes
+            .Where(note => refIds.Contains(note.MessageRefId) && note.WithoutAi)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(note => note.Gist, templateGist)
+                    .SetProperty(note => note.GistKind, NoteGistKind.Template)
+                    .SetProperty(note => note.Notice, NoteNotice.DeletedBySender),
+                cancellationToken);
+        return updated > 0;
+    }
+
+    private void Detach(MessageRef messageRef, MessageNote note)
+    {
+        context.Entry(note).State = EntityState.Detached;
+        context.Entry(messageRef).State = EntityState.Detached;
     }
 
     private void KeepAiExclusion()

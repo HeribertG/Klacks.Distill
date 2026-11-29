@@ -15,7 +15,11 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read. A mailbox gets
 /// <c>MailSkippedAfterFailedPasses</c> in the pass that gave up one mail because that many passes in a row failed while it was processed
 /// (<c>PipelineDefaults.MaxFailedPassesPerMail</c>): the mail is listed under the failed messages without its text and the mailbox moved
-/// past it; the next clean pass clears the value. It is never written for a chat account.
+/// past it; the next clean pass clears the value. It is never written for a chat account. For WhatsApp and Signal accounts the
+/// supervisor writes <c>HelperMissing</c>, <c>HelperRejected</c>, <c>HelperCrashing</c>, <c>HelperOutdated</c>,
+/// <c>NetworkTemporaryBan</c>, <c>DeviceKeysInUse</c> (errors), <c>SignInRequired</c> (unlinked on the phone, or the store does not
+/// belong to the stored secret), and <c>PrimaryDeviceIdle</c>, <c>NetworkUnreachable</c> (warnings); a pass never writes to these
+/// accounts.
 /// </summary>
 public static class SourceAccountErrors
 {
@@ -33,4 +37,12 @@ public static class SourceAccountErrors
     public const string TelegramListIncomplete = "TelegramListIncomplete";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
     public const string MailSkippedAfterFailedPasses = "MailSkippedAfterFailedPasses";
+    public const string HelperMissing = "HelperMissing";
+    public const string HelperRejected = "HelperRejected";
+    public const string HelperCrashing = "HelperCrashing";
+    public const string HelperOutdated = "HelperOutdated";
+    public const string NetworkTemporaryBan = "NetworkTemporaryBan";
+    public const string DeviceKeysInUse = "DeviceKeysInUse";
+    public const string PrimaryDeviceIdle = "PrimaryDeviceIdle";
+    public const string NetworkUnreachable = "NetworkUnreachable";
 }

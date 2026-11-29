@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// A processing mode other than Distill is never stored for a mail account (mail offers no choice,
 /// <see cref="SourceProcessingRules.AllowsModeChoice"/>), and an undefined mode is never stored at all. A Telegram account is added
 /// only once per Telegram user (filtered unique index); its protected secret (api_hash and session) is refused before the database
-/// when it is longer than <see cref="FieldLimits.MaxProtectedSecretLength"/>.
+/// when it is longer than <see cref="FieldLimits.MaxProtectedSecretLength"/>. A WhatsApp or Signal account is added only once per kind
+/// and keyed own id (filtered unique index), and its narrow writes (re-link, last error, last sync) touch linked-device rows only.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SourceAccountRepository(DistillDbContext context) : ISourceAccountRepository
@@ -28,6 +29,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     private const string NotTelegramMessage = "The account is not a Telegram account.";
     private const string MissingTelegramIdsMessage = "A Telegram account needs its api_id and its Telegram user id.";
     private const string ProtectedSecretTooLongMessage = "The protected secret is longer than the stored column allows.";
+    private const string NotLinkedDeviceMessage = "Only a WhatsApp or Signal account can be added here.";
+    private const string MissingOwnKeyMessage = "A linked-device account needs its keyed own id.";
 
     public async Task AddAsync(SourceAccount account, CancellationToken cancellationToken)
     {
@@ -315,6 +318,68 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
             .Where(account => account.Id == accountId && account.ChatBacklogClosedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ChatBacklogClosedUtc, closedUtc), cancellationToken);
     }
+
+    public async Task<bool> AddLinkedDeviceAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsLinkedDevice(account))
+        {
+            throw new ArgumentException(NotLinkedDeviceMessage, nameof(account));
+        }
+
+        if (!LinkedDeviceMessageId.IsKey(account.ExternalUserId))
+        {
+            throw new ArgumentException(MissingOwnKeyMessage, nameof(account));
+        }
+
+        RefuseOverlongSecret(account.ProtectedSecret, nameof(account));
+        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
+            stored => stored.Kind == account.Kind && stored.ExternalUserId == account.ExternalUserId, cancellationToken);
+        if (exists)
+        {
+            return false;
+        }
+
+        context.SourceAccounts.Add(account);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            context.Entry(account).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public async Task<bool> SaveRelinkedDeviceAsync(
+        Guid accountId, string selfKey, string usedProtectedSecret, string protectedSecret, string userName, CancellationToken cancellationToken)
+    {
+        RefuseOverlongSecret(protectedSecret, nameof(protectedSecret));
+        var updated = await LinkedDeviceRow(accountId)
+            .Where(account => account.ExternalUserId == selfKey && account.ProtectedSecret == usedProtectedSecret)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.UserName, userName)
+                    .SetProperty(account => account.NeedsSignIn, false)
+                    .SetProperty(account => account.LastError, (string?)null),
+                cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task<bool> SaveLinkedDeviceErrorAsync(Guid accountId, string? error, CancellationToken cancellationToken) =>
+        await LinkedDeviceRow(accountId).ExecuteUpdateAsync(
+            setters => setters.SetProperty(account => account.LastError, error), cancellationToken) > 0;
+
+    public async Task<bool> SaveLinkedDeviceSyncAsync(Guid accountId, DateTime syncUtc, CancellationToken cancellationToken) =>
+        await LinkedDeviceRow(accountId).ExecuteUpdateAsync(
+            setters => setters.SetProperty(account => account.LastSyncUtc, syncUtc), cancellationToken) > 0;
+
+    private IQueryable<SourceAccount> LinkedDeviceRow(Guid accountId) =>
+        context.SourceAccounts.Where(account => account.Id == accountId
+            && (account.Kind == SourceKind.WhatsApp || account.Kind == SourceKind.Signal)
+            && account.AuthKind == SourceAuthKind.LinkedDevice);
 
     private static void RefuseOverlongSecret(string? protectedSecret, string parameterName)
     {

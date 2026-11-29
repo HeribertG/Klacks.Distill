@@ -37,6 +37,12 @@ public partial class AiEligibleQueryGuardTests
         ["MessageRepository.ListExternalIdsSinceAsync"] = "dedup of chat messages already captured",
         ["MessageRepository.ListAiExcludedExternalIdsAsync"] =
             "selects the excluded rows on purpose and returns their external ids only, so they can be kept out of model requests",
+        ["MessageRepository.AddNotifiedRefAsync"] =
+            "insert of a linked-device reference together with its note, not a selection",
+        ["MessageRepository.HasNoteAsync"] =
+            "dedup lookup after a lost commit answer: whether one reference of an account has a note, a yes or no only",
+        ["MessageRepository.MarkNoteDeletedBySenderAsync"] =
+            "update of the note of one reference excluded from AI by account and external id; nothing is read for a model",
         ["MessageRepository.ListLinkSourcesAsync"] =
             "open links of the note list for the UI: display only, never model-facing; excluded rows need their link as well",
         ["NoteRowQuery.All"] =

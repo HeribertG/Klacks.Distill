@@ -10,4 +10,5 @@ public static class SingleRowIds
 {
     public const int OwnerAccount = 1;
     public const int DistillSetting = 1;
+    public const int LinkedDeviceKey = 1;
 }

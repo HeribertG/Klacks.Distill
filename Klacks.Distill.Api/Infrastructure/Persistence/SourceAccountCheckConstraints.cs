@@ -11,7 +11,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// rows of the new kind can only be stored once that migration ran. <see cref="SlackIds"/> requires both external ids on a Slack row.
 /// <see cref="MailMode"/> allows a mail row only with the processing mode Distill. <see cref="TelegramMode"/> allows a Telegram row only
 /// with NotifyOnly (owner decision: no Telegram content ever reaches a model). <see cref="TelegramIds"/> requires the api_id and the
-/// Telegram user id on a Telegram row.
+/// Telegram user id on a Telegram row. <see cref="LinkedDeviceMode"/>, <see cref="LinkedDeviceIds"/> and
+/// <see cref="LinkedDeviceNoBacklog"/> allow a WhatsApp or Signal row only as NotifyOnly, with a keyed own id and without backlog
+/// values.
 /// </summary>
 public static class SourceAccountCheckConstraints
 {
@@ -21,8 +23,14 @@ public static class SourceAccountCheckConstraints
     public const string TelegramModeName = "ck_source_account_telegram_mode";
     public const string TelegramIdsName = "ck_source_account_telegram_ids";
     public const string TelegramUserIndexName = "ix_source_account_telegram_user";
+    public const string LinkedDeviceModeName = "ck_source_account_linked_device_mode";
+    public const string LinkedDeviceIdsName = "ck_source_account_linked_device_ids";
+    public const string LinkedDeviceNoBacklogName = "ck_source_account_linked_device_no_backlog";
+    public const string LinkedDeviceUserIndexName = "ix_source_account_linked_device_user";
 
     private const string PairSeparator = " OR ";
+
+    private static readonly string LinkedDeviceKinds = $"{(int)SourceKind.WhatsApp}, {(int)SourceKind.Signal}";
 
     public static string KindPair { get; } = string.Join(
         PairSeparator,
@@ -39,4 +47,15 @@ public static class SourceAccountCheckConstraints
 
     public static string TelegramIds { get; } =
         $"kind <> {(int)SourceKind.Telegram} OR (telegram_api_id IS NOT NULL AND telegram_api_id > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)";
+
+    public static string LinkedDeviceMode { get; } =
+        $"kind NOT IN ({LinkedDeviceKinds}) OR processing_mode = {(int)SourceProcessingMode.NotifyOnly}";
+
+    public static string LinkedDeviceIds { get; } =
+        $"kind NOT IN ({LinkedDeviceKinds}) OR coalesce(external_user_id, '') ~ '^[A-Z2-7]{{{LinkedDeviceMessageId.KeyLength}}}$'";
+
+    public static string LinkedDeviceNoBacklog { get; } =
+        $"kind NOT IN ({LinkedDeviceKinds}) OR (chat_backlog_boundary_utc IS NULL AND chat_backlog_taken = 0 AND chat_backlog_closed_utc IS NULL)";
+
+    public static string LinkedDeviceUserFilter { get; } = $"\"kind\" IN ({LinkedDeviceKinds})";
 }

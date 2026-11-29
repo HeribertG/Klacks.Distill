@@ -31,6 +31,14 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.TelegramListIncomplete] = true,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
         [SourceAccountErrors.MailSkippedAfterFailedPasses] = false,
+        [SourceAccountErrors.HelperMissing] = false,
+        [SourceAccountErrors.HelperRejected] = false,
+        [SourceAccountErrors.HelperCrashing] = false,
+        [SourceAccountErrors.HelperOutdated] = false,
+        [SourceAccountErrors.NetworkTemporaryBan] = false,
+        [SourceAccountErrors.DeviceKeysInUse] = false,
+        [SourceAccountErrors.PrimaryDeviceIdle] = false,
+        [SourceAccountErrors.NetworkUnreachable] = false,
     };
 
     [Test]

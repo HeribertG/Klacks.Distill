@@ -3,12 +3,15 @@
 namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
-/// What kind of source an account reads. Stored as a number: append new values at the end, never renumber. Telegram is read only in
-/// <see cref="SourceProcessingMode.NotifyOnly"/> (its terms forbid using its content for AI).
+/// What kind of source an account reads. Stored as a number: append new values at the end, never renumber. Telegram, WhatsApp and
+/// Signal are read only in <see cref="SourceProcessingMode.NotifyOnly"/> (no AI); WhatsApp and Signal are linked devices whose
+/// messages a helper process delivers (<see cref="SourceAuthKind.LinkedDevice"/>).
 /// </summary>
 public enum SourceKind
 {
     Imap = 0,
     Slack = 1,
     Telegram = 2,
+    WhatsApp = 3,
+    Signal = 4,
 }

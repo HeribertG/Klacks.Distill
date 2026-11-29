@@ -12,7 +12,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// thread timestamp, Message-ID, chat context and service verdict. <see cref="ServiceKeyMatchesAuthenticity"/> and
 /// <see cref="ServiceReasonOnlyVerified"/> keep the service verdict consistent, <see cref="ServiceAuthenticityKnown"/> admits only the
 /// values of <see cref="ServiceAuthenticity"/>, and <see cref="FailedKeepsNoMessageId"/> keeps a forged mail's reference free of a
-/// Message-ID (no open link can be built from it).
+/// Message-ID (no open link can be built from it). <see cref="LinkedDeviceExcluded"/> does the same as <see cref="TelegramExcluded"/>
+/// for WhatsApp and Signal references.
 /// </summary>
 public static class MessageRefCheckConstraints
 {
@@ -45,4 +46,9 @@ public static class MessageRefCheckConstraints
 
     public static string FailedKeepsNoMessageId { get; } =
         $"service_authenticity <> {(int)ServiceAuthenticity.Failed} OR internet_message_id IS NULL";
+
+    public const string LinkedDeviceExcludedName = "ck_message_ref_linked_device_excluded";
+
+    public static string LinkedDeviceExcluded { get; } =
+        $"platform NOT IN ({(int)MessagePlatform.WhatsApp}, {(int)MessagePlatform.Signal}) OR excluded_from_ai = true";
 }

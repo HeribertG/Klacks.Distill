@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Tests.LinkedDevices;
 using Microsoft.EntityFrameworkCore;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -61,6 +62,21 @@ internal static class PurgeSeed
         await context.SaveChangesAsync();
     }
 
+    internal static async Task AddLinkedDeviceAccountAsync(Guid id, SourceKind kind)
+    {
+        await using var context = TestDatabase.CreateContext();
+        context.SourceAccounts.Add(new SourceAccount
+        {
+            Id = id, Kind = kind, AuthKind = SourceAuthKind.LinkedDevice, DisplayName = kind.ToString(), UserName = "Owner (…42)",
+            ProtectedSecret = "x", IsEnabled = false, ProcessingMode = SourceProcessingMode.NotifyOnly,
+            ExternalUserId = LinkedDeviceTestData.SelfKey, CreatedUtc = Written,
+        });
+        await context.SaveChangesAsync();
+    }
+
+    internal static MessagePlatform LinkedDevicePlatformOf(SourceKind kind) =>
+        kind == SourceKind.WhatsApp ? MessagePlatform.WhatsApp : MessagePlatform.Signal;
+
     internal static async Task<Guid> AddNoteAsync(
         Guid accountId, string externalId, DateTime writtenUtc, ChatContext? chat = null, MessagePlatform platform = MessagePlatform.Mail,
         DateOnly? deadline = null, string? expectedAction = null, DateTime? referenceCreatedUtc = null, DateTime? receivedUtc = null,
@@ -73,7 +89,7 @@ internal static class PurgeSeed
             Id = referenceId, SourceAccountId = accountId, ExternalId = externalId, Platform = platform, SenderName = SenderMarker,
             SenderAddress = "anna@example.org", Subject = SubjectMarker, ReceivedUtc = receivedUtc ?? writtenUtc, State = ProcessingState.Distilled,
             CreatedUtc = referenceCreatedUtc ?? writtenUtc, ChatContext = chat, ChatThreadTs = chat is null ? null : ChatTs,
-            ExcludedFromAi = platform == MessagePlatform.Telegram, InternetMessageId = chat is null ? MessageIdMarker : null,
+            ExcludedFromAi = IsExcludedFromAi(platform), InternetMessageId = chat is null ? MessageIdMarker : null,
         });
         context.MessageNotes.Add(new MessageNote
         {
@@ -98,11 +114,14 @@ internal static class PurgeSeed
             SenderName = bare ? string.Empty : SenderMarker, SenderAddress = bare ? string.Empty : "anna@example.org",
             Subject = bare ? string.Empty : SubjectMarker, ReceivedUtc = receivedUtc ?? createdUtc, State = state, CreatedUtc = createdUtc,
             ChatContext = bare ? null : chat, ChatThreadTs = chat is null || bare ? null : ChatTs,
-            ExcludedFromAi = platform == MessagePlatform.Telegram, InternetMessageId = chat is null && !bare ? MessageIdMarker : null,
+            ExcludedFromAi = IsExcludedFromAi(platform), InternetMessageId = chat is null && !bare ? MessageIdMarker : null,
         });
         await context.SaveChangesAsync();
         return referenceId;
     }
+
+    private static bool IsExcludedFromAi(MessagePlatform platform) =>
+        platform is MessagePlatform.Telegram or MessagePlatform.WhatsApp or MessagePlatform.Signal;
 
     internal static async Task AddCursorAsync(Guid accountId, string lastTs)
     {

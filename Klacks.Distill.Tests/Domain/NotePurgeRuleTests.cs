@@ -23,6 +23,8 @@ public class NotePurgeRuleTests
 
     [TestCase(SourceKind.Slack)]
     [TestCase(SourceKind.Telegram)]
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
     public void A_chat_reference_older_than_the_floor_is_removed_whatever_the_position_says(SourceKind kind)
     {
         var candidate = Chat(kind, Floor) with { AccountUidValidity = StoredValidity, AccountLastSeenUid = 0 };
@@ -32,17 +34,22 @@ public class NotePurgeRuleTests
 
     [TestCase(SourceKind.Slack)]
     [TestCase(SourceKind.Telegram)]
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
     public void A_chat_reference_not_yet_older_than_the_floor_keeps_itself_and_loses_only_its_note(SourceKind kind)
     {
         NotePurgeRule.ActionFor(Chat(kind, Floor.AddSeconds(1)), Floor).ShouldBe(PurgeAction.DeleteNoteOnly);
     }
 
-    [Test]
-    public void A_chat_reference_is_never_bared()
+    [TestCase(SourceKind.Slack)]
+    [TestCase(SourceKind.Telegram)]
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    public void A_chat_reference_is_never_bared(SourceKind kind)
     {
         foreach (var received in new[] { Floor.AddDays(-1), Floor, Floor.AddDays(1) })
         {
-            NotePurgeRule.ActionFor(Chat(SourceKind.Slack, received), Floor).ShouldNotBe(PurgeAction.Bare);
+            NotePurgeRule.ActionFor(Chat(kind, received), Floor).ShouldNotBe(PurgeAction.Bare);
         }
     }
 

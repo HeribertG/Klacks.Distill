@@ -51,6 +51,17 @@ public class SourceProcessingRulesTests
         SourceProcessingRules.EffectiveMode(SourceKind.Telegram, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
     }
 
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    public void Linked_device_kinds_never_allow_ai_but_offer_the_notify_only_choice(SourceKind kind)
+    {
+        SourceProcessingRules.AllowsAi(kind).ShouldBeFalse();
+        SourceProcessingRules.AllowsModeChoice(kind).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(kind, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.EffectiveMode(kind, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.EffectiveMode(kind, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
+    }
+
     [Test]
     public void Only_chat_kinds_offer_a_mode_choice()
     {

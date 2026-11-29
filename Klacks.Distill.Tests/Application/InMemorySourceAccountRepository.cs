@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Tests.Application;
 
@@ -292,6 +293,63 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     private bool Matches(Guid accountId, string usedProtectedSecret, out SourceAccount? account) =>
         _accounts.TryGetValue(accountId, out account)
         && (!conditionalWrites || string.Equals(account.ProtectedSecret, usedProtectedSecret, StringComparison.Ordinal));
+
+    public Task<bool> AddLinkedDeviceAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsLinkedDevice(account) || !LinkedDeviceMessageId.IsKey(account.ExternalUserId))
+        {
+            throw new ArgumentException("Not a linked-device account with a keyed own id.", nameof(account));
+        }
+
+        var exists = _accounts.Values.Any(stored => stored.Kind == account.Kind && stored.ExternalUserId == account.ExternalUserId);
+        if (!exists)
+        {
+            _accounts[account.Id] = Copy(account);
+        }
+
+        Calls.Add($"AddLinkedDevice:{!exists}");
+        return Task.FromResult(!exists);
+    }
+
+    public Task<bool> SaveRelinkedDeviceAsync(
+        Guid accountId, string selfKey, string usedProtectedSecret, string protectedSecret, string userName, CancellationToken cancellationToken)
+    {
+        var found = Matches(accountId, usedProtectedSecret, out var account)
+            && SourceAccountKinds.IsLinkedDevice(account!)
+            && account!.ExternalUserId == selfKey;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.UserName = userName;
+            account.NeedsSignIn = false;
+            account.LastError = null;
+        }
+
+        Calls.Add($"RelinkDevice:{found}");
+        return Task.FromResult(found);
+    }
+
+    public Task<bool> SaveLinkedDeviceErrorAsync(Guid accountId, string? error, CancellationToken cancellationToken)
+    {
+        if (!_accounts.TryGetValue(accountId, out var account) || !SourceAccountKinds.IsLinkedDevice(account))
+        {
+            return Task.FromResult(false);
+        }
+
+        account.LastError = error;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SaveLinkedDeviceSyncAsync(Guid accountId, DateTime syncUtc, CancellationToken cancellationToken)
+    {
+        if (!_accounts.TryGetValue(accountId, out var account) || !SourceAccountKinds.IsLinkedDevice(account))
+        {
+            return Task.FromResult(false);
+        }
+
+        account.LastSyncUtc = syncUtc;
+        return Task.FromResult(true);
+    }
 
     private static SourceAccount Copy(SourceAccount account) => new()
     {

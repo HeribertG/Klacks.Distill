@@ -32,6 +32,10 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// none; always so for a chat account). <see cref="StepBackWhenRead"/> lets notes read in the source step back (default on; read by the note-state rule, written from Stage B on).
 /// <see cref="MailOpenLinkState"/> says, for a Microsoft mailbox, whether the open link in Outlook is set up (stage 1h); it never
 /// stops the mailbox from being read and is ignored for every other account.
+/// For WhatsApp and Signal (<see cref="SourceAuthKind.LinkedDevice"/>), <see cref="ProtectedSecret"/> holds the encrypted
+/// <c>LinkedDeviceStoredSecret</c> (store key and link id), <see cref="UserName"/> the own name with the last two digits of the number,
+/// <see cref="ExternalUserId"/> the keyed id of the own account (26 characters); such an account is always NotifyOnly, has no host,
+/// port, folder, cursors or backlog.
 /// </summary>
 public class SourceAccount
 {

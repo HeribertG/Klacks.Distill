@@ -10,6 +10,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// The distilled note of one message reference. <see cref="WithoutAi"/> marks a fixed-template note of a source or message without AI;
 /// <see cref="GistKind"/> says what the gist is (a model's summary exactly when <see cref="WithoutAi"/> is false).
 /// The state facts (<see cref="DoneUtc"/>, <see cref="KeptOpenUtc"/> by the owner; the three <c>Source…</c> facts by a pass) decide the computed state (<see cref="Services.NoteStateRule"/>).
+/// <see cref="Notice"/> is a fact the UI shows as a badge (restricted preview, deleted by the sender, disappearing or view-once); None
+/// for every other note.
 /// </summary>
 public class MessageNote
 {
@@ -45,6 +47,8 @@ public class MessageNote
     public bool WithoutAi { get; set; }
 
     public NoteGistKind GistKind { get; set; } = NoteGistKind.Summary;
+
+    public NoteNotice Notice { get; set; } = NoteNotice.None;
 
     public DateTime? DoneUtc { get; set; }
 

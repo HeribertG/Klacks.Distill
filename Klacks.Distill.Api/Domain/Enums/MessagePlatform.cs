@@ -9,4 +9,6 @@ public enum MessagePlatform
     Reddit = 2,
     Slack = 3,
     Telegram = 4,
+    WhatsApp = 5,
+    Signal = 6,
 }

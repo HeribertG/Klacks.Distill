@@ -160,4 +160,34 @@ public interface ISourceAccountRepository
     /// Closes the backlog of a chat account for good, and only while it is not closed yet.
     /// </summary>
     Task CloseChatBacklogAsync(Guid accountId, DateTime closedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Inserts a WhatsApp or Signal account unless one of the same kind with the same own key exists. The filtered unique index on kind
+    /// and own key decides a race: the loser gets false and nothing is written. An account of another pair, without a keyed own id, or
+    /// with a protected secret over <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/> characters is refused with an
+    /// <see cref="ArgumentException"/> before anything is written.
+    /// </summary>
+    /// <returns>False when such an account exists already</returns>
+    Task<bool> AddLinkedDeviceAsync(SourceAccount account, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores the secret of a new link of an existing linked-device account (a re-link), and only while its own key is
+    /// <paramref name="selfKey"/> and its stored secret is still <paramref name="usedProtectedSecret"/>; sets the user name, clears
+    /// "needs sign-in" and the last error. References and notes stay.
+    /// </summary>
+    /// <returns>False when no such account exists or its secret changed meanwhile; nothing is written then</returns>
+    Task<bool> SaveRelinkedDeviceAsync(
+        Guid accountId, string selfKey, string usedProtectedSecret, string protectedSecret, string userName, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes only the last error of a linked-device account (null clears it).
+    /// </summary>
+    /// <returns>False when no linked-device account has this id</returns>
+    Task<bool> SaveLinkedDeviceErrorAsync(Guid accountId, string? error, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes only the last sync time of a linked-device account.
+    /// </summary>
+    /// <returns>False when no linked-device account has this id</returns>
+    Task<bool> SaveLinkedDeviceSyncAsync(Guid accountId, DateTime syncUtc, CancellationToken cancellationToken);
 }

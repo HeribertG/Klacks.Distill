@@ -15,7 +15,11 @@ namespace Klacks.Distill.Tests.Domain;
 [TestFixture]
 public class SourceKindCoverageTests
 {
-    private static readonly Dictionary<SourceKind, string> NotReadYet = [];
+    private static readonly Dictionary<SourceKind, string> NotReadYet = new()
+    {
+        [SourceKind.WhatsApp] = "Delivered by the helper intake from Task C3e of plan 1i1 on; until then nothing reads it.",
+        [SourceKind.Signal] = "Delivered by the helper intake from Task C3e of plan 1i1 on; until then nothing reads it.",
+    };
 
     [Test]
     public void Every_defined_source_kind_is_read_by_a_pass_or_listed_as_not_read_yet()
@@ -31,7 +35,14 @@ public class SourceKindCoverageTests
     public void Telegram_is_read_by_the_chat_pass()
     {
         IsReadByAPass(SourceKind.Telegram).ShouldBeTrue();
-        NotReadYet.ShouldBeEmpty();
+        NotReadYet.ShouldNotContainKey(SourceKind.Telegram);
+    }
+
+    [Test]
+    public void Whatsapp_and_signal_are_listed_until_the_helper_intake_exists()
+    {
+        NotReadYet.Keys.ShouldBe([SourceKind.WhatsApp, SourceKind.Signal], ignoreOrder: true);
+        IsReadByAPass(SourceKind.WhatsApp).ShouldBeFalse();
     }
 
     private static bool IsReadByAPass(SourceKind kind) =>

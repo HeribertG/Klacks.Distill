@@ -60,6 +60,20 @@ public class ChatSourceReaderRouterTests
         _telegram.ReceivedCalls().ShouldBeEmpty();
     }
 
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    public async Task A_linked_device_account_reaches_no_chat_reader(SourceKind kind)
+    {
+        var account = new SourceAccount { Kind = kind, AuthKind = SourceAuthKind.LinkedDevice };
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Router().FetchNewAsync(
+            account, MailboxCredential.Password("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None));
+        await Should.ThrowAsync<InvalidOperationException>(() => Router().FetchStoredAsync(
+            account, MailboxCredential.Password("x"), new MessageRef(), Empty(), CancellationToken.None));
+        _slack.ReceivedCalls().ShouldBeEmpty();
+        _telegram.ReceivedCalls().ShouldBeEmpty();
+    }
+
     private ChatSourceReaderRouter Router() => new(_slack, _telegram);
 
     private static IReadOnlySet<string> Empty() => new HashSet<string>(StringComparer.Ordinal);

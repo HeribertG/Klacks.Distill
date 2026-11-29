@@ -8,6 +8,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Tests.Infrastructure;
+using Klacks.Distill.Tests.LinkedDevices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -34,6 +35,7 @@ public class NotePurgeServiceTests
     private static readonly Guid SlackAccount = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid OtherAccount = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly Guid TelegramAccount = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private static readonly Guid LinkedDeviceAccount = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     [SetUp]
     public async Task SetUp()
@@ -135,6 +137,20 @@ public class NotePurgeServiceTests
 
         result.ShouldBe(new NotePurgeResult(1, 1, 0));
         (await PurgeSeed.RefsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_expired_linked_device_note_and_its_reference_are_both_removed()
+    {
+        await PurgeSeed.AddLinkedDeviceAccountAsync(LinkedDeviceAccount, SourceKind.WhatsApp);
+        await PurgeSeed.AddNoteAsync(
+            LinkedDeviceAccount, $"{LinkedDeviceTestData.AnnaKey}:3EB0A1", Written, ChatContext.DirectMessage, MessagePlatform.WhatsApp);
+
+        var result = await RunAsync(Written.AddDays(91));
+
+        result.ShouldBe(new NotePurgeResult(1, 1, 0));
+        (await PurgeSeed.RefsAsync()).ShouldBeEmpty();
+        (await PurgeSeed.NoteCountAsync()).ShouldBe(0);
     }
 
     [Test]

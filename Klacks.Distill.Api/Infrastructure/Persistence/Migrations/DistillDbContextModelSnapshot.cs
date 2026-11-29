@@ -111,6 +111,30 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.LinkedDeviceKeyRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("ProtectedKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protected_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_linked_device_key");
+
+                    b.ToTable("linked_device_key", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_linked_device_key_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.LlmModelSetting", b =>
                 {
                     b.Property<Guid>("Id")
@@ -370,6 +394,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("message_ref_id");
 
+                    b.Property<int>("Notice")
+                        .HasColumnType("integer")
+                        .HasColumnName("notice");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -532,6 +560,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_message_ref_expired_holds_no_text", "state <> 4 OR (sender_name = '' AND sender_address = '' AND subject = '' AND chat_thread_ts IS NULL AND internet_message_id IS NULL AND chat_context IS NULL AND service_key IS NULL AND service_authenticity = 0 AND service_reason IS NULL)");
 
                             t.HasCheckConstraint("ck_message_ref_failed_keeps_no_message_id", "service_authenticity <> 2 OR internet_message_id IS NULL");
+
+                            t.HasCheckConstraint("ck_message_ref_linked_device_excluded", "platform NOT IN (5, 6) OR excluded_from_ai = true");
 
                             t.HasCheckConstraint("ck_message_ref_service_authenticity_known", "service_authenticity BETWEEN 0 AND 2");
 
@@ -737,9 +767,20 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_source_account_kind_external_team_id_external_user_id")
                         .HasFilter("\"kind\" = 1");
 
+                    b.HasIndex(new[] { "Kind", "ExternalUserId" }, "ix_source_account_linked_device_user")
+                        .IsUnique()
+                        .HasDatabaseName("ix_source_account_linked_device_user")
+                        .HasFilter("\"kind\" IN (3, 4)");
+
                     b.ToTable("source_account", null, t =>
                         {
-                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2) OR (kind = 2 AND auth_kind = 3)");
+                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2) OR (kind = 2 AND auth_kind = 3) OR (kind = 3 AND auth_kind = 4) OR (kind = 4 AND auth_kind = 4)");
+
+                            t.HasCheckConstraint("ck_source_account_linked_device_ids", "kind NOT IN (3, 4) OR coalesce(external_user_id, '') ~ '^[A-Z2-7]{26}$'");
+
+                            t.HasCheckConstraint("ck_source_account_linked_device_mode", "kind NOT IN (3, 4) OR processing_mode = 1");
+
+                            t.HasCheckConstraint("ck_source_account_linked_device_no_backlog", "kind NOT IN (3, 4) OR (chat_backlog_boundary_utc IS NULL AND chat_backlog_taken = 0 AND chat_backlog_closed_utc IS NULL)");
 
                             t.HasCheckConstraint("ck_source_account_mail_mode", "kind <> 0 OR processing_mode = 0");
 

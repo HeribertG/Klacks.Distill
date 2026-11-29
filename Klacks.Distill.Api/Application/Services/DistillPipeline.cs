@@ -56,7 +56,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// message is marked failed at once and never handed to a model again.
 /// A mail account (<see cref="SourceAccountKinds.IsMailbox"/>) goes through the mail rules above; a chat account
 /// (<see cref="SourceAccountKinds.IsChat"/>: Slack or Telegram) through <see cref="ChatAccountPass"/> with the same per-message rules
-/// (<see cref="MessageProcessor"/>); no account is ever handed to the reader of another kind, an account with an unknown pair of kinds
+/// (<see cref="MessageProcessor"/>); no account is ever handed to the reader of another kind, a linked-device account (WhatsApp,
+/// Signal) is skipped without any write (a helper delivers its messages to the intake), an account with an unknown pair of kinds
 /// is neither resolved nor read (its last error becomes <see cref="SourceAccountErrors.UnsupportedSourceKind"/>), and the stored-bulk re-check covers mail accounts only. Mail accounts are handled before all other
 /// accounts (each group in the stored order), so a slow chat source never delays mail; a chat account's reading is bounded by
 /// <see cref="SlackDefaults.AccountReadTimeLimit"/>.
@@ -130,6 +131,10 @@ public sealed class DistillPipeline(
                     {
                         readAccounts.Add((account, uidValidity));
                     }
+                }
+                else if (SourceAccountKinds.IsLinkedDevice(account))
+                {
+                    continue;
                 }
                 else if (SourceAccountKinds.IsChat(account))
                 {

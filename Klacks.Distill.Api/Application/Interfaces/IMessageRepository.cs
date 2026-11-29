@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
@@ -106,4 +107,26 @@ public interface IMessageRepository
     /// <param name="hideExpiredAtUtc">The time at which a note counts as expired; null returns every reference with a note</param>
     Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(
         IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null);
+
+    /// <summary>
+    /// Adds a new reference and its note in ONE transaction (design D5: "stored" means both are committed). The note's
+    /// <c>MessageRefId</c> is set from the reference. A reference with the same account and external id that exists already (also one a
+    /// racing writer just committed) gives <see cref="NotifiedRefWrite.Duplicate"/>; an account that no longer exists gives
+    /// <see cref="NotifiedRefWrite.AccountGone"/>; nothing is written in both cases and nothing stays tracked. Any other refused write
+    /// throws <see cref="Domain.Exceptions.MessageStorageException"/> and leaves nothing written and nothing tracked.
+    /// </summary>
+    Task<NotifiedRefWrite> AddNotifiedRefAsync(MessageRef messageRef, MessageNote note, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether a note exists for the reference of this account and external id, read fresh from the database.
+    /// </summary>
+    Task<bool> HasNoteAsync(Guid accountId, string externalId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks the note of a message its sender deleted for everyone (design S7): the gist becomes <paramref name="templateGist"/> (kind
+    /// Template, so no text of the message remains) and the notice <see cref="NoteNotice.DeletedBySender"/>. Only notes made without AI
+    /// of references excluded from AI are touched.
+    /// </summary>
+    /// <returns>False when no such note exists</returns>
+    Task<bool> MarkNoteDeletedBySenderAsync(Guid accountId, string externalId, string templateGist, CancellationToken cancellationToken);
 }

@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -97,4 +98,14 @@ internal sealed class FailOnceMessageRepository(
     public Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(
         IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
         inner.ListLinkSourcesAsync(messageRefIds, cancellationToken, hideExpiredAtUtc);
+
+    public Task<NotifiedRefWrite> AddNotifiedRefAsync(MessageRef messageRef, MessageNote note, CancellationToken cancellationToken) =>
+        inner.AddNotifiedRefAsync(messageRef, note, cancellationToken);
+
+    public Task<bool> HasNoteAsync(Guid accountId, string externalId, CancellationToken cancellationToken) =>
+        inner.HasNoteAsync(accountId, externalId, cancellationToken);
+
+    public Task<bool> MarkNoteDeletedBySenderAsync(
+        Guid accountId, string externalId, string templateGist, CancellationToken cancellationToken) =>
+        inner.MarkNoteDeletedBySenderAsync(accountId, externalId, templateGist, cancellationToken);
 }
