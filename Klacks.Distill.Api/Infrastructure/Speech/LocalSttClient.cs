@@ -7,7 +7,6 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
-using Klacks.Distill.Api.Presentation.Constants;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Klacks.Distill.Api.Infrastructure.Speech;
@@ -17,7 +16,7 @@ namespace Klacks.Distill.Api.Infrastructure.Speech;
 /// one multipart POST (the audio as <c>file</c>, the <c>language</c>) with the access key as a bearer token when there is one, and
 /// never any browser header (the service refuses a request that carries an <c>Origin</c>), limited to
 /// <see cref="SpeechRules.TranscribeTimeoutSeconds"/> seconds. The answer is read only up to <see cref="SpeechRules.MaxServiceAnswerBytes"/>:
-/// 429 is busy (with its Retry-After in seconds, at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/>), any other error status
+/// 429 is busy (with its Retry-After in seconds, at most <see cref="SpeechRules.MaxRetryAfterSeconds"/>), any other error status
 /// (a redirect included, it is not followed) is refused, a success whose body is no JSON object with a text is a bad answer, and no
 /// answer (connection failure, break while reading, time out) is unreachable. The health check is one GET of <c>health</c> without a key
 /// and without reading the body, limited to <see cref="SpeechRules.HealthTimeoutSeconds"/> seconds. A caller that cancels gets the
@@ -103,7 +102,7 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
 
     private static int? RetryAfterSeconds(HttpResponseMessage response) =>
         response.Headers.RetryAfter?.Delta is { } delta
-            ? (int)Math.Clamp(delta.TotalSeconds, 0, SecretRequestLimits.MaxRetryAfterSeconds)
+            ? (int)Math.Clamp(delta.TotalSeconds, 0, SpeechRules.MaxRetryAfterSeconds)
             : null;
 
     private static async Task<byte[]?> ReadCappedAsync(HttpContent content, CancellationToken cancellationToken)

@@ -8,7 +8,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// languages of the spoken text (the UI languages). The audio must be PCM (format <see cref="WavFormatPcm"/>), <see cref="WavChannels"/>
 /// channel, <see cref="WavBitsPerSample"/> bits. <see cref="MaxServiceAnswerBytes"/> caps what is read from the service,
 /// <see cref="MaxTextLength"/> the text handed on; the service gets <see cref="TranscribeTimeoutSeconds"/> to transcribe and
-/// <see cref="HealthTimeoutSeconds"/> to answer a health check.
+/// <see cref="HealthTimeoutSeconds"/> to answer a health check; a Retry-After of the service is handed on for at most
+/// <see cref="MaxRetryAfterSeconds"/>.
 /// </summary>
 public static class SpeechRules
 {
@@ -21,6 +22,7 @@ public static class SpeechRules
     public const int MaxTextLength = 4000;
     public const int TranscribeTimeoutSeconds = 30;
     public const int HealthTimeoutSeconds = 5;
+    public const int MaxRetryAfterSeconds = 3600;
     public const string LanguagePattern = "^(de|en|fr|it)$";
     public const string LanguageQueryKey = "language";
 
