@@ -33,8 +33,8 @@ public sealed class BulkRelevanceChecker : IBulkRelevanceChecker
             return await FailureOutcomeAsync(llm, 0, 0, cancellationToken);
         }
 
-        var inputTokens = response.Usage.InputTokens;
-        var outputTokens = response.Usage.OutputTokens;
+        var inputTokens = TokenCount.Sum(response.Usage.InputTokens);
+        var outputTokens = TokenCount.Sum(response.Usage.OutputTokens, response.ReasoningTokens);
         if (!response.Success)
         {
             return await FailureOutcomeAsync(llm, inputTokens, outputTokens, cancellationToken);

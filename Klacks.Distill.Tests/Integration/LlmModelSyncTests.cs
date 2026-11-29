@@ -443,7 +443,23 @@ public class LlmModelSyncTests
         kept[0].SyncedUtc.ShouldBe(Now.AddDays(2));
     }
 
-    private async Task<LlmModelSyncResult?> SyncAsync(int budget = LargeBudget)
+    [Test]
+    public async Task A_test_call_cancelled_with_the_update_still_counts_a_conservative_estimate()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("slow");
+        _endpoints.DuringTest = () =>
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        };
+
+        await Should.ThrowAsync<OperationCanceledException>(() => SyncAsync(cancellationToken: cancellation.Token));
+
+        (await UsedTokensAsync()).ShouldBe(LlmModelSyncLimits.TestPrompt.Length + LlmModelSyncLimits.TestMaxOutputTokens);
+    }
+
+    private async Task<LlmModelSyncResult?> SyncAsync(int budget = LargeBudget, CancellationToken cancellationToken = default)
     {
         await using var context = TestDatabase.CreateContext();
         var handler = new SyncLlmModelsCommandHandler(
@@ -456,7 +472,7 @@ public class LlmModelSyncTests
             _breaker,
             _gate,
             NullLogger<SyncLlmModelsCommandHandler>.Instance);
-        return await handler.Handle(new SyncLlmModelsCommand(), CancellationToken.None);
+        return await handler.Handle(new SyncLlmModelsCommand(), cancellationToken);
     }
 
     private async Task AddModelAsync(

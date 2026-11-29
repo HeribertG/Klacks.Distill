@@ -198,6 +198,50 @@ public class LlmModelEndpointClientTests
     }
 
     [Test]
+    public async Task A_negative_token_count_of_a_test_call_counts_as_zero()
+    {
+        var answer = """{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":-100,"completion_tokens":1,"total_tokens":-99}}""";
+
+        var result = await ClientWith(Answering(HttpStatusCode.OK, answer)).TestModelAsync(Provider("groq"), "m", CancellationToken.None);
+
+        (result.Passed, result.InputTokens, result.OutputTokens).ShouldBe((true, 0, 1));
+    }
+
+    [Test]
+    public async Task The_thinking_tokens_of_a_gemini_test_call_count_as_output()
+    {
+        var answer = """{"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":1,"thoughtsTokenCount":7}}""";
+
+        var result = await ClientWith(Answering(HttpStatusCode.OK, answer)).TestModelAsync(Provider(LlmProviderIds.Google), "gemini-x", CancellationToken.None);
+
+        (result.Passed, result.InputTokens, result.OutputTokens).ShouldBe((true, 4, 8));
+    }
+
+    [Test]
+    public async Task A_sent_test_call_that_times_out_or_cannot_be_read_counts_a_conservative_estimate_and_a_refused_one_counts_nothing()
+    {
+        var hanging = new FuncHttpMessageHandler(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return Json(HttpStatusCode.OK, CompletionJson);
+        });
+        var client = (LlmModelEndpointClient)ClientWith(hanging);
+        client.TestTimeout = TimeSpan.FromMilliseconds(300);
+
+        var timedOut = await client.TestModelAsync(Provider("groq"), "m", CancellationToken.None);
+        var unreadable = await ClientWith(Answering(HttpStatusCode.OK, "{\"choices\":[]}")).TestModelAsync(Provider("groq"), "m", CancellationToken.None);
+        var refused = await ClientWith(Answering(HttpStatusCode.Unauthorized, "{}")).TestModelAsync(Provider("groq"), "m", CancellationToken.None);
+        var unreachable = await ClientWith(new FuncHttpMessageHandler((_, _) => throw new HttpRequestException("refused")))
+            .TestModelAsync(Provider("groq"), "m", CancellationToken.None);
+
+        var estimate = (LlmModelEndpointClient.TestPrompt.Length, LlmModelEndpointClient.TestMaxOutputTokens);
+        (timedOut.InputTokens, timedOut.OutputTokens).ShouldBe(estimate);
+        (unreadable.InputTokens, unreadable.OutputTokens).ShouldBe(estimate);
+        (refused.InputTokens, refused.OutputTokens).ShouldBe((0, 0));
+        (unreachable.InputTokens, unreachable.OutputTokens).ShouldBe((0, 0));
+    }
+
+    [Test]
     public async Task A_success_answer_that_cannot_be_read_is_a_bad_answer()
     {
         var result = await ClientWith(Answering(HttpStatusCode.OK, "{\"choices\":[]}")).TestModelAsync(Provider("groq"), "m", CancellationToken.None);

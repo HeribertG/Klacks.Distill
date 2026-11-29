@@ -24,7 +24,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 ///   checked (<see cref="DailyTokenBudgetRule"/>; a closed usage gate of <see cref="UsageRecordingBreaker"/> counts as used up): when it is
 ///   used up no further call is made for this or any later provider (<see cref="ProviderSyncSkip.BudgetExhausted"/>), and at most
 ///   <see cref="LlmModelSyncLimits.MaxTestCallsPerProvider"/> calls are made (<see cref="ProviderSyncSkip.TestLimitReached"/>); a model
-///   left untested is not stored, so the next update tests it. Every call's tokens are written to today's usage at once.
+///   left untested is not stored, so the next update tests it. Every call's tokens are written to today's usage at once, never
+///   cancelled; a test call cancelled with the update counts the estimate of <see cref="LlmModelSyncLimits"/>.
 /// - A new model is stored enabled when its test passed, else disabled (failed). A disabled stored model is enabled when its test passes
 ///   and stays as it is when it fails (then it is neither counted nor logged). An enabled stored model is never tested or changed.
 /// - Before every outbound call (the list and each test call) the provider row is read again; when it is gone, disabled, or its key,
@@ -188,9 +189,19 @@ public sealed class SyncLlmModelsCommandHandler(
                 break;
             }
 
-            var probe = await endpoints.TestModelAsync(provider, candidate.ApiModelId, cancellationToken);
+            ModelProbeResult probe;
+            try
+            {
+                probe = await endpoints.TestModelAsync(provider, candidate.ApiModelId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await RecordUsageAsync(LlmModelSyncLimits.EstimatedTestInputTokens, LlmModelSyncLimits.TestMaxOutputTokens);
+                throw;
+            }
+
             testCalls++;
-            await RecordUsageAsync(probe, cancellationToken);
+            await RecordUsageAsync(probe.InputTokens, probe.OutputTokens);
             if (existing is null)
             {
                 await AddTestedModelAsync(provider, candidate, probe, run, changes, cancellationToken);
@@ -266,16 +277,16 @@ public sealed class SyncLlmModelsCommandHandler(
         || DailyTokenBudgetRule.IsUsedUp(
             await usage.GetTotalTokensAsync(clock.Today, cancellationToken), breaker.UnwrittenTokens(clock.Today), budget);
 
-    private async Task RecordUsageAsync(ModelProbeResult probe, CancellationToken cancellationToken)
+    private async Task RecordUsageAsync(int inputTokens, int outputTokens)
     {
         try
         {
-            await usage.AddAsync(clock.Today, probe.InputTokens, probe.OutputTokens, cancellationToken);
+            await usage.AddAsync(clock.Today, inputTokens, outputTokens, CancellationToken.None);
             breaker.RecordSucceededWrite();
         }
         catch (UsageStorageException exception)
         {
-            breaker.RecordFailedWrite(clock.Today, probe.InputTokens, probe.OutputTokens);
+            breaker.RecordFailedWrite(clock.Today, inputTokens, outputTokens);
             logger.LogWarning(
                 "The token usage of a model test could not be stored ({ExceptionType}); its tokens are counted in memory",
                 exception.InnerException?.GetType().Name);

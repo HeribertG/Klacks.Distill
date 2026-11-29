@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -55,7 +56,7 @@ public sealed class UsageRecordingBreaker
     {
         lock (_gate)
         {
-            return _unwritten.TryGetValue(day, out var usage) ? usage.InputTokens + usage.OutputTokens : 0;
+            return _unwritten.TryGetValue(day, out var usage) ? TokenCount.Sum(usage.InputTokens, usage.OutputTokens) : 0;
         }
     }
 
@@ -78,8 +79,8 @@ public sealed class UsageRecordingBreaker
             var known = _unwritten.GetValueOrDefault(day) ?? new UnwrittenUsage(day, 0, 0);
             _unwritten[day] = known with
             {
-                InputTokens = known.InputTokens + inputTokens,
-                OutputTokens = known.OutputTokens + outputTokens,
+                InputTokens = TokenCount.Sum(known.InputTokens, inputTokens),
+                OutputTokens = TokenCount.Sum(known.OutputTokens, outputTokens),
             };
             _failedWritesInARow++;
         }

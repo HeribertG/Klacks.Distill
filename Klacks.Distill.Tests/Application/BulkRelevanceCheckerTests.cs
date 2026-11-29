@@ -52,6 +52,16 @@ public class BulkRelevanceCheckerTests
     }
 
     [Test]
+    public async Task Negative_token_counts_count_as_zero_and_reasoning_tokens_count_as_output()
+    {
+        Answers(new LLMProviderResponse { Content = TrueAnswer, Usage = new LLMUsage { InputTokens = -40, OutputTokens = 5 }, ReasoningTokens = 6 });
+
+        var outcome = await _checker.CheckAsync(_llm, _account, _ref, Message("Security alert", BodyMarker), CancellationToken.None);
+
+        (outcome.InputTokens, outcome.OutputTokens).ShouldBe((0, 11));
+    }
+
+    [Test]
     public async Task The_answer_false_means_the_message_stays_bulk()
     {
         Answers(Response("Here you go: " + FalseAnswer, 40, 5));

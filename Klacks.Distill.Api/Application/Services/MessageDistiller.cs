@@ -43,8 +43,8 @@ public sealed class MessageDistiller : IMessageDistiller
                 return await FailureOutcomeAsync(llm, inputTokens, outputTokens, cancellationToken);
             }
 
-            inputTokens += response.Usage.InputTokens;
-            outputTokens += response.Usage.OutputTokens;
+            inputTokens = TokenCount.Sum(inputTokens, response.Usage.InputTokens);
+            outputTokens = TokenCount.Sum(outputTokens, response.Usage.OutputTokens, response.ReasoningTokens);
 
             if (!response.Success)
             {

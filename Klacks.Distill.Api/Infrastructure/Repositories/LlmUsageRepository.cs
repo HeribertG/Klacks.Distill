@@ -3,6 +3,7 @@
 using System.Data.Common;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +15,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// always reaches the database, also for 0 tokens, which makes it usable as the probe of <c>UsageRecordingBreaker</c>. A refused write
 /// (an update refusal, a database error, or the execution strategy's wrapper around one: Npgsql reports a transient state such as a
 /// full disk that way) becomes a <see cref="UsageStorageException"/> around the database's exception, so the application layer never
-/// handles an EF Core or Npgsql type.
+/// handles an EF Core or Npgsql type. A negative count is written as 0 and each column is capped at <see cref="int.MaxValue"/>
+/// (<see cref="TokenCount"/>), so no reported number lowers the day or makes the write fail.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class LlmUsageRepository(DistillDbContext context) : ILlmUsageRepository
@@ -22,18 +24,22 @@ public sealed class LlmUsageRepository(DistillDbContext context) : ILlmUsageRepo
     public async Task<int> GetTotalTokensAsync(DateOnly day, CancellationToken cancellationToken)
     {
         var usage = await context.LlmUsageDays.AsNoTracking().FirstOrDefaultAsync(entry => entry.Day == day, cancellationToken);
-        return usage is null ? 0 : usage.InputTokens + usage.OutputTokens;
+        return usage is null ? 0 : TokenCount.Sum(usage.InputTokens, usage.OutputTokens);
     }
 
     public async Task AddAsync(DateOnly day, int inputTokens, int outputTokens, CancellationToken cancellationToken)
     {
+        var input = TokenCount.Sum(inputTokens);
+        var output = TokenCount.Sum(outputTokens);
+        const int cap = int.MaxValue;
         try
         {
             await context.Database.ExecuteSqlAsync(
                 $"""
-                INSERT INTO llm_usage_day (day, input_tokens, output_tokens) VALUES ({day}, {inputTokens}, {outputTokens})
-                ON CONFLICT (day) DO UPDATE SET input_tokens = llm_usage_day.input_tokens + excluded.input_tokens,
-                    output_tokens = llm_usage_day.output_tokens + excluded.output_tokens
+                INSERT INTO llm_usage_day (day, input_tokens, output_tokens) VALUES ({day}, {input}, {output})
+                ON CONFLICT (day) DO UPDATE SET
+                    input_tokens = LEAST(llm_usage_day.input_tokens::bigint + excluded.input_tokens, {cap})::integer,
+                    output_tokens = LEAST(llm_usage_day.output_tokens::bigint + excluded.output_tokens, {cap})::integer
                 """,
                 cancellationToken);
         }

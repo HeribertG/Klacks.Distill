@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 
 namespace Klacks.Distill.Api.Infrastructure.Llm;
@@ -26,7 +27,10 @@ namespace Klacks.Distill.Api.Infrastructure.Llm;
 /// The test call: the fixed prompt "Reply with ok", no system prompt, no history, at most 5 output tokens, temperature 0, at most
 /// <see cref="TestTimeout"/> (15 s). It is classified from the status the <see cref="ResponseObservingHandler"/> saw, never from the
 /// provider's text: 401 and 403 Unauthorized, 429 RateLimited, another non-2xx status Other, a 2xx answer the client could not read
-/// BadAnswer, no answer Unreachable, the time limit Timeout. Only exception types are logged.
+/// BadAnswer, no answer Unreachable, the time limit Timeout. Only exception types are logged. Token counts are added with
+/// <see cref="TokenCount"/> (cache tokens as input, reasoning tokens as output). A call that was sent and may have been billed but
+/// reports no usage (Timeout, BadAnswer, or an exception after a 2xx answer) counts the estimate of <see cref="LlmModelSyncLimits"/>;
+/// a refused call (a non-2xx status, no answer) counts 0.
 /// </summary>
 /// <param name="httpClientFactory">Supplies the model update client</param>
 /// <param name="providers">Builds the client of a stored provider with its decrypted key</param>
@@ -37,8 +41,8 @@ public sealed class LlmModelEndpointClient(
     public const string HttpClientName = "llm-sync";
     public const int MaxListBytes = 4 * 1024 * 1024;
     public const int ListTimeoutSeconds = 30;
-    public const string TestPrompt = "Reply with ok";
-    public const int TestMaxOutputTokens = 5;
+    public const string TestPrompt = LlmModelSyncLimits.TestPrompt;
+    public const int TestMaxOutputTokens = LlmModelSyncLimits.TestMaxOutputTokens;
     public const int TestTimeoutSeconds = 15;
 
     public const int LargestListPage = 1000;
@@ -57,6 +61,8 @@ public sealed class LlmModelEndpointClient(
     private const string GeminiDisplayNameProperty = "displayName";
     private const string GeminiModelPrefix = "models/";
     private const int ReadBufferBytes = 81920;
+    private const int SuccessStatusMin = 200;
+    private const int SuccessStatusMax = 299;
 
     internal TimeSpan TestTimeout { get; set; } = TimeSpan.FromSeconds(TestTimeoutSeconds);
 
@@ -114,8 +120,10 @@ public sealed class LlmModelEndpointClient(
         {
             logger.LogWarning("The test call of a model of provider {ProviderId} failed ({ExceptionType})", provider.ProviderId, exception.GetType().Name);
             var timedOut = exception is TimeoutException or OperationCanceledException || timeout.IsCancellationRequested;
-            return new ModelProbeResult(
-                false, timedOut ? ModelTestErrorKind.Timeout : KindWithoutAnswer(observation), Elapsed(stopwatch), 0, 0);
+            var kind = timedOut ? ModelTestErrorKind.Timeout : KindWithoutAnswer(observation);
+            return timedOut || observation.StatusCode is { } status && (int)status is >= SuccessStatusMin and <= SuccessStatusMax
+                ? Estimated(kind, stopwatch)
+                : new ModelProbeResult(false, kind, Elapsed(stopwatch), 0, 0);
         }
         finally
         {
@@ -134,8 +142,9 @@ public sealed class LlmModelEndpointClient(
     private static ModelProbeResult Classify(
         LLMProviderResponse response, ResponseObservation observation, Stopwatch stopwatch, bool timedOut)
     {
-        var inputTokens = response.Usage.InputTokens + response.Usage.CacheCreationInputTokens + response.Usage.CacheReadInputTokens;
-        var outputTokens = response.Usage.OutputTokens;
+        var inputTokens = TokenCount.Sum(
+            response.Usage.InputTokens, response.Usage.CacheCreationInputTokens, response.Usage.CacheReadInputTokens);
+        var outputTokens = TokenCount.Sum(response.Usage.OutputTokens, response.ReasoningTokens);
         var kind = observation.StatusCode switch
         {
             _ when timedOut || observation.Cancelled => ModelTestErrorKind.Timeout,
@@ -145,8 +154,13 @@ public sealed class LlmModelEndpointClient(
             { } => response.Success ? (ModelTestErrorKind?)null : ModelTestErrorKind.BadAnswer,
             null => response.Success ? null : KindWithoutAnswer(observation),
         };
-        return new ModelProbeResult(kind is null, kind, Elapsed(stopwatch), inputTokens, outputTokens);
+        return kind is ModelTestErrorKind.Timeout or ModelTestErrorKind.BadAnswer && inputTokens == 0 && outputTokens == 0
+            ? Estimated(kind.Value, stopwatch)
+            : new ModelProbeResult(kind is null, kind, Elapsed(stopwatch), inputTokens, outputTokens);
     }
+
+    private static ModelProbeResult Estimated(ModelTestErrorKind kind, Stopwatch stopwatch) =>
+        new(false, kind, Elapsed(stopwatch), LlmModelSyncLimits.EstimatedTestInputTokens, LlmModelSyncLimits.TestMaxOutputTokens);
 
     private static ModelTestErrorKind KindWithoutAnswer(ResponseObservation observation) =>
         observation.Failed ? ModelTestErrorKind.Unreachable : ModelTestErrorKind.Other;

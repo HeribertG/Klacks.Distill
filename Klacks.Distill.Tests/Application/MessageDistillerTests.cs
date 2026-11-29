@@ -128,6 +128,19 @@ public class MessageDistillerTests
     }
 
     [Test]
+    public async Task Negative_token_counts_count_as_zero_large_ones_are_capped_and_reasoning_tokens_count_as_output()
+    {
+        Answers(
+            new LLMProviderResponse { Content = "not json", Usage = new LLMUsage { InputTokens = int.MaxValue, OutputTokens = -50 }, ReasoningTokens = 7 },
+            new LLMProviderResponse { Content = ValidJson, Usage = new LLMUsage { InputTokens = int.MaxValue, OutputTokens = 3 }, ReasoningTokens = -9 });
+
+        var outcome = await _distiller.DistillAsync(_llm, _account, _ref, Message("b"), Language, NoExclusions, CancellationToken.None);
+
+        outcome.InputTokens.ShouldBe(int.MaxValue);
+        outcome.OutputTokens.ShouldBe(10);
+    }
+
+    [Test]
     public async Task A_provider_error_on_the_retry_is_unavailable_and_keeps_the_tokens_of_both_calls()
     {
         Answers(Response("not json", 10, 2), new LLMProviderResponse { Success = false, Usage = new LLMUsage { InputTokens = 5 } });

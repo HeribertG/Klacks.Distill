@@ -56,6 +56,23 @@ public class LlmUsageRepositoryTests
             .ShouldBe(TwoWrites * (InputTokens + OutputTokens));
     }
 
+    [Test]
+    public async Task A_negative_count_never_lowers_the_day_and_a_huge_one_is_capped_instead_of_failing()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new LlmUsageRepository(context);
+
+        await repository.AddAsync(Day, InputTokens, OutputTokens, CancellationToken.None);
+        await repository.AddAsync(Day, -InputTokens, -OutputTokens, CancellationToken.None);
+        var afterNegative = await repository.GetTotalTokensAsync(Day, CancellationToken.None);
+        await repository.AddAsync(Day, int.MaxValue, int.MaxValue, CancellationToken.None);
+        await repository.AddAsync(Day, int.MaxValue, int.MaxValue, CancellationToken.None);
+
+        afterNegative.ShouldBe(InputTokens + OutputTokens);
+        await using var check = TestDatabase.CreateContext();
+        (await new LlmUsageRepository(check).GetTotalTokensAsync(Day, CancellationToken.None)).ShouldBe(int.MaxValue);
+    }
+
     private static DbException? DatabaseErrorIn(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
