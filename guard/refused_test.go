@@ -18,6 +18,14 @@ func TestRefusedFunctionsAreNotAllowListed(t *testing.T) {
 			t.Errorf("%s must never be allow-listed", name)
 		}
 	}
+	for _, name := range []string{
+		"ContactStore.PutPushName", "ContactStore.PutBusinessName", "ContactStore.PutContactName", "ContactStore.PutAllContactNames",
+		"LIDStore.PutLIDMapping", "LIDStore.PutManyLIDMappings", "Device.Save", "Device.Delete",
+	} {
+		if _, ok := Allowed["go.mau.fi/whatsmeow/store."+name]; ok {
+			t.Errorf("store.%s writes to the store and must never be allow-listed", name)
+		}
+	}
 	if Allowed["go.mau.fi/whatsmeow.Client.PairPhone"] != PurposeLink || Allowed["go.mau.fi/whatsmeow.Client.Logout"] != PurposeUnlink {
 		t.Error("PairPhone only for link, Logout only for unlink")
 	}

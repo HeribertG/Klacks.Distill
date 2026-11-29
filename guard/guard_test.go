@@ -317,6 +317,7 @@ func TestTheGuardCatchesTheBadSample(t *testing.T) {
 		"not allow-listed go.mau.fi/whatsmeow.Client.MarkRead",
 		"not allow-listed go.mau.fi/whatsmeow.Client.SendPresence",
 		"not allow-listed go.mau.fi/whatsmeow.Client.ConnectContext",
+		"not allow-listed go.mau.fi/whatsmeow/store.ContactStore.PutPushName",
 		"go.mau.fi/whatsmeow.Client.Logout outside unlinkDevice",
 		"go.mau.fi/whatsmeow.Client.GetQRChannel outside linkDevice",
 		"field go.mau.fi/whatsmeow.Client.SynchronousAck",

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -34,6 +35,25 @@ func start(device *store.Device) *whatsmeow.Client {
 	cli.Disconnect()
 	_ = types.NewJID("1", types.DefaultUserServer).ToNonAD()
 	return cli
+}
+
+func read(ctx context.Context, cli *whatsmeow.Client, jid types.JID) {
+	_, _ = cli.Store.Contacts.GetContact(ctx, jid)
+	_, _ = cli.Store.LIDs.GetLIDForPN(ctx, jid)
+	_, _ = cli.Store.LIDs.GetPNForLID(ctx, jid)
+	_, _ = cli.GetGroupInfo(ctx, jid)
+	_ = cli.Store.GetJID()
+	_ = cli.Store.GetLID()
+	_ = cli.Store.PushName
+	_ = cli.Store.ID
+}
+
+func version(ctx context.Context) {
+	if v, err := whatsmeow.GetLatestVersion(ctx, nil); err == nil {
+		store.SetWAVersion(*v)
+	}
+	store.SetOSInfo("Windows", [3]uint32{10, 0, 0})
+	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_CHROME.Enum()
 }
 
 func linkDevice(ctx context.Context, cli *whatsmeow.Client) {

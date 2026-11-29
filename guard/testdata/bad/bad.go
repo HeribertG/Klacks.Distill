@@ -20,6 +20,7 @@ func everything(cli *whatsmeow.Client) {
 	_ = cli.MarkRead(ctx, nil, time.Now(), types.JID{}, types.JID{})
 	_ = cli.SendPresence(ctx, types.PresenceAvailable)
 	_ = cli.ConnectContext(ctx)
+	_, _, _ = cli.Store.Contacts.PutPushName(ctx, types.JID{}, "x")
 	_ = cli.Logout(ctx)
 	_, _ = cli.GetQRChannel(ctx)
 	cli.SynchronousAck = false

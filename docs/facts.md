@@ -84,6 +84,107 @@ One row per `[check]` of the plan. Date, source, result.
   `git -c core.autocrlf=false -c core.eol=lf archive` and `git hash-object --no-filters`.
 - `tar` is bsdtar 3.8.9 (Windows). The contract path set has 30 files at `535f19b`.
 
+## Task 16: whatsmeow source facts H4, H4b, H6, H7, H8b, H9 (read, not run)
+
+Date 2026-11-29. Source: `C:\Users\hgasp\go\pkg\mod\go.mau.fi\whatsmeow@v0.0.0-20261127144454-3fe87b230cba\` (pin `3fe87b2`), read only;
+`go doc` for signatures. Paths below are relative to that folder. Nothing was run against the network.
+
+**Stop check (design: no presence, typing, read receipt, history request by the library itself): passed.** Every producer of those
+nodes is a public function that only the application calls: `SendPresence` (`presence.go:64`, tag `presence` at `:83`),
+`SendChatPresence` (`presence.go:130`, tag `chatstate` at `:137`), `SubscribePresence` (`presence.go:97`), `MarkRead` (`receipt.go:202`),
+`BuildHistorySyncRequest` (`send.go:588`, a builder; no caller inside the library). `grep` over all non-test sources finds no internal call of
+any of them. The things the library does send by itself are listed under H9.
+
+- **H7a names.** Contact store: `Client.Store.Contacts` is `store.ContactStore` (`go doc go.mau.fi/whatsmeow/store ContactStore`);
+  read with `GetContact(ctx, user types.JID) (types.ContactInfo, error)`. `types.ContactInfo` = `Found bool`, `FirstName`, `FullName`,
+  `PushName`, `BusinessName`, `RedactedPhone string`. The message carries `MessageInfo.PushName` (sender's push name) and
+  `MessageInfo.VerifiedName *types.VerifiedName` (business name through `Details.GetVerifiedName()`); the library writes both into the
+  store itself in the background (`message.go:56-60`, `updatePushName`, `updateBusinessName`).
+- **H7b group label.** The library keeps no group name locally: `groupCache` (`group.go:657`) holds only members, admins and mode. Names arrive
+  by `events.GroupInfo.Name` (a change) or by `Client.GetGroupInfo(ctx, jid) (*types.GroupInfo, error)` (`group.go:626` -> `getGroupInfo`
+  `:667`): one IQ `get` in namespace `w:g2` with `<query request="interactive"/>` per call, never answered from the cache. It also writes
+  LID mappings and redacted phones into the store. Decision for Task 19: cache the name in memory for 24 h per group, at most one
+  `GetGroupInfo` per group per day. `types.GroupInfo` embeds `GroupName` (field `Name`).
+- **H7c LID map.** `Client.Store.LIDs` is `store.LIDStore`: `GetLIDForPN(ctx, pn types.JID) (types.JID, error)`,
+  `GetPNForLID(ctx, lid types.JID) (types.JID, error)` (and writers, which stay off the list). The message gives `MessageInfo.SenderAlt` and
+  `RecipientAlt`; `handleEncryptedMessage` stores the pair itself (`message.go:51-55`).
+- **H7d own account.** `store.Device`: `ID *types.JID` (phone-number JID, nil before pairing), `LID types.JID`, `PushName string`,
+  `BusinessName string`, `Platform string`; methods `GetJID()`, `GetLID()`. OS info: `store.SetOSInfo(name string, version [3]uint32)`
+  (`store/clientpayload.go:159`) sets `store.DeviceProps.Os` and the version. `store.DeviceProps` is a package variable
+  (`*waCompanionReg.DeviceProps`, `:124`) with `PlatformType` (default `UNKNOWN`; pairing code and QR read it, `pair.go:97`),
+  `RequireFullSync=false` and a `HistorySyncConfig`. Version: `whatsmeow.GetLatestVersion(ctx, httpClient *http.Client) (*store.WAVersionContainer, error)`
+  (`update.go:32`, one HTTPS GET of `socket.Origin`; `nil` client = `http.DefaultClient`, which honours the proxy environment) and
+  `store.SetWAVersion(store.WAVersionContainer)`; the container is `[3]uint32`.
+- **H7e MessageInfo.** `events.Message{Info types.MessageInfo, Message *waE2E.Message, IsEphemeral, IsViewOnce, IsViewOnceV2,
+  IsViewOnceV2Extension, IsDocumentWithCaption, IsLottieSticker, IsAudioSticker, IsGroupMentioned, IsBotInvoke, IsEdit, IsSpoiler,
+  SourceWebMsg, UnavailableRequestID, RetryCount, NewsletterMeta, RawMessage}`. `MessageInfo` embeds `MessageSource{Chat, Sender types.JID;
+  IsFromMe, IsGroup bool; AddressingMode; SenderAlt, RecipientAlt types.JID; BroadcastListOwner; BroadcastRecipients}` and has `ID`,
+  `ServerID`, `Type`, `PushName`, `Timestamp time.Time`, `Category`, `Multicast`, `MediaType`, `Edit`, `VerifiedName`, `DeviceSentMeta`.
+  `types` constants: `DefaultUserServer="s.whatsapp.net"`, `GroupServer="g.us"`, `LegacyUserServer="c.us"`, `BroadcastServer="broadcast"`,
+  `HiddenUserServer="lid"`, `NewsletterServer="newsletter"`, `BotServer="bot"`, `HostedServer="hosted"`, `HostedLIDServer="hosted.lid"`,
+  `MessengerServer`, `InteropServer`; `StatusBroadcastJID = NewJID("status", BroadcastServer)` (`types/jid.go:42`). Methods `JID.ToNonAD()`
+  (`:100`), `IsEmpty()` (`:249`), `IsBot()` (`:129`), `IsBroadcastList()` (`:123`). The mapper's server names in Task 17 match these strings; the
+  `hosted` servers are not handled by it. Other events used later: `OfflineSyncCompleted{Count}`, `LoggedOut{OnConnect, Reason}`,
+  `TemporaryBan{Code, Expire time.Duration}`, `KeepAliveTimeout{ErrorCount, LastSuccess}`, `UndecryptableMessage{Info, IsUnavailable, UnavailableType, DecryptFailMode}`.
+- **H7f handler type.** `type EventHandlerWithSuccessStatus func(evt any) bool` (`client.go:846` registers it). `dispatchEvent`
+  (`client.go:1033`) stops at the first handler that returns **false** and reports `handlerFailed`; the message paths then `return` without
+  the ack and without the delivery receipt (`message.go:312-315` unavailable, `:426-429` undecryptable, `:465-468` messages). So a
+  handler that returns false makes the network redeliver (N1/N2). With `SynchronousAck` the ack and the receipt run inline after the handlers
+  (`receipt.go:112` `backgroundIfAsyncAck`, `message.go:501`).
+- **H4 handler concurrency.** Not serial. The per-connection `handlerQueueLoop` (`client.go:940`) runs one node handler at a time, but it
+  waits on the handler in 30 s steps (10 times) and then continues "in the background", so a handler blocked in `Deliver` for more than
+  5 minutes lets the next node run in parallel (`client.go:984-997`). Besides, many events are dispatched with `go cli.dispatchEvent(...)`
+  (`client.go:564,633`; `connectionevents.go:43,51,64,68,78,128,135,141`; `keepalive.go` timeouts) and `Connected` comes from the connect
+  goroutine (`connectionevents.go:204`). The engine's serialisation (one message in flight) is therefore needed, not decoration.
+  Consequence of the queue: while one message waits for `ack`, whatsmeow processes no further node of that connection.
+- **H4b store deadlock.** Settled by reading: the handler is never called inside a store transaction. The only transaction around
+  decryption is `DoDecryptionTxn` (`message.go:563`), used only when `EnableDecryptedEventBuffer` is true (`message.go:529`), which the
+  guard pins to false; it ends before `dispatchEvent`. No other `DoTxn` outside `store/sqlstore`. `SetMaxOpenConnections(1)` stays;
+  `core/sqlitestore` is unchanged. A contact or LID read in the handler can only wait for another short store use (for example the
+  background `updatePushName`), not for itself.
+- **H6 traffic.** A successful keep-alive produces no event: `keepAliveLoop` (`keepalive.go:31-62`) emits `KeepAliveTimeout` on failure and
+  `KeepAliveRestored` after a failure, nothing on success; the keep-alive IQ is also excluded from the receive log (`isKeepAliveNode`,
+  `keepalive.go:91`, `client.go:912`). What the helper can observe: every event it is handed, plus (optional) every non-keep-alive received
+  node through the `Recv` sub-logger (`client.go:913`, `recvLog = log.Sub("Recv")` at `:285`). Decision: `lastServerTrafficUtc` = time of the
+  last event of any type except `Disconnected` (m3), plus `Connected`. In Distill's supervisor the traffic watchdog (`HelperSupervisor.WatchSignalAsync`,
+  `SignalTrafficStaleMinutes = 10`) runs for `HelperNetwork.Signal` only (`HelperSupervisor.cs:292,551` at `535f19b`), so a quiet WhatsApp connection is not
+  restarted for stale traffic.
+- **H8b connect context.** `Connect()` = `ConnectContext(cli.BackgroundEventCtx)` (`client.go:530`). `unlockedConnect(ctx)` (`:578`) passes the context to
+  `fs.Connect(ctx)` (`:605`), `keepAliveLoop(ctx, fs.Context())` (`:614`) and `handlerQueueLoop(ctx, fs.Context(), ...)` (`:615`); the frame socket
+  keeps `parentCtx = ctx` (`socket/framesocket.go:100`) and `readPump(conn, ctx)` (`:116`). The 515 reconnect after pairing is skipped only when
+  `DisableLoginAutoReconnect` is set (`connectionevents.go:27`; the field, `client.go:94`, is never assigned); `EnableAutoReconnect` does not decide it.
+  The plan therefore uses `Connect()` only and `ConnectContext` is not on the allow-list.
+- **H9 what the library sends by itself** (each item checked against the source; the README text of the revision needs two corrections, marked):
+  1. A **delivery receipt** per decrypted message: `sendMessageReceipt` (`receipt.go:285`), called at `message.go:501` after the handlers; with
+     `sendActiveReceipts == 0` (nothing calls `SendPresence`) its type is `inactive` (`receipt.go:292-293`), which the official apps do not show
+     (doc comment `receipt.go:245-256`). Besides the receipt, a `<ack class="message">` stanza (`receipt.go:156`).
+  2. A **retry receipt** to the sender when decryption fails: `sendRetryReceipt` (`message.go:436,440`, defined `retry.go:475`).
+  3. **Peer messages to the own phone only**: `SendPeerMessage` builds `SendRequestExtra{Peer: true}` to `getOwnID().ToNonAD()` (`send.go:491-497`), node
+     `<message category="peer">` (`send.go:1062`). Users: app-state key requests (`appstate.go:526-545`) and `immediateRequestMessageFromPhone`
+     (`retry.go:454-458`), which returns at once while `AutomaticMessageRerequestFromPhone` is false (`retry.go:455`).
+  4. The **history-sync receipt** (type `hist_sync`): `message.go:913-915`, sent unless `ManualHistorySyncDownload && DisableManualHistorySyncReceipt`
+     (the guard does not allow the second field, so it is sent). With `ManualHistorySyncDownload = true` the blob is never downloaded (`message.go:907`).
+     A receipt `peer_msg` answers incoming peer-category protocol messages (`message.go:941-945`).
+  5. After every connect: **pre-key count query and upload** when the count is low (`connectionevents.go:187-196`), then one `<iq xmlns="passive"><active/></iq>`
+     (`SetPassive(false)`, `connectionevents.go:200,216-229`), then the `Connected` event, then the unified-session report when `UnifiedSessionInterval > 0`
+     (`:206-208`, node `ib`/`unified_session`, `client.go:1147-1171`, at most once per interval). **Correction to the README text: the `active` IQ is sent once per connect, not periodically**;
+     the periodic part is the keep-alive IQ (`w:p`, 20-30 s, `keepalive.go:20-25`), which is not a message.
+  6. **App-state fetches** (IQ namespace `w:sync:app:state`, `appstate.go:487`...): after a server-sync notification (`notification.go:79`), after an app-state key share
+     (`message.go:870`), plus `MarkNotDirty` (`appstate.go:653`, namespace `urn:xmpp:whatsapp:dirty`). **Correction: the library does not send app-state patches by itself**
+     (`SendAppState` is public and unused internally); the README should say "requests for app-data updates".
+  7. Pairing sends its own nodes (`pair.go`), and `Logout` an IQ; both only in the link and unlink flows.
+- **H9 tripwire facts.** `sendNodeAndGetData` (`client.go:1006`) marshals the node (`:1017`), logs it with `cli.sendLog.Debugf("%s", &node)` for every node that is not the
+  keep-alive (`:1022-1024`) and only then writes the frame (`:1025`). The log call is synchronous and **before** the send, so an exit inside the logger would prevent
+  that send. `sendLog = log.Sub("Send")` (`client.go:68,286`), so the `waLog.Logger` the helper passes to `NewClient` is asked for `Sub("Send")`. The node text is
+  `binary.Node.String()` (`binary/xml.go:38`): `<tag attr="value" .../>` or `<tag ...>children</tag>`; **attributes are sorted alphabetically** (`:50-64`), values
+  are formatted `%v`; `IndentXML` defaults to false; media tokens are redacted. A forbidden node is recognisable from the opening tag: `presence`, `chatstate`,
+  `receipt` with `type="read"`, `"read-self"` or `"played"`, and `message` without `category="peer"`. Not built here (Task 19).
+- **Allow-list entries added** (all resolved by the guard on real calls in `guard/testdata/bad/good`): `GetLatestVersion`, `store.SetWAVersion`, `store.SetOSInfo` (start);
+  `store.ContactStore.GetContact`, `store.LIDStore.GetLIDForPN`, `store.LIDStore.GetPNForLID`, `store.Device.GetJID`, `store.Device.GetLID`, `Client.GetGroupInfo` (read).
+  Writers of the same stores stay off (`TestRefusedFunctionsAreNotAllowListed`). `store.DeviceProps.PlatformType = ...` needs no entry: `waCompanionReg` is a data package.
+  Not added although the plan's step names them: nothing else; `Container.NewDevice` is not needed because `GetFirstDevice` creates a device when none exists
+  (`store/sqlstore/container.go:165-175`).
+
 ## Task 15: guard D15 (revision I1)
 
 - Date: 2026-11-29. `go get golang.org/x/tools/go/packages golang.org/x/mod/modfile` without versions: MVS resolved
