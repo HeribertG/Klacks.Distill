@@ -7,7 +7,8 @@ using Microsoft.Net.Http.Headers;
 namespace Klacks.Distill.Api.Presentation.Middleware;
 
 /// <summary>
-/// Adds the security headers to every response just before it starts (so error pages, refusals and files carry them too), and forbids
+/// Adds the security headers (and the permissions policy: microphone for the own origin only, camera and location off) to every
+/// response just before it starts (so error pages, refusals and files carry them too), and forbids
 /// caching of every API answer, because notes and settings are private: an API answer gets <c>Cache-Control: no-store</c>, unless the
 /// endpoint already set a value that holds <c>no-store</c> itself (the profile picture's <c>private, no-store</c>); a value without
 /// <c>no-store</c> is always replaced. Runs first in the pipeline, so the headers are set once.
@@ -24,6 +25,7 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             headers.XContentTypeOptions = SecurityHeaderValues.ContentTypeOptions;
             headers.XFrameOptions = SecurityHeaderValues.FrameOptions;
             headers[SecurityHeaderValues.ReferrerPolicyHeaderName] = SecurityHeaderValues.ReferrerPolicy;
+            headers[SecurityHeaderValues.PermissionsPolicyHeaderName] = SecurityHeaderValues.PermissionsPolicy;
             if (ApiPaths.IsApiPath(context.Request.Path) && !ForbidsStoring(headers.CacheControl))
             {
                 headers.CacheControl = SecurityHeaderValues.ApiCacheControl;
