@@ -56,7 +56,7 @@ public sealed class NotePurgeService(
             var due = await repository.ListWithExpiredNoteAsync(nowUtc, batchSize, cancellationToken);
             if (due.Count < batchSize)
             {
-                due.AddRange(await repository.ListWaitingOlderThanAsync(floorUtc, floorUtc, batchSize - due.Count, cancellationToken));
+                due.AddRange(await repository.ListWaitingOlderThanAsync(floorUtc, batchSize - due.Count, cancellationToken));
             }
 
             if (due.Count == 0)

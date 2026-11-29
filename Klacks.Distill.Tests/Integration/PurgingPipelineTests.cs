@@ -101,7 +101,7 @@ public class PurgingPipelineTests
 
         result.ShouldBe(PassResult);
         await repository.DidNotReceiveWithAnyArgs().ListWithExpiredNoteAsync(default, default, default);
-        await repository.DidNotReceiveWithAnyArgs().ListWaitingOlderThanAsync(default, default, default, default);
+        await repository.DidNotReceiveWithAnyArgs().ListWaitingOlderThanAsync(default, default, default);
         await repository.DidNotReceiveWithAnyArgs().ListBareMailAsync(default, default, default);
         await repository.DidNotReceiveWithAnyArgs().ApplyAsync(default!, default!, default!, default);
     }

@@ -77,7 +77,7 @@ public class MessagePurgeRepositoryTests
         await using var context = TestDatabase.CreateContext();
 
         var floor = now.AddDays(-PipelineDefaults.NoteRetentionDays);
-        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, floor, 10, CancellationToken.None);
+        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, 10, CancellationToken.None);
 
         due.Select(candidate => candidate.ExternalId).ShouldBe(["7:13", "7:11"]);
         due.ShouldAllBe(candidate => !candidate.HasNote);
@@ -96,7 +96,7 @@ public class MessagePurgeRepositoryTests
             ChatContext.DirectMessage, MessagePlatform.Slack, receivedUtc: floor.AddSeconds(1));
         await using var context = TestDatabase.CreateContext();
 
-        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, floor, 10, CancellationToken.None);
+        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, 10, CancellationToken.None);
 
         due.Select(candidate => candidate.ExternalId).ShouldBe([PurgeSeed.ChatId]);
         due.Single().AccountKind.ShouldBe(SourceKind.Slack);
@@ -116,7 +116,7 @@ public class MessagePurgeRepositoryTests
             receivedUtc: floor.AddSeconds(1));
         await using var context = TestDatabase.CreateContext();
 
-        var purged = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, floor, 10, CancellationToken.None);
+        var purged = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, 10, CancellationToken.None);
         var reread = await new MessageRepository(context).ListPendingChatAsync(SlackAccount, [], floor, 10, CancellationToken.None);
 
         purged.Select(candidate => candidate.ExternalId).ShouldBe([atFloor]);
@@ -133,7 +133,7 @@ public class MessagePurgeRepositoryTests
             receivedUtc: floor);
         await using var context = TestDatabase.CreateContext();
 
-        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, floor, 10, CancellationToken.None);
+        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, 10, CancellationToken.None);
 
         due.ShouldBeEmpty();
     }

@@ -27,8 +27,7 @@ public sealed class MessagePurgeRepository(DistillDbContext context) : IMessageP
         .Take(take)
         .ToListAsync(cancellationToken);
 
-    public Task<List<PurgeCandidate>> ListWaitingOlderThanAsync(
-        DateTime createdAtOrBeforeUtc, DateTime floorUtc, int take, CancellationToken cancellationToken)
+    public Task<List<PurgeCandidate>> ListWaitingOlderThanAsync(DateTime floorUtc, int take, CancellationToken cancellationToken)
     {
         var chatAccountIds = context.SourceAccounts
             .Where(account => SourceAccountKinds.ChatKinds.Contains(account.Kind))
@@ -36,10 +35,10 @@ public sealed class MessagePurgeRepository(DistillDbContext context) : IMessageP
         var waiting = context.MessageRefs.AsNoTracking()
             .Where(message => message.State != ProcessingState.Expired
                 && !context.MessageNotes.Any(note => note.MessageRefId == message.Id));
-        var mail = waiting.Where(message => message.CreatedUtc <= createdAtOrBeforeUtc && !chatAccountIds.Contains(message.SourceAccountId));
+        var mail = waiting.Where(message => message.CreatedUtc <= floorUtc && !chatAccountIds.Contains(message.SourceAccountId));
         var chat = waiting.Where(ChatReferenceRetention.TooOldAt(floorUtc))
             .Where(message => chatAccountIds.Contains(message.SourceAccountId)
-                && (message.State == ProcessingState.Pending || message.CreatedUtc <= createdAtOrBeforeUtc));
+                && (message.State == ProcessingState.Pending || message.CreatedUtc <= floorUtc));
         return (from message in mail.Concat(chat)
                 join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
                 orderby message.CreatedUtc, message.Id
