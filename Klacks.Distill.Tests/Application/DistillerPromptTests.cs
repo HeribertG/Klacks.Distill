@@ -216,6 +216,34 @@ public class DistillerPromptTests
         DistillerPrompt.SystemText(null!).ShouldContain($"the code \"{DistillerDefaults.DefaultNoteLanguage}\"");
     }
 
+    [Test]
+    public void The_authentication_facts_of_a_mail_never_reach_the_prompt()
+    {
+        var message = Message("Anna", "anna@example.org", "Offer", "body") with { Authentication = MarkedFacts() };
+
+        var prompt = DistillerPrompt.UserText(message) + DistillerPrompt.SystemText("en");
+
+        prompt.ShouldNotContain("81aa");
+        prompt.ShouldNotContain("dmarc");
+    }
+
+    [Test]
+    public void The_authentication_facts_of_a_mail_never_reach_the_bulk_prompt()
+    {
+        var message = Message("Anna", "anna@example.org", "Offer", "body") with { Authentication = MarkedFacts() };
+
+        var prompt = BulkRelevancePrompt.UserText(message) + BulkRelevancePrompt.SystemText;
+
+        prompt.ShouldNotContain("81aa");
+        prompt.ShouldNotContain("dmarc");
+    }
+
+    private static MailAuthenticationFacts MarkedFacts() => new(
+        ["from-marker-81aa.example"],
+        [new AuthenticationResultsFact(true, "authserv-marker-81aa.example", [new AuthenticationMethodFact("dmarc", "pass", "from-marker-81aa.example", null, null, "r81aa")])],
+        ["arc-marker-81aa.example"],
+        false);
+
     private static SourceMessage Message(string name, string address, string subject, string body) => new(
         42, "7:42", name, address, subject,
         new DateTime(2026, 11, 26, 7, 0, 0, DateTimeKind.Utc), body, false, MessagePlatform.Mail);
