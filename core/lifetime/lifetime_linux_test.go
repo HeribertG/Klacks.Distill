@@ -39,6 +39,28 @@ func TestPrepareSetsOwnProcessGroupAndUmask077(t *testing.T) {
 	}
 }
 
+const prGetDumpable = 3
+
+func TestPrepareTurnsOffCoreDumpsAndTheDumpableFlag(t *testing.T) {
+	if err := Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	var limit syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_CORE, &limit); err != nil {
+		t.Fatal(err)
+	}
+	if limit.Cur != 0 || limit.Max != 0 {
+		t.Fatalf("RLIMIT_CORE is %d/%d, want 0/0: a crash would write the keys and the message text into a core file", limit.Cur, limit.Max)
+	}
+	dumpable, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, prGetDumpable, 0, 0)
+	if errno != 0 {
+		t.Fatal(errno)
+	}
+	if dumpable != 0 {
+		t.Fatalf("PR_GET_DUMPABLE is %d, want 0: another process of the same user could read the helper's memory", dumpable)
+	}
+}
+
 func TestParentWatchIsOnForLinux(t *testing.T) {
 	if !WatchParent {
 		t.Fatal("the parent watch must run on Linux")
