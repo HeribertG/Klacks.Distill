@@ -52,6 +52,21 @@ public class HelperCommandWriterTests
     }
 
     [Test]
+    public async Task The_start_line_is_built_in_one_buffer_of_the_line_limit_that_holds_only_zeros_after_the_write()
+    {
+        var output = new CapturingWriteStream();
+        var writer = new HelperCommandWriter(output);
+        var longStorePath = "/data/" + new string('s', 2000) + "/store.db";
+
+        await writer.StartAsync(longStorePath, LinkedDeviceTestData.TestKey, LinkedDeviceTestData.TestKey, "Klacks Distill (read-only)", true, CancellationToken.None);
+        await writer.AckAsync(1, CancellationToken.None);
+
+        output.Arrays.Count.ShouldBe(2);
+        output.Arrays.ShouldAllBe(array => array.Length == HelperContract.MaxLineBytes);
+        output.Arrays.ShouldAllBe(array => array.All(value => value == 0));
+    }
+
+    [Test]
     public async Task A_sequence_number_below_one_is_refused()
     {
         var writer = new HelperCommandWriter(new MemoryStream());

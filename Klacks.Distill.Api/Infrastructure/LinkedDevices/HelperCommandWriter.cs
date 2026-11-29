@@ -8,9 +8,11 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 
 /// <summary>
 /// Writes Distill's commands to a helper's stdin (contract section 3), one JSON object and one line feed per command, each flushed,
-/// one writer at a time (a gate, so concurrent commands never interleave). The keys of <see cref="StartAsync"/> are written as base64
-/// straight from their bytes (no string copy of a key is made) and the line buffer is cleared after the write; nothing else ever
-/// carries a key. A write into a closed pipe throws <see cref="IOException"/> (the caller ends the session).
+/// one writer at a time (a gate, so concurrent commands never interleave). Every line is built in one buffer of
+/// <see cref="HelperContract.MaxLineBytes"/> made once per writer, so a line within the limit never makes the buffer grow and leave a
+/// copy behind. The keys of <see cref="StartAsync"/> are written as base64 straight from their bytes (no string copy of a key is made)
+/// and the buffer is zeroed after every write; nothing else ever carries a key. A write into a closed pipe throws
+/// <see cref="IOException"/> (the caller ends the session).
 /// </summary>
 /// <param name="stdin">The helper's standard input</param>
 public sealed class HelperCommandWriter(Stream stdin)
@@ -38,6 +40,7 @@ public sealed class HelperCommandWriter(Stream stdin)
     private static readonly byte[] LineEnd = [(byte)HelperContract.LineEnd];
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ArrayBufferWriter<byte> _buffer = new(HelperContract.MaxLineBytes);
 
     public Task StartAsync(
         string storePath, byte[] storeKey, byte[] idKey, string deviceName, bool previewEnabled, CancellationToken cancellationToken) =>
@@ -129,40 +132,33 @@ public sealed class HelperCommandWriter(Stream stdin)
 
     private async Task WriteAsync(Action<Utf8JsonWriter> body, CancellationToken cancellationToken)
     {
-        var buffer = new ArrayBufferWriter<byte>();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
-            using (var writer = new Utf8JsonWriter(buffer))
+            using (var writer = new Utf8JsonWriter(_buffer))
             {
                 writer.WriteStartObject();
                 body(writer);
                 writer.WriteEndObject();
             }
 
-            buffer.Write(LineEnd);
-            if (buffer.WrittenCount > HelperContract.MaxLineBytes)
+            _buffer.Write(LineEnd);
+            if (_buffer.WrittenCount > HelperContract.MaxLineBytes)
             {
                 throw new InvalidOperationException(LineTooLongMessage);
             }
 
-            await _gate.WaitAsync(cancellationToken);
-            try
-            {
-                await stdin.WriteAsync(buffer.WrittenMemory, cancellationToken);
-                await stdin.FlushAsync(cancellationToken);
-            }
-            catch (ObjectDisposedException exception)
-            {
-                throw new IOException(StdinClosedMessage, exception);
-            }
-            finally
-            {
-                _gate.Release();
-            }
+            await stdin.WriteAsync(_buffer.WrittenMemory, cancellationToken);
+            await stdin.FlushAsync(cancellationToken);
+        }
+        catch (ObjectDisposedException exception)
+        {
+            throw new IOException(StdinClosedMessage, exception);
         }
         finally
         {
-            buffer.Clear();
+            _buffer.Clear();
+            _gate.Release();
         }
     }
 }
