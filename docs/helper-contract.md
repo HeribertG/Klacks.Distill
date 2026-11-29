@@ -4,7 +4,8 @@ Contract version: **1.0**
 
 This is the only thing the Distill core knows about a helper. A helper is an optional, separately built program that links to one
 account of a messaging network as an extra device, listens, and delivers the messages that are addressed to the owner. It never
-sends anything on its own initiative except what its network library needs to receive at all, and the single write `unlink`.
+sends anything on its own initiative except what its network library needs to receive at all. The only two writes to the network
+that Distill ever asks for are `link` (registering this device) and `unlink` (logging it out again).
 The schemas `helper-contract/distill-to-helper.schema.json` and `helper-contract/helper-to-distill.schema.json` (JSON Schema
 draft-07) are the source of truth for the shapes; the fixtures in `helper-contract/fixtures` are recorded conversations that both
 sides validate in their tests; `helper-contract/invalid` holds messages both sides must refuse; `helper-contract/id-key-vectors.json`
@@ -29,9 +30,15 @@ A helper built on another JSON Schema validator may rely on either form.
   name, chat title, phone number, network id, QR or link string, pairing code, key or library error text. Distill drops any other
   line and counts it.
 - **Lifetime.** The helper exits when stdin reaches end of file, and on `shutdown` after a clean disconnect (answer `bye`, exit 0).
-  On Linux the helper calls `setpgid(0, 0)` and `prctl(PR_SET_PDEATHSIG, SIGKILL)` as its first actions. On Windows Distill puts
-  the helper into a Job Object that kills it when Distill ends. **The helper starts no child processes.**
+  On Linux the helper calls `setpgid(0, 0)` as its first action, and it checks `getppid()` at least every 5 seconds: when the parent
+  is no longer the process that started it, Distill is gone and the helper exits. The helper must **not** use
+  `prctl(PR_SET_PDEATHSIG, …)`: that signal fires when the *thread* that forked the helper ends, and .NET starts processes from pool
+  threads that may end at any time, so the helper would be killed while Distill runs. Distill's own mechanisms are: on Windows a Job
+  Object with kill-on-close, so the helper dies with Distill; on every platform its end of stdin, which the operating system closes
+  when Distill's process ends for any reason. **The helper starts no child processes.**
 - Distill stops a helper with `shutdown`, waits 10 seconds, then (Linux) `SIGTERM` to its process group, 5 seconds, then kills it.
+  When `shutdown` cannot be written (a broken pipe, or a write that did not finish within 10 seconds) it skips the 10 seconds.
+  Every line Distill writes is bounded by 10 seconds; a helper that does not read its stdin for that long is ended.
 - Unknown fields are ignored by both sides (additive changes). An unknown `t` from the helper is a protocol fault: Distill ends
   the helper. An unknown `t` from Distill is answered with `{"t":"error","code":"unknownCommand"}`.
 
@@ -54,7 +61,7 @@ and shows "helper rejected".
 | `nack` | `seq`, `reason` (`invalid` \| `storage` \| `accountGone`) | Do not acknowledge to the network (the message stays queued there). |
 | `configure` | `previewEnabled` | Change at runtime; with `false` no `previewSource` crosses the pipe any more. |
 | `status` | – | Answer `state` (used by the connection test). |
-| `unlink` | – | Log this device out at the network (the library's logout, bounded by 10 seconds), answer `unlinked {confirmed}`, then exit. **The only write to the network that Distill ever asks for.** |
+| `unlink` | – | Log this device out at the network (the library's logout, bounded by 10 seconds), answer `unlinked {confirmed}`, then exit. **With `link` (registering this device) the only write to the network that Distill ever asks for.** |
 | `shutdown` | – | Disconnect, answer `bye`, exit 0. |
 
 There is no command that sends, marks as read, reacts, shows presence or typing, or changes a group, a profile or the device name.
@@ -100,7 +107,9 @@ link string outside `linkStep`, raw protocol data, contact lists.
 
 **Back-pressure:** at most one unacknowledged `message` at a time. A second one before the `ack`/`nack` of the first is a protocol
 fault and Distill ends the helper. Distill answers within 20 seconds; the helper fails its handler (and the network keeps the
-message) when no answer came within **30 seconds**, and ignores an answer that comes later.
+message) when no answer came within **30 seconds**, and ignores an answer that comes later. The other lines have no window but a
+cap: more than **600** lines other than `message` and `heartbeat` within a minute are a protocol fault (`lineFlood`) and Distill
+ends the helper. A `revoked` is handled within 20 seconds as well; when it is not, Distill ends the helper as its own fault.
 
 ## 6. Ids
 
@@ -120,3 +129,19 @@ back; nothing is noted twice.
 section 5) is 90 days ago or earlier is answered with `ack` and stored nowhere, so the network does not offer it again; a helper need
 not filter by age itself. After 90 days Distill deletes the note and the reference of a message; a later redelivery of it is older
 than 90 days and is therefore acknowledged without a note.
+
+## 8. Known limits
+
+- **A lost `revoked` is not delivered again.** `revoked` has no `seq` and no answer. When Distill cannot store a deletion (its
+  database fails, or the deletion is not handled within 20 seconds, or the helper is ended in a `lineFlood`), the helper is ended
+  and restarted, but the network does not send the deletion again: the note keeps its preview until it expires, at most 90 days.
+- **Shutdown can outlast the host.** Per helper the stop takes at most 20 seconds (the message in flight) + 10 (writing
+  `shutdown`) + 10 (waiting for the exit) + 5 (after `SIGTERM`) = **45 seconds**; the helpers stop in parallel. Distill's host waits
+  30 seconds by default (.NET), `docker stop` 10 seconds before it kills Distill. When Distill's process ends first, a helper on
+  Linux is not killed by Distill: it sees the end of stdin (and its parent change) and must exit by itself. On Windows the Job
+  Object kills it. A message in flight is then not acknowledged, and the network offers it again.
+- **The store key also lives in immutable strings.** Distill zeroes the key bytes it passes and the buffer of the `start` line,
+  but the decrypted stored secret holds the store key as base64 text in .NET strings, which cannot be zeroed and stay in memory
+  until the garbage collector reuses it.
+- **Messages from before the link** (a network may deliver some with a `serverUtc` before the time the device was linked) are
+  noted like any other message within 90 days. Acknowledging them without a note was considered and not built.
