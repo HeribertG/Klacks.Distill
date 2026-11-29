@@ -23,8 +23,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// re-link's older store folders are deleted (a folder that cannot be deleted is logged by the exception type and changes nothing).
 /// Every other ending (failed, cancelled, expired: <see cref="LinkedDeviceDefaults.LinkExpiryWhatsAppSeconds"/> or
 /// <see cref="LinkedDeviceDefaults.LinkExpirySignalSeconds"/>, or Distill stopping: <see cref="EndAllAsync"/>) ends the helper and
-/// deletes the new store folder. A finished link is answered for <see cref="LinkedDeviceDefaults.FinishedLinkKeepSeconds"/>, then
-/// forgotten. A link past its expiry ends at the next look, whatever the sweep did. The removal of an account ends its pending links
+/// deletes the new store folder; once the helper has reported the linked device, that device is unlinked first (never cancelled), and
+/// so it is when storing the result throws (the link then ends as HelperFailed). A finished link is answered for
+/// <see cref="LinkedDeviceDefaults.FinishedLinkKeepSeconds"/>, then forgotten. A link past its expiry ends at the next look, whatever the sweep did. The removal of an account ends its pending links
 /// first (<see cref="EndLinksOfAccountAsync"/>): a link whose helper has reported the linked device is unlinked, any other is
 /// cancelled, and a link whose result is being stored is waited for (the supervisor then refuses its adoption and unlinks it). Work that outlives the request runs in scopes of
 /// its own and without the request's token. Singleton. Log lines carry ids and kinds only: never the link data, the phone number, a
@@ -244,10 +245,22 @@ public sealed class LinkedDeviceLinking(
             var userName = string.Format(
                 CultureInfo.InvariantCulture, UserNameFormat,
                 TextSanitizer.CleanName(self.Name, FieldLimits.NameLength - UserNameSuffixLength), self.PhoneLast2).Trim();
-            var protectedSecret = protector.Protect(LinkedDeviceStoredSecret.Create(link.StoreKey, link.Id).Serialize());
-            var failure = link.IsRelink
-                ? await StoreRelinkAsync(link, self, protectedSecret, userName)
-                : await StoreNewAsync(link, self, protectedSecret, userName);
+            string protectedSecret;
+            LinkFailureReason? failure;
+            try
+            {
+                protectedSecret = protector.Protect(LinkedDeviceStoredSecret.Create(link.StoreKey, link.Id).Serialize());
+                failure = link.IsRelink
+                    ? await StoreRelinkAsync(link, self, protectedSecret, userName)
+                    : await StoreNewAsync(link, self, protectedSecret, userName);
+            }
+            catch
+            {
+                await session.UnlinkAsync(CancellationToken.None);
+                await EndAsync(link, LinkFailureReason.HelperFailed);
+                throw;
+            }
+
             if (failure is { } reason)
             {
                 await session.UnlinkAsync(CancellationToken.None);
@@ -325,9 +338,16 @@ public sealed class LinkedDeviceLinking(
                 return;
             }
 
-            if (cancelFirst && link.Session is { } session)
+            if (link.Session is { } session)
             {
-                await session.CancelAsync();
+                if (link.LinkedReported)
+                {
+                    await session.UnlinkAsync(CancellationToken.None);
+                }
+                else if (cancelFirst)
+                {
+                    await session.CancelAsync();
+                }
             }
 
             await EndAsync(link, reason);

@@ -110,6 +110,38 @@ public class LinkedDeviceLinkingTests
         (await check.SourceAccounts.CountAsync()).ShouldBe(1);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_link_whose_result_cannot_be_stored_unlinks_the_new_device_and_fails_as_helper_failed(bool relink)
+    {
+        Guid link;
+        Guid account;
+        if (relink)
+        {
+            (account, _, _) = await _harness.SeedAsync();
+            await MarkNeedsSignInAsync(account, true);
+            link = (await _linking.StartRelinkAsync(account, new RelinkInput { Method = LinkMethod.Qr }, CancellationToken.None)).LinkId!.Value;
+        }
+        else
+        {
+            link = (await _linking.StartAsync(Input(), CancellationToken.None)).LinkId!.Value;
+            account = _store.Find(link)!.AccountId;
+        }
+
+        var fake = _harness.Fakes.Last;
+        await fake.WaitForTypeAsync("link");
+        _harness.Outage.Down = true;
+
+        await fake.SendAsync(OwnerLinked);
+        await WaitForPhaseAsync(link, LinkPhase.Failed);
+        _harness.Outage.Down = false;
+
+        (await _linking.GetAsync(link))!.Reason.ShouldBe(LinkFailureReason.HelperFailed);
+        await fake.WaitForTypeAsync("unlink");
+        fake.Process.Disposed.ShouldBeTrue();
+        _harness.Folders.Exists(account, link).ShouldBeFalse();
+    }
+
     [Test]
     public async Task A_business_account_fails_with_its_reason_and_its_folder_is_deleted()
     {

@@ -25,6 +25,7 @@ public partial class LinkedDeviceUnlinkCallerGuardTests
         "LinkedDeviceAccountSession.cs:UnlinkAndRemoveAsync",
         "LinkedDeviceLinking.cs:CompleteAsync",
         "LinkedDeviceLinking.cs:EndLinksOfAccountAsync",
+        "LinkedDeviceLinking.cs:FailAsync",
     ];
 
     [Test]
