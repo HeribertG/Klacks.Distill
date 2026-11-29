@@ -13,9 +13,12 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// Stores LLM providers and models. Every add and the default switch commit immediately; the default switch
 /// clears the old default before it sets the new one, inside one transaction, because the partial unique index
 /// on <c>is_default</c> allows only one default at any moment. An unknown model id rolls the transaction back, so the
-/// old default stays. Removing a provider deletes its models that are not the default and then the provider in one transaction; a
-/// default model of it (also one a parallel default switch committed first) rolls everything back. A default switch that runs at the
-/// same moment waits for the row lock and then finds its model gone, so it changes nothing.
+/// old default stays. Removing a provider first locks its row (<c>FOR UPDATE</c>), so a model insert for it, which needs a key-share
+/// lock on that row for the foreign key <c>llm_model_setting.provider_id</c>, waits until the removal ends and then fails; no model can
+/// appear between the delete of its models and the default check. It then deletes its models that are not the default and the provider
+/// in one transaction; a default model of it (also one a parallel default switch committed first) rolls everything back. A default
+/// switch that runs at the same moment waits for the row lock and then finds its model gone, so it changes nothing. An add of a model
+/// whose provider does not exist (any more) stores nothing and returns false, like a taken model id.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettingsRepository
@@ -28,6 +31,9 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
 
     public Task<LlmProviderSetting?> FindProviderAsync(string providerId, CancellationToken cancellationToken) =>
         context.LlmProviderSettings.FirstOrDefaultAsync(provider => provider.ProviderId == providerId, cancellationToken);
+
+    public Task<LlmProviderSetting?> ReadProviderAsync(string providerId, CancellationToken cancellationToken) =>
+        context.LlmProviderSettings.AsNoTracking().FirstOrDefaultAsync(provider => provider.ProviderId == providerId, cancellationToken);
 
     public async Task AddProvidersAsync(IReadOnlyCollection<LlmProviderSetting> providers, CancellationToken cancellationToken)
     {
@@ -82,7 +88,8 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
             await context.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation })
         {
             entry.State = EntityState.Detached;
             return false;
@@ -124,6 +131,15 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
     public async Task<DeleteLlmProviderResult> RemoveProviderAsync(string providerId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var lockedRows = await context.Database
+            .SqlQuery<int>($"SELECT 1 AS \"Value\" FROM llm_provider_setting WHERE provider_id = {providerId} FOR UPDATE")
+            .ToListAsync(cancellationToken);
+        if (lockedRows.Count == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return DeleteLlmProviderResult.UnknownProvider;
+        }
+
         await context.LlmModelSettings
             .Where(model => model.ProviderId == providerId && !model.IsDefault)
             .ExecuteDeleteAsync(cancellationToken);
@@ -133,15 +149,9 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
             return DeleteLlmProviderResult.HoldsDefaultModel;
         }
 
-        var removed = await context.LlmProviderSettings
+        await context.LlmProviderSettings
             .Where(provider => provider.ProviderId == providerId)
             .ExecuteDeleteAsync(cancellationToken);
-        if (removed == 0)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return DeleteLlmProviderResult.UnknownProvider;
-        }
-
         await transaction.CommitAsync(cancellationToken);
         return DeleteLlmProviderResult.Deleted;
     }

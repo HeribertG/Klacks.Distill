@@ -116,6 +116,11 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("llm_model_setting");
             entity.HasIndex(model => model.ModelId).IsUnique();
             entity.HasIndex(model => model.IsDefault).IsUnique().HasFilter("\"is_default\" = true");
+            entity.HasOne<LlmProviderSetting>()
+                .WithMany()
+                .HasForeignKey(model => model.ProviderId)
+                .HasPrincipalKey(provider => provider.ProviderId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<LlmModelSyncLog>(entity =>

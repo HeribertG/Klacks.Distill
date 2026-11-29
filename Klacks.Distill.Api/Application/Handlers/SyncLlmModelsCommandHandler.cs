@@ -27,6 +27,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 ///   left untested is not stored, so the next update tests it. Every call's tokens are written to today's usage at once.
 /// - A new model is stored enabled when its test passed, else disabled (failed). A disabled stored model is enabled when its test passes
 ///   and stays as it is when it fails (then it is neither counted nor logged). An enabled stored model is never tested or changed.
+/// - Before every outbound call (the list and each test call) the provider row is read again; when it is gone, disabled, or its key,
+///   endpoint or key requirement changed, the provider is stopped at once (<see cref="ProviderSyncSkip.ChangedDuringSync"/>): no further
+///   call, nothing disabled. A model of a provider deleted meanwhile is never stored (the foreign key refuses it).
 /// - With a non-empty list, every enabled model of the provider that is no longer listed is disabled, never the default model; an
 ///   empty list disables nothing.
 /// A provider with any new, failed or disabled model gets one log row; the log keeps the newest
@@ -115,6 +118,11 @@ public sealed class SyncLlmModelsCommandHandler(
             return new ProviderSyncChanges { Skipped = ProviderSyncSkip.ProviderError };
         }
 
+        if (await IsChangedAsync(provider, cancellationToken))
+        {
+            return new ProviderSyncChanges { Skipped = ProviderSyncSkip.ChangedDuringSync };
+        }
+
         var list = await endpoints.ListModelsAsync(provider, cancellationToken);
         if (list.Outcome != ModelListOutcome.Listed)
         {
@@ -124,8 +132,22 @@ public sealed class SyncLlmModelsCommandHandler(
         var changes = new ProviderSyncChanges();
         var stored = models.Where(model => model.ProviderId == provider.ProviderId).ToList();
         await TestListedModelsAsync(provider, list.Models, stored, run, changes, cancellationToken);
-        await DisableVanishedModelsAsync(list.Models, stored, changes, cancellationToken);
+        if (changes.Skipped != ProviderSyncSkip.ChangedDuringSync)
+        {
+            await DisableVanishedModelsAsync(list.Models, stored, changes, cancellationToken);
+        }
+
         return changes;
+    }
+
+    private async Task<bool> IsChangedAsync(LlmProviderSetting snapshot, CancellationToken cancellationToken)
+    {
+        var current = await settings.ReadProviderAsync(snapshot.ProviderId, cancellationToken);
+        return current is null
+            || !current.IsEnabled
+            || current.RequiresApiKey != snapshot.RequiresApiKey
+            || !string.Equals(current.BaseUrl, snapshot.BaseUrl, StringComparison.Ordinal)
+            || !string.Equals(current.ProtectedApiKey, snapshot.ProtectedApiKey, StringComparison.Ordinal);
     }
 
     private async Task TestListedModelsAsync(
@@ -156,6 +178,12 @@ public sealed class SyncLlmModelsCommandHandler(
                 break;
             }
 
+            if (await IsChangedAsync(provider, cancellationToken))
+            {
+                changes.Skipped = ProviderSyncSkip.ChangedDuringSync;
+                break;
+            }
+
             var probe = await endpoints.TestModelAsync(provider, candidate.ApiModelId, cancellationToken);
             testCalls++;
             await RecordUsageAsync(probe, cancellationToken);
@@ -167,6 +195,11 @@ public sealed class SyncLlmModelsCommandHandler(
             {
                 changes.NewNames.Add(existing.ModelName);
                 changes.AddResult(candidate.ApiModelId, existing.ModelName, probe);
+            }
+
+            if (changes.Skipped == ProviderSyncSkip.ChangedDuringSync)
+            {
+                break;
             }
         }
     }
@@ -191,6 +224,11 @@ public sealed class SyncLlmModelsCommandHandler(
             cancellationToken);
         if (!added)
         {
+            if (await settings.ReadProviderAsync(provider.ProviderId, cancellationToken) is null)
+            {
+                changes.Skipped = ProviderSyncSkip.ChangedDuringSync;
+            }
+
             return;
         }
 

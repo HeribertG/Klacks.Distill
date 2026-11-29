@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Infrastructure.Llm;
@@ -9,7 +10,9 @@ using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -175,9 +178,23 @@ public class LlmProviderFactoryTests
     [Test]
     public async Task A_default_model_whose_provider_row_is_missing_is_not_resolved()
     {
-        await AddDefaultModelAsync();
+        var repository = Substitute.For<ILlmSettingsRepository>();
+        repository.FindDefaultModelAsync(Arg.Any<CancellationToken>()).Returns(new LlmModelSetting
+        {
+            Id = Guid.NewGuid(), ModelId = "test", ModelName = "Test model", ApiModelId = ApiModelId,
+            ProviderId = TestProviderId, IsEnabled = true, IsDefault = true,
+        });
+        var factory = new LlmProviderFactory(
+            _services, _services.GetRequiredService<IHttpClientFactory>(), repository, _protector, new CapturingLogger<LlmProviderFactory>(_log));
 
-        (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+        (await factory.ResolveDefaultAsync(CancellationToken.None)).ShouldBeNull();
+        _handler.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_database_refuses_a_model_whose_provider_row_is_missing()
+    {
+        await Should.ThrowAsync<DbUpdateException>(() => AddDefaultModelAsync());
     }
 
     [TestCase(null)]

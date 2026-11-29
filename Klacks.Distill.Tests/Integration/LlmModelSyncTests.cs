@@ -341,6 +341,60 @@ public class LlmModelSyncTests
         _endpoints.ListedProviders.ShouldBeEmpty();
     }
 
+    [TestCase("delete")]
+    [TestCase("clearKey")]
+    [TestCase("baseUrl")]
+    [TestCase("requiresApiKey")]
+    [TestCase("disable")]
+    public async Task A_provider_changed_or_deleted_during_the_update_gets_no_further_call_and_no_model_without_provider(string change)
+    {
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("first", "second");
+        _endpoints.DuringTest = () => ChangeProviderAsync(Groq, change);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        _endpoints.TestedModels.ShouldBe(["first"]);
+        result.Providers.Single().Skipped.ShouldBe(ProviderSyncSkip.ChangedDuringSync);
+        var models = await ModelsAsync();
+        models.ShouldAllBe(model => model.ApiModelId == "first");
+        if (change == "delete")
+        {
+            models.ShouldBeEmpty();
+        }
+    }
+
+    [Test]
+    public async Task A_provider_changed_while_an_earlier_one_is_updated_is_not_even_listed()
+    {
+        _context.LlmProviderSettings.Add(Provider(Local, priority: 5, requiresApiKey: false, protectedKey: null));
+        await _context.SaveChangesAsync();
+        _endpoints.Lists[Local] = FakeModelEndpointClient.Listed("llama");
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("mixtral");
+        _endpoints.DuringTest = () => ChangeProviderAsync(Groq, "clearKey");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        _endpoints.ListedProviders.ShouldBe([Local]);
+        result.Providers.Single(provider => provider.ProviderId == Groq).Skipped.ShouldBe(ProviderSyncSkip.ChangedDuringSync);
+    }
+
+    [Test]
+    public async Task A_model_of_a_provider_that_no_longer_exists_is_never_stored()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new LlmSettingsRepository(context);
+        await repository.RemoveProviderAsync(Groq, CancellationToken.None);
+
+        var added = await repository.TryAddModelAsync(
+            new LlmModelSetting { Id = Guid.NewGuid(), ModelId = "groq-orphan", ModelName = "orphan", ApiModelId = "orphan", ProviderId = Groq },
+            CancellationToken.None);
+        await new LlmModelSyncLogRepository(context).AddAsync([Log(Now)], LlmModelSyncLimits.LogRetentionRows, CancellationToken.None);
+
+        added.ShouldBeFalse();
+        (await ModelsAsync()).ShouldBeEmpty();
+        (await LogsAsync()).Count.ShouldBe(1);
+    }
+
     [Test]
     public async Task The_log_keeps_the_newest_two_hundred_rows()
     {
@@ -384,6 +438,20 @@ public class LlmModelSyncTests
             IsEnabled = enabled, IsDefault = isDefault,
         });
         await _context.SaveChangesAsync();
+    }
+
+    private static async Task ChangeProviderAsync(string providerId, string change)
+    {
+        await using var other = TestDatabase.CreateContext();
+        var row = other.LlmProviderSettings.Where(provider => provider.ProviderId == providerId);
+        _ = change switch
+        {
+            "delete" => await new LlmSettingsRepository(other).RemoveProviderAsync(providerId, CancellationToken.None) == DeleteLlmProviderResult.Deleted ? 1 : 0,
+            "clearKey" => await row.ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.ProtectedApiKey, (string?)null)),
+            "baseUrl" => await row.ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.BaseUrl, "https://elsewhere.test/v1/")),
+            "requiresApiKey" => await row.ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.RequiresApiKey, false)),
+            _ => await row.ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.IsEnabled, false)),
+        };
     }
 
     private static LlmProviderSetting Provider(string providerId, int priority, bool requiresApiKey, string? protectedKey, bool enabled = true) => new()

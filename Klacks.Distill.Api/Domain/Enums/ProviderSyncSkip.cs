@@ -9,4 +9,5 @@ public enum ProviderSyncSkip
     ProviderError = 2,
     Unreachable = 3,
     TestLimitReached = 4,
+    ChangedDuringSync = 5,
 }

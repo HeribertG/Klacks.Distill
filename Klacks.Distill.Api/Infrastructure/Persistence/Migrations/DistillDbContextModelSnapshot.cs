@@ -162,6 +162,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_llm_model_setting_model_id");
 
+                    b.HasIndex("ProviderId")
+                        .HasDatabaseName("ix_llm_model_setting_provider_id");
+
                     b.ToTable("llm_model_setting", (string)null);
                 });
 
@@ -272,6 +275,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_llm_provider_setting");
+
+                    b.HasAlternateKey("ProviderId")
+                        .HasName("ak_llm_provider_setting_provider_id");
 
                     b.HasIndex("ProviderId")
                         .IsUnique()
@@ -727,6 +733,17 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_chat_cursor_source_account_source_account_id");
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.LlmModelSetting", b =>
+                {
+                    b.HasOne("Klacks.Distill.Api.Domain.Models.LlmProviderSetting", null)
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
+                        .HasPrincipalKey("ProviderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_llm_model_setting_llm_provider_setting_provider_id");
                 });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.LlmModelSyncLog", b =>

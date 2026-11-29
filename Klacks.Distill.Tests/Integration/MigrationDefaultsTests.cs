@@ -44,6 +44,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeMailOpenLinks = "20261128143939_NoteState";
     private const string MigrationBeforeDropNotDoneIndex = "20261128154143_MailOpenLinks";
     private const string MigrationBeforeProviderPriority = "20261128225432_NoteExpiredReference";
+    private const string MigrationBeforeModelProviderForeignKey = "20261129001128_LlmModelSyncLog";
     private const string NotDoneIndexDefinition =
         "CREATE INDEX ix_message_note_not_done ON public.message_note USING btree (message_ref_id) WHERE (done_utc IS NULL)";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
@@ -86,6 +87,25 @@ public class MigrationDefaultsTests
 
         (await context.Database.SqlQueryRaw<int>("SELECT priority AS \"Value\" FROM llm_provider_setting").SingleAsync())
             .ShouldBe(LlmProviderRules.DefaultPriority);
+    }
+
+    [Test]
+    public async Task Models_without_a_provider_row_are_removed_when_the_provider_foreign_key_is_added()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeModelProviderForeignKey);
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO llm_provider_setting (id, provider_id, provider_name, requires_api_key, is_enabled, priority) " +
+            "VALUES (gen_random_uuid(), 'groq', 'Groq', true, true, 1)");
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO llm_model_setting (id, model_id, model_name, api_model_id, provider_id, is_enabled, is_default) VALUES " +
+            "(gen_random_uuid(), 'groq-kept', 'kept', 'kept', 'groq', true, false), " +
+            "(gen_random_uuid(), 'gone-orphan', 'orphan', 'orphan', 'gone', true, false)");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<string>("SELECT model_id AS \"Value\" FROM llm_model_setting").ToListAsync())
+            .ShouldBe(["groq-kept"]);
     }
 
     [Test]

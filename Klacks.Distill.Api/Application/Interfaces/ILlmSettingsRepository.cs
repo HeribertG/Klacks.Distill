@@ -17,6 +17,12 @@ public interface ILlmSettingsRepository
 
     Task<LlmProviderSetting?> FindProviderAsync(string providerId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Reads the provider as it is stored at this moment, untracked (never a cached entity). Null when it does not exist.
+    /// </summary>
+    /// <param name="providerId">Id of the stored provider, compared exactly</param>
+    Task<LlmProviderSetting?> ReadProviderAsync(string providerId, CancellationToken cancellationToken);
+
     Task AddProvidersAsync(IReadOnlyCollection<LlmProviderSetting> providers, CancellationToken cancellationToken);
 
     /// <summary>
@@ -34,7 +40,8 @@ public interface ILlmSettingsRepository
     Task<LlmModelSetting?> FindDefaultModelAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Adds a model. Returns false and stores nothing when its model id is taken (also by a parallel insert).
+    /// Adds a model. Returns false and stores nothing when its model id is taken (also by a parallel insert) or its provider does not
+    /// exist (also when a parallel removal deleted it).
     /// </summary>
     Task<bool> TryAddModelAsync(LlmModelSetting model, CancellationToken cancellationToken);
 
