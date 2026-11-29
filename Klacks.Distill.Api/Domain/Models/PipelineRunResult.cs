@@ -15,6 +15,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="ModelGateCause">Null, or why the pass made no further model call although a model was usable:
 /// <c>UsageNotRecordable</c> (the token usage could not be stored several times in a row; the messages behind it were counted in
 /// <see cref="LlmUnavailable"/> and wait as pending)</param>
+/// <param name="NotesPurged">Notes deleted by the retention purge at the end of the pass (0 while the purge is off)</param>
+/// <param name="ReferencesRemoved">References deleted by the purge with their notes</param>
+/// <param name="ReferencesBared">Mail references the purge kept as bare ones (ids and times only) until the mailbox position passes them</param>
 public sealed record PipelineRunResult(
     int Fetched,
     int Distilled,
@@ -31,4 +34,7 @@ public sealed record PipelineRunResult(
     int BulkRecheckGivenUp,
     int BulkRecheckGone,
     int Notified = 0,
-    string? ModelGateCause = null);
+    string? ModelGateCause = null,
+    int NotesPurged = 0,
+    int ReferencesRemoved = 0,
+    int ReferencesBared = 0);

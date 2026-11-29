@@ -114,8 +114,13 @@ builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
 builder.Services.AddSingleton<IPipelineStatusStore, InMemoryPipelineStatusStore>();
 builder.Services.AddSingleton<UsageRecordingBreaker>();
 builder.Services.AddScoped<DistillPipeline>();
+builder.Services.AddScoped<IMessagePurgeRepository, MessagePurgeRepository>();
+builder.Services.AddScoped<NotePurgeService>();
 builder.Services.AddScoped<IDistillPipeline>(provider => new StatusRecordingPipeline(
-    provider.GetRequiredService<DistillPipeline>(),
+    new PurgingPipeline(
+        provider.GetRequiredService<DistillPipeline>(),
+        provider.GetRequiredService<NotePurgeService>(),
+        provider.GetRequiredService<ILogger<PurgingPipeline>>()),
     provider.GetRequiredService<IPipelineStatusStore>(),
     provider.GetRequiredService<IDistillClock>()));
 builder.Services.AddScoped<Func<IDistillPipeline>>(provider => provider.GetRequiredService<IDistillPipeline>);

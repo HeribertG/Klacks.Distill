@@ -77,6 +77,21 @@ public class DistillPollingServiceTests
     }
 
     [Test]
+    public async Task The_pass_result_line_names_the_purge_counters()
+    {
+        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(
+            new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NotesPurged: 21, ReferencesRemoved: 22, ReferencesBared: 23));
+        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
+
+        await NewService().RunPassAsync(CancellationToken.None);
+
+        var line = _logs.Messages.Single(message => message.StartsWith("Pipeline pass:", StringComparison.Ordinal));
+        line.ShouldContain("notes purged 21");
+        line.ShouldContain("references removed 22");
+        line.ShouldContain("references bared 23");
+    }
+
+    [Test]
     public async Task A_free_gate_lets_the_pass_run_and_is_released_afterwards()
     {
         var lease = Substitute.For<IDisposable>();

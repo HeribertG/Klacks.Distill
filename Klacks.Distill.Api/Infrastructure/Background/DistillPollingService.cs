@@ -8,8 +8,8 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 
 /// <summary>
 /// Runs the pipeline at the configured interval, each pass in its own scope. No exception leaves a
-/// pass, because an exception escaping a background service stops the host. The result line of a pass names its counters and the
-/// cause of a closed model gate (<c>open</c> when there is none).
+/// pass, because an exception escaping a background service stops the host. The result line of a pass names its counters (with those of the retention purge
+/// that ran after it) and the cause of a closed model gate (<c>open</c> when there is none).
 /// </summary>
 /// <param name="scopeFactory">Creates the scope of one pass</param>
 /// <param name="options">Poll interval and the on/off switch</param>
@@ -55,10 +55,10 @@ public sealed class DistillPollingService(
             var pipeline = ResolvePipeline(scope.ServiceProvider);
             var result = await pipeline.RunOnceAsync(stoppingToken);
             logger.LogInformation(
-                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}, bulk promoted {BulkPromoted}, bulk unchecked {BulkUnchecked}, bulk rechecked {BulkRechecked}, bulk recheck promoted {BulkRecheckPromoted}, bulk recheck given up {BulkRecheckGivenUp}, bulk recheck gone {BulkRecheckGone}, model gate {ModelGateCause}",
+                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}, bulk promoted {BulkPromoted}, bulk unchecked {BulkUnchecked}, bulk rechecked {BulkRechecked}, bulk recheck promoted {BulkRecheckPromoted}, bulk recheck given up {BulkRecheckGivenUp}, bulk recheck gone {BulkRecheckGone}, model gate {ModelGateCause}, notes purged {NotesPurged}, references removed {ReferencesRemoved}, references bared {ReferencesBared}",
                 result.Fetched, result.Distilled, result.Bulk, result.Failed, result.Deferred, result.SkippedForBudget, result.SkippedNoLlm, result.LlmUnavailable,
                 result.BulkPromoted, result.BulkUnchecked, result.BulkRechecked, result.BulkRecheckPromoted, result.BulkRecheckGivenUp, result.BulkRecheckGone,
-                result.ModelGateCause ?? ModelGateOpen);
+                result.ModelGateCause ?? ModelGateOpen, result.NotesPurged, result.ReferencesRemoved, result.ReferencesBared);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
