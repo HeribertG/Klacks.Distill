@@ -25,4 +25,12 @@ public sealed class DistillOptions
     /// Language code (BCP-47 or ISO 639-1) in which every note is written. A value that is not a short language code falls back to the default.
     /// </summary>
     public string NoteLanguage { get; set; } = DistillerDefaults.DefaultNoteLanguage;
+
+    /// <summary>
+    /// Whether the retention purge runs: every note is deleted 90 days after it was written, with its message reference (and the
+    /// mail's Message-ID), and the note list and its counts stop showing it from then on. Deleting is final. The retention floor for chat
+    /// messages is always on, whatever this says. On by default (owner decision of 2026-11-29); the emergency brake is the configuration
+    /// key <c>Distill:NotePurgeEnabled</c> set to <c>false</c> (for example in the user secrets of the API project) and a restart.
+    /// </summary>
+    public bool NotePurgeEnabled { get; set; } = true;
 }
