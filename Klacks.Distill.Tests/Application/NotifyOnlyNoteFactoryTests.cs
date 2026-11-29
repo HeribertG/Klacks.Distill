@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -160,6 +162,21 @@ public class NotifyOnlyNoteFactoryTests
 
         created.Note.Topic.ShouldBe("Neue Nachricht von der App CI Bot");
         created.Note.Gist.ShouldBe("Build failed");
+    }
+
+    [TestCase("de", NotifyOnlyNoteTexts.EphemeralGerman)]
+    [TestCase("en", NotifyOnlyNoteTexts.EphemeralEnglish)]
+    [TestCase("fr", NotifyOnlyNoteTexts.EphemeralFrench)]
+    [TestCase("it", NotifyOnlyNoteTexts.EphemeralItalian)]
+    public void A_disappearing_or_view_once_message_gets_the_fixed_sentence_and_never_its_preview(string language, string template)
+    {
+        var reference = new MessageRef { SenderName = "Anna", Subject = "Anna", ChatContext = ChatContext.DirectMessage };
+
+        var note = NotifyOnlyNoteFactory.Create(reference, language, new NoteGist("secret words", NoteGistKind.Preview), ephemeral: true);
+
+        note.GistKind.ShouldBe(NoteGistKind.Template);
+        note.Note.Gist.ShouldBe(string.Format(CultureInfo.InvariantCulture, template, "Anna", "Anna"));
+        note.Note.Gist.ShouldNotContain("secret words");
     }
 
     [TestCase("de", "Gruppennachricht")]

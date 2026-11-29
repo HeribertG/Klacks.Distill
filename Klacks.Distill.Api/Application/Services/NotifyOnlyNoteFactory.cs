@@ -17,11 +17,12 @@ namespace Klacks.Distill.Api.Application.Services;
 /// name (the name could not be resolved) gets the "someone" wording, one without a conversation label the "a conversation" wording;
 /// the sender's address (a raw platform id) is never shown. A reference from a bot or an app (<see cref="MessageRef.SenderIsBot"/>)
 /// gets the app wording in topic and gist ("new message from the app …", "the app … wrote", "an app" without a name), so a bot named
-/// like a person never reads like one. No model is involved.
+/// like a person never reads like one. A disappearing or view-once message (<c>ephemeral</c>) always gets the fixed sentence S5, never
+/// its preview or label. No model is involved.
 /// </summary>
 internal static class NotifyOnlyNoteFactory
 {
-    internal static NotifyOnlyNote Create(MessageRef messageRef, string noteLanguage, NoteGist? preview)
+    internal static NotifyOnlyNote Create(MessageRef messageRef, string noteLanguage, NoteGist? preview, bool ephemeral = false)
     {
         var texts = ChatNoteTextSelector.For(noteLanguage);
         var known = !string.IsNullOrWhiteSpace(messageRef.SenderName);
@@ -46,9 +47,11 @@ internal static class NotifyOnlyNoteFactory
             (false, true) => texts.TopicFromUnnamedApp,
             _ => texts.TopicWithoutSender,
         };
-        var gist = preview is not null && !string.IsNullOrWhiteSpace(preview.Text)
-            ? preview
-            : new NoteGist(Format(GistTemplate(messageRef.ChatContext, texts), sender, label), NoteGistKind.Template);
+        var gist = ephemeral
+            ? new NoteGist(Format(texts.Ephemeral, sender, label), NoteGistKind.Template)
+            : preview is not null && !string.IsNullOrWhiteSpace(preview.Text)
+                ? preview
+                : new NoteGist(Format(GistTemplate(messageRef.ChatContext, texts), sender, label), NoteGistKind.Template);
         var note = new DistilledNote(
             topic,
             gist.Text,

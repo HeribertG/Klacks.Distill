@@ -61,6 +61,11 @@ public static class NotifyOnlyNoteTexts
     public const string ReplyItalian = "{0} ha risposto al tuo messaggio in {1}.";
     public const string OtherItalian = "{0} ti ha scritto.";
 
+    public const string EphemeralGerman = "{0} hat dir eine Nachricht geschickt, die sich selbst löscht oder nur einmal angesehen werden kann. Distill zeigt davon nichts.";
+    public const string EphemeralEnglish = "{0} sent you a disappearing or view-once message. Distill shows none of it.";
+    public const string EphemeralFrench = "{0} vous a envoyé un message éphémère ou à vue unique. Distill n'en montre rien.";
+    public const string EphemeralItalian = "{0} ti ha inviato un messaggio effimero o visualizzabile una sola volta. Distill non ne mostra nulla.";
+
     public const string TopicFromAppGerman = "Neue Nachricht von der App {0}";
     public const string TopicFromAppEnglish = "New message from the app {0}";
     public const string TopicFromAppFrench = "L'application {0} vous a envoyé un message";

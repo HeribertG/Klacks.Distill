@@ -22,6 +22,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="TopicFromUnnamedApp">Topic of a message from a bot or an app whose name is not known</param>
 /// <param name="AppSender">Stands for a bot or an app as the sender of a gist sentence, its name as <c>{0}</c></param>
 /// <param name="SomeApp">Stands for a bot or an app whose name is not known</param>
+/// <param name="Ephemeral">Gist sentence of a disappearing or view-once message: who sent it, nothing of it (design S5)</param>
 internal sealed record ChatNoteTexts(
     string Topic,
     string TopicWithoutSender,
@@ -38,4 +39,5 @@ internal sealed record ChatNoteTexts(
     string TopicFromApp,
     string TopicFromUnnamedApp,
     string AppSender,
-    string SomeApp);
+    string SomeApp,
+    string Ephemeral);

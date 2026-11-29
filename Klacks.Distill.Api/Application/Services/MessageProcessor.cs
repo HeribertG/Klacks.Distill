@@ -46,6 +46,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// message (<see cref="MessageRef.SenderIsBot"/>). A message the
 /// reader delivered in NotifyOnly mode is handled and flagged as notify-only even when the account is Distill again by now. It logs through the pipeline's logger so log lines
 /// keep their category and templates.
+/// A linked-device line goes through <see cref="NotifyLinkedDeviceAsync"/>: the same refresh, platform check by the account's kind,
+/// retention floor, bot switch, reference and note rules, but the reference and its note are written in one transaction
+/// (<see cref="IMessageRepository.AddNotifiedRefAsync"/>) and the result is an explicit <see cref="LinkedDeviceIntakeOutcome"/>,
+/// because the helper acknowledges the network only for a stored line.
 /// The order after a model call is: the token usage first, then the note (or the bulk verdict). The usage write is caught, so a refused
 /// usage write never keeps the paid note from being stored; the note's own save and its attempt counting are the same as without a
 /// usage failure. Usage first rather than note first, because a usage refusal of PostgreSQL class 22 or 23 must still leave before the
@@ -264,6 +268,80 @@ internal sealed class MessageProcessor(
 
         counters.Notified++;
         return MessageStep.Passed;
+    }
+
+    /// <summary>
+    /// Stores one linked-device line as a reference and its NotifyOnly note in one transaction. The account is read again first; a
+    /// gone, disabled or non-linked-device account is <see cref="LinkedDeviceIntakeOutcome.AccountGone"/>; a message whose platform is
+    /// not the one of the account's kind is <see cref="LinkedDeviceIntakeOutcome.Invalid"/>; a message received at or before the
+    /// retention floor (<see cref="RetentionFloor"/>, the same rule every chat reader applies) is
+    /// <see cref="LinkedDeviceIntakeOutcome.TooOld"/> before anything is looked up or stored, so a message whose reference the purge
+    /// removed is never noted again; a bot message while the bot switch is off is
+    /// <see cref="LinkedDeviceIntakeOutcome.DroppedByRule"/> (no reference, as in every pass); a known external id is
+    /// <see cref="LinkedDeviceIntakeOutcome.Duplicate"/>. The preview is used only while the account shows previews and the notice
+    /// allows text; a disappearing or view-once message gets the fixed sentence S5. Every reference is excluded from AI. A database
+    /// failure throws: the caller decides by looking for the note.
+    /// </summary>
+    internal async Task<LinkedDeviceIntakeOutcome> NotifyLinkedDeviceAsync(
+        SourceAccount account, SourceMessage message, NoteNotice notice, CancellationToken cancellationToken)
+    {
+        if (!await RefreshAsync(account, cancellationToken) || !SourceAccountKinds.IsLinkedDevice(account))
+        {
+            return LinkedDeviceIntakeOutcome.AccountGone;
+        }
+
+        if (SourceAccountKinds.PlatformsOf(account) is not { } platforms || !platforms.Contains(message.Platform))
+        {
+            return LinkedDeviceIntakeOutcome.Invalid;
+        }
+
+        if (RetentionFloor.IsTooOld(message.ReceivedUtc, RetentionFloor.Of(clock.UtcNow, PipelineDefaults.NoteRetentionDays)))
+        {
+            return LinkedDeviceIntakeOutcome.TooOld;
+        }
+
+        if (message.IsFromBot && !account.IncludeBotMessages)
+        {
+            return LinkedDeviceIntakeOutcome.DroppedByRule;
+        }
+
+        if (await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken) is not null)
+        {
+            return LinkedDeviceIntakeOutcome.Duplicate;
+        }
+
+        var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
+        var messageRef = NewRef(account, message, message.Subject, readWithoutAi: true, ServiceVerdict.None);
+        messageRef.State = ProcessingState.Distilled;
+        var preview = account.NotifyPreviewEnabled && notice == NoteNotice.None ? PreviewOf(message) : null;
+        var notifyOnly = NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview, notice == NoteNotice.DisappearingOrViewOnce);
+        var note = NewNote(messageRef, notifyOnly.Note, notifyOnly.GistKind);
+        note.Notice = notice;
+        return await messages.AddNotifiedRefAsync(messageRef, note, cancellationToken) switch
+        {
+            NotifiedRefWrite.Added => LinkedDeviceIntakeOutcome.Stored,
+            NotifiedRefWrite.Duplicate => LinkedDeviceIntakeOutcome.Duplicate,
+            _ => LinkedDeviceIntakeOutcome.AccountGone,
+        };
+    }
+
+    /// <summary>
+    /// Removes the preview of a noted linked-device message whose sender deleted it for everyone (design S7): its gist becomes the
+    /// fixed sentence of its context and its notice "deleted by the sender".
+    /// </summary>
+    /// <returns>False when the account is gone or no such note exists</returns>
+    internal async Task<bool> MarkDeletedBySenderAsync(SourceAccount account, string externalId, CancellationToken cancellationToken)
+    {
+        if (!await RefreshAsync(account, cancellationToken)
+            || await messages.FindRefAsync(account.Id, externalId, cancellationToken) is not { } messageRef)
+        {
+            return false;
+        }
+
+        var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
+        var template = NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, null).Note.Gist;
+        return await messages.MarkNoteDeletedBySenderAsync(
+            account.Id, externalId, TextSanitizer.Clean(template, FieldLimits.GistLength, allowLineBreaks: true), cancellationToken);
     }
 
     /// <summary>
