@@ -567,6 +567,28 @@ public class HelperSupervisorTests
     }
 
     [Test]
+    public async Task A_step_that_fails_for_one_account_does_not_stop_the_tick_for_the_others()
+    {
+        await _harness.SeedAsync(SourceKind.Signal);
+        var (whatsApp, _, _) = await _harness.SeedAsync();
+        var starts = 0;
+        _harness.Fakes.OnStart = _ =>
+        {
+            if (Interlocked.Increment(ref starts) == 1)
+            {
+                throw new ArgumentException(LinkedDeviceTestData.PreviewMarker);
+            }
+        };
+
+        await _harness.TickAsync();
+
+        _harness.Fakes.Started.Count.ShouldBe(1);
+        _harness.Supervisor.Snapshot().Single(slot => slot.AccountId == whatsApp).Running.ShouldBeTrue();
+        _harness.Logs.Messages.ShouldContain(message => message.Contains("the tick failed (ArgumentException)", StringComparison.Ordinal));
+        _harness.Logs.AllText.ShouldNotContain(text => text.Contains(LinkedDeviceTestData.PreviewMarker, StringComparison.Ordinal));
+    }
+
+    [Test]
     [Platform(Include = "Win")]
     public async Task The_binary_cannot_be_opened_for_writing_from_its_check_until_the_helper_started_and_can_afterwards_on_windows()
     {
