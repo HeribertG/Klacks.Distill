@@ -3,8 +3,8 @@
 namespace Klacks.Distill.Api.Infrastructure.Mail;
 
 /// <summary>
-/// The limits and defaults of the IMAP reader. <see cref="MaxReasonTokenLength"/> is the length bound of a reason token, written into
-/// the reader's pattern.
+/// The limits and defaults of the IMAP reader. <see cref="MaxReasonTokenLength"/> is the length bound of a reason token that the
+/// authentication facts reader keeps.
 /// </summary>
 internal static class ImapDefaults
 {

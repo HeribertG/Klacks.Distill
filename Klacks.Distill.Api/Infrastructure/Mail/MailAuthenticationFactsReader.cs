@@ -71,7 +71,7 @@ internal static partial class MailAuthenticationFactsReader
         MailDomain.Normalize(HeaderProperty(result, AuthenticationResultsTokens.FromProperty)),
         MailDomain.Normalize(HeaderProperty(result, AuthenticationResultsTokens.DomainProperty)),
         MailDomain.Normalize(DomainOfIdentity(HeaderProperty(result, AuthenticationResultsTokens.IdentityProperty))),
-        result.Reason is { } reason && ReasonToken().IsMatch(reason) ? reason : null);
+        result.Reason is { } reason && reason.Length <= ImapDefaults.MaxReasonTokenLength && ReasonToken().IsMatch(reason) ? reason : null);
 
     private static string? HeaderProperty(AuthenticationMethodResult result, string property) =>
         result.Properties.FirstOrDefault(candidate =>
@@ -83,6 +83,6 @@ internal static partial class MailAuthenticationFactsReader
 
     private static string? Lower(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 
-    [GeneratedRegex(@"\A[0-9A-Za-z]{1,8}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[0-9A-Za-z]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex ReasonToken();
 }

@@ -125,6 +125,16 @@ public class MailAuthenticationFactsReaderTests
         facts.Fields.Single().Methods.Single().Reason.ShouldBeNull();
     }
 
+    [TestCase("abcd1234", "abcd1234")]
+    [TestCase("abcd12345", null)]
+    public void A_reason_token_is_kept_only_up_to_its_length_bound(string reason, string? kept)
+    {
+        var facts = Read(AuthenticityFixtures.Mail(
+            "GitHub <notifications@github.com>", [$"Authentication-Results: spf=fail smtp.mailfrom=evil.example; compauth=fail reason={reason}"]));
+
+        facts.Fields.Single().Methods.Single(method => method.Method == "compauth").Reason.ShouldBe(kept);
+    }
+
     [Test]
     public void The_string_form_of_the_facts_holds_no_domain_and_no_id()
     {
