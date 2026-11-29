@@ -5,6 +5,7 @@ namespace Klacks.Distill.Tests.Architecture;
 internal static class RepositoryPaths
 {
     private const string ApiProjectFolder = "Klacks.Distill.Api";
+    private const string FakeHelperProjectFolder = "Klacks.Distill.FakeHelper";
     private static readonly string[] ExcludedSegments = ["bin", "obj", "Migrations"];
 
     internal static string ApiRoot()
@@ -23,8 +24,13 @@ internal static class RepositoryPaths
         return Path.Combine(directory.FullName, ApiProjectFolder);
     }
 
-    internal static IEnumerable<string> ApiSourceFiles() =>
-        Directory.EnumerateFiles(ApiRoot(), "*.cs", SearchOption.AllDirectories)
+    internal static IEnumerable<string> ApiSourceFiles() => SourceFiles(ApiRoot());
+
+    internal static IEnumerable<string> FakeHelperSourceFiles() =>
+        SourceFiles(Path.Combine(Path.GetDirectoryName(ApiRoot())!, FakeHelperProjectFolder));
+
+    private static IEnumerable<string> SourceFiles(string root) =>
+        Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path
                 .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 .Any(segment => ExcludedSegments.Contains(segment)));
