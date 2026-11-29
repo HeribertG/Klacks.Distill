@@ -6,6 +6,7 @@
  * @param startedUtc - UTC timestamp of the start
  * @param finishedUtc - UTC timestamp of the end
  * @param totalSeconds - Duration in whole seconds
+ * @param milliseconds - Duration in milliseconds (formatMilliseconds: below one second in milliseconds, else in seconds with one decimal)
  * @param language - UI language (de or en)
  */
 import { MILLISECONDS_PER_SECOND, SECONDS_PER_MINUTE } from '../constants/time.constants';
@@ -22,6 +23,17 @@ export function durationSeconds(startedUtc: string, finishedUtc: string): number
 
 function unitText(value: number, unit: 'hour' | 'minute' | 'second', language: string): string {
   return new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'long' }).format(value);
+}
+
+export function formatMilliseconds(milliseconds: number, language: string): string {
+  if (milliseconds < MILLISECONDS_PER_SECOND) {
+    return new Intl.NumberFormat(language, { style: 'unit', unit: 'millisecond', unitDisplay: 'short', maximumFractionDigits: 0 }).format(
+      Math.max(0, milliseconds),
+    );
+  }
+  return new Intl.NumberFormat(language, { style: 'unit', unit: 'second', unitDisplay: 'short', maximumFractionDigits: 1 }).format(
+    milliseconds / MILLISECONDS_PER_SECOND,
+  );
 }
 
 export function formatDuration(totalSeconds: number, language: string): string {

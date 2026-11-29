@@ -12,6 +12,7 @@ import { englishTranslation, useEnglish } from '../../../testing/translation.tes
 import { SettingsComponent } from './settings.component';
 
 const ACCOUNTS = '/api/source-accounts';
+const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
 
 describe('SettingsComponent', () => {
   let harness: RouterTestingHarness;
@@ -23,6 +24,7 @@ describe('SettingsComponent', () => {
     http.expectOne('/api/llm/providers').flush([providerOf()]);
     http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
     http.expectOne('/api/settings').flush(settingsOf());
+    http.expectOne(SYNC_LOG).flush([]);
     http.expectOne(ACCOUNTS).flush([]);
   };
 
@@ -143,6 +145,7 @@ describe('SettingsComponent', () => {
       http.expectOne('/api/llm/providers').flush([providerOf()]);
       http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
       http.expectOne('/api/settings').flush(settingsOf());
+      http.expectOne(SYNC_LOG).flush([]);
       await settle(harness.fixture);
       expect(scrolled.length).toBe(1);
 
@@ -159,6 +162,7 @@ describe('SettingsComponent', () => {
       http.expectOne('/api/llm/providers').error(new ProgressEvent('error'));
       http.expectOne('/api/llm/models').error(new ProgressEvent('error'));
       http.expectOne('/api/settings').error(new ProgressEvent('error'));
+      http.expectOne(SYNC_LOG).error(new ProgressEvent('error'));
       http.expectOne(ACCOUNTS).error(new ProgressEvent('error'));
       await settle(harness.fixture);
       header(0).click();

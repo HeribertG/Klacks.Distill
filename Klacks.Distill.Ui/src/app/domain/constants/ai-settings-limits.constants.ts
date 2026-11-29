@@ -14,6 +14,8 @@ export const AiSettingsLimits = {
   PRIORITY_DEFAULT: 10,
   DAILY_BUDGET_MIN: 0,
   DAILY_BUDGET_MAX: 100_000_000,
+  SYNC_LOG_LIMIT: 20,
+  SYNC_LOG_KEPT: 200,
 } as const;
 
 export const PROVIDER_ID_PATTERN = /^[A-Za-z0-9_-]+$/;

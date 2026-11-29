@@ -11,20 +11,33 @@
  * key), goes on after a refusal of one, stops at a 401 and when the API gives no answer (the rest is reported as skipped, with
  * no request), and reloads the providers and the models once at the end (also when the dialog that asked is gone), if at least
  * one was created.
+ * Switching a model on or off by hand (a 404 or 409 reloads the models too) and the model update: one POST that answers when the
+ * update is done, so it can take minutes; it is sent once, without a retry and with no timeout of its own, and only one runs at
+ * a time (a second call while one runs sends nothing). When the update answered, the models and the log of the updates are
+ * loaded again; so they are after every failure except 401 (the session ended) and 409 (an update already runs, nothing
+ * changed), because the server may have stored models although the answer never arrived (no answer, 5xx, a proxy timeout).
+ * A failure gives the i18n key. The log of the updates loads on its own, when the page asks for it, and its failure does not
+ * count as a failure of the three lists.
  * The API key typed for a provider only passes through saveProvider and addProvider into the request body; it is never
  * stored here.
  * Provided by the page component, so everything ends with the page.
  * @param providers - The AI providers, without keys (only whether a key is stored)
  * @param models - The configured models
  * @param settings - The effective settings with today's token use; null before the first answer
+ * @param syncLog - The newest rows of the log of the model update, newest first
+ * @param syncLogLoading - True while the log loads
+ * @param syncLogErrorKey - i18n key of the error text of the last load of the log; null when it worked
+ * @param syncLogAnswered - True once the log was loaded successfully
+ * @param modelSyncRunning - True while a model update runs
  * @param loading - True while any of the three lists loads
  * @param loadErrorKey - i18n key of the first list that failed to load; null when none failed
  * @param defaultModelProblem - Why the default model cannot write notes; null when it can or while providers or models are
  * not known (not loaded yet, or their last read failed)
  */
-import { computed, DestroyRef, inject, Injectable } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, concatMap, defer, finalize, from, map, Observable, of, takeWhile, tap } from 'rxjs';
+import { catchError, concatMap, defer, EMPTY, finalize, from, map, Observable, of, takeWhile, tap } from 'rxjs';
+import { AiSettingsLimits } from '../../domain/constants/ai-settings-limits.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { defaultModelProblem } from '../../domain/helpers/default-model-readiness.helper';
 import { providerAddRequest } from '../../domain/helpers/provider-add-request.helper';
@@ -36,6 +49,7 @@ import { statusOf } from '../shared/http-status.helper';
 import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ModelSyncLogEntry } from '../../domain/models/llm/model-sync-log-entry.interface';
 import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
 import { ProviderAddForm } from '../../domain/models/llm/provider-add-form.interface';
 import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
@@ -47,6 +61,8 @@ import {
   MODEL_ADD_ERROR_KEYS,
   MODEL_DEFAULT_ERROR_KEYS,
   MODEL_DELETE_ERROR_KEYS,
+  MODEL_ENABLED_ERROR_KEYS,
+  MODEL_SYNC_ERROR_KEYS,
   PROVIDER_ADD_ERROR_KEYS,
   PROVIDER_DELETE_ERROR_KEYS,
   PROVIDER_UPDATE_ERROR_KEYS,
@@ -56,6 +72,7 @@ import { LoadedResource } from '../shared/loaded-resource';
 import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
 import { CandidateImportResult } from './candidate-import-result.interface';
 import { CandidateImportStatus } from './candidate-import-status.type';
+import { ModelSyncOutcome } from './model-sync-outcome.interface';
 import { ProviderDiscoveryOutcome } from './provider-discovery-outcome.interface';
 import { ProviderSaveOutcome } from './provider-save-outcome.interface';
 import { WriteResult } from './write-result.interface';
@@ -83,10 +100,21 @@ export class AiSettingsPageService {
   private readonly providerList = new LoadedResource<readonly LlmProvider[]>(() => this.llm.providers(), [], this.destroyRef);
   private readonly modelList = new LoadedResource<readonly LlmModel[]>(() => this.llm.models(), [], this.destroyRef);
   private readonly settingsValue = new LoadedResource<DistillSettings | null>(() => this.settingsApi.get(), null, this.destroyRef);
+  private readonly syncLogList = new LoadedResource<readonly ModelSyncLogEntry[]>(
+    () => this.llm.syncLog(AiSettingsLimits.SYNC_LOG_LIMIT),
+    [],
+    this.destroyRef,
+  );
+  private readonly syncRunning = signal(false);
 
   readonly providers = this.providerList.value;
   readonly models = this.modelList.value;
   readonly settings = this.settingsValue.value;
+  readonly syncLog = this.syncLogList.value;
+  readonly syncLogLoading = this.syncLogList.loading;
+  readonly syncLogErrorKey = this.syncLogList.errorKey;
+  readonly syncLogAnswered = this.syncLogList.answered;
+  readonly modelSyncRunning = this.syncRunning.asReadonly();
   readonly loading = computed(() => this.providerList.loading() || this.modelList.loading() || this.settingsValue.loading());
   readonly loadErrorKey = computed(
     () => this.providerList.errorKey() ?? this.modelList.errorKey() ?? this.settingsValue.errorKey(),
@@ -101,6 +129,10 @@ export class AiSettingsPageService {
     this.providerList.load();
     this.modelList.load();
     this.settingsValue.load();
+  }
+
+  loadSyncLog(): void {
+    this.syncLogList.load();
   }
 
   saveProvider(provider: LlmProvider, form: ProviderForm): Observable<ProviderSaveOutcome> {
@@ -168,8 +200,39 @@ export class AiSettingsPageService {
     return this.write(this.llm.deleteModel(modelId), MODEL_DELETE_ERROR_KEYS, () => this.modelList.load());
   }
 
+  setModelEnabled(modelId: string, isEnabled: boolean): Observable<string | null> {
+    return this.write(this.llm.setModelEnabled(modelId, isEnabled), MODEL_ENABLED_ERROR_KEYS, () => this.modelList.load());
+  }
+
+  syncModels(): Observable<ModelSyncOutcome> {
+    return defer(() => {
+      if (this.syncRunning()) return EMPTY;
+      this.syncRunning.set(true);
+      return this.llm.syncModels().pipe(
+        tap(() => this.reloadModelsAndSyncLog()),
+        map((result): ModelSyncOutcome => ({ result, errorKey: null, sessionEnded: false })),
+        catchError((error: unknown) => {
+          const status = statusOf(error);
+          const sessionEnded = status === HttpStatus.UNAUTHORIZED;
+          if (!sessionEnded && status !== HttpStatus.CONFLICT) this.reloadModelsAndSyncLog();
+          return of<ModelSyncOutcome>({
+            result: null,
+            errorKey: sessionEnded ? null : errorKeyFor(status, MODEL_SYNC_ERROR_KEYS),
+            sessionEnded,
+          });
+        }),
+        finalize(() => this.syncRunning.set(false)),
+      );
+    });
+  }
+
   saveSettings(request: UpdateDistillSettingsRequest): Observable<string | null> {
     return this.write(this.settingsApi.update(request), SETTINGS_UPDATE_ERROR_KEYS, () => this.settingsValue.load());
+  }
+
+  private reloadModelsAndSyncLog(): void {
+    this.modelList.load();
+    this.syncLogList.load();
   }
 
   private reloadProvidersAndModels(): void {

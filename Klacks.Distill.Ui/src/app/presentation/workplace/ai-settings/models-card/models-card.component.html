@@ -1,16 +1,32 @@
 <section class="card" aria-labelledby="models-title">
   <div class="card-head">
     <h3 class="container-header" id="models-title">{{ 'ai-settings.model.title' | translate }}</h3>
-    <button
-      appIconCommand
-      type="button"
-      class="add-model"
-      [label]="'ai-settings.model.add' | translate"
-      [disabled]="page.providers().length === 0"
-      (click)="add()"
-    >
-      <fa-icon [icon]="icons.add" aria-hidden="true" />
-    </button>
+    <span class="head-commands">
+      <button
+        appIconCommand
+        type="button"
+        class="sync-models"
+        #syncButton
+        [label]="'ai-settings.model.sync' | translate"
+        [tone]="syncing() ? 'active' : 'default'"
+        [disabled]="syncing() || page.providers().length === 0"
+        [attr.aria-busy]="syncing()"
+        aria-describedby="models-sync-hint"
+        (click)="sync()"
+      >
+        <fa-icon [icon]="syncing() ? icons.syncing : icons.sync" [animation]="syncing() ? 'spin' : undefined" aria-hidden="true" />
+      </button>
+      <button
+        appIconCommand
+        type="button"
+        class="add-model"
+        [label]="'ai-settings.model.add' | translate"
+        [disabled]="page.providers().length === 0"
+        (click)="add()"
+      >
+        <fa-icon [icon]="icons.add" aria-hidden="true" />
+      </button>
+    </span>
   </div>
   <div class="container-line"></div>
 
@@ -20,6 +36,14 @@
         <div class="alert alert-danger">{{ key | translate }}</div>
       }
     </div>
+
+    <div class="sync-status" role="status">
+      @if (syncing()) {
+        {{ 'ai-settings.model.sync-running' | translate }}
+      }
+    </div>
+
+    <p class="hint" id="models-sync-hint">{{ 'ai-settings.model.sync-hint' | translate }}</p>
 
     @if (page.models().length === 0) {
       @if (!page.loading() && page.loadErrorKey() === null) {
@@ -58,11 +82,23 @@
             <span
               class="state-icon enabled-state"
               [class.is-on]="model.isEnabled"
-              [attr.title]="(model.isEnabled ? 'ai-settings.model.state-on' : 'ai-settings.model.state-off') | translate"
+              [attr.title]="stateTitleKey(model) | translate"
             >
               <fa-icon [icon]="model.isEnabled ? icons.on : icons.off" aria-hidden="true" />
               <span class="visually-hidden">{{ 'ai-settings.model.column.enabled' | translate }}: {{ (model.isEnabled ? 'common.yes' : 'common.no') | translate }}</span>
             </span>
+            <button
+              appIconCommand
+              type="button"
+              class="switch-button"
+              [tone]="model.isEnabled ? 'active' : 'default'"
+              [label]="switchLabelKey(model) | translate: { name: model.modelName }"
+              [disabled]="busyModelId() !== null"
+              [attr.aria-disabled]="switchBlocked(model) ? 'true' : null"
+              (click)="switchModel(model)"
+            >
+              <fa-icon [icon]="icons.switchModel" aria-hidden="true" />
+            </button>
             @if (!model.isDefault) {
               <button
                 appIconCommand

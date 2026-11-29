@@ -1,0 +1,46 @@
+@use "../../../../../../assets/standard-styles/standard-modal.scss";
+
+.summary {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.time,
+.empty {
+  margin: 0 0 12px;
+  color: var(--colorLabel);
+}
+
+.providers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.name {
+  font-weight: 600;
+}
+
+.counts {
+  color: var(--colorLabel);
+}
+
+.skipped {
+  color: var(--alertWarningText);
+}
+
+.incomplete {
+  color: var(--colorLabel);
+}

@@ -1,0 +1,116 @@
+<section class="card" aria-labelledby="sync-log-title">
+  <div class="card-head">
+    <h3 class="container-header" id="sync-log-title">{{ 'ai-settings.sync-log.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p class="hint" id="sync-log-hint">{{ 'ai-settings.sync-log.hint' | translate: hintParams }}</p>
+
+    <div class="status" role="status">
+      @if (page.syncLogLoading()) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.syncLogErrorKey() !== null) {
+      <div class="alert alert-danger load-error" role="alert">
+        <p class="error-text">{{ 'ai-settings.sync-log.load-error' | translate }}</p>
+        <button type="button" class="btn btn-sm normal-btn reload-button" (click)="reload()">{{ 'ai-settings.reload' | translate }}</button>
+      </div>
+    }
+
+    @if (page.syncLog().length === 0) {
+      @if (page.syncLogAnswered() && !page.syncLogLoading() && page.syncLogErrorKey() === null) {
+        <div class="empty">
+          <p>{{ 'ai-settings.sync-log.empty' | translate }}</p>
+        </div>
+      }
+    } @else {
+      <ul class="rows">
+        @for (entry of page.syncLog(); track entry.id) {
+          @let open = isExpanded(entry.id);
+          @let panelId = detailId(entry.id);
+          @let newText = 'ai-settings.sync-log.count-new' | translate: { count: entry.newModelsCount };
+          @let failedText = 'ai-settings.sync-log.count-failed' | translate: { count: entry.failedModelsCount };
+          @let removedText = 'ai-settings.sync-log.count-removed' | translate: { count: entry.deactivatedModelsCount };
+          <li class="log-row">
+            <button
+              type="button"
+              class="row-toggle"
+              [attr.aria-expanded]="open"
+              [attr.aria-controls]="panelId"
+              (click)="toggle(entry.id)"
+            >
+              <fa-icon class="chevron" [icon]="open ? icons.expanded : icons.collapsed" aria-hidden="true" />
+              <span class="when">{{ entry.syncedAt | timestamp: language() }}</span>
+              <span class="provider-name">{{ entry.providerName }}</span>
+              <span class="counts">
+                <span class="count count-new" [attr.title]="newText">
+                  <fa-icon [icon]="icons.added" aria-hidden="true" />
+                  <span aria-hidden="true">{{ entry.newModelsCount }}</span>
+                  <span class="visually-hidden">{{ newText }}</span>
+                </span>
+                <span class="count count-failed" [attr.title]="failedText">
+                  <fa-icon [icon]="icons.failed" aria-hidden="true" />
+                  <span aria-hidden="true">{{ entry.failedModelsCount }}</span>
+                  <span class="visually-hidden">{{ failedText }}</span>
+                </span>
+                <span class="count count-removed" [attr.title]="removedText">
+                  <fa-icon [icon]="icons.removed" aria-hidden="true" />
+                  <span aria-hidden="true">{{ entry.deactivatedModelsCount }}</span>
+                  <span class="visually-hidden">{{ removedText }}</span>
+                </span>
+              </span>
+            </button>
+            <div class="detail" [id]="panelId" [hidden]="!open">
+              @if (entry.newModelNames.length > 0) {
+                <h4 class="detail-title">{{ 'ai-settings.sync-log.detail-new' | translate }}</h4>
+                <ul class="names names-new">
+                  @for (name of entry.newModelNames; track $index) {
+                    <li>{{ name }}</li>
+                  }
+                </ul>
+              }
+              @if (entry.failedModelNames.length > 0) {
+                <h4 class="detail-title">{{ 'ai-settings.sync-log.detail-failed' | translate }}</h4>
+                <ul class="names names-failed">
+                  @for (name of entry.failedModelNames; track $index) {
+                    <li>{{ name }}</li>
+                  }
+                </ul>
+              }
+              @if (entry.deactivatedModelNames.length > 0) {
+                <h4 class="detail-title">{{ 'ai-settings.sync-log.detail-removed' | translate }}</h4>
+                <ul class="names names-removed">
+                  @for (name of entry.deactivatedModelNames; track $index) {
+                    <li>{{ name }}</li>
+                  }
+                </ul>
+              }
+              @if (entry.modelTestResults.length > 0) {
+                <h4 class="detail-title">{{ 'ai-settings.sync-log.detail-tests' | translate }}</h4>
+                <ul class="tests">
+                  @for (test of entry.modelTestResults; track $index) {
+                    <li class="test" [class.is-failed]="!test.passed">
+                      <fa-icon [icon]="test.passed ? icons.testPassed : icons.testFailed" aria-hidden="true" />
+                      <span class="test-name">{{ test.modelName }}</span>
+                      <small class="api-id">{{ test.apiModelId }}</small>
+                      <span class="test-result">
+                        {{ (test.passed ? 'ai-settings.sync-log.test-passed' : 'ai-settings.sync-log.test-failed') | translate }}
+                        @if (!test.passed) {
+                          · {{ errorKindKey(test.errorKind) | translate }}
+                        }
+                        · {{ duration(test.durationMs) }}
+                      </span>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</section>

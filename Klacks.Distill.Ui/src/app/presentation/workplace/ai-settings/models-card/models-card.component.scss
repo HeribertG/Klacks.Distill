@@ -14,8 +14,26 @@
   @include page.settings-card-head;
 }
 
+.head-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .card-body {
   @include page.settings-card-body;
+}
+
+.sync-status {
+  color: var(--colorInactive);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.hint {
+  @include page.settings-card-note;
 }
 
 .action-error:empty {
@@ -69,4 +87,10 @@
 
 .icon-command {
   @include page.icon-command;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host ::ng-deep .sync-models .fa-spin {
+    animation: none;
+  }
 }

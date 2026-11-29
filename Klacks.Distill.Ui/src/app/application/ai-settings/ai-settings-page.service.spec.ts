@@ -6,12 +6,14 @@ import { Signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ModelSyncResult } from '../../domain/models/llm/model-sync-result.interface';
 import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
 import { ProviderAddForm } from '../../domain/models/llm/provider-add-form.interface';
 import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
 import { DistillSettings } from '../../domain/models/settings/distill-settings.interface';
 import { AiSettingsPageService } from './ai-settings-page.service';
 import { CandidateImportResult } from './candidate-import-result.interface';
+import { ModelSyncOutcome } from './model-sync-outcome.interface';
 import { ProviderDiscoveryOutcome } from './provider-discovery-outcome.interface';
 
 const SECRET = 'sk-secret-value-12345';
@@ -778,9 +780,260 @@ describe('AiSettingsPageService', () => {
     });
   });
 
+  describe('setModelEnabled', () => {
+    it('sends PUT .../enabled with the wanted state and reloads the models', () => {
+      loadAll();
+      const outcome = result(service.setModelEnabled('chat', false));
+
+      const request = one('PUT', '/api/llm/models/chat/enabled');
+      expect(request.request.body).toEqual({ isEnabled: false });
+      request.flush(null, NO_CONTENT);
+
+      expect(outcome.key).toBeNull();
+      one('GET', '/api/llm/models').flush([model({ isEnabled: false })]);
+      expect(service.models()[0].isEnabled).toBe(false);
+    });
+
+    it('maps 404 to "gone" and reloads, because the list the owner saw is out of date', () => {
+      loadAll();
+      const outcome = result(service.setModelEnabled('chat', true));
+
+      reply(one('PUT', '/api/llm/models/chat/enabled'), 404);
+
+      expect(outcome.key).toBe('ai-settings.model.error.gone');
+      one('GET', '/api/llm/models').flush([]);
+    });
+
+    it('maps 409 (the default model cannot be switched off) to its text and reloads', () => {
+      loadAll();
+      const outcome = result(service.setModelEnabled('chat', false));
+
+      reply(one('PUT', '/api/llm/models/chat/enabled'), 409);
+
+      expect(outcome.key).toBe('ai-settings.model.error.default-cannot-be-off');
+      one('GET', '/api/llm/models').flush([model()]);
+    });
+
+    it('maps 400 to the generic text and does not reload', () => {
+      loadAll();
+      const outcome = result(service.setModelEnabled('chat', true));
+
+      reply(one('PUT', '/api/llm/models/chat/enabled'), 400);
+
+      expect(outcome.key).toBe('errors.generic');
+      http.expectNone('/api/llm/models');
+    });
+
+    it('says "not reachable" when the API does not answer', () => {
+      loadAll();
+      const outcome = result(service.setModelEnabled('chat', true));
+
+      reply(one('PUT', '/api/llm/models/chat/enabled'), 0);
+
+      expect(outcome.key).toBe('errors.unreachable');
+    });
+  });
+
+  describe('syncModels', () => {
+    const SYNC_LOG_URL = '/api/llm/models/sync-log?limit=20';
+    const answerOf = (overrides: Partial<ModelSyncResult> = {}): ModelSyncResult => ({ syncedAt: '2026-11-29T10:00:00Z', providers: [], ...overrides });
+    const startSync = (): { outcome: ModelSyncOutcome | undefined; completed: boolean } => {
+      const holder: { outcome: ModelSyncOutcome | undefined; completed: boolean } = { outcome: undefined, completed: false };
+      service.syncModels().subscribe({ next: (value) => (holder.outcome = value), complete: () => (holder.completed = true) });
+      return holder;
+    };
+    const settleSyncReloads = (): void => {
+      settleReloads();
+      http.match(SYNC_LOG_URL).forEach((request) => request.flush([]));
+    };
+
+    it('sends one POST without a body, is running meanwhile, and gives the answer', () => {
+      loadAll();
+      expect(service.modelSyncRunning()).toBe(false);
+      const holder = startSync();
+
+      const request = one('POST', '/api/llm/models/sync');
+      expect(request.request.body).toBeNull();
+      expect(service.modelSyncRunning()).toBe(true);
+      request.flush(answerOf());
+
+      expect(holder.outcome).toEqual({ result: answerOf(), errorKey: null, sessionEnded: false });
+      expect(service.modelSyncRunning()).toBe(false);
+      settleSyncReloads();
+    });
+
+    it('reloads the models and the log after the answer, and the providers and the settings not', () => {
+      loadAll();
+      startSync();
+
+      one('POST', '/api/llm/models/sync').flush(answerOf());
+
+      one('GET', '/api/llm/models').flush([model({ modelId: 'new-one' })]);
+      one('GET', SYNC_LOG_URL).flush([]);
+      http.expectNone('/api/llm/providers');
+      http.expectNone('/api/settings');
+      expect(service.models().map((entry) => entry.modelId)).toEqual(['new-one']);
+    });
+
+    it('sends nothing and gives nothing while an update runs, whoever asks, and allows the next one afterwards', () => {
+      loadAll();
+      startSync();
+      const second = startSync();
+
+      expect(second.outcome).toBeUndefined();
+      expect(second.completed).toBe(true);
+      const requests = http.match({ method: 'POST', url: '/api/llm/models/sync' });
+      expect(requests.length).toBe(1);
+      requests[0].flush(answerOf());
+      settleSyncReloads();
+
+      startSync();
+      one('POST', '/api/llm/models/sync').flush(answerOf());
+      settleSyncReloads();
+    });
+
+    it('does not send before it is subscribed to', () => {
+      loadAll();
+
+      service.syncModels();
+
+      http.expectNone({ method: 'POST', url: '/api/llm/models/sync' });
+      expect(service.modelSyncRunning()).toBe(false);
+    });
+
+    it('says in words that an update is already running (409), reloads nothing and is free again', () => {
+      loadAll();
+      const holder = startSync();
+
+      reply(one('POST', '/api/llm/models/sync'), 409);
+
+      expect(holder.outcome).toEqual({ result: null, errorKey: 'ai-settings.model.error.sync-running', sessionEnded: false });
+      expect(service.modelSyncRunning()).toBe(false);
+      http.expectNone('/api/llm/models');
+      http.expectNone(SYNC_LOG_URL);
+    });
+
+    it('says "not reachable" for no answer (0), the generic text for 500 and any other status', () => {
+      loadAll();
+      for (const [status, key] of [
+        [0, 'errors.unreachable'],
+        [500, 'errors.generic'],
+        [400, 'errors.generic'],
+      ] as const) {
+        const holder = startSync();
+        reply(one('POST', '/api/llm/models/sync'), status);
+        expect(holder.outcome?.errorKey).toBe(key);
+        expect(service.modelSyncRunning()).toBe(false);
+        settleSyncReloads();
+      }
+    });
+
+    it.each([0, 400, 500, 502, 504])(
+      'reloads the models and the log after the failure %s, because the server may have stored models meanwhile',
+      (status) => {
+        loadAll();
+        startSync();
+
+        reply(one('POST', '/api/llm/models/sync'), status);
+
+        one('GET', '/api/llm/models').flush([model({ modelId: 'stored-meanwhile' })]);
+        one('GET', SYNC_LOG_URL).flush([]);
+        http.expectNone('/api/llm/providers');
+        http.expectNone('/api/settings');
+        expect(service.models().map((entry) => entry.modelId)).toEqual(['stored-meanwhile']);
+      },
+    );
+
+    it('gives no text, says the session ended on 401 and reloads nothing', () => {
+      loadAll();
+      const holder = startSync();
+
+      reply(one('POST', '/api/llm/models/sync'), 401);
+
+      expect(holder.outcome).toEqual({ result: null, errorKey: null, sessionEnded: true });
+      expect(service.modelSyncRunning()).toBe(false);
+      http.expectNone('/api/llm/models');
+      http.expectNone(SYNC_LOG_URL);
+    });
+
+    it('drops the request and is free again when the subscriber ends meanwhile', () => {
+      loadAll();
+      const subscription = service.syncModels().subscribe();
+      const request = one('POST', '/api/llm/models/sync');
+      expect(service.modelSyncRunning()).toBe(true);
+
+      subscription.unsubscribe();
+
+      expect(request.cancelled).toBe(true);
+      expect(service.modelSyncRunning()).toBe(false);
+      http.expectNone('/api/llm/models');
+    });
+  });
+
+  describe('the log of the model update', () => {
+    const SYNC_LOG_URL = '/api/llm/models/sync-log?limit=20';
+    const entry = { id: 'a', providerId: 'groq', providerName: 'Groq', syncedAt: '2026-11-29T10:00:00Z' };
+
+    it('does not load with load(), so the other loads and their specs stay as they are', () => {
+      loadAll();
+
+      http.expectNone(SYNC_LOG_URL);
+      expect(service.syncLog()).toEqual([]);
+      expect(service.syncLogAnswered()).toBe(false);
+    });
+
+    it('loads the newest 20 rows with loadSyncLog and keeps its loading apart from the three lists', () => {
+      service.loadSyncLog();
+      expect(service.syncLogLoading()).toBe(true);
+      expect(service.loading()).toBe(false);
+
+      one('GET', SYNC_LOG_URL).flush([entry]);
+
+      expect(service.syncLog().map((row) => row.id)).toEqual(['a']);
+      expect(service.syncLogLoading()).toBe(false);
+      expect(service.syncLogAnswered()).toBe(true);
+      expect(service.syncLogErrorKey()).toBeNull();
+    });
+
+    it('gives its own error key when it fails, keeps the last rows, and does not touch the key of the three lists', () => {
+      service.loadSyncLog();
+      one('GET', SYNC_LOG_URL).flush([entry]);
+      service.loadSyncLog();
+
+      reply(one('GET', SYNC_LOG_URL), 500);
+
+      expect(service.syncLogErrorKey()).toBe('errors.generic');
+      expect(service.syncLog().length).toBe(1);
+      expect(service.loadErrorKey()).toBeNull();
+    });
+
+    it('says "not reachable" when the API does not answer and gives no text for a 401', () => {
+      service.loadSyncLog();
+      reply(one('GET', SYNC_LOG_URL), 0);
+      expect(service.syncLogErrorKey()).toBe('errors.unreachable');
+
+      service.loadSyncLog();
+      reply(one('GET', SYNC_LOG_URL), 401);
+      expect(service.syncLogErrorKey()).toBeNull();
+    });
+  });
+
   it('exposes read-only signals', () => {
-    const exposed: Signal<unknown>[] = [service.providers, service.models, service.settings, service.loading, service.loadErrorKey];
+    const exposed: Signal<unknown>[] = [
+      service.providers,
+      service.models,
+      service.settings,
+      service.loading,
+      service.loadErrorKey,
+      service.syncLog,
+      service.syncLogLoading,
+      service.syncLogErrorKey,
+      service.syncLogAnswered,
+      service.modelSyncRunning,
+    ];
     expect(exposed.every((entry) => typeof entry === 'function')).toBe(true);
     expect('set' in service.providers).toBe(false);
+    expect('set' in service.syncLog).toBe(false);
+    expect('set' in service.modelSyncRunning).toBe(false);
   });
 });

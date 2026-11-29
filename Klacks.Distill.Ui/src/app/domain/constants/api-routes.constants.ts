@@ -21,6 +21,8 @@ export const ApiRoutes = {
   LLM_PROVIDERS: '/api/llm/providers',
   LLM_PROVIDERS_DISCOVER: '/api/llm/providers/discover',
   LLM_MODELS: '/api/llm/models',
+  LLM_MODELS_SYNC: '/api/llm/models/sync',
+  LLM_MODELS_SYNC_LOG: '/api/llm/models/sync-log',
   SETTINGS: '/api/settings',
   PIPELINE_START: '/api/pipeline/start',
   PIPELINE_STATUS: '/api/pipeline/status',
@@ -54,3 +56,4 @@ export const telegramCancelUrl = (signInId: string): string => `${ApiRoutes.TELE
 export const llmProviderUrl = (providerId: string): string => `${ApiRoutes.LLM_PROVIDERS}/${segment(providerId)}`;
 export const llmModelUrl = (modelId: string): string => `${ApiRoutes.LLM_MODELS}/${segment(modelId)}`;
 export const llmModelDefaultUrl = (modelId: string): string => `${llmModelUrl(modelId)}/default`;
+export const llmModelEnabledUrl = (modelId: string): string => `${llmModelUrl(modelId)}/enabled`;

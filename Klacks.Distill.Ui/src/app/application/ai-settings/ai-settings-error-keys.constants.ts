@@ -35,6 +35,15 @@ export const MODEL_DELETE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> 
   [HttpStatus.CONFLICT]: 'ai-settings.model.error.is-default',
 };
 
+export const MODEL_ENABLED_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.NOT_FOUND]: 'ai-settings.model.error.gone',
+  [HttpStatus.CONFLICT]: 'ai-settings.model.error.default-cannot-be-off',
+};
+
+export const MODEL_SYNC_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.CONFLICT]: 'ai-settings.model.error.sync-running',
+};
+
 export const SETTINGS_UPDATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.BAD_REQUEST]: 'ai-settings.general.error.invalid',
 };

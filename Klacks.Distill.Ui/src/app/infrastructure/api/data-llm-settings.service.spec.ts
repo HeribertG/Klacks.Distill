@@ -5,6 +5,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ModelSyncLogEntry } from '../../domain/models/llm/model-sync-log-entry.interface';
+import { ModelSyncResult } from '../../domain/models/llm/model-sync-result.interface';
 import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
 import { DataLlmSettingsService } from './data-llm-settings.service';
 
@@ -204,6 +206,45 @@ describe('DataLlmSettingsService', () => {
         ['b', 'Unknown'],
         ['a', 'Unreachable'],
       ]);
+    });
+  });
+
+  describe('the model switch, the model update and its log', () => {
+    it('switches a model with PUT /api/llm/models/{modelId}/enabled and the body { isEnabled }, the id as an encoded path segment', () => {
+      let done = false;
+      service.setModelEnabled('my model', false).subscribe(() => (done = true));
+
+      const request = http.expectOne({ method: 'PUT', url: '/api/llm/models/my%20model/enabled' });
+      expect(request.request.body).toEqual({ isEnabled: false });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      expect(done).toBe(true);
+    });
+
+    it('runs the model update with one POST /api/llm/models/sync without a body and gives the answer as it is, with an unknown skipped value kept', () => {
+      let answer: ModelSyncResult | undefined;
+      service.syncModels().subscribe((result) => (answer = result));
+
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/models/sync' });
+      expect(request.request.body).toBeNull();
+      request.flush({
+        syncedAt: '2026-11-29T10:00:00Z',
+        providers: [
+          { providerId: 'groq', newModelsCount: 2, failedModelsCount: 1, deactivatedModelsCount: 0, skipped: 'Sleeping', listIncomplete: true },
+        ],
+      });
+
+      expect(answer?.syncedAt).toBe('2026-11-29T10:00:00Z');
+      expect(answer?.providers[0].skipped).toBe('Sleeping');
+      expect(answer?.providers[0].listIncomplete).toBe(true);
+    });
+
+    it('reads the log with GET /api/llm/models/sync-log and the limit as a query parameter', () => {
+      let rows: readonly ModelSyncLogEntry[] | undefined;
+      service.syncLog(20).subscribe((list) => (rows = list));
+
+      http.expectOne({ method: 'GET', url: '/api/llm/models/sync-log?limit=20' }).flush([{ id: 'a' }]);
+
+      expect(rows?.map((row) => row.id)).toEqual(['a']);
     });
   });
 });

@@ -10,6 +10,8 @@ import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AiSettingsComponent } from './ai-settings.component';
 
+const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
+
 describe('AiSettingsComponent', () => {
   let fixture: ComponentFixture<AiSettingsComponent>;
   let host: HTMLElement;
@@ -27,7 +29,7 @@ describe('AiSettingsComponent', () => {
     fixture.detectChanges();
   };
 
-  const answer = async (failing: 'providers' | 'models' | 'settings' | null = null): Promise<void> => {
+  const answer = async (failing: 'providers' | 'models' | 'settings' | 'syncLog' | null = null, withLog = true): Promise<void> => {
     const reply = (url: string, body: object, key: string): void => {
       const request = http.expectOne(url);
       if (failing === key) {
@@ -39,6 +41,7 @@ describe('AiSettingsComponent', () => {
     reply('/api/llm/providers', [providerOf()], 'providers');
     reply('/api/llm/models', [modelOf({ isDefault: true })], 'models');
     reply('/api/settings', settingsOf(), 'settings');
+    if (withLog) reply(SYNC_LOG, [], 'syncLog');
     await settle(fixture);
   };
 
@@ -80,22 +83,60 @@ describe('AiSettingsComponent', () => {
 
     (host.querySelector('.load-error button') as HTMLButtonElement).click();
     await settle(fixture);
-    await answer();
+    await answer(null, false);
 
     expect(host.querySelector('.load-error')).toBeNull();
     expect(textOf(host.querySelector('app-models-card .rows'))).toContain('deepseek-chat');
   });
 
-  it('lays the cards out like the settings of the sister product: two small cards in a row, the general card wide below', async () => {
+  it('lays the cards out like the settings of the sister product: two small cards in a row, the log of the model update and the general card wide below', async () => {
     await create();
     await answer();
 
     const rows = Array.from(host.querySelectorAll('.container-profilline'));
-    expect(rows.length).toBe(2);
+    expect(rows.length).toBe(3);
     expect(Array.from(rows[0].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-providers-card', 'app-models-card']);
     expect(rows[0].children[0].classList.contains('container-setting-small')).toBe(true);
-    expect(Array.from(rows[1].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-general-settings-card']);
+    expect(Array.from(rows[1].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-sync-log-card']);
     expect(rows[1].children[0].classList.contains('container-profile')).toBe(true);
+    expect(Array.from(rows[2].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-general-settings-card']);
+    expect(rows[2].children[0].classList.contains('container-profile')).toBe(true);
+  });
+
+  describe('the log of the model update', () => {
+    it('loads it once when the section opens, together with the three lists, and shows its rows in its own card', async () => {
+      await create();
+      http.expectOne('/api/llm/providers').flush([providerOf()]);
+      http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
+      http.expectOne('/api/settings').flush(settingsOf());
+      http.expectOne({ method: 'GET', url: SYNC_LOG }).flush([
+        {
+          id: 'a',
+          providerId: 'deepseek',
+          providerName: 'DeepSeek',
+          syncedAt: '2026-11-29T10:00:00Z',
+          newModelsCount: 1,
+          failedModelsCount: 0,
+          deactivatedModelsCount: 0,
+          newModelNames: ['Chat 2'],
+          failedModelNames: [],
+          deactivatedModelNames: [],
+          modelTestResults: [],
+        },
+      ]);
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('app-sync-log-card .provider-name'))).toBe('DeepSeek');
+    });
+
+    it('shows its own error text in its card and not in the alert of the page when only the log fails to load', async () => {
+      await create();
+      await answer('syncLog');
+
+      expect(host.querySelector('.load-error:not(app-sync-log-card .load-error)')).toBeNull();
+      expect(textOf(host.querySelector('app-sync-log-card .load-error'))).toContain('The list of updates could not be loaded.');
+      expect(textOf(host.querySelector('app-models-card .rows'))).toContain('deepseek-chat');
+    });
   });
 
   describe('the warning about the default model', () => {
@@ -103,6 +144,7 @@ describe('AiSettingsComponent', () => {
       http.expectOne('/api/llm/providers').flush(providers);
       http.expectOne('/api/llm/models').flush(models);
       http.expectOne('/api/settings').flush(settingsOf());
+      http.expectOne(SYNC_LOG).flush([]);
       await settle(fixture);
     };
     const warning = (): string => textOf(host.querySelector('.readiness-warning'));
@@ -155,6 +197,7 @@ describe('AiSettingsComponent', () => {
     http.expectOne('/api/llm/providers').error(new ProgressEvent('error'));
     http.expectOne('/api/llm/models').flush([]);
     http.expectOne('/api/settings').flush(settingsOf());
+    http.expectOne(SYNC_LOG).flush([]);
     await settle(fixture);
 
     expect(textOf(host.querySelector('.load-error'))).toContain('Distill does not answer');

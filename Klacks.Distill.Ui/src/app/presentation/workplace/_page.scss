@@ -161,7 +161,7 @@
   color: var(--colorInactive);
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background-color: var(--backgroundColorHover);
     color: var(--colorHeadline);
   }
@@ -171,7 +171,8 @@
     outline-offset: 2px;
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     opacity: 0.4;
     cursor: default;
   }
@@ -185,7 +186,7 @@
     color: var(--accentColor);
   }
 
-  &.tone-danger:hover:not(:disabled) {
+  &.tone-danger:hover:not(:disabled):not([aria-disabled='true']) {
     color: var(--standartRedColor);
   }
 }
