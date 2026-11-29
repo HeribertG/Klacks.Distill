@@ -30,6 +30,20 @@ public class HelperStderrSinkTests
     }
 
     [Test]
+    public async Task A_count_that_is_not_a_number_is_left_out_and_the_sink_keeps_reading()
+    {
+        var logs = new LogCapture();
+        var text = "{\"level\":\"info\",\"code\":\"connected\",\"n\":\"x\"}\n" +
+                   "{\"level\":\"info\",\"code\":\"disconnected\"}\n";
+
+        await new HelperStderrSink(Account, TimeProvider.System, new CapturingLogger<HelperStderrSink>(logs))
+            .RunAsync(new MemoryStream(Encoding.UTF8.GetBytes(text)), CancellationToken.None);
+
+        logs.Messages.ShouldContain(message => message.Contains(" connected", StringComparison.Ordinal));
+        logs.Messages.ShouldContain(message => message.Contains("disconnected", StringComparison.Ordinal));
+    }
+
+    [Test]
     public async Task A_stderr_flood_is_capped_per_minute()
     {
         var logs = new LogCapture();
