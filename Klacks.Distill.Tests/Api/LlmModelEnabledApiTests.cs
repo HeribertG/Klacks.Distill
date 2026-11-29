@@ -106,6 +106,16 @@ public class LlmModelEnabledApiTests
     }
 
     [Test]
+    public async Task A_missing_is_enabled_is_refused_with_its_key()
+    {
+        var response = await _client.PutAsync(
+            $"{ModelsPath}/{ModelId}/enabled", new StringContent("{}", Encoding.UTF8, MediaTypeNames.Application.Json));
+
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("errors")
+            .EnumerateObject().Select(property => property.Name).ShouldBe(["IsEnabled"]);
+    }
+
+    [Test]
     public async Task The_route_needs_the_request_guard_header_and_the_session()
     {
         using var unguarded = _factory.CreateClient();
