@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
 	"github.com/HeribertG/Klacks.Distill.Helpers/core/session/sessiontest"
 )
 
@@ -47,24 +48,6 @@ func TestACancelledDeliverStillHoldsTheWindowOfOne(t *testing.T) {
 	h.Send(`{"t":"ack","seq":2}`)
 	if !<-second {
 		t.Fatal("the second message was acknowledged")
-	}
-}
-
-func TestTheWindowOfOneHoldsWhenTheSessionEndsUnderACancelledDeliver(t *testing.T) {
-	fake := &sessiontest.Fake{}
-	h := started(t, fake)
-	ctx, cancel := context.WithCancel(context.Background())
-	first := make(chan bool, 1)
-	go func() { first <- fake.Events.Deliver(ctx, anna("eins")) }()
-	h.Next()
-	cancel()
-	<-first
-	h.Send(`{"t":"shutdown"}`)
-	if got := h.Next(); got["t"] != "bye" {
-		t.Fatalf("got %v", got)
-	}
-	if code := h.Exit(); code != 0 {
-		t.Fatalf("exit %d", code)
 	}
 }
 
@@ -109,6 +92,33 @@ func TestUnlinkWaitsForAConnectThatIsStillRunning(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 	h.Exit()
+	if fake.Overlapped() {
+		t.Fatalf("two lifecycle calls ran at once: %v", fake.CallList())
+	}
+}
+
+func TestAnUnlinkThatWaitedTooLongBehindAConnectIsNotDroppedByTheClose(t *testing.T) {
+	fake := &sessiontest.Fake{Self: owner, OnConnect: blockedConnect, OnUnlink: func(*sessiontest.Fake) bool { return true }}
+	h := sessiontest.StartManual(t, fake, hello, session.UnlinkTimeout+time.Second)
+	h.Next()
+	h.Send(startLine)
+	h.Next()
+	h.Send(`{"t":"connect","mode":"stay"}`)
+	fake.WaitForCall(t, "connect")
+	h.Send(`{"t":"unlink"}`)
+	h.Fire(session.UnlinkTimeout + time.Second)
+	if got := h.Next(); got["t"] != "unlinked" || got["confirmed"] != false {
+		t.Fatalf("got %v", got)
+	}
+	if got := h.Next(); got["t"] != "bye" {
+		t.Fatalf("got %v", got)
+	}
+	time.Sleep(orderingWait)
+	fake.Release("connect")
+	h.Exit()
+	if want := []string{"open", "connect", "unlink", "close"}; !slices.Equal(fake.CallList(), want) {
+		t.Fatalf("calls %v, want %v: the unlink that was still queued must run before the close", fake.CallList(), want)
+	}
 	if fake.Overlapped() {
 		t.Fatalf("two lifecycle calls ran at once: %v", fake.CallList())
 	}

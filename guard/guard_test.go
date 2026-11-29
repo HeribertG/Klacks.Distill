@@ -154,6 +154,8 @@ func checkSelector(info *types.Info, v *ast.SelectorExpr, enclosing string, repo
 		report(v, full+" outside "+UnlinkOnlyIn)
 	case purpose == PurposeLink && enclosing != LinkOnlyIn:
 		report(v, full+" outside "+LinkOnlyIn)
+	case purpose == PurposeForget && enclosing != ForgetOnlyIn:
+		report(v, full+" outside "+ForgetOnlyIn)
 	}
 }
 
@@ -352,6 +354,7 @@ func TestTheGuardCatchesTheBadSample(t *testing.T) {
 		"not allow-listed go.mau.fi/whatsmeow/store.ContactStore.PutPushName",
 		"go.mau.fi/whatsmeow.Client.Logout outside unlinkDevice",
 		"go.mau.fi/whatsmeow.Client.GetQRChannel outside linkDevice",
+		"go.mau.fi/whatsmeow/store.Device.Delete outside forgetDevice",
 		"field go.mau.fi/whatsmeow.Client.SynchronousAck",
 		"field go.mau.fi/whatsmeow.Client.EnableAutoReconnect",
 		"address of field go.mau.fi/whatsmeow.Client.EnableDecryptedEventBuffer",

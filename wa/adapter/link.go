@@ -52,28 +52,50 @@ func (a *Adapter) Link(ctx context.Context, method, phone string) {
 	loop, cancel := context.WithTimeout(ctx, linkWindow)
 	defer cancel()
 	a.mu.Lock()
-	a.linkCancel = cancel
+	a.linking, a.linkDropped = true, false
 	a.mu.Unlock()
-	a.linkDevice(loop, method, phone)
+	defer func() {
+		a.mu.Lock()
+		a.linking = false
+		a.mu.Unlock()
+	}()
+	a.runLink(loop, method, phone)
 }
 
-func (a *Adapter) CancelLink() {
-	a.mu.Lock()
-	cancel := a.linkCancel
-	a.mu.Unlock()
-	if cancel != nil {
-		cancel()
+// linkFailureReason maps the end of a link to the contract's reasons: the context decides first (cancelled by Distill, or the
+// link window ran out), then the last QR channel item. The channel also reports "timeout" when the server closed the socket
+// before the codes ran out; the adapter saw that drop and says so (networkRefused instead of expired).
+func linkFailureReason(step qrStep, ctxErr error, dropped bool) string {
+	switch {
+	case errors.Is(ctxErr, context.Canceled):
+		return contract.LinkCancelled
+	case errors.Is(ctxErr, context.DeadlineExceeded):
+		return contract.LinkExpired
+	case step == qrOutdated:
+		return contract.LinkOutdated
+	case step == qrExpired && !dropped:
+		return contract.LinkExpired
 	}
+	return contract.LinkNetworkRefused
+}
+
+// failLink ends a link that did not succeed: the socket is closed and exactly one reason is reported, whatever ended it.
+func (a *Adapter) failLink(ctx context.Context, step qrStep) {
+	a.cli.Disconnect()
+	a.mu.Lock()
+	dropped := a.linkDropped
+	a.mu.Unlock()
+	a.events.LinkFailed(linkFailureReason(step, ctx.Err(), dropped))
 }
 
 func (a *Adapter) linkDevice(ctx context.Context, method, phone string) {
 	qr, err := a.cli.GetQRChannel(ctx)
 	if err != nil {
-		a.events.LinkFailed(contract.LinkNetworkRefused)
+		a.failLink(ctx, qrRefused)
 		return
 	}
 	if err := a.cli.Connect(); err != nil {
-		a.events.LinkFailed(contract.LinkNetworkRefused)
+		a.failLink(ctx, qrRefused)
 		return
 	}
 	a.events.State(contract.StateLinking)
@@ -81,18 +103,15 @@ func (a *Adapter) linkDevice(ctx context.Context, method, phone string) {
 	for {
 		select {
 		case <-ctx.Done():
-			a.cli.Disconnect()
-			if errors.Is(ctx.Err(), context.Canceled) {
-				a.events.LinkFailed(contract.LinkCancelled)
-			} else {
-				a.events.LinkFailed(contract.LinkExpired)
-			}
+			a.failLink(ctx, qrRefused)
 			return
 		case item, ok := <-qr:
 			if !ok {
+				a.failLink(ctx, qrRefused)
 				return
 			}
-			switch classify(item) {
+			step := classify(item)
+			switch step {
 			case qrCode:
 				if method == contract.LinkQR {
 					a.events.LinkStep(contract.LinkQR, item.Code, a.now().Add(item.Timeout))
@@ -100,25 +119,15 @@ func (a *Adapter) linkDevice(ctx context.Context, method, phone string) {
 					codeAsked = true
 					code, err := a.cli.PairPhone(ctx, strings.TrimPrefix(phone, "+"), true, whatsmeow.PairClientChrome, pairDisplayName())
 					if err != nil {
-						a.cli.Disconnect()
-						a.events.LinkFailed(contract.LinkNetworkRefused)
+						a.failLink(ctx, qrRefused)
 						return
 					}
 					a.events.LinkStep(contract.LinkCode, code, a.now().Add(linkWindow))
 				}
 			case qrSuccess:
 				return
-			case qrExpired:
-				a.cli.Disconnect()
-				a.events.LinkFailed(contract.LinkExpired)
-				return
-			case qrOutdated:
-				a.cli.Disconnect()
-				a.events.LinkFailed(contract.LinkOutdated)
-				return
 			default:
-				a.cli.Disconnect()
-				a.events.LinkFailed(contract.LinkNetworkRefused)
+				a.failLink(ctx, step)
 				return
 			}
 		}

@@ -4,6 +4,7 @@ package session
 
 import (
 	"bytes"
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -63,6 +64,24 @@ func TestATerminalOperationClearsWhatIsQueuedAndKeepsTheOrderBehindIt(t *testing
 	}
 }
 
+func TestAQueuedUnlinkSurvivesEveryLaterTerminalOperation(t *testing.T) {
+	q := newOpQueue()
+	q.push(opDisconnect, func() {})
+	q.push(opConnect, func() {})
+	q.pushUnlink(func() {}, make(chan struct{}))
+	if got := queued(q); !slices.Equal(got, []opKind{opUnlink}) {
+		t.Fatalf("an unlink clears what is queued before it: %v", got)
+	}
+	q.pushTerminal(func() {}, make(chan struct{}))
+	if got := queued(q); !slices.Equal(got, []opKind{opUnlink, opTerminal}) {
+		t.Fatalf("a later terminal operation must queue behind the unlink, not replace it: %v", got)
+	}
+	q.pushTerminal(func() {}, make(chan struct{}))
+	if got := queued(q); !slices.Equal(got, []opKind{opUnlink, opTerminal}) {
+		t.Fatalf("a second terminal operation replaces the first, never the unlink: %v", got)
+	}
+}
+
 func TestAnOperationIsNeverRunTwiceNorLost(t *testing.T) {
 	q := newOpQueue()
 	var ran []int
@@ -78,6 +97,39 @@ func TestAnOperationIsNeverRunTwiceNorLost(t *testing.T) {
 	}
 	if !slices.Equal(ran, []int{2, 3}) {
 		t.Fatalf("ran %v", ran)
+	}
+}
+
+func acquirable(s *Session, within time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), within)
+	defer cancel()
+	if !s.gate.Acquire(ctx, nil) {
+		return false
+	}
+	s.gate.Release()
+	return true
+}
+
+func TestTheWindowOfOneStaysClosedUnderACancelledDeliverUntilTheSessionEnds(t *testing.T) {
+	const shortWait, longWait = 50 * time.Millisecond, 2 * time.Second
+	var out bytes.Buffer
+	s := New(Config{Now: time.Now, After: time.After}, nil, contract.NewWriter(&out))
+	ctx, cancel := context.WithCancel(context.Background())
+	returned := make(chan bool, 1)
+	go func() { returned <- s.deliver(ctx, contract.Message{}) }()
+	for len(s.inbox) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if <-returned {
+		t.Fatal("a cancelled delivery returns false")
+	}
+	if acquirable(s, shortWait) {
+		t.Fatal("the window opened although the engine never answered the message that was handed over")
+	}
+	close(s.done)
+	if !acquirable(s, longWait) {
+		t.Fatal("the window stayed closed after the session ended: the waiter of the cancelled delivery never let go")
 	}
 }
 

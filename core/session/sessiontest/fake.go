@@ -83,16 +83,15 @@ func (f *Fake) Open(_ context.Context, _ session.StartParams, ev session.Events)
 	return f.Self, f.OpenErr
 }
 
-func (f *Fake) Link(_ context.Context, method, phone string) {
+// Link runs OnLink and returns; with OnCancel set it then stays pending like a real link until the engine cancels ctx, and runs OnCancel.
+func (f *Fake) Link(ctx context.Context, method, phone string) {
 	f.record("link")
 	if f.OnLink != nil {
 		f.OnLink(f, method, phone)
 	}
-}
-
-func (f *Fake) CancelLink() {
-	f.record("cancelLink")
 	if f.OnCancel != nil {
+		<-ctx.Done()
+		f.record("cancelLink")
 		f.OnCancel(f)
 	}
 }

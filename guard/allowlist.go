@@ -26,6 +26,7 @@ const (
 	PurposeLink   Purpose = "link"
 	PurposeRead   Purpose = "read"
 	PurposeUnlink Purpose = "unlink"
+	PurposeForget Purpose = "forget"
 )
 
 // LibraryPrefixes are the module paths whose exported functions, methods and fields the guard controls.
@@ -56,6 +57,7 @@ var Allowed = map[string]Purpose{
 	"go.mau.fi/whatsmeow.Client.GetQRChannel":                     PurposeLink,
 	"go.mau.fi/whatsmeow.Client.PairPhone":                        PurposeLink,
 	"go.mau.fi/whatsmeow.Client.Logout":                           PurposeUnlink,
+	"go.mau.fi/whatsmeow/store.Device.Delete":                     PurposeForget,
 }
 
 // AllowedFields maps a library field the helper may assign to the only value text it may assign (gofmt'd expression).
@@ -99,6 +101,10 @@ var TypeOnlyNetImporters = map[string]string{
 
 // UnlinkOnlyIn is the one function (by name) allowed to call an unlink-purpose function.
 const UnlinkOnlyIn = "unlinkDevice"
+
+// ForgetOnlyIn is the one function allowed to delete the device from the local store (store.Device.Delete). It writes nothing to
+// the network; it is what the library's Logout does after its request, needed when a business account must not stay stored.
+const ForgetOnlyIn = "forgetDevice"
 
 // LinkOnlyIn is the one function allowed to call link-purpose functions.
 const LinkOnlyIn = "linkDevice"

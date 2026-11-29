@@ -24,6 +24,7 @@ func everything(cli *whatsmeow.Client) {
 	_ = cli.ConnectContext(ctx)
 	_, _, _ = cli.Store.Contacts.PutPushName(ctx, types.JID{}, "x")
 	_ = cli.Logout(ctx)
+	_ = cli.Store.Delete(ctx)
 	_, _ = cli.GetQRChannel(ctx)
 	cli.SynchronousAck = false
 	cli.EnableAutoReconnect = true

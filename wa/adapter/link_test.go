@@ -58,7 +58,7 @@ func TestPairingASuccessfulLinkReportsLinkedWithTheLastTwoDigits(t *testing.T) {
 	}
 }
 
-func businessAdapter(t *testing.T, rec *recorder) (*Adapter, chan time.Time) {
+func businessAdapter(t *testing.T, rec *recorder, logoutWorks bool) (*Adapter, chan time.Time) {
 	t.Helper()
 	a := newTestAdapter(t, rec, &fakeDirectory{contactName: annaName})
 	fire := make(chan time.Time, 1)
@@ -68,14 +68,21 @@ func businessAdapter(t *testing.T, rec *recorder) (*Adapter, chan time.Time) {
 			t.Error("the unlink must be bounded")
 		}
 		rec.record("unlink")
-		return true
+		return logoutWorks
+	}
+	a.forget = func(ctx context.Context) error {
+		if ctx.Err() != nil {
+			t.Error("the local delete must not depend on a context that may already be cancelled")
+		}
+		rec.record("forget")
+		return nil
 	}
 	return a, fire
 }
 
 func TestABusinessAccountIsUnlinkedOnceItIsConnectedAgainAndNeverReportedLinked(t *testing.T) {
 	rec := newRecorder()
-	a, _ := businessAdapter(t, rec)
+	a, _ := businessAdapter(t, rec, true)
 	a.handle(&events.PairSuccess{ID: ownerPN, LID: ownerLID, BusinessName: "Muster AG"})
 	if a.handle(directText("3EB0E1", "x")) {
 		t.Fatal("a message must not be acknowledged while the account is being removed")
@@ -90,7 +97,7 @@ func TestABusinessAccountIsUnlinkedOnceItIsConnectedAgainAndNeverReportedLinked(
 
 func TestABusinessAccountIsStillUnlinkedWhenTheReconnectNeverComes(t *testing.T) {
 	rec := newRecorder()
-	a, fire := businessAdapter(t, rec)
+	a, fire := businessAdapter(t, rec, true)
 	a.handle(&events.PairSuccess{ID: ownerPN, LID: ownerLID, BusinessName: "Muster AG"})
 	fire <- clockNow
 	waitFor(t, func() bool { return slices.Contains(rec.list(), "linkFailed businessAccount") })

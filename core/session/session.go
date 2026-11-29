@@ -42,6 +42,7 @@ type Session struct {
 	done    chan struct{}
 
 	started     bool
+	cancelLink  context.CancelFunc
 	self        *contract.Self
 	selfOnNext  bool
 	preview     bool

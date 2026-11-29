@@ -246,7 +246,7 @@ any of them. The things the library does send by itself are listed under H9.
   (handler flag `businessWaiting`), then unlinks in its own goroutine with its own 10 s, because `closeSocketWaitChan` runs only after the `Connected`
   handler returned. A 30 s timer covers a reconnect that never comes (the unlink then connects by itself). Not unit-tested through a library
   client (a fake client interface would hide the calls from the guard); the flag logic is tested with an injected unlink; R2 measures the real thing.
-  **Known gap:** if neither the reconnect nor the timer's own connect gets a logged-in connection within 10 s, the store keeps the business device id and the next start treats it as linked.
+  **Closed in the fix round (`docs/fix-round-tasks-19-20.md`):** when the unlink does not get through within its 10 s (or the adapter is closed first), the device is deleted from the local store before `linkFailed businessAccount` is reported, so the store never keeps a business device id. The device then stays listed on the phone until the owner removes it there; the helper cannot do more without a logged-in connection.
 - **Panics in the handler.** `dispatchEvent` (`client.go:1033-1048`) recovers a panic, logs it and returns `handlerFailed = false`; the message path then
   acknowledges the message. `Adapter.handle` therefore recovers itself, writes `protocolError` and returns true (P9: a deterministic panic with `false` would redeliver forever).
 - **Undecryptable stanzas with `SynchronousAck`** (plan [check 7]): when the handler returns false, the unavailable and undecryptable paths return before the
@@ -271,5 +271,33 @@ any of them. The things the library does send by itself are listed under H9.
   The leak test therefore proves the helper's own writes and the two process-wide loggers plus libsignal's; it cannot prove a library that calls `fmt.Println` directly in a path nobody exercised.
 - **After `Store.Delete` the client is unusable.** `Logout` (and the device-removed stream error) call `Device.Delete`, which sets `Deleted` and replaces all stores by a `NoopStore`
   (`store/store.go:296-297`); `unlockedConnect` then returns `ErrDeviceDeleted` (`client.go:579`). Consequence: after the business-account removal (or any successful unlink) a second
-  `link` in the same helper process fails as `networkRefused` until Distill starts the helper again.
+  `link` in the same helper process would fail as `networkRefused`. Every path that deletes the device now ends the helper: `unlink` (answers `unlinked`, `bye`), a logged-out event (`state loggedOut`, `bye`) and, since the fix round, `linkFailed businessAccount` (followed by `bye`, exit 0).
 - **Group label reads.** `GetGroupInfo` is called with a 10 s timeout, at most once per group and 24 h; a failed read is cached for 10 min (otherwise every message of a group would ask WhatsApp again).
+
+## Fix round after Tasks 19 and 20
+
+- Date: 2026-11-29. whatsmeow `3fe87b2` read in the module cache, nothing run against the network. Every item has a test that failed first.
+- **Business account: the device never stays stored, the helper ends.** `removeBusinessAccount` (`wa/adapter/handler.go`): `unlink` (10 s); when it
+  does not confirm, `Client.Disconnect()` and a local `store.Device.Delete`, and only then `linkFailed businessAccount`. `Close` does the same local
+  delete when a business account still waits for its reconnect (shutdown or end of stdin inside the 30 s window). The state stays "removing", so no
+  message of that account is acknowledged afterwards. `store.Device.Delete` is allow-listed with its own purpose `forget`, confined to `forgetDevice`
+  (`guard.ForgetOnlyIn`; the bad sample calls it outside, the good sample inside). It writes only the local store, as `Logout` does after its request.
+  Deviation: `TestRefusedFunctionsAreNotAllowListed` listed `Device.Delete` as "never"; it now pins "only purpose forget". The phone keeps listing
+  the device until the owner removes it there; the helper cannot do more without a logged-in connection.
+- **The session ends the helper on `linkFailed businessAccount`:** `linkFailed`, `bye`, exit 0 (`onLinkFailed`). The client is dead after the device
+  delete, so a later `link` in the same process could only fail. **This exit is not in contract sections 3 and 4; Distill's maintainer must accept
+  `bye` and exit after `linkFailed businessAccount` and start the helper again for the next attempt (like check item 14).**
+  Not covered: a crash or kill between `PairSuccess` (the library saves the device) and the removal leaves the business device in the store.
+- **Cancel cannot be lost.** The engine creates the link context itself (`context.WithCancel`) before it starts the adapter's `Link`, and `cancelLink`
+  cancels it synchronously; `Adapter.CancelLink` is gone. While a link is pending, `link` is answered `badCommand` (also before the adapter reported
+  `state linking`).
+- **Every end of a link is mapped.** `linkFailureReason`: cancelled and expired come from the context, `outdated` and `expired` from the last QR channel
+  item, everything else is `networkRefused`, including a QR channel that closes without a last item (it does when the context is done, `qrchan.go:125-131`;
+  the loop used to return without a report). A `Disconnected` during the link is remembered (`linkDropped`) and turns the channel's "timeout" into
+  `networkRefused` instead of `expired`.
+- **Events outside a link.** `events.PermanentDisconnect` (last case of the switch) is `state unreachable`; that covers `ConnectFailure` (the library
+  emits it only for reasons it does not handle itself) and `CATRefreshError`. During a link and on a device that is not linked (`own().PN` empty) a
+  `Disconnected` or permanent disconnect writes no state line.
+- **Queue.** `pushTerminal` keeps a queued unlink (`opUnlink`), the unlink command uses `pushUnlink`; a close or shutdown queued later runs behind it.
+  In the real binary the 3 s `CloseWait` and `os.Exit` can still end the process before a queued unlink got its turn behind a very slow `Connect`: the
+  queue no longer drops it, the process end can.

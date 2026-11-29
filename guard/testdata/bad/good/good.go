@@ -63,6 +63,10 @@ func linkDevice(ctx context.Context, cli *whatsmeow.Client) {
 	_, _ = cli.PairPhone(ctx, "", false, whatsmeow.PairClientChrome, "Chrome (Windows)")
 }
 
+func forgetDevice(ctx context.Context, cli *whatsmeow.Client) {
+	_ = cli.Store.Delete(ctx)
+}
+
 func unlinkDevice(ctx context.Context, cli *whatsmeow.Client) {
 	_ = cli.WaitForConnection(time.Second)
 	_ = cli.Logout(ctx)

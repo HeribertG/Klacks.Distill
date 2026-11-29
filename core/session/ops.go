@@ -15,6 +15,7 @@ const (
 	opConnect opKind = iota + 1
 	opDisconnect
 	opTerminal
+	opUnlink
 )
 
 type queuedOp struct {
@@ -54,9 +55,22 @@ func (q *opQueue) push(kind opKind, run func()) {
 }
 
 // pushTerminal drops everything that has not started and queues the operation that ends the session; done is closed when it ran.
-func (q *opQueue) pushTerminal(run func(), done chan struct{}) {
+// A queued unlink is the one operation it never drops: the owner asked to log this device out, and a later close or shutdown
+// must not cancel that.
+func (q *opQueue) pushTerminal(run func(), done chan struct{}) { q.pushEnding(opTerminal, run, done) }
+
+// pushUnlink queues the logout like a terminal operation, and later terminal operations queue behind it.
+func (q *opQueue) pushUnlink(run func(), done chan struct{}) { q.pushEnding(opUnlink, run, done) }
+
+func (q *opQueue) pushEnding(kind opKind, run func(), done chan struct{}) {
 	q.mu.Lock()
-	q.items = append(q.items[:0], queuedOp{kind: opTerminal, run: run, done: done})
+	var kept []queuedOp
+	for _, op := range q.items {
+		if op.kind == opUnlink {
+			kept = append(kept, op)
+		}
+	}
+	q.items = append(kept, queuedOp{kind: kind, run: run, done: done})
 	q.mu.Unlock()
 	q.wake()
 }

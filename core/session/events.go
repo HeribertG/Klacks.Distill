@@ -55,6 +55,30 @@ func (s *Session) postEvent(v any) {
 	}
 }
 
+func (s *Session) endLink() {
+	if s.cancelLink != nil {
+		s.cancelLink()
+		s.cancelLink = nil
+	}
+}
+
+// onLinkFailed reports a link that did not end in a linked device. A business account is the one failure that also ends the
+// helper: its device was already removed from the store (Logout deletes it, and a failed Logout is followed by the local
+// delete), the library client is unusable afterwards, so Distill starts a fresh helper process for the next attempt.
+func (s *Session) onLinkFailed(reason string) (int, bool) {
+	s.endLink()
+	s.log.WarnCode(logsink.CodeLinkFailed)
+	s.state = contract.StateNotLinked
+	_ = s.write(contract.LinkFailedLine(reason))
+	if reason != contract.LinkBusinessAccount {
+		return 0, false
+	}
+	s.failPending()
+	s.drain = nil
+	_ = s.write(contract.ByeLine())
+	return ExitOK, true
+}
+
 func (s *Session) onEvent(_ context.Context, e any) (int, bool) {
 	switch v := e.(type) {
 	case deliverRequest:
@@ -76,13 +100,12 @@ func (s *Session) onEvent(_ context.Context, e any) (int, bool) {
 	case linkStepEvent:
 		_ = s.write(contract.LinkStepLine(v.display, v.data, contract.FormatUTC(v.expires)))
 	case linkedEvent:
+		s.endLink()
 		self := v.self
 		s.self, s.selfOnNext = &self, true
 		_ = s.write(contract.LinkedLine(self))
 	case linkFailedEvent:
-		s.log.WarnCode(logsink.CodeLinkFailed)
-		s.state = contract.StateNotLinked
-		_ = s.write(contract.LinkFailedLine(v.reason))
+		return s.onLinkFailed(v.reason)
 	case queueComplete:
 		if s.drain != nil {
 			s.drain.complete(s.cfg.After)

@@ -36,7 +36,7 @@ func (a *Adapter) handle(evt any) (result bool) {
 	case *events.Connected:
 		a.onConnected()
 	case *events.Disconnected:
-		a.events.State(contract.StateIdle)
+		a.reportDrop(contract.StateIdle)
 	case *events.LoggedOut:
 		a.events.Terminal(contract.StateLoggedOut, a.now())
 	case *events.StreamReplaced:
@@ -47,8 +47,26 @@ func (a *Adapter) handle(evt any) (result bool) {
 		a.events.Terminal(contract.StateTempBanned, a.now().Add(e.Expire))
 	case *events.PairSuccess:
 		a.onPairSuccess(e)
+	case events.PermanentDisconnect:
+		a.reportDrop(contract.StateUnreachable)
 	}
 	return true
+}
+
+// reportDrop turns a lost connection into a state. During a link the QR channel reports the same event as the end of the
+// link, so the drop is only remembered (it turns "codes ran out" into "network refused"); a device that is not linked has no
+// idle or unreachable state in the contract.
+func (a *Adapter) reportDrop(state string) {
+	a.mu.Lock()
+	linking := a.linking
+	if linking {
+		a.linkDropped = true
+	}
+	a.mu.Unlock()
+	if linking || a.own().PN.IsEmpty() {
+		return
+	}
+	a.events.State(state)
 }
 
 // ordered serves message events one at a time in the order they reached the handler, and not at all while a business account
@@ -130,14 +148,28 @@ func (a *Adapter) onConnected() {
 	a.events.State(contract.StateConnected)
 }
 
+// removeBusinessAccount ends with the device gone from the store: the logout deletes it, and when the logout did not get through
+// (no logged-in connection within the 10 s, or the adapter was closed) it is deleted locally, so that the next start does not
+// treat a business account as linked. The local delete finishes before the link is reported failed: the session ends the helper
+// on that report. The state stays "removing", so no message of the account is acknowledged afterwards.
 func (a *Adapter) removeBusinessAccount() {
 	ctx, cancel := context.WithTimeout(a.ctx, unlinkWait)
 	defer cancel()
-	_ = a.unlink(ctx)
+	if !a.unlink(ctx) {
+		a.cli.Disconnect()
+		a.forgetLocally()
+	}
 	a.events.LinkFailed(contract.LinkBusinessAccount)
-	a.mu.Lock()
-	a.business = businessNone
-	a.mu.Unlock()
+}
+
+func (a *Adapter) forgetLocally() {
+	ctx, cancel := context.WithTimeout(context.Background(), forgetWait)
+	defer cancel()
+	a.removal.Lock()
+	defer a.removal.Unlock()
+	if a.forget(ctx) != nil {
+		a.log.WarnCode(logsink.CodeStoreError)
+	}
 }
 
 func (a *Adapter) businessPending() bool {

@@ -85,14 +85,18 @@ func (s *Session) onStartedCommand(ctx context.Context, cmd contract.Command) (i
 	case contract.CmdStart:
 		_ = s.write(contract.ErrorLine(contract.ErrCodeBadCommand))
 	case contract.CmdLink:
-		if s.self != nil || s.state == contract.StateLinking {
+		if s.self != nil || s.cancelLink != nil {
 			_ = s.write(contract.ErrorLine(contract.ErrCodeBadCommand))
 			break
 		}
 		s.log.Info(logsink.CodeLinkStarted)
-		go s.adapter.Link(ctx, cmd.Method, cmd.Phone)
+		linkCtx, cancel := context.WithCancel(ctx)
+		s.cancelLink = cancel
+		go s.adapter.Link(linkCtx, cmd.Method, cmd.Phone)
 	case contract.CmdCancelLink:
-		go s.adapter.CancelLink()
+		if s.cancelLink != nil {
+			s.cancelLink()
+		}
 	case contract.CmdConnect:
 		s.connect(ctx, cmd)
 	case contract.CmdDisconnect:
@@ -122,7 +126,7 @@ func (s *Session) unlink(ctx context.Context) (int, bool) {
 	s.drain = nil
 	result := make(chan bool, 1)
 	done := make(chan struct{})
-	s.ops.pushTerminal(func() {
+	s.ops.pushUnlink(func() {
 		unlinkCtx, cancel := context.WithTimeout(ctx, UnlinkTimeout)
 		defer cancel()
 		result <- s.adapter.Unlink(unlinkCtx)

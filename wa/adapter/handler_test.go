@@ -166,7 +166,6 @@ func TestADeliveryContextOutlivesEveryLinkAndConnectionOperation(t *testing.T) {
 	rec := newRecorder()
 	a := newTestAdapter(t, rec, &fakeDirectory{contactName: annaName})
 	a.handle(directText("3EB0D1", "x"))
-	a.CancelLink()
 	a.Link(t.Context(), "qr", "")
 	a.Disconnect()
 	a.handle(directText("3EB0D2", "y"))

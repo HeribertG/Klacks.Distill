@@ -29,6 +29,7 @@ const (
 	sqliteDialect          = "sqlite3"
 	phoneLast2Length       = 2
 	unlinkWait             = 10 * time.Second
+	forgetWait             = 3 * time.Second
 	businessGrace          = 30 * time.Second
 	upperProxyVariable     = "HTTPS_PROXY"
 	lowerProxyVariable     = "https_proxy"
@@ -52,23 +53,29 @@ type Adapter struct {
 	stop  context.CancelFunc
 	msgs  fifolock.Lock
 
-	mu         sync.Mutex
-	linkCancel context.CancelFunc
-	business   businessState
+	removal     sync.Mutex
+	mu          sync.Mutex
+	business    businessState
+	linking     bool
+	linkDropped bool
 
-	cli    *whatsmeow.Client
-	db     *sql.DB
-	events session.Events
-	idKey  []byte
-	dir    directory
-	own    func() Self
-	unlink func(ctx context.Context) bool
+	cli     *whatsmeow.Client
+	db      *sql.DB
+	events  session.Events
+	idKey   []byte
+	dir     directory
+	own     func() Self
+	unlink  func(ctx context.Context) bool
+	forget  func(ctx context.Context) error
+	runLink func(ctx context.Context, method, phone string)
 }
 
 func New(log *logsink.Sink, now func() time.Time) *Adapter {
 	ctx, stop := context.WithCancel(context.Background())
 	a := &Adapter{log: log, now: now, after: time.After, ctx: ctx, stop: stop}
 	a.unlink = a.unlinkDevice
+	a.forget = a.forgetDevice
+	a.runLink = a.linkDevice
 	return a
 }
 
@@ -163,10 +170,22 @@ func (a *Adapter) unlinkDevice(ctx context.Context) bool {
 	return a.cli.Logout(ctx) == nil
 }
 
+// forgetDevice deletes this device from the local store. It writes nothing to the network: the library's Logout does the same
+// after its request, and a business account whose logout failed must not stay stored. Deleting twice is harmless.
+func (a *Adapter) forgetDevice(ctx context.Context) error {
+	if a.cli == nil || a.cli.Store == nil {
+		return nil
+	}
+	return a.cli.Store.Delete(ctx)
+}
+
 // Close ends the adapter's context first, so a handler that still waits for its answer returns, then closes the connection and
-// the store.
+// the store. A business account that is still waiting for its removal loses its device here, before the store is closed.
 func (a *Adapter) Close() {
 	a.stop()
+	if a.businessPending() {
+		a.forgetLocally()
+	}
 	a.cli.Disconnect()
 	if a.db != nil {
 		_ = a.db.Close()

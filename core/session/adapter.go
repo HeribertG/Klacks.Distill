@@ -27,10 +27,11 @@ type StartParams struct {
 }
 
 // Adapter is the network side. Every method may block; the engine calls the blocking ones from their own goroutine.
+// Link runs until the link ended and must report that with Linked or LinkFailed; the engine cancels ctx on `cancelLink`
+// (reason cancelled), the engine's own end also ends it.
 type Adapter interface {
 	Open(ctx context.Context, p StartParams, events Events) (*contract.Self, error)
 	Link(ctx context.Context, method, phone string)
-	CancelLink()
 	Connect(ctx context.Context)
 	Disconnect()
 	Unlink(ctx context.Context) bool
