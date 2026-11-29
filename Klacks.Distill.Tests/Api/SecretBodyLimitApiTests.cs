@@ -64,6 +64,9 @@ public class SecretBodyLimitApiTests
         yield return new TestCaseData(HttpMethod.Post, $"/api/telegram-sign-ins/{Guid.NewGuid()}/code", "code").SetName("{m}(Telegram code)");
         yield return new TestCaseData(HttpMethod.Post, $"/api/telegram-sign-ins/{Guid.NewGuid()}/password", "password")
             .SetName("{m}(Telegram two-step password)");
+        yield return new TestCaseData(HttpMethod.Post, "/api/linked-device-links", "phone").SetName("{m}(start a linked-device link)");
+        yield return new TestCaseData(HttpMethod.Post, $"/api/linked-device-links/accounts/{Guid.NewGuid()}", "phone")
+            .SetName("{m}(re-link a linked-device account)");
     }
 
     [TestCaseSource(nameof(SecretRoutes))]
