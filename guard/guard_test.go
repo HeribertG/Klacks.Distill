@@ -104,18 +104,23 @@ func inspectFile(info *types.Info, fset *token.FileSet, file *ast.File, name str
 			case *ast.AssignStmt:
 				for i, lhs := range v.Lhs {
 					sel, ok := lhs.(*ast.SelectorExpr)
-					if !ok || !isControlledField(info, sel) {
+					if !ok {
 						continue
 					}
-					full := fieldName(info, sel)
+					full := controlledName(info, sel)
+					if full == "" {
+						continue
+					}
 					want, ok := AllowedFields[full]
 					if !ok || i >= len(v.Rhs) || types.ExprString(v.Rhs[i]) != want {
 						report(v, "field "+full)
 					}
 				}
 			case *ast.UnaryExpr:
-				if sel, ok := v.X.(*ast.SelectorExpr); ok && v.Op == token.AND && isControlledField(info, sel) {
-					report(v, "address of field "+fieldName(info, sel))
+				if sel, ok := v.X.(*ast.SelectorExpr); ok && v.Op == token.AND {
+					if full := controlledName(info, sel); full != "" {
+						report(v, "address of field "+full)
+					}
 				}
 			case *ast.CompositeLit:
 				checkCompositeLit(info, v, report)
@@ -197,14 +202,21 @@ func qualified(obj types.Object) string {
 	return obj.Pkg().Path() + "." + obj.Name()
 }
 
-// isControlledField reports whether sel selects a field of a library type outside the data packages.
-func isControlledField(info *types.Info, sel *ast.SelectorExpr) bool {
-	s, ok := info.Selections[sel]
-	if !ok || s.Kind() != types.FieldVal {
-		return false
+// controlledName returns the name of the field of a library type or the package variable of a library package that sel selects,
+// both outside the data packages, and "" for everything else.
+func controlledName(info *types.Info, sel *ast.SelectorExpr) string {
+	if s, ok := info.Selections[sel]; ok {
+		v, isVar := s.Obj().(*types.Var)
+		if s.Kind() != types.FieldVal || !isVar || v.Pkg() == nil || !isLibrary(v.Pkg().Path()) || isData(v.Pkg().Path()) {
+			return ""
+		}
+		return fieldName(info, sel)
 	}
-	v, ok := s.Obj().(*types.Var)
-	return ok && v.Pkg() != nil && isLibrary(v.Pkg().Path()) && !isData(v.Pkg().Path())
+	v, ok := info.Uses[sel.Sel].(*types.Var)
+	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() || !isLibrary(v.Pkg().Path()) || isData(v.Pkg().Path()) {
+		return ""
+	}
+	return v.Pkg().Path() + "." + v.Name()
 }
 
 // fieldName returns "importpath.Type.Field" with Type the struct that declares the field (also through embedding).
@@ -310,6 +322,9 @@ func TestTheGuardCatchesTheBadSample(t *testing.T) {
 		"field go.mau.fi/whatsmeow.Client.SynchronousAck",
 		"field go.mau.fi/whatsmeow.Client.EnableAutoReconnect",
 		"address of field go.mau.fi/whatsmeow.Client.EnableDecryptedEventBuffer",
+		"field go.mau.fi/whatsmeow/store.DeviceProps",
+		"field go.mau.fi/whatsmeow.KeepAliveIntervalMin",
+		"address of field go.mau.fi/whatsmeow.RequestFromPhoneDelay",
 		"import \"unsafe\"",
 		"os.WriteFile",
 		"dot import of go.mau.fi/whatsmeow",

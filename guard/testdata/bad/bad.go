@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 )
 
@@ -25,6 +26,9 @@ func everything(cli *whatsmeow.Client) {
 	cli.EnableAutoReconnect = true
 	_ = &cli.EnableDecryptedEventBuffer
 	_ = &whatsmeow.Client{SynchronousAck: false}
+	store.DeviceProps = nil
+	whatsmeow.KeepAliveIntervalMin = time.Nanosecond
+	_ = &whatsmeow.RequestFromPhoneDelay
 	_ = os.WriteFile("x", nil, 0o600)
 	_ = unsafe.Sizeof(0)
 }

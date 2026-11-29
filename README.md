@@ -8,7 +8,7 @@ Distill over stdin/stdout (contract: `contract/helper-contract.md`). Licence: AG
 
 `go test ./guard/` walks the typed syntax trees of the helper's own code (`core`, `wa`, `cmd`, once for windows/arm64 and once
 for linux/amd64) and fails on every library function that is not on the allow-list (`guard/allowlist.go`), on link and unlink
-functions outside `linkDevice` and `unlinkDevice`, on library fields that are assigned (or addressed, or set in a literal) with
+functions outside `linkDevice` and `unlinkDevice`, on library fields and package variables that are assigned (or addressed, or set in a literal) with
 anything but the allowed value, and on `reflect`, `unsafe`, `plugin`, `go:linkname`, dot imports of a library, file writers
 (`os.Create`, `os.WriteFile`, `os.OpenFile`, `os.CreateTemp`, `os.MkdirTemp`) and process starts (`os/exec`, `os.StartProcess`).
 A `replace` of a library module or a `vendor` folder fails another test.

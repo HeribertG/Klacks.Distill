@@ -4,7 +4,7 @@
 //
 // What the guard checks: the helper's own call sites in the typed syntax trees of ./core, ./wa and ./cmd, once for windows/arm64
 // and once for linux/amd64. Every exported function or method of a library package outside DataPackages must be in Allowed, and
-// link and unlink functions only inside linkDevice and unlinkDevice. Assignments, address-of and keyed literals of library fields
+// link and unlink functions only inside linkDevice and unlinkDevice. Assignments, address-of and keyed literals of library fields and package variables
 // must match AllowedFields exactly. reflect, unsafe, plugin, go:linkname, dot imports of a library, os.Create and the other file
 // writers, os/exec and os.StartProcess are refused outright.
 //
