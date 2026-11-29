@@ -86,7 +86,10 @@ internal sealed class SupervisorHarness : IAsyncDisposable
             _services.GetRequiredService<IServiceScopeFactory>(), Launcher, verifier,
             Folders, Protector, helperOptions, () => Environment(), Clock,
             _services.GetRequiredService<ILogger<HelperSupervisor>>(),
-            new HelperProbe(verifier, Launcher, helperOptions,() => Environment(), Clock, _services.GetRequiredService<ILogger<HelperProbe>>()));
+            new HelperProbe(verifier, Launcher, helperOptions, () => Environment(), Clock, _services.GetRequiredService<ILogger<HelperProbe>>()),
+            new UnlinkOnlyHelper(
+                _services.GetRequiredService<IServiceScopeFactory>(), Launcher, verifier, Folders, Protector, helperOptions, () => Environment(),
+                Clock, _services.GetRequiredService<ILogger<UnlinkOnlyHelper>>()));
     }
 
     internal string DataPath { get; }

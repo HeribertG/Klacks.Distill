@@ -25,11 +25,11 @@ public partial class LinkedDeviceUnlinkCallerGuardTests
         "HelperSession.cs:UnlinkAsync",
         "HelperSupervisor.cs:RefuseAdoptionAsync",
         "HelperSupervisor.cs:UnlinkAsync",
-        "HelperSupervisor.cs:UnlinkWithOwnHelperAsync",
         "LinkedDeviceAccountSession.cs:UnlinkAndRemoveAsync",
         "LinkedDeviceLinking.cs:CompleteAsync",
         "LinkedDeviceLinking.cs:EndLinksOfAccountAsync",
         "LinkedDeviceLinking.cs:FailAsync",
+        "UnlinkOnlyHelper.cs:UnlinkWithOwnHelperAsync",
     ];
 
     [Test]

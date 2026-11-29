@@ -96,6 +96,7 @@ builder.Services.AddSingleton(provider => new HelperStoreFolders(LinkedDeviceHel
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>>>(provider =>
     () => HelperProcessLauncher.AllowedEnvironment(provider.GetRequiredService<IOptions<LinkedDeviceHelperOptions>>().Value.HttpsProxy));
 builder.Services.AddSingleton<HelperProbe>();
+builder.Services.AddSingleton<UnlinkOnlyHelper>();
 builder.Services.AddSingleton<HelperSupervisor>();
 builder.Services.AddSingleton<ILinkedDeviceHelpers>(provider => provider.GetRequiredService<HelperSupervisor>());
 builder.Services.AddHostedService(provider => provider.GetRequiredService<HelperSupervisor>());

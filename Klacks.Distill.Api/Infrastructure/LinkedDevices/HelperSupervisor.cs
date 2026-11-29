@@ -49,7 +49,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// for <c>status</c> (a WhatsApp helper that is not connected drains for at most <see cref="LinkedDeviceDefaults.TestDrainMaxSeconds"/>)
 /// and otherwise answers from the stop the slot remembers. During a removal the tick skips the account, a linked helper is unlinked
 /// instead of adopted (its answer is kept for the removal), and the removal's unlink runs under the slot's gate: that answer, else the
-/// running helper, else a helper started only for the unlink from the pinned binary with the stored secret. Stop-and-forget ends the
+/// running helper, else a helper started only for the unlink from the pinned binary with the stored secret
+/// (<see cref="UnlinkOnlyHelper"/>, its lines handled by this supervisor). Stop-and-forget ends the
 /// helper, drops the slot and deletes the store folders; taking a removal back drops a slot the removal made, so the next tick makes
 /// it again from the stored account. Log lines carry the account id and fixed codes only.
 /// </summary>
@@ -63,6 +64,7 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// <param name="timeProvider">"Now" and every limit</param>
 /// <param name="logger">Logs codes</param>
 /// <param name="probe">Lists the helpers and keeps their probed <c>hello</c></param>
+/// <param name="unlinkOnly">Starts a helper only for the unlink of an account without a running one</param>
 public sealed class HelperSupervisor(
     IServiceScopeFactory scopes,
     IHelperProcessLauncher launcher,
@@ -73,7 +75,8 @@ public sealed class HelperSupervisor(
     Func<IReadOnlyDictionary<string, string>> environment,
     TimeProvider timeProvider,
     ILogger<HelperSupervisor> logger,
-    HelperProbe probe) : BackgroundService, ILinkedDeviceHelpers, IHelperLineHandler
+    HelperProbe probe,
+    UnlinkOnlyHelper unlinkOnly) : BackgroundService, ILinkedDeviceHelpers, IHelperLineHandler
 {
     private static readonly HashSet<string> ClearedOnHealthyStart = new(
     [
@@ -255,7 +258,7 @@ public sealed class HelperSupervisor(
     {
         if (!_slots.TryGetValue(accountId, out var slot))
         {
-            return await UnlinkWithOwnHelperAsync(accountId, cancellationToken);
+            return await unlinkOnly.UnlinkWithOwnHelperAsync(accountId, this, cancellationToken);
         }
 
         await slot.Gate.WaitAsync(cancellationToken);
@@ -271,7 +274,7 @@ public sealed class HelperSupervisor(
                 return await running.UnlinkAsync(cancellationToken) == true ? RemoteLogoutResult.Done : RemoteLogoutResult.Failed;
             }
 
-            return await UnlinkWithOwnHelperAsync(accountId, cancellationToken);
+            return await unlinkOnly.UnlinkWithOwnHelperAsync(accountId, this, cancellationToken);
         }
         finally
         {
@@ -736,66 +739,6 @@ public sealed class HelperSupervisor(
         }
     }
 
-    private async Task<RemoteLogoutResult> UnlinkWithOwnHelperAsync(Guid accountId, CancellationToken cancellationToken)
-    {
-        SourceAccount? account;
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            account = await scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>().FindAsync(accountId, cancellationToken);
-        }
-
-        if (account is null || SourceAccountKinds.NetworkOf(account) is not { } network
-            || !TryReadSecret(account.ProtectedSecret, out var secret) || !folders.Exists(account.Id, secret.LinkId))
-        {
-            return RemoteLogoutResult.Failed;
-        }
-
-        byte[] idKey;
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            idKey = await scope.ServiceProvider.GetRequiredService<ILinkedDeviceIdKeyStore>().GetAsync(cancellationToken);
-        }
-
-        var storeKey = secret.StoreKey;
-        try
-        {
-            var storePath = folders.StorePathOf(account.Id, secret.LinkId);
-            IHelperProcess process;
-            using (var pin = verifier.Pin(options.Value.BinaryFor(network)))
-            {
-                if (!pin.Check.IsUsable)
-                {
-                    return RemoteLogoutResult.Failed;
-                }
-
-                try
-                {
-                    process = launcher.Start(new HelperLaunchRequest(pin.Check.VerifiedPath!, Path.GetDirectoryName(storePath)!, environment()));
-                }
-                catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
-                {
-                    logger.LogWarning("Helper of account {AccountId} could not be started ({ExceptionType})", accountId, exception.GetType().Name);
-                    return RemoteLogoutResult.Failed;
-                }
-            }
-
-            await using var session = new HelperSession(
-                process, new HelperSessionStart(account.Id, network, storePath, storeKey, idKey, account.NotifyPreviewEnabled),
-                this, new UnlinkOnlyObserver(), timeProvider, logger);
-            if (await session.OpenAsync(cancellationToken) is not null)
-            {
-                return RemoteLogoutResult.Failed;
-            }
-
-            return await session.UnlinkAsync(cancellationToken) == true ? RemoteLogoutResult.Done : RemoteLogoutResult.Failed;
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(idKey);
-            CryptographicOperations.ZeroMemory(storeKey);
-        }
-    }
-
     private SourceConnectionTestKind StoppedKindOf(HelperSlot? slot, HelperNetwork network)
     {
         if (slot is not null)
@@ -1082,18 +1025,8 @@ public sealed class HelperSupervisor(
         slot.LastSyncWriteUtc = Now;
     }
 
-    private bool TryReadSecret(string protectedSecret, [NotNullWhen(true)] out LinkedDeviceStoredSecret? secret)
-    {
-        secret = null;
-        try
-        {
-            return LinkedDeviceStoredSecret.TryParse(protector.Unprotect(protectedSecret), out secret);
-        }
-        catch (CryptographicException)
-        {
-            return false;
-        }
-    }
+    private bool TryReadSecret(string protectedSecret, [NotNullWhen(true)] out LinkedDeviceStoredSecret? secret) =>
+        LinkedDeviceSecretReader.TryRead(protector, protectedSecret, out secret);
 
     private void Track(Task task)
     {
@@ -1108,19 +1041,6 @@ public sealed class HelperSupervisor(
             CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         _background[observed] = true;
         _ = observed.ContinueWith(done => _background.TryRemove(done, out _), TaskScheduler.Default);
-    }
-
-    private sealed class UnlinkOnlyObserver : IHelperSessionObserver
-    {
-        public Task OnStateAsync(HelperStateReport report) => Task.CompletedTask;
-
-        public Task OnLinkStepAsync(HelperLinkStep step) => Task.CompletedTask;
-
-        public Task OnLinkedAsync(LinkedDeviceSelf self) => Task.CompletedTask;
-
-        public Task OnLinkFailedAsync(string reason) => Task.CompletedTask;
-
-        public Task OnEndedAsync(HelperSessionEnd end) => Task.CompletedTask;
     }
 
     private sealed class SessionObserver(HelperSupervisor owner, HelperSlot slot) : IHelperSessionObserver
