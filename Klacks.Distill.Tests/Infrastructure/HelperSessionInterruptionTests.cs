@@ -343,6 +343,7 @@ public class HelperSessionInterruptionTests
         await stopping.WaitAsync(TimeSpan.FromSeconds(10));
         fake.Process.Disposed.ShouldBeTrue();
         (await session.Completion).Kind.ShouldBe(HelperSessionEndKind.Stopped);
+        _logs.Messages.ShouldContain(message => message.Contains(HelperFaultCodes.StdinBroken, StringComparison.Ordinal));
     }
 
     private void AssertLoggedByTypeOnly()

@@ -184,6 +184,11 @@ public sealed class HelperSession(
 
         await WaitAsync(idle, LinkedDeviceDefaults.IntakeDeadlineSeconds);
         var written = await TryWriteAsync(token => _writer.ShutdownAsync(token));
+        if (!written)
+        {
+            logger.LogWarning("Helper of account {AccountId}: {Code}", start.AccountId, HelperFaultCodes.StdinBroken);
+        }
+
         if (!written || !await WaitAsync(process.WaitForExitAsync(CancellationToken.None), LinkedDeviceDefaults.ShutdownGraceSeconds))
         {
             process.SignalTerminate();
