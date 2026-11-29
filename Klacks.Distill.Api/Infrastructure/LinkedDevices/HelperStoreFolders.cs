@@ -10,8 +10,9 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// The store folders of the helpers (design D14, decision P5): <c>&lt;data&gt;/&lt;accountId:N&gt;/&lt;linkId:N&gt;/store.db</c>. Every
 /// account and link folder is private: on Windows an ACL without inheritance that grants only the current account and SYSTEM; on
 /// Unix mode <c>0700</c>; an account or link folder that already exists gets these rights again (whatever it had), and one whose
-/// rights cannot be set makes the preparation throw. Deleting a link or an account removes its folder with everything in it; after a
-/// re-link every link folder of the account but the kept one is removed. The
+/// rights cannot be set makes the preparation throw. Deleting a link or an account removes its folder with everything in it (a link's
+/// account folder goes with it when nothing else is left in it); after a re-link every link folder of the account but the kept one is
+/// removed. The
 /// helper itself checks the store file's rights again (contract error <c>storeModeTooWide</c>). The data root is made private only
 /// when this class creates it; a root the owner created beforehand keeps its rights.
 /// </summary>
@@ -53,7 +54,16 @@ public sealed class HelperStoreFolders(string dataPath)
 
     public bool Exists(Guid accountId, Guid linkId) => Directory.Exists(Path.GetDirectoryName(StorePathOf(accountId, linkId)));
 
-    public void DeleteLink(Guid accountId, Guid linkId) => DeleteIfExists(Path.GetDirectoryName(StorePathOf(accountId, linkId))!);
+    public void DeleteLink(Guid accountId, Guid linkId)
+    {
+        var link = Path.GetDirectoryName(StorePathOf(accountId, linkId))!;
+        DeleteIfExists(link);
+        var account = Path.GetDirectoryName(link)!;
+        if (Directory.Exists(account) && !Directory.EnumerateFileSystemEntries(account).Any())
+        {
+            Directory.Delete(account);
+        }
+    }
 
     public void DeleteOtherLinks(Guid accountId, Guid keptLinkId)
     {

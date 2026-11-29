@@ -205,6 +205,47 @@ public class LinkedDeviceLinkingTests
         (await _linking.CancelAsync(Guid.NewGuid())).ShouldBeFalse();
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_cancelled_link_leaves_no_empty_account_folder_behind(bool relink)
+    {
+        Guid link;
+        Guid account;
+        if (relink)
+        {
+            (account, _, _) = await _harness.SeedAsync(createFolder: false);
+            await MarkNeedsSignInAsync(account, true);
+            link = (await _linking.StartRelinkAsync(account, new RelinkInput { Method = LinkMethod.Qr }, CancellationToken.None)).LinkId!.Value;
+        }
+        else
+        {
+            link = (await _linking.StartAsync(Input(), CancellationToken.None)).LinkId!.Value;
+            account = _store.Find(link)!.AccountId;
+        }
+
+        await _harness.Fakes.Last.WaitForTypeAsync("link");
+        var accountFolder = Path.GetDirectoryName(Path.GetDirectoryName(_harness.Folders.StorePathOf(account, link)))!;
+        Directory.Exists(accountFolder).ShouldBeTrue();
+
+        (await _linking.CancelAsync(link)).ShouldBeTrue();
+
+        Directory.Exists(accountFolder).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_cancelled_relink_keeps_the_account_folder_with_its_old_store()
+    {
+        var (account, oldLink, _) = await _harness.SeedAsync();
+        await MarkNeedsSignInAsync(account, true);
+        var link = (await _linking.StartRelinkAsync(account, new RelinkInput { Method = LinkMethod.Qr }, CancellationToken.None)).LinkId!.Value;
+        await _harness.Fakes.Last.WaitForTypeAsync("link");
+
+        (await _linking.CancelAsync(link)).ShouldBeTrue();
+
+        _harness.Folders.Exists(account, oldLink).ShouldBeTrue();
+        _harness.Folders.Exists(account, link).ShouldBeFalse();
+    }
+
     [TestCase(HelperNetwork.WhatsApp, LinkMethod.Code, null, true)]
     [TestCase(HelperNetwork.WhatsApp, LinkMethod.Code, "0790000042", true)]
     [TestCase(HelperNetwork.WhatsApp, LinkMethod.Code, "+41790000042\n", true)]
