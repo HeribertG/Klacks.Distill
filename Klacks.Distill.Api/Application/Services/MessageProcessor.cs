@@ -401,8 +401,10 @@ internal sealed class MessageProcessor(
     /// (<see cref="UsageRecordingBreaker.UnwrittenTokens"/>), against the daily budget.
     /// </summary>
     internal async Task<bool> IsBudgetUsedUpAsync(CancellationToken cancellationToken) =>
-        (long)await usage.GetTotalTokensAsync(clock.Today, cancellationToken) + breaker.UnwrittenTokens(clock.Today)
-        >= (await settings.GetAsync(cancellationToken)).DailyTokenBudget;
+        DailyTokenBudgetRule.IsUsedUp(
+            await usage.GetTotalTokensAsync(clock.Today, cancellationToken),
+            breaker.UnwrittenTokens(clock.Today),
+            (await settings.GetAsync(cancellationToken)).DailyTokenBudget);
 
     /// <summary>
     /// The probe at the start of a pass, made only when <see cref="UsageRecordingBreaker.NeedsProbe"/>: it writes the tally of each day

@@ -21,6 +21,24 @@ public static class LlmHttpClientSetup
     }
 
     /// <summary>
+    /// The client of the model update: no redirects (a redirect could carry the key header to another host), at most 4 MB of buffered
+    /// answer, at most 30 seconds, and the observer that lets a model test be classified by status.
+    /// </summary>
+    public static IServiceCollection AddLlmSyncHttpClient(this IServiceCollection services)
+    {
+        services.AddHttpClient(
+                LlmModelEndpointClient.HttpClientName,
+                client =>
+                {
+                    client.Timeout = TimeSpan.FromSeconds(LlmModelEndpointClient.ListTimeoutSeconds);
+                    client.MaxResponseContentBufferSize = LlmModelEndpointClient.MaxListBytes;
+                })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .AddHttpMessageHandler(() => new ResponseObservingHandler());
+        return services;
+    }
+
+    /// <summary>
     /// The client of the provider discovery: no redirects, every connection to a private, loopback, link-local or reserved address
     /// refused (<see cref="PrivateNetworkBlockingConnectCallback"/>), at most 5 seconds, at most 64 KB of answer.
     /// </summary>

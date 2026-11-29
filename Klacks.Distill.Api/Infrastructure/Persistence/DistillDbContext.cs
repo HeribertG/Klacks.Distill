@@ -29,6 +29,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<LlmModelSetting> LlmModelSettings => Set<LlmModelSetting>();
 
+    public DbSet<LlmModelSyncLog> LlmModelSyncLogs => Set<LlmModelSyncLog>();
+
     public DbSet<OwnerAccount> OwnerAccounts => Set<OwnerAccount>();
 
     public DbSet<DistillSetting> DistillSettings => Set<DistillSetting>();
@@ -114,6 +116,13 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("llm_model_setting");
             entity.HasIndex(model => model.ModelId).IsUnique();
             entity.HasIndex(model => model.IsDefault).IsUnique().HasFilter("\"is_default\" = true");
+        });
+
+        modelBuilder.Entity<LlmModelSyncLog>(entity =>
+        {
+            entity.ToTable("llm_model_sync_log");
+            entity.HasIndex(log => log.SyncedUtc);
+            entity.OwnsMany(log => log.ModelTestResults, results => results.ToJson());
         });
 
         modelBuilder.Entity<OwnerAccount>(entity =>

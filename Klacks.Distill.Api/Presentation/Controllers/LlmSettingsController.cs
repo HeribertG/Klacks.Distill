@@ -85,6 +85,18 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         };
     }
 
+    [HttpPost("models/sync")]
+    public async Task<IActionResult> SyncModels(CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SyncLlmModelsCommand(), cancellationToken);
+        return result is null ? Conflict() : Ok(result);
+    }
+
+    [HttpGet("models/sync-log")]
+    public Task<List<LlmModelSyncLogEntry>> ListModelSyncLog(
+        [FromQuery] LlmModelSyncLogQueryInput query, CancellationToken cancellationToken) =>
+        mediator.Send(new ListLlmModelSyncLogQuery(query.Limit), cancellationToken);
+
     [HttpDelete("models/{modelId}")]
     public async Task<IActionResult> DeleteModel(string modelId, CancellationToken cancellationToken)
     {

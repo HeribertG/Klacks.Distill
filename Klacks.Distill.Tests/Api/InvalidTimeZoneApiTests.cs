@@ -77,6 +77,8 @@ public class InvalidTimeZoneApiTests
         (await client.PostAsJsonAsync(SourceAccountsPath, account)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsJsonAsync(PasswordPath, passwords)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync(RunPath, null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync("/api/llm/models/sync", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync("/api/llm/providers/discover", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var microsoft = new { displayName = "Outlook", mailboxAddress = "someone@outlook.com" };
         (await client.PostAsJsonAsync(MicrosoftSignInsPath, microsoft)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync($"{MicrosoftSignInsPath}/accounts/{Guid.NewGuid()}", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
@@ -116,7 +118,7 @@ public class InvalidTimeZoneApiTests
         (await client.PostAsJsonAsync("/api/notes/done", new { filter = new { state = "Open" }, count = 1, listedAtUtc, digest }))
             .StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
-        foreach (var path in new[] { "/api/session", "/api/notes", "/api/notes/counts", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/slack/app-manifest" })
+        foreach (var path in new[] { "/api/session", "/api/notes", "/api/notes/counts", "/api/messages/bulk", "/api/messages/failed", SourceAccountsPath, "/api/pipeline/status", "/api/llm/models", "/api/llm/providers", "/api/llm/models/sync-log", "/api/slack/app-manifest" })
         {
             (await client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.OK, path);
         }

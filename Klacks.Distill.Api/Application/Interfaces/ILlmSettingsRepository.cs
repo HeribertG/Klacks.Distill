@@ -34,6 +34,21 @@ public interface ILlmSettingsRepository
     Task<LlmModelSetting?> FindDefaultModelAsync(CancellationToken cancellationToken);
 
     /// <summary>
+    /// Adds a model. Returns false and stores nothing when its model id is taken (also by a parallel insert).
+    /// </summary>
+    Task<bool> TryAddModelAsync(LlmModelSetting model, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Enables the model, in one statement. Returns false when no model has that id.
+    /// </summary>
+    Task<bool> EnableModelAsync(string modelId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Disables the model unless it is the default model, in one statement. Returns false when nothing was disabled.
+    /// </summary>
+    Task<bool> DisableNonDefaultModelAsync(string modelId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Makes the model with the given model id the only default. Returns false and changes nothing when no model has that id.
     /// </summary>
     /// <param name="modelId">Model id of the stored model that becomes the default</param>

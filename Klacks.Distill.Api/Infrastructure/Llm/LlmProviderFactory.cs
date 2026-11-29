@@ -58,15 +58,25 @@ public sealed class LlmProviderFactory(
             return null;
         }
 
+        var provider = CreateProvider(stored, httpClientFactory.CreateClient(HttpClientName));
+        return provider is null ? null : new ConfiguredLlm(provider, model.ApiModelId);
+    }
+
+    /// <summary>
+    /// Builds the client of a stored provider on the given HTTP client and configures it with its decrypted key and endpoint; the HTTP
+    /// client then carries the provider's base address and key headers. Returns null when the stored key cannot be decrypted.
+    /// </summary>
+    /// <param name="stored">The stored provider</param>
+    /// <param name="httpClient">The HTTP client the provider talks through</param>
+    public ILLMProvider? CreateProvider(LlmProviderSetting stored, HttpClient httpClient)
+    {
         if (!TryUnprotectApiKey(stored, out var apiKey))
         {
             return null;
         }
 
         var providerType = ProviderTypes.GetValueOrDefault(stored.ProviderId, typeof(GenericOpenAICompatibleProvider));
-        var provider = (ILLMProvider)ActivatorUtilities.CreateInstance(
-            serviceProvider, providerType, httpClientFactory.CreateClient(HttpClientName));
-
+        var provider = (ILLMProvider)ActivatorUtilities.CreateInstance(serviceProvider, providerType, httpClient);
         provider.Configure(new LLMProvider
         {
             ProviderId = stored.ProviderId,
@@ -77,8 +87,7 @@ public sealed class LlmProviderFactory(
             IsEnabled = true,
             RequiresApiKey = stored.RequiresApiKey,
         });
-
-        return new ConfiguredLlm(provider, model.ApiModelId);
+        return provider;
     }
 
     private bool TryUnprotectApiKey(LlmProviderSetting stored, out string? apiKey)

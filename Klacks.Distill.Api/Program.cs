@@ -47,6 +47,7 @@ builder.Services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository>();
 
 builder.Services.AddLlmHttpClient();
 builder.Services.AddLlmDiscoveryHttpClient();
+builder.Services.AddLlmSyncHttpClient();
 builder.Services.AddSingleton<IProviderConnectivityProbe, ProviderConnectivityProbe>();
 builder.Services.Configure<MicrosoftSignInOptions>(builder.Configuration.GetSection(MicrosoftSignInOptions.SectionName));
 builder.Services.AddMicrosoftLoginHttpClient();
@@ -86,7 +87,11 @@ builder.Services.AddSingleton<IMicrosoftGraphTokenCache, InMemoryMicrosoftGraphT
 builder.Services.AddSingleton<IMailboxCreationLock, MailboxCreationLock>();
 builder.Services.AddScoped<ILlmSettingsRepository, LlmSettingsRepository>();
 builder.Services.AddScoped<LlmProviderPresetSeeder>();
-builder.Services.AddScoped<ILlmProviderFactory, LlmProviderFactory>();
+builder.Services.AddScoped<LlmProviderFactory>();
+builder.Services.AddScoped<ILlmProviderFactory>(provider => provider.GetRequiredService<LlmProviderFactory>());
+builder.Services.AddScoped<ILlmModelSyncLogRepository, LlmModelSyncLogRepository>();
+builder.Services.AddScoped<ILlmModelEndpointClient, LlmModelEndpointClient>();
+builder.Services.AddSingleton<ILlmModelSyncGate, LlmModelSyncGate>();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();

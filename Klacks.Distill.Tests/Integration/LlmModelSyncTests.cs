@@ -1,0 +1,400 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Background;
+using Klacks.Distill.Api.Infrastructure.Persistence;
+using Klacks.Distill.Api.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Integration;
+
+/// <summary>
+/// The model update against the test database, with a fake provider endpoint: what is stored, enabled, disabled and logged, and how
+/// every test call goes through the daily budget.
+/// </summary>
+[TestFixture]
+public class LlmModelSyncTests
+{
+    private const string Groq = "groq";
+    private const string Local = "local";
+    private const int LargeBudget = 100000;
+    private const int TokensPerTest = FakeModelEndpointClient.InputTokensPerTest + FakeModelEndpointClient.OutputTokensPerTest;
+
+    private static readonly DateTime Now = new(2026, 11, 29, 9, 30, 0, DateTimeKind.Utc);
+    private static readonly DateOnly Today = DateOnly.FromDateTime(Now);
+
+    private DistillDbContext _context = null!;
+    private FakeModelEndpointClient _endpoints = null!;
+    private UsageRecordingBreaker _breaker = null!;
+    private LlmModelSyncGate _gate = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _context = TestDatabase.CreateContext();
+        _context.LlmProviderSettings.Add(Provider(Groq, priority: 20, requiresApiKey: true, protectedKey: "protected"));
+        await _context.SaveChangesAsync();
+        _endpoints = new FakeModelEndpointClient();
+        _breaker = new UsageRecordingBreaker();
+        _gate = new LlmModelSyncGate();
+    }
+
+    [TearDown]
+    public async Task TearDown() => await _context.DisposeAsync();
+
+    [Test]
+    public async Task New_models_are_tested_once_stored_enabled_or_failed_logged_and_their_tokens_counted()
+    {
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama-3.3-70b", "broken-model");
+        _endpoints.Results["broken-model"] = FakeModelEndpointClient.Failed(ModelTestErrorKind.Unauthorized);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.SyncedAt.ShouldBe(Now);
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 1, 1, 0, null)]);
+        _endpoints.TestedModels.ShouldBe(["llama-3.3-70b", "broken-model"]);
+        var models = await ModelsAsync();
+        models.Single(model => model.ApiModelId == "llama-3.3-70b").ShouldSatisfyAllConditions(
+            model => model.ModelId.ShouldBe("groq-llama-3-3-70b"),
+            model => model.ModelName.ShouldBe("Name llama-3.3-70b"),
+            model => model.ProviderId.ShouldBe(Groq),
+            model => model.IsEnabled.ShouldBeTrue(),
+            model => model.IsDefault.ShouldBeFalse());
+        models.Single(model => model.ApiModelId == "broken-model").IsEnabled.ShouldBeFalse();
+        (await UsedTokensAsync()).ShouldBe(TokensPerTest + FakeModelEndpointClient.InputTokensPerTest);
+        var log = (await LogsAsync()).Single();
+        (log.ProviderId, log.ProviderName, log.SyncedUtc, log.NewModelsCount, log.FailedModelsCount, log.DeactivatedModelsCount)
+            .ShouldBe((Groq, "Groq", Now, 1, 1, 0));
+        log.NewModelNames.ShouldBe(["Name llama-3.3-70b"]);
+        log.FailedModelNames.ShouldBe(["Name broken-model"]);
+        log.ModelTestResults.Select(test => (test.ApiModelId, test.Passed, test.ErrorKind))
+            .ShouldBe([("llama-3.3-70b", true, (ModelTestErrorKind?)null), ("broken-model", false, ModelTestErrorKind.Unauthorized)]);
+    }
+
+    [Test]
+    public async Task A_known_enabled_model_is_left_untouched_and_not_tested_also_in_another_letter_case()
+    {
+        await AddModelAsync("groq-llama", "Llama-3", Groq, enabled: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama-3");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, null)]);
+        _endpoints.TestedModels.ShouldBeEmpty();
+        (await ModelsAsync()).Single().ModelName.ShouldBe("groq-llama");
+        (await LogsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_same_api_model_id_of_another_provider_counts_as_new()
+    {
+        _context.LlmProviderSettings.Add(Provider(Local, priority: 10, requiresApiKey: false, protectedKey: null));
+        await _context.SaveChangesAsync();
+        await AddModelAsync("local-llama", "llama", Local, enabled: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+        _endpoints.Lists[Local] = FakeModelEndpointClient.Listed("llama");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Local, 0, 0, 0, null), new ProviderSyncSummary(Groq, 1, 0, 0, null)]);
+        (await ModelsAsync()).Select(model => model.ModelId).ShouldBe(["groq-llama", "local-llama"], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task A_disabled_model_advertised_again_is_enabled_when_its_test_passes_and_stays_disabled_when_it_fails()
+    {
+        await AddModelAsync("groq-back", "back", Groq, enabled: false);
+        await AddModelAsync("groq-still-broken", "still-broken", Groq, enabled: false);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("back", "still-broken");
+        _endpoints.Results["still-broken"] = FakeModelEndpointClient.Failed(ModelTestErrorKind.BadAnswer);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 1, 0, 0, null)]);
+        var models = await ModelsAsync();
+        models.Single(model => model.ModelId == "groq-back").IsEnabled.ShouldBeTrue();
+        models.Single(model => model.ModelId == "groq-still-broken").IsEnabled.ShouldBeFalse();
+        var log = (await LogsAsync()).Single();
+        log.NewModelNames.ShouldBe(["groq-back"]);
+        log.ModelTestResults.Select(test => test.ApiModelId).ShouldBe(["back"]);
+    }
+
+    [Test]
+    public async Task An_active_model_no_longer_advertised_is_disabled_but_never_the_default_model()
+    {
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true);
+        await AddModelAsync("groq-default", "default-gone", Groq, enabled: true, isDefault: true);
+        await AddModelAsync("groq-stays", "stays", Groq, enabled: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("stays");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 1, null)]);
+        var models = await ModelsAsync();
+        models.Single(model => model.ModelId == "groq-gone").IsEnabled.ShouldBeFalse();
+        models.Single(model => model.ModelId == "groq-default").ShouldSatisfyAllConditions(
+            model => model.IsEnabled.ShouldBeTrue(), model => model.IsDefault.ShouldBeTrue());
+        models.Single(model => model.ModelId == "groq-stays").IsEnabled.ShouldBeTrue();
+        (await LogsAsync()).Single().DeactivatedModelNames.ShouldBe(["groq-gone"]);
+    }
+
+    [TestCase(ModelListOutcome.Unreachable, ProviderSyncSkip.Unreachable)]
+    [TestCase(ModelListOutcome.ProviderError, ProviderSyncSkip.ProviderError)]
+    [TestCase(ModelListOutcome.NoKey, ProviderSyncSkip.NoKey)]
+    public async Task A_list_that_could_not_be_read_changes_nothing(ModelListOutcome outcome, ProviderSyncSkip skip)
+    {
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true);
+        _endpoints.Lists[Groq] = new ProviderModelList(outcome, []);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, skip)]);
+        (await ModelsAsync()).Single().IsEnabled.ShouldBeTrue();
+        (await LogsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_empty_list_removes_nothing()
+    {
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed();
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, null)]);
+        (await ModelsAsync()).Single().IsEnabled.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_provider_that_needs_a_key_and_has_none_is_skipped_without_any_request()
+    {
+        await _context.LlmProviderSettings.ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.ProtectedApiKey, (string?)null));
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, ProviderSyncSkip.NoKey)]);
+        _endpoints.ListedProviders.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_disabled_provider_is_not_synced_and_providers_go_in_priority_order()
+    {
+        _context.LlmProviderSettings.Add(Provider(Local, priority: 5, requiresApiKey: false, protectedKey: null));
+        _context.LlmProviderSettings.Add(Provider("off", priority: 1, requiresApiKey: false, protectedKey: null, enabled: false));
+        await _context.SaveChangesAsync();
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed();
+        _endpoints.Lists[Local] = FakeModelEndpointClient.Listed();
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.Select(provider => provider.ProviderId).ShouldBe([Local, Groq]);
+        _endpoints.ListedProviders.ShouldBe([Local, Groq]);
+    }
+
+    [Test]
+    public async Task With_a_budget_of_zero_no_test_call_is_made_no_new_model_is_stored_and_vanished_models_are_still_disabled()
+    {
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+
+        var result = (await SyncAsync(budget: 0)).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 1, ProviderSyncSkip.BudgetExhausted)]);
+        _endpoints.TestedModels.ShouldBeEmpty();
+        (await ModelsAsync()).Select(model => model.ModelId).ShouldBe(["groq-gone"]);
+        (await UsedTokensAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_provider_with_nothing_to_test_is_not_skipped_for_the_budget()
+    {
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed();
+
+        var result = (await SyncAsync(budget: 0)).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, null)]);
+    }
+
+    [Test]
+    public async Task The_budget_is_checked_before_every_test_call_with_the_tokens_of_todays_usage_and_of_the_calls_before()
+    {
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            seed.LlmUsageDays.Add(new LlmUsageDay { Day = Today, InputTokens = 100, OutputTokens = 0 });
+            await seed.SaveChangesAsync();
+        }
+
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("a", "b", "c", "d");
+
+        var result = (await SyncAsync(budget: 100 + (2 * TokensPerTest))).ShouldNotBeNull();
+
+        _endpoints.TestedModels.ShouldBe(["a", "b"]);
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 2, 0, 0, ProviderSyncSkip.BudgetExhausted)]);
+        (await ModelsAsync()).Select(model => model.ApiModelId).ShouldBe(["a", "b"], ignoreOrder: true);
+        (await UsedTokensAsync()).ShouldBe(100 + (2 * TokensPerTest));
+    }
+
+    [Test]
+    public async Task Tokens_whose_usage_could_not_be_stored_count_against_the_budget_and_a_closed_gate_allows_no_test_call()
+    {
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("a");
+        _breaker.RecordFailedWrite(Today, LargeBudget, 0);
+
+        var overBudget = (await SyncAsync()).ShouldNotBeNull();
+
+        var closed = new UsageRecordingBreaker();
+        for (var failure = 0; failure < PipelineDefaults.FailedUsageWritesBeforeModelGateCloses; failure++)
+        {
+            closed.RecordFailedWrite(Today.AddDays(-1), 0, 0);
+        }
+
+        _breaker = closed;
+        var gateClosed = (await SyncAsync()).ShouldNotBeNull();
+
+        overBudget.Providers.Single().Skipped.ShouldBe(ProviderSyncSkip.BudgetExhausted);
+        gateClosed.Providers.Single().Skipped.ShouldBe(ProviderSyncSkip.BudgetExhausted);
+        _endpoints.TestedModels.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_model_whose_id_names_a_non_chat_kind_is_neither_tested_nor_stored()
+    {
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("text-embedding-3-small", "whisper-large-v3", "llama");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        _endpoints.TestedModels.ShouldBe(["llama"]);
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 1, 0, 0, null)]);
+        (await ModelsAsync()).Select(model => model.ApiModelId).ShouldBe(["llama"]);
+    }
+
+    [Test]
+    public async Task At_most_twenty_test_calls_are_made_per_provider_and_the_rest_waits_for_the_next_update()
+    {
+        var ids = Enumerable.Range(1, LlmModelSyncLimits.MaxTestCallsPerProvider + 5).Select(number => $"m{number}").ToArray();
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed(ids);
+
+        var first = (await SyncAsync()).ShouldNotBeNull();
+        var second = (await SyncAsync()).ShouldNotBeNull();
+
+        first.Providers.ShouldBe([new ProviderSyncSummary(Groq, LlmModelSyncLimits.MaxTestCallsPerProvider, 0, 0, ProviderSyncSkip.TestLimitReached)]);
+        second.Providers.ShouldBe([new ProviderSyncSummary(Groq, 5, 0, 0, null)]);
+        (await ModelsAsync()).Count.ShouldBe(ids.Length);
+    }
+
+    [Test]
+    public async Task A_model_with_an_id_that_is_not_clean_is_ignored_and_a_name_is_cleaned_and_capped()
+    {
+        _endpoints.Lists[Groq] = new ProviderModelList(
+            ModelListOutcome.Listed,
+            [
+                new DiscoveredModel("bad‮id", "Bad"),
+                new DiscoveredModel(new string('x', 101), "Too long"),
+                new DiscoveredModel("good", "Go\u0007od​ " + new string('n', 300)),
+                new DiscoveredModel("good", "Duplicate"),
+            ]);
+
+        await SyncAsync();
+
+        _endpoints.TestedModels.ShouldBe(["good"]);
+        var stored = (await ModelsAsync()).Single();
+        stored.ModelName.ShouldStartWith("Good ");
+        stored.ModelName.Length.ShouldBe(SyncedModelRules.ModelNameMaxLength);
+    }
+
+    [Test]
+    public async Task A_second_update_while_one_runs_is_refused()
+    {
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed();
+        using var running = _gate.TryEnter();
+
+        (await SyncAsync()).ShouldBeNull();
+        _endpoints.ListedProviders.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_log_keeps_the_newest_two_hundred_rows()
+    {
+        var repository = new LlmModelSyncLogRepository(_context);
+        var oldest = Enumerable.Range(0, LlmModelSyncLimits.LogRetentionRows)
+            .Select(minute => Log(Now.AddMinutes(minute)))
+            .ToList();
+        await repository.AddAsync(oldest, LlmModelSyncLimits.LogRetentionRows, CancellationToken.None);
+
+        await repository.AddAsync([Log(Now.AddDays(1)), Log(Now.AddDays(2))], LlmModelSyncLimits.LogRetentionRows, CancellationToken.None);
+
+        var kept = await repository.ListNewestAsync(LlmModelSyncLimits.MaxLogLimit, CancellationToken.None);
+        await using var check = TestDatabase.CreateContext();
+        (await check.LlmModelSyncLogs.CountAsync()).ShouldBe(LlmModelSyncLimits.LogRetentionRows);
+        (await check.LlmModelSyncLogs.MinAsync(log => log.SyncedUtc)).ShouldBe(Now.AddMinutes(2));
+        kept.Count.ShouldBe(LlmModelSyncLimits.MaxLogLimit);
+        kept[0].SyncedUtc.ShouldBe(Now.AddDays(2));
+    }
+
+    private async Task<LlmModelSyncResult?> SyncAsync(int budget = LargeBudget)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var handler = new SyncLlmModelsCommandHandler(
+            new LlmSettingsRepository(context),
+            new LlmModelSyncLogRepository(context),
+            _endpoints,
+            new LlmUsageRepository(context),
+            new FixedClock(Now),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget)),
+            _breaker,
+            _gate,
+            NullLogger<SyncLlmModelsCommandHandler>.Instance);
+        return await handler.Handle(new SyncLlmModelsCommand(), CancellationToken.None);
+    }
+
+    private async Task AddModelAsync(string modelId, string apiModelId, string providerId, bool enabled, bool isDefault = false)
+    {
+        _context.LlmModelSettings.Add(new LlmModelSetting
+        {
+            Id = Guid.NewGuid(), ModelId = modelId, ModelName = modelId, ApiModelId = apiModelId, ProviderId = providerId,
+            IsEnabled = enabled, IsDefault = isDefault,
+        });
+        await _context.SaveChangesAsync();
+    }
+
+    private static LlmProviderSetting Provider(string providerId, int priority, bool requiresApiKey, string? protectedKey, bool enabled = true) => new()
+    {
+        Id = Guid.NewGuid(), ProviderId = providerId, ProviderName = providerId == Groq ? "Groq" : providerId,
+        BaseUrl = requiresApiKey ? "https://api.groq.com/openai/v1/" : "http://localhost:11434/v1/", ProtectedApiKey = protectedKey,
+        RequiresApiKey = requiresApiKey, IsEnabled = enabled, Priority = priority,
+    };
+
+    private static LlmModelSyncLog Log(DateTime syncedUtc) => new()
+    {
+        Id = Guid.NewGuid(), ProviderId = Groq, ProviderName = "Groq", SyncedUtc = syncedUtc, NewModelsCount = 1,
+        NewModelNames = ["n"], ModelTestResults = [new LlmModelSyncTestResult { ApiModelId = "n", ModelName = "n", Passed = true }],
+    };
+
+    private static async Task<List<LlmModelSetting>> ModelsAsync()
+    {
+        await using var check = TestDatabase.CreateContext();
+        return await check.LlmModelSettings.AsNoTracking().ToListAsync();
+    }
+
+    private static async Task<List<LlmModelSyncLog>> LogsAsync()
+    {
+        await using var check = TestDatabase.CreateContext();
+        return await check.LlmModelSyncLogs.AsNoTracking().ToListAsync();
+    }
+
+    private static async Task<int> UsedTokensAsync()
+    {
+        await using var check = TestDatabase.CreateContext();
+        return await new LlmUsageRepository(check).GetTotalTokensAsync(Today, CancellationToken.None);
+    }
+}

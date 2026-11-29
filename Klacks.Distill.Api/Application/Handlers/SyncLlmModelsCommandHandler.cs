@@ -1,0 +1,248 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Mediator;
+
+namespace Klacks.Distill.Api.Application.Handlers;
+
+/// <summary>
+/// The model update, run only by the owner's button (no timer), one at a time in this process (null while another one runs). It goes
+/// through the enabled providers in list order (priority, then id). Per provider:
+/// - Not asked: a provider that needs a key and has none (<see cref="ProviderSyncSkip.NoKey"/>), or whose endpoint the endpoint rule
+///   refuses (<see cref="ProviderSyncSkip.ProviderError"/>). A list that cannot be read changes nothing (NoKey for a key that cannot be
+///   decrypted, Unreachable, ProviderError).
+/// - Each listed model with a clean id (<see cref="SyncedModelRules"/>) that is not a non-chat model (<see cref="NonChatModelPatterns"/>)
+///   and not stored enabled for this provider (compared without regard to case) gets one test call. Before each call the daily budget is
+///   checked (<see cref="DailyTokenBudgetRule"/>; a closed usage gate of <see cref="UsageRecordingBreaker"/> counts as used up): when it is
+///   used up no further call is made for this or any later provider (<see cref="ProviderSyncSkip.BudgetExhausted"/>), and at most
+///   <see cref="LlmModelSyncLimits.MaxTestCallsPerProvider"/> calls are made (<see cref="ProviderSyncSkip.TestLimitReached"/>); a model
+///   left untested is not stored, so the next update tests it. Every call's tokens are written to today's usage at once.
+/// - A new model is stored enabled when its test passed, else disabled (failed). A disabled stored model is enabled when its test passes
+///   and stays as it is when it fails (then it is neither counted nor logged). An enabled stored model is never tested or changed.
+/// - With a non-empty list, every enabled model of the provider that is no longer listed is disabled, never the default model; an
+///   empty list disables nothing.
+/// A provider with any new, failed or disabled model gets one log row; the log keeps the newest
+/// <see cref="LlmModelSyncLimits.LogRetentionRows"/> rows. Nothing of the owner's messages is ever sent.
+/// </summary>
+/// <param name="settings">Providers and models</param>
+/// <param name="syncLog">The model update log</param>
+/// <param name="endpoints">Lists and tests the models of a provider</param>
+/// <param name="usage">Today's token usage</param>
+/// <param name="clock">Time of the update and the installation's day</param>
+/// <param name="distillSettings">The daily token budget</param>
+/// <param name="breaker">The process-wide tally of unstored usage and the model gate it closes</param>
+/// <param name="gate">Lets one update run at a time</param>
+/// <param name="logger">Receives counts and failure kinds, never a key or provider text</param>
+public sealed class SyncLlmModelsCommandHandler(
+    ILlmSettingsRepository settings,
+    ILlmModelSyncLogRepository syncLog,
+    ILlmModelEndpointClient endpoints,
+    ILlmUsageRepository usage,
+    IDistillClock clock,
+    IDistillSettingsProvider distillSettings,
+    UsageRecordingBreaker breaker,
+    ILlmModelSyncGate gate,
+    ILogger<SyncLlmModelsCommandHandler> logger) : IRequestHandler<SyncLlmModelsCommand, LlmModelSyncResult?>
+{
+    public async Task<LlmModelSyncResult?> Handle(SyncLlmModelsCommand request, CancellationToken cancellationToken)
+    {
+        using var lease = gate.TryEnter();
+        if (lease is null)
+        {
+            return null;
+        }
+
+        var syncedAt = clock.UtcNow;
+        var budget = (await distillSettings.GetAsync(cancellationToken)).DailyTokenBudget;
+        var providers = (await settings.ListProvidersAsync(cancellationToken)).Where(provider => provider.IsEnabled).ToList();
+        var models = await settings.ListModelsAsync(cancellationToken);
+        var run = new SyncRun(budget, models.Select(model => model.ModelId).ToHashSet(StringComparer.Ordinal));
+
+        var summaries = new List<ProviderSyncSummary>();
+        var logs = new List<LlmModelSyncLog>();
+        foreach (var provider in providers)
+        {
+            var changes = await SyncProviderSafelyAsync(provider, models, run, cancellationToken);
+            summaries.Add(new ProviderSyncSummary(
+                provider.ProviderId, changes.NewNames.Count, changes.FailedNames.Count, changes.DeactivatedNames.Count, changes.Skipped));
+            if (changes.HasChanges)
+            {
+                logs.Add(changes.ToLog(provider, syncedAt));
+            }
+        }
+
+        await syncLog.AddAsync(logs, LlmModelSyncLimits.LogRetentionRows, cancellationToken);
+        return new LlmModelSyncResult(syncedAt, summaries);
+    }
+
+    private async Task<ProviderSyncChanges> SyncProviderSafelyAsync(
+        LlmProviderSetting provider, List<LlmModelSetting> models, SyncRun run, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var changes = await SyncProviderAsync(provider, models, run, cancellationToken);
+            logger.LogInformation(
+                "Model update of provider {ProviderId}: {New} new, {Failed} failed, {Deactivated} disabled, skipped {Skipped}",
+                provider.ProviderId, changes.NewNames.Count, changes.FailedNames.Count, changes.DeactivatedNames.Count, changes.Skipped);
+            return changes;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The model update of provider {ProviderId} failed ({ExceptionType})", provider.ProviderId, exception.GetType().Name);
+            return new ProviderSyncChanges { Skipped = ProviderSyncSkip.ProviderError };
+        }
+    }
+
+    private async Task<ProviderSyncChanges> SyncProviderAsync(
+        LlmProviderSetting provider, List<LlmModelSetting> models, SyncRun run, CancellationToken cancellationToken)
+    {
+        var hasApiKey = !string.IsNullOrEmpty(provider.ProtectedApiKey);
+        if (provider.RequiresApiKey && !hasApiKey)
+        {
+            return new ProviderSyncChanges { Skipped = ProviderSyncSkip.NoKey };
+        }
+
+        if (!LlmProviderEndpointRule.IsAllowed(provider.BaseUrl, provider.RequiresApiKey, hasApiKey))
+        {
+            return new ProviderSyncChanges { Skipped = ProviderSyncSkip.ProviderError };
+        }
+
+        var list = await endpoints.ListModelsAsync(provider, cancellationToken);
+        if (list.Outcome != ModelListOutcome.Listed)
+        {
+            return new ProviderSyncChanges { Skipped = SkipOf(list.Outcome) };
+        }
+
+        var changes = new ProviderSyncChanges();
+        var stored = models.Where(model => model.ProviderId == provider.ProviderId).ToList();
+        await TestListedModelsAsync(provider, list.Models, stored, run, changes, cancellationToken);
+        await DisableVanishedModelsAsync(list.Models, stored, changes, cancellationToken);
+        return changes;
+    }
+
+    private async Task TestListedModelsAsync(
+        LlmProviderSetting provider, IReadOnlyList<DiscoveredModel> listed, List<LlmModelSetting> stored, SyncRun run,
+        ProviderSyncChanges changes, CancellationToken cancellationToken)
+    {
+        var candidates = listed
+            .Where(model => SyncedModelRules.IsUsableApiModelId(model.ApiModelId) && !NonChatModelPatterns.IsLikelyNonChatModel(model.ApiModelId))
+            .DistinctBy(model => model.ApiModelId, StringComparer.OrdinalIgnoreCase);
+        var testCalls = 0;
+        foreach (var candidate in candidates)
+        {
+            var existing = stored.FirstOrDefault(model =>
+                string.Equals(model.ApiModelId, candidate.ApiModelId, StringComparison.OrdinalIgnoreCase));
+            if (existing is { IsEnabled: true })
+            {
+                continue;
+            }
+
+            if (testCalls >= LlmModelSyncLimits.MaxTestCallsPerProvider)
+            {
+                changes.Skipped = ProviderSyncSkip.TestLimitReached;
+                break;
+            }
+
+            if (run.BudgetUsedUp || await IsBudgetUsedUpAsync(run.Budget, cancellationToken))
+            {
+                run.BudgetUsedUp = true;
+                changes.Skipped = ProviderSyncSkip.BudgetExhausted;
+                break;
+            }
+
+            var probe = await endpoints.TestModelAsync(provider, candidate.ApiModelId, cancellationToken);
+            testCalls++;
+            await RecordUsageAsync(probe, cancellationToken);
+            if (existing is null)
+            {
+                await AddTestedModelAsync(provider, candidate, probe, run, changes, cancellationToken);
+            }
+            else if (probe.Passed && await settings.EnableModelAsync(existing.ModelId, cancellationToken))
+            {
+                changes.NewNames.Add(existing.ModelName);
+                changes.AddResult(candidate.ApiModelId, existing.ModelName, probe);
+            }
+        }
+    }
+
+    private async Task AddTestedModelAsync(
+        LlmProviderSetting provider, DiscoveredModel candidate, ModelProbeResult probe, SyncRun run, ProviderSyncChanges changes,
+        CancellationToken cancellationToken)
+    {
+        var name = SyncedModelRules.CleanName(candidate.ModelName, candidate.ApiModelId);
+        var modelId = SyncedModelRules.NewModelId(provider.ProviderId, candidate.ApiModelId, run.TakenModelIds.Contains);
+        var added = await settings.TryAddModelAsync(
+            new LlmModelSetting
+            {
+                Id = Guid.NewGuid(),
+                ModelId = modelId,
+                ModelName = name,
+                ApiModelId = candidate.ApiModelId,
+                ProviderId = provider.ProviderId,
+                IsEnabled = probe.Passed,
+                IsDefault = false,
+            },
+            cancellationToken);
+        if (!added)
+        {
+            return;
+        }
+
+        run.TakenModelIds.Add(modelId);
+        (probe.Passed ? changes.NewNames : changes.FailedNames).Add(name);
+        changes.AddResult(candidate.ApiModelId, name, probe);
+    }
+
+    private async Task DisableVanishedModelsAsync(
+        IReadOnlyList<DiscoveredModel> listed, List<LlmModelSetting> stored, ProviderSyncChanges changes, CancellationToken cancellationToken)
+    {
+        if (listed.Count == 0)
+        {
+            return;
+        }
+
+        var listedIds = listed.Select(model => model.ApiModelId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var model in stored.Where(model => model.IsEnabled && !model.IsDefault && !listedIds.Contains(model.ApiModelId)))
+        {
+            if (await settings.DisableNonDefaultModelAsync(model.ModelId, cancellationToken))
+            {
+                changes.DeactivatedNames.Add(model.ModelName);
+            }
+        }
+    }
+
+    private async Task<bool> IsBudgetUsedUpAsync(int budget, CancellationToken cancellationToken) =>
+        breaker.GateClosed
+        || DailyTokenBudgetRule.IsUsedUp(
+            await usage.GetTotalTokensAsync(clock.Today, cancellationToken), breaker.UnwrittenTokens(clock.Today), budget);
+
+    private async Task RecordUsageAsync(ModelProbeResult probe, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await usage.AddAsync(clock.Today, probe.InputTokens, probe.OutputTokens, cancellationToken);
+            breaker.RecordSucceededWrite();
+        }
+        catch (UsageStorageException exception)
+        {
+            breaker.RecordFailedWrite(clock.Today, probe.InputTokens, probe.OutputTokens);
+            logger.LogWarning(
+                "The token usage of a model test could not be stored ({ExceptionType}); its tokens are counted in memory",
+                exception.InnerException?.GetType().Name);
+        }
+    }
+
+    private static ProviderSyncSkip SkipOf(ModelListOutcome outcome) => outcome switch
+    {
+        ModelListOutcome.NoKey => ProviderSyncSkip.NoKey,
+        ModelListOutcome.Unreachable => ProviderSyncSkip.Unreachable,
+        _ => ProviderSyncSkip.ProviderError,
+    };
+}

@@ -74,6 +74,31 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
     public Task<LlmModelSetting?> FindDefaultModelAsync(CancellationToken cancellationToken) =>
         context.LlmModelSettings.AsNoTracking().FirstOrDefaultAsync(model => model.IsDefault, cancellationToken);
 
+    public async Task<bool> TryAddModelAsync(LlmModelSetting model, CancellationToken cancellationToken)
+    {
+        var entry = context.LlmModelSettings.Add(model);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            entry.State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public async Task<bool> EnableModelAsync(string modelId, CancellationToken cancellationToken) =>
+        await context.LlmModelSettings
+            .Where(model => model.ModelId == modelId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(model => model.IsEnabled, true), cancellationToken) == 1;
+
+    public async Task<bool> DisableNonDefaultModelAsync(string modelId, CancellationToken cancellationToken) =>
+        await context.LlmModelSettings
+            .Where(model => model.ModelId == modelId && !model.IsDefault)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(model => model.IsEnabled, false), cancellationToken) == 1;
+
     public async Task<bool> SetDefaultModelAsync(string modelId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
