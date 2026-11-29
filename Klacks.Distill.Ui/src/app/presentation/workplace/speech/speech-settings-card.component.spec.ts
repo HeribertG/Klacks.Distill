@@ -116,7 +116,7 @@ describe('SpeechSettingsCardComponent', () => {
 
       const address = field<HTMLInputElement>('speech-address');
       expect(address.value).toBe('http://127.0.0.1:8099/');
-      expect(address.placeholder).toBe('http://127.0.0.1:8099/');
+      expect(address.placeholder).toBe('http://127.0.0.1:5095/');
       expect(address.getAttribute('autocomplete')).toBe('off');
       expect(textOf(field('speech-address-hint'))).toContain('https://');
       expect(textOf(field('speech-address-hint'))).toContain('localhost, 127.0.0.1 or [::1]');
