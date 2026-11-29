@@ -32,7 +32,7 @@ public class NoteOpenLinkResolveApiTests
     private const string WebLink = "https://outlook.live.com/owa/?ItemID=AQMk-api-weblink&exvsurl=1&viewmodel=ReadMessageItem";
     private const int TokenLifetimeSeconds = 3600;
 
-    private static readonly DateTime Now = new(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Now = DateTime.UtcNow;
 
     private FakeMicrosoftTokenClient _tokens = null!;
     private FakeGraphHttpHandler _graph = null!;
@@ -324,7 +324,7 @@ public class NoteOpenLinkResolveApiTests
         context.MessageNotes.Add(new MessageNote
         {
             Id = Guid.NewGuid(), MessageRefId = messageRef.Id, Topic = "T", Gist = "G", Importance = 3, Reason = "R", Language = "en",
-            CreatedUtc = Now, ExpiresUtc = Now.AddDays(1),
+            CreatedUtc = Now, ExpiresUtc = Now.AddDays(PipelineDefaults.NoteRetentionDays),
         });
         await context.SaveChangesAsync();
     }

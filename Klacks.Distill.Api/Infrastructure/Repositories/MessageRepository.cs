@@ -253,11 +253,18 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
     }
 
     public async Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(
-        IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken)
+        IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null)
     {
-        var rows = await (from message in context.MessageRefs.AsNoTracking()
+        var withNote = context.MessageRefs.AsNoTracking()
+            .Where(message => messageRefIds.Contains(message.Id) && context.MessageNotes.Any(note => note.MessageRefId == message.Id));
+        if (hideExpiredAtUtc is { } atUtc)
+        {
+            var expired = context.MessageNotes.Where(NoteExpiry.ExpiredAt(atUtc)).Select(note => note.MessageRefId);
+            withNote = withNote.Where(message => !expired.Contains(message.Id));
+        }
+
+        var rows = await (from message in withNote
                           join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
-                          where messageRefIds.Contains(message.Id) && context.MessageNotes.Any(note => note.MessageRefId == message.Id)
                           select new
                           {
                               message.Id, account.Kind, account.SlackWorkspaceUrl, message.ExternalId, message.ChatThreadTs,

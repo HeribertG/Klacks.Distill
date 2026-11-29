@@ -190,7 +190,7 @@ public class ResolveMailOpenLinkCommandHandlerTests
     [Test]
     public async Task An_unknown_note_is_not_found()
     {
-        _messages.ListLinkSourcesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([]);
+        _messages.ListLinkSourcesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>(), Arg.Any<DateTime?>()).Returns([]);
 
         (await Handle()).Result.ShouldBe(ResolveMailOpenLinkResult.NoteNotFound);
     }
@@ -358,6 +358,7 @@ public class ResolveMailOpenLinkCommandHandlerTests
     private ResolveMailOpenLinkCommandHandler Handler(NoteLinkResolver links, string clientId) => new(
         _messages, _accounts, links, _graphTokens, _graph, _gate, _time,
         Options.Create(new MicrosoftSignInOptions { ClientId = clientId }),
+        Options.Create(new DistillOptions()),
         new CapturingLogger<ResolveMailOpenLinkCommandHandler>(_logs));
 
     private Task<ResolveMailOpenLinkOutcome> Handle() =>
@@ -374,7 +375,7 @@ public class ResolveMailOpenLinkCommandHandlerTests
         messageId, state);
 
     private void SourceIs(NoteLinkSource source) =>
-        _messages.ListLinkSourcesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        _messages.ListLinkSourcesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>(), Arg.Any<DateTime?>())
             .Returns(new Dictionary<Guid, NoteLinkSource> { [_messageRefId] = source });
 
     private void GraphAnswers(GraphWebLinkLookup lookup) =>

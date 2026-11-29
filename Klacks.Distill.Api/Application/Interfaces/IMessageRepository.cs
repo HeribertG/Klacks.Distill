@@ -98,7 +98,12 @@ public interface IMessageRepository
     /// reference's external id and thread timestamp, and for a mail the account's id, sign-in kind, login name, server and open-link
     /// state and the reference's Message-ID. Single columns only, never an entity (no secret is read). Display only, never handed to
     /// a model. Unknown ids are left out. Only references that have a note are returned (a failed or skipped reference has none, so it
-    /// has no open link).
+    /// has no open link). With <paramref name="hideExpiredAtUtc"/> set, a reference whose note's <c>expires_utc</c> is at or before
+    /// that time is left out as well, as the note list leaves the note out while the retention purge is on.
     /// </summary>
-    Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken);
+    /// <param name="messageRefIds">The references whose link sources are wanted</param>
+    /// <param name="cancellationToken">Cancels the query</param>
+    /// <param name="hideExpiredAtUtc">The time at which a note counts as expired; null returns every reference with a note</param>
+    Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(
+        IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null);
 }

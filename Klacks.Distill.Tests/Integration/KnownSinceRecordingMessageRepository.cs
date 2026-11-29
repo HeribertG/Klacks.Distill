@@ -68,6 +68,7 @@ internal sealed class KnownSinceRecordingMessageRepository(IMessageRepository in
         return result;
     }
 
-    public Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken) =>
-        inner.ListLinkSourcesAsync(messageRefIds, cancellationToken);
+    public Task<Dictionary<Guid, NoteLinkSource>> ListLinkSourcesAsync(
+        IReadOnlyCollection<Guid> messageRefIds, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
+        inner.ListLinkSourcesAsync(messageRefIds, cancellationToken, hideExpiredAtUtc);
 }

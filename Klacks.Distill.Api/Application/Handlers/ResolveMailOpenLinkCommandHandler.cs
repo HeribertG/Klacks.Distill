@@ -26,7 +26,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// is handed on only when <see cref="OutlookWebLinkRule"/> accepts it. A 403 from Graph marks the open links for renewal (checked
 /// against the sign-in the refused token came from), a 401 drops the cached Graph token, a 429 closes the gate for its (capped) wait;
 /// none of them touches the mailbox. Nothing is stored except what the token resolver stores. Log lines carry the reference id and
-/// the kind only, never the Message-ID, the link or a token.
+/// the kind only, never the Message-ID, the link or a token. While the retention purge is switched on, a note whose 90 days are over
+/// is not found from that second on, as the note list no longer shows it, also before the next purge run has deleted it.
 /// </summary>
 /// <param name="messages">Reads the link source of the note (display data only, never model-facing)</param>
 /// <param name="accounts">Reads the account of the note</param>
@@ -34,8 +35,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="graphTokens">Gives the Graph token and records a renewal</param>
 /// <param name="graph">Looks up the webLink</param>
 /// <param name="lookupGate">Limits Graph lookups per account and holds a throttle</param>
-/// <param name="timeProvider">Now, for the gate</param>
+/// <param name="timeProvider">Now, for the gate and the time at which a note counts as expired</param>
 /// <param name="options">Whether the Microsoft sign-in is configured</param>
+/// <param name="distillOptions">The purge switch</param>
 /// <param name="logger">Logs by reference id and kind</param>
 public sealed class ResolveMailOpenLinkCommandHandler(
     IMessageRepository messages,
@@ -46,13 +48,15 @@ public sealed class ResolveMailOpenLinkCommandHandler(
     IGraphLookupGate lookupGate,
     TimeProvider timeProvider,
     IOptions<MicrosoftSignInOptions> options,
+    IOptions<DistillOptions> distillOptions,
     ILogger<ResolveMailOpenLinkCommandHandler> logger) : IRequestHandler<ResolveMailOpenLinkCommand, ResolveMailOpenLinkOutcome>
 {
     private const int MinRetryAfterSeconds = 1;
 
     public async Task<ResolveMailOpenLinkOutcome> Handle(ResolveMailOpenLinkCommand request, CancellationToken cancellationToken)
     {
-        var sources = await messages.ListLinkSourcesAsync([request.MessageRefId], cancellationToken);
+        DateTime? hideExpiredAtUtc = distillOptions.Value.NotePurgeEnabled ? timeProvider.GetUtcNow().UtcDateTime : null;
+        var sources = await messages.ListLinkSourcesAsync([request.MessageRefId], cancellationToken, hideExpiredAtUtc);
         if (!sources.TryGetValue(request.MessageRefId, out var source))
         {
             return ResolveMailOpenLinkOutcome.NotFound();
