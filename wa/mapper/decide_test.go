@@ -157,7 +157,7 @@ func TestTheSameInputGivesTheSameIds(t *testing.T) {
 		t.Fatal("ids must be stable")
 	}
 	other := base()
-	other.ChatCanonical = "4915100000000"
+	other.ChatCanonical = "999999999999999"
 	if Decide(other, idKey).Message.Chat.Key == first.Message.Chat.Key {
 		t.Fatal("another chat must give another key")
 	}

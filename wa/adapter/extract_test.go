@@ -53,9 +53,9 @@ func extended(text string, ctx *waE2E.ContextInfo) *waE2E.Message {
 func TestExtract(t *testing.T) {
 	mention := groupMsg(extended("@Owner kommst du?", &waE2E.ContextInfo{MentionedJID: []string{"111111111111111@lid"}}))
 	mentionByPN := groupMsg(extended("@Owner", &waE2E.ContextInfo{MentionedJID: []string{"41790000042:7@s.whatsapp.net"}}))
-	mentionOfSomeoneElse := groupMsg(extended("@Peter", &waE2E.ContextInfo{MentionedJID: []string{"4915100000001@s.whatsapp.net"}}))
+	mentionOfSomeoneElse := groupMsg(extended("@Peter", &waE2E.ContextInfo{MentionedJID: []string{"222222222222222@lid"}}))
 	reply := groupMsg(extended("ja", &waE2E.ContextInfo{Participant: proto.String("41790000042@s.whatsapp.net"), StanzaID: proto.String("ABC")}))
-	replyToSomeoneElse := groupMsg(extended("ja", &waE2E.ContextInfo{Participant: proto.String("4915100000001@s.whatsapp.net"), StanzaID: proto.String("ABC")}))
+	replyToSomeoneElse := groupMsg(extended("ja", &waE2E.ContextInfo{Participant: proto.String("222222222222222@lid"), StanzaID: proto.String("ABC")}))
 	everyone := groupMsg(extended("@alle", &waE2E.ContextInfo{GroupMentions: []*waE2E.GroupMention{{GroupJID: proto.String("120363000000000001@g.us")}}}))
 	everyone.IsGroupMentioned = true
 	photo := groupMsg(&waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: proto.String("Bild"), ViewOnce: proto.Bool(true)}})
@@ -167,7 +167,7 @@ func TestExtractedViewsThroughTheRules(t *testing.T) {
 }
 
 func TestSelfRecognisesBothAddressesAndNeitherWhenEmpty(t *testing.T) {
-	if !me.is("41790000042@s.whatsapp.net") || !me.is("111111111111111@lid") || me.is("4915100000001@s.whatsapp.net") || me.is("not a jid") {
+	if !me.is("41790000042@s.whatsapp.net") || !me.is("111111111111111@lid") || me.is("222222222222222@lid") || me.is("not a jid") {
 		t.Fatal("self matching")
 	}
 	if (Self{}).is("@s.whatsapp.net") || (Self{}).is("111111111111111@lid") {
