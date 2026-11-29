@@ -59,4 +59,19 @@ public class MailAuthenticationReportTests
         text.ShouldNotContain("<script>");
         text.ShouldContain("authserv-id (unusual value)");
     }
+
+    [Test]
+    public void A_value_with_an_at_sign_is_never_printed_because_it_can_be_an_address()
+    {
+        var facts = new MailAuthenticationFacts(
+            ["github.com"],
+            [new AuthenticationResultsFact(true, "local-part-9d3f@mx.google.com", [new AuthenticationMethodFact("dkim", "pass", null, "github.com", null, null)])],
+            [],
+            false);
+
+        var text = string.Join('\n', MailAuthenticationReport.Lines("imap.gmail.com", null, [new MailAuthenticationSample(true, facts)]));
+
+        text.ShouldNotContain("local-part-9d3f");
+        text.ShouldContain("authserv-id (unusual value)");
+    }
 }

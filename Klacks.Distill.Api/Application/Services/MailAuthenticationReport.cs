@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// The lines of the offline inspection: for each mail that claims a known service or that the owner chose, its From domains, every
 /// field (topmost first) with its authserv-id, parsed flag and method=result pairs with header.from, header.d, the header.i domain and
 /// the reason token, the ARC authserv-ids and the verdict under the given row (a candidate row or none); other mails are only counted.
-/// Every value is printed only when it is a plain token (lower-case letters, digits, ".", "-", "_", "@"), otherwise as a placeholder.
+/// Every value is printed only when it is a plain token (lower-case letters, digits, ".", "-", "_"; never "@", so no address can be
+/// printed), otherwise as a placeholder.
 /// </summary>
 internal static partial class MailAuthenticationReport
 {
@@ -73,6 +74,6 @@ internal static partial class MailAuthenticationReport
 
     private static string Format(string template, params object[] values) => string.Format(CultureInfo.InvariantCulture, template, values);
 
-    [GeneratedRegex(@"\A[a-z0-9._@-]{1,253}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[a-z0-9._-]{1,253}\z", RegexOptions.CultureInvariant)]
     private static partial Regex PlainToken();
 }
