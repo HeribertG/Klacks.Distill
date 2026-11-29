@@ -393,6 +393,19 @@ public class LlmModelSyncTests
     }
 
     [Test]
+    public async Task A_provider_changed_during_its_last_test_call_disables_nothing()
+    {
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true, addedBySync: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("fresh");
+        _endpoints.DuringTest = () => ChangeProviderAsync(Groq, "clearKey");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.Single().Skipped.ShouldBe(ProviderSyncSkip.ChangedDuringSync);
+        (await ModelsAsync()).Single(model => model.ModelId == "groq-gone").IsEnabled.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_provider_changed_while_an_earlier_one_is_updated_is_not_even_listed()
     {
         _context.LlmProviderSettings.Add(Provider(Local, priority: 5, requiresApiKey: false, protectedKey: null));

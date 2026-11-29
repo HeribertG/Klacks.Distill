@@ -28,8 +28,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 ///   cancelled; a test call cancelled with the update counts the estimate of <see cref="LlmModelSyncLimits"/>.
 /// - A new model is stored enabled when its test passed, else disabled (failed). A disabled stored model is enabled when its test passes
 ///   and stays as it is when it fails (then it is neither counted nor logged). An enabled stored model is never tested or changed.
-/// - Before every outbound call (the list and each test call) the provider row is read again; when it is gone, disabled, or its key,
-///   endpoint or key requirement changed, the provider is stopped at once (<see cref="ProviderSyncSkip.ChangedDuringSync"/>): no further
+/// - Before every outbound call (the list and each test call) and once more after the last call, before anything is disabled, the
+///   provider row is read again; when it is gone, disabled, or its key, endpoint or key requirement changed, the provider is stopped at
+///   once (this wins over a budget or test-limit skip) (<see cref="ProviderSyncSkip.ChangedDuringSync"/>): no further
 ///   call, nothing disabled. A model of a provider deleted meanwhile is never stored (the foreign key refuses it).
 /// - Only models the update itself stored (<see cref="LlmModelSetting.AddedBySync"/>) are retested when disabled and disabled when they
 ///   vanish; a model added by hand or switched by the owner is never tested, enabled or disabled by the update.
@@ -137,6 +138,11 @@ public sealed class SyncLlmModelsCommandHandler(
         var changes = new ProviderSyncChanges { ListIncomplete = list.Incomplete };
         var stored = models.Where(model => model.ProviderId == provider.ProviderId).ToList();
         await TestListedModelsAsync(provider, list.Models, stored, run, changes, cancellationToken);
+        if (changes.Skipped != ProviderSyncSkip.ChangedDuringSync && await IsChangedAsync(provider, cancellationToken))
+        {
+            changes.Skipped = ProviderSyncSkip.ChangedDuringSync;
+        }
+
         if (!list.Incomplete && changes.Skipped != ProviderSyncSkip.ChangedDuringSync)
         {
             await DisableVanishedModelsAsync(list.Models, stored, changes, cancellationToken);
