@@ -16,21 +16,25 @@ import (
 	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
 )
 
-const readTimeout = 2 * time.Second
+const (
+	readTimeout  = 2 * time.Second
+	pollInterval = 5 * time.Millisecond
+)
 
 // Fake is an adapter whose behaviour is given by functions; nil functions do nothing.
 type Fake struct {
-	mu        sync.Mutex
-	Events    session.Events
-	Self      *contract.Self
-	OpenErr   error
-	OnLink    func(f *Fake, method, phone string)
-	OnCancel  func(f *Fake)
-	OnConnect func(f *Fake)
-	OnUnlink  func(f *Fake) bool
-	AfterOpen func(f *Fake)
-	Calls     []string
-	gates     map[string]chan struct{}
+	mu           sync.Mutex
+	Events       session.Events
+	Self         *contract.Self
+	OpenErr      error
+	OnLink       func(f *Fake, method, phone string)
+	OnCancel     func(f *Fake)
+	OnConnect    func(f *Fake)
+	OnUnlink     func(f *Fake) bool
+	AfterOpen    func(f *Fake)
+	OnDisconnect func(f *Fake)
+	Calls        []string
+	gates        map[string]chan struct{}
 }
 
 func (f *Fake) record(call string) {
@@ -76,7 +80,12 @@ func (f *Fake) Connect(context.Context) {
 	}
 }
 
-func (f *Fake) Disconnect() { f.record("disconnect") }
+func (f *Fake) Disconnect() {
+	if f.OnDisconnect != nil {
+		f.OnDisconnect(f)
+	}
+	f.record("disconnect")
+}
 
 func (f *Fake) Unlink(context.Context) bool {
 	f.record("unlink")
@@ -108,11 +117,57 @@ type Harness struct {
 	Ticks chan time.Time
 	Done  chan int
 	Fake  *Fake
+
+	timers *manualTimers
+}
+
+type manualTimers struct {
+	mu     sync.Mutex
+	manual map[time.Duration]bool
+	chans  map[time.Duration]chan time.Time
+}
+
+func (m *manualTimers) set(d time.Duration, c chan time.Time) {
+	m.mu.Lock()
+	m.chans[d] = c
+	m.mu.Unlock()
+}
+
+func (m *manualTimers) get(d time.Duration) chan time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.chans[d]
+}
+
+// Fire releases the newest manual timer of duration d; it waits up to two seconds for the engine to create it.
+func (h *Harness) Fire(d time.Duration) {
+	h.T.Helper()
+	deadline := time.Now().Add(readTimeout)
+	for time.Now().Before(deadline) {
+		if c := h.timers.get(d); c != nil {
+			c <- FixedNow.Add(d)
+			return
+		}
+		time.Sleep(pollInterval)
+	}
+	h.T.Fatalf("no timer of %v was created", d)
 }
 
 var FixedNow = time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
 
+// Start runs an engine whose timers for the listed durations fire at once and all others never.
 func Start(t *testing.T, fake *Fake, hello contract.Hello, fire ...time.Duration) *Harness {
+	t.Helper()
+	return start(t, fake, hello, fire, nil)
+}
+
+// StartManual runs an engine whose timers for the listed durations fire only when the test calls Fire.
+func StartManual(t *testing.T, fake *Fake, hello contract.Hello, manual ...time.Duration) *Harness {
+	t.Helper()
+	return start(t, fake, hello, nil, manual)
+}
+
+func start(t *testing.T, fake *Fake, hello contract.Hello, fire, manual []time.Duration) *Harness {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
@@ -120,6 +175,10 @@ func Start(t *testing.T, fake *Fake, hello contract.Hello, fire ...time.Duration
 	fires := map[time.Duration]bool{}
 	for _, d := range fire {
 		fires[d] = true
+	}
+	timers := &manualTimers{manual: map[time.Duration]bool{}, chans: map[time.Duration]chan time.Time{}}
+	for _, d := range manual {
+		timers.manual[d] = true
 	}
 	cfg := session.Config{
 		Hello: hello,
@@ -129,13 +188,16 @@ func Start(t *testing.T, fake *Fake, hello contract.Hello, fire ...time.Duration
 			if fires[d] {
 				c <- FixedNow.Add(d)
 			}
+			if timers.manual[d] {
+				timers.set(d, c)
+			}
 			return c
 		},
 		HeartbeatTicks: ticks,
 		CheckStore:     func(string) error { return nil },
 		Log:            nil,
 	}
-	h := &Harness{T: t, In: inW, Out: bufio.NewReader(outR), Ticks: ticks, Done: make(chan int, 1), Fake: fake}
+	h := &Harness{T: t, In: inW, Out: bufio.NewReader(outR), Ticks: ticks, Done: make(chan int, 1), Fake: fake, timers: timers}
 	go func() {
 		code := session.New(cfg, fake, contract.NewWriter(outW)).Run(context.Background(), inR)
 		_ = outW.Close()
