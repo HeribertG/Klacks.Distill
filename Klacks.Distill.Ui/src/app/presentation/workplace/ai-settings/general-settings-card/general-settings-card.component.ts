@@ -18,6 +18,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
 import { LanguageService } from '../../../../application/preferences/language.service';
+import { COMMON_SAVED_KEY } from '../../../../domain/constants/common-keys.constants';
 import { AiSettingsLimits } from '../../../../domain/constants/ai-settings-limits.constants';
 import { isValidBudget, parseBudget } from '../../../../domain/helpers/daily-budget.helper';
 import { formatCount } from '../../../../domain/helpers/number-format.helper';
@@ -29,7 +30,6 @@ import { IconCommandDirective } from '../../../shared/icon-command/icon-command.
 import { ToastService } from '../../../toast/toast.service';
 import { GENERAL_ICONS } from './general-icons.constants';
 
-const SAVED_KEY = 'common.saved';
 const BUDGET_ERROR_KEY = 'ai-settings.general.error.budget';
 const ZERO_TITLE_KEY = 'ai-settings.general.budget-confirm-title';
 const ZERO_MESSAGE_KEY = 'ai-settings.general.budget-confirm';
@@ -128,7 +128,7 @@ export class GeneralSettingsCardComponent {
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe((key) => {
         if (key === null) {
-          this.toast.showSuccess(this.translate.instant(SAVED_KEY));
+          this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
           return;
         }
         this.saveErrorKey.set(key);

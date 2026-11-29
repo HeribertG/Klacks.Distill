@@ -34,6 +34,7 @@ import { finalize } from 'rxjs';
 import { PROVIDER_ADDRESS_REQUIRED_KEY } from '../../../../../application/ai-settings/ai-settings-error-keys.constants';
 import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
 import { ProviderSaveOutcome } from '../../../../../application/ai-settings/provider-save-outcome.interface';
+import { COMMON_SAVED_KEY } from '../../../../../domain/constants/common-keys.constants';
 import { AiSettingsLimits } from '../../../../../domain/constants/ai-settings-limits.constants';
 import { endpointChanged } from '../../../../../domain/helpers/provider-address.helper';
 import { parsePriority, providerAddressErrorKey, providerCommonErrorKey } from '../../../../../domain/helpers/provider-entry.helper';
@@ -43,8 +44,6 @@ import { ProviderForm } from '../../../../../domain/models/llm/provider-form.int
 import { PasswordInputComponent } from '../../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../../toast/toast.service';
-
-const SAVED_KEY = 'common.saved';
 
 @Component({
   selector: 'app-provider-edit-dialog',
@@ -166,7 +165,7 @@ export class ProviderEditDialogComponent {
   /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */
   private finish(outcome: ProviderSaveOutcome): void {
     if (outcome.saved) {
-      this.toast.showSuccess(this.translate.instant(SAVED_KEY));
+      this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
       this.activeModal.close(true);
       return;
     }

@@ -14,6 +14,7 @@ export const AppPaths = {
 } as const;
 
 export const SETTINGS_ACCOUNTS_FRAGMENT = 'accounts';
+export const SETTINGS_SPEECH_FRAGMENT = 'speech';
 
 export const DEFAULT_SIGNED_IN_URL = '/dashboard';
 export const LOGIN_URL = '/login';

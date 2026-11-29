@@ -1,0 +1,155 @@
+<div id="profile-microphone-container" class="container-dashboard">
+  <h2 id="profile-microphone-header" class="container-header">
+    {{ 'profile.microphone.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div class="custom-container">
+    <p id="profile-microphone-hint" class="tile-note">{{ 'profile.microphone.hint' | translate }}</p>
+
+    @if (test.speechNotConfigured()) {
+      <p id="profile-microphone-not-configured" class="tile-note" role="status">
+        {{ 'profile.microphone.not-configured' | translate }}
+        <a id="profile-microphone-settings-link" [routerLink]="settingsPath" [fragment]="speechFragment">{{
+          'profile.microphone.not-configured-link' | translate
+        }}</a>
+      </p>
+    }
+
+    <div class="block">
+      <label class="block-label" for="profile-microphone-device">{{ 'profile.microphone.device.label' | translate }}</label>
+      <div class="device-row">
+        <select
+          #deviceSelect
+          class="form-select"
+          id="profile-microphone-device"
+          [disabled]="test.phase() !== 'idle'"
+          aria-describedby="profile-microphone-device-hint"
+          (change)="test.selectDevice(deviceSelect.value)"
+        >
+          <option value="" [selected]="test.selectedDeviceId() === ''">{{ 'profile.microphone.device.default' | translate }}</option>
+          @for (device of test.devices(); track device.deviceId; let index = $index) {
+            <option [value]="device.deviceId" [selected]="device.deviceId === test.selectedDeviceId()">
+              {{ device.label !== '' ? device.label : ('profile.microphone.device.unnamed' | translate: { number: index + 1 }) }}
+            </option>
+          }
+        </select>
+        <button
+          appIconCommand
+          type="button"
+          id="profile-microphone-refresh"
+          [label]="'profile.microphone.device.refresh' | translate"
+          (click)="test.refreshDevices()"
+        >
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="form-text" id="profile-microphone-device-hint">
+        @if (!test.labelsKnown()) {
+          {{ 'profile.microphone.device.labels-hint' | translate }}
+        }
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="block-head">
+        <h3 id="profile-microphone-check-title" class="block-title">{{ 'profile.microphone.check.title' | translate }}</h3>
+        <button
+          appIconCommand
+          type="button"
+          id="profile-microphone-check-run"
+          [label]="'profile.microphone.check.run' | translate"
+          [attr.aria-disabled]="test.diagnosing() || test.phase() !== 'idle'"
+          [attr.aria-busy]="test.diagnosing()"
+          (click)="test.runCheck()"
+        >
+          <fa-icon [icon]="icons.runCheck" aria-hidden="true" />
+        </button>
+      </div>
+      <ul id="profile-microphone-checks" class="check-list" aria-labelledby="profile-microphone-check-title" aria-live="polite">
+        @for (line of test.lines(); track line.id) {
+          <li class="check" [id]="'profile-microphone-check-' + line.id" [attr.data-state]="line.state">
+            <fa-icon class="check-icon" [icon]="stateIcons[line.state]" [animation]="line.state === 'running' ? 'spin' : undefined" aria-hidden="true" />
+            <span class="check-name">{{ checkNames[line.id] | translate }}</span>
+            &ngsp;
+            <span class="check-text">{{ line.textKey | translate }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3 id="profile-microphone-record-title" class="block-title">{{ 'profile.microphone.record.title' | translate }}</h3>
+      <div class="commands">
+        <button
+          appIconCommand
+          type="button"
+          id="profile-microphone-record"
+          [label]="
+            (test.phase() === 'recording' ? 'profile.microphone.record.stop' : 'profile.microphone.record.start') | translate: recordingSeconds
+          "
+          [tone]="test.phase() === 'recording' ? 'active' : 'default'"
+          [attr.aria-disabled]="test.phase() === 'starting' || test.phase() === 'sending' || test.diagnosing()"
+          (click)="test.toggleRecording()"
+        >
+          <fa-icon [icon]="test.phase() === 'recording' ? icons.stopRecording : icons.record" aria-hidden="true" />
+        </button>
+        <button
+          appIconCommand
+          type="button"
+          id="profile-microphone-play"
+          [label]="(test.playing() ? 'profile.microphone.record.stop-play' : 'profile.microphone.record.play') | translate"
+          [tone]="test.playing() ? 'active' : 'default'"
+          [attr.aria-disabled]="!test.hasRecording() || test.phase() !== 'idle'"
+          (click)="test.togglePlayback()"
+        >
+          <fa-icon [icon]="test.playing() ? icons.stopPlayback : icons.play" aria-hidden="true" />
+        </button>
+        <div
+          id="profile-microphone-meter"
+          class="meter"
+          role="meter"
+          aria-valuemin="0"
+          [attr.aria-valuemax]="barCount"
+          [attr.aria-valuenow]="test.level()"
+          [attr.aria-label]="'profile.microphone.record.level' | translate"
+        >
+          @for (bar of bars; track bar) {
+            <span class="bar" [class.lit]="bar < test.level()"></span>
+          }
+        </div>
+      </div>
+
+      <p id="profile-microphone-state" class="state" role="status" aria-live="polite">
+        @switch (test.phase()) {
+          @case ('starting') {
+            {{ 'profile.microphone.record.starting' | translate }}
+          }
+          @case ('recording') {
+            {{ 'profile.microphone.record.recording' | translate }}
+          }
+          @case ('sending') {
+            {{ 'profile.microphone.record.sending' | translate }}
+          }
+        }
+      </p>
+
+      <div id="profile-microphone-result" class="result-box" role="status" aria-live="polite">
+        @if (test.resultText(); as text) {
+          <div class="result" id="profile-microphone-result-text">{{ text }}</div>
+        } @else if (test.resultText() === '') {
+          <div class="result empty" id="profile-microphone-result-empty">{{ 'profile.microphone.record.empty' | translate }}</div>
+        }
+      </div>
+
+      <div id="profile-microphone-error" class="tile-error" role="alert" aria-live="assertive">
+        @if (test.errorKey(); as key) {
+          <div class="alert alert-danger">{{ key | translate }}</div>
+        }
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>

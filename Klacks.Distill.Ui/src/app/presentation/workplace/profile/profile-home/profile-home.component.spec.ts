@@ -11,7 +11,7 @@ import { ProfileHomeComponent } from './profile-home.component';
 describe('ProfileHomeComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('shows the headline and one row with the three small tiles, laid out like the profile page of the sister product', () => {
+  it('shows the headline and one row with the four small tiles, laid out like the profile page of the sister product', () => {
     TestBed.configureTestingModule({
       imports: [ProfileHomeComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation(), { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } }],
@@ -25,10 +25,11 @@ describe('ProfileHomeComponent', () => {
     const rows = Array.from(host.querySelectorAll('.container-dashboard > .container-profilline'));
     expect(rows.length).toBe(1);
     const tiles = Array.from(rows[0].children);
-    expect(tiles.map((tile) => tile.tagName.toLowerCase())).toEqual(['app-profile-custom-setting', 'app-profile-password', 'app-profile-picture']);
+    expect(tiles.map((tile) => tile.tagName.toLowerCase())).toEqual(['app-profile-custom-setting', 'app-profile-password', 'app-profile-picture', 'app-profile-microphone-test']);
     expect(tiles[0].className).toBe('container-profile-small container-profile-login-margin first border-right-card border-bottom-card');
     expect(tiles[1].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
     expect(tiles[2].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
+    expect(tiles[3].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
     expect(host.querySelector('.container-dashboard > .bottom-border-space')).not.toBeNull();
   });
 });

@@ -13,6 +13,8 @@ import { SettingsComponent } from './settings.component';
 
 const ACCOUNTS = '/api/source-accounts';
 const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
+const SPEECH_SETTINGS = '/api/speech/settings';
+const SPEECH_STATUS = '/api/speech/status';
 
 describe('SettingsComponent', () => {
   let harness: RouterTestingHarness;
@@ -26,6 +28,11 @@ describe('SettingsComponent', () => {
     http.expectOne('/api/settings').flush(settingsOf());
     http.expectOne(SYNC_LOG).flush([]);
     http.expectOne(ACCOUNTS).flush([]);
+  };
+
+  const answerSpeech = (): void => {
+    http.expectOne(SPEECH_SETTINGS).flush({ engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: false });
+    http.expectOne(SPEECH_STATUS).flush({ engine: 'LocalStt', ready: true, reason: null });
   };
 
   const open = async (url = '/settings', answerNow = true): Promise<void> => {
@@ -43,6 +50,7 @@ describe('SettingsComponent', () => {
     await harness.navigateByUrl(url);
     host = harness.routeNativeElement as HTMLElement;
     await settle(harness.fixture);
+    answerSpeech();
     if (answerNow) await answerAll();
   };
 
@@ -70,13 +78,14 @@ describe('SettingsComponent', () => {
     }
   });
 
-  it('has the headline "Settings" and two sections in this order: the AI and the accounts', async () => {
+  it('has the headline "Settings" and three sections in this order: the AI, the accounts and the speech', async () => {
     await open();
 
     expect(textOf(host.querySelector('h1'))).toBe('Settings');
-    expect(Array.from(host.querySelectorAll('button.section-header')).map((button) => textOf(button))).toEqual(['AI', 'Accounts']);
+    expect(Array.from(host.querySelectorAll('button.section-header')).map((button) => textOf(button))).toEqual(['AI', 'Accounts', 'Speech']);
     expect(body('settings-section-ai').querySelector('app-ai-settings')).not.toBeNull();
     expect(body('settings-section-accounts').querySelector('app-accounts-card')).not.toBeNull();
+    expect(body('settings-section-speech').querySelector('app-speech-settings-card')).not.toBeNull();
   });
 
   it('loads the AI lists and the accounts once, when the page opens, and shows the four cards', async () => {
@@ -93,6 +102,8 @@ describe('SettingsComponent', () => {
 
     expect(header(0).getAttribute('aria-expanded')).toBe('true');
     expect(header(1).getAttribute('aria-expanded')).toBe('true');
+    expect(header(2).getAttribute('aria-expanded')).toBe('true');
+    expect(header(2).getAttribute('aria-controls')).toBe('settings-section-speech');
     expect(header(0).getAttribute('aria-controls')).toBe('settings-section-ai');
     expect(header(1).getAttribute('aria-controls')).toBe('settings-section-accounts');
     expect(body('settings-section-ai').hidden).toBe(false);
@@ -119,7 +130,7 @@ describe('SettingsComponent', () => {
   it('offers neither the profile nor the theme nor the language: they stay on the profile page', async () => {
     await open();
 
-    expect(host.querySelector('select')).toBeNull();
+    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['speech-engine']);
     expect(host.querySelector('app-profile-custom-setting, app-profile-password')).toBeNull();
   });
 
@@ -128,6 +139,59 @@ describe('SettingsComponent', () => {
 
     expect(host.querySelector('app-accounts-card')?.id).toBe('accounts');
     expect(scrolled).toEqual([]);
+  });
+
+  it('gives the speech card the anchor "speech" and does not scroll without the fragment', async () => {
+    await open();
+
+    expect(host.querySelector('app-speech-settings-card')?.id).toBe('speech');
+    expect(textOf(host.querySelector('#speech-title'))).toBe('Speech recognition');
+    expect(scrolled).toEqual([]);
+  });
+
+  it('keeps the speech card when its section is closed and opened again, without loading again', async () => {
+    await open();
+
+    header(2).click();
+    await settle(harness.fixture);
+    expect(body('settings-section-speech').hidden).toBe(true);
+    header(2).click();
+    await settle(harness.fixture);
+
+    expect(body('settings-section-speech').hidden).toBe(false);
+    http.expectNone(SPEECH_SETTINGS);
+    expect(host.querySelector('#speech-engine')).not.toBeNull();
+  });
+
+  describe('a link with the fragment "speech"', () => {
+    it('scrolls to the speech card', async () => {
+      await open('/settings#speech');
+
+      expect(scrolled.map((element) => element.id)).toContain('speech');
+    });
+
+    it('scrolls once more when the AI and the accounts section have their first answer', async () => {
+      await open('/settings#speech', false);
+      expect(scrolled.map((element) => element.id)).toEqual(['speech']);
+
+      await answerAll();
+
+      expect(scrolled.map((element) => element.id)).toEqual(['speech', 'speech']);
+    });
+
+    it('opens the speech section first when it was closed', async () => {
+      await open();
+      header(2).click();
+      await settle(harness.fixture);
+      expect(body('settings-section-speech').hidden).toBe(true);
+
+      await harness.navigateByUrl('/settings#speech');
+      await settle(harness.fixture);
+
+      expect(header(2).getAttribute('aria-expanded')).toBe('true');
+      expect(body('settings-section-speech').hidden).toBe(false);
+      expect(scrolled.map((element) => element.id)).toEqual(['speech']);
+    });
   });
 
   describe('a link with the fragment "accounts"', () => {

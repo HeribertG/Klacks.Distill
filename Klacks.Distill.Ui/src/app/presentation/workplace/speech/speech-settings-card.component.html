@@ -1,0 +1,155 @@
+<form class="speech-form" (submit)="save($event)" novalidate>
+  <section class="card" aria-labelledby="speech-title">
+    <div class="card-head">
+      <h3 class="container-header" id="speech-title">{{ 'settings.speech.title' | translate }}</h3>
+      @if (page.settings() !== null) {
+        <button
+          appIconCommand
+          type="submit"
+          class="save-button"
+          id="speech-save"
+          [label]="'common.save' | translate"
+          [tone]="changed() ? 'active' : 'default'"
+          [disabled]="busy() || page.settingsLoading() || !changed()"
+        >
+          <fa-icon [icon]="icons.save" aria-hidden="true" />
+        </button>
+      }
+    </div>
+    <div class="container-line"></div>
+
+    <div class="card-body">
+      <p class="card-note" id="speech-privacy">{{ 'settings.speech.privacy' | translate }}</p>
+
+      <div class="load-state" role="status" aria-live="polite">
+        @if (page.settingsLoading() && page.settings() === null) {
+          {{ 'common.loading' | translate }}
+        }
+      </div>
+
+      @if (page.settingsErrorKey(); as key) {
+        <div class="alert alert-danger load-error" id="speech-load-error" role="alert">
+          <p class="error-text">{{ key | translate }}</p>
+          <button appIconCommand type="button" id="speech-reload" [label]="'settings.speech.reload' | translate" (click)="page.load()">
+            <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+          </button>
+        </div>
+      }
+
+      @if (page.settings(); as stored) {
+        <div class="field">
+          <label class="form-label" for="speech-engine">{{ 'settings.speech.engine' | translate }}</label>
+          <select
+            class="form-select engine-select"
+            id="speech-engine"
+            name="speech-engine"
+            #engineSelect
+            aria-describedby="speech-engine-hint speech-error"
+            (change)="onEngine(engineSelect.value)"
+          >
+            <option [value]="engines.NONE" [selected]="engine() === engines.NONE">{{ 'settings.speech.engine-none' | translate }}</option>
+            <option [value]="engines.LOCAL_STT" [selected]="engine() === engines.LOCAL_STT">
+              {{ 'settings.speech.engine-local' | translate }}
+            </option>
+          </select>
+          <div class="form-text" id="speech-engine-hint">{{ 'settings.speech.engine-hint' | translate }}</div>
+        </div>
+
+        @if (local()) {
+          <div class="field">
+            <label class="form-label" for="speech-address">{{ 'settings.speech.address' | translate }}</label>
+            <input
+              class="form-control"
+              type="url"
+              id="speech-address"
+              name="speech-address"
+              autocomplete="off"
+              spellcheck="false"
+              required
+              aria-required="true"
+              #addressInput
+              [value]="address()"
+              [placeholder]="exampleAddress"
+              [attr.maxlength]="addressMaxLength"
+              [class.is-invalid]="addressInvalid()"
+              [attr.aria-invalid]="addressInvalid() ? true : null"
+              aria-describedby="speech-address-hint speech-error"
+              (input)="onAddress(addressInput.value)"
+            />
+            <div class="form-text" id="speech-address-hint">{{ 'settings.speech.address-hint' | translate: example }}</div>
+          </div>
+
+          @if (!clearKey()) {
+            <div class="field">
+              <app-username-hint [username]="secretIdentity" />
+              <label class="form-label" for="speech-key">{{ 'settings.speech.key' | translate }}</label>
+              <app-password-input
+                inputId="speech-key"
+                name="speech-key"
+                autocomplete="new-password"
+                [passwordManagerOptOut]="true"
+                showLabelKey="ai-settings.provider.key-show"
+                hideLabelKey="ai-settings.provider.key-hide"
+                [maxLength]="keyMaxLength"
+                [disabled]="busy()"
+                describedBy="speech-key-state speech-key-hint speech-error"
+                [(value)]="apiKey"
+              />
+              <div class="form-text" id="speech-key-state">
+                @if (stored.hasApiKey) {
+                  {{ 'settings.speech.key-stored' | translate }}
+                }
+              </div>
+              <div class="form-text" id="speech-key-hint">{{ 'settings.speech.key-hint' | translate }}</div>
+            </div>
+          }
+
+          @if (stored.hasApiKey) {
+            <div class="form-check field">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                id="speech-clear-key"
+                #clearInput
+                [checked]="clearKey()"
+                (change)="onClearKey(clearInput.checked)"
+              />
+              <label class="form-check-label" for="speech-clear-key">{{ 'settings.speech.clear-key' | translate }}</label>
+            </div>
+          }
+
+          @if (keyWillBeDropped()) {
+            <div class="alert alert-warning" id="speech-key-warning" role="status">
+              {{ 'settings.speech.address-change-warning' | translate }}
+            </div>
+          }
+        }
+      }
+
+      <div class="status-row">
+        <p class="status-line" id="speech-status" role="status" aria-live="polite">
+          @if (page.statusLoading()) {
+            <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
+            {{ 'common.loading' | translate }}
+          } @else if (statusTextKey(); as key) {
+            <fa-icon [icon]="statusReady() ? icons.ready : icons.notReady" aria-hidden="true" />
+            {{ key | translate }}
+          }
+        </p>
+        <button appIconCommand type="button" id="speech-status-refresh" [label]="'settings.speech.refresh' | translate" (click)="page.loadStatus()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+      <p class="card-note" id="speech-status-hint">{{ 'settings.speech.status-hint' | translate }}</p>
+
+      <div class="field-error" id="speech-error" role="alert" aria-live="assertive">
+        @if (errorKey(); as key) {
+          <p class="error-text">{{ key | translate }}</p>
+          @if (keyEmptied()) {
+            <p class="error-text">{{ 'ai-settings.provider.key-retype' | translate }}</p>
+          }
+        }
+      </div>
+    </div>
+  </section>
+</form>

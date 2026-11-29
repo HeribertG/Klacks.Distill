@@ -70,12 +70,12 @@ import {
 } from './ai-settings-error-keys.constants';
 import { LoadedResource } from '../shared/loaded-resource';
 import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
+import { WriteResult } from '../shared/write-result.interface';
 import { CandidateImportResult } from './candidate-import-result.interface';
 import { CandidateImportStatus } from './candidate-import-status.type';
 import { ModelSyncOutcome } from './model-sync-outcome.interface';
 import { ProviderDiscoveryOutcome } from './provider-discovery-outcome.interface';
 import { ProviderSaveOutcome } from './provider-save-outcome.interface';
-import { WriteResult } from './write-result.interface';
 
 const NO_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {};
 

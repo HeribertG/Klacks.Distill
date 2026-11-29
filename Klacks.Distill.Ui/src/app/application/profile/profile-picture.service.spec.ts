@@ -184,12 +184,12 @@ describe('ProfilePictureService', () => {
       const service = create(fakeEncoder(image));
       session.setProfilePicture(true, 100);
 
+      const before = Date.now();
       const result = service.apply(image, REGION);
       (await request('PUT', PICTURE)).flush(null, noContent);
       (await request('GET', '/api/session')).error(new ProgressEvent('error'), { status: 0, statusText: '' });
 
       expect(await result).toEqual({ ok: true });
-      const before = Date.now();
       expect(Number(new URL(service.url() ?? '', 'http://x').searchParams.get('v'))).toBeGreaterThanOrEqual(before);
       expect(Number(new URL(service.url() ?? '', 'http://x').searchParams.get('v'))).toBeGreaterThan(101);
     });

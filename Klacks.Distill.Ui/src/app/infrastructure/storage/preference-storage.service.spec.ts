@@ -2,6 +2,7 @@
 
 import { TestBed } from '@angular/core/testing';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
+import { toAudioDeviceId } from '../../domain/helpers/audio-device-id.helper';
 import { toSeenUntilTimestamp } from '../../domain/helpers/seen-mark.helper';
 import { PreferenceStorageService } from './preference-storage.service';
 
@@ -31,6 +32,25 @@ describe('PreferenceStorageService', () => {
     storage.write(StorageKeys.NOTES_SEEN_UNTIL, toSeenUntilTimestamp(Date.UTC(2026, 10, 28, 9, 30)));
 
     expect(storage.read(StorageKeys.NOTES_SEEN_UNTIL)).toBe('2026-11-28T09:30:00.000Z');
+  });
+
+  it('writes, reads and removes the chosen microphone', () => {
+    const deviceId = toAudioDeviceId('abc123');
+    expect(deviceId).not.toBeNull();
+    storage.write(StorageKeys.AUDIO_INPUT_DEVICE, deviceId as NonNullable<typeof deviceId>);
+    expect(storage.read(StorageKeys.AUDIO_INPUT_DEVICE)).toBe('abc123');
+
+    storage.remove(StorageKeys.AUDIO_INPUT_DEVICE);
+
+    expect(storage.read(StorageKeys.AUDIO_INPUT_DEVICE)).toBeNull();
+  });
+
+  it('removes nothing, without throwing, when the browser storage throws', () => {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+
+    expect(() => storage.remove(StorageKeys.AUDIO_INPUT_DEVICE)).not.toThrow();
   });
 
   it('reads nothing and writes nothing, without throwing, when the browser storage throws', () => {
@@ -87,7 +107,12 @@ describe('PreferenceStorageService', () => {
       storage.write(StorageKeys.NOTES_SEEN_UNTIL, JSON.stringify(notes));
     };
 
-    for (const attempt of [writeNotesAsTheme, writeNotesAsLanguage, writeThemeAsLanguage, writeLanguageAsTheme, writeNotesAsSeenMark]) {
+    const writeFreeTextAsDevice = (): void => {
+      // @ts-expect-error -- the microphone is an id made by toAudioDeviceId, never free text
+      storage.write(StorageKeys.AUDIO_INPUT_DEVICE, JSON.stringify(notes));
+    };
+
+    for (const attempt of [writeFreeTextAsDevice, writeNotesAsTheme, writeNotesAsLanguage, writeThemeAsLanguage, writeLanguageAsTheme, writeNotesAsSeenMark]) {
       expect(attempt).toBeTypeOf('function');
     }
     expect(writeAnyString).toBeTypeOf('function');

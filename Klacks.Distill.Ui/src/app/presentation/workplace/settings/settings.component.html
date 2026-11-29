@@ -27,5 +27,17 @@
         />
       </div>
     </div>
+
+    <app-settings-section-header
+      titleKey="settings.section.speech"
+      controls="settings-section-speech"
+      [expanded]="isOpen('speech')"
+      (toggled)="toggle('speech')"
+    />
+    <div id="settings-section-speech" [hidden]="!isOpen('speech')">
+      <div class="container-profilline">
+        <app-speech-settings-card [id]="speechFragment" class="container-profile border-right-card border-bottom-card" />
+      </div>
+    </div>
   </div>
 </div>

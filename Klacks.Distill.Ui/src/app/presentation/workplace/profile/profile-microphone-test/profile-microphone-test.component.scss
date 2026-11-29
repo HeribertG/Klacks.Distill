@@ -1,0 +1,144 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../../page";
+
+.container-header {
+  margin: 0;
+}
+
+.custom-container {
+  margin-top: 30px;
+  margin-inline-start: 30px;
+  margin-inline-end: 30px;
+}
+
+.tile-note {
+  margin: 0 0 12px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.block {
+  margin-bottom: 20px;
+}
+
+.block-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 500;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.block-title {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check-list {
+  @include page.settings-list;
+}
+
+.check {
+  @include page.settings-list-row;
+
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.check-icon {
+  flex: none;
+  width: 20px;
+  color: var(--colorInactive);
+}
+
+.check[data-state='ok'] .check-icon {
+  color: var(--standartGreenColor, var(--accentColor));
+}
+
+.check[data-state='failed'] .check-icon {
+  color: var(--standartRedColor);
+}
+
+.check-name {
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.check-text {
+  flex: 1 1 100%;
+  padding-inline-start: 28px;
+  color: var(--standartTextColor);
+}
+
+.commands {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 24px;
+  margin-inline-start: 8px;
+}
+
+.bar {
+  width: 8px;
+  height: 100%;
+  border-radius: 2px;
+  background-color: var(--cardBorderColor);
+}
+
+.bar.lit {
+  background-color: var(--accentColor);
+}
+
+.state {
+  min-height: 1.5em;
+  margin: 8px 0 0;
+  color: var(--colorInactive);
+}
+
+.result-box {
+  min-height: 1.5em;
+}
+
+.result {
+  padding: 10px 12px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorSubCards);
+  color: var(--standartTextColor);
+  overflow-wrap: anywhere;
+}
+
+.result.empty {
+  color: var(--colorLabel);
+}
+
+.tile-error {
+  min-height: 1.5em;
+  margin-top: 8px;
+  margin-bottom: 20px;
+}
+
+.icon-command {
+  @include page.icon-command;
+}

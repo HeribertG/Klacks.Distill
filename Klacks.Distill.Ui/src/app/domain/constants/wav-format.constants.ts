@@ -1,0 +1,32 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export const WavFormat = {
+  HEADER_BYTES: 44,
+  RIFF_CHUNK_OVERHEAD_BYTES: 36,
+  FMT_CHUNK_BYTES: 16,
+  PCM_FORMAT: 1,
+  CHANNELS: 1,
+  BITS_PER_SAMPLE: 16,
+  BYTES_PER_SAMPLE: 2,
+  PCM16_MAX: 32767,
+  PCM16_MIN_MAGNITUDE: 32768,
+  OFFSET_RIFF_SIZE: 4,
+  OFFSET_WAVE: 8,
+  OFFSET_FMT: 12,
+  OFFSET_FMT_SIZE: 16,
+  OFFSET_FORMAT: 20,
+  OFFSET_CHANNELS: 22,
+  OFFSET_SAMPLE_RATE: 24,
+  OFFSET_BYTE_RATE: 28,
+  OFFSET_BLOCK_ALIGN: 32,
+  OFFSET_BITS: 34,
+  OFFSET_DATA: 36,
+  OFFSET_DATA_SIZE: 40,
+} as const;
+
+export const WAV_TAGS = {
+  RIFF: 'RIFF',
+  WAVE: 'WAVE',
+  FMT: 'fmt ',
+  DATA: 'data',
+} as const;

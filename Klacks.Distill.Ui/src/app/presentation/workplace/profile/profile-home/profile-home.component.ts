@@ -2,18 +2,20 @@
 
 /**
  * Profile page of the owner, laid out like the sister product's profile page: the headline and one row of small tiles
- * (it wraps on a narrow window), the personal settings (theme and language), the password change and the profile picture.
- * Personal data, microphone test and messengers of the sister page are left out on purpose (single owner account, no voice).
+ * (it wraps on a narrow window), the personal settings (theme and language), the password change, the profile picture and the
+ * test of the microphone and the speech recognition. Personal data and messengers of the sister page are left out on purpose
+ * (single owner account).
  */
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { ProfileCustomSettingComponent } from '../profile-custom-setting/profile-custom-setting.component';
+import { ProfileMicrophoneTestComponent } from '../profile-microphone-test/profile-microphone-test.component';
 import { ProfilePasswordComponent } from '../profile-password/profile-password.component';
 import { ProfilePictureComponent } from '../profile-picture/profile-picture.component';
 
 @Component({
   selector: 'app-profile-home',
-  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent, ProfilePictureComponent],
+  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent, ProfilePictureComponent, ProfileMicrophoneTestComponent],
   templateUrl: './profile-home.component.html',
   styleUrl: './profile-home.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
