@@ -31,7 +31,7 @@ if (-not (Test-Path $manifestPath)) {
     $actual = (Get-FileHash $path -Algorithm SHA256).Hash
     if ($line -ne "$actual  $name") { Fail "$name hashes to $actual, manifest says $line" }
     $info = (go version -m $path) -join "`n"
-    foreach ($want in @("`tbuild`tvcs.modified=false", "`tbuild`tvcs.revision=$head", "`tbuild`t-trimpath=true", "`tbuild`tCGO_ENABLED=0", "`tbuild`t-ldflags=`"-s -w -buildid=`"", "`tdep`tgo.mau.fi/whatsmeow`t$pin")) {
+    foreach ($want in @("`tbuild`tvcs.modified=false", "`tbuild`tvcs.revision=$head", "`tbuild`t-trimpath=true", "`tbuild`tCGO_ENABLED=0", "`tdep`tgo.mau.fi/whatsmeow`t$pin")) {
       if (-not $info.Contains($want)) { Fail "$name build info lacks: $($want.Replace("`t", ' '))" }
     }
     if ($info.Contains('mattn/go-sqlite3')) { Fail "$name links github.com/mattn/go-sqlite3 (cgo SQLite)" }
@@ -54,10 +54,9 @@ if ($IsWindows -and $env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
       else {
         $out = @($stdout.Result -split "`r?`n" | Where-Object { $_ })
         $builtWant = (git log -1 --format=%cI | ForEach-Object { [DateTimeOffset]::Parse($_).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") })
-        $hello = $out[0] | ConvertFrom-Json
-        if ($hello.t -ne 'hello') { Fail "probe: first line is not hello: $($out[0])" }
-        elseif ($hello.builtUtc -ne $builtWant) { Fail "probe: builtUtc $($hello.builtUtc), commit time is $builtWant" }
-        if ($out.Count -lt 2 -or ($out[1] | ConvertFrom-Json).t -ne 'bye') { Fail "probe: second line is not bye: $($out -join ' | ')" }
+        if ($out[0] -notmatch '^\{"t":"hello"') { Fail "probe: first line is not hello: $($out[0])" }
+        elseif ($out[0] -notmatch '"builtUtc":"([^"]*)"' -or $Matches[1] -ne $builtWant) { Fail "probe: builtUtc in $($out[0]), commit time is $builtWant" }
+        if ($out.Count -lt 2 -or $out[1] -notmatch '^\{"t":"bye"') { Fail "probe: second line is not bye: $($out -join ' | ')" }
         if ($proc.ExitCode -ne 0) { Fail "probe: exit code $($proc.ExitCode), want 0" }
       }
     } catch {

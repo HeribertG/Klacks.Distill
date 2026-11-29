@@ -78,6 +78,16 @@ QR is the default. With the 8-digit code WhatsApp validates the device name as "
 "Chrome (Windows)" (or "Chrome (Linux)") under "Linked devices" instead of "Klacks Distill (read-only)". The code path stays
 available as the second choice; the supervised run (R2) measures what the phone really shows.
 
+## Release build
+
+`scripts\build-release.ps1` (PowerShell 7, Go 1.27.4 via `GOTOOLCHAIN=local`) refuses a dirty tree, runs the checks and the guard,
+then builds `distill-wa` for windows/amd64, windows/arm64, linux/amd64 and linux/arm64 twice in separate folders with
+`-trimpath -buildvcs=true -ldflags='-s -w -buildid='`, `CGO_ENABLED=0`, `GOAMD64=v1`, `GOARM64=v8.0`, and fails when the two
+hashes differ. `dist\MANIFEST.txt` holds the commit, the pinned library version and one SHA-256 line per binary;
+`scripts\build-release_test.ps1` checks the result (hashes, build settings, library pin, and on Windows ARM64 the start probe).
+The binary embeds the commit and its time, so every commit gives other hashes: build at exactly the commit you install. The
+CI step "release build hash" prints the SHA-256 of the linux/amd64 binary of the same commit; it must equal the manifest line.
+
 ## Installing
 
 - Windows: put the binary into a folder that only administrators can write (for example `C:\Program Files\Klacks Distill Helpers\`);
