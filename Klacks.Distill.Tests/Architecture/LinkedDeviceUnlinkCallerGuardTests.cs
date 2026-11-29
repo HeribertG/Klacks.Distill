@@ -7,14 +7,18 @@ namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
 /// <c>unlink</c> is the only network write besides <c>link</c> (design D12). It may be sent only from the owner's delete and from the
-/// link-failure cases of the link flow. The guard scans every API source file and names, for each call of <c>UnlinkAsync</c>, the
-/// file and the method it stands in; the set of callers must be exactly the allowed one (a new caller fails, and so does a vanished
-/// one, so the list cannot rot). The same holds one step further out: the delete flow (<c>UnlinkAndRemoveAsync</c>), the ending of a
-/// pending link for a removal (<c>EndLinksOfAccountAsync</c>) and the contract word itself (<c>HelperContract.Unlink</c>).
+/// link-failure cases of the link flow. The guard scans every API source file and names, for each use of <c>UnlinkAsync</c> outside a
+/// comment (a call or a method group), the file and the method it stands in; the set of callers must be exactly the allowed one (a new
+/// caller fails, and so does a vanished one, so the list cannot rot). The same holds one step further out: the delete flow
+/// (<c>UnlinkAndRemoveAsync</c>), the ending of a pending link for a removal (<c>EndLinksOfAccountAsync</c>), the contract word itself
+/// (<c>HelperContract.Unlink</c>), and the raw word <c>"unlink"</c>, which stands only in the contract.
 /// </summary>
 [TestFixture]
 public partial class LinkedDeviceUnlinkCallerGuardTests
 {
+    private const string UnlinkLiteral = "\"unlink\"";
+    private const string CommentStart = "//";
+
     private static readonly string[] AllowedUnlinkCallers =
     [
         "HelperLinkSession.cs:UnlinkAsync",
@@ -51,6 +55,27 @@ public partial class LinkedDeviceUnlinkCallerGuardTests
             .ShouldBe(["HelperCommandWriter.cs"]);
     }
 
+    [Test]
+    public void The_raw_unlink_word_stands_only_in_the_contract()
+    {
+        RepositoryPaths.ApiSourceFiles()
+            .Where(path => File.ReadAllText(path).Contains(UnlinkLiteral, StringComparison.Ordinal))
+            .Select(Path.GetFileName)
+            .ShouldBe(["HelperContract.cs"]);
+    }
+
+    [TestCase("        await session.UnlinkAsync(CancellationToken.None);", "UnlinkAsync", true)]
+    [TestCase("        _ = Detach(session.UnlinkAsync);", "UnlinkAsync", true)]
+    [TestCase("        Func<CancellationToken, Task<bool?>> unlink = session.UnlinkAsync;", "UnlinkAsync", true)]
+    [TestCase("/// first (<see cref=\"UnlinkAsync\"/>): a link whose helper", "UnlinkAsync", false)]
+    [TestCase("        // UnlinkAsync is sent here", "UnlinkAsync", false)]
+    [TestCase("        await links.UnlinkAndRemoveAsync(id, token);", "UnlinkAsync", false)]
+    [TestCase("        await links.UnlinkAndRemoveAsync(id, token);", "UnlinkAndRemoveAsync", true)]
+    public void The_scan_finds_calls_and_method_groups_but_not_comments(string line, string name, bool found)
+    {
+        IsUseOf(line, name).ShouldBe(found);
+    }
+
     [TestCase("    public async Task<RemoteLogoutResult> UnlinkAsync(Guid accountId, CancellationToken cancellationToken)", "UnlinkAsync")]
     [TestCase("    private async Task RefuseAdoptionAsync(HelperSlot? slot, HelperLinkSession link)", "RefuseAdoptionAsync")]
     [TestCase("    public Task<bool?> UnlinkAsync(CancellationToken cancellationToken) => Session.UnlinkAsync(cancellationToken);", "UnlinkAsync")]
@@ -61,9 +86,11 @@ public partial class LinkedDeviceUnlinkCallerGuardTests
         (MethodDeclaration().Match(line) is { Success: true } match ? match.Groups["name"].Value : null).ShouldBe(method);
     }
 
+    private static bool IsUseOf(string line, string name) =>
+        !line.TrimStart().StartsWith(CommentStart, StringComparison.Ordinal) && new Regex(@"(?<!\w)" + name + @"(?!\w)").IsMatch(line);
+
     private static List<string> CallersOf(string name)
     {
-        var call = new Regex(@"(?<![\w])" + name + @"\(");
         var callers = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var path in RepositoryPaths.ApiSourceFiles())
         {
@@ -77,7 +104,7 @@ public partial class LinkedDeviceUnlinkCallerGuardTests
                 }
 
                 var code = declaration.Success ? line[(declaration.Index + declaration.Length)..] : line;
-                if (call.IsMatch(code))
+                if (IsUseOf(code, name))
                 {
                     callers.Add($"{Path.GetFileName(path)}:{method}");
                 }
