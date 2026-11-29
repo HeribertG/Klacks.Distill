@@ -301,3 +301,10 @@ any of them. The things the library does send by itself are listed under H9.
 - **Queue.** `pushTerminal` keeps a queued unlink (`opUnlink`), the unlink command uses `pushUnlink`; a close or shutdown queued later runs behind it.
   In the real binary the 3 s `CloseWait` and `os.Exit` can still end the process before a queued unlink got its turn behind a very slow `Connect`: the
   queue no longer drops it, the process end can.
+
+## Security review round after Task 20 (2026-11-30)
+
+- Action pins re-read with `gh api repos/actions/checkout/git/ref/tags/v7.0.1` and `repos/actions/setup-go/git/ref/tags/v7.1.0`: both are lightweight tags (`object.type` = `commit`) and resolve to `3d3c42e5aac5ba805825da76410c181273ba90b1` and `d8cbb8045d7f43706b9177cceb36c1f91a6644d5`, the pins in `ci.yml`.
+- `govulncheck` is not in CI: it reads its vulnerability database from `vuln.go.dev`, not from the Go module proxy, and `golang.org/x/vuln` is not a module of `go.mod`. A run needs a decision of the owner (one more download source, one more tool dependency).
+- Group info query, checked in the module cache at `3fe87b2`: `Client.GetGroupInfo` sends an `iq` (`sendGroupIQ`, namespace `w:g2`, type `get`, child `query request=interactive`) to the group JID and writes the LID mappings of the members into the local store. `Client.lastUnifiedSessionSend` is a plain struct field (zero at start), so the daily unified session report is sent at the first `Connected` of every process (`connectionevents.go`, `sendUnifiedSession(true)`).
+- Linux: `lifetime.Prepare` also sets `RLIMIT_CORE` 0/0 and `PR_SET_DUMPABLE` 0. Contract section 1 names only `setpgid`, `getppid`, signals to the process group and the kill; nothing reads `/proc/<pid>` of a helper. Red proof: the cross-compiled test binary (`GOOS=linux GOARCH=arm64`) run in WSL Ubuntu (aarch64) failed with `RLIMIT_CORE is 0/18446744073709551615` before the change and passed after it.

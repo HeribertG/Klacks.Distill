@@ -58,16 +58,18 @@ func version(ctx context.Context) {
 	store.SetOSInfo("Windows", [3]uint32{10, 0, 0})
 }
 
-func linkDevice(ctx context.Context, cli *whatsmeow.Client) {
+type Adapter struct{}
+
+func (*Adapter) linkDevice(ctx context.Context, cli *whatsmeow.Client) {
 	_, _ = cli.GetQRChannel(ctx)
 	_, _ = cli.PairPhone(ctx, "", false, whatsmeow.PairClientChrome, "Chrome (Windows)")
 }
 
-func forgetDevice(ctx context.Context, cli *whatsmeow.Client) {
+func (*Adapter) forgetDevice(ctx context.Context, cli *whatsmeow.Client) {
 	_ = cli.Store.Delete(ctx)
 }
 
-func unlinkDevice(ctx context.Context, cli *whatsmeow.Client) {
+func (*Adapter) unlinkDevice(ctx context.Context, cli *whatsmeow.Client) {
 	_ = cli.WaitForConnection(time.Second)
 	_ = cli.Logout(ctx)
 }

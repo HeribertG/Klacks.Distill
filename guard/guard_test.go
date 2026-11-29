@@ -22,7 +22,7 @@ var forbiddenFileCalls = map[string]bool{"os.Create": true, "os.WriteFile": true
 
 type target struct{ goos, goarch string }
 
-var targets = []target{{"windows", "arm64"}, {"linux", "amd64"}}
+var targets = []target{{"windows", "arm64"}, {"windows", "amd64"}, {"linux", "amd64"}, {"linux", "arm64"}}
 
 // Findings walks the helper packages matched by patterns (relative to dir) for every target platform and returns every violation as text.
 func Findings(t *testing.T, dir string, patterns ...string) []string {
@@ -95,7 +95,9 @@ func inspectFile(info *types.Info, fset *token.FileSet, file *ast.File, name str
 	for _, decl := range file.Decls {
 		enclosing := ""
 		if fd, ok := decl.(*ast.FuncDecl); ok {
-			enclosing = fd.Name.Name
+			if obj := info.Defs[fd.Name]; obj != nil && obj.Pkg() != nil {
+				enclosing = qualified(obj)
+			}
 		}
 		ast.Inspect(decl, func(n ast.Node) bool {
 			switch v := n.(type) {
@@ -344,17 +346,30 @@ func TestTheHelpersCallOnlyAllowListedFunctions(t *testing.T) {
 	}
 }
 
+const samplePackage = "bad/good"
+
+func usePlaces(t *testing.T, pkg, receiver string) {
+	t.Helper()
+	oldUnlink, oldLink, oldForget := UnlinkOnlyIn, LinkOnlyIn, ForgetOnlyIn
+	prefix := pkg + "." + receiver + "."
+	UnlinkOnlyIn, LinkOnlyIn, ForgetOnlyIn = prefix+"unlinkDevice", prefix+"linkDevice", prefix+"forgetDevice"
+	t.Cleanup(func() { UnlinkOnlyIn, LinkOnlyIn, ForgetOnlyIn = oldUnlink, oldLink, oldForget })
+}
+
 func TestTheGuardCatchesTheBadSample(t *testing.T) {
+	usePlaces(t, samplePackage, "Adapter")
 	joined := strings.Join(Findings(t, "testdata/bad", "."), "\n")
 	for _, want := range []string{
 		"not allow-listed go.mau.fi/whatsmeow.Client.SendMessage",
 		"not allow-listed go.mau.fi/whatsmeow.Client.MarkRead",
 		"not allow-listed go.mau.fi/whatsmeow.Client.SendPresence",
 		"not allow-listed go.mau.fi/whatsmeow.Client.ConnectContext",
+		"not allow-listed go.mau.fi/whatsmeow.Client.SubscribePresence",
+		"not allow-listed go.mau.fi/whatsmeow.Client.SetForceActiveDeliveryReceipts",
 		"not allow-listed go.mau.fi/whatsmeow/store.ContactStore.PutPushName",
-		"go.mau.fi/whatsmeow.Client.Logout outside unlinkDevice",
-		"go.mau.fi/whatsmeow.Client.GetQRChannel outside linkDevice",
-		"go.mau.fi/whatsmeow/store.Device.Delete outside forgetDevice",
+		"go.mau.fi/whatsmeow.Client.Logout outside bad/good.Adapter.unlinkDevice",
+		"go.mau.fi/whatsmeow.Client.GetQRChannel outside bad/good.Adapter.linkDevice",
+		"go.mau.fi/whatsmeow/store.Device.Delete outside bad/good.Adapter.forgetDevice",
 		"field go.mau.fi/whatsmeow.Client.SynchronousAck",
 		"field go.mau.fi/whatsmeow.Client.EnableAutoReconnect",
 		"address of field go.mau.fi/whatsmeow.Client.EnableDecryptedEventBuffer",
@@ -376,8 +391,44 @@ func TestTheGuardCatchesTheBadSample(t *testing.T) {
 }
 
 func TestTheGuardAcceptsTheAllowedUses(t *testing.T) {
+	usePlaces(t, samplePackage, "Adapter")
 	if f := Findings(t, "testdata/bad", "./good"); len(f) > 0 {
 		t.Fatalf("the allowed uses were refused:\n%s", strings.Join(f, "\n"))
+	}
+}
+
+func TestAPlaceIsPackageAndReceiverNotJustAName(t *testing.T) {
+	freeFunctions := []int{13, 15, 17}
+	allowedReceiver := []int{21, 23, 25}
+	otherReceiver := []int{29, 31, 33}
+	cases := []struct {
+		name, pkg     string
+		refused, kept []int
+	}{
+		{"same names in another package", samplePackage, append(append(append([]int{}, freeFunctions...), allowedReceiver...), otherReceiver...), nil},
+		{"same package: only the allowed receiver type passes", "bad/impostor", append(append([]int{}, freeFunctions...), otherReceiver...), allowedReceiver},
+	}
+	for _, c := range cases {
+		usePlaces(t, c.pkg, "Adapter")
+		got := map[int]bool{}
+		for _, line := range Findings(t, "testdata/bad", "./impostor") {
+			parts := strings.SplitN(line, ":", 3)
+			n, err := strconv.Atoi(parts[1])
+			if err != nil {
+				t.Fatalf("finding without a line: %s", line)
+			}
+			got[n] = true
+		}
+		for _, n := range c.refused {
+			if !got[n] {
+				t.Errorf("%s: line %d must be refused", c.name, n)
+			}
+		}
+		for _, n := range c.kept {
+			if got[n] {
+				t.Errorf("%s: line %d is the allowed place and must pass", c.name, n)
+			}
+		}
 	}
 }
 

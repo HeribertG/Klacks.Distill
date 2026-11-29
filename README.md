@@ -6,26 +6,39 @@ Distill over stdin/stdout (contract: `contract/helper-contract.md`). Licence: AG
 
 ## The listening-only guard and its limits
 
-`go test ./guard/` walks the typed syntax trees of the helper's own code (`core`, `wa`, `cmd`, once for windows/arm64 and once
-for linux/amd64) and fails on every library function that is not on the allow-list (`guard/allowlist.go`), on link and unlink
-functions outside `linkDevice` and `unlinkDevice`, on library fields and package variables that are assigned (or addressed, or set in a literal) with
-anything but the allowed value, and on `reflect`, `unsafe`, `plugin`, `go:linkname`, dot imports of a library, file writers
+`go test ./guard/` walks the typed syntax trees of the helper's own code (`core`, `wa`, `cmd`, once for each of windows/arm64,
+windows/amd64, linux/amd64 and linux/arm64) and fails on every library function that is not on the allow-list
+(`guard/allowlist.go`), on link, unlink and forget functions outside the one function that may call them (compared by package and
+receiver type, not by name alone), on library fields and package variables that are assigned (or addressed, or set in a literal)
+with anything but the allowed value, and on `reflect`, `unsafe`, `plugin`, `go:linkname`, dot imports of a library, file writers
 (`os.Create`, `os.WriteFile`, `os.OpenFile`, `os.CreateTemp`, `os.MkdirTemp`) and process starts (`os/exec`, `os.StartProcess`).
-A `replace` of a library module or a `vendor` folder fails another test.
+The library is `go.mau.fi/whatsmeow`, `go.mau.fi/libsignal` and `go.mau.fi/util`; a new `go.mau.fi/` or `maunium.net/` module in
+`go.mod` that no prefix covers fails a test. Further tests keep the surface closed:
 
-The guard cannot see calls through an interface value or a function value that holds a library method (for example a method
-stored in a struct field and called elsewhere), nor a library package variable that is copied into a local one and changed
-through the copy; `TestKnownLimitInterfaceConversionIsNotCaught` pins the first limit. It cannot see
-what the library does internally or by itself (receipts, retry requests, peer messages, the active signal, pre-key uploads, the
-daily report, app-data requests), nor code reached through cgo, which the helper does not use. The supervised run covers the
-library's own sends.
+- a closed list of imports per package (`guard/imports.go`): a new import, also of the standard library, fails until it is added
+  by a reviewed change, and a stale entry fails too;
+- the exact list of the interfaces the helper declares, and a proof that no library type (value or pointer) satisfies any of
+  them, so the library cannot be reached through an own interface;
+- no `import "C"`, assembly, C or `.syso` file anywhere in the repository (read from the disk, because with `CGO_ENABLED=0` a
+  cgo file never reaches the type checker);
+- no `replace` of a library module and no `vendor` folder.
+
+The guard cannot see a call through an interface value of the standard library or of a foreign package that a library type
+happens to satisfy, a call through a function value that holds a library method (for example a method stored in a struct field
+and called elsewhere), nor a library package variable that is copied into a local one and changed through the copy;
+`TestKnownLimitInterfaceConversionIsNotCaught` pins the call guard's blind spot for interface values (the interface test above
+narrows it to interfaces outside the helper's own list). It cannot see what the library does internally or by itself (receipts,
+retry requests, peer messages, the active signal, pre-key uploads, the daily report, app-data requests, the group query below),
+nor code reached through cgo, which the helper does not use. The supervised run covers the library's own sends.
 
 ## What the WhatsApp helper tells you (statement S1)
 
 "Distill links to your WhatsApp account as an extra device using an unofficial open-source program (whatsmeow). It never sends
 messages, read receipts, reactions, typing or an online status, and your contacts see nothing of it. Like every linked device it
 confirms to WhatsApp's servers that messages arrived (WhatsApp's apps do not show this confirmation to the sender), exchanges keys
-with WhatsApp and with your phone, sends a small status report to WhatsApp once a day, and logs in briefly every 15 minutes.
+with WhatsApp and with your phone, sends a small status report to WhatsApp once a day (and again each time the helper restarts),
+asks WhatsApp for the name of a group when one of its messages arrives (a query, not a message, at most once per group per day),
+and logs in briefly every 15 minutes.
 WhatsApp can recognise that it is not one of its own apps and may restrict or ban your account; using an unofficial client is
 against WhatsApp's terms whatever Distill does. While Distill is connected, your phone may not show notifications."
 
@@ -33,8 +46,13 @@ In detail, besides what Distill asks for, the WhatsApp library itself sends, as 
 each message it decrypted (sent as "inactive", which WhatsApp's apps do not show to the sender); a retry request when a message
 cannot be decrypted; messages to your own phone only (peer messages) to request encryption keys for contacts and app data; a
 receipt that the history-sync notice arrived (Distill never downloads history); an "active" signal once per connection and, when
-the supply runs low, encryption pre-key uploads to WhatsApp's servers; a daily status report (unified session); and requests for
-app-data updates. It never sends presence (online or typing), read receipts, reactions or messages to anyone else, by itself or
+the supply runs low, encryption pre-key uploads to WhatsApp's servers; a daily status report (unified session; the library
+remembers only in memory when it last sent it, so it goes out again at every helper restart); and requests for
+app-data updates. Besides what the library does by itself, the helper asks `Client.GetGroupInfo` for the display name of a group
+whose message it delivers: an info query (`iq`, namespace `w:g2`, type `get`, addressed to the group) to WhatsApp's servers, not a
+message and not visible to anybody in the group. The helper asks at most once per group per 24 hours, and again after 10
+minutes when a query failed; its memory of this is in memory only, so each group is asked once more after every helper restart.
+It never sends presence (online or typing), read receipts, reactions or messages to anyone else, by itself or
 on Distill's request. The supervised run (R6) measures what a sender sees while your phone is offline.
 
 A runtime tripwire is the safety net behind that sentence: the library logs every node it is about to send before it writes the
@@ -48,6 +66,11 @@ that every frame after the handshake goes through that one function (`docs/facts
 "The helper writes nothing to disk unencrypted: its store is encrypted and it keeps message text only in memory. The operating
 system can still write memory to disk (page file, hibernation file, crash dumps). Only full-disk encryption (BitLocker, LUKS)
 covers that."
+
+The helper does not wipe its keys or message text from memory after use: Go's runtime copies and moves memory and its strings
+cannot be zeroed, so nothing here claims that. On Linux the helper switches off core files (`RLIMIT_CORE` 0) and the dumpable flag
+(`PR_SET_DUMPABLE` 0, so another process of the same user cannot attach or read its memory) as its first action. Windows crash
+dumps (Windows Error Reporting) and a privileged reader are not covered.
 
 ## Linking by phone number (code) instead of QR
 
@@ -66,4 +89,6 @@ available as the second choice; the supervised run (R2) measures what the phone 
   silent (`NoHello`), check that first and never work around it.
 - Before the binary is given to anybody else, the provenance of the generated protobuf code (design L12) and the AGPL-3.0
   obligations (corresponding source, pinned library commits, build scripts) must be settled: while the binaries stay on your own
-  machines nothing is distributed.
+  machines nothing is distributed. This includes a third-party notices file (the licence text of every module linked into the
+  binary, from `go version -m`), which does not exist yet and must be produced and shipped next to every binary before any
+  distribution.
