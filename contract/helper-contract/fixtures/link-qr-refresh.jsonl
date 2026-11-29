@@ -1,0 +1,11 @@
+{"from":"helper","msg":{"t":"hello","contract":"1.0","network":"whatsapp","helperVersion":"0.1.0","libraryVersion":"go.mau.fi/whatsmeow 3fe87b2","builtUtc":"2026-11-28T08:00:00Z"}}
+{"from":"distill","msg":{"t":"start","contract":"1.0","storePath":"/var/lib/distill/helpers/0f/1a/store.db","storeKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","idKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","deviceName":"Klacks Distill (read-only)","previewEnabled":true,"logLevel":"warning"}}
+{"from":"helper","msg":{"t":"state","state":"notLinked"}}
+{"from":"distill","msg":{"t":"link","method":"qr"}}
+{"from":"helper","msg":{"t":"state","state":"linking"}}
+{"from":"helper","msg":{"t":"linkStep","display":"qr","data":"fixture-qr-1-not-a-real-qr","expiresUtc":"2026-11-28T08:01:00Z"}}
+{"from":"helper","msg":{"t":"linkStep","display":"qr","data":"fixture-qr-2-not-a-real-qr","expiresUtc":"2026-11-28T08:01:20Z"}}
+{"from":"distill","msg":{"t":"cancelLink"}}
+{"from":"helper","msg":{"t":"linkFailed","reason":"cancelled"}}
+{"from":"distill","msg":{"t":"shutdown"}}
+{"from":"helper","msg":{"t":"bye"}}

@@ -1,0 +1,4 @@
+{"from":"distill","msg":{"t":"connect","mode":"stay"}}
+{"from":"helper","msg":{"t":"state","state":"connected"}}
+{"from":"helper","msg":{"t":"state","state":"loggedOut"}}
+{"from":"helper","msg":{"t":"bye"}}
