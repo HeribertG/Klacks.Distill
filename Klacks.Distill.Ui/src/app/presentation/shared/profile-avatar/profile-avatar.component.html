@@ -1,0 +1,13 @@
+@if (source(); as url) {
+  <img
+    class="avatar"
+    [class.selected]="selected()"
+    [src]="url"
+    [alt]="alt()"
+    [attr.width]="size()"
+    [attr.height]="size()"
+    (error)="onLoadFailed(url)"
+  />
+} @else {
+  <app-icon-user [selected]="selected()" [size]="iconSize()" />
+}

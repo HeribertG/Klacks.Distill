@@ -1,18 +1,19 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Profile page of the owner, laid out like the sister product's profile page: the headline and one row with two small
- * tiles, the personal settings (theme and language) and the password change. Profile picture, personal data, microphone
- * test and messengers of the sister page are left out on purpose (single owner account, no voice).
+ * Profile page of the owner, laid out like the sister product's profile page: the headline and one row of small tiles
+ * (it wraps on a narrow window), the personal settings (theme and language), the password change and the profile picture.
+ * Personal data, microphone test and messengers of the sister page are left out on purpose (single owner account, no voice).
  */
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { ProfileCustomSettingComponent } from '../profile-custom-setting/profile-custom-setting.component';
 import { ProfilePasswordComponent } from '../profile-password/profile-password.component';
+import { ProfilePictureComponent } from '../profile-picture/profile-picture.component';
 
 @Component({
   selector: 'app-profile-home',
-  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent],
+  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent, ProfilePictureComponent],
   templateUrl: './profile-home.component.html',
   styleUrl: './profile-home.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

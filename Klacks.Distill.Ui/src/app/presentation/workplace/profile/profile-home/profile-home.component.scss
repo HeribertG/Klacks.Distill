@@ -17,8 +17,14 @@ ng-container {
   margin: 0;
 }
 
+#profile-home-row {
+  flex-wrap: wrap;
+  row-gap: 20px;
+  padding-inline-start: 80px;
+}
+
 .first {
-  margin-inline-start: 80px;
+  margin-inline-start: 0;
 }
 
 .container-profile {

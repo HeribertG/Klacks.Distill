@@ -5,7 +5,7 @@ import { IconNotesComponent } from '../../icons/icon-notes.component';
 import { IconTrayComponent } from '../../icons/icon-tray.component';
 import { IconRefreshComponent } from '../../icons/icon-refresh.component';
 import { IconSettingComponent } from '../../icons/icon-setting.component';
-import { IconUserComponent } from '../../icons/icon-user.component';
+import { ProfileAvatarComponent } from '../../shared/profile-avatar/profile-avatar.component';
 import { NavItem } from './nav-item.interface';
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -15,6 +15,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
 ];
 
 export const NAV_BOTTOM_ITEMS: readonly NavItem[] = [
-  { id: 'profile', path: AppPaths.PROFILE, labelKey: 'nav.profile', icon: IconUserComponent },
+  { id: 'profile', path: AppPaths.PROFILE, labelKey: 'nav.profile', icon: ProfileAvatarComponent },
   { id: 'settings', path: AppPaths.SETTINGS, labelKey: 'nav.settings', icon: IconSettingComponent },
 ];

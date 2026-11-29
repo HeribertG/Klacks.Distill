@@ -48,6 +48,16 @@ describe('nav icons', () => {
     expect(svg?.style.color).toBe(STANDARD);
   });
 
+  it('draws the user icon at 24 pixels unless a size is given', () => {
+    const { fixture, svg } = create(IconUserComponent);
+    expect([svg?.getAttribute('width'), svg?.getAttribute('height')]).toEqual(['24', '24']);
+
+    fixture.componentRef.setInput('size', 96);
+    fixture.detectChanges();
+
+    expect([svg?.getAttribute('width'), svg?.getAttribute('height')]).toEqual(['96', '96']);
+  });
+
   it('keeps the two tones of the sister product: the user icon has a pale head and a full body', () => {
     const { svg } = create(IconUserComponent);
 

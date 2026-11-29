@@ -1,14 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { importProvidersFrom } from '@angular/core';
+import { importProvidersFrom, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
+import { ProfilePictureService } from '../../../application/profile/profile-picture.service';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { IconNotesComponent } from '../../icons/icon-notes.component';
 import { IconTrayComponent } from '../../icons/icon-tray.component';
 import { IconUserComponent } from '../../icons/icon-user.component';
+import { ProfileAvatarComponent } from '../../shared/profile-avatar/profile-avatar.component';
+import { NAV_BOTTOM_ITEMS } from './nav-items.constants';
 import { NavItem } from './nav-item.interface';
 import { NavComponent } from './nav.component';
 
@@ -19,10 +22,11 @@ const ITEMS: readonly NavItem[] = [
 const BOTTOM_ITEMS: readonly NavItem[] = [{ id: 'profile', path: 'profile', labelKey: 'nav.profile', icon: IconUserComponent }];
 
 describe('NavComponent', () => {
-  const create = (bottomItems?: readonly NavItem[]) => {
+  const create = (bottomItems?: readonly NavItem[], pictureUrl?: string | null) => {
     TestBed.configureTestingModule({
       imports: [NavComponent],
       providers: [
+        ...(pictureUrl === undefined ? [] : [{ provide: ProfilePictureService, useValue: { url: signal(pictureUrl) } }]),
         provideRouter([
           { path: 'notes', children: [] },
           { path: 'messages', children: [] },
@@ -101,5 +105,37 @@ describe('NavComponent', () => {
     await TestBed.inject(Router).navigateByUrl('/profile');
     fixture.detectChanges();
     expect(selected()).toEqual([false, false, true]);
+  });
+
+  describe('profile link', () => {
+    it('is the first link of the bottom group of the real rail and shows the user icon while there is no picture', () => {
+      const { host } = create(NAV_BOTTOM_ITEMS, null);
+
+      const profile = host.querySelector('#nav-profile');
+      expect(NAV_BOTTOM_ITEMS[0].icon).toBe(ProfileAvatarComponent);
+      expect(profile?.querySelector('app-icon-user svg')).not.toBeNull();
+      expect(profile?.querySelector('img')).toBeNull();
+    });
+
+    it('shows the round picture instead of the user icon and keeps its name My Profile', () => {
+      const { host } = create(NAV_BOTTOM_ITEMS, '/api/profile/picture?v=3');
+
+      const profile = host.querySelector('#nav-profile');
+      expect(profile?.querySelector('app-icon-user')).toBeNull();
+      expect(profile?.querySelector('img')?.getAttribute('src')).toBe('/api/profile/picture?v=3');
+      expect(profile?.querySelector('img')?.getAttribute('alt')).toBe('');
+      expect(profile?.getAttribute('aria-label')).toBe('My Profile');
+      expect(profile?.getAttribute('href')).toBe('/profile');
+    });
+
+    it('rings the picture while the profile page is open, like the icons take the selection colour', async () => {
+      const { fixture, host } = create(NAV_BOTTOM_ITEMS, '/api/profile/picture?v=3');
+      expect(host.querySelector('#nav-profile img')?.classList.contains('selected')).toBe(false);
+
+      await TestBed.inject(Router).navigateByUrl('/profile');
+      fixture.detectChanges();
+
+      expect(host.querySelector('#nav-profile img')?.classList.contains('selected')).toBe(true);
+    });
   });
 });

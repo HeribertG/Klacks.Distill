@@ -1,0 +1,67 @@
+@use "../../../../../assets/standard-styles/standard-modal.scss";
+@use "../../page";
+
+.viewport {
+  position: relative;
+  margin-inline: auto;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  border-radius: 4px;
+  background-color: var(--backgroundColorCard);
+}
+
+.viewport:active {
+  cursor: grabbing;
+}
+
+.viewport:focus-visible {
+  outline: 2px solid var(--colorFocus);
+  outline-offset: 2px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mask {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.help {
+  margin: 12px 0 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+  text-align: center;
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.zoom-slider {
+  flex: 1;
+  max-width: 200px;
+}
+
+.icon-command {
+  @include page.icon-command;
+}
+
+.field-error {
+  min-height: 1.5em;
+  margin-top: 8px;
+  color: var(--bs-danger);
+  text-align: center;
+}

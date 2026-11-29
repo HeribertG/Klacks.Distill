@@ -9,6 +9,9 @@
  * @param checkFailed - True when the last state request did not get an answer (API down or a server error)
  * @param passwordMinLength - Password rule of the API (characters)
  * @param passwordMaxLength - Password rule of the API (characters)
+ * @param hasProfilePicture - True when the API holds a profile picture of the owner
+ * @param profilePictureVersion - Time of the last picture change as the API reports it; the cache key of the picture URL
+ * @param profilePictureInfoKnown - False from a sign-in until the next answer of GET /api/session, so the page asks for the picture state once
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
@@ -28,6 +31,9 @@ export class SessionService {
   readonly checkFailed = signal(false);
   readonly passwordMinLength = signal(DEFAULT_PASSWORD_MIN_LENGTH);
   readonly passwordMaxLength = signal(DEFAULT_PASSWORD_MAX_LENGTH);
+  readonly hasProfilePicture = signal(false);
+  readonly profilePictureVersion = signal(0);
+  readonly profilePictureInfoKnown = signal(false);
 
   refresh(): Observable<SessionState | null> {
     return this.api.getSession().pipe(
@@ -41,11 +47,11 @@ export class SessionService {
   }
 
   setup(password: string): Observable<void> {
-    return this.api.setup({ password }).pipe(tap(() => this.state.set('SignedIn')));
+    return this.api.setup({ password }).pipe(tap(() => this.markSignedIn()));
   }
 
   login(password: string): Observable<void> {
-    return this.api.login({ password }).pipe(tap(() => this.state.set('SignedIn')));
+    return this.api.login({ password }).pipe(tap(() => this.markSignedIn()));
   }
 
   changePassword(request: ChangePasswordRequest): Observable<void> {
@@ -58,6 +64,31 @@ export class SessionService {
 
   markSignedOut(): void {
     this.state.set('SignedOut');
+    this.setProfilePicture(false, 0);
+    this.profilePictureInfoKnown.set(false);
+  }
+
+  refreshProfilePicture(): Observable<boolean> {
+    return this.api.getSession().pipe(
+      tap((info) => this.acceptProfilePicture(info)),
+      map(() => true),
+      catchError(() => of(false)),
+    );
+  }
+
+  setProfilePicture(has: boolean, version: number): void {
+    this.hasProfilePicture.set(has);
+    this.profilePictureVersion.set(version);
+  }
+
+  private markSignedIn(): void {
+    this.state.set('SignedIn');
+    this.profilePictureInfoKnown.set(false);
+  }
+
+  private acceptProfilePicture(info: SessionInfo): void {
+    this.setProfilePicture(info.hasProfilePicture ?? false, info.profilePictureVersion ?? 0);
+    this.profilePictureInfoKnown.set(true);
   }
 
   private accept(info: SessionInfo): void {
@@ -65,5 +96,6 @@ export class SessionService {
     this.state.set(info.state);
     this.passwordMinLength.set(info.passwordMinLength);
     this.passwordMaxLength.set(info.passwordMaxLength);
+    this.acceptProfilePicture(info);
   }
 }

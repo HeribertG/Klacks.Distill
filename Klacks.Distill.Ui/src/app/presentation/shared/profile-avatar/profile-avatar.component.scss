@@ -1,0 +1,14 @@
+:host {
+  display: flex;
+}
+
+.avatar {
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--colorLine);
+}
+
+.avatar.selected {
+  box-shadow: 0 0 0 2px var(--iconSelectedColor);
+}

@@ -3,8 +3,9 @@
 /**
  * Icon rail with one link per page and a bottom group at the foot of the rail (the profile, placed like the bottom cell of
  * the sister product's rail). The label of each link is its accessible name and its tooltip. Each link shows the two-tone
- * icon of its page; the icon of the open page takes the selection colour of the theme, decided by the route (so back,
- * forward and links from other pages mark the right icon), not by the last click as in the sister product.
+ * icon of its page (the profile link shows the round profile picture instead of the user icon once there is one, 40 pixels wide
+ * like in the sister product's rail); the icon of the open page takes the selection colour of the theme, decided by the route
+ * (so back, forward and links from other pages mark the right icon), not by the last click as in the sister product.
  * @param items - The pages to link to, in display order
  * @param bottomItems - The links of the bottom group, in display order
  */

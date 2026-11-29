@@ -1,0 +1,74 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="profile-picture-crop-title">{{ 'profile.picture.crop.title' | translate }}</h2>
+</div>
+<div class="modal-body">
+  <div
+    id="profile-picture-crop-viewport"
+    class="viewport"
+    tabindex="0"
+    role="group"
+    [style.width.px]="viewportPixels"
+    [style.height.px]="viewportPixels"
+    [attr.aria-label]="'profile.picture.crop.viewport' | translate"
+    aria-describedby="profile-picture-crop-help"
+    (pointerdown)="startDrag($event)"
+    (pointermove)="drag($event)"
+    (pointerup)="endDrag()"
+    (pointercancel)="endDrag()"
+    (keydown)="onKey($event)"
+  >
+    <canvas #canvas [attr.width]="viewportPixels" [attr.height]="viewportPixels" aria-hidden="true"></canvas>
+    <span class="mask" aria-hidden="true"></span>
+  </div>
+  <p class="help" id="profile-picture-crop-help">{{ 'profile.picture.crop.help' | translate }}</p>
+
+  <div class="zoom-row">
+    <button
+      appIconCommand
+      type="button"
+      id="profile-picture-crop-zoom-out"
+      [label]="'profile.picture.crop.zoom-out' | translate"
+      [attr.aria-disabled]="busy() || view().zoom <= minZoom"
+      (click)="zoomBy(-zoomStep)"
+    >
+      <fa-icon [icon]="icons.zoomOut" aria-hidden="true" />
+    </button>
+    <input
+      type="range"
+      class="zoom-slider"
+      id="profile-picture-crop-zoom"
+      [min]="minZoom"
+      [max]="maxZoom"
+      [step]="zoomSliderStep"
+      [value]="view().zoom"
+      [disabled]="busy()"
+      [attr.aria-label]="'profile.picture.crop.zoom' | translate"
+      [attr.aria-valuetext]="'profile.picture.crop.zoom-value' | translate: zoomValueParams()"
+      (input)="onZoomInput($event)"
+    />
+    <button
+      appIconCommand
+      type="button"
+      id="profile-picture-crop-zoom-in"
+      [label]="'profile.picture.crop.zoom-in' | translate"
+      [attr.aria-disabled]="busy() || view().zoom >= maxZoom"
+      (click)="zoomBy(zoomStep)"
+    >
+      <fa-icon [icon]="icons.zoomIn" aria-hidden="true" />
+    </button>
+  </div>
+
+  <div class="field-error" id="profile-picture-crop-error" role="alert" aria-live="assertive">
+    @if (errorKey(); as key) {
+      {{ key | translate: hintParams }}
+    }
+  </div>
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn cancel-btn" id="profile-picture-crop-cancel" [disabled]="busy()" (click)="cancel()">
+    {{ 'common.cancel' | translate }}
+  </button>
+  <button type="button" class="btn btn-primary save-btn" id="profile-picture-crop-apply" [disabled]="busy() || image() === null" (click)="apply()">
+    {{ 'profile.picture.crop.apply' | translate }}
+  </button>
+</div>

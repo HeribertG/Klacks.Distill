@@ -7,6 +7,7 @@ export const ApiRoutes = {
   SESSION_LOGIN: '/api/session/login',
   SESSION_LOGOUT: '/api/session/logout',
   SESSION_PASSWORD: '/api/session/password',
+  PROFILE_PICTURE: '/api/profile/picture',
   NOTES: '/api/notes',
   NOTES_COUNTS: '/api/notes/counts',
   NOTES_DONE: '/api/notes/done',
@@ -37,6 +38,7 @@ export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
 
 const segment = (value: string): string => encodeURIComponent(value);
 
+export const profilePictureUrl = (version: number): string => `${ApiRoutes.PROFILE_PICTURE}?v=${version}`;
 export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCOUNTS}/${segment(id)}`;
 export const noteDoneUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/done`;
 export const noteKeptOpenUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/kept-open`;

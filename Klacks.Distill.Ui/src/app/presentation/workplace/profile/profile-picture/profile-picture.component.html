@@ -1,0 +1,62 @@
+<div id="profile-picture-container" class="container-dashboard">
+  <h2 id="profile-picture-header" class="container-header">
+    {{ 'profile.picture.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div class="custom-container">
+    @if (hasPicture()) {
+      <div id="profile-picture-image-container" class="image-container">
+        <span class="picture-frame">
+          <app-profile-avatar [size]="previewPixels" [iconSize]="previewIconPixels" [alt]="'profile.picture.alt' | translate" />
+        </span>
+      </div>
+      <div class="commands">
+        <button
+          #removeButton
+          appIconCommand
+          type="button"
+          id="profile-picture-remove"
+          tone="danger"
+          [label]="'profile.picture.remove' | translate"
+          [attr.aria-disabled]="busy()"
+          (click)="remove()"
+        >
+          <fa-icon [icon]="icons.remove" aria-hidden="true" />
+        </button>
+      </div>
+    } @else {
+      <label id="profile-picture-upload-label" class="upload-label" for="profile-picture-upload-area">
+        {{ 'profile.picture.upload' | translate }}
+      </label>
+      <button
+        #uploadZone
+        type="button"
+        id="profile-picture-upload-area"
+        class="fileupload"
+        [class.dragging]="dragging()"
+        [attr.aria-disabled]="busy()"
+        [attr.aria-busy]="busy()"
+        aria-describedby="profile-picture-upload-info profile-picture-hint"
+        (click)="openFileChooser(fileInput)"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave()"
+        (drop)="onDrop($event)"
+      >
+        <span id="profile-picture-upload-info" class="ddinfo">{{ 'profile.picture.drop' | translate }}</span>
+      </button>
+    }
+    <input #fileInput id="profile-picture-input" type="file" hidden tabindex="-1" [accept]="accept" (change)="onFileChosen($event)" />
+
+    <div class="picture-error" id="profile-picture-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <div class="alert alert-danger">{{ key | translate: hintParams }}</div>
+      }
+    </div>
+
+    <p id="profile-picture-hint" class="picture-hint">{{ 'profile.picture.hint' | translate: hintParams }}</p>
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>

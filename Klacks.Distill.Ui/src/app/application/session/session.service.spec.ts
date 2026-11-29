@@ -111,4 +111,66 @@ describe('SessionService', () => {
     session.markSignedOut();
     expect(session.state()).toBe('SignedOut');
   });
+
+  describe('profile picture state', () => {
+    const answer = (extra: object) => ({ state: 'SignedIn', passwordMinLength: 12, passwordMaxLength: 128, ...extra });
+
+    it('takes the picture flag and version from GET /api/session and knows the state afterwards', () => {
+      session.refresh().subscribe();
+
+      http.expectOne('/api/session').flush(answer({ hasProfilePicture: true, profilePictureVersion: 1764000000000 }));
+
+      expect(session.hasProfilePicture()).toBe(true);
+      expect(session.profilePictureVersion()).toBe(1764000000000);
+      expect(session.profilePictureInfoKnown()).toBe(true);
+    });
+
+    it('counts an answer of an older API without the two fields as no picture and version 0', () => {
+      session.setProfilePicture(true, 5);
+      session.refresh().subscribe();
+
+      http.expectOne('/api/session').flush(answer({}));
+
+      expect(session.hasProfilePicture()).toBe(false);
+      expect(session.profilePictureVersion()).toBe(0);
+    });
+
+    it('does not know the picture state after a sign-in until the next answer, and forgets it on sign-out', () => {
+      session.profilePictureInfoKnown.set(true);
+      session.login('correct horse battery').subscribe();
+      http.expectOne('/api/session/login').flush(null, noContent);
+      expect(session.profilePictureInfoKnown()).toBe(false);
+
+      session.setProfilePicture(true, 9);
+      session.profilePictureInfoKnown.set(true);
+      session.markSignedOut();
+
+      expect(session.hasProfilePicture()).toBe(false);
+      expect(session.profilePictureVersion()).toBe(0);
+      expect(session.profilePictureInfoKnown()).toBe(false);
+    });
+
+    it('does not know the picture state after the first-start setup either', () => {
+      session.profilePictureInfoKnown.set(true);
+      session.setup('correct horse battery').subscribe();
+      http.expectOne('/api/session/setup').flush(null, noContent);
+
+      expect(session.profilePictureInfoKnown()).toBe(false);
+    });
+
+    it('refreshes only the picture state, leaves the session state alone and reports a failed answer as false', () => {
+      session.state.set('SignedIn');
+      const results: boolean[] = [];
+
+      session.refreshProfilePicture().subscribe((ok) => results.push(ok));
+      http.expectOne('/api/session').flush(answer({ state: 'SignedOut', hasProfilePicture: true, profilePictureVersion: 7 }));
+      session.refreshProfilePicture().subscribe((ok) => results.push(ok));
+      http.expectOne('/api/session').error(new ProgressEvent('error'), { status: 0, statusText: '' });
+
+      expect(results).toEqual([true, false]);
+      expect(session.state()).toBe('SignedIn');
+      expect(session.checkFailed()).toBe(false);
+      expect(session.profilePictureVersion()).toBe(7);
+    });
+  });
 });

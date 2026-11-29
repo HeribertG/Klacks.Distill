@@ -3,18 +3,21 @@
 /**
  * Two-tone user (the profile page) icon of the sister product's nav rail, painted in the icon colours of the active theme.
  * @param selected - True paints it in the selection colour of the theme (its page is open), false in the standard colour
+ * @param size - Width and height in pixels (default 24, the size in the nav rail)
  */
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { NavIconColorService } from './nav-icon-color.service';
 import { NavIcon } from './nav-icon.interface';
+
+const DEFAULT_ICON_PIXELS = 24;
 
 @Component({
   selector: 'app-icon-user',
   template: `<svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 26 26"
-    width="24"
-    height="24"
+    [attr.width]="size()"
+    [attr.height]="size()"
     aria-hidden="true"
     focusable="false"
     [style.color]="color()"
@@ -28,6 +31,7 @@ import { NavIcon } from './nav-icon.interface';
 })
 export class IconUserComponent implements NavIcon {
   readonly selected = input(false);
+  readonly size = input(DEFAULT_ICON_PIXELS);
 
   private readonly colors = inject(NavIconColorService);
 
