@@ -98,7 +98,7 @@ func (s *Session) onStartedCommand(ctx context.Context, cmd contract.Command) (i
 	case contract.CmdDisconnect:
 		s.drain = nil
 		s.connected = false
-		s.enqueue(s.adapter.Disconnect)
+		s.ops.push(opDisconnect, s.adapter.Disconnect)
 	case contract.CmdAck, contract.CmdNack:
 		s.resolve(cmd)
 	case contract.CmdConfigure:
@@ -110,7 +110,7 @@ func (s *Session) onStartedCommand(ctx context.Context, cmd contract.Command) (i
 	case contract.CmdShutdown:
 		s.failPending()
 		s.drain = nil
-		s.adapter.Disconnect()
+		s.runTerminal(s.adapter.Disconnect, ShutdownWait)
 		_ = s.write(contract.ByeLine())
 		return ExitOK, true
 	}
@@ -121,13 +121,15 @@ func (s *Session) unlink(ctx context.Context) (int, bool) {
 	s.failPending()
 	s.drain = nil
 	result := make(chan bool, 1)
-	unlinkCtx, cancel := context.WithTimeout(ctx, UnlinkTimeout)
-	defer cancel()
-	go func() { result <- s.adapter.Unlink(unlinkCtx) }()
+	done := make(chan struct{})
+	s.ops.pushTerminal(func() {
+		unlinkCtx, cancel := context.WithTimeout(ctx, UnlinkTimeout)
+		defer cancel()
+		result <- s.adapter.Unlink(unlinkCtx)
+	}, done)
 	confirmed := false
-	select {
-	case confirmed = <-result:
-	case <-s.cfg.After(UnlinkTimeout + time.Second):
+	if s.waitFor(done, UnlinkTimeout+time.Second) {
+		confirmed = <-result
 	}
 	s.log.Info(logsink.CodeUnlinked)
 	_ = s.write(contract.UnlinkedLine(confirmed))

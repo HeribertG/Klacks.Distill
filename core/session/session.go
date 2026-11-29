@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill.Helpers/core/fifolock"
 	"github.com/HeribertG/Klacks.Distill.Helpers/core/linereader"
 	"github.com/HeribertG/Klacks.Distill.Helpers/core/logsink"
 )
@@ -18,9 +19,9 @@ const (
 	ExitOK            = 0
 	ExitProtocolFault = 3
 	ExitOutputBroken  = 4
+	ExitTripwire      = 5
 
 	inboxSize = 16
-	opsSize   = 16
 )
 
 type commandOrError struct {
@@ -36,8 +37,8 @@ type Session struct {
 	log     *logsink.Sink
 	cmds    chan commandOrError
 	inbox   chan any
-	ops     chan func()
-	gate    chan struct{}
+	ops     *opQueue
+	gate    fifolock.Lock
 	done    chan struct{}
 
 	started     bool
@@ -63,9 +64,8 @@ func New(cfg Config, adapter Adapter, out *contract.Writer) *Session {
 	}
 	return &Session{
 		cfg: cfg, adapter: adapter, out: out, log: log,
-		cmds: make(chan commandOrError), inbox: make(chan any, inboxSize), ops: make(chan func(), opsSize),
-		gate: make(chan struct{}, 1), done: make(chan struct{}),
-		acked: newIDRing(AckedIDsRemembered),
+		cmds: make(chan commandOrError), inbox: make(chan any, inboxSize), ops: newOpQueue(),
+		done: make(chan struct{}), acked: newIDRing(AckedIDsRemembered),
 	}
 }
 
@@ -106,7 +106,7 @@ func (s *Session) Run(ctx context.Context, stdin io.Reader) int {
 		}
 		if end {
 			if s.started {
-				s.adapter.Close()
+				s.runTerminal(s.adapter.Close, CloseWait)
 			}
 			return code
 		}

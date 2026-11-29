@@ -54,7 +54,7 @@ func (s *Session) connect(ctx context.Context, cmd contract.Command) {
 			s.drain.complete(s.cfg.After)
 		}
 	}
-	s.enqueue(func() { s.adapter.Connect(ctx) })
+	s.ops.push(opConnect, func() { s.adapter.Connect(ctx) })
 }
 
 func (s *Session) endDrain(write bool) {
@@ -64,7 +64,7 @@ func (s *Session) endDrain(write bool) {
 	d := s.drain
 	s.drain = nil
 	s.connected = false
-	s.enqueue(s.adapter.Disconnect)
+	s.ops.push(opDisconnect, s.adapter.Disconnect)
 	if !write {
 		return
 	}

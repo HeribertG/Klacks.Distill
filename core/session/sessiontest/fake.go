@@ -35,12 +35,36 @@ type Fake struct {
 	OnDisconnect func(f *Fake)
 	Calls        []string
 	gates        map[string]chan struct{}
+	active       int
+	overlapped   bool
 }
 
 func (f *Fake) record(call string) {
 	f.mu.Lock()
 	f.Calls = append(f.Calls, call)
 	f.mu.Unlock()
+}
+
+// begin marks a connection-lifecycle call (Connect, Disconnect, Unlink, Close) as running; two of them at once are an overlap.
+func (f *Fake) begin() func() {
+	f.mu.Lock()
+	f.active++
+	if f.active > 1 {
+		f.overlapped = true
+	}
+	f.mu.Unlock()
+	return func() {
+		f.mu.Lock()
+		f.active--
+		f.mu.Unlock()
+	}
+}
+
+// Overlapped reports whether two lifecycle calls ever ran at the same time.
+func (f *Fake) Overlapped() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.overlapped
 }
 
 // CallList returns a copy of the recorded adapter calls (safe while the engine runs).
@@ -74,6 +98,7 @@ func (f *Fake) CancelLink() {
 }
 
 func (f *Fake) Connect(context.Context) {
+	defer f.begin()()
 	f.record("connect")
 	if f.OnConnect != nil {
 		f.OnConnect(f)
@@ -81,6 +106,7 @@ func (f *Fake) Connect(context.Context) {
 }
 
 func (f *Fake) Disconnect() {
+	defer f.begin()()
 	if f.OnDisconnect != nil {
 		f.OnDisconnect(f)
 	}
@@ -88,11 +114,30 @@ func (f *Fake) Disconnect() {
 }
 
 func (f *Fake) Unlink(context.Context) bool {
+	defer f.begin()()
 	f.record("unlink")
 	return f.OnUnlink != nil && f.OnUnlink(f)
 }
 
-func (f *Fake) Close() { f.record("close") }
+func (f *Fake) Close() {
+	defer f.begin()()
+	f.record("close")
+}
+
+// WaitForCall waits up to two seconds until the adapter call has been recorded.
+func (f *Fake) WaitForCall(t *testing.T, call string) {
+	t.Helper()
+	deadline := time.Now().Add(readTimeout)
+	for time.Now().Before(deadline) {
+		for _, c := range f.CallList() {
+			if c == call {
+				return
+			}
+		}
+		time.Sleep(pollInterval)
+	}
+	t.Fatalf("the adapter call %q never happened: %v", call, f.CallList())
+}
 
 // Gate returns a channel a script can wait on; Release(name) releases it.
 func (f *Fake) Gate(name string) chan struct{} {

@@ -15,6 +15,8 @@ const (
 	AckDeadline        = 30 * time.Second
 	DrainQuiet         = 5 * time.Second
 	UnlinkTimeout      = 10 * time.Second
+	ShutdownWait       = 3 * time.Second
+	CloseWait          = 3 * time.Second
 	HeartbeatInterval  = 60 * time.Second
 	RevokedPerMinute   = 300
 	AckedIDsRemembered = 4096

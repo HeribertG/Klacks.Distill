@@ -24,33 +24,45 @@ type deliverRequest struct {
 	reply   chan bool
 }
 
-// deliver runs in the adapter's goroutine: one message at a time (window 1), blocking until the engine answers.
+// deliver runs in the adapter's goroutine: one message at a time (window 1), served in the order the calls arrived, blocking
+// until the engine answers. Once the message is written the window stays closed until the engine resolved it (ack, nack,
+// deadline, shutdown), even when the caller's ctx ends first: the caller returns false at once, the window opens later.
 func (s *Session) deliver(ctx context.Context, m contract.Message) bool {
-	select {
-	case s.gate <- struct{}{}:
-	case <-ctx.Done():
-		return false
-	case <-s.done:
+	if !s.gate.Acquire(ctx, s.done) {
 		return false
 	}
-	defer func() { <-s.gate }()
 	reply := make(chan bool, 1)
 	select {
 	case s.inbox <- deliverRequest{message: m, reply: reply}:
 	case <-s.done:
+		s.gate.Release()
 		return false
 	}
 	select {
 	case ok := <-reply:
+		s.gate.Release()
 		return ok
-	case <-ctx.Done():
-		return false
 	case <-s.done:
+		s.gate.Release()
+		return false
+	case <-ctx.Done():
+		go func() {
+			select {
+			case <-reply:
+			case <-s.done:
+			}
+			s.gate.Release()
+		}()
 		return false
 	}
 }
 
 func (s *Session) onDeliver(r deliverRequest) {
+	if s.pending != nil {
+		s.log.WarnCode(logsink.CodeProtocolError)
+		r.reply <- false
+		return
+	}
 	m := r.message
 	if m.Flags.Disappearing || m.Flags.ViewOnce || m.Flags.Restricted || !s.preview {
 		m.PreviewSource = ""
