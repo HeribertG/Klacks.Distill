@@ -364,7 +364,7 @@ public class AnthropicProvider : ILLMProvider
                 max_tokens = 10
             };
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages")
+            using var request = new HttpRequestMessage(HttpMethod.Post, "messages")
             {
                 Content = new StringContent(JsonSerializer.Serialize(testRequest), Encoding.UTF8, MediaTypeNames.Application.Json)
             };
