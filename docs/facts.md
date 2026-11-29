@@ -32,18 +32,27 @@ One row per `[check]` of the plan. Date, source, result.
   fails with "the journal holds the old page in clear" (not with "must have a journal"), so the scan can see the plaintext.
 - `journal_mode` after whatsmeow's `Upgrade` is still `delete` (`TestJournalModeStaysDeleteAfterTheLibraryUpgrade`); the library does not
   switch the store to WAL.
+- Mutations of `Open` (restored afterwards): `journal_mode=WAL` fails the journal test ("must have a journal") and the journal-mode test
+  (`"wal"`), while the whatsmeow upgrade itself still succeeds on WAL; `foreign_keys=OFF` fails the upgrade test with whatsmeow's
+  "foreign keys are not enabled" (F8), which shows the init-callback pragmas take effect on every connection the store opens.
 - No `github.com/mattn/go-sqlite3` and no `modernc.org/sqlite` in `go list -deps -test ./...` (P2).
 - Modules the build now needs beyond the plan's list, all pulled in by the named modules (`go.sum` pins them): `ncruces/go-sqlite3-wasm/v6`
   v6.7.35401 and `ncruces/julianday` (by go-sqlite3), `golang.org/x/crypto` v0.59.0 and `lukechampine.com/adiantum` v1.1.1 (by the adiantum VFS),
   `github.com/google/uuid`, `go.mau.fi/util`, `go.mau.fi/libsignal`, `filippo.io/edwards25519`, `google.golang.org/protobuf`,
   `github.com/petermattis/goid`, `golang.org/x/exp` (by whatsmeow's `store/sqlstore`). `go get` of the sqlstore package raised
-  `golang.org/x/tools` from v0.52.0 to `v0.52.1-0.20261106145633-d407941a339a` (a whatsmeow requirement); `go mod download golang.org/x/tools`
+  `golang.org/x/tools` from v0.52.0 to `v0.52.1-0.20261106145633-d407941a339a` (`go mod graph`: required by `golang.org/x/exp@v0.0.0-20261113113407-e3970619a1a4`,
+  which the sqlstore package pulls in; the module's own go.mod now names it too); `go mod download golang.org/x/tools golang.org/x/mod`
   was needed afterwards so that `go tool staticcheck` finds its go.sum entries. Licences of the new modules were not checked.
+- `go mod tidy -diff` is not empty: go.mod is unchanged, go.sum would gain 8 lines (hashes of test-only dependencies of dependencies, among
+  them `github.com/mattn/go-sqlite3`, which is not built or linked) and lose the 2 stale `golang.org/x/tools v0.52.0` lines. Not applied,
+  because tidy downloads those unplanned modules; `go build`, `go vet`, `go test`, `go mod verify` pass without it.
+- Linux/amd64 (the CI target), checked on this ARM64 Windows PC: `GOOS=linux GOARCH=amd64` `go build ./...`, `go vet ./...`, `go test -c` of every package
+  and the prebuilt staticcheck all exit 0. The Linux-only tests were compiled, not run.
 
 ## Task 11: Distill's handling of `state linking`
 
-- Date: 2026-11-29. Source: `git show origin/main:Klacks.Distill.Api/Infrastructure/LinkedDevices/HelperLineParser.cs` of the Distill
-  worktree (read only). The parser maps the wire state `linking` to `HelperNetworkState.Linking`, and the contract fixture
+- Date: 2026-11-29. Source: `git show 535f19b:Klacks.Distill.Api/Infrastructure/LinkedDevices/HelperLineParser.cs` (line 68, the pinned
+  contract commit) of the Distill worktree (read only). The parser maps the wire state `linking` to `HelperNetworkState.Linking`, and the contract fixture
   `link-qr-refresh` carries it. Not traced further into the link flow: whether any consumer rejects a `state linking` before the first
   code `linkStep` was not verified. The plan names `LinkingLineHandler` for this check, but that class only gates `message` and `revoked`
   until the supervisor adopted the helper; it does not look at `state` lines.
