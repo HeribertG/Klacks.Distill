@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// The store folders of the helpers (design D14, decision P5): <c>&lt;data&gt;/&lt;accountId:N&gt;/&lt;linkId:N&gt;/store.db</c>. Every
 /// account and link folder is private: on Windows an ACL without inheritance that grants only the current account and SYSTEM; on
 /// Unix mode <c>0700</c>; an account or link folder that already exists gets these rights again (whatever it had), and one whose
-/// rights cannot be set makes the preparation throw. Deleting a link or an account removes its folder with everything in it. The
+/// rights cannot be set makes the preparation throw. Deleting a link or an account removes its folder with everything in it; after a
+/// re-link every link folder of the account but the kept one is removed. The
 /// helper itself checks the store file's rights again (contract error <c>storeModeTooWide</c>). The data root is made private only
 /// when this class creates it; a root the owner created beforehand keeps its rights.
 /// </summary>
@@ -53,6 +54,22 @@ public sealed class HelperStoreFolders(string dataPath)
     public bool Exists(Guid accountId, Guid linkId) => Directory.Exists(Path.GetDirectoryName(StorePathOf(accountId, linkId)));
 
     public void DeleteLink(Guid accountId, Guid linkId) => DeleteIfExists(Path.GetDirectoryName(StorePathOf(accountId, linkId))!);
+
+    public void DeleteOtherLinks(Guid accountId, Guid keptLinkId)
+    {
+        var account = Path.Combine(Path.GetFullPath(dataPath), accountId.ToString(FolderFormat));
+        if (!Directory.Exists(account))
+        {
+            return;
+        }
+
+        foreach (var folder in Directory.EnumerateDirectories(account)
+                     .Where(folder => !string.Equals(Path.GetFileName(folder), keptLinkId.ToString(FolderFormat), StringComparison.OrdinalIgnoreCase))
+                     .ToList())
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 
     public void DeleteAccount(Guid accountId) =>
         DeleteIfExists(Path.Combine(Path.GetFullPath(dataPath), accountId.ToString(FolderFormat)));

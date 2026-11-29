@@ -76,6 +76,8 @@ public class RefusedBodyEchoTests
         yield return new TestCaseData("POST", "/api/telegram-sign-ins/accounts/{id}", "phoneNumber");
         yield return new TestCaseData("POST", "/api/telegram-sign-ins/11111111-2222-3333-4444-555555555555/code", "code");
         yield return new TestCaseData("POST", "/api/telegram-sign-ins/11111111-2222-3333-4444-555555555555/password", "password");
+        yield return new TestCaseData("POST", "/api/linked-device-links", "phone");
+        yield return new TestCaseData("POST", "/api/linked-device-links/accounts/{id}", "phone");
     }
 
     [TestCaseSource(nameof(Routes))]

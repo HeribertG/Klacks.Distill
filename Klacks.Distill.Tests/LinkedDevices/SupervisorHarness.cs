@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
@@ -77,6 +78,7 @@ internal sealed class SupervisorHarness : IAsyncDisposable
         services.AddScoped<ILinkedDeviceKeyRepository, LinkedDeviceKeyRepository>();
         services.AddScoped<ILinkedDeviceIdKeyStore, LinkedDeviceIdKeyStore>();
         services.AddScoped<LinkedDeviceIntake>();
+        services.AddSingleton<IMailboxCreationLock, MailboxCreationLock>();
         _services = services.BuildServiceProvider();
         Supervisor = new HelperSupervisor(
             _services.GetRequiredService<IServiceScopeFactory>(), Launcher, new HelperBinaryVerifier(inspector ?? Inspector),
@@ -109,6 +111,8 @@ internal sealed class SupervisorHarness : IAsyncDisposable
     internal HelperStoreFolders Folders { get; }
 
     internal HelperSupervisor Supervisor { get; }
+
+    internal IServiceScopeFactory ScopeFactory => _services.GetRequiredService<IServiceScopeFactory>();
 
     internal Func<IReadOnlyDictionary<string, string>> Environment { get; set; } = () => HelperProcessLauncher.AllowedEnvironment(null);
 

@@ -40,7 +40,11 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// are written only when they change. A failed step of one account is logged by its type and does not stop the tick for the others;
 /// a background step that fails is logged by its exception type. At shutdown every helper gets <c>shutdown</c> (bounded by the
 /// session). Without a linked-device account nothing is started, no id key is made and no folder is created; without a configured,
-/// verified binary no process is started. Log lines carry the account id and fixed codes only.
+/// verified binary no process is started. A link runs its own helper on a fresh store folder, with a handler that refuses its messages
+/// until it is adopted; while a link of an account is pending the tick neither starts the account's helper nor drops its slot.
+/// Adopting a linked helper ends an older helper of the account that still runs and forgets every stop (terminal error, crash count,
+/// rejected binary), so after a re-link the helper is restarted by the normal policy without a restart of Distill. Log lines carry
+/// the account id and fixed codes only.
 /// </summary>
 /// <param name="scopes">One scope per tick step and per line</param>
 /// <param name="launcher">Starts helper processes</param>
@@ -121,7 +125,7 @@ public sealed class HelperSupervisor(
         }
 
         var enabled = accounts.Where(account => account.IsEnabled).ToDictionary(account => account.Id);
-        foreach (var slot in _slots.Values.Where(slot => !enabled.ContainsKey(slot.AccountId) && !slot.Removing).ToList())
+        foreach (var slot in _slots.Values.Where(slot => !enabled.ContainsKey(slot.AccountId) && !slot.Removing && !slot.Linking).ToList())
         {
             await StopAsync(slot);
         }
@@ -193,6 +197,86 @@ public sealed class HelperSupervisor(
         return RestartHelperResult.Restarted;
     }
 
+    public async Task<LinkSessionOpening> StartLinkSessionAsync(
+        LinkSessionRequest request, ILinkSessionListener listener, CancellationToken cancellationToken)
+    {
+        var slot = _slots.GetOrAdd(request.AccountId, _ => new HelperSlot(request.AccountId, request.Network, null));
+        slot.Linking = true;
+        try
+        {
+            var opening = await OpenLinkSessionAsync(request, listener, cancellationToken);
+            if (opening.Session is null)
+            {
+                slot.Linking = false;
+            }
+
+            return opening;
+        }
+        catch
+        {
+            slot.Linking = false;
+            folders.DeleteLink(request.AccountId, request.LinkId);
+            throw;
+        }
+    }
+
+    public async Task AdoptAsync(Guid accountId, HelperNetwork network, ILinkedDeviceLinkSession session, string protectedSecret)
+    {
+        var link = (HelperLinkSession)session;
+        var slot = _slots.GetOrAdd(accountId, _ => new HelperSlot(accountId, network, null));
+        await slot.Gate.WaitAsync();
+        try
+        {
+            slot.Linking = false;
+            if (slot.Removing || _stopping)
+            {
+                await link.Session.DisposeAsync();
+                return;
+            }
+
+            if (slot.Session is { } old && !ReferenceEquals(old, link.Session))
+            {
+                slot.NotifiedBefore += old.Notified;
+                slot.Session = null;
+                await old.ShutdownAsync();
+            }
+
+            ForgetStops(slot);
+            slot.Restart.Started(Now);
+            slot.Session = link.Session;
+            slot.SessionEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            slot.ProtectedSecretUsed = protectedSecret;
+            slot.SentPreview = true;
+            slot.StayUntilUtc = Now.AddMinutes(LinkedDeviceDefaults.AfterLinkStayMinutes);
+            link.Handler.Adopt();
+            link.Observer.Adopt(new SessionObserver(this, slot) { Session = link.Session });
+            if (link.Session.Completion.IsCompleted)
+            {
+                slot.Session = null;
+                slot.SessionEnded.TrySetResult();
+                return;
+            }
+
+            await link.Session.ConnectStayAsync();
+        }
+        finally
+        {
+            slot.Gate.Release();
+        }
+    }
+
+    public void EndLink(Guid accountId, Guid linkId)
+    {
+        if (_slots.TryGetValue(accountId, out var slot))
+        {
+            slot.Linking = false;
+        }
+
+        folders.DeleteLink(accountId, linkId);
+    }
+
+    public void DeleteOtherLinkStores(Guid accountId, Guid keptLinkId) => folders.DeleteOtherLinks(accountId, keptLinkId);
+
     public async Task<LinkedDeviceIntakeOutcome> HandleMessageAsync(
         Guid accountId, HelperNetwork network, LinkedDeviceMessage message, CancellationToken cancellationToken)
     {
@@ -240,7 +324,7 @@ public sealed class HelperSupervisor(
 
         if (slot.Session is null)
         {
-            if (!CanStart(slot))
+            if (slot.Linking || !CanStart(slot))
             {
                 return;
             }
@@ -415,6 +499,84 @@ public sealed class HelperSupervisor(
         }
     }
 
+    private async Task<LinkSessionOpening> OpenLinkSessionAsync(
+        LinkSessionRequest request, ILinkSessionListener listener, CancellationToken cancellationToken)
+    {
+        string storePath;
+        byte[] idKey;
+        IHelperProcess process;
+        using (var pin = verifier.Pin(options.Value.BinaryFor(request.Network)))
+        {
+            var binary = pin.Check;
+            if (!binary.IsUsable)
+            {
+                return new LinkSessionOpening(null, binary.Reason);
+            }
+
+            storePath = folders.PrepareLinkFolder(request.AccountId, request.LinkId);
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                idKey = await scope.ServiceProvider.GetRequiredService<ILinkedDeviceIdKeyStore>().GetAsync(cancellationToken);
+            }
+
+            try
+            {
+                process = launcher.Start(new HelperLaunchRequest(binary.VerifiedPath!, Path.GetDirectoryName(storePath)!, environment()));
+            }
+            catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
+            {
+                CryptographicOperations.ZeroMemory(idKey);
+                logger.LogWarning("A linking helper could not be started ({ExceptionType})", exception.GetType().Name);
+                folders.DeleteLink(request.AccountId, request.LinkId);
+                return new LinkSessionOpening(null, HelperUnavailableReason.NoHello);
+            }
+        }
+
+        var handler = new LinkingLineHandler(this);
+        var observer = new LinkObserver(listener);
+        var session = new HelperSession(
+            process, new HelperSessionStart(request.AccountId, request.Network, storePath, request.StoreKey, idKey, true),
+            handler, observer, timeProvider, logger);
+        HelperSessionEnd? end;
+        try
+        {
+            end = await session.OpenAsync(cancellationToken);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(idKey);
+        }
+
+        if (end is not null)
+        {
+            folders.DeleteLink(request.AccountId, request.LinkId);
+            return new LinkSessionOpening(null, end.Code switch
+            {
+                HelperFaultCodes.WrongNetwork => HelperUnavailableReason.WrongNetwork,
+                HelperFaultCodes.UnsupportedContract => HelperUnavailableReason.UnsupportedContract,
+                _ => HelperUnavailableReason.NoHello,
+            });
+        }
+
+        await session.LinkAsync(request.Method == LinkMethod.Code ? HelperContract.MethodCode : HelperContract.MethodQr, request.Phone);
+        return new LinkSessionOpening(new HelperLinkSession(session, observer, handler), null);
+    }
+
+    private static void ForgetStops(HelperSlot slot)
+    {
+        slot.TerminalError = null;
+        slot.TerminalUntilUtc = null;
+        slot.Crashing = false;
+        slot.RejectedSha256 = null;
+        slot.LastErrorWritten = null;
+        slot.NextStartUtc = null;
+        slot.StopCountsAsCrash = false;
+        slot.RestartNow = false;
+        slot.UnreachableSinceUtc = null;
+        slot.DeleteLinkAfterEnd = null;
+        slot.Restart.Reset();
+    }
+
     private void StartDrain(HelperSlot slot, HelperSession session)
     {
         slot.Draining = true;
@@ -520,6 +682,7 @@ public sealed class HelperSupervisor(
 
     private async Task OnEndedAsync(HelperSlot slot, HelperSession session, HelperSessionEnd end)
     {
+        var current = false;
         await slot.Gate.WaitAsync();
         try
         {
@@ -528,6 +691,7 @@ public sealed class HelperSupervisor(
                 return;
             }
 
+            current = true;
             slot.Session = null;
             slot.NotifiedBefore += session.Notified;
             if (slot.DeleteLinkAfterEnd is { } link)
@@ -578,7 +742,10 @@ public sealed class HelperSupervisor(
         finally
         {
             slot.Gate.Release();
-            slot.SessionEnded.TrySetResult();
+            if (current)
+            {
+                slot.SessionEnded.TrySetResult();
+            }
         }
     }
 

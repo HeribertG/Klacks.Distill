@@ -98,6 +98,9 @@ builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>>>(provide
 builder.Services.AddSingleton<HelperSupervisor>();
 builder.Services.AddSingleton<ILinkedDeviceHelpers>(provider => provider.GetRequiredService<HelperSupervisor>());
 builder.Services.AddHostedService(provider => provider.GetRequiredService<HelperSupervisor>());
+builder.Services.AddSingleton<IPendingLinkStore, InMemoryPendingLinkStore>();
+builder.Services.AddSingleton<LinkedDeviceLinking>();
+builder.Services.AddHostedService<LinkedDeviceLinkSweeper>();
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();

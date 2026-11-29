@@ -7,8 +7,10 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// <summary>
 /// The supervisor's memory of one linked-device account: its running session, its restart and connection policies, the next start
 /// time, a terminal error (and its end for a temporary ban), a rejected binary hash, the removal flag, the drain state, the stay after
-/// a link, the last reconnect and sync times, the preview switch last sent, the last error written, and the notes of earlier sessions.
-/// Changed only under <see cref="Gate"/>, except the fields a session's observer sets (they are single writes read by the next tick).
+/// a link, the last reconnect and sync times, the preview switch last sent, the last error written, the notes of earlier sessions, and
+/// whether a link of the account is pending (<see cref="Linking"/>: the tick then starts no helper of its own and keeps the slot).
+/// Changed only under <see cref="Gate"/>, except the fields a session's observer sets and the two flags (single writes read by the next
+/// tick).
 /// </summary>
 /// <param name="accountId">The account</param>
 /// <param name="network">Its network</param>
@@ -16,6 +18,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 public sealed class HelperSlot(Guid accountId, HelperNetwork network, string? lastError)
 {
     public volatile bool Removing;
+
+    public volatile bool Linking;
 
     public Guid AccountId { get; } = accountId;
 
