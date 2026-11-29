@@ -10,6 +10,7 @@ using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Slack;
+using Klacks.Distill.Api.Infrastructure.Speech;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
@@ -51,6 +52,7 @@ internal sealed class DistillApiFactory(
     private const string SlackUnreachableInTests = "Slack is never reached from a test.";
     private const string GraphUnreachableInTests = "Microsoft Graph is never reached from a test.";
     private const string LlmUnreachableInTests = "No LLM provider is ever reached from a test.";
+    private const string SpeechUnreachableInTests = "The local speech service is never reached from a test.";
     private const string HelpersFolderName = "helpers";
     private const string HelperDataPathKey = "Helpers:DataPath";
     private const string HelperSupervisorEnabledKey = "Helpers:SupervisorEnabled";
@@ -162,6 +164,8 @@ internal sealed class DistillApiFactory(
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
             services.AddHttpClient(ProviderConnectivityProbe.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
+            services.AddHttpClient(LocalSttContract.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(SpeechUnreachableInTests)));
             services.RemoveAll<ITelegramConnectionFactory>();
             services.AddSingleton<ITelegramConnectionFactory, UnreachableTelegramConnectionFactory>();
             services.RemoveAll<IHelperProcessLauncher>();

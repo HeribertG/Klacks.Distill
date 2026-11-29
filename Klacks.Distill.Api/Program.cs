@@ -17,6 +17,7 @@ using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Slack;
+using Klacks.Distill.Api.Infrastructure.Speech;
 using Klacks.Distill.Api.Infrastructure.Telegram;
 using Klacks.Distill.Api.Infrastructure.Time;
 using Klacks.Distill.Api.Presentation.Hosting;
@@ -141,6 +142,8 @@ builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository
 builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
 builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>();
 builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
+builder.Services.AddLocalSttHttpClient();
+builder.Services.AddSingleton<ILocalSttClient, LocalSttClient>();
 builder.Services.AddSingleton<IPipelineStatusStore, InMemoryPipelineStatusStore>();
 builder.Services.AddSingleton<UsageRecordingBreaker>();
 builder.Services.AddScoped<DistillPipeline>();

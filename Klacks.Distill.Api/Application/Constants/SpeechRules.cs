@@ -22,6 +22,7 @@ public static class SpeechRules
     public const int TranscribeTimeoutSeconds = 30;
     public const int HealthTimeoutSeconds = 5;
     public const string LanguagePattern = "^(de|en|fr|it)$";
+    public const string LanguageQueryKey = "language";
 
     public static IReadOnlyList<string> Languages { get; } = ["de", "en", "fr", "it"];
 }
