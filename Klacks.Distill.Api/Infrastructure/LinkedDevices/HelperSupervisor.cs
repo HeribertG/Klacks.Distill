@@ -209,6 +209,8 @@ public sealed class HelperSupervisor(
         }
     }
 
+    public bool IsBeingRemoved(Guid accountId) => _slots.TryGetValue(accountId, out var slot) && slot.Removing;
+
     public async Task<IReadOnlyList<LinkedDeviceHelperInfo>> ListHelpersAsync(CancellationToken cancellationToken)
     {
         var helpers = new List<LinkedDeviceHelperInfo>();

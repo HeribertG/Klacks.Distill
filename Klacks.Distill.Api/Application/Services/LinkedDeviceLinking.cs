@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// The link flow (design D9, D10, 8.3). A start checks its input without contacting anything (method, phone shape, the WhatsApp
-/// Business confirmation, display name, icon), reserves the one pending place, and has the supervisor start a fresh helper on a new
+/// Business confirmation, display name, icon), reserves the one pending place (a re-link of an account that is being removed then
+/// gives the place back and answers as for an unknown account), and has the supervisor start a fresh helper on a new
 /// private store with a new random store key. The helper's steps are kept for <see cref="GetAsync"/> (the only place that hands out
 /// the link data). When the helper reports the linked own account: a new link stores the account under the application-wide creation
 /// lock (an existing account of the same kind and own key logs the new device out again and ends as AlreadyLinked); a re-link, under
@@ -197,6 +198,12 @@ public sealed class LinkedDeviceLinking(
         {
             CryptographicOperations.ZeroMemory(link.StoreKey);
             return StartLinkOutcome.Of(StartLinkResult.LinkPending);
+        }
+
+        if (link.IsRelink && helpers.IsBeingRemoved(link.AccountId))
+        {
+            Forget(link);
+            return StartLinkOutcome.Of(StartLinkResult.UnknownAccount);
         }
 
         LinkSessionOpening opening;

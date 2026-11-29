@@ -40,6 +40,11 @@ public interface ILinkedDeviceHelpers
     void EndRemoval(Guid accountId);
 
     /// <summary>
+    /// Whether the account carries the removal mark of <see cref="BeginRemoval"/> (a re-link of it is refused).
+    /// </summary>
+    bool IsBeingRemoved(Guid accountId);
+
+    /// <summary>
     /// Ends the device at the network (the only write besides the link, design D12), for the owner's delete only: the answer a refused
     /// adoption got during this removal, else the running helper's <c>unlink</c>, else a helper started for that purpose. Done only when
     /// the helper confirmed it within <c>UnlinkTimeoutSeconds</c>.

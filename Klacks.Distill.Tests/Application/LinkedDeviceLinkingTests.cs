@@ -334,6 +334,21 @@ public class LinkedDeviceLinkingTests
     }
 
     [Test]
+    public async Task A_relink_of_an_account_being_removed_is_refused_as_unknown_before_any_helper_starts()
+    {
+        var (account, _, _) = await _harness.SeedAsync();
+        await MarkNeedsSignInAsync(account, true);
+        _harness.Supervisor.BeginRemoval(account, HelperNetwork.WhatsApp);
+
+        (await _linking.StartRelinkAsync(account, new RelinkInput { Method = LinkMethod.Qr }, CancellationToken.None)).Result
+            .ShouldBe(StartLinkResult.UnknownAccount);
+
+        _harness.Fakes.Started.ShouldBeEmpty();
+        _store.All().ShouldBeEmpty();
+        (await _linking.StartAsync(Input(), CancellationToken.None)).Result.ShouldBe(StartLinkResult.Started);
+    }
+
+    [Test]
     public async Task After_a_logout_a_relink_lets_the_supervisor_start_the_helper_again_without_a_restart_of_distill()
     {
         var (account, _, _) = await _harness.SeedAsync();

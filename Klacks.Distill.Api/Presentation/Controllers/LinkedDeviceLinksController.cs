@@ -41,7 +41,7 @@ public sealed class LinkedDeviceLinksController(IMediator mediator) : Controller
 
     /// <response code="200">As for a start.</response>
     /// <response code="400">Malformed body, or body <c>{ kind: NotLinkedDeviceAccount }</c>.</response>
-    /// <response code="404">No account has this id.</response>
+    /// <response code="404">No account has this id, or the account is being deleted.</response>
     /// <response code="409">Body <c>{ kind: StillLinked }</c> (the account needs no new link), or the helper is not available as for a
     /// start.</response>
     /// <response code="429">As for a start.</response>
