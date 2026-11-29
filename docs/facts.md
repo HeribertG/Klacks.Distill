@@ -9,6 +9,37 @@ One row per `[check]` of the plan. Date, source, result.
   `Errorf(msg string, args ...any)`, `Infof(msg string, args ...any)`, `Debugf(msg string, args ...any)`, `Sub(module string) Logger`.
   The plan's `...interface{}` and the library's `...any` are the same type.
 
+## Task 14: spike H2, encrypted SQLite (ncruces/go-sqlite3 v0.38.1, adiantum VFS)
+
+- Date: 2026-11-29, Windows 11 ARM64, Go 1.27.4, `CGO_ENABLED=0`. `go list -m -versions github.com/ncruces/go-sqlite3`: v0.38.1 is the
+  newest version, so there is no newer release whose notes could change the plan's choice.
+- `go doc github.com/ncruces/go-sqlite3/driver Open`: `func Open(dataSourceName string, fn ...func(*sqlite3.Conn) error) (*sql.DB, error)`;
+  "accepts zero, one, or two callbacks; the first is called when the driver opens a new connection, the second before it closes one".
+- `go doc github.com/ncruces/go-sqlite3/vfs/adiantum`: the package exists in v0.38.1 (the "not in the latest version of its module" note on
+  pkg.go.dev was about an older version); importing it registers the VFS `adiantum`; keys by URI `key`/`hexkey`/`textkey` or, to keep
+  them out of the URI, `PRAGMA key=`/`hexkey=`/`textkey=` "immediately after opening a connection". Exported: `Wrap`, `HBSHCreator`.
+- (a) `file:<escaped path>?vfs=adiantum` selects the VFS: with `?vfs=adiantum` removed the main file and the journal hold the plaintext
+  canary and the `SQLite format 3` magic (tests fail); with it, neither does.
+- (b) `PRAGMA hexkey='...'` in the init callback, first, is accepted before the first read. Replacing the key by zeros in that line makes
+  `TestTheWrongKeyIsUnreadable` fail, so the pragma really sets the key. A wrong key is `session.ErrStoreUnreadable`; the right key opens again.
+- (c) A Windows path works as `file:C:/Users/.../store.db?vfs=adiantum`; no `file:///C:/` form is needed. `url.URL.EscapedPath` is needed: with
+  the raw path a folder named `with space #1 %41 &x` is not found (the store lands elsewhere); with it the file is created there.
+- (d) `sqlstore.NewWithDB(db, "sqlite3", nil)` accepts a nil logger (`NewWithWrappedDB`: `if log == nil { log = waLog.Noop }`).
+- (e) `TestWhatsmeowStoreUpgradesOnIt` (whatsmeow `Upgrade` + `GetFirstDevice` on the encrypted store, one open connection): 0.02-0.04 s
+  on Windows ARM64. No deadlock with `SetMaxOpenConns(1)`.
+- Does adiantum encrypt the journal? Yes. `TestTheJournalOfAnOpenTransactionIsEncrypted` reads `store.db-journal` while a transaction that
+  overwrites the canary is open: the file exists, is not empty and holds no plaintext. Red proof: with `?vfs=adiantum` removed the same test
+  fails with "the journal holds the old page in clear" (not with "must have a journal"), so the scan can see the plaintext.
+- `journal_mode` after whatsmeow's `Upgrade` is still `delete` (`TestJournalModeStaysDeleteAfterTheLibraryUpgrade`); the library does not
+  switch the store to WAL.
+- No `github.com/mattn/go-sqlite3` and no `modernc.org/sqlite` in `go list -deps -test ./...` (P2).
+- Modules the build now needs beyond the plan's list, all pulled in by the named modules (`go.sum` pins them): `ncruces/go-sqlite3-wasm/v6`
+  v6.7.35401 and `ncruces/julianday` (by go-sqlite3), `golang.org/x/crypto` v0.59.0 and `lukechampine.com/adiantum` v1.1.1 (by the adiantum VFS),
+  `github.com/google/uuid`, `go.mau.fi/util`, `go.mau.fi/libsignal`, `filippo.io/edwards25519`, `google.golang.org/protobuf`,
+  `github.com/petermattis/goid`, `golang.org/x/exp` (by whatsmeow's `store/sqlstore`). `go get` of the sqlstore package raised
+  `golang.org/x/tools` from v0.52.0 to `v0.52.1-0.20261106145633-d407941a339a` (a whatsmeow requirement); `go mod download golang.org/x/tools`
+  was needed afterwards so that `go tool staticcheck` finds its go.sum entries. Licences of the new modules were not checked.
+
 ## Task 11: Distill's handling of `state linking`
 
 - Date: 2026-11-29. Source: `git show origin/main:Klacks.Distill.Api/Infrastructure/LinkedDevices/HelperLineParser.cs` of the Distill

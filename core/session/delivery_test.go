@@ -180,7 +180,7 @@ func TestAnInvalidMessageIsDroppedAndAcknowledgedToTheLibrary(t *testing.T) {
 	fake := &sessiontest.Fake{}
 	h := started(t, fake)
 	bad := anna("x")
-	bad.ExternalID = "4915112345678@s.whatsapp.net:3EB0A1"
+	bad.ExternalID = "not-a-valid-id@s.whatsapp.net:3EB0A1"
 	if !fake.Events.Deliver(context.Background(), bad) {
 		t.Fatal("an invalid message returns true so the network does not redeliver it forever (P9)")
 	}
