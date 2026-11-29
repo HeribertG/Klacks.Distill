@@ -469,6 +469,7 @@ public class HelperSupervisorTests
         _harness.Outage.Down = true;
         await fake.SendAsync("{\"t\":\"state\",\"state\":\"outdated\"}");
         await _harness.Supervisor.WhenSessionEndedAsync(account).WaitAsync(TimeSpan.FromSeconds(10));
+        await WaitForRefusedWriteAsync();
         _harness.Outage.Down = false;
         (await _harness.AccountAsync(account)).LastError.ShouldBeNull();
 
@@ -657,6 +658,17 @@ public class HelperSupervisorTests
         }
 
         _harness.Supervisor.SessionsForTests().Single().LastState?.State.ShouldBe(state);
+    }
+
+    private async Task WaitForRefusedWriteAsync()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (_harness.Outage.Refused == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        _harness.Outage.Refused.ShouldBeGreaterThan(0);
     }
 
     private async Task SettleAsync(FakeHelper fake)
