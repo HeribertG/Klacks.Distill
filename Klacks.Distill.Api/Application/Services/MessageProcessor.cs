@@ -330,7 +330,7 @@ internal sealed class MessageProcessor(
             return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
 
-        await RecordUsageAsync(messageRef, outcome.InputTokens, outcome.OutputTokens, counters, cancellationToken);
+        await RecordUsageAsync(messageRef, outcome.InputTokens, outcome.OutputTokens, counters);
         if (outcome.ProviderUnavailable)
         {
             counters.ProviderDown = true;
@@ -381,7 +381,7 @@ internal sealed class MessageProcessor(
             return BulkDecision.NoAnswer;
         }
 
-        await RecordUsageAsync(messageRef, outcome.InputTokens, outcome.OutputTokens, counters, cancellationToken);
+        await RecordUsageAsync(messageRef, outcome.InputTokens, outcome.OutputTokens, counters);
         if (outcome.ProviderUnavailable)
         {
             counters.ProviderDown = true;
@@ -449,13 +449,13 @@ internal sealed class MessageProcessor(
     /// failure counts toward closing the model gate; the gate closes for the rest of this pass as soon as the breaker trips. A refusal
     /// that is a known infrastructure failure (<see cref="MailFailureClassifier"/>) is swallowed here, so the caller goes on and the
     /// paid result (note or verdict) is stored; a refusal that counts against the mail (PostgreSQL class 22 or 23) leaves, as before.
+    /// The write is never cancelled: a call that was made is paid for, also when the pass is cancelled meanwhile.
     /// </summary>
-    private async Task RecordUsageAsync(
-        MessageRef messageRef, int inputTokens, int outputTokens, PipelineCounters counters, CancellationToken cancellationToken)
+    private async Task RecordUsageAsync(MessageRef messageRef, int inputTokens, int outputTokens, PipelineCounters counters)
     {
         try
         {
-            await usage.AddAsync(clock.Today, inputTokens, outputTokens, cancellationToken);
+            await usage.AddAsync(clock.Today, inputTokens, outputTokens, CancellationToken.None);
             breaker.RecordSucceededWrite();
         }
         catch (UsageStorageException exception)

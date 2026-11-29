@@ -350,15 +350,39 @@ public class UnrecordedUsagePipelineTests
         return await check.MessageRefs.AsNoTracking().SingleOrDefaultAsync(reference => reference.ExternalId == ExternalOf(uid));
     }
 
+    [Test]
+    public async Task The_usage_of_a_model_call_is_stored_even_when_the_pass_is_cancelled_during_that_call()
+    {
+        _reader.MessagesByAccount[MailAccount] = MailsFrom(FirstUid, FirstUid);
+        using var cancellation = new CancellationTokenSource();
+        var pipeline = CreatePipeline(distiller: new HookedDistiller(_distiller, () =>
+        {
+            cancellation.Cancel();
+            return Task.CompletedTask;
+        }));
+
+        try
+        {
+            await pipeline.RunOnceAsync(cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await new LlmUsageRepository(check).GetTotalTokensAsync(Today, CancellationToken.None)).ShouldBe(FakeDistiller.TokensPerCall);
+    }
+
     private DistillPipeline CreatePipeline(
-        int budget = Budget, ILlmUsageRepository? usageRepository = null, ILogger<DistillPipeline>? logger = null) => new(
+        int budget = Budget, ILlmUsageRepository? usageRepository = null, ILogger<DistillPipeline>? logger = null,
+        IMessageDistiller? distiller = null) => new(
         new SourceAccountRepository(_context),
         new MessageRepository(_context),
         usageRepository ?? new LlmUsageRepository(_context),
         _reader,
         _chatReader,
         new ChatCursorRepository(_context),
-        _distiller,
+        distiller ?? _distiller,
         _bulkChecker,
         new MailboxCredentialResolver(
             new SourceAccountRepository(_context),
