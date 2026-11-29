@@ -88,6 +88,7 @@ public class ServiceAuthenticityRuleTests
         yield return Case("T22 a header the row requires absent is present", GmailWithAbsence, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub))) with { HeaderNames = new HashSet<string> { "from", FetchHeader } }, ServiceAuthenticity.None, true);
         yield return Case("T22 the same forged mail is no warning either", GmailWithAbsence, Facts([GitHub], Field(Gmail, Dmarc("fail", GitHub))) with { HeaderNames = new HashSet<string> { "from", FetchHeader } }, ServiceAuthenticity.None, true);
         yield return Case("T22 header names unknown and the row requires absences", GmailWithAbsence, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
+        yield return Case("T22 a row entry in another case still finds the header", Gmail with { AbsentHeaders = ["X-Gmail-Fetch-Info"] }, Facts([GitHub], Field(Gmail, GmailDkimPass, Dmarc("pass", GitHub))) with { HeaderNames = new HashSet<string> { "from", FetchHeader } }, ServiceAuthenticity.None, true);
         yield return Case("T22 the required headers are absent", GmailWithAbsence, Facts([GitHub], Field(Gmail, GmailDkimPass, Dmarc("pass", GitHub))) with { HeaderNames = new HashSet<string> { "from" } }, ServiceAuthenticity.Verified, true);
     }
 

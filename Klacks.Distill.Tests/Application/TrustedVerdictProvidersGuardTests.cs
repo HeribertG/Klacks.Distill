@@ -10,7 +10,7 @@ namespace Klacks.Distill.Tests.Application;
 /// The provider rows whose verdict Distill trusts (design D2/D3). Stage A ships none (Amendment A: no row before the supervised look
 /// at real headers with the owner); the first test changes only together with a row admitted by its check (plan Task 16). Every row's
 /// host is a host Distill itself proposes or uses, every shipped row names the account domains its check covered (one host serves
-/// consumer and company accounts), and a row is found by the account's host, case-insensitively and exactly, and its address domain.
+/// consumer and company accounts), every absent header and account domain is written in lower case, and a row is found by the account's host, case-insensitively and exactly, and its address domain.
 /// </summary>
 [TestFixture]
 public class TrustedVerdictProvidersGuardTests
@@ -29,6 +29,16 @@ public class TrustedVerdictProvidersGuardTests
         TrustedVerdictProviders.All.ShouldAllBe(row => knownHosts.Contains(row.ImapHost) && !string.IsNullOrWhiteSpace(row.AdmittedBy));
         TrustedVerdictProviders.All.ShouldAllBe(row => row.AccountDomains != null && row.AccountDomains.Count > 0);
         TrustedVerdictProviders.All.Select(row => row.ImapHost).ShouldBeUnique();
+    }
+
+    [Test]
+    public void Every_absent_header_and_account_domain_of_a_row_is_lower_case()
+    {
+        var entries = TrustedVerdictProviders.All
+            .SelectMany(row => (row.AbsentHeaders ?? []).Concat(row.AccountDomains ?? []))
+            .ToList();
+
+        entries.ShouldAllBe(entry => entry == entry.ToLowerInvariant());
     }
 
     [Test]

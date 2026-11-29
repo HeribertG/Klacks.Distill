@@ -34,7 +34,8 @@ public static class ServiceAuthenticityRule
         }
 
         if (provider.AbsentHeaders is { Count: > 0 } absent
-            && (facts.HeaderNames is not { } names || absent.Any(name => names.Contains(name))))
+            && (facts.HeaderNames is not { } names
+                || absent.Any(name => names.Any(present => string.Equals(present, name, StringComparison.OrdinalIgnoreCase)))))
         {
             return ServiceVerdict.Unverified;
         }
