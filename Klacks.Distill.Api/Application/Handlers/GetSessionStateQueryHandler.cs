@@ -10,16 +10,25 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Tells the sign-in page whether the first-start setup is still open, and whether the caller is signed in.
+/// Tells the sign-in page whether the first-start setup is still open, and whether the caller is signed in. Only for a signed-in
+/// session it reads whether a profile picture is stored and names its version (its time in Unix milliseconds); any other answer
+/// never reads the picture and always says none.
 /// </summary>
 /// <param name="repository">Reads the owner row</param>
-public sealed class GetSessionStateQueryHandler(IOwnerAccountRepository repository)
+/// <param name="pictures">Reads the time of the stored profile picture</param>
+public sealed class GetSessionStateQueryHandler(IOwnerAccountRepository repository, IProfilePictureRepository pictures)
     : IRequestHandler<GetSessionStateQuery, SessionStateResponse>
 {
     public async Task<SessionStateResponse> Handle(GetSessionStateQuery request, CancellationToken cancellationToken)
     {
         var owner = await repository.FindAsync(cancellationToken);
         var state = owner is null ? SessionState.SetupRequired : request.IsAuthenticated ? SessionState.SignedIn : SessionState.SignedOut;
-        return new SessionStateResponse(state, OwnerPasswordRules.MinLength, OwnerPasswordRules.MaxLength);
+        var pictureSaved = state == SessionState.SignedIn ? await pictures.FindUpdatedUtcAsync(cancellationToken) : null;
+        return new SessionStateResponse(
+            state,
+            OwnerPasswordRules.MinLength,
+            OwnerPasswordRules.MaxLength,
+            pictureSaved is not null,
+            pictureSaved is { } saved ? new DateTimeOffset(DateTime.SpecifyKind(saved, DateTimeKind.Utc)).ToUnixTimeMilliseconds() : null);
     }
 }

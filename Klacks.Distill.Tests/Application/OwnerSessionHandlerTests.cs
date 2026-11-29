@@ -27,8 +27,10 @@ public class OwnerSessionHandlerTests
     private const string NewPassword = "second-owner-password-3d5e";
 
     private static readonly DateTimeOffset Start = new(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
+    private static readonly DateTime PictureSaved = new DateTime(2026, 11, 29, 10, 15, 30, DateTimeKind.Utc).AddTicks(1_234_560);
 
     private InMemoryOwnerAccountRepository _repository = null!;
+    private InMemoryProfilePictureRepository _pictures = null!;
     private AspNetOwnerPasswordHasher _hasher = null!;
     private CountingOwnerPasswordHasher _counting = null!;
     private AdjustableTimeProvider _time = null!;
@@ -40,6 +42,7 @@ public class OwnerSessionHandlerTests
     public void SetUp()
     {
         _repository = new InMemoryOwnerAccountRepository();
+        _pictures = new InMemoryProfilePictureRepository();
         _hasher = new AspNetOwnerPasswordHasher();
         _counting = new CountingOwnerPasswordHasher(_hasher);
         _time = new AdjustableTimeProvider(Start);
@@ -51,7 +54,7 @@ public class OwnerSessionHandlerTests
     [Test]
     public async Task Without_an_owner_the_state_is_setup_required_even_with_a_session()
     {
-        var state = await new GetSessionStateQueryHandler(_repository).Handle(new GetSessionStateQuery(true), CancellationToken.None);
+        var state = await NewStateHandler().Handle(new GetSessionStateQuery(true), CancellationToken.None);
 
         state.State.ShouldBe(SessionState.SetupRequired);
         state.PasswordMinLength.ShouldBe(OwnerPasswordRules.MinLength);
@@ -64,9 +67,50 @@ public class OwnerSessionHandlerTests
     {
         await SetupAsync();
 
-        var state = await new GetSessionStateQueryHandler(_repository).Handle(new GetSessionStateQuery(authenticated), CancellationToken.None);
+        var state = await NewStateHandler().Handle(new GetSessionStateQuery(authenticated), CancellationToken.None);
 
         state.State.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task A_signed_in_session_without_a_picture_has_no_picture_and_no_version()
+    {
+        await SetupAsync();
+
+        var state = await NewStateHandler().Handle(new GetSessionStateQuery(true), CancellationToken.None);
+
+        state.HasProfilePicture.ShouldBeFalse();
+        state.ProfilePictureVersion.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_signed_in_session_with_a_picture_names_its_time_as_unix_milliseconds()
+    {
+        await SetupAsync();
+        _pictures.Stored = new ProfilePicture { Id = SingleRowIds.ProfilePicture, Content = [1], UpdatedUtc = PictureSaved };
+
+        var state = await NewStateHandler().Handle(new GetSessionStateQuery(true), CancellationToken.None);
+
+        state.HasProfilePicture.ShouldBeTrue();
+        state.ProfilePictureVersion.ShouldBe(new DateTimeOffset(PictureSaved).ToUnixTimeMilliseconds());
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Without_a_signed_in_session_the_picture_is_never_read_and_never_named(bool withOwner)
+    {
+        if (withOwner)
+        {
+            await SetupAsync();
+        }
+
+        _pictures.Stored = new ProfilePicture { Id = SingleRowIds.ProfilePicture, Content = [1], UpdatedUtc = PictureSaved };
+
+        var state = await NewStateHandler().Handle(new GetSessionStateQuery(withOwner ? false : true), CancellationToken.None);
+
+        state.HasProfilePicture.ShouldBeFalse();
+        state.ProfilePictureVersion.ShouldBeNull();
+        _pictures.Reads.ShouldBe(0);
     }
 
     [Test]
@@ -275,6 +319,8 @@ public class OwnerSessionHandlerTests
         {
             CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2,
         })).HashPassword(new OwnerAccount(), password);
+
+    private GetSessionStateQueryHandler NewStateHandler() => new(_repository, _pictures);
 
     private SetupOwnerCommandHandler NewSetupHandler() =>
         new(_repository, _hasher, _clock, new CapturingLogger<SetupOwnerCommandHandler>(_logs));
