@@ -11,8 +11,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// other field is in that form or unparseable (RFC 8601 sections 4.1, 5, 7.1). Verified: an aligned DMARC pass for the single From
 /// domain together with a DKIM pass in the same field whose header.d (or, when the field gives no header.d, the header.i domain, which
 /// RFC 6376 keeps within d) belongs to the service, so a DMARC pass carried by SPF alone never counts; or without any DMARC result an
-/// aligned DKIM pass by header.d. Failed: a DMARC fail for that domain under an enforcing,
-/// reviewed policy, with no DKIM result for the service at all, no ARC sign other than the provider's own set and the row's extra
+/// aligned DKIM pass by header.d; either only with no ARC sign other than the provider's own set, as for Failed. Failed: a DMARC fail
+/// for that domain under an enforcing, reviewed policy, with no DKIM result for the service at all, no ARC sign other than the provider's own set and the row's extra
 /// condition. Everything else is None. A fixed rule: no model is asked, nothing is looked up.
 /// </summary>
 public static class ServiceAuthenticityRule
@@ -53,7 +53,7 @@ public static class ServiceAuthenticityRule
 
         if (dmarc.Any(method => method.Result == AuthenticationResultsTokens.Pass && method.HeaderFrom == from))
         {
-            return HasServiceDkimPass(top, service)
+            return HasServiceDkimPass(top, service) && NoForeignArc(provider, facts, top)
                 ? ServiceVerdict.Verified(service.Key)
                 : ServiceVerdict.Unverified;
         }
@@ -63,6 +63,7 @@ public static class ServiceAuthenticityRule
             return top.Methods.Any(method => method.Method == AuthenticationResultsTokens.DkimMethod
                     && method.Result == AuthenticationResultsTokens.Pass
                     && ServiceDomainRule.Belongs(method.HeaderD, service.ProvingDomains))
+                && NoForeignArc(provider, facts, top)
                 ? ServiceVerdict.Verified(service.Key)
                 : ServiceVerdict.Unverified;
         }
@@ -101,14 +102,19 @@ public static class ServiceAuthenticityRule
         var noServiceDkim = !top.Methods.Any(method => method.Method == AuthenticationResultsTokens.DkimMethod
             && (ServiceDomainRule.Belongs(method.HeaderD, service.ProvingDomains)
                 || ServiceDomainRule.Belongs(method.HeaderIdentityDomain, service.ProvingDomains)));
-        var noArcResult = !top.Methods.Any(method => method.Method == AuthenticationResultsTokens.ArcMethod
-            && method.Result != AuthenticationResultsTokens.None);
-        var onlyOwnArcSets = facts.ArcAuthServIds.All(arcId =>
-            provider.OwnArcAuthServId is { } own && string.Equals(arcId, own, StringComparison.OrdinalIgnoreCase));
         var extraConditionHolds = provider.FailRequiresCompAuthFailReason is not { } reason
             || top.Methods.Any(method => method.Method == AuthenticationResultsTokens.CompAuthMethod
                 && method.Result == AuthenticationResultsTokens.Fail
                 && string.Equals(method.Reason, reason, StringComparison.Ordinal));
-        return policy is not null && IsEnforcing(policy, from) && noServiceDkim && noArcResult && onlyOwnArcSets && extraConditionHolds;
+        return policy is not null && IsEnforcing(policy, from) && noServiceDkim && NoForeignArc(provider, facts, top) && extraConditionHolds;
     }
+
+    /// <summary>
+    /// Whether no intermediary signed the mail: the trusted field gives no <c>arc</c> result other than <c>none</c>, and every ARC set
+    /// is the provider's own (a row without an own ARC set accepts none; an unparseable set never counts as own).
+    /// </summary>
+    private static bool NoForeignArc(TrustedVerdictProvider provider, MailAuthenticationFacts facts, AuthenticationResultsFact top) =>
+        !top.Methods.Any(method => method.Method == AuthenticationResultsTokens.ArcMethod && method.Result != AuthenticationResultsTokens.None)
+        && facts.ArcAuthServIds.All(arcId =>
+            provider.OwnArcAuthServId is { } own && string.Equals(arcId, own, StringComparison.OrdinalIgnoreCase));
 }
