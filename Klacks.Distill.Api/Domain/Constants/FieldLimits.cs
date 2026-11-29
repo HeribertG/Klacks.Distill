@@ -27,4 +27,6 @@ public static class FieldLimits
     public const int NotifyPreviewMaxLength = 280;
     public const int NotifyPreviewWordWindow = 40;
     public const int InternetMessageIdLength = 250;
+    public const int ServiceKeyLength = 32;
+    public const int ServiceReasonLength = 32;
 }
