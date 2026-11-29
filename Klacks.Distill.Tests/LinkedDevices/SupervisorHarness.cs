@@ -80,10 +80,13 @@ internal sealed class SupervisorHarness : IAsyncDisposable
         services.AddScoped<LinkedDeviceIntake>();
         services.AddSingleton<IMailboxCreationLock, MailboxCreationLock>();
         _services = services.BuildServiceProvider();
+        var verifier = new HelperBinaryVerifier(inspector ?? Inspector);
+        var helperOptions = Microsoft.Extensions.Options.Options.Create(Options);
         Supervisor = new HelperSupervisor(
-            _services.GetRequiredService<IServiceScopeFactory>(), Launcher, new HelperBinaryVerifier(inspector ?? Inspector),
-            Folders, Protector, Microsoft.Extensions.Options.Options.Create(Options), () => Environment(), Clock,
-            _services.GetRequiredService<ILogger<HelperSupervisor>>());
+            _services.GetRequiredService<IServiceScopeFactory>(), Launcher, verifier,
+            Folders, Protector, helperOptions, () => Environment(), Clock,
+            _services.GetRequiredService<ILogger<HelperSupervisor>>(),
+            new HelperProbe(verifier, Launcher, helperOptions,() => Environment(), Clock, _services.GetRequiredService<ILogger<HelperProbe>>()));
     }
 
     internal string DataPath { get; }

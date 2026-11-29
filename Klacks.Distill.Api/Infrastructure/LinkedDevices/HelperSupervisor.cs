@@ -45,10 +45,7 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// until it is adopted; while a link of an account is pending the tick neither starts the account's helper nor drops its slot.
 /// Adopting a linked helper ends an older helper of the account that still runs and forgets every stop (terminal error, crash count,
 /// rejected binary), so after a re-link the helper is restarted by the normal policy without a restart of Distill. The helper list
-/// verifies each binary and probes a usable one until a probe read its <c>hello</c>, which is kept per checksum (the pinned file is
-/// started in a temp folder, only its <c>hello</c> is read within <see cref="LinkedDeviceDefaults.HelperProbeSeconds"/>, bounded by
-/// that limit only, never by the request; then it gets <c>shutdown</c>; never <c>start</c>, so a probe gets no key; a probe without a
-/// <c>hello</c> is not kept). The connection test asks a running helper
+/// comes from <see cref="HelperProbe"/>. The connection test asks a running helper
 /// for <c>status</c> (a WhatsApp helper that is not connected drains for at most <see cref="LinkedDeviceDefaults.TestDrainMaxSeconds"/>)
 /// and otherwise answers from the stop the slot remembers. During a removal the tick skips the account, a linked helper is unlinked
 /// instead of adopted (its answer is kept for the removal), and the removal's unlink runs under the slot's gate: that answer, else the
@@ -65,6 +62,7 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// <param name="environment">The complete environment of a helper</param>
 /// <param name="timeProvider">"Now" and every limit</param>
 /// <param name="logger">Logs codes</param>
+/// <param name="probe">Lists the helpers and keeps their probed <c>hello</c></param>
 public sealed class HelperSupervisor(
     IServiceScopeFactory scopes,
     IHelperProcessLauncher launcher,
@@ -74,7 +72,8 @@ public sealed class HelperSupervisor(
     IOptions<LinkedDeviceHelperOptions> options,
     Func<IReadOnlyDictionary<string, string>> environment,
     TimeProvider timeProvider,
-    ILogger<HelperSupervisor> logger) : BackgroundService, ILinkedDeviceHelpers, IHelperLineHandler
+    ILogger<HelperSupervisor> logger,
+    HelperProbe probe) : BackgroundService, ILinkedDeviceHelpers, IHelperLineHandler
 {
     private static readonly HashSet<string> ClearedOnHealthyStart = new(
     [
@@ -83,12 +82,10 @@ public sealed class HelperSupervisor(
         SourceAccountErrors.PrimaryDeviceIdle, SourceAccountErrors.NetworkUnreachable,
     ], StringComparer.Ordinal);
 
-    private const string ProbeFolderPrefix = "distill-probe-";
     private const string ForeignLinkSessionMessage = "Only a link session this supervisor opened can be adopted.";
 
     private readonly ConcurrentDictionary<Guid, HelperSlot> _slots = new();
     private readonly ConcurrentDictionary<Task, bool> _background = new();
-    private readonly ConcurrentDictionary<string, HelperHello> _probes = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _stopping;
 
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
@@ -213,54 +210,8 @@ public sealed class HelperSupervisor(
 
     public bool IsBeingRemoved(Guid accountId) => _slots.TryGetValue(accountId, out var slot) && slot.Removing;
 
-    public async Task<IReadOnlyList<LinkedDeviceHelperInfo>> ListHelpersAsync(CancellationToken cancellationToken)
-    {
-        var helpers = new List<LinkedDeviceHelperInfo>();
-        foreach (var network in Enum.GetValues<HelperNetwork>())
-        {
-            var binaryOptions = options.Value.BinaryFor(network);
-            var probeKey = $"{network}:{binaryOptions?.Sha256?.Trim()}";
-            HelperHello? hello;
-            IHelperProcess? probe = null;
-            string? probeFolder = null;
-            using (var pin = verifier.Pin(binaryOptions))
-            {
-                if (!pin.Check.IsUsable)
-                {
-                    helpers.Add(new LinkedDeviceHelperInfo(network, false, pin.Check.Reason, null, null, null, false));
-                    continue;
-                }
-
-                if (!_probes.TryGetValue(probeKey, out hello))
-                {
-                    probeFolder = Path.Combine(Path.GetTempPath(), $"{ProbeFolderPrefix}{Guid.NewGuid():N}");
-                    probe = StartProbe(pin.Check.VerifiedPath!, probeFolder);
-                }
-            }
-
-            if (probeFolder is not null)
-            {
-                hello = await ProbeAsync(probe, probeFolder);
-                if (hello is not null)
-                {
-                    _probes[probeKey] = hello;
-                }
-            }
-
-            HelperUnavailableReason? reason = hello is null ? HelperUnavailableReason.NoHello
-                : hello.Major != HelperContract.Major ? HelperUnavailableReason.UnsupportedContract
-                : hello.Network != network ? HelperUnavailableReason.WrongNetwork
-                : null;
-            var ageDays = hello is null ? (int?)null : (int)Math.Floor((Now - hello.BuiltUtc).TotalDays);
-            var warningDays = network == HelperNetwork.Signal
-                ? LinkedDeviceDefaults.HelperAgeWarningSignalDays
-                : LinkedDeviceDefaults.HelperAgeWarningWhatsAppDays;
-            helpers.Add(new LinkedDeviceHelperInfo(
-                network, reason is null, reason, hello?.HelperVersion, hello?.BuiltUtc, ageDays, ageDays >= warningDays));
-        }
-
-        return helpers;
-    }
+    public Task<IReadOnlyList<LinkedDeviceHelperInfo>> ListHelpersAsync(CancellationToken cancellationToken) =>
+        probe.ListHelpersAsync(cancellationToken);
 
     public async Task<SourceConnectionTestResult> TestAsync(Guid accountId, HelperNetwork network, CancellationToken cancellationToken)
     {
@@ -885,90 +836,6 @@ public sealed class HelperSupervisor(
                 => SourceConnectionTestKind.HelperMissing,
             _ => SourceConnectionTestKind.HelperRejected,
         };
-    }
-
-    private IHelperProcess? StartProbe(string path, string folder)
-    {
-        Directory.CreateDirectory(folder);
-        try
-        {
-            return launcher.Start(new HelperLaunchRequest(path, folder, environment()));
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
-        {
-            logger.LogWarning("A probe helper could not be started ({ExceptionType})", exception.GetType().Name);
-            return null;
-        }
-    }
-
-    private async Task<HelperHello?> ProbeAsync(IHelperProcess? process, string folder)
-    {
-        try
-        {
-            if (process is null)
-            {
-                return null;
-            }
-
-            await using (process)
-            {
-                if (await ReadHelloAsync(process) is not { } hello)
-                {
-                    return null;
-                }
-
-                await EndProbeAsync(process);
-                return hello;
-            }
-        }
-        finally
-        {
-            DeleteProbeFolder(folder);
-        }
-    }
-
-    private async Task<HelperHello?> ReadHelloAsync(IHelperProcess process)
-    {
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.HelperProbeSeconds), timeProvider);
-        try
-        {
-            var read = await new HelperLineReader(process.StandardOutput).ReadLineAsync(limit.Token);
-            return read.Kind == HelperLineReadKind.Line && HelperLineParser.Parse(read.Text!, out var line) is null
-                && line!.Type == HelperContract.Hello && HelperLineParser.TryReadHello(line, out var hello) is null
-                    ? hello
-                    : null;
-        }
-        catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException)
-        {
-            return null;
-        }
-    }
-
-    private async Task EndProbeAsync(IHelperProcess process)
-    {
-        try
-        {
-            using var writeLimit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.StdinWriteTimeoutSeconds), timeProvider);
-            await new HelperCommandWriter(process.StandardInput).ShutdownAsync(writeLimit.Token);
-            using var exitLimit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.ShutdownGraceSeconds), timeProvider);
-            await process.WaitForExitAsync(exitLimit.Token);
-        }
-        catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException)
-        {
-            logger.LogInformation("A probe helper did not end by itself ({ExceptionType})", exception.GetType().Name);
-        }
-    }
-
-    private void DeleteProbeFolder(string folder)
-    {
-        try
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning("A probe folder could not be deleted ({ExceptionType})", exception.GetType().Name);
-        }
     }
 
     private static void ForgetStops(HelperSlot slot)
