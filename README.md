@@ -154,6 +154,22 @@ ob gerade ein Lauf läuft (`running`: genau dann, wenn ein neuer Start abgelehnt
 `Cancelled`) und Zählern; nach einem Neustart von Distill ist der letzte Lauf unbekannt (`lastPass` ist null), bis der nächste Lauf zu Ende ist. Ein
 misslungener Lauf nennt im Protokoll nur den Fehlertyp, nie einen Text. `POST /api/pipeline/run` bleibt für die Skripte und wartet, bis der Lauf zu Ende ist.
 
+## Erkannte Dienste in Mails (GitHub)
+
+Distill erkennt Mails von GitHub mit einer festen Regel, nicht mit KI. Massgebend ist nur das Prüfergebnis, das dein eigener
+Mailanbieter in die Mail geschrieben hat.
+
+- Bestätigt dein Anbieter, dass die Mail von GitHub kommt, merkt sich Distill das bei der Notiz. Benachrichtigungen von GitHub
+  werden dann nie als Massenmail abgelegt.
+- Sagt dein Anbieter, dass die Mail nur so tut, als käme sie von GitHub, schreibt Distill ohne KI eine Warnung: «Betrugsversuch:
+  Jemand gibt sich als GitHub aus.» Diese Notiz hat nie einen Knopf zum Öffnen.
+- Gibt es kein brauchbares Prüfergebnis, wird die Mail eine ganz normale Notiz.
+
+Noch ist kein Mailanbieter freigeschaltet: Jeder Anbieter wird erst nach einer gemeinsamen, nur lesenden Prüfung echter Mails
+aufgenommen, die du selbst aus deinem Postfach exportierst; die Mails verlassen deinen Rechner dabei nicht. Bis dahin beurteilt
+Distill keine Mail, und alle GitHub-Mails sind normale Notizen. Wie viele es waren, steht in den Zählern des Laufs
+(`serviceUnverified`); die Weboberfläche zeigt diese Zahl noch nicht.
+
 ## Passwort vergessen
 
 `pwsh -File C:\SourceCode\Klacks.Distill\scripts\reset-password.ps1`
