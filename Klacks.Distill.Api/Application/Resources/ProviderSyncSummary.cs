@@ -9,4 +9,5 @@ public sealed record ProviderSyncSummary(
     int NewModelsCount,
     int FailedModelsCount,
     int DeactivatedModelsCount,
-    ProviderSyncSkip? Skipped);
+    ProviderSyncSkip? Skipped,
+    bool ListIncomplete = false);

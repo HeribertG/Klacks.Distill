@@ -20,6 +20,8 @@ internal sealed class ProviderSyncChanges
 
     internal ProviderSyncSkip? Skipped { get; set; }
 
+    internal bool ListIncomplete { get; set; }
+
     internal bool HasChanges => NewNames.Count > 0 || FailedNames.Count > 0 || DeactivatedNames.Count > 0;
 
     internal void AddResult(string apiModelId, string modelName, ModelProbeResult probe) =>

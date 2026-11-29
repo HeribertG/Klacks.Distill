@@ -30,8 +30,11 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// - Before every outbound call (the list and each test call) the provider row is read again; when it is gone, disabled, or its key,
 ///   endpoint or key requirement changed, the provider is stopped at once (<see cref="ProviderSyncSkip.ChangedDuringSync"/>): no further
 ///   call, nothing disabled. A model of a provider deleted meanwhile is never stored (the foreign key refuses it).
-/// - With a non-empty list, every enabled model of the provider that is no longer listed is disabled, never the default model; an
-///   empty list disables nothing.
+/// - Only models the update itself stored (<see cref="LlmModelSetting.AddedBySync"/>) are retested when disabled and disabled when they
+///   vanish; a model added by hand or switched by the owner is never tested, enabled or disabled by the update.
+/// - With a complete, non-empty list, every enabled model the update stored that is no longer listed is disabled, never the default
+///   model; an empty list or one the provider marks as incomplete (more pages, <see cref="ProviderModelList.Incomplete"/>) disables
+///   nothing, and the incomplete one is reported (<see cref="ProviderSyncSummary.ListIncomplete"/>).
 /// A provider with any new, failed or disabled model gets one log row; the log keeps the newest
 /// <see cref="LlmModelSyncLimits.LogRetentionRows"/> rows. Nothing of the owner's messages is ever sent.
 /// </summary>
@@ -75,7 +78,8 @@ public sealed class SyncLlmModelsCommandHandler(
         {
             var changes = await SyncProviderSafelyAsync(provider, models, run, cancellationToken);
             summaries.Add(new ProviderSyncSummary(
-                provider.ProviderId, changes.NewNames.Count, changes.FailedNames.Count, changes.DeactivatedNames.Count, changes.Skipped));
+                provider.ProviderId, changes.NewNames.Count, changes.FailedNames.Count, changes.DeactivatedNames.Count, changes.Skipped,
+                changes.ListIncomplete));
             if (changes.HasChanges)
             {
                 logs.Add(changes.ToLog(provider, syncedAt));
@@ -129,10 +133,10 @@ public sealed class SyncLlmModelsCommandHandler(
             return new ProviderSyncChanges { Skipped = SkipOf(list.Outcome) };
         }
 
-        var changes = new ProviderSyncChanges();
+        var changes = new ProviderSyncChanges { ListIncomplete = list.Incomplete };
         var stored = models.Where(model => model.ProviderId == provider.ProviderId).ToList();
         await TestListedModelsAsync(provider, list.Models, stored, run, changes, cancellationToken);
-        if (changes.Skipped != ProviderSyncSkip.ChangedDuringSync)
+        if (!list.Incomplete && changes.Skipped != ProviderSyncSkip.ChangedDuringSync)
         {
             await DisableVanishedModelsAsync(list.Models, stored, changes, cancellationToken);
         }
@@ -159,7 +163,7 @@ public sealed class SyncLlmModelsCommandHandler(
             .DistinctBy(model => model.ApiModelId, StringComparer.OrdinalIgnoreCase)
             .Select(model => (Candidate: model, Existing: stored.FirstOrDefault(known =>
                 string.Equals(known.ApiModelId, model.ApiModelId, StringComparison.OrdinalIgnoreCase))))
-            .Where(pair => pair.Existing is not { IsEnabled: true })
+            .Where(pair => pair.Existing is null || pair.Existing is { IsEnabled: false, AddedBySync: true })
             .OrderBy(pair => pair.Existing is not null)
             .ToList();
         var testCalls = 0;
@@ -220,6 +224,7 @@ public sealed class SyncLlmModelsCommandHandler(
                 ProviderId = provider.ProviderId,
                 IsEnabled = probe.Passed,
                 IsDefault = false,
+                AddedBySync = true,
             },
             cancellationToken);
         if (!added)
@@ -246,7 +251,8 @@ public sealed class SyncLlmModelsCommandHandler(
         }
 
         var listedIds = listed.Select(model => model.ApiModelId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var model in stored.Where(model => model.IsEnabled && !model.IsDefault && !listedIds.Contains(model.ApiModelId)))
+        foreach (var model in stored.Where(model =>
+            model is { IsEnabled: true, IsDefault: false, AddedBySync: true } && !listedIds.Contains(model.ApiModelId)))
         {
             if (await settings.DisableNonDefaultModelAsync(model.ModelId, cancellationToken))
             {

@@ -97,6 +97,18 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         [FromQuery] LlmModelSyncLogQueryInput query, CancellationToken cancellationToken) =>
         mediator.Send(new ListLlmModelSyncLogQuery(query.Limit), cancellationToken);
 
+    [HttpPut("models/{modelId}/enabled")]
+    public async Task<IActionResult> SetModelEnabled(string modelId, [FromBody] LlmModelEnabledInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SetLlmModelEnabledCommand(modelId, input.IsEnabled!.Value), cancellationToken);
+        return result switch
+        {
+            SetLlmModelEnabledResult.Done => NoContent(),
+            SetLlmModelEnabledResult.UnknownModel => NotFound(),
+            _ => Conflict(),
+        };
+    }
+
     [HttpDelete("models/{modelId}")]
     public async Task<IActionResult> DeleteModel(string modelId, CancellationToken cancellationToken)
     {

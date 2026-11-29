@@ -75,6 +75,35 @@ public class LlmModelEndpointClientTests
         gemini.Requests.Single().Headers.GetValues("x-goog-api-key").ShouldBe([ApiKey]);
     }
 
+    [Test]
+    public async Task Anthropic_and_gemini_are_asked_for_the_largest_page_and_other_providers_without_a_query()
+    {
+        var anthropic = Answering(HttpStatusCode.OK, """{"data":[]}""");
+        var gemini = Answering(HttpStatusCode.OK, """{"models":[]}""");
+        var other = Answering(HttpStatusCode.OK, """{"data":[]}""");
+
+        await ClientWith(anthropic).ListModelsAsync(Provider(LlmProviderIds.Anthropic, apiVersion: "2023-06-01"), CancellationToken.None);
+        await ClientWith(gemini).ListModelsAsync(Provider(LlmProviderIds.Google), CancellationToken.None);
+        await ClientWith(other).ListModelsAsync(Provider("groq"), CancellationToken.None);
+
+        anthropic.Requests.Single().RequestUri.ShouldBe(new Uri(BaseUrl + "models?limit=1000"));
+        gemini.Requests.Single().RequestUri.ShouldBe(new Uri(BaseUrl + "models?pageSize=1000"));
+        other.Requests.Single().RequestUri.ShouldBe(new Uri(BaseUrl + "models"));
+    }
+
+    [TestCase("""{"data":[{"id":"a"}],"has_more":true}""", true)]
+    [TestCase("""{"data":[{"id":"a"}],"has_more":false}""", false)]
+    [TestCase("""{"models":[{"name":"models/a"}],"nextPageToken":"page-2"}""", true)]
+    [TestCase("""{"models":[{"name":"models/a"}],"nextPageToken":""}""", false)]
+    [TestCase("""{"data":[{"id":"a"}],"next_page_token":"page-2"}""", true)]
+    [TestCase("""{"data":[{"id":"a"}]}""", false)]
+    public async Task A_list_that_signals_more_pages_is_marked_incomplete(string body, bool incomplete)
+    {
+        var list = await ClientWith(Answering(HttpStatusCode.OK, body)).ListModelsAsync(Provider("groq"), CancellationToken.None);
+
+        (list.Outcome, list.Models.Count, list.Incomplete).ShouldBe((ModelListOutcome.Listed, 1, incomplete));
+    }
+
     [TestCase(HttpStatusCode.Unauthorized)]
     [TestCase(HttpStatusCode.InternalServerError)]
     [TestCase(HttpStatusCode.Found)]

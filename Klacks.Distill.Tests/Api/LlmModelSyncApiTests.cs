@@ -75,10 +75,11 @@ public class LlmModelSyncApiTests
         body.EnumerateObject().Select(property => property.Name).ShouldBe(["syncedAt", "providers"], ignoreOrder: true);
         var provider = body.GetProperty("providers").EnumerateArray().Single();
         provider.EnumerateObject().Select(property => property.Name).ShouldBe(
-            ["providerId", "newModelsCount", "failedModelsCount", "deactivatedModelsCount", "skipped"], ignoreOrder: true);
+            ["providerId", "newModelsCount", "failedModelsCount", "deactivatedModelsCount", "skipped", "listIncomplete"], ignoreOrder: true);
         (provider.GetProperty("providerId").GetString(), provider.GetProperty("newModelsCount").GetInt32(),
-                provider.GetProperty("failedModelsCount").GetInt32(), provider.GetProperty("skipped").ValueKind)
-            .ShouldBe((ProviderId, 1, 1, JsonValueKind.Null));
+                provider.GetProperty("failedModelsCount").GetInt32(), provider.GetProperty("skipped").ValueKind,
+                provider.GetProperty("listIncomplete").GetBoolean())
+            .ShouldBe((ProviderId, 1, 1, JsonValueKind.Null, false));
         var models = JsonDocument.Parse(await _client.GetStringAsync("/api/llm/models")).RootElement.EnumerateArray()
             .Select(model => (model.GetProperty("modelId").GetString(), model.GetProperty("isEnabled").GetBoolean())).ToList();
         models.ShouldBe([("groq-broken", false), ("groq-llama", true)], ignoreOrder: true);

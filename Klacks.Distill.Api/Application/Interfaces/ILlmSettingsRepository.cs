@@ -56,6 +56,14 @@ public interface ILlmSettingsRepository
     Task<bool> DisableNonDefaultModelAsync(string modelId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Switches a model on or off for the owner and marks it as not stored by the model update, in one statement; switching off leaves
+    /// the default model as it is. Returns false when nothing was changed (unknown model, or the default model to be switched off).
+    /// </summary>
+    /// <param name="modelId">Model id of the stored model</param>
+    /// <param name="isEnabled">Whether the model may be used</param>
+    Task<bool> SetModelEnabledByOwnerAsync(string modelId, bool isEnabled, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Makes the model with the given model id the only default. Returns false and changes nothing when no model has that id.
     /// </summary>
     /// <param name="modelId">Model id of the stored model that becomes the default</param>

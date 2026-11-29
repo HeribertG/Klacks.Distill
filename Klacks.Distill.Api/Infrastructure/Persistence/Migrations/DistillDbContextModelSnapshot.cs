@@ -118,6 +118,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AddedBySync")
+                        .HasColumnType("boolean")
+                        .HasColumnName("added_by_sync");
+
                     b.Property<string>("ApiModelId")
                         .IsRequired()
                         .HasMaxLength(100)

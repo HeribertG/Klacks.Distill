@@ -106,6 +106,13 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
             .Where(model => model.ModelId == modelId && !model.IsDefault)
             .ExecuteUpdateAsync(setters => setters.SetProperty(model => model.IsEnabled, false), cancellationToken) == 1;
 
+    public async Task<bool> SetModelEnabledByOwnerAsync(string modelId, bool isEnabled, CancellationToken cancellationToken) =>
+        await context.LlmModelSettings
+            .Where(model => model.ModelId == modelId && (isEnabled || !model.IsDefault))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(model => model.IsEnabled, isEnabled).SetProperty(model => model.AddedBySync, false),
+                cancellationToken) == 1;
+
     public async Task<bool> SetDefaultModelAsync(string modelId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);

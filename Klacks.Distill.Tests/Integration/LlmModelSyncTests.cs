@@ -112,8 +112,8 @@ public class LlmModelSyncTests
     [Test]
     public async Task A_disabled_model_advertised_again_is_enabled_when_its_test_passes_and_stays_disabled_when_it_fails()
     {
-        await AddModelAsync("groq-back", "back", Groq, enabled: false);
-        await AddModelAsync("groq-still-broken", "still-broken", Groq, enabled: false);
+        await AddModelAsync("groq-back", "back", Groq, enabled: false, addedBySync: true);
+        await AddModelAsync("groq-still-broken", "still-broken", Groq, enabled: false, addedBySync: true);
         _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("back", "still-broken");
         _endpoints.Results["still-broken"] = FakeModelEndpointClient.Failed(ModelTestErrorKind.BadAnswer);
 
@@ -131,9 +131,9 @@ public class LlmModelSyncTests
     [Test]
     public async Task An_active_model_no_longer_advertised_is_disabled_but_never_the_default_model()
     {
-        await AddModelAsync("groq-gone", "gone", Groq, enabled: true);
-        await AddModelAsync("groq-default", "default-gone", Groq, enabled: true, isDefault: true);
-        await AddModelAsync("groq-stays", "stays", Groq, enabled: true);
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true, addedBySync: true);
+        await AddModelAsync("groq-default", "default-gone", Groq, enabled: true, isDefault: true, addedBySync: true);
+        await AddModelAsync("groq-stays", "stays", Groq, enabled: true, addedBySync: true);
         _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("stays");
 
         var result = (await SyncAsync()).ShouldNotBeNull();
@@ -145,6 +145,35 @@ public class LlmModelSyncTests
             model => model.IsEnabled.ShouldBeTrue(), model => model.IsDefault.ShouldBeTrue());
         models.Single(model => model.ModelId == "groq-stays").IsEnabled.ShouldBeTrue();
         (await LogsAsync()).Single().DeactivatedModelNames.ShouldBe(["groq-gone"]);
+    }
+
+    [Test]
+    public async Task An_incomplete_list_disables_nothing_and_is_marked_but_new_models_are_still_tested()
+    {
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true, addedBySync: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("fresh") with { Incomplete = true };
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 1, 0, 0, null, ListIncomplete: true)]);
+        (await ModelsAsync()).Single(model => model.ModelId == "groq-gone").IsEnabled.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_model_added_by_hand_is_never_disabled_tested_or_enabled_by_the_update()
+    {
+        await AddModelAsync("groq-alias", "alias-not-listed", Groq, enabled: true);
+        await AddModelAsync("groq-switched-off", "switched-off", Groq, enabled: false);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("switched-off", "fresh");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 1, 0, 0, null)]);
+        _endpoints.TestedModels.ShouldBe(["fresh"]);
+        var models = await ModelsAsync();
+        models.Single(model => model.ModelId == "groq-alias").IsEnabled.ShouldBeTrue();
+        models.Single(model => model.ModelId == "groq-switched-off").IsEnabled.ShouldBeFalse();
+        models.Single(model => model.ApiModelId == "fresh").AddedBySync.ShouldBeTrue();
     }
 
     [TestCase(ModelListOutcome.Unreachable, ProviderSyncSkip.Unreachable)]
@@ -204,7 +233,7 @@ public class LlmModelSyncTests
     [Test]
     public async Task With_a_budget_of_zero_no_test_call_is_made_no_new_model_is_stored_and_vanished_models_are_still_disabled()
     {
-        await AddModelAsync("groq-gone", "gone", Groq, enabled: true);
+        await AddModelAsync("groq-gone", "gone", Groq, enabled: true, addedBySync: true);
         _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
 
         var result = (await SyncAsync(budget: 0)).ShouldNotBeNull();
@@ -298,7 +327,7 @@ public class LlmModelSyncTests
         var disabled = Enumerable.Range(1, LlmModelSyncLimits.MaxTestCallsPerProvider).Select(number => $"old{number}").ToArray();
         foreach (var apiModelId in disabled)
         {
-            await AddModelAsync($"groq-{apiModelId}", apiModelId, Groq, enabled: false);
+            await AddModelAsync($"groq-{apiModelId}", apiModelId, Groq, enabled: false, addedBySync: true);
             _endpoints.Results[apiModelId] = FakeModelEndpointClient.Failed(ModelTestErrorKind.RateLimited);
         }
 
@@ -430,12 +459,13 @@ public class LlmModelSyncTests
         return await handler.Handle(new SyncLlmModelsCommand(), CancellationToken.None);
     }
 
-    private async Task AddModelAsync(string modelId, string apiModelId, string providerId, bool enabled, bool isDefault = false)
+    private async Task AddModelAsync(
+        string modelId, string apiModelId, string providerId, bool enabled, bool isDefault = false, bool addedBySync = false)
     {
         _context.LlmModelSettings.Add(new LlmModelSetting
         {
             Id = Guid.NewGuid(), ModelId = modelId, ModelName = modelId, ApiModelId = apiModelId, ProviderId = providerId,
-            IsEnabled = enabled, IsDefault = isDefault,
+            IsEnabled = enabled, IsDefault = isDefault, AddedBySync = addedBySync,
         });
         await _context.SaveChangesAsync();
     }

@@ -24,4 +24,6 @@ public class LlmModelSetting
     public bool IsEnabled { get; set; }
 
     public bool IsDefault { get; set; }
+
+    public bool AddedBySync { get; set; }
 }

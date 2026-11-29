@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -16,7 +17,9 @@ namespace Klacks.Distill.Api.Infrastructure.Llm;
 /// (<see cref="HttpClientName"/>) follows no redirect, caps a buffered answer at <see cref="MaxListBytes"/> and gives up after
 /// <see cref="ListTimeoutSeconds"/>; it does not block private networks, because it calls only the endpoint the owner stored, the one a
 /// pass calls too (a local Ollama must work).
-/// The list: one GET of "models" below the endpoint; read at most <see cref="MaxListBytes"/>; OpenAI and Anthropic shape
+/// The list: one GET of "models" below the endpoint (Anthropic with <c>?limit=1000</c>, Google with <c>?pageSize=1000</c>, the largest
+/// page each allows; other providers without a query, which an OpenAI-compatible host might refuse); one page only, so an answer with
+/// <c>has_more: true</c>, a non-empty <c>nextPageToken</c> or <c>next_page_token</c> is marked incomplete; read at most <see cref="MaxListBytes"/>; OpenAI and Anthropic shape
 /// (<c>data[].id</c> with <c>name</c> or <c>display_name</c>) and Gemini shape (<c>models[].name</c> without the "models/" prefix, with
 /// <c>displayName</c>). A key that cannot be decrypted is <see cref="ModelListOutcome.NoKey"/> and nothing is sent; no answer (refused,
 /// timed out) is Unreachable; any other answer than a readable 2xx list is ProviderError.
@@ -38,7 +41,14 @@ public sealed class LlmModelEndpointClient(
     public const int TestMaxOutputTokens = 5;
     public const int TestTimeoutSeconds = 15;
 
+    public const int LargestListPage = 1000;
+
     private const string ModelsPath = "models";
+    private const string AnthropicPageQuery = "?limit=";
+    private const string GeminiPageQuery = "?pageSize=";
+    private const string HasMoreProperty = "has_more";
+    private const string GeminiNextPageProperty = "nextPageToken";
+    private const string NextPageProperty = "next_page_token";
     private const string DataProperty = "data";
     private const string ModelsProperty = "models";
     private const string IdProperty = "id";
@@ -62,7 +72,7 @@ public sealed class LlmModelEndpointClient(
         timeout.CancelAfter(TimeSpan.FromSeconds(ListTimeoutSeconds));
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(client.BaseAddress, ModelsPath));
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(client.BaseAddress, ListPath(provider.ProviderId)));
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
@@ -71,10 +81,7 @@ public sealed class LlmModelEndpointClient(
             }
 
             var body = await ReadCappedAsync(response, timeout.Token);
-            var models = body is null ? null : Parse(body);
-            return models is null
-                ? new ProviderModelList(ModelListOutcome.ProviderError, [])
-                : new ProviderModelList(ModelListOutcome.Listed, models);
+            return (body is null ? null : Parse(body)) ?? new ProviderModelList(ModelListOutcome.ProviderError, []);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -165,7 +172,19 @@ public sealed class LlmModelEndpointClient(
         return buffer.ToArray();
     }
 
-    private static List<DiscoveredModel>? Parse(byte[] body)
+    private static string ListPath(string providerId)
+    {
+        if (string.Equals(providerId, LlmProviderIds.Anthropic, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{ModelsPath}{AnthropicPageQuery}{LargestListPage}";
+        }
+
+        return string.Equals(providerId, LlmProviderIds.Google, StringComparison.OrdinalIgnoreCase)
+            ? $"{ModelsPath}{GeminiPageQuery}{LargestListPage}"
+            : ModelsPath;
+    }
+
+    private static ProviderModelList? Parse(byte[] body)
     {
         try
         {
@@ -176,17 +195,17 @@ public sealed class LlmModelEndpointClient(
                 return null;
             }
 
+            List<DiscoveredModel>? entries = null;
             if (root.TryGetProperty(DataProperty, out var data) && data.ValueKind == JsonValueKind.Array)
             {
-                return Entries(data, IdProperty, string.Empty, NameProperty, DisplayNameProperty);
+                entries = Entries(data, IdProperty, string.Empty, NameProperty, DisplayNameProperty);
             }
-
-            if (root.TryGetProperty(ModelsProperty, out var models) && models.ValueKind == JsonValueKind.Array)
+            else if (root.TryGetProperty(ModelsProperty, out var models) && models.ValueKind == JsonValueKind.Array)
             {
-                return Entries(models, NameProperty, GeminiModelPrefix, GeminiDisplayNameProperty, GeminiDisplayNameProperty);
+                entries = Entries(models, NameProperty, GeminiModelPrefix, GeminiDisplayNameProperty, GeminiDisplayNameProperty);
             }
 
-            return null;
+            return entries is null ? null : new ProviderModelList(ModelListOutcome.Listed, entries, SignalsMorePages(root));
         }
         catch (JsonException)
         {
@@ -210,6 +229,11 @@ public sealed class LlmModelEndpointClient(
 
         return entries;
     }
+
+    private static bool SignalsMorePages(JsonElement root) =>
+        (root.TryGetProperty(HasMoreProperty, out var hasMore) && hasMore.ValueKind == JsonValueKind.True)
+        || !string.IsNullOrEmpty(Text(root, GeminiNextPageProperty))
+        || !string.IsNullOrEmpty(Text(root, NextPageProperty));
 
     private static string? Text(JsonElement item, string property) =>
         item.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
