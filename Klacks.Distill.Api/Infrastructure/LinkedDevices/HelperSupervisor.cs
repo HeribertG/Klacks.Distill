@@ -40,7 +40,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// are written only when they change. A failed step of one account is logged by its type and does not stop the tick for the others;
 /// a background step that fails is logged by its exception type. At shutdown every helper gets <c>shutdown</c> (bounded by the
 /// session). Without a linked-device account nothing is started, no id key is made and no folder is created; without a configured,
-/// verified binary no process is started. A link runs its own helper on a fresh store folder, with a handler that refuses its messages
+/// verified binary no process is started. A link runs its own helper on a fresh store folder (a slot it makes appears only once the
+/// binary is usable and is dropped again when its helper cannot be opened), with a handler that refuses its messages
 /// until it is adopted; while a link of an account is pending the tick neither starts the account's helper nor drops its slot.
 /// Adopting a linked helper ends an older helper of the account that still runs and forgets every stop (terminal error, crash count,
 /// rejected binary), so after a re-link the helper is restarted by the normal policy without a restart of Distill. The helper list
@@ -381,21 +382,19 @@ public sealed class HelperSupervisor(
     public async Task<LinkSessionOpening> StartLinkSessionAsync(
         LinkSessionRequest request, ILinkSessionListener listener, CancellationToken cancellationToken)
     {
-        var slot = _slots.GetOrAdd(request.AccountId, _ => new HelperSlot(request.AccountId, request.Network, null));
-        slot.Linking = true;
         try
         {
             var opening = await OpenLinkSessionAsync(request, listener, cancellationToken);
             if (opening.Session is null)
             {
-                slot.Linking = false;
+                ReleaseLinkSlot(request.AccountId);
             }
 
             return opening;
         }
         catch
         {
-            slot.Linking = false;
+            ReleaseLinkSlot(request.AccountId);
             folders.DeleteLink(request.AccountId, request.LinkId);
             throw;
         }
@@ -705,6 +704,7 @@ public sealed class HelperSupervisor(
                 return new LinkSessionOpening(null, binary.Reason);
             }
 
+            _slots.GetOrAdd(request.AccountId, _ => new HelperSlot(request.AccountId, request.Network, null) { MadeForLink = true }).Linking = true;
             storePath = folders.PrepareLinkFolder(request.AccountId, request.LinkId);
             await using (var scope = scopes.CreateAsyncScope())
             {
@@ -752,6 +752,20 @@ public sealed class HelperSupervisor(
 
         await session.LinkAsync(request.Method == LinkMethod.Code ? HelperContract.MethodCode : HelperContract.MethodQr, request.Phone);
         return new LinkSessionOpening(new HelperLinkSession(session, observer, handler), null);
+    }
+
+    private void ReleaseLinkSlot(Guid accountId)
+    {
+        if (!_slots.TryGetValue(accountId, out var slot))
+        {
+            return;
+        }
+
+        slot.Linking = false;
+        if (slot.MadeForLink && slot.Session is null && !slot.Removing)
+        {
+            _slots.TryRemove(accountId, out _);
+        }
     }
 
     private async Task RefuseAdoptionAsync(Guid accountId, HelperSlot? slot, HelperLinkSession link)

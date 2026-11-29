@@ -282,6 +282,29 @@ public class LinkedDeviceLinkingTests
         _store.All().ShouldBeEmpty();
     }
 
+    [TestCase("missing")]
+    [TestCase("wrongNetwork")]
+    [TestCase("startFails")]
+    public async Task A_link_start_that_finds_no_usable_helper_leaves_no_session_entry_behind(string failure)
+    {
+        switch (failure)
+        {
+            case "missing":
+                _harness.Options.WhatsApp.Path = null;
+                break;
+            case "wrongNetwork":
+                _harness.Fakes.Create = _ => new FakeHelper(FakeHelper.DefaultHello.Replace("\"whatsapp\"", "\"signal\""));
+                break;
+            default:
+                _harness.Fakes.OnStart = _ => throw new IOException("start failed");
+                break;
+        }
+
+        (await _linking.StartAsync(Input(), CancellationToken.None)).Result.ShouldBe(StartLinkResult.HelperUnavailable);
+
+        _harness.Supervisor.Snapshot().ShouldBeEmpty();
+    }
+
     [Test]
     public async Task A_relink_replaces_the_secret_and_the_old_store_and_keeps_the_account()
     {
