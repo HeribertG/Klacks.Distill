@@ -70,6 +70,11 @@ internal static class NoteRowQuery
             rows = hasDeadline ? rows.Where(row => row.Note.Deadline != null) : rows.Where(row => row.Note.Deadline == null);
         }
 
+        if (selection.Service is { } service)
+        {
+            rows = rows.Where(row => row.Message.ServiceKey == service && row.Message.ServiceAuthenticity == ServiceAuthenticity.Verified);
+        }
+
         if (selection.ReceivedBefore is { } receivedBefore)
         {
             var beforeUtc = receivedBefore.UtcDateTime;

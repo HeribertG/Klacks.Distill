@@ -109,7 +109,8 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
                     row.Note.ExpectedAction, row.Note.Deadline, row.Note.Importance, row.Note.Kind, row.Note.Reason,
                     row.Note.GistKind, row.Message.ChatContext, row.Note.WithoutAi, null, row.Message.SenderIsBot,
                     NoteState.Open, null, row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Note.SourceReadUtc,
-                    null, null),
+                    null, null, row.Message.ServiceKey, null,
+                    row.Message.ServiceKey == null ? null : (ServiceAuthenticity?)row.Message.ServiceAuthenticity),
                 Facts = new NoteStateFacts(
                     row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Account.StepBackWhenRead,
                     row.Note.ExpectedAction, row.Note.Deadline),
@@ -148,7 +149,8 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .Select(row => new FailedMessageItem(
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
                 row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.Attempts, row.message.ExternalId,
-                row.message.FailureReason, row.message.ChatContext))
+                row.message.FailureReason, row.message.ChatContext, row.message.ServiceKey,
+                row.message.ServiceKey == null ? null : (ServiceAuthenticity?)row.message.ServiceAuthenticity))
             .ToListAsync(cancellationToken);
 
         return new PagedList<FailedMessageItem>(items, total, filter.Page, filter.PageSize);
@@ -184,7 +186,8 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             .Select(row => new BulkMessageItem(
                 row.message.Id, row.account.Id, row.account.DisplayName, row.message.Platform, row.message.SenderName,
                 row.message.SenderAddress, row.message.Subject, row.message.ReceivedUtc, row.message.BulkPreChecked,
-                row.message.BulkPromoted, row.message.ChatContext))
+                row.message.BulkPromoted, row.message.ChatContext, row.message.ServiceKey,
+                row.message.ServiceKey == null ? null : (ServiceAuthenticity?)row.message.ServiceAuthenticity))
             .ToListAsync(cancellationToken);
 
         return new PagedList<BulkMessageItem>(items, total, filter.Page, filter.PageSize);

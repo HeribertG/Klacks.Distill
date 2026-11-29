@@ -36,10 +36,11 @@ public class LocalApiTests
 
     private static readonly string[] FailedMessageProperties =
         ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "attempts", "externalId",
-         "failureReason", "chatContext"];
+         "failureReason", "chatContext", "serviceKey", "serviceAuthenticity"];
 
     private static readonly string[] BulkMessageProperties =
-        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked", "promoted", "chatContext"];
+        ["messageRefId", "sourceAccountId", "sourceAccountName", "platform", "senderName", "senderAddress", "subject", "receivedUtc", "preChecked", "promoted", "chatContext", "serviceKey",
+         "serviceAuthenticity"];
 
     private static readonly string[] AccountProperties =
         ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn", "kind", "processingMode", "aiAllowed", "notifyPreviewEnabled", "includeBotMessages", "iconKey", "mailOpenLinkState"];
@@ -377,6 +378,8 @@ public class LocalApiTests
 
         items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New failure", "Old failure"]);
         items[0].EnumerateObject().Select(property => property.Name).ShouldBe(FailedMessageProperties, ignoreOrder: true);
+        items[0].GetProperty("serviceKey").ValueKind.ShouldBe(JsonValueKind.Null);
+        items[0].GetProperty("serviceAuthenticity").ValueKind.ShouldBe(JsonValueKind.Null);
         items[0].GetProperty("attempts").GetInt32().ShouldBe(PipelineDefaults.MaxMessageAttempts);
         items[0].GetProperty("senderAddress").GetString().ShouldBe("anna@example.org");
         items.Select(item => item.GetProperty("sourceAccountId").GetGuid()).ShouldAllBe(id => id == accountId);
@@ -414,6 +417,8 @@ public class LocalApiTests
 
         items.Select(item => item.GetProperty("subject").GetString()).ShouldBe(["New digest", "Worth a look", "Old digest"]);
         items[0].EnumerateObject().Select(property => property.Name).ShouldBe(BulkMessageProperties, ignoreOrder: true);
+        items[0].GetProperty("serviceKey").ValueKind.ShouldBe(JsonValueKind.Null);
+        items[0].GetProperty("serviceAuthenticity").ValueKind.ShouldBe(JsonValueKind.Null);
         items.Select(item => item.GetProperty("preChecked").GetBoolean()).ShouldBe([false, false, true]);
         items.Select(item => item.GetProperty("promoted").GetBoolean()).ShouldBe([false, true, false]);
         items[0].GetProperty("senderAddress").GetString().ShouldBe("anna@example.org");

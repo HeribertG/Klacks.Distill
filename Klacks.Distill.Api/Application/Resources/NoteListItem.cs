@@ -7,7 +7,9 @@ namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
 /// One note of the note list as the API returns it. The string form shows every member except <see cref="OpenUrl"/>: a Gmail search
-/// URL carries the mailbox address and the Message-ID.
+/// URL carries the mailbox address and the Message-ID. <see cref="ServiceKey"/>, <see cref="ServiceName"/> and
+/// <see cref="ServiceAuthenticity"/> are the service verdict stored at capture (null for an ordinary mail); a client shows the service
+/// as a label only for Verified and shows the warning for Failed.
 /// </summary>
 public sealed record NoteListItem(
     Guid MessageRefId,
@@ -37,7 +39,10 @@ public sealed record NoteListItem(
     SourceReadState SourceReadState = SourceReadState.Unknown,
     DateTime? SourceReadUtc = null,
     NoteOpenLinkKind? OpenLinkKind = null,
-    NoteOpenVia? OpenVia = null)
+    NoteOpenVia? OpenVia = null,
+    string? ServiceKey = null,
+    string? ServiceName = null,
+    ServiceAuthenticity? ServiceAuthenticity = null)
 {
     private const string MemberSeparator = ", ";
     private const string Assignment = " = ";
@@ -71,6 +76,9 @@ public sealed record NoteListItem(
         Append(builder, nameof(SourceReadUtc), SourceReadUtc);
         Append(builder, nameof(OpenLinkKind), OpenLinkKind);
         Append(builder, nameof(OpenVia), OpenVia);
+        Append(builder, nameof(ServiceKey), ServiceKey);
+        Append(builder, nameof(ServiceName), ServiceName);
+        Append(builder, nameof(ServiceAuthenticity), ServiceAuthenticity);
         return true;
     }
 

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
@@ -19,7 +20,8 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// Through the real application: a note of a forged service mail shows no open action in the list and its open-link route refuses
 /// with NoOpenLink (422) before any outside call; the same mail with a verified verdict still offers the link on request. The list
-/// carries the verdict fields.
+/// carries the verdict fields; the filter <c>service</c> narrows the counts to verified notes and refuses any other value (also another
+/// spelling of a key) with its field name, never echoing it.
 /// </summary>
 [TestFixture]
 public class ForgedServiceMailApiTests
@@ -73,6 +75,66 @@ public class ForgedServiceMailApiTests
         await SeedAsync(ServiceAuthenticity.Verified);
 
         (await SingleListItemAsync(client)).GetProperty("openVia").GetString().ShouldBe("OnRequest");
+    }
+
+    [Test]
+    public async Task The_list_item_carries_key_name_and_authenticity()
+    {
+        var client = await StartAsync();
+        await SeedAsync(ServiceAuthenticity.Failed);
+
+        var item = await SingleListItemAsync(client);
+
+        item.GetProperty("serviceKey").GetString().ShouldBe(KnownServices.GitHubKey);
+        item.GetProperty("serviceName").GetString().ShouldBe("GitHub");
+        item.GetProperty("serviceAuthenticity").GetString().ShouldBe("Failed");
+    }
+
+    [TestCase(ServiceAuthenticity.Verified, 1)]
+    [TestCase(ServiceAuthenticity.Failed, 0)]
+    public async Task The_counts_narrow_to_verified_notes_of_the_service(ServiceAuthenticity authenticity, int open)
+    {
+        var client = await StartAsync();
+        await SeedAsync(authenticity);
+
+        var counts = JsonDocument.Parse(await client.GetStringAsync($"/api/notes/counts?service={KnownServices.GitHubKey}")).RootElement;
+
+        counts.GetProperty("open").GetInt32().ShouldBe(open);
+    }
+
+    [TestCase("/api/notes?service=gitlab-marker-4e1a")]
+    [TestCase("/api/notes/counts?service=gitlab-marker-4e1a")]
+    [TestCase("/api/notes?service=GitHub")]
+    public async Task An_unknown_service_key_is_refused_with_its_field_name_and_without_echo(string path)
+    {
+        var client = await StartAsync();
+
+        var response = await client.GetAsync(path);
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonDocument.Parse(body).RootElement.GetProperty("errors").TryGetProperty("Service", out _).ShouldBeTrue();
+        body.ShouldNotContain("gitlab-marker-4e1a");
+    }
+
+    [Test]
+    public async Task Mark_shown_done_refuses_an_unknown_service_in_its_filter_without_echo()
+    {
+        var client = await StartAsync();
+        var request = new
+        {
+            filter = new { state = "Open", service = "gitlab-marker-4e1a" },
+            count = 1,
+            listedAtUtc = "2026-11-29T08:00:00Z",
+            digest = "0123456789abcdef0123456789abcdef",
+        };
+
+        var response = await client.PostAsync("/api/notes/done", JsonContent.Create(request));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonDocument.Parse(body).RootElement.GetProperty("errors").TryGetProperty("Filter.Service", out _).ShouldBeTrue();
+        body.ShouldNotContain("gitlab-marker-4e1a");
     }
 
     private static async Task<JsonElement> SingleListItemAsync(HttpClient client)

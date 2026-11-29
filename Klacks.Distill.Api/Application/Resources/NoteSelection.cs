@@ -11,7 +11,9 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// The filters that the note list, its counts and "mark all shown done" share. Every filter is optional; they combine with AND.
 /// <see cref="Search"/> keeps only notes whose title, summary, expected action, sender, subject or account name contains every word.
 /// <see cref="ReceivedBefore"/> keeps notes received strictly before that instant (any offset; compared in UTC; a value without an
-/// offset is read in the server's local time, so clients send <c>Z</c> or an offset).
+/// offset is read in the server's local time, so clients send <c>Z</c> or an offset). <see cref="Service"/> keeps only notes whose
+/// stored service verdict is Verified for that key of <see cref="Domain.Constants.KnownServices"/> (a forged mail is never listed under
+/// the service it pretends to be).
 /// </summary>
 public class NoteSelection
 {
@@ -29,4 +31,7 @@ public class NoteSelection
     public string? Search { get; set; }
 
     public DateTimeOffset? ReceivedBefore { get; set; }
+
+    [KnownServiceKey]
+    public string? Service { get; set; }
 }
