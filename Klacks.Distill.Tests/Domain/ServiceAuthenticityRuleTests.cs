@@ -39,9 +39,14 @@ public class ServiceAuthenticityRuleTests
         yield return Case("T6b too many fields", Gmail, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub))) with { TooManyFields = true }, ServiceAuthenticity.None, true);
         yield return Case("T7 two From mailboxes", Gmail, Facts([GitHub, Foreign], Field(Gmail, Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
         yield return Case("T7 unreadable second From", Gmail, Facts([GitHub, null], Field(Gmail, Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
-        yield return Case("T8 dmarc pass for From", Gmail, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub))), ServiceAuthenticity.Verified, true);
-        yield return Case("T8 sub-domain From", Gmail, Facts(["noreply.github.com"], Field(Gmail, Dmarc("pass", "noreply.github.com"))), ServiceAuthenticity.Verified, true);
-        yield return Case("T8m microsoft dmarc pass", Microsoft, Facts([GitHub], Field(Microsoft, Dmarc("pass", GitHub), CompAuth("pass", "100"))), ServiceAuthenticity.Verified, true);
+        yield return Case("T8 dmarc pass for From", Gmail, Facts([GitHub], Field(Gmail, GmailDkimPass, Dmarc("pass", GitHub))), ServiceAuthenticity.Verified, true);
+        yield return Case("T8 sub-domain From", Gmail, Facts(["noreply.github.com"], Field(Gmail, GmailDkimPass, Dmarc("pass", "noreply.github.com"))), ServiceAuthenticity.Verified, true);
+        yield return Case("T8m microsoft dmarc pass", Microsoft, Facts([GitHub], Field(Microsoft, Dkim("pass", GitHub, null), Dmarc("pass", GitHub), CompAuth("pass", "100"))), ServiceAuthenticity.Verified, true);
+        yield return Case("T23 dmarc pass carried by spf alone", Gmail, Facts([GitHub], Field(Gmail, Method("spf", "pass"), Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
+        yield return Case("T23 dmarc pass with a foreign dkim pass", Gmail, Facts([GitHub], Field(Gmail, Dkim("pass", Foreign, null), Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
+        yield return Case("T23 dmarc pass with a foreign header.d and a github header.i", Gmail, Facts([GitHub], Field(Gmail, Dkim("pass", Foreign, GitHub), Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
+        yield return Case("T23 dmarc pass with a github dkim fail only", Gmail, Facts([GitHub], Field(Gmail, Dkim("fail", null, GitHub), Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
+        yield return Case("T23 dmarc pass with a dkim pass by header.d", Gmail, Facts([GitHub], Field(Gmail, Dkim("pass", GitHub, null), Dmarc("pass", GitHub))), ServiceAuthenticity.Verified, true);
         yield return Case("T9 dmarc pass for another From", Gmail, Facts([GitHub], Field(Gmail, Dmarc("pass", Foreign))), ServiceAuthenticity.None, true);
         yield return Case("T10 no dmarc, aligned dkim pass", Gmail, Facts([GitHub], Field(Gmail, Dkim("pass", GitHub, null))), ServiceAuthenticity.Verified, true);
         yield return Case("T10b no dmarc, dkim pass with header.i only", Gmail, Facts([GitHub], Field(Gmail, Dkim("pass", null, GitHub))), ServiceAuthenticity.None, true);
@@ -68,14 +73,16 @@ public class ServiceAuthenticityRuleTests
         yield return Case("T18 microsoft compauth 130", Microsoft, Facts([GitHub], Field(Microsoft, Dmarc("fail", GitHub), CompAuth("fail", "130"))), ServiceAuthenticity.None, true);
         yield return Case("T19 the shipped github policy is enforcing", Gmail, Facts([GitHub], Field(Gmail, Dmarc("fail", GitHub))), ServiceAuthenticity.Failed, true);
         yield return Case("T20 dmarc pass and fail together", Gmail, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub), Dmarc("fail", GitHub))), ServiceAuthenticity.None, true);
-        yield return Case("T21 dmarc pass with dkim fail", Gmail, Facts([GitHub], Field(Gmail, Dkim("fail", GitHub, null), Dmarc("pass", GitHub))), ServiceAuthenticity.Verified, true);
+        yield return Case("T21 dmarc pass with dkim fail", Gmail, Facts([GitHub], Field(Gmail, Dkim("fail", GitHub, null), GmailDkimPass, Dmarc("pass", GitHub))), ServiceAuthenticity.Verified, true);
         yield return Case("T22 a header the row requires absent is present", GmailWithAbsence, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub))) with { HeaderNames = new HashSet<string> { "from", FetchHeader } }, ServiceAuthenticity.None, true);
         yield return Case("T22 the same forged mail is no warning either", GmailWithAbsence, Facts([GitHub], Field(Gmail, Dmarc("fail", GitHub))) with { HeaderNames = new HashSet<string> { "from", FetchHeader } }, ServiceAuthenticity.None, true);
         yield return Case("T22 header names unknown and the row requires absences", GmailWithAbsence, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub))), ServiceAuthenticity.None, true);
-        yield return Case("T22 the required headers are absent", GmailWithAbsence, Facts([GitHub], Field(Gmail, Dmarc("pass", GitHub))) with { HeaderNames = new HashSet<string> { "from" } }, ServiceAuthenticity.Verified, true);
+        yield return Case("T22 the required headers are absent", GmailWithAbsence, Facts([GitHub], Field(Gmail, GmailDkimPass, Dmarc("pass", GitHub))) with { HeaderNames = new HashSet<string> { "from" } }, ServiceAuthenticity.Verified, true);
     }
 
     private const string FetchHeader = "x-gmail-fetch-info";
+
+    private static readonly AuthenticationMethodFact GmailDkimPass = Dkim("pass", null, GitHub);
 
     private static readonly TrustedVerdictProvider GmailWithAbsence = Gmail with { AbsentHeaders = [FetchHeader] };
 

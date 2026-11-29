@@ -9,7 +9,9 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// Decides from the own mail provider's verdict whether a mail that claims a known service is genuine, a forgery or unverifiable
 /// (design D2 to D7). Only the topmost Authentication-Results field counts, and only when it is in the provider row's form and no
 /// other field is in that form or unparseable (RFC 8601 sections 4.1, 5, 7.1). Verified: an aligned DMARC pass for the single From
-/// domain, or without any DMARC result an aligned DKIM pass by header.d. Failed: a DMARC fail for that domain under an enforcing,
+/// domain together with a DKIM pass in the same field whose header.d (or, when the field gives no header.d, the header.i domain, which
+/// RFC 6376 keeps within d) belongs to the service, so a DMARC pass carried by SPF alone never counts; or without any DMARC result an
+/// aligned DKIM pass by header.d. Failed: a DMARC fail for that domain under an enforcing,
 /// reviewed policy, with no DKIM result for the service at all, no ARC sign other than the provider's own set and the row's extra
 /// condition. Everything else is None. A fixed rule: no model is asked, nothing is looked up.
 /// </summary>
@@ -51,7 +53,9 @@ public static class ServiceAuthenticityRule
 
         if (dmarc.Any(method => method.Result == AuthenticationResultsTokens.Pass && method.HeaderFrom == from))
         {
-            return ServiceVerdict.Verified(service.Key);
+            return HasServiceDkimPass(top, service)
+                ? ServiceVerdict.Verified(service.Key)
+                : ServiceVerdict.Unverified;
         }
 
         if (dmarc.Count == 0)
@@ -79,6 +83,11 @@ public static class ServiceAuthenticityRule
         return policy.Percent == AuthenticationResultsTokens.FullPercent
             && (applying == AuthenticationResultsTokens.QuarantinePolicy || applying == AuthenticationResultsTokens.RejectPolicy);
     }
+
+    private static bool HasServiceDkimPass(AuthenticationResultsFact top, KnownService service) =>
+        top.Methods.Any(method => method.Method == AuthenticationResultsTokens.DkimMethod
+            && method.Result == AuthenticationResultsTokens.Pass
+            && ServiceDomainRule.Belongs(method.HeaderD ?? method.HeaderIdentityDomain, service.ProvingDomains));
 
     private static bool IsProviders(TrustedVerdictProvider provider, AuthenticationResultsFact field) =>
         provider.AuthServId is { } authServId
