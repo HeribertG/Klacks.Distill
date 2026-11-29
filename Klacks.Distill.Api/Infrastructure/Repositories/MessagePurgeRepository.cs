@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,7 +31,7 @@ public sealed class MessagePurgeRepository(DistillDbContext context) : IMessageP
         DateTime createdAtOrBeforeUtc, DateTime floorUtc, int take, CancellationToken cancellationToken)
     {
         var chatAccountIds = context.SourceAccounts
-            .Where(account => account.Kind == SourceKind.Slack || account.Kind == SourceKind.Telegram)
+            .Where(account => SourceAccountKinds.ChatKinds.Contains(account.Kind))
             .Select(account => account.Id);
         var waiting = context.MessageRefs.AsNoTracking()
             .Where(message => message.State != ProcessingState.Expired

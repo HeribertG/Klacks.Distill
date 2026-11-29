@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// Slack with a user token, and Telegram with a session. Every route that reads, tests or renews an account asks this rule first; any
 /// other pair, and any value no enum member has, is routed nowhere (fail closed). <see cref="ValidPairs"/> is also the source of the
 /// database check constraint, so adding a pair here is a pending model change that the next migration carries. A chat account
-/// (<see cref="IsChat"/>) is read by the chat pass: Slack or Telegram. <see cref="PlatformsOf"/> is the set of platforms a message of
+/// (<see cref="IsChat"/>) is read by the chat pass: a valid pair whose kind is one of <see cref="ChatKinds"/> (Slack or Telegram), the
+/// one list of chat kinds that the retention purge also decides by (<see cref="IsChatKind"/>, by kind alone). <see cref="PlatformsOf"/> is the set of platforms a message of
 /// an account may carry: exactly Slack for a Slack account, exactly Telegram for a Telegram account, and for a mailbox Mail plus every
 /// platform recognised from a mail's sender (<see cref="MailSenderDomains"/>: the notification mails of platforms without a read API,
 /// shown with that platform); none for any other pair. The mail sender recognition and this rule read the same table, so a platform
@@ -57,7 +58,11 @@ public static class SourceAccountKinds
     public static bool IsTelegram(SourceAccount account) =>
         account.Kind == SourceKind.Telegram && IsValidPair(account.Kind, account.AuthKind);
 
-    public static bool IsChat(SourceAccount account) => IsSlack(account) || IsTelegram(account);
+    public static IReadOnlyList<SourceKind> ChatKinds { get; } = [SourceKind.Slack, SourceKind.Telegram];
+
+    public static bool IsChatKind(SourceKind kind) => ChatKinds.Contains(kind);
+
+    public static bool IsChat(SourceAccount account) => IsChatKind(account.Kind) && IsValidPair(account.Kind, account.AuthKind);
 
     public static IReadOnlySet<MessagePlatform>? PlatformsOf(SourceAccount account) =>
         IsMailbox(account) ? MailboxPlatforms
