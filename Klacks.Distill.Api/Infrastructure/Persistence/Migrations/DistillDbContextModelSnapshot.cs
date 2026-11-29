@@ -608,6 +608,30 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ProfilePicture", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_profile_picture");
+
+                    b.ToTable("profile_picture", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_profile_picture_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SourceAccount", b =>
                 {
                     b.Property<Guid>("Id")

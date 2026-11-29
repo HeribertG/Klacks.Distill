@@ -38,6 +38,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<LinkedDeviceKeyRow> LinkedDeviceKeys => Set<LinkedDeviceKeyRow>();
 
+    public DbSet<ProfilePicture> ProfilePictures => Set<ProfilePicture>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -169,6 +171,13 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("linked_device_key", table =>
                 table.HasCheckConstraint("ck_linked_device_key_single_row", $"id = {SingleRowIds.LinkedDeviceKey}"));
             entity.Property(row => row.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<ProfilePicture>(entity =>
+        {
+            entity.ToTable("profile_picture", table =>
+                table.HasCheckConstraint("ck_profile_picture_single_row", $"id = {SingleRowIds.ProfilePicture}"));
+            entity.Property(picture => picture.Id).ValueGeneratedNever();
         });
     }
 }
