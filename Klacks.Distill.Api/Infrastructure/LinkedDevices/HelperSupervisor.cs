@@ -366,7 +366,6 @@ public sealed class HelperSupervisor(
             catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
             {
                 CryptographicOperations.ZeroMemory(idKey);
-                CryptographicOperations.ZeroMemory(secret.StoreKey);
                 logger.LogWarning("Helper of account {AccountId} could not be started ({ExceptionType})", slot.AccountId, exception.GetType().Name);
                 await CrashedAsync(slot);
                 return;
