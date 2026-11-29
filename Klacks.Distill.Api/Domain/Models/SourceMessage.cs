@@ -15,7 +15,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// bot or an app sent (its sender name is the bot's name, its address the bot user's or the bot's id), which is handled only while its
 /// account still reads such messages. <see cref="InternetMessageId"/> is the normalised Message-ID of a mail
 /// (<see cref="Services.InternetMessageIdRule"/>), null for a chat message or a mail without a usable one; it is mail metadata and,
-/// like the texts, never part of the string form. The string form shows external id, platform and chat context
+/// like the texts, never part of the string form. <see cref="Authentication"/> holds the plain facts of a mail's authentication
+/// headers (<see cref="MailAuthenticationFacts"/>), null for a chat message and for a message not read from a mailbox; it is never
+/// stored and never part of the string form. The string form shows external id, platform and chat context
 /// only, never a text or a name.
 /// </summary>
 public sealed record SourceMessage(
@@ -34,7 +36,8 @@ public sealed record SourceMessage(
     string? ContentLabel = null,
     bool IsChatBacklog = false,
     bool IsFromBot = false,
-    string? InternetMessageId = null)
+    string? InternetMessageId = null,
+    MailAuthenticationFacts? Authentication = null)
 {
     private bool PrintMembers(StringBuilder builder)
     {

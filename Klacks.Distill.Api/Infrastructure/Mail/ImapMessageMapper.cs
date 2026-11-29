@@ -34,7 +34,8 @@ internal static class ImapMessageMapper
             ExtractText(message),
             platform == MessagePlatform.Mail && BulkMailDetector.IsBulk(message.Headers),
             platform,
-            InternetMessageId: MessageIdOf(message));
+            InternetMessageId: MessageIdOf(message),
+            Authentication: MailAuthenticationFactsReader.Read(message.Headers));
     }
 
     private static string? MessageIdOf(MimeMessage message) =>

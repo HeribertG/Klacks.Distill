@@ -149,6 +149,20 @@ public class ImapMessageMapperTests
         mapped.ToString().ShouldNotContain("string-form-marker");
     }
 
+    [Test]
+    public void The_mapped_mail_carries_the_authentication_facts_of_its_headers()
+    {
+        var message = Klacks.Distill.Tests.Infrastructure.RawMail.Load(
+            Klacks.Distill.Tests.Domain.AuthenticityFixtures.Mail(
+                "GitHub <notifications@github.com>", Klacks.Distill.Tests.Domain.AuthenticityFixtures.GmailPass));
+
+        var mapped = ImapMessageMapper.Map(message, UidValidity, Uid);
+
+        mapped.Authentication.ShouldNotBeNull();
+        mapped.Authentication.Fields.Single().AuthServId.ShouldBe("mx.google.com");
+        mapped.ToString().ShouldNotContain("mx.google.com");
+    }
+
     private static MimeMessage NewMessage(string name, string address, string subject, MimeEntity body)
     {
         var message = new MimeMessage { Subject = subject, Body = body, Date = new DateTimeOffset(2026, 11, 26, 8, 0, 0, TimeSpan.FromHours(1)) };

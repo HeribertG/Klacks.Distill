@@ -2,6 +2,10 @@
 
 namespace Klacks.Distill.Api.Infrastructure.Mail;
 
+/// <summary>
+/// The limits and defaults of the IMAP reader. <see cref="MaxReasonTokenLength"/> is the length bound of a reason token, written into
+/// the reader's pattern.
+/// </summary>
 internal static class ImapDefaults
 {
     internal const string InboxFolder = "INBOX";
@@ -9,6 +13,8 @@ internal static class ImapDefaults
     internal const int MaxMessagesPerPass = 50;
     internal const int MaxBodyChars = 20_000;
     internal const int ConnectionTestTimeoutSeconds = 20;
+    internal const int MaxAuthenticationResultsFields = 20;
+    internal const int MaxReasonTokenLength = 8;
 
     internal static readonly TimeSpan ConnectionTestTimeout = TimeSpan.FromSeconds(ConnectionTestTimeoutSeconds);
 }
