@@ -1,0 +1,85 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+
+namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
+
+/// <summary>
+/// The store folders of the helpers (design D14, decision P5): <c>&lt;data&gt;/&lt;accountId:N&gt;/&lt;linkId:N&gt;/store.db</c>. Every
+/// folder this class creates is private: on Windows an ACL without inheritance that grants only the current account and SYSTEM; on
+/// Unix mode <c>0700</c>. Deleting a link or an account removes its folder with everything in it. The helper itself checks the store
+/// file's rights again (contract error <c>storeModeTooWide</c>). The data root is made private only when this class creates it; a
+/// root the owner created beforehand keeps its rights.
+/// </summary>
+/// <param name="dataPath">The resolved <c>Helpers:DataPath</c></param>
+public sealed class HelperStoreFolders(string dataPath)
+{
+    public const string StoreFileName = "store.db";
+
+    private const string FolderFormat = "N";
+    private const UnixFileMode PrivateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+    public string PrepareLinkFolder(Guid accountId, Guid linkId)
+    {
+        var root = Path.GetFullPath(dataPath);
+        var account = Path.Combine(root, accountId.ToString(FolderFormat));
+        var link = Path.Combine(account, linkId.ToString(FolderFormat));
+        foreach (var folder in new[] { root, account, link })
+        {
+            CreatePrivate(folder);
+        }
+
+        return Path.Combine(link, StoreFileName);
+    }
+
+    public string StorePathOf(Guid accountId, Guid linkId) =>
+        Path.Combine(Path.GetFullPath(dataPath), accountId.ToString(FolderFormat), linkId.ToString(FolderFormat), StoreFileName);
+
+    public bool Exists(Guid accountId, Guid linkId) => Directory.Exists(Path.GetDirectoryName(StorePathOf(accountId, linkId)));
+
+    public void DeleteLink(Guid accountId, Guid linkId) => DeleteIfExists(Path.GetDirectoryName(StorePathOf(accountId, linkId))!);
+
+    public void DeleteAccount(Guid accountId) =>
+        DeleteIfExists(Path.Combine(Path.GetFullPath(dataPath), accountId.ToString(FolderFormat)));
+
+    private static void CreatePrivate(string folder)
+    {
+        if (Directory.Exists(folder))
+        {
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            CreateWindows(folder);
+        }
+        else
+        {
+            Directory.CreateDirectory(folder, PrivateMode);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void CreateWindows(string folder)
+    {
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        var inheritance = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        security.AddAccessRule(new FileSystemAccessRule(
+            WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl, inheritance, PropagationFlags.None, AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, inheritance, PropagationFlags.None,
+            AccessControlType.Allow));
+        new DirectoryInfo(folder).Create(security);
+    }
+
+    private static void DeleteIfExists(string folder)
+    {
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}
