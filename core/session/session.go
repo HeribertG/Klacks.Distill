@@ -48,9 +48,11 @@ type Session struct {
 	until       time.Time
 	connected   bool
 	lastTraffic time.Time
+	seq         int64
 	pending     *pending
 	drain       *drainState
 	acked       *idRing
+	revokes     rateWindow
 	heartbeat   <-chan time.Time
 }
 

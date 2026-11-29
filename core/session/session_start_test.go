@@ -14,7 +14,7 @@ const startLine = `{"t":"start","contract":"1.0","storePath":"/x/store.db","stor
 
 const tooLongOverflowBytes = 4096
 
-var hello =contract.HelloLine("whatsapp", "0.1.0", "go.mau.fi/whatsmeow 3fe87b2", "2026-11-28T08:00:00Z")
+var hello = contract.HelloLine("whatsapp", "0.1.0", "go.mau.fi/whatsmeow 3fe87b2", "2026-11-28T08:00:00Z")
 
 func TestTheProbeGetsHelloAndByeWithoutAKey(t *testing.T) {
 	fake := &sessiontest.Fake{}
