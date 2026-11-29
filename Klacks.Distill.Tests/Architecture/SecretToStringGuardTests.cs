@@ -9,9 +9,10 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// No record of the application or domain layer or of the Telegram infrastructure prints a secret: for every record with a public
-/// string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name ends in
-/// Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber or PhoneCodeHash (directly, or on a class or
+/// No record of the application or domain layer or of the Telegram or linked-device infrastructure prints a secret: for every record
+/// with a public string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name
+/// ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber, PhoneCodeHash, StoreKey, IdKey,
+/// StoreKeyBase64, LinkData, PairingCode or Phone (directly, or on a class or
 /// record it holds), the generated <c>ToString()</c> must not contain a string member's value, and must not print a <c>byte[]</c>
 /// member at all (a record prints an array only by its type name, so the bytes themselves can never be matched; any printed form of
 /// the member is refused). A record that carries a secret overrides <c>PrintMembers</c> and leaves the secret out.
@@ -25,10 +26,16 @@ public class SecretToStringGuardTests
     private const string PrintedMemberFormat = "{0} = ";
 
     private static readonly string[] SecretSuffixes =
-        ["Password", "Token", "Secret", "ApiKey", "Code", "ApiHash", "Session", "SessionBase64", "PhoneNumber", "PhoneCodeHash"];
+    [
+        "Password", "Token", "Secret", "ApiKey", "Code", "ApiHash", "Session", "SessionBase64", "PhoneNumber", "PhoneCodeHash", "StoreKey",
+        "IdKey", "StoreKeyBase64", "LinkData", "PairingCode", "Phone",
+    ];
 
     private static readonly string[] ScannedNamespaces =
-        ["Klacks.Distill.Api.Application", "Klacks.Distill.Api.Domain", "Klacks.Distill.Api.Infrastructure.Telegram"];
+    [
+        "Klacks.Distill.Api.Application", "Klacks.Distill.Api.Domain", "Klacks.Distill.Api.Infrastructure.Telegram",
+        "Klacks.Distill.Api.Infrastructure.LinkedDevices",
+    ];
 
     [Test]
     public void No_record_prints_a_secret_in_its_string_form()

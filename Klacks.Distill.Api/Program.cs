@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.Graph;
 using Klacks.Distill.Api.Infrastructure.Identity;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -22,6 +23,7 @@ using Klacks.Distill.Api.Presentation.Hosting;
 using Klacks.Distill.Api.Presentation.Middleware;
 using Klacks.Distill.Api.Presentation.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers()
@@ -78,6 +80,24 @@ builder.Services.AddHostedService<TelegramSignInSweeper>();
 builder.Services.AddScoped<TelegramSignInCompletion>();
 builder.Services.AddScoped<TelegramSessionKeeper>();
 builder.Services.AddScoped<TelegramAccountSession>();
+builder.Services.Configure<LinkedDeviceHelperOptions>(builder.Configuration.GetSection(LinkedDeviceHelperOptions.SectionName));
+builder.Services.AddSingleton<ILinkedDeviceLock, LinkedDeviceLock>();
+builder.Services.AddScoped<ILinkedDeviceKeyRepository, LinkedDeviceKeyRepository>();
+builder.Services.AddScoped<ILinkedDeviceIdKeyStore, LinkedDeviceIdKeyStore>();
+builder.Services.AddScoped<LinkedDeviceIntake>();
+builder.Services.AddSingleton<IFileWriteAccessInspector>(_ => OperatingSystem.IsWindows()
+    ? new WindowsFileWriteAccessInspector()
+    : new UnixFileWriteAccessInspector());
+builder.Services.AddSingleton<HelperBinaryVerifier>();
+builder.Services.AddSingleton<IHelperProcessLauncher, HelperProcessLauncher>();
+builder.Services.AddSingleton(provider => new HelperStoreFolders(LinkedDeviceHelperOptions.ResolveDataPath(
+    provider.GetRequiredService<IOptions<LinkedDeviceHelperOptions>>().Value.DataPath,
+    DataProtectionSetup.ResolveKeyRingPath(builder.Configuration[DataProtectionSetup.KeyRingPathKey]))));
+builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>>>(provider =>
+    () => HelperProcessLauncher.AllowedEnvironment(provider.GetRequiredService<IOptions<LinkedDeviceHelperOptions>>().Value.HttpsProxy));
+builder.Services.AddSingleton<HelperSupervisor>();
+builder.Services.AddSingleton<ILinkedDeviceHelpers>(provider => provider.GetRequiredService<HelperSupervisor>());
+builder.Services.AddHostedService(provider => provider.GetRequiredService<HelperSupervisor>());
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();
 builder.Services.AddSingleton<IMicrosoftTokenClient, MicrosoftTokenClient>();

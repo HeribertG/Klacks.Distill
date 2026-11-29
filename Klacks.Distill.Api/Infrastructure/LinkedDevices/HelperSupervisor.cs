@@ -1,0 +1,636 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
+
+/// <summary>
+/// Supervises one helper process per enabled linked-device account (design D6, D7, D1 policy), every
+/// <see cref="LinkedDeviceDefaults.SupervisorTickSeconds"/> seconds while <see cref="LinkedDeviceHelperOptions.SupervisorEnabled"/>.
+/// A tick reads the accounts; stops the helpers of accounts that are gone or disabled; for each enabled account that needs no new
+/// link, starts a helper when none runs and none is due later (verified binary, D8: a missing one writes <c>HelperMissing</c>, a
+/// refused one <c>HelperRejected</c>, both checked again every <see cref="LinkedDeviceDefaults.MissingHelperRecheckSeconds"/>; the
+/// stored secret and the store folder of its link id must exist, otherwise the account needs a new link, X34); and watches a running
+/// one: no heartbeat for <see cref="LinkedDeviceDefaults.HeartbeatMissingSeconds"/> kills it (a crash); a changed preview switch is
+/// sent as <c>configure</c>; Signal stays connected (a stale connection is reconnected once and then restarted); WhatsApp drains every
+/// configured interval after a stay of <see cref="LinkedDeviceDefaults.AfterLinkStayMinutes"/> after a link, and three incomplete
+/// drains in a row write <c>NetworkUnreachable</c>. A crash (also a session that ended as a fault because Distill could not handle a
+/// line) restarts with the back-off of <see cref="HelperRestartPolicy"/> until the crash limit writes <c>HelperCrashing</c>; terminal
+/// states (outdated, logged out, keys in use, banned until its end) are not restarted; logged out marks the account as needing a new
+/// link (conditional on the secret it used) and deletes its store folder. The sync time is written after each drain and, for Signal,
+/// when traffic was seen, at most once a minute. Each message line runs in its own DI scope through <see cref="LinkedDeviceIntake"/>;
+/// a line of an account being removed is refused at once. Errors are written only when they change. At shutdown every helper gets
+/// <c>shutdown</c> (bounded by the session). Without a linked-device account nothing is started, no id key is made and no folder is
+/// created; without a configured, verified binary no process is started. Log lines carry the account id and fixed codes only.
+/// </summary>
+/// <param name="scopes">One scope per tick step and per line</param>
+/// <param name="launcher">Starts helper processes</param>
+/// <param name="verifier">Checks the configured binary</param>
+/// <param name="folders">The store folders</param>
+/// <param name="protector">Decrypts the stored secret</param>
+/// <param name="options">The <c>Helpers</c> section</param>
+/// <param name="environment">The complete environment of a helper</param>
+/// <param name="timeProvider">"Now" and every limit</param>
+/// <param name="logger">Logs codes</param>
+public sealed class HelperSupervisor(
+    IServiceScopeFactory scopes,
+    IHelperProcessLauncher launcher,
+    HelperBinaryVerifier verifier,
+    HelperStoreFolders folders,
+    ISecretProtector protector,
+    IOptions<LinkedDeviceHelperOptions> options,
+    Func<IReadOnlyDictionary<string, string>> environment,
+    TimeProvider timeProvider,
+    ILogger<HelperSupervisor> logger) : BackgroundService, ILinkedDeviceHelpers, IHelperLineHandler
+{
+    private static readonly HashSet<string> ClearedOnHealthyStart = new(
+    [
+        SourceAccountErrors.HelperMissing, SourceAccountErrors.HelperRejected, SourceAccountErrors.HelperCrashing,
+        SourceAccountErrors.HelperOutdated, SourceAccountErrors.NetworkTemporaryBan, SourceAccountErrors.DeviceKeysInUse,
+        SourceAccountErrors.PrimaryDeviceIdle, SourceAccountErrors.NetworkUnreachable,
+    ], StringComparer.Ordinal);
+
+    private readonly ConcurrentDictionary<Guid, HelperSlot> _slots = new();
+    private readonly ConcurrentDictionary<Task, bool> _background = new();
+    private volatile bool _stopping;
+
+    private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!options.Value.SupervisorEnabled)
+        {
+            return;
+        }
+
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(LinkedDeviceDefaults.SupervisorTickSeconds), timeProvider);
+        try
+        {
+            do
+            {
+                try
+                {
+                    await TickAsync(stoppingToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    logger.LogWarning("A helper supervisor tick failed ({ExceptionType})", exception.GetType().Name);
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        _stopping = true;
+        await base.StopAsync(cancellationToken);
+        await Task.WhenAll(_slots.Values.Select(slot => slot.Session?.ShutdownAsync() ?? Task.CompletedTask));
+        await WhenBackgroundDoneAsync();
+    }
+
+    internal async Task TickAsync(CancellationToken cancellationToken)
+    {
+        List<SourceAccount> accounts;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            accounts = (await scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>().ListAsync(cancellationToken))
+                .Where(SourceAccountKinds.IsLinkedDevice).ToList();
+        }
+
+        var enabled = accounts.Where(account => account.IsEnabled).ToDictionary(account => account.Id);
+        foreach (var slot in _slots.Values.Where(slot => !enabled.ContainsKey(slot.AccountId) && !slot.Removing).ToList())
+        {
+            await StopAsync(slot);
+        }
+
+        foreach (var account in enabled.Values)
+        {
+            var slot = _slots.GetOrAdd(account.Id, _ => new HelperSlot(account.Id, SourceAccountKinds.NetworkOf(account)!.Value, account.LastError));
+            await slot.Gate.WaitAsync(cancellationToken);
+            try
+            {
+                await TickSlotAsync(slot, account, cancellationToken);
+            }
+            finally
+            {
+                slot.Gate.Release();
+            }
+        }
+    }
+
+    internal async Task WhenBackgroundDoneAsync()
+    {
+        while (!_background.IsEmpty)
+        {
+            await Task.WhenAll(_background.Keys.ToList());
+        }
+    }
+
+    internal Task WhenSessionEndedAsync(Guid accountId) =>
+        _slots.TryGetValue(accountId, out var slot) ? slot.SessionEnded.Task : Task.CompletedTask;
+
+    internal IReadOnlyList<HelperSession> SessionsForTests() =>
+        _slots.Values.Select(slot => slot.Session).OfType<HelperSession>().Where(session => !session.Completion.IsCompleted).ToList();
+
+    public IReadOnlyList<LinkedDeviceSessionSnapshot> Snapshot() =>
+        _slots.Values.Select(slot => new LinkedDeviceSessionSnapshot(
+            slot.AccountId, slot.Network, slot.Session is not null, slot.Session?.Connected ?? false, slot.Session?.LastServerTrafficUtc,
+            slot.NotifiedBefore + (slot.Session?.Notified ?? 0), slot.Session?.LastState?.State,
+            slot.TerminalError == SourceAccountErrors.NetworkTemporaryBan ? slot.TerminalUntilUtc : null,
+            slot.Crashing || slot.RejectedSha256 is not null, slot.Session?.Hello?.HelperVersion, slot.Session?.Hello?.BuiltUtc)).ToList();
+
+    public void BeginRemoval(Guid accountId)
+    {
+        var slot = _slots.GetOrAdd(accountId, _ => new HelperSlot(accountId, HelperNetwork.WhatsApp, null));
+        slot.Removing = true;
+    }
+
+    public RestartHelperResult Restart(Guid accountId)
+    {
+        if (!_slots.TryGetValue(accountId, out var slot))
+        {
+            return RestartHelperResult.UnknownAccount;
+        }
+
+        if (!slot.Crashing && slot.RejectedSha256 is null
+            && slot.TerminalError is not (SourceAccountErrors.HelperOutdated or SourceAccountErrors.DeviceKeysInUse))
+        {
+            return RestartHelperResult.NotStopped;
+        }
+
+        slot.Crashing = false;
+        slot.RejectedSha256 = null;
+        slot.TerminalError = null;
+        slot.Restart.Reset();
+        slot.NextStartUtc = null;
+        return RestartHelperResult.Restarted;
+    }
+
+    public async Task<LinkedDeviceIntakeOutcome> HandleMessageAsync(
+        Guid accountId, HelperNetwork network, LinkedDeviceMessage message, CancellationToken cancellationToken)
+    {
+        if (_slots.TryGetValue(accountId, out var slot) && slot.Removing)
+        {
+            return LinkedDeviceIntakeOutcome.AccountGone;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<LinkedDeviceIntake>().HandleAsync(accountId, network, message, cancellationToken);
+    }
+
+    public async Task HandleRevokedAsync(Guid accountId, HelperNetwork network, string externalId, CancellationToken cancellationToken)
+    {
+        if (_slots.TryGetValue(accountId, out var slot) && slot.Removing)
+        {
+            return;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<LinkedDeviceIntake>().RevokeAsync(accountId, network, externalId, cancellationToken);
+    }
+
+    private async Task TickSlotAsync(HelperSlot slot, SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (slot.Removing || _stopping)
+        {
+            return;
+        }
+
+        if (account.NeedsSignIn)
+        {
+            if (slot.Session is { } unlinked)
+            {
+                await unlinked.ShutdownAsync();
+            }
+
+            return;
+        }
+
+        if (slot.Session is null)
+        {
+            if (!CanStart(slot))
+            {
+                return;
+            }
+
+            await StartAsync(slot, account, cancellationToken);
+        }
+
+        if (slot.Session is not { } session || session.Completion.IsCompleted)
+        {
+            return;
+        }
+
+        if (HelperWatchdog.HeartbeatMissing(Now, session.StartedUtc, session.LastHeartbeatUtc))
+        {
+            logger.LogWarning("Helper of account {AccountId}: {Code}", slot.AccountId, HelperFaultCodes.HeartbeatMissing);
+            slot.StopCountsAsCrash = true;
+            await session.DisposeAsync();
+            return;
+        }
+
+        if (slot.SentPreview != account.NotifyPreviewEnabled)
+        {
+            await session.ConfigureAsync(account.NotifyPreviewEnabled);
+            slot.SentPreview = account.NotifyPreviewEnabled;
+        }
+
+        if (slot.Network == HelperNetwork.Signal)
+        {
+            await WatchSignalAsync(slot, session);
+            return;
+        }
+
+        if (HelperConnectionPolicy.StaysConnected(slot.Network, Now, slot.StayUntilUtc))
+        {
+            return;
+        }
+
+        if (slot.StayUntilUtc is not null)
+        {
+            slot.StayUntilUtc = null;
+            await session.DisconnectAsync();
+        }
+
+        if (!slot.Draining && Now >= HelperConnectionPolicy.NextDrainUtc(slot.LastDrainStartUtc, Now, options.Value.EffectiveWhatsAppDrainMinutes))
+        {
+            StartDrain(slot, session);
+        }
+    }
+
+    private bool CanStart(HelperSlot slot)
+    {
+        if (slot.Crashing)
+        {
+            return false;
+        }
+
+        if (slot.TerminalError is not null)
+        {
+            if (slot.TerminalUntilUtc is { } until && Now >= until)
+            {
+                slot.TerminalError = null;
+                slot.TerminalUntilUtc = null;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return slot.NextStartUtc is not { } next || Now >= next;
+    }
+
+    private async Task StartAsync(HelperSlot slot, SourceAccount account, CancellationToken cancellationToken)
+    {
+        var binaryOptions = options.Value.BinaryFor(slot.Network);
+        var binary = verifier.Verify(binaryOptions);
+        if (!binary.IsUsable)
+        {
+            slot.NextStartUtc = Now.AddSeconds(LinkedDeviceDefaults.MissingHelperRecheckSeconds);
+            await WriteErrorAsync(slot, binary.Reason is HelperUnavailableReason.NotConfigured or HelperUnavailableReason.PathNotAbsolute
+                or HelperUnavailableReason.FileMissing ? SourceAccountErrors.HelperMissing : SourceAccountErrors.HelperRejected);
+            return;
+        }
+
+        if (slot.RejectedSha256 is { } rejected && string.Equals(rejected, binaryOptions.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!TryReadSecret(account.ProtectedSecret, out var secret) || !folders.Exists(account.Id, secret.LinkId))
+        {
+            await MarkUnlinkedAsync(slot, account.ProtectedSecret);
+            return;
+        }
+
+        byte[] idKey;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            idKey = await scope.ServiceProvider.GetRequiredService<ILinkedDeviceIdKeyStore>().GetAsync(cancellationToken);
+        }
+
+        var storePath = folders.StorePathOf(account.Id, secret.LinkId);
+        IHelperProcess process;
+        try
+        {
+            process = launcher.Start(new HelperLaunchRequest(binary.VerifiedPath!, Path.GetDirectoryName(storePath)!, environment()));
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
+        {
+            CryptographicOperations.ZeroMemory(idKey);
+            logger.LogWarning("Helper of account {AccountId} could not be started ({ExceptionType})", slot.AccountId, exception.GetType().Name);
+            await CrashedAsync(slot);
+            return;
+        }
+
+        var storeKey = secret.StoreKey;
+        var observer = new SessionObserver(this, slot);
+        var session = new HelperSession(
+            process, new HelperSessionStart(account.Id, slot.Network, storePath, storeKey, idKey, account.NotifyPreviewEnabled),
+            this, observer, timeProvider, logger);
+        observer.Session = session;
+        slot.Session = session;
+        slot.SessionEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        slot.ProtectedSecretUsed = account.ProtectedSecret;
+        slot.SentPreview = account.NotifyPreviewEnabled;
+        HelperSessionEnd? opened;
+        try
+        {
+            opened = await session.OpenAsync(cancellationToken);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(idKey);
+            CryptographicOperations.ZeroMemory(storeKey);
+        }
+
+        if (opened is not null)
+        {
+            return;
+        }
+
+        slot.Restart.Started(Now);
+        if (slot.LastErrorWritten is { } error && ClearedOnHealthyStart.Contains(error))
+        {
+            await WriteErrorAsync(slot, null);
+        }
+
+        if (HelperConnectionPolicy.StaysConnected(slot.Network, Now, slot.StayUntilUtc))
+        {
+            await session.ConnectStayAsync();
+        }
+    }
+
+    private void StartDrain(HelperSlot slot, HelperSession session)
+    {
+        slot.Draining = true;
+        slot.LastDrainStartUtc = Now;
+        Track(Task.Run(async () =>
+        {
+            try
+            {
+                var result = await session.DrainAsync(LinkedDeviceDefaults.WhatsAppDrainMaxSeconds, CancellationToken.None);
+                var completed = result?.Completed ?? false;
+                if (slot.Connection.DrainEnded(completed))
+                {
+                    await WriteErrorAsync(slot, SourceAccountErrors.NetworkUnreachable);
+                }
+                else if (completed && slot.LastErrorWritten == SourceAccountErrors.NetworkUnreachable)
+                {
+                    await WriteErrorAsync(slot, null);
+                }
+
+                await WriteSyncAsync(slot);
+            }
+            finally
+            {
+                slot.Draining = false;
+            }
+        }));
+    }
+
+    private async Task WatchSignalAsync(HelperSlot slot, HelperSession session)
+    {
+        if (HelperWatchdog.TrafficStale(Now, session.Connected, session.LastServerTrafficUtc))
+        {
+            if (HelperWatchdog.RestartInsteadOfReconnect(Now, slot.LastReconnectUtc))
+            {
+                slot.RestartNow = true;
+                await session.DisposeAsync();
+                return;
+            }
+
+            slot.LastReconnectUtc = Now;
+            await session.DisconnectAsync();
+            await session.ConnectStayAsync();
+        }
+
+        if (session.LastServerTrafficUtc is { } traffic && (slot.LastSyncWriteUtc is not { } written
+                || (traffic > written && Now - written >= TimeSpan.FromSeconds(LinkedDeviceDefaults.LastSyncWriteMinSeconds))))
+        {
+            await WriteSyncAsync(slot);
+        }
+    }
+
+    private async Task OnStateAsync(HelperSlot slot, HelperSession session, HelperStateReport report)
+    {
+        switch (report.State)
+        {
+            case HelperNetworkState.Outdated:
+                await TerminalAsync(slot, session, SourceAccountErrors.HelperOutdated, null);
+                break;
+            case HelperNetworkState.KeysInUse:
+                await TerminalAsync(slot, session, SourceAccountErrors.DeviceKeysInUse, null);
+                break;
+            case HelperNetworkState.TempBanned:
+                await TerminalAsync(slot, session, SourceAccountErrors.NetworkTemporaryBan, report.UntilUtc);
+                break;
+            case HelperNetworkState.LoggedOut:
+                slot.TerminalError = SourceAccountErrors.SignInRequired;
+                if (TryReadSecret(slot.ProtectedSecretUsed, out var secret))
+                {
+                    slot.DeleteLinkAfterEnd = secret.LinkId;
+                }
+
+                await MarkUnlinkedAsync(slot, slot.ProtectedSecretUsed);
+                break;
+            case HelperNetworkState.PrimaryIdle:
+                await WriteErrorAsync(slot, SourceAccountErrors.PrimaryDeviceIdle);
+                break;
+            case HelperNetworkState.Unreachable:
+                slot.UnreachableSinceUtc ??= Now;
+                if (Now - slot.UnreachableSinceUtc >= TimeSpan.FromMinutes(LinkedDeviceDefaults.NetworkUnreachableMinutes))
+                {
+                    await WriteErrorAsync(slot, SourceAccountErrors.NetworkUnreachable);
+                }
+
+                break;
+            case HelperNetworkState.Connected:
+                slot.UnreachableSinceUtc = null;
+                if (slot.LastErrorWritten is SourceAccountErrors.PrimaryDeviceIdle or SourceAccountErrors.NetworkUnreachable)
+                {
+                    await WriteErrorAsync(slot, null);
+                }
+
+                break;
+        }
+    }
+
+    private async Task TerminalAsync(HelperSlot slot, HelperSession session, string error, DateTime? untilUtc)
+    {
+        slot.TerminalError = error;
+        slot.TerminalUntilUtc = untilUtc;
+        await WriteErrorAsync(slot, error);
+        Track(session.ShutdownAsync());
+    }
+
+    private async Task OnEndedAsync(HelperSlot slot, HelperSession session, HelperSessionEnd end)
+    {
+        await slot.Gate.WaitAsync();
+        try
+        {
+            if (!ReferenceEquals(slot.Session, session))
+            {
+                return;
+            }
+
+            slot.Session = null;
+            slot.NotifiedBefore += session.Notified;
+            if (slot.DeleteLinkAfterEnd is { } link)
+            {
+                folders.DeleteLink(slot.AccountId, link);
+                slot.DeleteLinkAfterEnd = null;
+            }
+
+            if (slot.Removing || _stopping)
+            {
+                return;
+            }
+
+            if (end.Kind == HelperSessionEndKind.Rejected)
+            {
+                slot.RejectedSha256 = options.Value.BinaryFor(slot.Network).Sha256;
+                await WriteErrorAsync(slot, SourceAccountErrors.HelperRejected);
+                return;
+            }
+
+            if (slot.TerminalError is not null)
+            {
+                return;
+            }
+
+            if (slot.RestartNow)
+            {
+                slot.RestartNow = false;
+                slot.NextStartUtc = null;
+                return;
+            }
+
+            if (end.Kind == HelperSessionEndKind.Stopped && !slot.StopCountsAsCrash)
+            {
+                return;
+            }
+
+            slot.StopCountsAsCrash = false;
+            await CrashedAsync(slot);
+        }
+        finally
+        {
+            slot.Gate.Release();
+            slot.SessionEnded.TrySetResult();
+        }
+    }
+
+    private async Task CrashedAsync(HelperSlot slot)
+    {
+        var decision = slot.Restart.Crashed(Now);
+        if (decision.GiveUp)
+        {
+            slot.Crashing = true;
+            await WriteErrorAsync(slot, SourceAccountErrors.HelperCrashing);
+            return;
+        }
+
+        slot.NextStartUtc = Now + decision.Delay;
+    }
+
+    private async Task StopAsync(HelperSlot slot)
+    {
+        if (slot.Session is { } session)
+        {
+            await session.ShutdownAsync();
+        }
+
+        _slots.TryRemove(slot.AccountId, out _);
+    }
+
+    private async Task MarkUnlinkedAsync(HelperSlot slot, string usedProtectedSecret)
+    {
+        slot.TerminalError ??= SourceAccountErrors.SignInRequired;
+        await using var scope = scopes.CreateAsyncScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>();
+        if (await accounts.MarkNeedsSignInAsync(slot.AccountId, usedProtectedSecret, CancellationToken.None))
+        {
+            await WriteErrorAsync(slot, SourceAccountErrors.SignInRequired);
+        }
+    }
+
+    private async Task WriteErrorAsync(HelperSlot slot, string? error)
+    {
+        if (slot.LastErrorWritten == error)
+        {
+            return;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>().SaveLinkedDeviceErrorAsync(slot.AccountId, error, CancellationToken.None);
+        slot.LastErrorWritten = error;
+        if (error is not null)
+        {
+            logger.LogWarning("Linked-device account {AccountId}: {Error}", slot.AccountId, error);
+        }
+    }
+
+    private async Task WriteSyncAsync(HelperSlot slot)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>().SaveLinkedDeviceSyncAsync(slot.AccountId, Now, CancellationToken.None);
+        slot.LastSyncWriteUtc = Now;
+    }
+
+    private bool TryReadSecret(string protectedSecret, [NotNullWhen(true)] out LinkedDeviceStoredSecret? secret)
+    {
+        secret = null;
+        try
+        {
+            return LinkedDeviceStoredSecret.TryParse(protector.Unprotect(protectedSecret), out secret);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private void Track(Task task)
+    {
+        _background[task] = true;
+        _ = task.ContinueWith(done => _background.TryRemove(done, out _), TaskScheduler.Default);
+    }
+
+    private sealed class SessionObserver(HelperSupervisor owner, HelperSlot slot) : IHelperSessionObserver
+    {
+        internal HelperSession? Session { get; set; }
+
+        public Task OnStateAsync(HelperStateReport report) => owner.OnStateAsync(slot, Session!, report);
+
+        public Task OnLinkStepAsync(HelperLinkStep step) => Task.CompletedTask;
+
+        public Task OnLinkedAsync(LinkedDeviceSelf self) => Task.CompletedTask;
+
+        public Task OnLinkFailedAsync(string reason) => Task.CompletedTask;
+
+        public Task OnEndedAsync(HelperSessionEnd end)
+        {
+            owner.Track(Task.Run(() => owner.OnEndedAsync(slot, Session!, end)));
+            return Task.CompletedTask;
+        }
+    }
+}

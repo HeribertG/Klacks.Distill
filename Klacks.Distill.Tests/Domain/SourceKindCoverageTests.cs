@@ -9,17 +9,14 @@ namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
 /// The tripwire for a new source kind: every defined <see cref="SourceKind"/> is either read by a pass (it has a valid pair with a
-/// sign-in kind and that pair is a mailbox or a chat account, Slack or Telegram) or listed below as "not read yet" with a reason. A
-/// kind added to the enum without either fails here, before its accounts are silently skipped.
+/// sign-in kind and that pair is a mailbox or a chat account, Slack or Telegram) or, for WhatsApp and Signal, delivered by the helper
+/// intake (a linked-device pair), or listed below as "not read yet" with a reason. A kind added to the enum without either fails here,
+/// before its accounts are silently skipped.
 /// </summary>
 [TestFixture]
 public class SourceKindCoverageTests
 {
-    private static readonly Dictionary<SourceKind, string> NotReadYet = new()
-    {
-        [SourceKind.WhatsApp] = "Delivered by the helper intake from Task C3e of plan 1i1 on; until then nothing reads it.",
-        [SourceKind.Signal] = "Delivered by the helper intake from Task C3e of plan 1i1 on; until then nothing reads it.",
-    };
+    private static readonly Dictionary<SourceKind, string> NotReadYet = new();
 
     [Test]
     public void Every_defined_source_kind_is_read_by_a_pass_or_listed_as_not_read_yet()
@@ -35,19 +32,21 @@ public class SourceKindCoverageTests
     public void Telegram_is_read_by_the_chat_pass()
     {
         IsReadByAPass(SourceKind.Telegram).ShouldBeTrue();
+        NotReadYet.ShouldBeEmpty();
         NotReadYet.ShouldNotContainKey(SourceKind.Telegram);
     }
 
     [Test]
-    public void Whatsapp_and_signal_are_listed_until_the_helper_intake_exists()
+    public void Whatsapp_and_signal_are_delivered_by_the_helper_intake()
     {
-        NotReadYet.Keys.ShouldBe([SourceKind.WhatsApp, SourceKind.Signal], ignoreOrder: true);
-        IsReadByAPass(SourceKind.WhatsApp).ShouldBeFalse();
+        IsReadByAPass(SourceKind.WhatsApp).ShouldBeTrue();
+        IsReadByAPass(SourceKind.Signal).ShouldBeTrue();
+        NotReadYet.ShouldBeEmpty();
     }
 
     private static bool IsReadByAPass(SourceKind kind) =>
         SourceAccountKinds.ValidPairs
             .Where(pair => pair.Kind == kind)
             .Select(pair => new SourceAccount { Kind = pair.Kind, AuthKind = pair.AuthKind })
-            .Any(account => SourceAccountKinds.IsMailbox(account) || SourceAccountKinds.IsChat(account));
+            .Any(account => SourceAccountKinds.IsMailbox(account) || SourceAccountKinds.IsChat(account) || SourceAccountKinds.IsLinkedDevice(account));
 }

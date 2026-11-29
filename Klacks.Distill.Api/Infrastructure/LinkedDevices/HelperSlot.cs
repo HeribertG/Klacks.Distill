@@ -1,0 +1,69 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Enums;
+
+namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
+
+/// <summary>
+/// The supervisor's memory of one linked-device account: its running session, its restart and connection policies, the next start
+/// time, a terminal error (and its end for a temporary ban), a rejected binary hash, the removal flag, the drain state, the stay after
+/// a link, the last reconnect and sync times, the preview switch last sent, the last error written, and the notes of earlier sessions.
+/// Changed only under <see cref="Gate"/>, except the fields a session's observer sets (they are single writes read by the next tick).
+/// </summary>
+/// <param name="accountId">The account</param>
+/// <param name="network">Its network</param>
+/// <param name="lastError">The account's stored last error when the slot was made</param>
+public sealed class HelperSlot(Guid accountId, HelperNetwork network, string? lastError)
+{
+    public volatile bool Removing;
+
+    public Guid AccountId { get; } = accountId;
+
+    public HelperNetwork Network { get; } = network;
+
+    public SemaphoreSlim Gate { get; } = new(1, 1);
+
+    public HelperSession? Session { get; set; }
+
+    public TaskCompletionSource SessionEnded { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public HelperRestartPolicy Restart { get; } = new();
+
+    public HelperConnectionPolicy Connection { get; } = new();
+
+    public DateTime? NextStartUtc { get; set; }
+
+    public string? TerminalError { get; set; }
+
+    public DateTime? TerminalUntilUtc { get; set; }
+
+    public bool Crashing { get; set; }
+
+    public string? RejectedSha256 { get; set; }
+
+    public bool StopCountsAsCrash { get; set; }
+
+    public bool RestartNow { get; set; }
+
+    public bool Draining { get; set; }
+
+    public DateTime? LastDrainStartUtc { get; set; }
+
+    public DateTime? StayUntilUtc { get; set; }
+
+    public DateTime? LastReconnectUtc { get; set; }
+
+    public DateTime? LastSyncWriteUtc { get; set; }
+
+    public DateTime? UnreachableSinceUtc { get; set; }
+
+    public bool? SentPreview { get; set; }
+
+    public string? LastErrorWritten { get; set; } = lastError;
+
+    public string ProtectedSecretUsed { get; set; } = string.Empty;
+
+    public Guid? DeleteLinkAfterEnd { get; set; }
+
+    public int NotifiedBefore { get; set; }
+}

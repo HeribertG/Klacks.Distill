@@ -6,12 +6,14 @@ using System.Text.Json;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Graph;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Slack;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
+using Klacks.Distill.Tests.LinkedDevices;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -26,13 +28,16 @@ using Microsoft.Extensions.Logging;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// Starts the real application against the test database with polling switched off and a temporary key ring.
+/// Starts the real application against the test database with polling switched off, a temporary key ring (the helpers' data folder
+/// is <see cref="HelperDataPath"/> inside it) and the in-process fake helper launcher.
 /// </summary>
 /// <param name="overrides">Optional service replacements applied after the application's own registrations</param>
 /// <param name="keyRingPath">Optional key ring folder shared with another factory; the caller then deletes it</param>
 /// <param name="uiRootPath">Optional folder with a built UI; without it the UI root is a folder that does not exist</param>
+/// <param name="helperSupervisorRuns">Leaves the helper supervisor's timer at its default (on); otherwise it is switched off. Either
+/// way no helper process can be started: the launcher is the in-process fake <see cref="HelperLauncher"/></param>
 internal sealed class DistillApiFactory(
-    Action<IServiceCollection>? overrides = null, string? keyRingPath = null, string? uiRootPath = null)
+    Action<IServiceCollection>? overrides = null, string? keyRingPath = null, string? uiRootPath = null, bool helperSupervisorRuns = false)
     : WebApplicationFactory<Program>
 {
     internal const string TestOwnerPassword = "integration-owner-password-7e3d";
@@ -46,11 +51,18 @@ internal sealed class DistillApiFactory(
     private const string SlackUnreachableInTests = "Slack is never reached from a test.";
     private const string GraphUnreachableInTests = "Microsoft Graph is never reached from a test.";
     private const string LlmUnreachableInTests = "No LLM provider is ever reached from a test.";
+    private const string HelpersFolderName = "helpers";
+    private const string HelperDataPathKey = "Helpers:DataPath";
+    private const string HelperSupervisorEnabledKey = "Helpers:SupervisorEnabled";
 
     private readonly string _keyRingPath = keyRingPath ?? Path.Combine(Path.GetTempPath(), $"distill-api-tests-{Guid.NewGuid():N}");
     private readonly bool _ownsKeyRing = keyRingPath is null;
 
     internal LogCapture Logs { get; } = new();
+
+    internal FakeHelperLauncher HelperLauncher { get; } = new();
+
+    internal string HelperDataPath => Path.Combine(_keyRingPath, HelpersFolderName);
 
     /// <summary>
     /// The application's own database option registrations (from <c>Program</c>), removed from the container in favour of the test
@@ -120,6 +132,12 @@ internal sealed class DistillApiFactory(
         builder.UseSetting(WebHostDefaults.ServerUrlsKey, LoopbackAnyPortUrl);
         builder.UseSetting("Security:KeyRingPath", _keyRingPath);
         builder.UseSetting(UiHosting.RootPathKey, uiRootPath ?? Path.Combine(Path.GetTempPath(), $"distill-no-ui-{Guid.NewGuid():N}"));
+        builder.UseSetting(HelperDataPathKey, HelperDataPath);
+        if (!helperSupervisorRuns)
+        {
+            builder.UseSetting(HelperSupervisorEnabledKey, bool.FalseString);
+        }
+
         builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(Logs)));
         builder.ConfigureTestServices(services =>
         {
@@ -146,6 +164,8 @@ internal sealed class DistillApiFactory(
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
             services.RemoveAll<ITelegramConnectionFactory>();
             services.AddSingleton<ITelegramConnectionFactory, UnreachableTelegramConnectionFactory>();
+            services.RemoveAll<IHelperProcessLauncher>();
+            services.AddSingleton<IHelperProcessLauncher>(HelperLauncher);
             overrides?.Invoke(services);
         });
     }
