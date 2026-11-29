@@ -227,6 +227,15 @@ public class SpeechSettingsApiTests
     }
 
     [Test]
+    public async Task An_unknown_engine_name_is_refused_with_the_json_path_key_and_a_fixed_text()
+    {
+        var response = await _client.PutAsync(SettingsPath, new StringContent("{\"engine\":\"Cloud\"}", Encoding.UTF8, JsonMediaType));
+
+        await ShouldBeRefusedWithAsync(response, "$.engine");
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain("Cloud");
+    }
+
+    [Test]
     public async Task The_engine_may_be_sent_as_the_number_of_a_defined_value()
     {
         var response = await _client.PutAsync(SettingsPath, new StringContent("{\"engine\":0}", Encoding.UTF8, JsonMediaType));
