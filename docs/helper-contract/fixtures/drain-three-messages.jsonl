@@ -1,0 +1,13 @@
+{"from":"helper","msg":{"t":"hello","contract":"1.0","network":"whatsapp","helperVersion":"0.1.0","libraryVersion":"go.mau.fi/whatsmeow 3fe87b2","builtUtc":"2026-11-28T08:00:00Z"}}
+{"from":"distill","msg":{"t":"start","contract":"1.0","storePath":"/var/lib/distill/helpers/0f/1a/store.db","storeKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","idKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","deviceName":"Klacks Distill (read-only)","previewEnabled":true,"logLevel":"warning"}}
+{"from":"helper","msg":{"t":"state","state":"idle","self":{"key":"2X6XV2P3CR47AGJDN44N6BEHER","name":"Owner","phoneLast2":"42"}}}
+{"from":"distill","msg":{"t":"connect","mode":"drain","maxSeconds":90}}
+{"from":"helper","msg":{"t":"state","state":"connected"}}
+{"from":"helper","msg":{"t":"message","seq":1,"externalId":"O7TBTSPXUPELZV7TGQG6QVAQKE:3EB0A1B2C3D4E5F60001","chat":{"key":"O7TBTSPXUPELZV7TGQG6QVAQKE","kind":"direct","label":"Anna"},"sender":{"key":"O7TBTSPXUPELZV7TGQG6QVAQKE","name":"Anna","nameSource":"contact","isBot":false},"context":"directMessage","sentUtc":"2026-11-28T08:05:00Z","serverUtc":"2026-11-28T08:05:01Z","flags":{"disappearing":false,"viewOnce":false,"restricted":false,"fromMe":false},"contentKind":"text","previewSource":"Kommst du morgen?"}}
+{"from":"distill","msg":{"t":"ack","seq":1}}
+{"from":"helper","msg":{"t":"message","seq":2,"externalId":"4OIKWRQT5VUM4TUP62OFGBEEZO:3EB0A1B2C3D4E5F60002","chat":{"key":"4OIKWRQT5VUM4TUP62OFGBEEZO","kind":"group","label":"Verein"},"sender":{"key":"O7TBTSPXUPELZV7TGQG6QVAQKE","name":"Anna","nameSource":"push","isBot":false},"context":"mention","sentUtc":"2026-11-28T08:06:00Z","serverUtc":"2026-11-28T08:06:01Z","flags":{"disappearing":false,"viewOnce":false,"restricted":false,"fromMe":false},"contentKind":"photo"}}
+{"from":"distill","msg":{"t":"ack","seq":2}}
+{"from":"helper","msg":{"t":"message","seq":3,"externalId":"4OIKWRQT5VUM4TUP62OFGBEEZO:3EB0A1B2C3D4E5F60003","chat":{"key":"4OIKWRQT5VUM4TUP62OFGBEEZO","kind":"group","label":"Verein"},"sender":{"key":"O7TBTSPXUPELZV7TGQG6QVAQKE","nameSource":"none","isBot":false},"context":"reply","sentUtc":"2026-11-28T08:07:00Z","serverUtc":"2026-11-28T08:07:01Z","flags":{"disappearing":false,"viewOnce":false,"restricted":false,"fromMe":false},"contentKind":"text","previewSource":"Ja, gerne."}}
+{"from":"distill","msg":{"t":"ack","seq":3}}
+{"from":"helper","msg":{"t":"drained","count":3,"completed":true}}
+{"from":"helper","msg":{"t":"state","state":"idle"}}

@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Klacks Distill helper contract 1.0: Distill to helper",
+  "description": "One JSON object per line on the helper's stdin. Unknown fields are ignored by the helper. An unknown t is answered with error unknownCommand.",
+  "oneOf": [
+    { "$ref": "#/definitions/start" },
+    { "$ref": "#/definitions/link" },
+    { "$ref": "#/definitions/cancelLink" },
+    { "$ref": "#/definitions/connect" },
+    { "$ref": "#/definitions/disconnect" },
+    { "$ref": "#/definitions/ack" },
+    { "$ref": "#/definitions/nack" },
+    { "$ref": "#/definitions/configure" },
+    { "$ref": "#/definitions/status" },
+    { "$ref": "#/definitions/unlink" },
+    { "$ref": "#/definitions/shutdown" }
+  ],
+  "definitions": {
+    "contractVersion": { "type": "string", "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}$" },
+    "key32Base64": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$" },
+    "seq": { "type": "integer", "minimum": 1 },
+    "start": {
+      "type": "object",
+      "required": ["t", "contract", "storePath", "storeKey", "idKey", "deviceName", "previewEnabled", "logLevel"],
+      "properties": {
+        "t": { "const": "start" },
+        "contract": { "$ref": "#/definitions/contractVersion" },
+        "storePath": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "storeKey": { "$ref": "#/definitions/key32Base64" },
+        "idKey": { "$ref": "#/definitions/key32Base64" },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "previewEnabled": { "type": "boolean" },
+        "logLevel": { "enum": ["warning", "error"] }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": ["t", "method"],
+      "properties": {
+        "t": { "const": "link" },
+        "method": { "enum": ["qr", "code"] },
+        "phone": { "type": "string", "pattern": "^\\+[0-9]{8,15}$" }
+      }
+    },
+    "cancelLink": { "type": "object", "required": ["t"], "properties": { "t": { "const": "cancelLink" } } },
+    "connect": {
+      "type": "object",
+      "required": ["t", "mode"],
+      "properties": {
+        "t": { "const": "connect" },
+        "mode": { "enum": ["drain", "stay"] },
+        "maxSeconds": { "type": "integer", "minimum": 1, "maximum": 600 }
+      }
+    },
+    "disconnect": { "type": "object", "required": ["t"], "properties": { "t": { "const": "disconnect" } } },
+    "ack": {
+      "type": "object",
+      "required": ["t", "seq"],
+      "properties": { "t": { "const": "ack" }, "seq": { "$ref": "#/definitions/seq" } }
+    },
+    "nack": {
+      "type": "object",
+      "required": ["t", "seq", "reason"],
+      "properties": {
+        "t": { "const": "nack" },
+        "seq": { "$ref": "#/definitions/seq" },
+        "reason": { "enum": ["invalid", "storage", "accountGone"] }
+      }
+    },
+    "configure": {
+      "type": "object",
+      "required": ["t", "previewEnabled"],
+      "properties": { "t": { "const": "configure" }, "previewEnabled": { "type": "boolean" } }
+    },
+    "status": { "type": "object", "required": ["t"], "properties": { "t": { "const": "status" } } },
+    "unlink": { "type": "object", "required": ["t"], "properties": { "t": { "const": "unlink" } } },
+    "shutdown": { "type": "object", "required": ["t"], "properties": { "t": { "const": "shutdown" } } }
+  }
+}
