@@ -16,8 +16,8 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
-/// The note list names the service from the table at read time, for Verified and Failed alike (the warning needs the name), and
-/// nothing for an ordinary mail or a key the table no longer has.
+/// The note list names the service from the table at read time only for a Verified mail (the name is the service label); a forged
+/// mail, an ordinary mail and a key the table no longer has get none (the warning note carries the name in its own fixed text).
 /// </summary>
 [TestFixture]
 public class ListNotesQueryHandlerServiceTests
@@ -25,7 +25,7 @@ public class ListNotesQueryHandlerServiceTests
     private static readonly DateTime Now = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
 
     [TestCase(KnownServices.GitHubKey, ServiceAuthenticity.Verified, "GitHub")]
-    [TestCase(KnownServices.GitHubKey, ServiceAuthenticity.Failed, "GitHub")]
+    [TestCase(KnownServices.GitHubKey, ServiceAuthenticity.Failed, null)]
     [TestCase("retired", ServiceAuthenticity.Verified, null)]
     [TestCase(null, null, null)]
     public async Task The_service_name_comes_from_the_table(string? key, ServiceAuthenticity? authenticity, string? name)

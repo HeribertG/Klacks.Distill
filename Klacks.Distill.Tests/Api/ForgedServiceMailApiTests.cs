@@ -86,7 +86,7 @@ public class ForgedServiceMailApiTests
         var item = await SingleListItemAsync(client);
 
         item.GetProperty("serviceKey").GetString().ShouldBe(KnownServices.GitHubKey);
-        item.GetProperty("serviceName").GetString().ShouldBe("GitHub");
+        item.GetProperty("serviceName").ValueKind.ShouldBe(JsonValueKind.Null);
         item.GetProperty("serviceAuthenticity").GetString().ShouldBe("Failed");
     }
 
