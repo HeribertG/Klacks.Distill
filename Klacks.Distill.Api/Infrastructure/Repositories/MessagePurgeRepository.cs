@@ -88,7 +88,10 @@ public sealed class MessagePurgeRepository(DistillDbContext context) : IMessageP
                         .SetProperty(message => message.Subject, string.Empty)
                         .SetProperty(message => message.ChatThreadTs, (string?)null)
                         .SetProperty(message => message.InternetMessageId, (string?)null)
-                        .SetProperty(message => message.ChatContext, (ChatContext?)null),
+                        .SetProperty(message => message.ChatContext, (ChatContext?)null)
+                        .SetProperty(message => message.ServiceKey, (string?)null)
+                        .SetProperty(message => message.ServiceAuthenticity, ServiceAuthenticity.None)
+                        .SetProperty(message => message.ServiceReason, (string?)null),
                     cancellationToken);
         }
 

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -12,7 +13,7 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// The selects and the one transaction per batch of the purge repository, on the test database: mail references removed or bared
-/// (without their Message-ID), chat references removed or left with only their note deleted, and chat references without a note listed
+/// (without their Message-ID and service verdict), chat references removed or left with only their note deleted, and chat references without a note listed
 /// once their message is older than the retention floor, exactly the ones the chat re-read leaves out.
 /// </summary>
 [TestFixture]
@@ -219,6 +220,30 @@ public class MessagePurgeRepositoryTests
         reference.Platform.ShouldBe(MessagePlatform.Mail);
         reference.ReceivedUtc.ShouldBe(Written);
         reference.CreatedUtc.ShouldBe(Written);
+    }
+
+    [Test]
+    public async Task Baring_a_mail_reference_also_clears_its_service_verdict()
+    {
+        var bared = await PurgeSeed.AddNoteAsync(MailAccount, "7:2001", Written);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.MessageRefs.Where(message => message.Id == bared).ExecuteUpdateAsync(setters => setters
+                .SetProperty(message => message.ServiceKey, KnownServices.GitHubKey)
+                .SetProperty(message => message.ServiceAuthenticity, ServiceAuthenticity.Verified)
+                .SetProperty(message => message.ServiceReason, "mention"));
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new MessagePurgeRepository(context).ApplyAsync([], [bared], [], CancellationToken.None);
+        }
+
+        var reference = (await PurgeSeed.RefsAsync()).Single();
+        reference.State.ShouldBe(ProcessingState.Expired);
+        reference.ServiceKey.ShouldBeNull();
+        reference.ServiceAuthenticity.ShouldBe(ServiceAuthenticity.None);
+        reference.ServiceReason.ShouldBeNull();
     }
 
     [Test]
