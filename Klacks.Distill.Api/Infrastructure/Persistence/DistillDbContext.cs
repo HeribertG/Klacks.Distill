@@ -80,6 +80,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                     MessageRefCheckConstraints.ServiceKeyMatchesAuthenticityName, MessageRefCheckConstraints.ServiceKeyMatchesAuthenticity);
                 table.HasCheckConstraint(
                     MessageRefCheckConstraints.ServiceReasonOnlyVerifiedName, MessageRefCheckConstraints.ServiceReasonOnlyVerified);
+                table.HasCheckConstraint(
+                    MessageRefCheckConstraints.ServiceAuthenticityKnownName, MessageRefCheckConstraints.ServiceAuthenticityKnown);
+                table.HasCheckConstraint(
+                    MessageRefCheckConstraints.FailedKeepsNoMessageIdName, MessageRefCheckConstraints.FailedKeepsNoMessageId);
             });
             entity.HasIndex(message => new { message.SourceAccountId, message.ExternalId }).IsUnique();
             entity.HasOne<SourceAccount>()

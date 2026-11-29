@@ -10,7 +10,8 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// The service verdict on a reference is consistent in the database itself: a key exactly when the authenticity is not None, a
-/// notification reason only on a verified reference. A reference stored without a verdict reads as None.
+/// notification reason only on a verified reference, an authenticity only of the known values, and no Message-ID on a forged
+/// reference. A reference stored without a verdict reads as None.
 /// </summary>
 [TestFixture]
 public class MessageRefServiceConstraintTests
@@ -38,12 +39,40 @@ public class MessageRefServiceConstraintTests
     [TestCase(null, ServiceAuthenticity.Failed, null)]
     [TestCase(KnownServices.GitHubKey, ServiceAuthenticity.Failed, Reason)]
     [TestCase(null, ServiceAuthenticity.None, Reason)]
+    [TestCase(KnownServices.GitHubKey, (ServiceAuthenticity)3, null)]
+    [TestCase(KnownServices.GitHubKey, (ServiceAuthenticity)(-1), null)]
     public async Task An_inconsistent_verdict_is_refused(string? key, ServiceAuthenticity authenticity, string? reason)
     {
         await using var context = TestDatabase.CreateContext();
         context.MessageRefs.Add(Reference(key, authenticity, reason));
 
         await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [Test]
+    public async Task A_forged_reference_keeps_no_message_id()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var reference = Reference(KnownServices.GitHubKey, ServiceAuthenticity.Failed, null);
+        reference.InternetMessageId = "<forged-marker@example.org>";
+        context.MessageRefs.Add(reference);
+
+        await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [Test]
+    public async Task A_verified_reference_keeps_its_message_id()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var reference = Reference(KnownServices.GitHubKey, ServiceAuthenticity.Verified, null);
+            reference.InternetMessageId = "<verified-marker@example.org>";
+            context.MessageRefs.Add(reference);
+            await context.SaveChangesAsync();
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.AsNoTracking().SingleAsync()).InternetMessageId.ShouldBe("<verified-marker@example.org>");
     }
 
     [TestCase(null, ServiceAuthenticity.None, null)]

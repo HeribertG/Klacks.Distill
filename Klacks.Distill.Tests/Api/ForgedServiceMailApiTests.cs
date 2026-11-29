@@ -19,7 +19,9 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// Through the real application: a note of a forged service mail shows no open action in the list and its open-link route refuses
-/// with NoOpenLink (422) before any outside call; the same mail with a verified verdict still offers the link on request. The list
+/// with NoOpenLink (422) before any outside call; the same mail with a verified verdict still offers the link on request. A forged
+/// reference keeps no Message-ID (the database refuses one), so the Gmail case, whose builder offers the mailbox start page also
+/// without an id, keeps the block itself under test. The list
 /// carries the verdict fields; the filter <c>service</c> narrows the counts to verified notes and refuses any other value (also another
 /// spelling of a key) with its field name, never echoing it.
 /// </summary>
@@ -66,6 +68,29 @@ public class ForgedServiceMailApiTests
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("kind").GetString().ShouldBe("NoOpenLink");
         _graph.Uris.ShouldBeEmpty();
         _tokens.GraphRefreshedTokens.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_forged_gmail_note_without_a_message_id_gets_no_mailbox_link_either()
+    {
+        var client = await StartAsync();
+        var noteId = await SeedAsync(ServiceAuthenticity.Failed, gmail: true);
+
+        var item = await SingleListItemAsync(client);
+        var response = await client.PostAsync($"/api/notes/{noteId}/open-link", null);
+
+        item.GetProperty("openUrl").ValueKind.ShouldBe(JsonValueKind.Null);
+        item.GetProperty("openLinkKind").ValueKind.ShouldBe(JsonValueKind.Null);
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Test]
+    public async Task The_same_gmail_mail_verified_offers_its_link()
+    {
+        var client = await StartAsync();
+        await SeedAsync(ServiceAuthenticity.Verified, gmail: true);
+
+        (await SingleListItemAsync(client)).GetProperty("openLinkKind").GetString().ShouldBe("Search");
     }
 
     [Test]
@@ -155,19 +180,21 @@ public class ForgedServiceMailApiTests
         return await _factory.CreateSignedInClientAsync();
     }
 
-    private async Task<Guid> SeedAsync(ServiceAuthenticity authenticity)
+    private async Task<Guid> SeedAsync(ServiceAuthenticity authenticity, bool gmail = false)
     {
         var protector = _factory.Services.GetRequiredService<ISecretProtector>();
         var account = new SourceAccount
         {
-            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.MicrosoftOAuth, DisplayName = "Mail",
-            Host = "outlook.office365.com", Port = 993, UseSsl = true, UserName = "me@hotmail.com", Folder = "INBOX", IsEnabled = true,
+            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = gmail ? SourceAuthKind.Password : SourceAuthKind.MicrosoftOAuth,
+            DisplayName = "Mail", Host = gmail ? "imap.gmail.com" : "outlook.office365.com", Port = 993, UseSsl = true,
+            UserName = gmail ? "me@gmail.com" : "me@hotmail.com", Folder = "INBOX", IsEnabled = true,
             ProtectedSecret = protector.Protect(RefreshToken), MailOpenLinkState = MailOpenLinkState.Enabled, CreatedUtc = Now,
         };
         var messageRef = new MessageRef
         {
             Id = Guid.NewGuid(), SourceAccountId = account.Id, ExternalId = "7:42", Platform = MessagePlatform.Mail, ReceivedUtc = Now,
-            State = ProcessingState.Distilled, CreatedUtc = Now, InternetMessageId = "<forged-api-marker@example.org>",
+            State = ProcessingState.Distilled, CreatedUtc = Now,
+            InternetMessageId = authenticity == ServiceAuthenticity.Failed ? null : "<forged-api-marker@example.org>",
             ServiceKey = KnownServices.GitHubKey, ServiceAuthenticity = authenticity, SenderAddress = "notifications@github.com",
         };
         await using var context = TestDatabase.CreateContext();

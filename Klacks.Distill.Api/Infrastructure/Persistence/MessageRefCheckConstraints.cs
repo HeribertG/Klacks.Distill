@@ -10,7 +10,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// migration already keeps the flag from being cleared). <see cref="ExpiredHoldsNoText"/> keeps a bare reference (state Expired, a
 /// mail reference the retention purge keeps until the mailbox position has passed it) free of sender name, sender address, subject,
 /// thread timestamp, Message-ID, chat context and service verdict. <see cref="ServiceKeyMatchesAuthenticity"/> and
-/// <see cref="ServiceReasonOnlyVerified"/> keep the service verdict consistent.
+/// <see cref="ServiceReasonOnlyVerified"/> keep the service verdict consistent, <see cref="ServiceAuthenticityKnown"/> admits only the
+/// values of <see cref="ServiceAuthenticity"/>, and <see cref="FailedKeepsNoMessageId"/> keeps a forged mail's reference free of a
+/// Message-ID (no open link can be built from it).
 /// </summary>
 public static class MessageRefCheckConstraints
 {
@@ -33,4 +35,14 @@ public static class MessageRefCheckConstraints
 
     public static string ServiceReasonOnlyVerified { get; } =
         $"service_reason IS NULL OR service_authenticity = {(int)ServiceAuthenticity.Verified}";
+
+    public const string ServiceAuthenticityKnownName = "ck_message_ref_service_authenticity_known";
+
+    public static string ServiceAuthenticityKnown { get; } =
+        $"service_authenticity BETWEEN {(int)ServiceAuthenticity.None} AND {(int)ServiceAuthenticity.Failed}";
+
+    public const string FailedKeepsNoMessageIdName = "ck_message_ref_failed_keeps_no_message_id";
+
+    public static string FailedKeepsNoMessageId { get; } =
+        $"service_authenticity <> {(int)ServiceAuthenticity.Failed} OR internet_message_id IS NULL";
 }
