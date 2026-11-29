@@ -88,6 +88,37 @@ describe('ProfilePictureCropDialogComponent', () => {
     expect(lastRegion()).toEqual({ x: 100, y: 0, side: 600 });
   });
 
+  it('sets the size of the canvas before it draws and never again afterwards, so the first picture is not wiped', async () => {
+    const events: string[] = [];
+    for (const side of ['width', 'height'] as const) {
+      const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, side) as PropertyDescriptor;
+      Object.defineProperty(HTMLCanvasElement.prototype, side, {
+        configurable: true,
+        get: original.get,
+        set(value: number) {
+          events.push(side);
+          original.set?.call(this, value);
+        },
+      });
+    }
+    try {
+      await create();
+      image.paint.mockImplementation(() => {
+        events.push('paint');
+        return true;
+      });
+      await press('ArrowLeft');
+
+      const firstPaint = events.indexOf('paint');
+      expect(firstPaint).toBeGreaterThan(-1);
+      expect(events.slice(firstPaint).filter((event) => event !== 'paint')).toEqual([]);
+      expect(events.filter((event) => event !== 'paint').length).toBe(2);
+    } finally {
+      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>)['width'];
+      delete (HTMLCanvasElement.prototype as unknown as Record<string, unknown>)['height'];
+    }
+  });
+
   it('has a zoom slider with a name and a value text, and two zoom buttons with names and tooltips', async () => {
     await create();
 

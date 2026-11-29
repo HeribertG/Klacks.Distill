@@ -84,7 +84,10 @@ export class ProfilePictureCropDialogComponent {
     effect(() => {
       const canvas = this.canvas()?.nativeElement;
       const image = this.image();
-      if (canvas && image) image.paint(canvas, regionOf(image, this.view()));
+      if (!canvas || !image) return;
+      if (canvas.width !== CROP_VIEWPORT_PIXELS) canvas.width = CROP_VIEWPORT_PIXELS;
+      if (canvas.height !== CROP_VIEWPORT_PIXELS) canvas.height = CROP_VIEWPORT_PIXELS;
+      image.paint(canvas, regionOf(image, this.view()));
     });
     inject(DestroyRef).onDestroy(() => this.image()?.release());
   }

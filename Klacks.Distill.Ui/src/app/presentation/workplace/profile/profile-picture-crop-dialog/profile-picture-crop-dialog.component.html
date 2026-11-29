@@ -17,7 +17,7 @@
     (pointercancel)="endDrag()"
     (keydown)="onKey($event)"
   >
-    <canvas #canvas [attr.width]="viewportPixels" [attr.height]="viewportPixels" aria-hidden="true"></canvas>
+    <canvas #canvas aria-hidden="true"></canvas>
     <span class="mask" aria-hidden="true"></span>
   </div>
   <p class="help" id="profile-picture-crop-help">{{ 'profile.picture.crop.help' | translate }}</p>
