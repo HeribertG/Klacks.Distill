@@ -14,7 +14,8 @@ anything but the allowed value, and on `reflect`, `unsafe`, `plugin`, `go:linkna
 A `replace` of a library module or a `vendor` folder fails another test.
 
 The guard cannot see calls through an interface value or a function value that holds a library method (for example a method
-stored in a struct field and called elsewhere); `TestKnownLimitInterfaceConversionIsNotCaught` pins this limit. It cannot see
+stored in a struct field and called elsewhere), nor a library package variable that is copied into a local one and changed
+through the copy; `TestKnownLimitInterfaceConversionIsNotCaught` pins the first limit. It cannot see
 what the library does internally or by itself (receipts, retry requests, peer messages, the active signal, pre-key uploads, the
 daily report, app-data requests), nor code reached through cgo, which the helper does not use. The supervised run covers the
 library's own sends.

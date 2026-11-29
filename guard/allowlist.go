@@ -4,13 +4,15 @@
 //
 // What the guard checks: the helper's own call sites in the typed syntax trees of ./core, ./wa and ./cmd, once for windows/arm64
 // and once for linux/amd64. Every exported function or method of a library package outside DataPackages must be in Allowed, and
-// link and unlink functions only inside linkDevice and unlinkDevice. Assignments, address-of and keyed literals of library fields and package variables
-// must match AllowedFields exactly. reflect, unsafe, plugin, go:linkname, dot imports of a library, os.Create and the other file
+// link and unlink functions only inside linkDevice and unlinkDevice. Assignments, address-of and keyed literals of library fields
+// and package variables must match AllowedFields exactly; a chain that starts at a library package variable (store.DeviceProps.X.Y)
+// needs the entry "importpath.Var.X.Y" even when the fields in the chain are data. reflect, unsafe, plugin, go:linkname, dot imports of a library, os.Create and the other file
 // writers, os/exec and os.StartProcess are refused outright.
 //
 // What the guard cannot see (these limits are asserted by TestKnownLimitInterfaceConversionIsNotCaught and repeated in the README):
 // calls through an interface value or a function value that holds a library method (for example a method stored in a struct
-// field and called elsewhere), and everything the library does internally or by itself, such as receipts, retry requests,
+// field and called elsewhere), a library package variable copied into a local one and changed through the copy
+// (p := store.DeviceProps; p.X = ...), and everything the library does internally or by itself, such as receipts, retry requests,
 // peer messages, the active signal, pre-key uploads, the unified session report and app-state fetches. Code reached through
 // cgo is not scanned, because the helper has no cgo. The supervised run (R6) and, if it is built, the runtime tripwire cover the
 // library's own sends.
@@ -68,12 +70,12 @@ var AllowedFields = map[string]string{
 	"go.mau.fi/whatsmeow.Client.EnableAutoReconnect":                "false",
 }
 
-// DataPackages are library packages of pure data (protobuf types, ids, events, the log interface); their functions and
-// methods are allowed without a list because TestDataPackagesCannotReachTheNetwork proves they cannot send.
+// DataPackages are library packages of pure data (protobuf types, ids, events); their functions and methods are allowed
+// without a list because TestDataPackagesCannotReachTheNetwork proves they cannot send. go.mau.fi/whatsmeow/util/log is
+// not one of them: it cannot reach the network, but it can write to stdout (log.Stdout), which is the contract channel.
 var DataPackages = []string{
 	"go.mau.fi/whatsmeow/proto",
 	"go.mau.fi/whatsmeow/types",
-	"go.mau.fi/whatsmeow/util/log",
 }
 
 // NetworkPackages may not appear in the import closure of a data package.

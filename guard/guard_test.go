@@ -205,6 +205,9 @@ func qualified(obj types.Object) string {
 // controlledName returns the name of the field of a library type or the package variable of a library package that sel selects,
 // both outside the data packages, and "" for everything else.
 func controlledName(info *types.Info, sel *ast.SelectorExpr) string {
+	if name := packageVarChain(info, sel); name != "" {
+		return name
+	}
 	if s, ok := info.Selections[sel]; ok {
 		v, isVar := s.Obj().(*types.Var)
 		if s.Kind() != types.FieldVal || !isVar || v.Pkg() == nil || !isLibrary(v.Pkg().Path()) || isData(v.Pkg().Path()) {
@@ -217,6 +220,35 @@ func controlledName(info *types.Info, sel *ast.SelectorExpr) string {
 		return ""
 	}
 	return v.Pkg().Path() + "." + v.Name()
+}
+
+// packageVarChain follows sel down to a qualified package variable (pkg.Var.A.B) and returns "importpath.Var.A.B" when that
+// variable belongs to a library package outside the data packages, even if the fields in the chain are data fields.
+func packageVarChain(info *types.Info, sel *ast.SelectorExpr) string {
+	var names []string
+	var current ast.Expr = sel
+	for {
+		switch x := current.(type) {
+		case *ast.ParenExpr:
+			current = x.X
+		case *ast.StarExpr:
+			current = x.X
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok {
+				if _, isPackage := info.Uses[id].(*types.PkgName); isPackage {
+					v, ok := info.Uses[x.Sel].(*types.Var)
+					if !ok || v.IsField() || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() || !isLibrary(v.Pkg().Path()) || isData(v.Pkg().Path()) {
+						return ""
+					}
+					return strings.Join(append([]string{v.Pkg().Path() + "." + v.Name()}, names...), ".")
+				}
+			}
+			names = append([]string{x.Sel.Name}, names...)
+			current = x.X
+		default:
+			return ""
+		}
+	}
 }
 
 // fieldName returns "importpath.Type.Field" with Type the struct that declares the field (also through embedding).
@@ -324,6 +356,10 @@ func TestTheGuardCatchesTheBadSample(t *testing.T) {
 		"field go.mau.fi/whatsmeow.Client.EnableAutoReconnect",
 		"address of field go.mau.fi/whatsmeow.Client.EnableDecryptedEventBuffer",
 		"field go.mau.fi/whatsmeow/store.DeviceProps",
+		"not allow-listed go.mau.fi/whatsmeow/util/log.Stdout",
+		"field go.mau.fi/whatsmeow/store.DeviceProps.RequireFullSync",
+		"field go.mau.fi/whatsmeow/store.DeviceProps.HistorySyncConfig.StorageQuotaMb",
+		"address of field go.mau.fi/whatsmeow/store.DeviceProps.Os",
 		"field go.mau.fi/whatsmeow.KeepAliveIntervalMin",
 		"address of field go.mau.fi/whatsmeow.RequestFromPhoneDelay",
 		"import \"unsafe\"",
@@ -339,6 +375,23 @@ func TestTheGuardCatchesTheBadSample(t *testing.T) {
 func TestTheGuardAcceptsTheAllowedUses(t *testing.T) {
 	if f := Findings(t, "testdata/bad", "./good"); len(f) > 0 {
 		t.Fatalf("the allowed uses were refused:\n%s", strings.Join(f, "\n"))
+	}
+}
+
+func TestAFieldOfALibraryPackageVariableNeedsItsExactEntry(t *testing.T) {
+	const key = "go.mau.fi/whatsmeow/store.DeviceProps.PlatformType"
+	const value = "waCompanionReg.DeviceProps_CHROME.Enum()"
+	if f := Findings(t, "testdata/bad", "./chain"); len(f) != 1 || !strings.Contains(f[0], "field "+key) {
+		t.Fatalf("without an entry: %v", f)
+	}
+	AllowedFields[key] = "waCompanionReg.DeviceProps_FIREFOX.Enum()"
+	t.Cleanup(func() { delete(AllowedFields, key) })
+	if f := Findings(t, "testdata/bad", "./chain"); len(f) != 1 {
+		t.Fatalf("with another value: %v", f)
+	}
+	AllowedFields[key] = value
+	if f := Findings(t, "testdata/bad", "./chain"); len(f) != 0 {
+		t.Fatalf("with the exact value: %v", f)
 	}
 }
 

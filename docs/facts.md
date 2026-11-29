@@ -179,9 +179,16 @@ any of them. The things the library does send by itself are listed under H9.
   `binary.Node.String()` (`binary/xml.go:38`): `<tag attr="value" .../>` or `<tag ...>children</tag>`; **attributes are sorted alphabetically** (`:50-64`), values
   are formatted `%v`; `IndentXML` defaults to false; media tokens are redacted. A forbidden node is recognisable from the opening tag: `presence`, `chatstate`,
   `receipt` with `type="read"`, `"read-self"` or `"played"`, and `message` without `category="peer"`. Not built here (Task 19).
+- **`util/log` is not a data package.** It cannot reach the network, but `waLog.Stdout(module, minLevel, color)` (`util/log/log.go:81`) writes every log line, including
+  whatever the library formats into it, with `fmt.Printf` to stdout (`:65`), which is the contract channel. It was in the plan's `DataPackages`, so a call to it would have passed the guard. Removed
+  from `DataPackages`; a call is now "not allow-listed" (`bad.go` pins it). The helper's own bridge (`core/logsink`) only implements the `Logger` interface and calls nothing of the package.
+  Task 20's leak scan should still assert that nothing but contract lines reaches stdout.
 - **Allow-list entries added** (all resolved by the guard on real calls in `guard/testdata/bad/good`): `GetLatestVersion`, `store.SetWAVersion`, `store.SetOSInfo` (start);
   `store.ContactStore.GetContact`, `store.LIDStore.GetLIDForPN`, `store.LIDStore.GetPNForLID`, `store.Device.GetJID`, `store.Device.GetLID`, `Client.GetGroupInfo` (read).
-  Writers of the same stores stay off (`TestRefusedFunctionsAreNotAllowListed`). `store.DeviceProps.PlatformType = ...` needs no entry: `waCompanionReg` is a data package.
+  Writers of the same stores stay off (`TestRefusedFunctionsAreNotAllowListed`). A field of `store.DeviceProps` (`Os`, `PlatformType`,
+  `RequireFullSync`, `HistorySyncConfig.*`) does need an exact `AllowedFields` entry (`go.mau.fi/whatsmeow/store.DeviceProps.<Field>` = the one value text), although `waCompanionReg` is a
+  data package: the guard follows a selector chain down to its qualified package variable (`TestAFieldOfALibraryPackageVariableNeedsItsExactEntry`). No entry was added: which
+  `PlatformType`/`Os` Task 19 needs (device name from `start`, QR versus code link) is its decision, and the entry goes in with it. Copying the variable into a local one first stays invisible (named limit).
   Not added although the plan's step names them: nothing else; `Container.NewDevice` is not needed because `GetFirstDevice` creates a device when none exists
   (`store/sqlstore/container.go:165-175`).
 

@@ -12,6 +12,8 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
+	waLog "go.mau.fi/whatsmeow/util/log"
+	"google.golang.org/protobuf/proto"
 )
 
 func everything(cli *whatsmeow.Client) {
@@ -27,7 +29,11 @@ func everything(cli *whatsmeow.Client) {
 	cli.EnableAutoReconnect = true
 	_ = &cli.EnableDecryptedEventBuffer
 	_ = &whatsmeow.Client{SynchronousAck: false}
+	_ = waLog.Stdout("x", "INFO", false)
 	store.DeviceProps = nil
+	store.DeviceProps.RequireFullSync = proto.Bool(true)
+	store.DeviceProps.HistorySyncConfig.StorageQuotaMb = proto.Uint32(1)
+	_ = &store.DeviceProps.Os
 	whatsmeow.KeepAliveIntervalMin = time.Nanosecond
 	_ = &whatsmeow.RequestFromPhoneDelay
 	_ = os.WriteFile("x", nil, 0o600)

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -53,7 +52,6 @@ func version(ctx context.Context) {
 		store.SetWAVersion(*v)
 	}
 	store.SetOSInfo("Windows", [3]uint32{10, 0, 0})
-	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_CHROME.Enum()
 }
 
 func linkDevice(ctx context.Context, cli *whatsmeow.Client) {
