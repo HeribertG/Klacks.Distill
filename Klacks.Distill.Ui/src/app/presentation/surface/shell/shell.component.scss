@@ -23,6 +23,7 @@
 
 .shell-main {
   grid-area: main;
+  position: relative;
   overflow: auto;
   background-color: var(--backgroundColorWorkplace);
   padding: 16px 24px;
