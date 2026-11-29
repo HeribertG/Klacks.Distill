@@ -6,10 +6,13 @@ namespace Klacks.Distill.Tests.LinkedDevices;
 /// A write-only stream that forwards to an inner stream until <see cref="Break"/> is called; from then on every write throws
 /// <see cref="IOException"/>, like the stdin of a process that died. <see cref="DelayAfterFlush"/> holds every flush back for a real
 /// moment after the bytes reached the inner stream, like a slow pipe, so the reader on the other side can act before the writer returns.
+/// With <see cref="Stuck"/> every write waits, ignoring its token, until <see cref="Break"/> (a helper that stopped reading its stdin,
+/// whose pipe is full); <see cref="StuckEntered"/> says a write began waiting.
 /// </summary>
 /// <param name="inner">The stream that receives the writes</param>
 internal sealed class BreakableStream(Stream inner) : Stream
 {
+    private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _broken;
 
     public override bool CanRead => false;
@@ -24,7 +27,15 @@ internal sealed class BreakableStream(Stream inner) : Stream
 
     internal TimeSpan DelayAfterFlush { get; set; } = TimeSpan.Zero;
 
-    internal void Break() => _broken = true;
+    internal volatile bool Stuck;
+
+    internal TaskCompletionSource StuckEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal void Break()
+    {
+        _broken = true;
+        _released.TrySetResult();
+    }
 
     public override void Write(byte[] buffer, int offset, int count)
     {
@@ -35,6 +46,13 @@ internal sealed class BreakableStream(Stream inner) : Stream
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
         ThrowIfBroken();
+        if (Stuck)
+        {
+            StuckEntered.TrySetResult();
+            await _released.Task;
+            ThrowIfBroken();
+        }
+
         await inner.WriteAsync(buffer, cancellationToken);
     }
 

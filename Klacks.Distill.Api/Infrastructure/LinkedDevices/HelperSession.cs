@@ -15,17 +15,22 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// pushes back on the helper, never on Distill's memory). The loop handles the queued lines in order: a message goes to the
 /// <see cref="IHelperLineHandler"/> and gets <c>ack</c> for Stored, Duplicate, DroppedByRule and TooOld and <c>nack</c> otherwise; the
 /// window opens again when the handler has decided, before the answer is written, and the line counts as finished once the answer is
-/// written (an answer that cannot be written is logged as <c>ackUndelivered</c>). A message whose sequence number cannot be read,
-/// any unreadable or unknown line, a line over the limit, and a second <c>hello</c> end the session as a protocol fault (the process
-/// is killed). A queued line whose handling throws (Distill's own storage or observer failed) ends the session as
-/// <see cref="HelperSessionEndKind.Faulted"/> with <c>handlerFailed</c>, logged by the exception's type only; the line gets no answer,
-/// so the helper delivers it again after the restart, and the process is killed. <see cref="OpenAsync"/> waits for <c>hello</c> (<see cref="LinkedDeviceDefaults.HelloTimeoutSeconds"/>), refuses
+/// written (an answer that cannot be written is logged as <c>ackUndelivered</c> and ends the session with <c>stdinBroken</c>). A
+/// message whose sequence number cannot be read, any unreadable or unknown line, a line over the limit, a second <c>hello</c>, and more
+/// than <see cref="LinkedDeviceDefaults.MaxOtherLinesPerMinute"/> queued lines other than <c>message</c> within a minute
+/// (<c>lineFlood</c>; heartbeats are not queued and not counted) end the session as a protocol fault (the process is killed). A queued
+/// line whose handling throws (Distill's own storage or observer failed, or a <c>revoked</c> not handled within
+/// <see cref="LinkedDeviceDefaults.IntakeDeadlineSeconds"/>) ends the session as <see cref="HelperSessionEndKind.Faulted"/> with
+/// <c>handlerFailed</c>, logged by the exception's type only; the line gets no answer, so the helper delivers it again after the
+/// restart, and the process is killed. <see cref="OpenAsync"/> waits for <c>hello</c> (<see cref="LinkedDeviceDefaults.HelloTimeoutSeconds"/>), refuses
 /// another network or major (it sends <c>shutdown</c>, never <c>start</c>), writes <c>start</c> and waits for the first <c>state</c>
-/// (<see cref="LinkedDeviceDefaults.StartAnswerTimeoutSeconds"/>). Requests (<see cref="StatusAsync"/>, <see cref="DrainAsync"/>,
+/// (<see cref="LinkedDeviceDefaults.StartAnswerTimeoutSeconds"/>); an observer that throws on that first state ends the session the
+/// same way (<c>handlerFailed</c>). Requests (<see cref="StatusAsync"/>, <see cref="DrainAsync"/>,
 /// <see cref="UnlinkAsync"/>) run one at a time and give null when no answer came in time. <see cref="ShutdownAsync"/> waits for the
 /// message in flight (at most <see cref="LinkedDeviceDefaults.IntakeDeadlineSeconds"/>), writes <c>shutdown</c>, waits
-/// <see cref="LinkedDeviceDefaults.ShutdownGraceSeconds"/>, then signals termination, waits
-/// <see cref="LinkedDeviceDefaults.TerminateGraceSeconds"/> and kills. A broken stdin ends the session (<c>stdinBroken</c>). Every
+/// <see cref="LinkedDeviceDefaults.ShutdownGraceSeconds"/> (not when <c>shutdown</c> could not be written), then signals
+/// termination, waits <see cref="LinkedDeviceDefaults.TerminateGraceSeconds"/> and kills. Every write to stdin is bounded by
+/// <see cref="LinkedDeviceDefaults.StdinWriteTimeoutSeconds"/>; a broken or stuck stdin ends the session (<c>stdinBroken</c>). Every
 /// wait is measured on the injected time provider. Log lines carry the account id, fixed codes and field names only.
 /// </summary>
 /// <param name="process">The started helper</param>
@@ -42,6 +47,8 @@ public sealed class HelperSession(
     TimeProvider timeProvider,
     ILogger logger) : IAsyncDisposable
 {
+    private const string RevokeTimedOutMessage = "A deletion was not handled within the intake deadline.";
+
     private readonly HelperCommandWriter _writer = new(process.StandardInput);
     private readonly Channel<HelperLine> _lines = Channel.CreateBounded<HelperLine>(LinkedDeviceDefaults.MaxQueuedLines);
     private readonly CancellationTokenSource _stop = new();
@@ -55,6 +62,8 @@ public sealed class HelperSession(
     private int _notified;
     private bool _stopping;
     private Task? _stderrTask;
+    private DateTime? _otherLinesMinuteStartUtc;
+    private int _otherLinesThisMinute;
 
     public HelperHello? Hello { get; private set; }
 
@@ -118,7 +127,16 @@ public sealed class HelperSession(
         }
 
         LastState = state;
-        await observer.OnStateAsync(state!);
+        try
+        {
+            await observer.OnStateAsync(state!);
+        }
+        catch (Exception exception)
+        {
+            LogHandlerFailed(exception);
+            return await EndAsync(HelperSessionEndKind.Faulted, HelperFaultCodes.HandlerFailed);
+        }
+
         _ = Task.Run(LoopAsync, CancellationToken.None);
         return null;
     }
@@ -165,8 +183,8 @@ public sealed class HelperSession(
         }
 
         await WaitAsync(idle, LinkedDeviceDefaults.IntakeDeadlineSeconds);
-        await TryWriteAsync(token => _writer.ShutdownAsync(token));
-        if (!await WaitAsync(process.WaitForExitAsync(CancellationToken.None), LinkedDeviceDefaults.ShutdownGraceSeconds))
+        var written = await TryWriteAsync(token => _writer.ShutdownAsync(token));
+        if (!written || !await WaitAsync(process.WaitForExitAsync(CancellationToken.None), LinkedDeviceDefaults.ShutdownGraceSeconds))
         {
             process.SignalTerminate();
             await WaitAsync(process.WaitForExitAsync(CancellationToken.None), LinkedDeviceDefaults.TerminateGraceSeconds);
@@ -216,6 +234,12 @@ public sealed class HelperSession(
                     continue;
                 }
 
+                if (line.Type != HelperContract.Message && !CountOtherLine())
+                {
+                    await FaultAsync(HelperFaultCodes.LineFlood, HelperContract.TypeField);
+                    return;
+                }
+
                 if (line.Type is HelperContract.State or HelperContract.Drained or HelperContract.Unlinked)
                 {
                     Complete(line);
@@ -247,6 +271,18 @@ public sealed class HelperSession(
         }
     }
 
+    private bool CountOtherLine()
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (_otherLinesMinuteStartUtc is not { } minuteStart || now - minuteStart >= TimeSpan.FromMinutes(1))
+        {
+            _otherLinesMinuteStartUtc = now;
+            _otherLinesThisMinute = 0;
+        }
+
+        return ++_otherLinesThisMinute <= LinkedDeviceDefaults.MaxOtherLinesPerMinute;
+    }
+
     private async Task LoopAsync()
     {
         try
@@ -264,15 +300,18 @@ public sealed class HelperSession(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(
-                "Helper of account {AccountId}: {Code} ({ExceptionType})", start.AccountId, HelperFaultCodes.HandlerFailed,
-                exception.GetType().Name);
+            LogHandlerFailed(exception);
             await EndAsync(HelperSessionEndKind.Faulted, HelperFaultCodes.HandlerFailed);
             return;
         }
 
         await EndAsync(HelperSessionEndKind.Exited, null);
     }
+
+    private void LogHandlerFailed(Exception exception) =>
+        logger.LogWarning(
+            "Helper of account {AccountId}: {Code} ({ExceptionType})", start.AccountId, HelperFaultCodes.HandlerFailed,
+            exception.GetType().Name);
 
     private async Task<bool> HandleAsync(HelperLine line)
     {
@@ -296,7 +335,7 @@ public sealed class HelperSession(
                 await observer.OnLinkFailedAsync(reason!);
                 return true;
             case HelperContract.Revoked when HelperLineParser.TryReadRevoked(line, out var externalId) is null:
-                await handler.HandleRevokedAsync(start.AccountId, start.Network, externalId!, CancellationToken.None);
+                await RevokeAsync(externalId!);
                 return true;
             case HelperContract.Error when HelperLineParser.TryReadError(line, out var code) is null:
                 logger.LogWarning("Helper of account {AccountId} answered error {Code}", start.AccountId, code);
@@ -306,6 +345,20 @@ public sealed class HelperSession(
             default:
                 await FaultAsync(HelperFaultCodes.UnexpectedLine, HelperContract.TypeField);
                 return false;
+        }
+    }
+
+    private async Task RevokeAsync(string externalId)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.IntakeDeadlineSeconds), timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, limit.Token);
+        try
+        {
+            await handler.HandleRevokedAsync(start.AccountId, start.Network, externalId, linked.Token);
+        }
+        catch (OperationCanceledException exception) when (limit.IsCancellationRequested && !_stop.IsCancellationRequested)
+        {
+            throw new TimeoutException(RevokeTimedOutMessage, exception);
         }
     }
 
@@ -337,25 +390,16 @@ public sealed class HelperSession(
                 : LinkedDeviceIntakeOutcome.Invalid;
             Interlocked.Decrement(ref _unanswered);
             windowOpen = true;
-            try
-            {
-                if (outcome is LinkedDeviceIntakeOutcome.Stored or LinkedDeviceIntakeOutcome.Duplicate or LinkedDeviceIntakeOutcome.DroppedByRule
-                    or LinkedDeviceIntakeOutcome.TooOld)
-                {
-                    await _writer.AckAsync(seq, CancellationToken.None);
-                    if (outcome == LinkedDeviceIntakeOutcome.Stored)
-                    {
-                        Interlocked.Increment(ref _notified);
-                    }
-                }
-                else
-                {
-                    await _writer.NackAsync(seq, NackReasonOf(outcome), CancellationToken.None);
-                }
-            }
-            catch (IOException)
+            var acked = outcome is LinkedDeviceIntakeOutcome.Stored or LinkedDeviceIntakeOutcome.Duplicate
+                or LinkedDeviceIntakeOutcome.DroppedByRule or LinkedDeviceIntakeOutcome.TooOld;
+            if (!await TryWriteAsync(token => acked ? _writer.AckAsync(seq, token) : _writer.NackAsync(seq, NackReasonOf(outcome), token)))
             {
                 logger.LogWarning("Helper line {Seq} of account {AccountId}: {Code}", seq, start.AccountId, HelperFaultCodes.AckUndelivered);
+                await EndAsync(HelperSessionEndKind.Exited, HelperFaultCodes.StdinBroken);
+            }
+            else if (outcome == LinkedDeviceIntakeOutcome.Stored)
+            {
+                Interlocked.Increment(ref _notified);
             }
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested)
@@ -427,12 +471,25 @@ public sealed class HelperSession(
 
     private async Task<bool> TryWriteAsync(Func<CancellationToken, Task> send)
     {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.StdinWriteTimeoutSeconds), timeProvider);
         try
         {
-            await send(CancellationToken.None);
+            var write = send(limit.Token);
+            if (await Task.WhenAny(write, Task.Delay(Timeout.Infinite, limit.Token)) != write)
+            {
+                _ = write.ContinueWith(
+                    stuck => stuck.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                return false;
+            }
+
+            await write;
             return true;
         }
         catch (IOException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
             return false;
         }

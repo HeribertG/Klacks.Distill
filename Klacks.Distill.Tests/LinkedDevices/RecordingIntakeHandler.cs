@@ -9,7 +9,8 @@ namespace Klacks.Distill.Tests.LinkedDevices;
 /// <summary>
 /// A line handler that records every message it was given (all of them, duplicates kept) and answers with <see cref="Outcome"/>,
 /// optionally after <see cref="Gate"/> opens (to hold a line in flight). It records every deletion and fails it with
-/// <see cref="RevokedFailure"/> when one is set.
+/// <see cref="RevokedFailure"/> when one is set; with <see cref="RevokedHangs"/> a deletion waits until its token is cancelled
+/// (<see cref="RevokedEntered"/> says it began), like a database that does not answer.
 /// </summary>
 internal sealed class RecordingIntakeHandler : IHelperLineHandler
 {
@@ -22,6 +23,10 @@ internal sealed class RecordingIntakeHandler : IHelperLineHandler
     internal TaskCompletionSource? Gate { get; set; }
 
     internal Exception? RevokedFailure { get; set; }
+
+    internal bool RevokedHangs { get; set; }
+
+    internal TaskCompletionSource RevokedEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -64,13 +69,22 @@ internal sealed class RecordingIntakeHandler : IHelperLineHandler
         return Outcome(message);
     }
 
-    public Task HandleRevokedAsync(Guid accountId, HelperNetwork network, string externalId, CancellationToken cancellationToken)
+    public async Task HandleRevokedAsync(Guid accountId, HelperNetwork network, string externalId, CancellationToken cancellationToken)
     {
         lock (_gate)
         {
             _revoked.Add(externalId);
         }
 
-        return RevokedFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+        RevokedEntered.TrySetResult();
+        if (RevokedHangs)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
+        if (RevokedFailure is { } failure)
+        {
+            throw failure;
+        }
     }
 }

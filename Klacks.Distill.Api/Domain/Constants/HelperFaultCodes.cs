@@ -34,4 +34,5 @@ public static class HelperFaultCodes
     public const string HeartbeatMissing = "heartbeatMissing";
     public const string StdinBroken = "stdinBroken";
     public const string HandlerFailed = "handlerFailed";
+    public const string LineFlood = "lineFlood";
 }

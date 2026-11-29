@@ -42,6 +42,8 @@ public static class LinkedDeviceDefaults
     public const int LastSyncWriteMinSeconds = 60;
     public const int MaxQueuedLines = 64;
     public const int MaxStderrLinesPerMinute = 120;
+    public const int MaxOtherLinesPerMinute = 600;
+    public const int StdinWriteTimeoutSeconds = 10;
     public const int LinkExpiryWhatsAppSeconds = 180;
     public const int LinkExpirySignalSeconds = 130;
     public const int MaxPendingLinks = 1;

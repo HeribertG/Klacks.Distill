@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
@@ -238,6 +239,112 @@ public class HelperSessionInterruptionTests
         AssertLoggedByTypeOnly();
     }
 
+    [Test]
+    public async Task An_observer_that_throws_on_the_first_state_ends_the_session_as_a_fault_and_kills_the_helper()
+    {
+        _observer.StateFailure = new InvalidOperationException(LinkedDeviceTestData.PreviewMarker);
+        var fake = new FakeHelper();
+        var session = NewSession(fake);
+
+        var opened = await session.OpenAsync(CancellationToken.None);
+
+        opened.ShouldBe(new HelperSessionEnd(HelperSessionEndKind.Faulted, HelperFaultCodes.HandlerFailed));
+        (await session.Completion.WaitAsync(TimeSpan.FromSeconds(10))).Kind.ShouldBe(HelperSessionEndKind.Faulted);
+        fake.Process.Disposed.ShouldBeTrue();
+        AssertLoggedByTypeOnly();
+    }
+
+    [Test]
+    public async Task More_other_lines_than_the_cap_within_a_minute_end_the_helper_and_the_cap_counts_per_minute()
+    {
+        var (fake, session) = await OpenAsync();
+        const string drained = "{\"t\":\"drained\",\"count\":0,\"completed\":true}";
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        for (var line = 0; line < LinkedDeviceDefaults.MaxOtherLinesPerMinute; line++)
+        {
+            await fake.SendAsync(drained);
+        }
+
+        await fake.SendAsync(HelperSessionTests.Line(1, "A1"));
+        await fake.WaitForCountAsync("ack", 1);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        for (var line = 0; line < LinkedDeviceDefaults.MaxOtherLinesPerMinute; line++)
+        {
+            await fake.SendAsync(drained);
+        }
+
+        await fake.SendAsync(HelperSessionTests.Line(2, "A2"));
+        await fake.WaitForCountAsync("ack", 2);
+        session.Completion.IsCompleted.ShouldBeFalse();
+
+        await fake.SendAsync(drained);
+
+        (await session.Completion.WaitAsync(TimeSpan.FromSeconds(10)))
+            .ShouldBe(new HelperSessionEnd(HelperSessionEndKind.ProtocolFault, HelperFaultCodes.LineFlood));
+        fake.Process.Disposed.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_revoked_line_whose_handling_outlasts_the_intake_deadline_ends_the_session_as_a_fault()
+    {
+        var (fake, session) = await OpenAsync();
+        _handler.RevokedHangs = true;
+
+        await fake.SendAsync("{\"t\":\"revoked\",\"externalId\":\"" + LinkedDeviceTestData.AnnaKey + ":A1\"}");
+        await _handler.RevokedEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        _clock.Advance(TimeSpan.FromSeconds(LinkedDeviceDefaults.IntakeDeadlineSeconds - 1));
+        await Task.Delay(100);
+        session.Completion.IsCompleted.ShouldBeFalse();
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        (await session.Completion.WaitAsync(TimeSpan.FromSeconds(10)))
+            .ShouldBe(new HelperSessionEnd(HelperSessionEndKind.Faulted, HelperFaultCodes.HandlerFailed));
+        fake.Process.Disposed.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task An_ack_that_cannot_be_written_within_its_limit_ends_the_session_as_stdin_broken()
+    {
+        var (fake, session) = await OpenAsync();
+        fake.Process.BreakableStdin.Stuck = true;
+
+        await fake.SendAsync(HelperSessionTests.Line(1, "A1"));
+        await fake.Process.BreakableStdin.StuckEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        _clock.Advance(TimeSpan.FromSeconds(LinkedDeviceDefaults.StdinWriteTimeoutSeconds - 1));
+        await Task.Delay(100);
+        session.Completion.IsCompleted.ShouldBeFalse();
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        (await session.Completion.WaitAsync(TimeSpan.FromSeconds(10)))
+            .ShouldBe(new HelperSessionEnd(HelperSessionEndKind.Exited, HelperFaultCodes.StdinBroken));
+        fake.Process.Disposed.ShouldBeTrue();
+        _handler.Messages.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_shutdown_that_cannot_be_written_within_its_limit_goes_on_to_terminate_and_kill()
+    {
+        var (fake, session) = await OpenAsync();
+        fake.Process.BreakableStdin.Stuck = true;
+
+        var stopping = session.ShutdownAsync();
+        await fake.Process.BreakableStdin.StuckEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        _clock.Advance(TimeSpan.FromSeconds(LinkedDeviceDefaults.StdinWriteTimeoutSeconds));
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!fake.Process.TerminateSignalled && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        fake.Process.TerminateSignalled.ShouldBeTrue();
+        _clock.Advance(TimeSpan.FromSeconds(LinkedDeviceDefaults.TerminateGraceSeconds));
+
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10));
+        fake.Process.Disposed.ShouldBeTrue();
+        (await session.Completion).Kind.ShouldBe(HelperSessionEndKind.Stopped);
+    }
+
     private void AssertLoggedByTypeOnly()
     {
         _logs.Messages.ShouldContain(message => message.Contains(HelperFaultCodes.HandlerFailed, StringComparison.Ordinal)
@@ -249,11 +356,13 @@ public class HelperSessionInterruptionTests
     private async Task<(FakeHelper Fake, HelperSession Session)> OpenAsync()
     {
         var fake = new FakeHelper();
-        var session = new HelperSession(
-            fake.Process,
-            new HelperSessionStart(Guid.NewGuid(), HelperNetwork.WhatsApp, "/data/store.db", LinkedDeviceTestData.TestKey, LinkedDeviceTestData.TestKey, true),
-            _handler, _observer, _clock, new CapturingLogger<HelperSession>(_logs));
+        var session = NewSession(fake);
         (await session.OpenAsync(CancellationToken.None)).ShouldBeNull();
         return (fake, session);
     }
+
+    private HelperSession NewSession(FakeHelper fake) => new(
+        fake.Process,
+        new HelperSessionStart(Guid.NewGuid(), HelperNetwork.WhatsApp, "/data/store.db", LinkedDeviceTestData.TestKey, LinkedDeviceTestData.TestKey, true),
+        _handler, _observer, _clock, new CapturingLogger<HelperSession>(_logs));
 }
