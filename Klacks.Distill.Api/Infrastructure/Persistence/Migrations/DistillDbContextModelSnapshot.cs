@@ -492,6 +492,20 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("sender_name");
 
+                    b.Property<int>("ServiceAuthenticity")
+                        .HasColumnType("integer")
+                        .HasColumnName("service_authenticity");
+
+                    b.Property<string>("ServiceKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("service_key");
+
+                    b.Property<string>("ServiceReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("service_reason");
+
                     b.Property<Guid>("SourceAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_account_id");
@@ -515,7 +529,11 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("message_ref", null, t =>
                         {
-                            t.HasCheckConstraint("ck_message_ref_expired_holds_no_text", "state <> 4 OR (sender_name = '' AND sender_address = '' AND subject = '' AND chat_thread_ts IS NULL AND internet_message_id IS NULL AND chat_context IS NULL)");
+                            t.HasCheckConstraint("ck_message_ref_expired_holds_no_text", "state <> 4 OR (sender_name = '' AND sender_address = '' AND subject = '' AND chat_thread_ts IS NULL AND internet_message_id IS NULL AND chat_context IS NULL AND service_key IS NULL AND service_authenticity = 0 AND service_reason IS NULL)");
+
+                            t.HasCheckConstraint("ck_message_ref_service_key_matches_authenticity", "(service_key IS NULL) = (service_authenticity = 0)");
+
+                            t.HasCheckConstraint("ck_message_ref_service_reason_only_verified", "service_reason IS NULL OR service_authenticity = 1");
 
                             t.HasCheckConstraint("ck_message_ref_telegram_excluded", "platform <> 4 OR excluded_from_ai = true");
                         });

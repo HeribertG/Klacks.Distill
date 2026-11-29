@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,7 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// A bare reference (state Expired, mail only) holds no text: the database refuses a row in that state with a sender name, a sender
-/// address, a subject, a thread timestamp, a Message-ID or a chat context. Every other state may hold them.
+/// address, a subject, a thread timestamp, a Message-ID or a chat context, or a service verdict. Every other state may hold them.
 /// </summary>
 [TestFixture]
 public class MessageRefExpiredConstraintTests
@@ -61,6 +62,19 @@ public class MessageRefExpiredConstraintTests
         await using var context = TestDatabase.CreateContext();
         var reference = Reference(ProcessingState.Expired, string.Empty, string.Empty, string.Empty, null);
         reference.ChatContext = ChatContext.DirectMessage;
+        context.MessageRefs.Add(reference);
+
+        await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [TestCase(ServiceAuthenticity.Verified)]
+    [TestCase(ServiceAuthenticity.Failed)]
+    public async Task An_expired_reference_with_a_service_verdict_is_refused(ServiceAuthenticity authenticity)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var reference = Reference(ProcessingState.Expired, string.Empty, string.Empty, string.Empty, null);
+        reference.ServiceKey = KnownServices.GitHubKey;
+        reference.ServiceAuthenticity = authenticity;
         context.MessageRefs.Add(reference);
 
         await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync());

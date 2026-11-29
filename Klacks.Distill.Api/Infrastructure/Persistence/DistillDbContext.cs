@@ -76,6 +76,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             {
                 table.HasCheckConstraint(MessageRefCheckConstraints.TelegramExcludedName, MessageRefCheckConstraints.TelegramExcluded);
                 table.HasCheckConstraint(MessageRefCheckConstraints.ExpiredHoldsNoTextName, MessageRefCheckConstraints.ExpiredHoldsNoText);
+                table.HasCheckConstraint(
+                    MessageRefCheckConstraints.ServiceKeyMatchesAuthenticityName, MessageRefCheckConstraints.ServiceKeyMatchesAuthenticity);
+                table.HasCheckConstraint(
+                    MessageRefCheckConstraints.ServiceReasonOnlyVerifiedName, MessageRefCheckConstraints.ServiceReasonOnlyVerified);
             });
             entity.HasIndex(message => new { message.SourceAccountId, message.ExternalId }).IsUnique();
             entity.HasOne<SourceAccount>()

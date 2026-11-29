@@ -17,7 +17,11 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <see cref="InternetMessageId"/> is the mail's Message-ID in the form of <see cref="Services.InternetMessageIdRule"/>, null for
 /// chat messages, for mails without a usable header, for mails captured before stage 1h, for references that ended without a note
 /// (<see cref="Services.MessageIdRetention"/>) and for bare references (<see cref="ProcessingState.Expired"/>); it is used only to
-/// build an open link and is never logged.
+/// build an open link and is never logged. <see cref="ServiceKey"/> and <see cref="ServiceAuthenticity"/> are the service verdict
+/// decided once at capture from the own mail provider's verdict (<see cref="Services.ServiceAuthenticityRule"/>): a key of
+/// <see cref="Constants.KnownServices"/> exactly when the authenticity is Verified or Failed; <see cref="ServiceReason"/> is the
+/// service's notification reason (stage B; null until then and never set unless Verified). All three are cleared when the reference
+/// is bared and never hold header text.
 /// </summary>
 public class MessageRef
 {
@@ -66,4 +70,12 @@ public class MessageRef
 
     [MaxLength(FieldLimits.InternetMessageIdLength)]
     public string? InternetMessageId { get; set; }
+
+    [MaxLength(FieldLimits.ServiceKeyLength)]
+    public string? ServiceKey { get; set; }
+
+    public ServiceAuthenticity ServiceAuthenticity { get; set; }
+
+    [MaxLength(FieldLimits.ServiceReasonLength)]
+    public string? ServiceReason { get; set; }
 }

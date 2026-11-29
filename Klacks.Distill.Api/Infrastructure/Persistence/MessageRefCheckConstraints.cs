@@ -9,7 +9,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// <c>excluded_from_ai = true</c>, so no code path can make a Telegram message eligible for a model (the trigger of the messenger
 /// migration already keeps the flag from being cleared). <see cref="ExpiredHoldsNoText"/> keeps a bare reference (state Expired, a
 /// mail reference the retention purge keeps until the mailbox position has passed it) free of sender name, sender address, subject,
-/// thread timestamp, Message-ID and chat context.
+/// thread timestamp, Message-ID, chat context and service verdict. <see cref="ServiceKeyMatchesAuthenticity"/> and
+/// <see cref="ServiceReasonOnlyVerified"/> keep the service verdict consistent.
 /// </summary>
 public static class MessageRefCheckConstraints
 {
@@ -21,5 +22,15 @@ public static class MessageRefCheckConstraints
     public const string ExpiredHoldsNoTextName = "ck_message_ref_expired_holds_no_text";
 
     public static string ExpiredHoldsNoText { get; } =
-        $"state <> {(int)ProcessingState.Expired} OR (sender_name = '' AND sender_address = '' AND subject = '' AND chat_thread_ts IS NULL AND internet_message_id IS NULL AND chat_context IS NULL)";
+        $"state <> {(int)ProcessingState.Expired} OR (sender_name = '' AND sender_address = '' AND subject = '' AND chat_thread_ts IS NULL AND internet_message_id IS NULL AND chat_context IS NULL AND service_key IS NULL AND service_authenticity = {(int)ServiceAuthenticity.None} AND service_reason IS NULL)";
+
+    public const string ServiceKeyMatchesAuthenticityName = "ck_message_ref_service_key_matches_authenticity";
+
+    public static string ServiceKeyMatchesAuthenticity { get; } =
+        $"(service_key IS NULL) = (service_authenticity = {(int)ServiceAuthenticity.None})";
+
+    public const string ServiceReasonOnlyVerifiedName = "ck_message_ref_service_reason_only_verified";
+
+    public static string ServiceReasonOnlyVerified { get; } =
+        $"service_reason IS NULL OR service_authenticity = {(int)ServiceAuthenticity.Verified}";
 }
