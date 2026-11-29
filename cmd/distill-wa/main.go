@@ -39,10 +39,12 @@ func newWhatsApp(sink *logsink.Sink) session.Adapter { return adapter.New(sink, 
 // runWith serves one helper session. stdout carries contract lines only; every other writer the process owns is silenced
 // first, because a library writing to the standard logger would write to stderr and one writing to stdout would break the
 // contract. slog.SetDefault comes first: it also redirects the standard logger, which log.SetOutput then discards again.
+// libsignal, which whatsmeow uses, prints its own errors to stdout unless its logger is replaced.
 // exit ends the process when the library is about to send what the helper must never send (the tripwire).
 func runWith(stdin io.Reader, stdout, stderr io.Writer, newAdapter func(*logsink.Sink) session.Adapter, exit func(int)) int {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 	log.SetOutput(io.Discard)
+	logsink.SilenceLibsignal()
 	sink := logsink.New(stderr, time.Now)
 	sink.SetTripwire(func() { exit(session.ExitTripwire) })
 	ticker := time.NewTicker(session.HeartbeatInterval)

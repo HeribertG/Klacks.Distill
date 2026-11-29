@@ -256,4 +256,20 @@ any of them. The things the library does send by itself are listed under H9.
   presence, chat state, receipt or message node cannot reach the socket without the `Send` log call first; an exit inside it prevents the write. The node text
   is `Node.String()` with a value receiver, so `fmt.Sprint(&node)` works, attributes sorted, quotes `"`, leading `<tag`; `TestForbiddenOutgoing` builds real `binary.Node` values.
   Not provable here: that no library path writes through some other function in a later version (the pin is exact; the grep must be repeated on every bump).
+- **What else can write to stdout (binding item 5), found by reading the non-test sources of `go list -deps ./cmd/distill-wa`** (grep for `os.Stdout`,
+  `fmt.Print*`, `println(`, `log.Print/Fatal/Panic`; generators, examples and tests ignored):
+  1. `go.mau.fi/libsignal@v0.2.3/logger` (pure-Go protocol library under whatsmeow; nothing calls `logger.Setup`): its default logger prints Info, Warning and Error
+     lines with `fmt.Println` to **stdout** (`DefaultLogger.go:21`; Debug is discarded); the library has 58 call sites at all levels, many of them `logger.Error("Error deserializing ...: ", err)`. **This was a real
+     hole: a corrupt incoming message would have put a non-JSON line with the library's error text on the contract channel.** Closed by `logsink.SilenceLibsignal`
+     (called first in `runWith`); `TestTheSignalProtocolLibraryWritesNothingToStdout` fails with the original default (seen: `[ERROR] ... Error deserializing session: ...` on stdout), and
+     `TestTheStandardLoggersAreSilenced` checks it through `runWith`. `go.mau.fi/libsignal` is now a direct requirement in `go.mod` (the `// indirect` comment was dropped by hand; `go mod tidy` was not run).
+  2. `go.mau.fi/whatsmeow/util/log.Stdout` (`log.go:65`, `fmt.Printf`): never called; the guard refuses it (`bad.go`).
+  3. `github.com/beeper/argo-go/label` `Encode` (`label.go:299`, `fmt.Printf` on an unexpected label kind): in the link closure (whatsmeow's GraphQL encoding); the helper calls nothing that encodes GraphQL.
+     **Not covered by a test; a bump must repeat this grep.**
+  4. zerolog's `ConsoleWriter` and `mattn/go-colorable` write to `os.Stdout` only when somebody builds a console logger; nobody in the closure does. `ncruces/go-sqlite3/embed` (prints on import) is not in the closure.
+  5. A Go runtime panic or `fatal error` writes a stack trace to **stderr**, not a code; that cannot be silenced from inside the process.
+  The leak test therefore proves the helper's own writes and the two process-wide loggers plus libsignal's; it cannot prove a library that calls `fmt.Println` directly in a path nobody exercised.
+- **After `Store.Delete` the client is unusable.** `Logout` (and the device-removed stream error) call `Device.Delete`, which sets `Deleted` and replaces all stores by a `NoopStore`
+  (`store/store.go:296-297`); `unlockedConnect` then returns `ErrDeviceDeleted` (`client.go:579`). Consequence: after the business-account removal (or any successful unlink) a second
+  `link` in the same helper process fails as `networkRefused` until Distill starts the helper again.
 - **Group label reads.** `GetGroupInfo` is called with a 10 s timeout, at most once per group and 24 h; a failed read is cached for 10 min (otherwise every message of a group would ask WhatsApp again).

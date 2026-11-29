@@ -10,11 +10,13 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"go.mau.fi/libsignal/logger"
 	waBinary "go.mau.fi/whatsmeow/binary"
 
 	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
@@ -245,11 +247,26 @@ func TestTheTripwireEndsTheHelperWithExitCodeFive(t *testing.T) {
 }
 
 func TestTheStandardLoggersAreSilenced(t *testing.T) {
+	original := logger.Logger
+	t.Cleanup(func() { logger.Logger = original })
+	logger.Logger = nil
 	h := startHelper(t, &sessiontest.Fake{})
 	h.next()
 	_ = h.stdin.Close()
 	if code := h.exit(); code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+	realStdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	logger.Error("Error deserializing session: ", "secret session bytes")
+	os.Stdout = realStdout
+	_ = w.Close()
+	if leaked, _ := io.ReadAll(r); len(leaked) != 0 {
+		t.Fatalf("libsignal's logger wrote to stdout, the contract channel: %q", leaked)
 	}
 	if log.Writer() != io.Discard {
 		t.Fatal("the standard log package must write nowhere: it would write to stderr")
