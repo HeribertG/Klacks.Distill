@@ -17,6 +17,7 @@ export const AiSettingsLimits = {
 } as const;
 
 export const PROVIDER_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+export const API_VERSION_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 export const MODEL_ID_PATTERN = /^(?!\s*\.+\s*$)[^/]+$/;
 export const MODEL_ID_SLASH_REPLACEMENT = '-';

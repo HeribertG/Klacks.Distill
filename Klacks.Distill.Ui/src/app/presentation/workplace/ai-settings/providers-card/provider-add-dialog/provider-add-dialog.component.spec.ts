@@ -135,6 +135,34 @@ describe('ProviderAddDialogComponent', () => {
     });
   });
 
+  describe('hints', () => {
+    it('says that the name must not be empty and ties the hint to the name field', async () => {
+      await open();
+
+      expect(textOf(host.querySelector('#provider-add-name-hint'))).toBe('The name must not be empty.');
+      const describedBy = host.querySelector('#provider-add-name')?.getAttribute('aria-describedby');
+      expect(describedBy).toBe('provider-add-name-hint provider-add-error');
+    });
+
+    it('says that the smaller priority comes first, in the list and when the models are updated, and promises no fallback', async () => {
+      await open();
+
+      const hint = textOf(host.querySelector('#provider-add-priority-hint'));
+      expect(hint).toBe(
+        'Whole number from 1 to 100. The smaller number comes first: in the list of providers and when the models are updated.',
+      );
+      expect(hint.toLowerCase()).not.toContain('fall');
+    });
+
+    it('describes the address rule: https, http to this computer, or http to another computer for a provider that needs no key', async () => {
+      await open();
+
+      expect(textOf(host.querySelector('#provider-add-address-hint'))).toContain(
+        'http:// works only for a provider on this computer, for example http://localhost:11434/v1/, or for a provider that needs no key',
+      );
+    });
+  });
+
   describe('checks before sending', () => {
     it('asks for an id and sends nothing', async () => {
       await open();
@@ -208,6 +236,42 @@ describe('ProviderAddDialogComponent', () => {
         expect(alertText()).toContain('must start with https://');
       },
     );
+
+    it('refuses an address with a query', async () => {
+      await open();
+      await fillRequired();
+      typeInto(addressField(), 'https://api.example.org/v1/?key=1');
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone(PROVIDERS_URL);
+      expect(alertText()).toContain('must start with https://');
+    });
+
+    it('refuses an address of 500 characters without a trailing slash, because the server adds one', async () => {
+      await open();
+      await fillRequired();
+      typeInto(addressField(), `https://a.example.org/${'p'.repeat(500 - 'https://a.example.org/'.length)}`);
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone(PROVIDERS_URL);
+      expect(alertText()).toBe('An entry is longer than allowed.');
+    });
+
+    it('refuses an API version with characters the API does not take', async () => {
+      await open();
+      await fillRequired();
+      typeInto(versionField(), 'v 1');
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone(PROVIDERS_URL);
+      expect(alertText()).toContain('The API version may contain only letters');
+    });
 
     it('keeps the typed key when the entries are refused before sending (nothing was sent)', async () => {
       await open();
@@ -285,6 +349,25 @@ describe('ProviderAddDialogComponent', () => {
       flushReloads();
     });
 
+    it('sends http to another computer only for a provider that needs no key', async () => {
+      await open();
+      await fillRequired();
+      typeInto(addressField(), 'http://192.168.0.5:11434/v1/');
+      await settle(fixture);
+
+      await submit();
+      http.expectNone(PROVIDERS_URL);
+      expect(alertText()).toContain('must start with https://');
+
+      requiresKeyField().click();
+      await settle(fixture);
+      await submit();
+      const request = createRequest();
+      expect(request.request.body).toMatchObject({ baseUrl: 'http://192.168.0.5:11434/v1/', requiresApiKey: false });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
     it('sends no key for a provider that needs none, even when one was typed before', async () => {
       await open();
       await fillRequired();
@@ -323,6 +406,41 @@ describe('ProviderAddDialogComponent', () => {
 
       expect(fixture.componentInstance.apiKey()).toBe('');
       expect(textOf(host)).not.toContain(SECRET_KEY);
+    });
+
+    it.each([
+      ['ProviderId', 'The ID may contain only letters, digits, - and _.'],
+      ['ProviderName', 'Enter the name of the provider.'],
+      ['BaseUrl', 'The address must start with https://'],
+      ['ApiVersion', 'The API version may contain only letters'],
+      ['Priority', 'The priority must be a whole number from 1 to 100.'],
+      ['ApiKey', 'An entry is longer than allowed.'],
+    ])('names the field %s that the API refuses (400), by its key only', async (field400, expected) => {
+      await open();
+      await fillRequired();
+
+      await submit();
+      createRequest().flush(
+        { title: 'x', status: 400, errors: { [field400]: ['Server text that must not be shown'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await settle(fixture);
+
+      expect(alertText()).toContain(expected);
+      expect(alertText()).not.toContain('Server text');
+      flushReloads();
+    });
+
+    it('keeps the general text for a 400 that names no known field', async () => {
+      await open();
+      await fillRequired();
+
+      await submit();
+      createRequest().flush({ title: 'x', status: 400 }, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(alertText()).toContain('Distill does not accept these details. Check the ID');
+      flushReloads();
     });
 
     it('sends only one request when the button is pressed twice', async () => {

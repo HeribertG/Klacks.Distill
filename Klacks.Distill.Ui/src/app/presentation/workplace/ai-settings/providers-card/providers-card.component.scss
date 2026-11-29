@@ -14,6 +14,12 @@
   @include page.settings-card-head;
 }
 
+.head-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .card-body {
   @include page.settings-card-body;
 }

@@ -6,7 +6,11 @@
  * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date). Saving
  * or adding a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the
  * sign-in page takes over and says nothing). Adding or deleting a provider reloads the providers and the models, because the
- * models of a provider go with it.
+ * models of a provider go with it. A refused provider request (400) is told apart by the field the API names. Discovering
+ * gives the known providers that are not stored yet; importing creates the chosen ones one after the other (switched off, no
+ * key), goes on after a refusal of one, stops at a 401 and when the API gives no answer (the rest is reported as skipped, with
+ * no request), and reloads the providers and the models once at the end (also when the dialog that asked is gone), if at least
+ * one was created.
  * The API key typed for a provider only passes through saveProvider and addProvider into the request body; it is never
  * stored here.
  * Provided by the page component, so everything ends with the page.
@@ -19,16 +23,20 @@
  * not known (not loaded yet, or their last read failed)
  */
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
-import { catchError, map, Observable, of, tap } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { catchError, concatMap, defer, finalize, from, map, Observable, of, takeWhile, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { defaultModelProblem } from '../../domain/helpers/default-model-readiness.helper';
 import { providerAddRequest } from '../../domain/helpers/provider-add-request.helper';
+import { providerCandidateRequest } from '../../domain/helpers/provider-candidate-request.helper';
+import { providerFieldErrorKey } from '../../domain/helpers/provider-field-error-key.helper';
 import { providerUpdateRequest } from '../../domain/helpers/provider-update-request.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
 import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
 import { ProviderAddForm } from '../../domain/models/llm/provider-add-form.interface';
 import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
 import { DistillSettings } from '../../domain/models/settings/distill-settings.interface';
@@ -46,11 +54,25 @@ import {
 } from './ai-settings-error-keys.constants';
 import { LoadedResource } from '../shared/loaded-resource';
 import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants';
+import { CandidateImportResult } from './candidate-import-result.interface';
+import { CandidateImportStatus } from './candidate-import-status.type';
+import { ProviderDiscoveryOutcome } from './provider-discovery-outcome.interface';
 import { ProviderSaveOutcome } from './provider-save-outcome.interface';
 import { WriteResult } from './write-result.interface';
 
+const NO_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {};
+
 const outcomeOf = (result: WriteResult): ProviderSaveOutcome =>
   result.sessionEnded ? { saved: false, errorKey: null } : { saved: result.errorKey === null, errorKey: result.errorKey };
+
+const importResultOf = (candidate: ProviderCandidate, status: CandidateImportStatus): CandidateImportResult => ({
+  providerId: candidate.providerId,
+  providerName: candidate.providerName,
+  status,
+  errorKey: null,
+  sessionEnded: false,
+  apiUnreachable: false,
+});
 
 @Injectable()
 export class AiSettingsPageService {
@@ -82,7 +104,7 @@ export class AiSettingsPageService {
   }
 
   saveProvider(provider: LlmProvider, form: ProviderForm): Observable<ProviderSaveOutcome> {
-    return this.attempt(
+    return this.attemptRefined(
       this.llm.updateProvider(provider.providerId, providerUpdateRequest(provider, form)),
       PROVIDER_UPDATE_ERROR_KEYS,
       () => this.reloadProvidersAndModels(),
@@ -90,9 +112,44 @@ export class AiSettingsPageService {
   }
 
   addProvider(form: ProviderAddForm): Observable<ProviderSaveOutcome> {
-    return this.attempt(this.llm.addProvider(providerAddRequest(form)), PROVIDER_ADD_ERROR_KEYS, () =>
-      this.reloadProvidersAndModels(),
+    return this.attemptRefined(
+      this.llm.addProvider(providerAddRequest(form)),
+      PROVIDER_ADD_ERROR_KEYS,
+      () => this.reloadProvidersAndModels(),
     ).pipe(map(outcomeOf));
+  }
+
+  discoverProviders(): Observable<ProviderDiscoveryOutcome> {
+    return this.llm.discoverProviders().pipe(
+      map((candidates): ProviderDiscoveryOutcome => ({ candidates, errorKey: null, sessionEnded: false })),
+      catchError((error: unknown) => {
+        const status = statusOf(error);
+        const sessionEnded = status === HttpStatus.UNAUTHORIZED;
+        return of<ProviderDiscoveryOutcome>({
+          candidates: [],
+          errorKey: sessionEnded ? null : errorKeyFor(status, NO_ERROR_KEYS),
+          sessionEnded,
+        });
+      }),
+    );
+  }
+
+  importProviders(candidates: readonly ProviderCandidate[]): Observable<CandidateImportResult> {
+    return defer(() => {
+      let created = 0;
+      let apiUnreachable = false;
+      return from(candidates).pipe(
+        concatMap((candidate) => (apiUnreachable ? of(importResultOf(candidate, 'skipped')) : this.importProvider(candidate))),
+        tap((result) => {
+          if (result.status === 'created') created += 1;
+          if (result.apiUnreachable) apiUnreachable = true;
+        }),
+        takeWhile((result) => !result.sessionEnded, true),
+        finalize(() => {
+          if (created > 0) this.reloadProvidersAndModels();
+        }),
+      );
+    });
   }
 
   deleteProvider(providerId: string): Observable<string | null> {
@@ -120,6 +177,28 @@ export class AiSettingsPageService {
     this.modelList.load();
   }
 
+  private importProvider(candidate: ProviderCandidate): Observable<CandidateImportResult> {
+    return this.llm.addProvider(providerCandidateRequest(candidate)).pipe(
+      map(() => importResultOf(candidate, 'created')),
+      catchError((error: unknown) => {
+        const status = statusOf(error);
+        if (status === HttpStatus.CONFLICT) return of(importResultOf(candidate, 'exists'));
+        const sessionEnded = status === HttpStatus.UNAUTHORIZED;
+        return of<CandidateImportResult>({
+          ...importResultOf(candidate, 'failed'),
+          errorKey: sessionEnded ? null : this.refinedErrorKey(error, status, PROVIDER_ADD_ERROR_KEYS),
+          sessionEnded,
+          apiUnreachable: status === HttpStatus.UNREACHABLE,
+        });
+      }),
+    );
+  }
+
+  private refinedErrorKey(error: unknown, status: number, errorKeys: Readonly<Partial<Record<number, string>>>): string {
+    const field = status === HttpStatus.BAD_REQUEST && error instanceof HttpErrorResponse ? providerFieldErrorKey(error.error) : null;
+    return field ?? errorKeyFor(status, errorKeys);
+  }
+
   private write(
     call: Observable<void>,
     errorKeys: Readonly<Partial<Record<number, string>>>,
@@ -133,6 +212,22 @@ export class AiSettingsPageService {
     errorKeys: Readonly<Partial<Record<number, string>>>,
     reload: () => void,
   ): Observable<WriteResult> {
+    return this.attemptWith(call, reload, (_error, status) => errorKeyFor(status, errorKeys));
+  }
+
+  private attemptRefined(
+    call: Observable<void>,
+    errorKeys: Readonly<Partial<Record<number, string>>>,
+    reload: () => void,
+  ): Observable<WriteResult> {
+    return this.attemptWith(call, reload, (error, status) => this.refinedErrorKey(error, status, errorKeys));
+  }
+
+  private attemptWith(
+    call: Observable<void>,
+    reload: () => void,
+    errorKeyOf: (error: unknown, status: number) => string,
+  ): Observable<WriteResult> {
     return call.pipe(
       tap(() => reload()),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
@@ -141,7 +236,7 @@ export class AiSettingsPageService {
         if (RELOAD_AFTER_STATUSES.includes(status)) {
           reload();
         }
-        return of<WriteResult>({ errorKey: errorKeyFor(status, errorKeys), sessionEnded: status === HttpStatus.UNAUTHORIZED });
+        return of<WriteResult>({ errorKey: errorKeyOf(error, status), sessionEnded: status === HttpStatus.UNAUTHORIZED });
       }),
     );
   }

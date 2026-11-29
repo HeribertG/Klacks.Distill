@@ -1,0 +1,74 @@
+@use "../../../../../../assets/standard-styles/standard-modal.scss";
+
+.status:empty {
+  display: none;
+}
+
+.status,
+.note,
+.empty {
+  margin: 0 0 12px;
+  color: var(--colorLabel);
+}
+
+.field-error {
+  color: var(--bs-danger);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.candidates,
+.results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate,
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cardBorderColor);
+}
+
+.candidate-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.address {
+  overflow-wrap: anywhere;
+  color: var(--colorInactive);
+}
+
+.candidate-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.is-unreachable,
+.is-failed .result-icon {
+  color: var(--alertWarningText);
+}
+
+.is-created .result-icon {
+  color: var(--accentColor);
+}
+
+.docs-link {
+  color: var(--colorInactive);
+}

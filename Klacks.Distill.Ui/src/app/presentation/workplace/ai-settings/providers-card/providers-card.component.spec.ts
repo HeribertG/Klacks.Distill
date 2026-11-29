@@ -18,6 +18,7 @@ import { modalAccessibleName } from '../../../../testing/real-modal.testing';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../toast/toast.service';
 import { ProviderAddDialogComponent } from './provider-add-dialog/provider-add-dialog.component';
+import { ProviderDiscoverDialogComponent } from './provider-discover-dialog/provider-discover-dialog.component';
 import { ProviderEditDialogComponent } from './provider-edit-dialog/provider-edit-dialog.component';
 import { ProvidersCardComponent } from './providers-card.component';
 
@@ -208,6 +209,55 @@ describe('ProvidersCardComponent', () => {
     });
   });
 
+  describe('discover', () => {
+    it('is a round magnifier icon in the header next to the plus, with a tooltip and an accessible name, no text', async () => {
+      await open([providerOf()]);
+
+      const discover = host.querySelector('.card-head button.discover-providers') as HTMLButtonElement;
+      expect(discover.getAttribute('title')).toBe('Discover providers');
+      expect(discover.getAttribute('aria-label')).toBe('Discover providers');
+      expect(textOf(discover)).toBe('');
+      expect(discover.querySelector('svg')?.getAttribute('data-icon')).toBe('magnifying-glass');
+      expect(discover.classList.contains('icon-command')).toBe(true);
+      expect(discover.disabled).toBe(false);
+      expect(discover.nextElementSibling).toBe(host.querySelector('.card-head button.add-provider'));
+    });
+
+    it('is there although Distill knows no provider yet', async () => {
+      await open([]);
+
+      expect(host.querySelector('.card-head button.discover-providers')).not.toBeNull();
+    });
+
+    it('opens the discover dialog with the injector of the page', async () => {
+      await open([providerOf()]);
+      const { modalOpen } = mockModal(Promise.resolve(true));
+
+      (host.querySelector('.discover-providers') as HTMLButtonElement).click();
+
+      expect(modalOpen).toHaveBeenCalledTimes(1);
+      expect(modalOpen.mock.calls[0][0]).toBe(ProviderDiscoverDialogComponent);
+      expect(modalOpen.mock.calls[0][1]?.injector).toBeDefined();
+    });
+
+    it('drops the text of an earlier refusal when the dialog opens', async () => {
+      await open([providerOf()], [modelOf({ isDefault: false })]);
+      mockModal(Promise.resolve(true));
+      trashOf(rows()[0]).click();
+      await afterClick();
+      http.expectOne({ method: 'DELETE', url: '/api/llm/providers/deepseek' }).flush(null, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+      flushReloads([providerOf()], []);
+      await settle(fixture);
+      expect(alertText()).toContain('default model');
+
+      (host.querySelector('.discover-providers') as HTMLButtonElement).click();
+      await settle(fixture);
+
+      expect(alertText()).toBe('');
+    });
+  });
+
   describe('delete', () => {
     const PROVIDERS = [providerOf(), providerOf({ providerId: 'openai', providerName: 'OpenAI' })];
 
@@ -262,7 +312,7 @@ describe('ProvidersCardComponent', () => {
       expect(modalOpen.mock.calls[0][0]).toBe(ConfirmDialogComponent);
       expect(configure).toHaveBeenCalledWith({
         titleKey: 'ai-settings.provider.delete-title',
-        message: 'The provider "OpenAI" is deleted from Distill together with all its models. This cannot be undone.',
+        message: 'The provider "OpenAI" is deleted from Distill together with all its models and its stored key. This cannot be undone.',
         confirmKey: 'ai-settings.provider.delete',
       });
       http.expectNone({ method: 'DELETE', url: '/api/llm/providers/openai' });
@@ -598,6 +648,101 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
     });
   });
 
+  describe('the discover dialog', () => {
+    const openDiscoverDialog = async (): Promise<void> => {
+      (host.querySelector('button.discover-providers') as HTMLButtonElement).click();
+      await render();
+    };
+    const candidates = {
+      webSearch: 'NotAvailable',
+      candidates: [
+        { providerId: 'groq', providerName: 'Groq', baseUrl: 'https://api.groq.com/openai/v1/', requiresApiKey: true, connectivity: 'Reachable' },
+        { providerId: 'xai', providerName: 'xAI', baseUrl: 'https://api.x.ai/v1/', requiresApiKey: true, connectivity: 'Unreachable' },
+      ],
+    };
+
+    it('opens from the magnifier icon, is named by its title and asks the API', async () => {
+      await open();
+
+      await openDiscoverDialog();
+
+      expect(modalOpen()).toBe(true);
+      expect(modalAccessibleName()).toBe('Discover providers');
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush(candidates);
+      await render();
+      expect(document.body.querySelectorAll('ngb-modal-window li.candidate').length).toBe(2);
+    });
+
+    it('closes with Esc while the list loads, and the request is dropped', async () => {
+      await open();
+      await openDiscoverDialog();
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' });
+
+      await pressEscape();
+
+      expect(modalOpen()).toBe(false);
+      expect(request.cancelled).toBe(true);
+    });
+
+    it('does not close with Esc while the providers are created, and then lists them, reloads and shows the toast', async () => {
+      await open();
+      await openDiscoverDialog();
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush(candidates);
+      await render();
+      inModal<HTMLInputElement>('ngb-modal-window li.candidate input[type="checkbox"]').click();
+      await render();
+      inModal<HTMLButtonElement>('#provider-discover-adopt').click();
+      await render();
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/providers' });
+
+      await pressEscape();
+
+      expect(modalOpen()).toBe(true);
+      expect(inModal<HTMLButtonElement>('#provider-discover-cancel').disabled).toBe(true);
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      http.match('/api/llm/providers').forEach((entry) => entry.flush([providerOf(), providerOf({ providerId: 'groq', providerName: 'Groq', isEnabled: false })]));
+      http.match('/api/llm/models').forEach((entry) => entry.flush([]));
+      await render();
+      expect(modalOpen()).toBe(true);
+      expect(textOf(inModal('#provider-discover-results'))).toBe('Groq added');
+      expect(toastTexts()).toEqual(['Providers added: 1.']);
+      expect(host.querySelectorAll('li.provider-row').length).toBe(2);
+
+      inModal<HTMLButtonElement>('#provider-discover-close').click();
+      await render();
+      expect(modalOpen()).toBe(false);
+    });
+
+    it('closes when the page ends during the creating, with no toast and no further request', async () => {
+      await open();
+      await openDiscoverDialog();
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush(candidates);
+      await render();
+      inModal<HTMLInputElement>('ngb-modal-window li.candidate input[type="checkbox"]').click();
+      await render();
+      inModal<HTMLButtonElement>('#provider-discover-adopt').click();
+      await render();
+
+      fixture.destroy();
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual([]);
+    });
+
+    it('is closed by the session interceptor when the session ends while the list loads (401), with no text', async () => {
+      await open();
+      await openDiscoverDialog();
+
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      expect(TestBed.inject(SessionService).state()).toBe('SignedOut');
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual([]);
+    });
+  });
+
   describe('the delete question', () => {
     const openQuestion = async (): Promise<void> => {
       (host.querySelector('li.provider-row button.delete-button') as HTMLButtonElement).click();
@@ -611,7 +756,7 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
 
       expect(modalAccessibleName()).toBe('Delete the provider?');
       expect(textOf(inModal('ngb-modal-window .modal-body'))).toBe(
-        'The provider "DeepSeek" is deleted from Distill together with all its models. This cannot be undone.',
+        'The provider "DeepSeek" is deleted from Distill together with all its models and its stored key. This cannot be undone.',
       );
     });
 

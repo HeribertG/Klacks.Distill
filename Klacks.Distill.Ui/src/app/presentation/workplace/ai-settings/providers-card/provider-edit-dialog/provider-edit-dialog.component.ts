@@ -5,11 +5,14 @@
  * switch (the id cannot be changed). The entries are checked before they are sent. The key is write-only: the field is empty when
  * the dialog opens (the server never returns a stored key), is emptied before every request and stays empty after a
  * success, a failure or a cancel, and an empty field keeps the stored key. A changed scheme, server or port makes the
- * server delete the stored key; the dialog warns before that happens. The key is also emptied when the dialog is destroyed,
- * which is what Esc and a click on the backdrop do. While the save runs, the dialog cannot be closed or sent again (cancel is
- * off and the opener refuses a dismiss), and it is no longer busy when it closes itself. When the session ended (401) it
- * closes without a text; when it is destroyed during the save (also when the page ends), no toast follows. Open it with
- * openGuardedDialog and the injector of the page, so it shares the page service.
+ * server delete the stored key; the dialog warns before that happens, and also says so while "needs a key" is off for a provider
+ * that holds a key (the server deletes the key when it is saved without the need). The address is checked with the one endpoint
+ * rule of the API: https, or http to this computer, or http to another computer only without a key; a blank address checks the
+ * stored one. The key is also emptied when the dialog is destroyed, which is what Esc and a click on the backdrop do. While
+ * the save runs, the dialog cannot be closed or sent again (cancel is off and the opener refuses a dismiss), and it is no
+ * longer busy when it closes itself. When the session ended (401) it closes without a text; when it is destroyed during the
+ * save (also when the page ends), no toast follows. Open it with openGuardedDialog and the injector of the page, so it shares
+ * the page service.
  * @param provider - The provider that is edited, set by configure()
  * @param identity - The hidden user name next to the key field: the fixed text api-key: and the provider id, never the owner
  * @param providerName - The text of the name field
@@ -18,7 +21,8 @@
  * @param baseUrl - The text of the address field
  * @param apiVersion - The text of the API version field
  * @param priorityText - The text of the priority field; parsed when it is sent
- * @param requiresApiKey - The provider needs an API key (the key field and "delete the stored key" are hidden and the typed key is wiped when it does not)
+ * @param requiresApiKey - The provider needs an API key (the key field and "delete the stored key" are hidden and the typed
+ * key is wiped when it does not)
  * @param isEnabled - The enabled switch
  * @param busy - True while the save runs
  */
@@ -31,8 +35,8 @@ import { PROVIDER_ADDRESS_REQUIRED_KEY } from '../../../../../application/ai-set
 import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
 import { ProviderSaveOutcome } from '../../../../../application/ai-settings/provider-save-outcome.interface';
 import { AiSettingsLimits } from '../../../../../domain/constants/ai-settings-limits.constants';
-import { endpointChanged, isAbsoluteHttpUrl } from '../../../../../domain/helpers/provider-address.helper';
-import { PROVIDER_ADDRESS_NOT_URL_KEY, parsePriority, providerCommonErrorKey } from '../../../../../domain/helpers/provider-entry.helper';
+import { endpointChanged } from '../../../../../domain/helpers/provider-address.helper';
+import { parsePriority, providerAddressErrorKey, providerCommonErrorKey } from '../../../../../domain/helpers/provider-entry.helper';
 import { apiKeyIdentity } from '../../../../../domain/helpers/secret-identity.helper';
 import { LlmProvider } from '../../../../../domain/models/llm/llm-provider.interface';
 import { ProviderForm } from '../../../../../domain/models/llm/provider-form.interface';
@@ -87,6 +91,8 @@ export class ProviderEditDialogComponent {
       endpointChanged(provider.baseUrl, this.baseUrl())
     );
   });
+
+  readonly showKeyDeleteHint = computed(() => this.provider()?.hasApiKey === true && !this.requiresApiKey());
 
   constructor() {
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
@@ -178,10 +184,7 @@ export class ProviderEditDialogComponent {
       priorityText: this.priorityText(),
     });
     if (common !== null) return common;
-    const address = this.baseUrl().trim();
-    if (address === '') {
-      return provider.baseUrl === null ? PROVIDER_ADDRESS_REQUIRED_KEY : null;
-    }
-    return isAbsoluteHttpUrl(address) ? null : PROVIDER_ADDRESS_NOT_URL_KEY;
+    const address = this.baseUrl().trim() || (provider.baseUrl ?? '');
+    return address === '' ? PROVIDER_ADDRESS_REQUIRED_KEY : providerAddressErrorKey(address, this.requiresApiKey());
   }
 }

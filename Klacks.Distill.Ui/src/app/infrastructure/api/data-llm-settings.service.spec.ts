@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
+import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
 import { DataLlmSettingsService } from './data-llm-settings.service';
 
 describe('DataLlmSettingsService', () => {
@@ -138,5 +139,71 @@ describe('DataLlmSettingsService', () => {
     service.deleteModel('a b%').subscribe();
 
     http.expectOne({ method: 'DELETE', url: '/api/llm/models/a%20b%25' }).flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  describe('discoverProviders', () => {
+    const discover = (): { candidates: readonly ProviderCandidate[] | undefined } => {
+      const holder: { candidates: readonly ProviderCandidate[] | undefined } = { candidates: undefined };
+      service.discoverProviders().subscribe((list) => (holder.candidates = list));
+      return holder;
+    };
+
+    it('asks with POST /api/llm/providers/discover and no body, and reads the candidates', () => {
+      const holder = discover();
+
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' });
+      expect(request.request.body).toBeNull();
+      request.flush({
+        webSearch: 'NotAvailable',
+        candidates: [
+          {
+            providerId: 'groq',
+            providerName: 'Groq',
+            baseUrl: 'https://api.groq.com/openai/v1/',
+            apiVersion: null,
+            requiresApiKey: true,
+            docsUrl: 'https://console.groq.com/docs',
+            source: 'Catalog',
+            connectivity: 'ReachableNeedsKey',
+          },
+        ],
+      });
+
+      expect(holder.candidates).toEqual([
+        {
+          providerId: 'groq',
+          providerName: 'Groq',
+          baseUrl: 'https://api.groq.com/openai/v1/',
+          apiVersion: null,
+          requiresApiKey: true,
+          docsUrl: 'https://console.groq.com/docs',
+          connectivity: 'ReachableNeedsKey',
+        },
+      ]);
+    });
+
+    it('gives an empty list for an answer without candidates, an empty answer and no body', () => {
+      for (const answer of [{ webSearch: 'NotAvailable' }, {}, null]) {
+        const holder = discover();
+        http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush(answer);
+        expect(holder.candidates).toEqual([]);
+      }
+    });
+
+    it('keeps the order of the answer and reads an unknown connectivity as Unknown', () => {
+      const holder = discover();
+
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush({
+        candidates: [
+          { providerId: 'b', providerName: 'B', connectivity: 'Sleeping' },
+          { providerId: 'a', providerName: 'A', connectivity: 'Unreachable' },
+        ],
+      });
+
+      expect(holder.candidates?.map((candidate) => [candidate.providerId, candidate.connectivity])).toEqual([
+        ['b', 'Unknown'],
+        ['a', 'Unreachable'],
+      ]);
+    });
   });
 });

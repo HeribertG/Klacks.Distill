@@ -371,6 +371,28 @@ describe('ProviderEditDialogComponent', () => {
       flushReloads();
     });
 
+    it('sends an emptied stored API version as the empty text, which clears it', async () => {
+      await open(providerOf({ apiVersion: '2024-06-01' }));
+      typeInto(versionField(), '');
+      await settle(fixture);
+
+      await submit();
+      const request = updateRequest();
+      expect(request.request.body).toEqual({ apiVersion: '', clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: true });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('leaves the API version out when it is not changed, and sends the changed value as it is', async () => {
+      await open(providerOf({ apiVersion: '2024-06-01' }));
+
+      await submit();
+      const unchanged = updateRequest();
+      expect(Object.keys(unchanged.request.body as object)).not.toContain('apiVersion');
+      unchanged.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
     it('sends the enabled switch', async () => {
       await open();
       field<HTMLInputElement>('provider-edit-enabled').click();
@@ -396,6 +418,35 @@ describe('ProviderEditDialogComponent', () => {
       flushReloads();
     });
 
+    it.each([
+      ['BaseUrl', 'The address must start with https://'],
+      ['ProviderName', 'Enter the name of the provider.'],
+      ['ApiVersion', 'The API version may contain only letters'],
+      ['Priority', 'The priority must be a whole number from 1 to 100.'],
+      ['ApiKey', 'An entry is longer than allowed.'],
+    ])('names the field %s that the API refuses (400), by its key only', async (field400, expected) => {
+      await open();
+
+      await submit();
+      updateRequest().flush({ title: 'x', status: 400, errors: { [field400]: ['Server text that must not be shown'] } }, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(alertText()).toContain(expected);
+      expect(alertText()).not.toContain('Server text');
+      flushReloads();
+    });
+
+    it('keeps the general text for a 400 that names no known field', async () => {
+      await open();
+
+      await submit();
+      updateRequest().flush({ title: 'x', status: 400 }, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      expect(alertText()).toContain('Distill does not accept these details: check the name');
+      flushReloads();
+    });
+
     it('says that the provider is gone on a 404 and reloads the lists', async () => {
       await open();
 
@@ -415,6 +466,58 @@ describe('ProviderEditDialogComponent', () => {
       await settle(fixture);
 
       expect(alertText()).toContain('Distill does not answer');
+    });
+  });
+
+  describe('the key of a provider that needs none', () => {
+    it('says that the stored key is deleted on saving while "needs a key" is off and a key is stored', async () => {
+      await open(providerOf({ hasApiKey: true }));
+      const hint = (): string => textOf(field('provider-edit-requires-key-hint'));
+      expect(hint()).toBe('');
+
+      requiresKeyField().click();
+      await settle(fixture);
+      expect(hint()).toBe('The stored key is deleted when you save.');
+      expect(field('provider-edit-requires-key-hint').getAttribute('role')).toBe('status');
+      expect(requiresKeyField().getAttribute('aria-describedby')).toBe('provider-edit-requires-key-hint');
+
+      requiresKeyField().click();
+      await settle(fixture);
+      expect(hint()).toBe('');
+    });
+
+    it('says nothing about a key when none is stored', async () => {
+      await open(providerOf({ hasApiKey: false }));
+
+      requiresKeyField().click();
+      await settle(fixture);
+
+      expect(textOf(field('provider-edit-requires-key-hint'))).toBe('');
+    });
+  });
+
+  describe('hints', () => {
+    it('says under the name that it must not be empty', async () => {
+      await open();
+
+      expect(textOf(field('provider-edit-name-hint'))).toBe('The name must not be empty.');
+      expect(nameField().getAttribute('aria-describedby')).toContain('provider-edit-name-hint');
+    });
+
+    it('says that the smaller priority comes first, in the list and when the models are updated, and promises no fallback', async () => {
+      await open();
+
+      const hint = textOf(field('provider-edit-priority-hint'));
+      expect(hint).toBe(
+        'Whole number from 1 to 100. The smaller number comes first: in the list of providers and when the models are updated.',
+      );
+      expect(hint.toLowerCase()).not.toContain('fall');
+    });
+
+    it('describes the address rule: https, http to this computer, or http to another computer for a provider that needs no key', async () => {
+      await open();
+
+      expect(textOf(field('provider-edit-address-hint'))).toContain('http:// works only for a provider on this computer or for a provider that needs no key');
     });
   });
 
@@ -462,6 +565,76 @@ describe('ProviderEditDialogComponent', () => {
 
       http.expectNone('/api/llm/providers/deepseek');
       expect(alertText()).toContain('complete web address');
+    });
+
+    it.each([
+      ['http to another computer while the provider needs a key', 'http://192.168.0.5:11434/v1/'],
+      ['an address with a query', 'https://api.example.org/v1/?key=1'],
+      ['an address with a fragment', 'https://api.example.org/v1/#top'],
+      ['an address with a user name', 'https://user:secret@api.example.org/v1/'],
+    ])('refuses %s and sends nothing', async (_name, address) => {
+      await open();
+      typeInto(addressField(), address);
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toContain('The address must start with https://');
+    });
+
+    it('sends http to another computer once the provider needs no key', async () => {
+      await open(providerOf({ requiresApiKey: false, hasApiKey: false }));
+      typeInto(addressField(), 'http://192.168.0.5:11434/v1/');
+      await settle(fixture);
+
+      await submit();
+      const request = updateRequest();
+      expect(request.request.body).toMatchObject({ baseUrl: 'http://192.168.0.5:11434/v1/', requiresApiKey: false });
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('refuses http to another computer when "needs a key" is switched on again, also for the stored address', async () => {
+      await open(providerOf({ requiresApiKey: false, hasApiKey: false, baseUrl: 'http://192.168.0.5:11434/v1/' }));
+      requiresKeyField().click();
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toContain('The address must start with https://');
+    });
+
+    it('accepts http to this computer together with a key', async () => {
+      await open(providerOf({ baseUrl: 'http://localhost:11434/v1/' }));
+
+      await submit();
+      const request = updateRequest();
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+    });
+
+    it('refuses an address of 500 characters without a trailing slash, because the server adds one', async () => {
+      await open();
+      typeInto(addressField(), `https://a.example.org/${'p'.repeat(500 - 'https://a.example.org/'.length)}`);
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toBe('An entry is longer than allowed.');
+    });
+
+    it('refuses an API version with characters the API does not take', async () => {
+      await open();
+      typeInto(versionField(), 'v 1');
+      await settle(fixture);
+
+      await submit();
+
+      http.expectNone('/api/llm/providers/deepseek');
+      expect(alertText()).toContain('The API version may contain only letters');
     });
 
     it('asks for an address when the provider has none stored and none is typed', async () => {

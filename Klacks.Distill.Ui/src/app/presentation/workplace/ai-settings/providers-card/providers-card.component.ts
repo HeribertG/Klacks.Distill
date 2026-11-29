@@ -3,7 +3,8 @@
 /**
  * Card "Anbieter" of the AI settings: the AI providers with their address, whether a key is stored (the key itself is never
  * shown) and whether they are switched on, both as icons with a tooltip and a hidden text, with one sentence about what a
- * cloud provider receives. The commands are icons: the plus in the header opens the dialog to add a provider, the pencil of a
+ * cloud provider receives. The commands are icons: the plus in the header opens the dialog to add a provider, the magnifier next
+ * to it opens the dialog that discovers known providers, the pencil of a
  * row opens the edit dialog, and the trash icon of a row deletes the provider after a question (its models are deleted with
  * it). The trash is off, with the reason as its tooltip, while a model of the provider is the default model. The dialogs share
  * the page service through the injector of this card. While a dialog saves, it cannot be closed (Esc, backdrop), except when
@@ -23,14 +24,17 @@ import { LlmProvider } from '../../../../domain/models/llm/llm-provider.interfac
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../toast/toast.service';
+import { LARGE_DIALOG } from '../../../shared/dialog/dialog-sizes.constants';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
 import { PROVIDER_ICONS } from './provider-icons.constants';
 import { ProviderAddDialogComponent } from './provider-add-dialog/provider-add-dialog.component';
+import { ProviderDiscoverDialogComponent } from './provider-discover-dialog/provider-discover-dialog.component';
 import { ProviderEditDialogComponent } from './provider-edit-dialog/provider-edit-dialog.component';
 
 const EDIT_DIALOG_TITLE_ID = 'provider-edit-title';
 const ADD_DIALOG_TITLE_ID = 'provider-add-title';
+const DISCOVER_DIALOG_TITLE_ID = 'provider-discover-title';
 const DELETE_TITLE_KEY = 'ai-settings.provider.delete-title';
 const DELETE_MESSAGE_KEY = 'ai-settings.provider.delete-message';
 const DELETE_CONFIRM_KEY = 'ai-settings.provider.delete';
@@ -60,6 +64,15 @@ export class ProvidersCardComponent {
   protected add(): void {
     this.actionErrorKey.set(null);
     openGuardedDialog(this.modal, ProviderAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID });
+  }
+
+  protected discover(): void {
+    this.actionErrorKey.set(null);
+    openGuardedDialog(this.modal, ProviderDiscoverDialogComponent, {
+      injector: this.injector,
+      titleId: DISCOVER_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+    });
   }
 
   protected edit(provider: LlmProvider): void {

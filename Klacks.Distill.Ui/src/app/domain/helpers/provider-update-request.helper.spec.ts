@@ -91,12 +91,21 @@ describe('providerUpdateRequest', () => {
     expect(providerUpdateRequest(provider, form({ providerName: ' DeepSeek EU ' })).providerName).toBe('DeepSeek EU');
   });
 
-  it('sends the API version only when it was changed and is not blank', () => {
+  it('sends the API version only when it was changed: left unchanged = omitted, a changed value = the value', () => {
     const versioned = { ...provider, apiVersion: '2024-06-01' };
 
     expect(Object.keys(providerUpdateRequest(provider, form()))).not.toContain('apiVersion');
+    expect(Object.keys(providerUpdateRequest(provider, form({ apiVersion: '  ' })))).not.toContain('apiVersion');
     expect(Object.keys(providerUpdateRequest(versioned, form({ apiVersion: '2024-06-01' })))).not.toContain('apiVersion');
-    expect(Object.keys(providerUpdateRequest(versioned, form({ apiVersion: '  ' })))).not.toContain('apiVersion');
+    expect(Object.keys(providerUpdateRequest(versioned, form({ apiVersion: ' 2024-06-01 ' })))).not.toContain('apiVersion');
     expect(providerUpdateRequest(provider, form({ apiVersion: ' 2025-01-01 ' })).apiVersion).toBe('2025-01-01');
+    expect(providerUpdateRequest(versioned, form({ apiVersion: '2025-01-01' })).apiVersion).toBe('2025-01-01');
+  });
+
+  it('sends an emptied stored API version as the empty text, which clears it', () => {
+    const versioned = { ...provider, apiVersion: '2024-06-01' };
+
+    expect(providerUpdateRequest(versioned, form({ apiVersion: '' })).apiVersion).toBe('');
+    expect(providerUpdateRequest(versioned, form({ apiVersion: '   ' })).apiVersion).toBe('');
   });
 });

@@ -1,9 +1,14 @@
 <section class="card" aria-labelledby="providers-title">
   <div class="card-head">
     <h3 class="container-header" id="providers-title">{{ 'ai-settings.provider.title' | translate }}</h3>
-    <button appIconCommand type="button" class="add-provider" [label]="'ai-settings.provider.add' | translate" (click)="add()">
-      <fa-icon [icon]="icons.add" aria-hidden="true" />
-    </button>
+    <span class="head-commands">
+      <button appIconCommand type="button" class="discover-providers" [label]="'ai-settings.provider.discover' | translate" (click)="discover()">
+        <fa-icon [icon]="icons.discover" aria-hidden="true" />
+      </button>
+      <button appIconCommand type="button" class="add-provider" [label]="'ai-settings.provider.add' | translate" (click)="add()">
+        <fa-icon [icon]="icons.add" aria-hidden="true" />
+      </button>
+    </span>
   </div>
   <div class="container-line"></div>
 

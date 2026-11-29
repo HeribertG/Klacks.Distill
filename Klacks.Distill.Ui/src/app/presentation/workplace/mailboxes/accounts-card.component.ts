@@ -52,6 +52,7 @@ import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-ac
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { isAccountIconKey } from '../../../domain/helpers/account-icon.helper';
+import { LARGE_DIALOG } from '../../shared/dialog/dialog-sizes.constants';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { StatusDotComponent } from '../../shared/status-dot/status-dot.component';
@@ -113,7 +114,6 @@ const TELEGRAM_ADDED_KEY = 'telegram-sign-in.added';
 const TELEGRAM_RENEWED_KEY = 'telegram-sign-in.renewed';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
 const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
-const LARGE_DIALOG = 'lg';
 
 @Component({
   selector: 'app-accounts-card',

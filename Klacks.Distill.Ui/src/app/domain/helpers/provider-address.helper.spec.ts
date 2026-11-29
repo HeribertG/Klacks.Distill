@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { endpointChanged, isAbsoluteHttpUrl, isAllowedNewProviderAddress, isThisComputer } from './provider-address.helper';
+import { endpointChanged, isAbsoluteHttpUrl, isAllowedProviderAddress, isThisComputer, storedAddressLength } from './provider-address.helper';
 
 describe('endpointChanged', () => {
   const stored = 'https://api.deepseek.com/v1/';
@@ -62,17 +62,48 @@ describe('isThisComputer', () => {
   });
 });
 
-describe('isAllowedNewProviderAddress', () => {
-  it('allows https and http to this computer', () => {
-    expect(isAllowedNewProviderAddress('https://api.example.org/v1/')).toBe(true);
-    expect(isAllowedNewProviderAddress(' http://localhost:11434/v1/ ')).toBe(true);
+describe('isAllowedProviderAddress', () => {
+  it('allows https with and without a key', () => {
+    expect(isAllowedProviderAddress('https://api.example.org/v1/', true)).toBe(true);
+    expect(isAllowedProviderAddress('https://api.example.org/v1/', false)).toBe(true);
   });
 
-  it('refuses http to another host, user info, a fragment and anything that is no address', () => {
-    expect(isAllowedNewProviderAddress('http://api.example.org/')).toBe(false);
-    expect(isAllowedNewProviderAddress('https://u:p@api.example.org/')).toBe(false);
-    expect(isAllowedNewProviderAddress('https://api.example.org/#x')).toBe(false);
-    expect(isAllowedNewProviderAddress('https://api.example.org/#')).toBe(false);
-    expect(isAllowedNewProviderAddress('nope')).toBe(false);
+  it('allows http to this computer with and without a key', () => {
+    expect(isAllowedProviderAddress(' http://localhost:11434/v1/ ', true)).toBe(true);
+    expect(isAllowedProviderAddress('http://127.0.0.1:11434/', true)).toBe(true);
+    expect(isAllowedProviderAddress('http://[::1]:11434/', true)).toBe(true);
+    expect(isAllowedProviderAddress('http://localhost:11434/v1/', false)).toBe(true);
+  });
+
+  it('allows http to another computer only while the provider needs no key', () => {
+    expect(isAllowedProviderAddress('http://192.168.0.5:11434/v1/', false)).toBe(true);
+    expect(isAllowedProviderAddress('http://192.168.0.5:11434/v1/', true)).toBe(false);
+    expect(isAllowedProviderAddress('http://api.example.org/', true)).toBe(false);
+  });
+
+  it('refuses user info, a query, a fragment and anything that is no address, with or without a key', () => {
+    for (const requiresApiKey of [true, false]) {
+      expect(isAllowedProviderAddress('https://u:p@api.example.org/', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('https://u@api.example.org/', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('https://@api.example.org/', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('https://api.example.org/#x', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('https://api.example.org/#', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('https://api.example.org/v1?key=1', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('https://api.example.org/v1?', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('ftp://api.example.org/', requiresApiKey)).toBe(false);
+      expect(isAllowedProviderAddress('nope', requiresApiKey)).toBe(false);
+    }
+  });
+
+  it('does not take an at sign in the path for user info', () => {
+    expect(isAllowedProviderAddress('https://api.example.org/v1/@team/', true)).toBe(true);
+  });
+});
+
+describe('storedAddressLength', () => {
+  it('counts the trailing slash the server appends', () => {
+    expect(storedAddressLength('https://a.example.org')).toBe('https://a.example.org/'.length);
+    expect(storedAddressLength('https://a.example.org/')).toBe('https://a.example.org/'.length);
+    expect(storedAddressLength('  https://a.example.org  ')).toBe('https://a.example.org/'.length);
   });
 });

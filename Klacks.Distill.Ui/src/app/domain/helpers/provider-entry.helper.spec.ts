@@ -4,6 +4,7 @@ import { ProviderAddEntries } from '../models/llm/provider-add-entries.interface
 import {
   PROVIDER_ADDRESS_NOT_ALLOWED_KEY,
   PROVIDER_ADDRESS_NOT_URL_KEY,
+  PROVIDER_API_VERSION_INVALID_KEY,
   PROVIDER_ID_INVALID_KEY,
   PROVIDER_ID_REQUIRED_KEY,
   PROVIDER_NAME_REQUIRED_KEY,
@@ -11,6 +12,7 @@ import {
   PROVIDER_TOO_LONG_KEY,
   parsePriority,
   providerAddErrorKey,
+  providerAddressErrorKey,
   providerCommonErrorKey,
 } from './provider-entry.helper';
 
@@ -18,6 +20,7 @@ const entries = (overrides: Partial<ProviderAddEntries> = {}): ProviderAddEntrie
   providerId: 'my-ai',
   providerName: 'My AI',
   baseUrl: '',
+  requiresApiKey: true,
   apiVersion: '',
   priorityText: '10',
   ...overrides,
@@ -48,6 +51,15 @@ describe('providerCommonErrorKey', () => {
     expect(providerCommonErrorKey(entries({ providerName: 'n'.repeat(101) }))).toBe(PROVIDER_TOO_LONG_KEY);
     expect(providerCommonErrorKey(entries({ apiVersion: 'v'.repeat(51) }))).toBe(PROVIDER_TOO_LONG_KEY);
     expect(providerCommonErrorKey(entries({ providerName: 'n'.repeat(100), apiVersion: 'v'.repeat(50) }))).toBeNull();
+  });
+
+  it.each(['v 1', 'v/1', 'ä1', 'v.1 beta'])('refuses the API version "%s" with the letters, digits, dot, dash and underscore rule', (apiVersion) => {
+    expect(providerCommonErrorKey(entries({ apiVersion }))).toBe(PROVIDER_API_VERSION_INVALID_KEY);
+  });
+
+  it('accepts an API version such as 2023-06-01 or v1.2_beta', () => {
+    expect(providerCommonErrorKey(entries({ apiVersion: '2023-06-01' }))).toBeNull();
+    expect(providerCommonErrorKey(entries({ apiVersion: ' v1.2_beta ' }))).toBeNull();
   });
 
   it('refuses a priority outside 1 to 100', () => {
@@ -102,8 +114,38 @@ describe('providerAddErrorKey', () => {
     expect(providerAddErrorKey(entries({ baseUrl: `https://a.example.org/${'p'.repeat(500)}` }))).toBe(PROVIDER_TOO_LONG_KEY);
   });
 
+  it('counts the trailing slash the server adds: 499 characters fit, 500 with a slash fit, 500 without are one too many', () => {
+    const prefix = 'https://a.example.org/';
+    expect(providerAddErrorKey(entries({ baseUrl: prefix + 'p'.repeat(499 - prefix.length) }))).toBeNull();
+    expect(providerAddErrorKey(entries({ baseUrl: prefix + 'p'.repeat(499 - prefix.length) + '/' }))).toBeNull();
+    expect(providerAddErrorKey(entries({ baseUrl: prefix + 'p'.repeat(500 - prefix.length) }))).toBe(PROVIDER_TOO_LONG_KEY);
+  });
+
+  it('allows http to another computer only when the provider needs no key', () => {
+    expect(providerAddErrorKey(entries({ baseUrl: 'http://192.168.0.5:11434/v1/', requiresApiKey: false }))).toBeNull();
+    expect(providerAddErrorKey(entries({ baseUrl: 'http://192.168.0.5:11434/v1/', requiresApiKey: true }))).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
+  });
+
+  it('refuses an address with a query', () => {
+    expect(providerAddErrorKey(entries({ baseUrl: 'https://api.example.org/v1/?key=1' }))).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
+  });
+
   it('reports the common problems after the id', () => {
     expect(providerAddErrorKey(entries({ providerName: '' }))).toBe(PROVIDER_NAME_REQUIRED_KEY);
     expect(providerAddErrorKey(entries({ priorityText: 'x' }))).toBe(PROVIDER_PRIORITY_INVALID_KEY);
+  });
+});
+
+describe('providerAddressErrorKey', () => {
+  it('has no problem for a blank address', () => {
+    expect(providerAddressErrorKey('  ', true)).toBeNull();
+  });
+
+  it('applies the one endpoint rule with the key situation', () => {
+    expect(providerAddressErrorKey('https://api.example.org/v1/', true)).toBeNull();
+    expect(providerAddressErrorKey('http://localhost:11434/v1/', true)).toBeNull();
+    expect(providerAddressErrorKey('http://lan.example.org/v1/', false)).toBeNull();
+    expect(providerAddressErrorKey('http://lan.example.org/v1/', true)).toBe(PROVIDER_ADDRESS_NOT_ALLOWED_KEY);
+    expect(providerAddressErrorKey('ftp://lan.example.org/', false)).toBe(PROVIDER_ADDRESS_NOT_URL_KEY);
   });
 });

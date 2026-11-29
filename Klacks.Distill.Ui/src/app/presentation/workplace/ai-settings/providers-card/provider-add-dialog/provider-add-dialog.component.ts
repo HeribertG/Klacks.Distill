@@ -141,6 +141,7 @@ export class ProviderAddDialogComponent {
       providerId: this.providerId(),
       providerName: this.providerName(),
       baseUrl: this.baseUrl(),
+      requiresApiKey: this.requiresApiKey(),
       apiVersion: this.apiVersion(),
       priorityText: this.priorityText(),
     });

@@ -1,0 +1,107 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="provider-discover-title">{{ 'ai-settings.provider.discover' | translate }}</h2>
+</div>
+<div class="modal-body" [attr.aria-busy]="loading() || busy()">
+  <div class="status" id="provider-discover-status" role="status">
+    @if (loading()) {
+      {{ 'ai-settings.provider.discover-loading' | translate }}
+    } @else if (busy()) {
+      {{ 'ai-settings.provider.discover-importing' | translate }}
+    } @else if (finished()) {
+      {{ importedKey | translate: { count: createdCount() } }}
+    }
+  </div>
+
+  <div class="field-error" id="provider-discover-error" role="alert" aria-live="assertive">
+    @if (errorKey(); as key) {
+      {{ key | translate }}
+    }
+  </div>
+
+  @if (results().length > 0) {
+    <ul class="results" id="provider-discover-results">
+      @for (result of results(); track result.providerId) {
+        <li class="result" [class.is-created]="result.status === 'created'" [class.is-failed]="result.status === 'failed'">
+          <fa-icon class="result-icon" [icon]="importIcons[result.status]" aria-hidden="true" />
+          <span class="name">{{ result.providerName }}</span>
+          <span class="result-text">
+            @if (importTextKeys[result.status]; as textKey) {
+              {{ textKey | translate }}
+            } @else if (result.errorKey; as key) {
+              {{ key | translate }}
+            }
+          </span>
+        </li>
+      }
+    </ul>
+    @if (finished() && createdCount() > 0) {
+      <p class="note" id="provider-discover-hint">{{ 'ai-settings.provider.discover-created-hint' | translate }}</p>
+    }
+  } @else if (!loading() && errorKey() === null) {
+    @if (candidates().length === 0) {
+      <p class="empty" id="provider-discover-empty">{{ 'ai-settings.provider.discover-empty' | translate }}</p>
+    } @else {
+      <p class="note">{{ 'ai-settings.provider.discover-intro' | translate }}</p>
+      <ul class="candidates" id="provider-discover-list">
+        @for (candidate of candidates(); track candidate.providerId) {
+          @let selectable = isSelectable(candidate);
+          @let boxId = 'provider-discover-' + candidate.providerId;
+          <li class="candidate">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              #box
+              [id]="boxId"
+              [checked]="isSelected(candidate.providerId)"
+              [disabled]="busy() || !selectable"
+              [attr.title]="selectable ? null : ('ai-settings.provider.discover-not-selectable' | translate)"
+              [attr.aria-describedby]="boxId + '-state'"
+              (change)="toggle(candidate, box.checked)"
+            />
+            <label class="candidate-text" [for]="boxId">
+              <span class="name">{{ candidate.providerName }}</span>
+              <small class="address">{{ candidate.baseUrl }}</small>
+            </label>
+            <span class="candidate-state" [id]="boxId + '-state'">
+              <span class="key-marker">
+                {{ (candidate.requiresApiKey ? 'ai-settings.provider.discover-needs-key' : 'ai-settings.provider.discover-needs-no-key') | translate }}
+              </span>
+              <span class="connectivity" [class.is-unreachable]="!selectable">
+                <fa-icon [icon]="connectivityIcons[candidate.connectivity]" aria-hidden="true" />
+                {{ connectivityTextKeys[candidate.connectivity] | translate }}
+              </span>
+            </span>
+            @if (docsLink(candidate); as link) {
+              <a
+                class="docs-link"
+                [href]="link"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.title]="'ai-settings.provider.discover-docs' | translate: { name: candidate.providerName }"
+                [attr.aria-label]="'ai-settings.provider.discover-docs' | translate: { name: candidate.providerName }"
+              >
+                <fa-icon [icon]="docsIcon" aria-hidden="true" />
+              </a>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>
+<div class="modal-footer">
+  @if (finished()) {
+    <button type="button" class="btn btn-primary close-btn" id="provider-discover-close" #closeButton (click)="close()">{{ 'common.close' | translate }}</button>
+  } @else {
+    <button type="button" class="btn cancel-btn" id="provider-discover-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button
+      type="button"
+      class="btn btn-primary adopt-btn"
+      id="provider-discover-adopt"
+      [disabled]="busy() || loading() || selectedCount() === 0"
+      (click)="adopt()"
+    >
+      {{ 'ai-settings.provider.discover-adopt' | translate: { count: selectedCount() } }}
+    </button>
+  }
+</div>

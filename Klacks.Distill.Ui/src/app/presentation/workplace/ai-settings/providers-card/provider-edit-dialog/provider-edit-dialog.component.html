@@ -16,9 +16,10 @@
         #nameInput
         [value]="providerName()"
         [attr.maxlength]="nameMaxLength"
-        aria-describedby="provider-edit-error"
+        aria-describedby="provider-edit-name-hint provider-edit-error"
         (input)="providerName.set(nameInput.value)"
       />
+      <div class="form-text" id="provider-edit-name-hint">{{ 'ai-settings.provider.field.name-hint' | translate }}</div>
     </div>
 
     <div class="form-check field">
@@ -135,9 +136,15 @@
         id="provider-edit-requires-key"
         #requiresKey
         [checked]="requiresApiKey()"
+        aria-describedby="provider-edit-requires-key-hint"
         (change)="toggleRequiresKey(requiresKey.checked)"
       />
       <label class="form-check-label" for="provider-edit-requires-key">{{ 'ai-settings.provider.field.requires-key' | translate }}</label>
+      <div class="form-text" id="provider-edit-requires-key-hint" role="status">
+        @if (showKeyDeleteHint()) {
+          {{ 'ai-settings.provider.key-delete-on-save' | translate }}
+        }
+      </div>
     </div>
 
     @if (showAddressWarning()) {

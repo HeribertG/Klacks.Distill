@@ -32,9 +32,10 @@
         #nameInput
         [value]="providerName()"
         [attr.maxlength]="nameMaxLength"
-        aria-describedby="provider-add-error"
+        aria-describedby="provider-add-name-hint provider-add-error"
         (input)="providerName.set(nameInput.value)"
       />
+      <div class="form-text" id="provider-add-name-hint">{{ 'ai-settings.provider.field.name-hint' | translate }}</div>
     </div>
 
     <div class="field">

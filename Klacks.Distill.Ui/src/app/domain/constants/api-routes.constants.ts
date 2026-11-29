@@ -19,6 +19,7 @@ export const ApiRoutes = {
   MESSAGES_BULK: '/api/messages/bulk',
   MESSAGES_FAILED: '/api/messages/failed',
   LLM_PROVIDERS: '/api/llm/providers',
+  LLM_PROVIDERS_DISCOVER: '/api/llm/providers/discover',
   LLM_MODELS: '/api/llm/models',
   SETTINGS: '/api/settings',
   PIPELINE_START: '/api/pipeline/start',
