@@ -173,6 +173,21 @@ public class HelperSessionTests
     }
 
     [Test]
+    public async Task A_shutdown_of_a_session_that_ended_already_writes_nothing_and_logs_nothing()
+    {
+        var fake = new FakeHelper();
+        var session = Session(fake, HelperNetwork.WhatsApp);
+        await session.OpenAsync(CancellationToken.None);
+        await session.ShutdownAsync();
+        var written = fake.Received.Count;
+
+        await session.ShutdownAsync();
+
+        fake.Received.Count.ShouldBe(written);
+        _logs.Messages.ShouldNotContain(message => message.Contains(HelperFaultCodes.StdinBroken, StringComparison.Ordinal));
+    }
+
+    [Test]
     public async Task A_helper_that_ignores_shutdown_is_signalled_and_killed_after_its_graces()
     {
         var fake = new FakeHelper { ExitOnShutdown = false };

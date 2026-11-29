@@ -29,7 +29,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// <see cref="UnlinkAsync"/>) run one at a time and give null when no answer came in time. <see cref="ShutdownAsync"/> waits for the
 /// message in flight (at most <see cref="LinkedDeviceDefaults.IntakeDeadlineSeconds"/>), writes <c>shutdown</c>, waits
 /// <see cref="LinkedDeviceDefaults.ShutdownGraceSeconds"/> (not when <c>shutdown</c> could not be written), then signals
-/// termination, waits <see cref="LinkedDeviceDefaults.TerminateGraceSeconds"/> and kills. Every write to stdin is bounded by
+/// termination, waits <see cref="LinkedDeviceDefaults.TerminateGraceSeconds"/> and kills; on a session that has ended already it
+/// does nothing (the host may stop twice). Every write to stdin is bounded by
 /// <see cref="LinkedDeviceDefaults.StdinWriteTimeoutSeconds"/>; a broken or stuck stdin ends the session (<c>stdinBroken</c>). Every
 /// wait is measured on the injected time provider. Log lines carry the account id, fixed codes and field names only.
 /// </summary>
@@ -178,6 +179,11 @@ public sealed class HelperSession(
         Task idle;
         lock (_gate)
         {
+            if (_endReason is not null)
+            {
+                return;
+            }
+
             _stopping = true;
             idle = _idle.Task;
         }
