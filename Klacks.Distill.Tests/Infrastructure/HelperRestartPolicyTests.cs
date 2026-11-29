@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Shouldly;
 
@@ -61,6 +62,26 @@ public class HelperRestartPolicyTests
 
         policy.Started(Start.AddMinutes(55));
         policy.Crashed(Start.AddMinutes(56)).GiveUp.ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_failure_of_distill_backs_off_up_to_five_minutes_and_never_counts_toward_the_crash_limit()
+    {
+        var policy = new HelperRestartPolicy();
+        var delays = new List<TimeSpan>();
+        for (var failure = 0; failure < 12; failure++)
+        {
+            policy.Started(Start.AddMinutes(failure));
+            delays.Add(policy.DistillFailed(Start.AddMinutes(failure).AddSeconds(30)));
+        }
+
+        delays.Take(3).ShouldBe([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)]);
+        delays[^1].ShouldBe(TimeSpan.FromSeconds(LinkedDeviceDefaults.RestartBackoffMaxSeconds));
+        for (var crash = 0; crash < LinkedDeviceDefaults.CrashLimit - 1; crash++)
+        {
+            policy.Started(Start.AddMinutes(20 + crash));
+            policy.Crashed(Start.AddMinutes(20 + crash).AddSeconds(30)).GiveUp.ShouldBeFalse();
+        }
     }
 
     [Test]

@@ -8,8 +8,9 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// Design D7: after an unexpected exit, start again after 2 s, 4 s, 8 s … up to 5 minutes; a run of
 /// <see cref="LinkedDeviceDefaults.HealthyResetMinutes"/> minutes without a crash resets the back-off; the
 /// <see cref="LinkedDeviceDefaults.CrashLimit"/>th crash within <see cref="LinkedDeviceDefaults.CrashWindowMinutes"/> minutes gives up
-/// until <see cref="Reset"/> («Erneut versuchen» or a Distill restart). Pure; the caller passes the times. Not thread-safe: one per
-/// account, used under the supervisor's slot gate.
+/// until <see cref="Reset"/> («Erneut versuchen» or a Distill restart). A session that ended because Distill could not handle a line
+/// (<see cref="DistillFailed"/>, Distill's own fault, for example its database) backs off the same way but never counts toward the
+/// crash limit. Pure; the caller passes the times. Not thread-safe: one per account, used under the supervisor's slot gate.
 /// </summary>
 public sealed class HelperRestartPolicy
 {
@@ -23,23 +24,30 @@ public sealed class HelperRestartPolicy
 
     public HelperRestartDecision Crashed(DateTime nowUtc)
     {
-        if (_startedUtc is { } started && nowUtc - started >= TimeSpan.FromMinutes(LinkedDeviceDefaults.HealthyResetMinutes))
-        {
-            _exponent = 0;
-        }
-
         _crashes.Add(nowUtc);
         _crashes.RemoveAll(crash => nowUtc - crash > TimeSpan.FromMinutes(LinkedDeviceDefaults.CrashWindowMinutes));
-        var seconds = Math.Min(
-            LinkedDeviceDefaults.RestartBackoffFirstSeconds * Math.Pow(BackoffFactor, _exponent), LinkedDeviceDefaults.RestartBackoffMaxSeconds);
-        _exponent++;
-        return new HelperRestartDecision(_crashes.Count >= LinkedDeviceDefaults.CrashLimit, TimeSpan.FromSeconds(seconds));
+        return new HelperRestartDecision(_crashes.Count >= LinkedDeviceDefaults.CrashLimit, NextDelay(nowUtc));
     }
+
+    public TimeSpan DistillFailed(DateTime nowUtc) => NextDelay(nowUtc);
 
     public void Reset()
     {
         _crashes.Clear();
         _exponent = 0;
         _startedUtc = null;
+    }
+
+    private TimeSpan NextDelay(DateTime nowUtc)
+    {
+        if (_startedUtc is { } started && nowUtc - started >= TimeSpan.FromMinutes(LinkedDeviceDefaults.HealthyResetMinutes))
+        {
+            _exponent = 0;
+        }
+
+        var seconds = Math.Min(
+            LinkedDeviceDefaults.RestartBackoffFirstSeconds * Math.Pow(BackoffFactor, _exponent), LinkedDeviceDefaults.RestartBackoffMaxSeconds);
+        _exponent++;
+        return TimeSpan.FromSeconds(seconds);
     }
 }
