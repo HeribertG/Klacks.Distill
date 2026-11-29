@@ -13,8 +13,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Changes key, endpoint, enabled flag, and (when sent) name, key requirement, API version and priority of one stored provider; a
 /// field left out (null) keeps its stored value. The name is cleaned like an untrusted name; one that is empty after cleaning is
-/// <see cref="UpdateLlmProviderResult.InvalidProviderName"/> and nothing changes. The key is encrypted before it is stored. A request
-/// that sets <c>RequiresApiKey</c> to false deletes the stored key and stores no key it carries (no secret is kept that is never needed).
+/// <see cref="UpdateLlmProviderResult.InvalidProviderName"/> and nothing changes. The key is encrypted before it is stored. Whenever the
+/// resulting provider needs no key (<c>RequiresApiKey</c> sent as false, or stored false and not sent), the stored key is deleted and no
+/// key the request carries is stored (no secret is kept that is never needed).
 /// A sent endpoint goes through <see cref="ProviderBaseUrlRule"/>, the rule of the create route too.
 /// A new endpoint on another scheme, host or port clears the stored key unless a key comes with the same request, so a key never
 /// travels to a host it was not entered for.
@@ -44,7 +45,7 @@ public sealed class UpdateLlmProviderCommandHandler(
 
         var baseUrlSent = !string.IsNullOrWhiteSpace(input.BaseUrl);
         var resultingRequiresApiKey = input.RequiresApiKey ?? provider.RequiresApiKey;
-        var keyDropped = input.ClearApiKey || input.RequiresApiKey == false;
+        var keyDropped = input.ClearApiKey || !resultingRequiresApiKey;
         var endpointChanged = baseUrlSent && !LlmProviderEndpointRule.IsSameEndpoint(provider.BaseUrl, input.BaseUrl!.Trim());
         var newKeySent = !keyDropped && !string.IsNullOrWhiteSpace(input.ApiKey);
         var storedKeyStays = !keyDropped && !endpointChanged && !string.IsNullOrEmpty(provider.ProtectedApiKey);

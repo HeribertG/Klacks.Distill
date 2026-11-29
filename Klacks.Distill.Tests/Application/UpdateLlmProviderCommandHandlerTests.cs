@@ -59,6 +59,20 @@ public class UpdateLlmProviderCommandHandlerTests
     }
 
     [Test]
+    public async Task A_key_sent_for_a_provider_that_needs_none_is_not_stored()
+    {
+        _provider.RequiresApiKey = false;
+
+        var updated = await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }),
+            CancellationToken.None);
+
+        updated.ShouldBe(UpdateLlmProviderResult.Updated);
+        _provider.ProtectedApiKey.ShouldBeNull();
+        _provider.RequiresApiKey.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Without_a_new_key_the_stored_key_and_endpoint_stay()
     {
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
@@ -158,7 +172,7 @@ public class UpdateLlmProviderCommandHandlerTests
     }
 
     [Test]
-    public async Task A_key_in_the_same_request_makes_plain_http_to_another_machine_invalid_even_for_a_key_free_provider()
+    public async Task A_key_sent_with_plain_http_to_another_machine_for_a_key_free_provider_is_dropped_and_never_stored()
     {
         _provider.RequiresApiKey = false;
 
@@ -167,29 +181,25 @@ public class UpdateLlmProviderCommandHandlerTests
                 LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, ApiKey = ApiKey, IsEnabled = true }),
             CancellationToken.None);
 
-        result.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
-        _provider.BaseUrl.ShouldBe(StoredBaseUrl);
+        result.ShouldBe(UpdateLlmProviderResult.Updated);
+        _provider.BaseUrl.ShouldBe(HomeNetworkUrl);
         _provider.ProtectedApiKey.ShouldBeNull();
-        await _repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public async Task A_stored_key_makes_plain_http_to_the_same_machine_invalid_unless_the_same_request_clears_it()
+    public async Task A_stored_key_of_a_key_free_provider_is_deleted_by_any_change_so_plain_http_stays_valid()
     {
         _provider.RequiresApiKey = false;
         _provider.BaseUrl = HomeNetworkUrl;
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
-        var kept = await _handler.Handle(
+        var changed = await _handler.Handle(
             new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = true }),
             CancellationToken.None);
-        var cleared = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ClearApiKey = true, IsEnabled = true }),
-            CancellationToken.None);
 
-        kept.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
-        cleared.ShouldBe(UpdateLlmProviderResult.Updated);
+        changed.ShouldBe(UpdateLlmProviderResult.Updated);
         _provider.ProtectedApiKey.ShouldBeNull();
+        _provider.BaseUrl.ShouldBe(HomeNetworkUrl);
     }
 
     [Test]
