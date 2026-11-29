@@ -9,7 +9,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// Rules for the models the model update takes from a provider's list, whose ids and names are untrusted text. An API model id is taken
 /// only as it is: not empty, at most <see cref="FieldLimits.ModelIdLength"/> characters, and unchanged by name cleaning and trimming (no
-/// control, format or surrounding white-space characters); a changed id could never be called. A name is cleaned with
+/// control, format or surrounding white-space characters); a changed id could never be called. It also holds none of <c>?</c>,
+/// <c>#</c>, <c>%</c>, <c>\</c> and no <c>..</c>, because the id becomes part of a request path (<c>/</c> and <c>:</c> are kept, for
+/// ids such as <c>meta-llama/llama-3.1-8b:free</c>). A name is cleaned with
 /// <see cref="TextSanitizer.CleanName"/> and capped at <see cref="ModelNameMaxLength"/>; when nothing is left, the API model id stands in.
 /// A new model's id is the provider id, a hyphen and a slug of the API model id (lower case; every run of other characters than a-z
 /// and 0-9 becomes one hyphen), cut so that it fits the column, with "-2", "-3", … when it is taken; it is always addressable.
@@ -21,6 +23,8 @@ internal static class SyncedModelRules
     private const char Separator = '-';
     private const string EmptySlug = "model";
     private const int FirstNumberedSuffix = 2;
+    private const string ParentSegment = "..";
+    private static readonly char[] UrlBreakingCharacters = ['?', '#', '%', '\\'];
 
     internal static string NewModelId(string providerId, string apiModelId, Func<string, bool> isTaken)
     {
@@ -38,7 +42,9 @@ internal static class SyncedModelRules
     internal static bool IsUsableApiModelId(string apiModelId) =>
         apiModelId.Length is > 0 and <= FieldLimits.ModelIdLength
         && TextSanitizer.CleanName(apiModelId, FieldLimits.ModelIdLength) == apiModelId
-        && !apiModelId.Any(char.IsWhiteSpace);
+        && !apiModelId.Any(char.IsWhiteSpace)
+        && apiModelId.IndexOfAny(UrlBreakingCharacters) < 0
+        && !apiModelId.Contains(ParentSegment, StringComparison.Ordinal);
 
     internal static string CleanName(string? name, string apiModelId)
     {

@@ -46,6 +46,13 @@ public class SyncedModelRulesTests
     [TestCase("bad\u0007id", false)]
     [TestCase("bad‮id", false)]
     [TestCase("bad id\n", false)]
+    [TestCase("model?x=1", false)]
+    [TestCase("model#frag", false)]
+    [TestCase("model%2F", false)]
+    [TestCase("model\\x", false)]
+    [TestCase("../models", false)]
+    [TestCase("a..b", false)]
+    [TestCase("meta-llama/llama-3.1-8b:free", true)]
     public void Only_a_clean_api_model_id_that_fits_the_column_is_taken(string apiModelId, bool usable)
     {
         SyncedModelRules.IsUsableApiModelId(apiModelId).ShouldBe(usable);
@@ -67,6 +74,8 @@ public class SyncedModelRulesTests
     [TestCase("dall-e-3", true)]
     [TestCase("omni-moderation-latest", true)]
     [TestCase("gpt-4o-realtime-preview", true)]
+    [TestCase("o3-deep-research", true)]
+    [TestCase("sonar-deep-research", true)]
     [TestCase("gpt-4o-mini", false)]
     [TestCase("deepseek-chat", false)]
     public void A_model_whose_id_names_a_non_chat_kind_is_recognised(string apiModelId, bool nonChat)
