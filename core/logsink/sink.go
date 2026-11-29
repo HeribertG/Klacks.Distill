@@ -20,6 +20,7 @@ type Sink struct {
 	level       Level
 	windowStart time.Time
 	written     int
+	trip        func()
 }
 
 type line struct {
