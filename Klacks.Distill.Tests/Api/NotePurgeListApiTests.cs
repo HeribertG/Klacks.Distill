@@ -16,7 +16,7 @@ namespace Klacks.Distill.Tests.Api;
 /// <c>GET /api/notes</c> and its counts over the real application: with the purge switch off every note is listed and counted as
 /// before; with it on (the default), a note whose 90 days are over is not listed, the total and the open count follow, its open link
 /// is not found before the purge deleted it, and the open link of a note the purge deleted (reference removed, mail reference bared,
-/// or a chat note deleted alone) is not found.
+/// or a chat note deleted alone) is not found in both switch states, so that answer comes from the deletion itself.
 /// </summary>
 [TestFixture]
 public class NotePurgeListApiTests
@@ -105,10 +105,11 @@ public class NotePurgeListApiTests
         }
     }
 
-    [Test]
-    public async Task The_open_link_of_a_purged_note_is_not_found()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task The_open_link_of_a_purged_note_is_not_found(bool enabled)
     {
-        await using var factory = new DistillApiFactory();
+        await using var factory = Factory(enabled);
         using var client = await factory.CreateSignedInClientAsync();
         await using (var context = TestDatabase.CreateContext())
         {
@@ -120,10 +121,11 @@ public class NotePurgeListApiTests
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
-    [Test]
-    public async Task The_open_link_of_a_bare_mail_reference_is_not_found()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task The_open_link_of_a_bare_mail_reference_is_not_found(bool enabled)
     {
-        await using var factory = new DistillApiFactory();
+        await using var factory = Factory(enabled);
         using var client = await factory.CreateSignedInClientAsync();
         await using (var context = TestDatabase.CreateContext())
         {
@@ -135,13 +137,14 @@ public class NotePurgeListApiTests
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
-    [Test]
-    public async Task The_open_link_of_a_chat_reference_whose_note_alone_was_deleted_is_not_found()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task The_open_link_of_a_chat_reference_whose_note_alone_was_deleted_is_not_found(bool enabled)
     {
         await PurgeSeed.AddSlackAccountAsync(SlackAccount);
         var chat = await PurgeSeed.AddNoteAsync(
             SlackAccount, PurgeSeed.ChatId, DateTime.UtcNow.AddDays(-ExpiredAgeDays), ChatContext.DirectMessage, MessagePlatform.Slack);
-        await using var factory = new DistillApiFactory();
+        await using var factory = Factory(enabled);
         using var client = await factory.CreateSignedInClientAsync();
         await using (var context = TestDatabase.CreateContext())
         {
@@ -152,6 +155,9 @@ public class NotePurgeListApiTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+
+    private static DistillApiFactory Factory(bool purgeEnabled) =>
+        new(services => services.Configure<DistillOptions>(options => options.NotePurgeEnabled = purgeEnabled));
 
     private static async Task<int> ListedTotalAsync(DistillApiFactory factory)
     {
