@@ -363,6 +363,8 @@ The verdict is decided once, when the mail is first captured, and kept; a later 
 
 Residual risk, stated plainly: a forger can add header fields but cannot remove the provider's, so where the provider stamps its own field on that very mail, an added field can only move the mail to None. That holds **only** there. On a path where the provider stamps none (mail collected from another account, imported or migrated mail, tenant-internal delivery, transport rules), a forged field in the provider's form could stand alone on top and be read as the provider's verdict. A provider row is therefore admitted only for the account domains and delivery paths its supervised check covered, and it can require headers to be absent that mark such paths; one consumer check never stands for company accounts on the same host.
 
+The warning catches naive forgeries only. A forger who knows the rule can turn his mail into an ordinary note: with a broken GitHub DKIM signature, a foreign ARC set, an unparseable `Authentication-Results` field or more than 20 such fields the verdict is None. He can never turn it into a "GitHub" label. The rule "never an open button" holds for every mail judged forged; a mail the forger moved to None is an ordinary note with the open action of any ordinary mail.
+
 ## Retention (the 90-day purge)
 
 Every note is deleted 90 days after it was written, whatever its state: open, with an expected action or a deadline, kept open, done. The 90 days count from the note's creation (`message_note.expires_utc`, set when the note is written); nothing the user does moves that date.

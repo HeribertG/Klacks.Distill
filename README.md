@@ -165,6 +165,11 @@ Mailanbieter in die Mail geschrieben hat.
   Jemand gibt sich als GitHub aus.» Diese Notiz hat nie einen Knopf zum Öffnen.
 - Gibt es kein brauchbares Prüfergebnis, wird die Mail eine ganz normale Notiz.
 
+Die Warnung erwischt nur plumpe Fälschungen. Wer die Regel kennt, kann seine gefälschte Mail zu einer normalen Notiz machen (zum
+Beispiel mit einer kaputten GitHub-Signatur oder einem fremden Weiterleitungsstempel), aber nie zu einer Notiz mit dem Hinweis
+«GitHub». Eine Mail, die Distill als Fälschung erkannt hat, bekommt nie einen Knopf zum Öffnen. Der Hinweis «GitHub» heisst nur:
+Die Mail kommt wirklich von GitHub. Ob ihr Inhalt vertrauenswürdig ist, sagt er nicht.
+
 Noch ist kein Mailanbieter freigeschaltet: Jeder Anbieter wird erst nach einer gemeinsamen, nur lesenden Prüfung echter Mails
 aufgenommen, die du selbst aus deinem Postfach exportierst; die Mails verlassen deinen Rechner dabei nicht. Bis dahin beurteilt
 Distill keine Mail, und alle GitHub-Mails sind normale Notizen. Wie viele es waren, steht in den Zählern des Laufs
