@@ -11,5 +11,5 @@ export interface SessionInfo {
   readonly passwordMinLength: number;
   readonly passwordMaxLength: number;
   readonly hasProfilePicture?: boolean;
-  readonly profilePictureVersion?: number;
+  readonly profilePictureVersion?: number | null;
 }
