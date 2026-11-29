@@ -77,6 +77,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="timeProvider">Measures the time limit of a chat account's reading; the system clock when not given</param>
 /// <param name="usageBreaker">The process-wide tally of token usage that could not be stored and the model gate it closes (a
 /// singleton in the application; when not given, one that lives as long as this pipeline instance)</param>
+/// <param name="verdictProviders">The provider rows whose verdict is trusted; the shipped table (<see cref="TrustedVerdictProviders.All"/>) when not given. Tests pass their own rows.</param>
 public sealed class DistillPipeline(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -92,7 +93,8 @@ public sealed class DistillPipeline(
     IDistillSettingsProvider settings,
     ILogger<DistillPipeline> logger,
     TimeProvider? timeProvider = null,
-    UsageRecordingBreaker? usageBreaker = null) : IDistillPipeline
+    UsageRecordingBreaker? usageBreaker = null,
+    IReadOnlyList<TrustedVerdictProvider>? verdictProviders = null) : IDistillPipeline
 {
     private const int MailFirst = 0;
     private const int OthersAfterMail = 1;
@@ -101,7 +103,8 @@ public sealed class DistillPipeline(
 
     private MessageProcessor Processor =>
         _processor ??= new MessageProcessor(
-            accounts, messages, usage, distiller, bulkChecker, clock, settings, usageBreaker ?? new UsageRecordingBreaker(), logger);
+            accounts, messages, usage, distiller, bulkChecker, clock, settings, usageBreaker ?? new UsageRecordingBreaker(), logger,
+            verdictProviders);
 
     private ChatAccountPass? _chatPass;
 

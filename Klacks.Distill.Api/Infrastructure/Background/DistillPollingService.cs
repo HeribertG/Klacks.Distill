@@ -55,10 +55,11 @@ public sealed class DistillPollingService(
             var pipeline = ResolvePipeline(scope.ServiceProvider);
             var result = await pipeline.RunOnceAsync(stoppingToken);
             logger.LogInformation(
-                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}, bulk promoted {BulkPromoted}, bulk unchecked {BulkUnchecked}, bulk rechecked {BulkRechecked}, bulk recheck promoted {BulkRecheckPromoted}, bulk recheck given up {BulkRecheckGivenUp}, bulk recheck gone {BulkRecheckGone}, model gate {ModelGateCause}, notes purged {NotesPurged}, references removed {ReferencesRemoved}, references bared {ReferencesBared}",
+                "Pipeline pass: fetched {Fetched}, distilled {Distilled}, bulk {Bulk}, failed {Failed}, deferred {Deferred}, over budget {SkippedForBudget}, no LLM {SkippedNoLlm}, LLM unavailable {LlmUnavailable}, bulk promoted {BulkPromoted}, bulk unchecked {BulkUnchecked}, bulk rechecked {BulkRechecked}, bulk recheck promoted {BulkRecheckPromoted}, bulk recheck given up {BulkRecheckGivenUp}, bulk recheck gone {BulkRecheckGone}, model gate {ModelGateCause}, notes purged {NotesPurged}, references removed {ReferencesRemoved}, references bared {ReferencesBared}, service warnings {ServiceWarnings}, service unverified {ServiceUnverified}",
                 result.Fetched, result.Distilled, result.Bulk, result.Failed, result.Deferred, result.SkippedForBudget, result.SkippedNoLlm, result.LlmUnavailable,
                 result.BulkPromoted, result.BulkUnchecked, result.BulkRechecked, result.BulkRecheckPromoted, result.BulkRecheckGivenUp, result.BulkRecheckGone,
-                result.ModelGateCause ?? ModelGateOpen, result.NotesPurged, result.ReferencesRemoved, result.ReferencesBared);
+                result.ModelGateCause ?? ModelGateOpen, result.NotesPurged, result.ReferencesRemoved, result.ReferencesBared,
+                result.ServiceWarnings, result.ServiceUnverified);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

@@ -64,6 +64,16 @@ public class MailAuthenticationFactsReaderTests
     }
 
     [Test]
+    public void A_bare_none_field_is_read_as_an_authserv_id_named_none_without_any_method()
+    {
+        var field = Read(AuthenticityFixtures.Mail("GitHub <notifications@github.com>", ["Authentication-Results: none"])).Fields.Single();
+
+        field.Parsed.ShouldBeTrue();
+        field.AuthServId.ShouldBe("none");
+        field.Methods.ShouldBeEmpty();
+    }
+
+    [Test]
     public void More_than_twenty_fields_are_flagged_and_only_twenty_kept()
     {
         var many = Enumerable.Range(0, FieldLimit + 1).Select(index => $"Authentication-Results: relay{index}.example; spf=pass").ToArray();

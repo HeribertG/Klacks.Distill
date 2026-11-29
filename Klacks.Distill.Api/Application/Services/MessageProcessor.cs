@@ -24,7 +24,10 @@ namespace Klacks.Distill.Api.Application.Services;
 /// references are always excluded, whatever the reader said), and never unflagged. A flagged reference, and every pending reference of an account that is NotifyOnly
 /// now, gets the template note (with the account's preview when it is on and the message is at hand) before the bulk check and every
 /// LLM gate: no model, a budget of 0 or a provider that is down never blocks it, no token is counted, and it uses no attempt unless
-/// storing fails. Before anything is handed to the distiller or the bulk checker, the reference is checked with
+/// storing fails. A new mail reference stores the service verdict (<see cref="ServiceAuthenticityRule"/>, decided once from the
+/// reader's facts and the provider row of the account's host; a reference found again keeps its verdict). A reference whose stored
+/// verdict is Failed gets the fixed warning note right after the NotifyOnly branch, before the bulk check and every LLM gate, and
+/// keeps no Message-ID; a verified notification of a known service skips the bulk check (<see cref="ServiceNotificationRule"/>). Before anything is handed to the distiller or the bulk checker, the reference is checked with
 /// <see cref="AiExclusionGuard"/>; a reference that may not reach a model (here, or refused by a model-facing component with
 /// <see cref="AiExcludedMessageException"/>) is a programming error: it is logged as an error with its id only and marked failed at
 /// once. Right before a chat message with context is distilled, the context ids are checked again against the references excluded
@@ -61,6 +64,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="settings">Daily token budget and note language, read once per pass</param>
 /// <param name="breaker">The process-wide tally of unstored usage and the model gate it closes</param>
 /// <param name="logger">The pipeline's logger</param>
+/// <param name="verdictProviders">The provider rows whose verdict is trusted (<see cref="TrustedVerdictProviders.All"/> when not given)</param>
 internal sealed class MessageProcessor(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -70,9 +74,12 @@ internal sealed class MessageProcessor(
     IDistillClock clock,
     IDistillSettingsProvider settings,
     UsageRecordingBreaker breaker,
-    ILogger logger)
+    ILogger logger,
+    IReadOnlyList<TrustedVerdictProvider>? verdictProviders = null)
 {
     private static readonly IReadOnlySet<string> NoExcludedIds = new HashSet<string>(StringComparer.Ordinal);
+
+    private readonly IReadOnlyList<TrustedVerdictProvider> _verdictProviders = verdictProviders ?? TrustedVerdictProviders.All;
 
     internal async Task<MessageStep> ProcessMessageAsync(
         SourceAccount account, SourceMessage message, ConfiguredLlm? llm, PipelineCounters counters, SourceProcessingMode readMode,
@@ -103,7 +110,8 @@ internal sealed class MessageProcessor(
         var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
         if (messageRef is null)
         {
-            messageRef = NewRef(account, message, await SubjectOfAsync(message, cancellationToken), readWithoutAi);
+            var verdict = VerdictOf(account, message);
+            messageRef = NewRef(account, message, await SubjectOfAsync(message, cancellationToken), readWithoutAi, verdict);
             if (message.IsChatBacklog)
             {
                 await messages.AddChatBacklogRefAsync(messageRef, cancellationToken);
@@ -111,6 +119,11 @@ internal sealed class MessageProcessor(
             else
             {
                 await messages.AddRefAsync(messageRef, cancellationToken);
+            }
+
+            if (verdict.ClaimsService && verdict.Authenticity == ServiceAuthenticity.None)
+            {
+                counters.ServiceUnverified++;
             }
         }
 
@@ -124,7 +137,12 @@ internal sealed class MessageProcessor(
             return await NotifyAsync(account, messageRef, message, counters, cancellationToken);
         }
 
-        if (message.IsBulk && !messageRef.BulkPreChecked)
+        if (messageRef.ServiceAuthenticity == ServiceAuthenticity.Failed)
+        {
+            return await WarnAsync(messageRef, counters, cancellationToken);
+        }
+
+        if (message.IsBulk && !messageRef.BulkPreChecked && !ServiceNotificationRule.SkipsBulkCheck(messageRef))
         {
             var decision = await PreCheckBulkAsync(account, messageRef, message, llm, counters, cancellationToken);
             if (decision == BulkDecision.Refused)
@@ -246,6 +264,34 @@ internal sealed class MessageProcessor(
         counters.Notified++;
         return MessageStep.Passed;
     }
+
+    /// <summary>
+    /// Writes the warning note of a reference whose stored verdict is Failed (design D17): fixed texts in the note language, no model,
+    /// no token, no expected action, no deadline. It runs before the bulk check and every LLM gate, so no model and a budget of 0
+    /// never block it; it uses an attempt only when storing fails.
+    /// </summary>
+    private async Task<MessageStep> WarnAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
+        messageRef.State = ProcessingState.Distilled;
+        var note = NewNote(messageRef, ServiceWarningNoteFactory.Create(messageRef.ServiceKey, noteLanguage), NoteGistKind.Template);
+        if (!await TrySaveStateAsync(messageRef, note, cancellationToken))
+        {
+            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+        }
+
+        counters.ServiceWarnings++;
+        return MessageStep.Passed;
+    }
+
+    /// <summary>
+    /// The service verdict of a new mail reference, decided once from the facts the reader took and the provider row of the account's
+    /// IMAP host; None for a chat message, an account that is not a mailbox and a message without facts.
+    /// </summary>
+    private ServiceVerdict VerdictOf(SourceAccount account, SourceMessage message) =>
+        SourceAccountKinds.IsMailbox(account) && message.ChatContext is null && message.Authentication is { } facts
+            ? ServiceAuthenticityRule.Decide(TrustedVerdictProviders.Find(_verdictProviders, account.Host, account.UserName), facts)
+            : ServiceVerdict.None;
 
     private static NoteGist? PreviewOf(SourceMessage message)
     {
@@ -585,7 +631,7 @@ internal sealed class MessageProcessor(
     /// </summary>
     internal MessageRef NewSkippedRef(SourceAccount account, SourceMessage message, string externalId)
     {
-        var skipped = NewRef(account, message, message.Subject, readWithoutAi: false);
+        var skipped = NewRef(account, message, message.Subject, readWithoutAi: false, VerdictOf(account, message));
         skipped.ExternalId = externalId;
         skipped.Platform = SourceAccountKinds.PlatformsOf(account) is { } platforms && platforms.Contains(message.Platform)
             ? message.Platform
@@ -597,7 +643,7 @@ internal sealed class MessageProcessor(
         return skipped;
     }
 
-    private MessageRef NewRef(SourceAccount account, SourceMessage message, string subject, bool readWithoutAi) => new()
+    private MessageRef NewRef(SourceAccount account, SourceMessage message, string subject, bool readWithoutAi, ServiceVerdict verdict) => new()
     {
         Id = Guid.NewGuid(),
         SourceAccountId = account.Id,
@@ -614,7 +660,11 @@ internal sealed class MessageProcessor(
             || SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.NotifyOnly,
         ChatThreadTs = message.ThreadTs is { } threadTs && ChatMessageId.IsTimestamp(threadTs) ? threadTs : null,
         SenderIsBot = message.IsFromBot,
-        InternetMessageId = message.ChatContext is null ? InternetMessageIdRule.Normalize(message.InternetMessageId) : null,
+        InternetMessageId = message.ChatContext is null && verdict.Authenticity != ServiceAuthenticity.Failed
+            ? InternetMessageIdRule.Normalize(message.InternetMessageId)
+            : null,
+        ServiceKey = verdict.ServiceKey,
+        ServiceAuthenticity = verdict.Authenticity,
     };
 
     private MessageNote NewNote(MessageRef messageRef, DistilledNote note, NoteGistKind gistKind) => new()

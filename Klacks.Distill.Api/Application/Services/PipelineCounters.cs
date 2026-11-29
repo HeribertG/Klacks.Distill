@@ -41,6 +41,10 @@ internal sealed class PipelineCounters
 
     internal int Notified { get; set; }
 
+    internal int ServiceWarnings { get; set; }
+
+    internal int ServiceUnverified { get; set; }
+
     internal bool ProviderDown { get; set; }
 
     internal string? ModelGateCause { get; set; }
@@ -49,5 +53,6 @@ internal sealed class PipelineCounters
 
     internal PipelineRunResult ToResult() =>
         new(Fetched, Distilled, Bulk, Failed, Deferred, SkippedForBudget, SkippedNoLlm, LlmUnavailable, BulkPromoted, BulkUnchecked,
-            BulkRechecked, BulkRecheckPromoted, BulkRecheckGivenUp, BulkRecheckGone, Notified, ModelGateCause);
+            BulkRechecked, BulkRecheckPromoted, BulkRecheckGivenUp, BulkRecheckGone, Notified, ModelGateCause,
+            ServiceWarnings: ServiceWarnings, ServiceUnverified: ServiceUnverified);
 }

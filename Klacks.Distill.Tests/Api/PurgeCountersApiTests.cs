@@ -29,7 +29,7 @@ public class PurgeCountersApiTests
     {
         var stub = new StubDistillPipeline
         {
-            Result = new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Notified: 0, NotesPurged: 5, ReferencesRemoved: 3, ReferencesBared: 2),
+            Result = new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Notified: 0, NotesPurged: 5, ReferencesRemoved: 3, ReferencesBared: 2, ServiceWarnings: 4, ServiceUnverified: 6),
         };
         await using var factory = new DistillApiFactory(services => services.AddScoped<IDistillPipeline>(provider => new StatusRecordingPipeline(
             stub, provider.GetRequiredService<IPipelineStatusStore>(), provider.GetRequiredService<IDistillClock>())));
@@ -48,5 +48,7 @@ public class PurgeCountersApiTests
         counters.GetProperty("notesPurged").GetInt32().ShouldBe(5);
         counters.GetProperty("referencesRemoved").GetInt32().ShouldBe(3);
         counters.GetProperty("referencesBared").GetInt32().ShouldBe(2);
+        counters.GetProperty("serviceWarnings").GetInt32().ShouldBe(4);
+        counters.GetProperty("serviceUnverified").GetInt32().ShouldBe(6);
     }
 }

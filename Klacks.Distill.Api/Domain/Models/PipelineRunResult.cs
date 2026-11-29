@@ -18,6 +18,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="NotesPurged">Notes deleted by the retention purge at the end of the pass (0 while the purge is off)</param>
 /// <param name="ReferencesRemoved">References deleted by the purge with their notes</param>
 /// <param name="ReferencesBared">Mail references the purge kept as bare ones (ids and times only) until the mailbox position passes them</param>
+/// <param name="ServiceWarnings">Warning notes written for mails whose own provider's check says they do not come from the service they claim (no model call)</param>
+/// <param name="ServiceUnverified">New mail references that claim a known service but got no usable verdict of the account's provider: noted as ordinary mail</param>
 public sealed record PipelineRunResult(
     int Fetched,
     int Distilled,
@@ -37,4 +39,6 @@ public sealed record PipelineRunResult(
     string? ModelGateCause = null,
     int NotesPurged = 0,
     int ReferencesRemoved = 0,
-    int ReferencesBared = 0);
+    int ReferencesBared = 0,
+    int ServiceWarnings = 0,
+    int ServiceUnverified = 0);
