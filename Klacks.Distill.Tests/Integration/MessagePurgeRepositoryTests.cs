@@ -124,6 +124,21 @@ public class MessagePurgeRepositoryTests
     }
 
     [Test]
+    public async Task A_failed_chat_reference_the_failed_list_shows_waits_for_its_own_ninety_days_however_old_its_message_is()
+    {
+        var now = Written.AddDays(100);
+        var floor = RetentionFloor.Of(now, PipelineDefaults.NoteRetentionDays);
+        await PurgeSeed.AddWaitingRefAsync(
+            SlackAccount, PurgeSeed.ChatId, ProcessingState.Failed, now.AddDays(-1), ChatContext.DirectMessage, MessagePlatform.Slack,
+            receivedUtc: floor);
+        await using var context = TestDatabase.CreateContext();
+
+        var due = await new MessagePurgeRepository(context).ListWaitingOlderThanAsync(floor, floor, 10, CancellationToken.None);
+
+        due.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Bare_mail_references_are_listed_and_nothing_else()
     {
         var now = Written.AddDays(100);

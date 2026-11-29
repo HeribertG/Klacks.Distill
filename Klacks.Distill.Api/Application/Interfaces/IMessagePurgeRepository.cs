@@ -17,11 +17,11 @@ public interface IMessagePurgeRepository
     Task<List<PurgeCandidate>> ListWithExpiredNoteAsync(DateTime nowUtc, int take, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lists up to <paramref name="take"/> references that have no note and are not bare yet, oldest first: a reference of a mail
-    /// account once it was created at or before <paramref name="createdAtOrBeforeUtc"/> (waiting, failed and bulk references), a
-    /// reference of a chat account once its message was received at or before <paramref name="floorUtc"/>, however recently the
-    /// reference was created (so a pending chat reference the re-read no longer takes is removed at once, and a reference the rule would
-    /// keep is never listed).
+    /// Lists up to <paramref name="take"/> references that have no note and are not bare yet, oldest first, each once it was created
+    /// at or before <paramref name="createdAtOrBeforeUtc"/> (waiting, failed and bulk references); a reference of a chat account only once
+    /// its message was also received at or before <paramref name="floorUtc"/>, so a reference the rule would keep is never listed. A
+    /// pending chat reference whose message is that old is listed however recently it was created: the chat re-read no longer takes it
+    /// (it lists the exact complement), so it would only wait unseen.
     /// </summary>
     Task<List<PurgeCandidate>> ListWaitingOlderThanAsync(
         DateTime createdAtOrBeforeUtc, DateTime floorUtc, int take, CancellationToken cancellationToken);

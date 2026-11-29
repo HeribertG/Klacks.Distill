@@ -36,7 +36,9 @@ public sealed class MessagePurgeRepository(DistillDbContext context) : IMessageP
             .Where(message => message.State != ProcessingState.Expired
                 && !context.MessageNotes.Any(note => note.MessageRefId == message.Id));
         var mail = waiting.Where(message => message.CreatedUtc <= createdAtOrBeforeUtc && !chatAccountIds.Contains(message.SourceAccountId));
-        var chat = waiting.Where(ChatReferenceRetention.TooOldAt(floorUtc)).Where(message => chatAccountIds.Contains(message.SourceAccountId));
+        var chat = waiting.Where(ChatReferenceRetention.TooOldAt(floorUtc))
+            .Where(message => chatAccountIds.Contains(message.SourceAccountId)
+                && (message.State == ProcessingState.Pending || message.CreatedUtc <= createdAtOrBeforeUtc));
         return (from message in mail.Concat(chat)
                 join account in context.SourceAccounts.AsNoTracking() on message.SourceAccountId equals account.Id
                 orderby message.CreatedUtc, message.Id
