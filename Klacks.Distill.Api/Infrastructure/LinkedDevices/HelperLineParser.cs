@@ -84,8 +84,7 @@ public static class HelperLineParser
         ["location"] = NotifyPreviewLabels.Location, ["other"] = NotifyPreviewLabels.Other,
     };
 
-    private static readonly HashSet<string> LinkFailures =
-        new(["expired", "cancelled", "businessAccount", "alreadyLinked", "networkRefused", "outdated"], StringComparer.Ordinal);
+    private static readonly HashSet<string> LinkFailures = new(HelperContract.LinkFailedReasons, StringComparer.Ordinal);
 
     private static readonly HashSet<string> ErrorCodes =
         new(["unknownCommand", "badCommand", "notStarted", "storeLocked", "storeUnreadable", "storeModeTooWide", "internal"], StringComparer.Ordinal);

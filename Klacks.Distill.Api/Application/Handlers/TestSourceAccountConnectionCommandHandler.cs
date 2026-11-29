@@ -36,7 +36,8 @@ public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceConnectionTester tester,
     ISlackTokenVerifier verifier,
     TelegramAccountSession telegram,
-    LinkedDeviceAccountSession linkedDevices) :IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
+    LinkedDeviceAccountSession linkedDevices)
+    : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
         TestSourceAccountConnectionCommand request, CancellationToken cancellationToken)

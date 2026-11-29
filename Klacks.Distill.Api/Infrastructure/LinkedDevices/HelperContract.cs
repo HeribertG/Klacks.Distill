@@ -5,7 +5,8 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// <summary>
 /// The helper contract of <c>docs/helper-contract.md</c> as code: its version (Distill supports exactly the major <see cref="Major"/>;
 /// a helper with another major is refused), the framing limit (<see cref="MaxLineBytes"/> in both directions, a longer line is a
-/// protocol fault), the message type names of both directions and the field names Distill reads or writes. Nothing here names a
+/// protocol fault), the message type names of both directions, the reasons of <c>linkFailed</c> and the field names Distill reads or
+/// writes. Nothing here names a
 /// network except the two wire values of <c>hello.network</c>.
 /// </summary>
 public static class HelperContract
@@ -48,6 +49,19 @@ public static class HelperContract
     public const string MethodQr = "qr";
     public const string MethodCode = "code";
     public const string LogLevelWarning = "warning";
+
+    public const string LinkFailedExpired = "expired";
+    public const string LinkFailedCancelled = "cancelled";
+    public const string LinkFailedBusinessAccount = "businessAccount";
+    public const string LinkFailedAlreadyLinked = "alreadyLinked";
+    public const string LinkFailedNetworkRefused = "networkRefused";
+    public const string LinkFailedOutdated = "outdated";
+
+    public static IReadOnlyList<string> LinkFailedReasons { get; } =
+    [
+        LinkFailedExpired, LinkFailedCancelled, LinkFailedBusinessAccount, LinkFailedAlreadyLinked, LinkFailedNetworkRefused,
+        LinkFailedOutdated,
+    ];
 
     public static IReadOnlyList<string> DistillToHelperTypes { get; } =
         [Start, Link, CancelLink, Connect, Disconnect, Ack, Nack, Configure, Status, Unlink, Shutdown];

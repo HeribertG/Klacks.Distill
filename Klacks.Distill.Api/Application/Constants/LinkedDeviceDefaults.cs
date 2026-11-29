@@ -16,7 +16,6 @@ public static class LinkedDeviceDefaults
     public const int UnlinkTimeoutSeconds = 10;
     public const int StatusAnswerSeconds = 10;
     public const int TestDrainMaxSeconds = 20;
-    public const int TestDrainAnswerSeconds = 25;
     public const int HelloTimeoutSeconds = 10;
     public const int StartAnswerTimeoutSeconds = 30;
     public const int HeartbeatIntervalSeconds = 60;

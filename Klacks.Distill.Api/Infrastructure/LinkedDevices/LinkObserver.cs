@@ -17,12 +17,12 @@ public sealed class LinkObserver(ILinkSessionListener listener) : IHelperSession
 {
     private static readonly Dictionary<string, LinkFailureReason> WireReasons = new(StringComparer.Ordinal)
     {
-        ["expired"] = LinkFailureReason.Expired,
-        ["cancelled"] = LinkFailureReason.Cancelled,
-        ["businessAccount"] = LinkFailureReason.BusinessAccount,
-        ["alreadyLinked"] = LinkFailureReason.AlreadyLinked,
-        ["networkRefused"] = LinkFailureReason.NetworkRefused,
-        ["outdated"] = LinkFailureReason.Outdated,
+        [HelperContract.LinkFailedExpired] = LinkFailureReason.Expired,
+        [HelperContract.LinkFailedCancelled] = LinkFailureReason.Cancelled,
+        [HelperContract.LinkFailedBusinessAccount] = LinkFailureReason.BusinessAccount,
+        [HelperContract.LinkFailedAlreadyLinked] = LinkFailureReason.AlreadyLinked,
+        [HelperContract.LinkFailedNetworkRefused] = LinkFailureReason.NetworkRefused,
+        [HelperContract.LinkFailedOutdated] = LinkFailureReason.Outdated,
     };
 
     private volatile IHelperSessionObserver? _adoptedBy;

@@ -12,11 +12,12 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Removes an account with its message references, notes and chat positions from Distill's own storage, and drops its access token,
-/// its Graph token and its cached chat names from memory. Nothing happens on a mail server or in Slack. A Telegram account first ends its own Telegram
-/// session under its session lock (best effort, bounded; design 7.4, <see cref="TelegramAccountSession"/>): a stolen copy of the old
-/// session is then useless and the device leaves the user's list; the rows are removed whether that worked or not, and the outcome
-/// says which. A WhatsApp or Signal account first ends its device at the network through its helper (best effort, bounded;
-/// <see cref="LinkedDeviceAccountSession"/>) and its store folders are deleted; the outcome says whether the logout was confirmed. The two tokens are dropped after the rows, inside the account's refresh lock (never cancelled): a refresh that was
+/// its Graph token and its cached chat names from memory. Nothing happens on a mail server or in Slack. A Telegram account first ends
+/// its own Telegram session under its session lock (best effort, bounded; design 7.4, <see cref="TelegramAccountSession"/>): a stolen
+/// copy of the old session is then useless and the device leaves the user's list; the rows are removed whether that worked or not,
+/// and the outcome says which. A WhatsApp or Signal account first ends its device at the network through its helper (best effort,
+/// bounded; <see cref="LinkedDeviceAccountSession"/>) and its store folders are deleted; the outcome says whether the logout was
+/// confirmed. The two tokens are dropped after the rows, inside the account's refresh lock (never cancelled): a refresh that was
 /// running during the removal has cached its token by then, so it is dropped too, and a later one finds no account and caches nothing.
 /// </summary>
 /// <param name="repository">Finds and removes the account</param>

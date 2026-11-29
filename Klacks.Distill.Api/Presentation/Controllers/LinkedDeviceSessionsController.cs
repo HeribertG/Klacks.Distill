@@ -34,6 +34,6 @@ public sealed class LinkedDeviceSessionsController(IMediator mediator) : Control
         {
             RestartHelperResult.Restarted => NoContent(),
             RestartHelperResult.UnknownAccount => NotFound(),
-            _ => Conflict(new LinkRefusal(NotStoppedKind)),
+            _ => Conflict(new HelperRestartRefusal(NotStoppedKind)),
         };
 }
