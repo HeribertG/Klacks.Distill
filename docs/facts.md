@@ -83,3 +83,21 @@ One row per `[check]` of the plan. Date, source, result.
   attribute came out as CRLF, so `git hash-object` refused the copy). `scripts/sync-contract.ps1` therefore runs
   `git -c core.autocrlf=false -c core.eol=lf archive` and `git hash-object --no-filters`.
 - `tar` is bsdtar 3.8.9 (Windows). The contract path set has 30 files at `535f19b`.
+
+## Task 15: guard D15 (revision I1)
+
+- Date: 2026-11-29. `go get golang.org/x/tools/go/packages golang.org/x/mod/modfile` without versions: MVS resolved
+  `golang.org/x/tools v0.53.0` (was `v0.52.1-0.2026…` from Task 14; downloaded) and kept `golang.org/x/mod v0.43.0`. `go tool staticcheck ./...`
+  still runs. `go get go.mau.fi/whatsmeow@<pin>` was needed as well, because the guard loads packages that import the library's root
+  package: it added whatsmeow's own requirements (`github.com/coder/websocket v1.8.15`, `github.com/beeper/argo-go v1.1.2`,
+  `elliotchance/orderedmap/v3`, `vektah/gqlparser/v2`, `golang.org/x/net v0.63.0`) and 12 `go.sum` lines.
+- The bad sample is its own module `guard/testdata/bad` (also holding `good/`, the positive sample of every allowed use). Its `go.mod` was
+  made by `go get go.mau.fi/whatsmeow@<pin>` inside it (no `go mod tidy`); `GOPROXY=off go list ./...` and `go build ./...` work there.
+- The guard loads the packages for `windows/arm64` and `linux/amd64` (`packages.Config.Env`), because `*_linux.go` files are invisible on a Windows
+  host. A temporary `core/preview/zz_linux.go` with `os.WriteFile` was found only through the linux pass.
+- `TestDataPackagesCannotReachTheNetwork` failed at once: the closure of the data packages reaches `net` through four third-party packages,
+  not through a library package: `golang.org/x/sys/windows` (`types_windows.go`), `github.com/rs/zerolog` and `zerolog/internal/json`
+  (net.IP field encoders), `github.com/google/uuid` (`node_net.go`: `net.Interfaces` for a hardware address). None reaches `net/http`,
+  `crypto/tls`, the websocket package or the client package. `NetworkPackages` is unchanged. The plan's remedy (move one data package out of
+  `DataPackages`) cannot help, because the importers are leaves of the closure. Instead `TypeOnlyNetImporters` excuses exactly the import of `net`
+  by exactly these four packages; an unlisted importer fails, and a stale entry fails too (shrink-only). Deviation V5, reported to the coordinator.
