@@ -1,0 +1,16 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Linq.Expressions;
+using Klacks.Distill.Api.Domain.Models;
+
+namespace Klacks.Distill.Api.Infrastructure.Persistence;
+
+/// <summary>
+/// The one meaning of "this note's 90 days are over": <c>expires_utc</c> at or before the given time. The purge deletes by
+/// <see cref="ExpiredAt"/>; the note list, its counts and "mark all shown done" hide by its complement on the note join.
+/// </summary>
+public static class NoteExpiry
+{
+    /// <param name="nowUtc">The instant at which a note counts as expired</param>
+    public static Expression<Func<MessageNote, bool>> ExpiredAt(DateTime nowUtc) => note => note.ExpiresUtc <= nowUtc;
+}

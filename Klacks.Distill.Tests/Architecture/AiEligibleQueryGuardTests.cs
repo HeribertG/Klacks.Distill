@@ -41,6 +41,13 @@ public partial class AiEligibleQueryGuardTests
             "open links of the note list for the UI: display only, never model-facing; excluded rows need their link as well",
         ["NoteRowQuery.All"] =
             "the note join of the UI list, its counts and the owner's own done and kept-open facts: display only, never model-facing",
+        ["MessagePurgeRepository.ListWithExpiredNoteAsync"] =
+            "retention purge: lists the references whose note expired by id, state and mailbox position, to delete or bare them; never a selection for a model",
+        ["MessagePurgeRepository.ListWaitingOlderThanAsync"] =
+            "retention purge: lists old references without a note by id, state and mailbox position; never a selection for a model",
+        ["MessagePurgeRepository.ListBareMailAsync"] =
+            "retention purge: lists bare mail references by id and mailbox position; they hold no text",
+        ["MessagePurgeRepository.ApplyAsync"] = "retention purge: the deletion and the baring by id; never a selection for a model",
     };
 
     private static readonly Dictionary<string, string> AllowedNoteRowQueryCallers = new(StringComparer.Ordinal)
