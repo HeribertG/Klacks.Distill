@@ -20,21 +20,27 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// <summary>
 /// Supervises one helper process per enabled linked-device account (design D6, D7, D1 policy), every
 /// <see cref="LinkedDeviceDefaults.SupervisorTickSeconds"/> seconds while <see cref="LinkedDeviceHelperOptions.SupervisorEnabled"/>.
-/// A tick reads the accounts; stops the helpers of accounts that are gone or disabled; for each enabled account that needs no new
-/// link, starts a helper when none runs and none is due later (verified binary, D8: a missing one writes <c>HelperMissing</c>, a
-/// refused one <c>HelperRejected</c>, both checked again every <see cref="LinkedDeviceDefaults.MissingHelperRecheckSeconds"/>; the
-/// stored secret and the store folder of its link id must exist, otherwise the account needs a new link, X34); and watches a running
-/// one: no heartbeat for <see cref="LinkedDeviceDefaults.HeartbeatMissingSeconds"/> kills it (a crash); a changed preview switch is
-/// sent as <c>configure</c>; Signal stays connected (a stale connection is reconnected once and then restarted); WhatsApp drains every
-/// configured interval after a stay of <see cref="LinkedDeviceDefaults.AfterLinkStayMinutes"/> after a link, and three incomplete
-/// drains in a row write <c>NetworkUnreachable</c>. A crash (also a session that ended as a fault because Distill could not handle a
-/// line) restarts with the back-off of <see cref="HelperRestartPolicy"/> until the crash limit writes <c>HelperCrashing</c>; terminal
-/// states (outdated, logged out, keys in use, banned until its end) are not restarted; logged out marks the account as needing a new
-/// link (conditional on the secret it used) and deletes its store folder. The sync time is written after each drain and, for Signal,
-/// when traffic was seen, at most once a minute. Each message line runs in its own DI scope through <see cref="LinkedDeviceIntake"/>;
-/// a line of an account being removed is refused at once. Errors are written only when they change. At shutdown every helper gets
-/// <c>shutdown</c> (bounded by the session). Without a linked-device account nothing is started, no id key is made and no folder is
-/// created; without a configured, verified binary no process is started. Log lines carry the account id and fixed codes only.
+/// A tick reads the linked-device accounts only (no other account's secret is loaded); stops the helpers of accounts that are gone or
+/// disabled; for each enabled account that needs no new link, starts a helper when none runs and none is due later (verified binary,
+/// D8: a missing one writes <c>HelperMissing</c>, a refused one <c>HelperRejected</c>, both checked again every
+/// <see cref="LinkedDeviceDefaults.MissingHelperRecheckSeconds"/>; a binary whose helper was rejected by its <c>hello</c> is not hashed
+/// again while its configured hash stays the same; the stored secret and the store folder of its link id must exist, otherwise the
+/// account needs a new link, X34); and watches a running one: no heartbeat for <see cref="LinkedDeviceDefaults.HeartbeatMissingSeconds"/>
+/// kills it (a crash); a changed preview switch is sent as <c>configure</c>; Signal stays connected (a stale connection is
+/// reconnected once and then restarted); WhatsApp drains every configured interval after a stay of
+/// <see cref="LinkedDeviceDefaults.AfterLinkStayMinutes"/> after a link, and three incomplete drains in a row write
+/// <c>NetworkUnreachable</c>. A crash restarts with the back-off of <see cref="HelperRestartPolicy"/> until the crash limit writes
+/// <c>HelperCrashing</c>; a session that ended because Distill could not handle a line (<c>handlerFailed</c>, Distill's own fault)
+/// restarts with the same back-off but never counts toward the limit. Terminal states (outdated, logged out, keys in use, banned until
+/// its end) are not restarted, also when they come as the first state: the helper gets <c>shutdown</c> before the error is written,
+/// and nothing is cleared or connected; logged out marks the account as needing a new link (conditional on the secret it used) and
+/// deletes its store folder. Every tick writes again a crashing, rejected or terminal error (other than sign-in) that a failed write
+/// lost. The sync time is written after each drain and, for Signal, when traffic was seen, at most once a minute. Each message line
+/// runs in its own DI scope through <see cref="LinkedDeviceIntake"/>; a line of an account being removed is refused at once. Errors
+/// are written only when they change. A failed step of one account is logged by its type and does not stop the tick for the others;
+/// a background step that fails is logged by its exception type. At shutdown every helper gets <c>shutdown</c> (bounded by the
+/// session). Without a linked-device account nothing is started, no id key is made and no folder is created; without a configured,
+/// verified binary no process is started. Log lines carry the account id and fixed codes only.
 /// </summary>
 /// <param name="scopes">One scope per tick step and per line</param>
 /// <param name="launcher">Starts helper processes</param>
@@ -110,7 +116,7 @@ public sealed class HelperSupervisor(
         List<SourceAccount> accounts;
         await using (var scope = scopes.CreateAsyncScope())
         {
-            accounts = (await scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>().ListAsync(cancellationToken))
+            accounts = (await scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>().ListLinkedDevicesAsync(cancellationToken))
                 .Where(SourceAccountKinds.IsLinkedDevice).ToList();
         }
 
@@ -127,6 +133,10 @@ public sealed class HelperSupervisor(
             try
             {
                 await TickSlotAsync(slot, account, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning("Helper of account {AccountId}: the tick failed ({ExceptionType})", slot.AccountId, exception.GetType().Name);
             }
             finally
             {
@@ -213,6 +223,11 @@ public sealed class HelperSupervisor(
             return;
         }
 
+        if (WantedError(slot) is { } wanted && slot.LastErrorWritten != wanted)
+        {
+            await WriteErrorAsync(slot, wanted);
+        }
+
         if (account.NeedsSignIn)
         {
             if (slot.Session is { } unlinked)
@@ -233,7 +248,7 @@ public sealed class HelperSupervisor(
             await StartAsync(slot, account, cancellationToken);
         }
 
-        if (slot.Session is not { } session || session.Completion.IsCompleted)
+        if (slot.Session is not { } session || session.Completion.IsCompleted || slot.TerminalError is not null)
         {
             return;
         }
@@ -275,6 +290,12 @@ public sealed class HelperSupervisor(
         }
     }
 
+    private static string? WantedError(HelperSlot slot) =>
+        slot.TerminalError is { } terminal && terminal != SourceAccountErrors.SignInRequired ? terminal
+        : slot.RejectedSha256 is not null ? SourceAccountErrors.HelperRejected
+        : slot.Crashing ? SourceAccountErrors.HelperCrashing
+        : null;
+
     private bool CanStart(HelperSlot slot)
     {
         if (slot.Crashing)
@@ -301,17 +322,22 @@ public sealed class HelperSupervisor(
     private async Task StartAsync(HelperSlot slot, SourceAccount account, CancellationToken cancellationToken)
     {
         var binaryOptions = options.Value.BinaryFor(slot.Network);
+        if (slot.RejectedSha256 is { } rejected)
+        {
+            if (string.Equals(rejected, binaryOptions.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            slot.RejectedSha256 = null;
+        }
+
         var binary = verifier.Verify(binaryOptions);
         if (!binary.IsUsable)
         {
             slot.NextStartUtc = Now.AddSeconds(LinkedDeviceDefaults.MissingHelperRecheckSeconds);
             await WriteErrorAsync(slot, binary.Reason is HelperUnavailableReason.NotConfigured or HelperUnavailableReason.PathNotAbsolute
                 or HelperUnavailableReason.FileMissing ? SourceAccountErrors.HelperMissing : SourceAccountErrors.HelperRejected);
-            return;
-        }
-
-        if (slot.RejectedSha256 is { } rejected && string.Equals(rejected, binaryOptions.Sha256, StringComparison.OrdinalIgnoreCase))
-        {
             return;
         }
 
@@ -368,6 +394,11 @@ public sealed class HelperSupervisor(
         }
 
         slot.Restart.Started(Now);
+        if (slot.TerminalError is not null || session.Completion.IsCompleted)
+        {
+            return;
+        }
+
         if (slot.LastErrorWritten is { } error && ClearedOnHealthyStart.Contains(error))
         {
             await WriteErrorAsync(slot, null);
@@ -478,8 +509,8 @@ public sealed class HelperSupervisor(
     {
         slot.TerminalError = error;
         slot.TerminalUntilUtc = untilUtc;
-        await WriteErrorAsync(slot, error);
         Track(session.ShutdownAsync());
+        await WriteErrorAsync(slot, error);
     }
 
     private async Task OnEndedAsync(HelperSlot slot, HelperSession session, HelperSessionEnd end)
@@ -521,6 +552,13 @@ public sealed class HelperSupervisor(
             {
                 slot.RestartNow = false;
                 slot.NextStartUtc = null;
+                return;
+            }
+
+            if (end is { Kind: HelperSessionEndKind.Faulted, Code: HelperFaultCodes.HandlerFailed })
+            {
+                slot.StopCountsAsCrash = false;
+                slot.NextStartUtc = Now + slot.Restart.DistillFailed(Now);
                 return;
             }
 
@@ -611,8 +649,17 @@ public sealed class HelperSupervisor(
 
     private void Track(Task task)
     {
-        _background[task] = true;
-        _ = task.ContinueWith(done => _background.TryRemove(done, out _), TaskScheduler.Default);
+        var observed = task.ContinueWith(
+            done =>
+            {
+                if (done.Exception?.GetBaseException() is { } exception)
+                {
+                    logger.LogWarning("A helper supervisor background step failed ({ExceptionType})", exception.GetType().Name);
+                }
+            },
+            CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        _background[observed] = true;
+        _ = observed.ContinueWith(done => _background.TryRemove(done, out _), TaskScheduler.Default);
     }
 
     private sealed class SessionObserver(HelperSupervisor owner, HelperSlot slot) : IHelperSessionObserver

@@ -62,6 +62,9 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     public Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.Values.Where(account => account.IsEnabled).Select(Copy).ToList());
 
+    public Task<List<SourceAccount>> ListLinkedDevicesAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_accounts.Values.Where(SourceAccountKinds.IsLinkedDevice).Select(Copy).ToList());
+
     public Task SaveSyncStateAsync(
         Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken) =>
         Task.CompletedTask;

@@ -108,6 +108,29 @@ public class LinkedDeviceRepositoryTests
     }
 
     [Test]
+    public async Task The_linked_device_list_holds_whatsapp_and_signal_accounts_only_also_disabled_ones()
+    {
+        var whatsApp = Account(SourceKind.WhatsApp);
+        var signal = Account(SourceKind.Signal);
+        signal.IsEnabled = false;
+        await using var context = TestDatabase.CreateContext();
+        var repository = new SourceAccountRepository(context);
+        await repository.AddLinkedDeviceAsync(whatsApp, CancellationToken.None);
+        await repository.AddLinkedDeviceAsync(signal, CancellationToken.None);
+        await repository.AddAsync(new SourceAccount
+        {
+            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.Password, DisplayName = "M", Host = "imap.example.org",
+            Port = 993, UseSsl = true, UserName = "m@example.org", ProtectedSecret = "mail-secret", Folder = "INBOX", IsEnabled = true,
+            CreatedUtc = Now,
+        }, CancellationToken.None);
+
+        var listed = await repository.ListLinkedDevicesAsync(CancellationToken.None);
+
+        listed.Select(account => account.Id).ShouldBe([whatsApp.Id, signal.Id], ignoreOrder: true);
+        listed.ShouldNotContain(account => account.ProtectedSecret == "mail-secret");
+    }
+
+    [Test]
     public async Task A_reference_and_its_note_are_added_together()
     {
         var account = await SeedAsync();

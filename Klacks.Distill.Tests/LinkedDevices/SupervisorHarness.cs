@@ -79,7 +79,7 @@ internal sealed class SupervisorHarness : IAsyncDisposable
         services.AddScoped<LinkedDeviceIntake>();
         _services = services.BuildServiceProvider();
         Supervisor = new HelperSupervisor(
-            _services.GetRequiredService<IServiceScopeFactory>(), Launcher, new HelperBinaryVerifier(inspector ?? new PermissiveFileWriteAccessInspector()),
+            _services.GetRequiredService<IServiceScopeFactory>(), Launcher, new HelperBinaryVerifier(inspector ?? Inspector),
             Folders, Protector, Microsoft.Extensions.Options.Options.Create(Options), () => Environment(), Clock,
             _services.GetRequiredService<ILogger<HelperSupervisor>>());
     }
@@ -101,6 +101,8 @@ internal sealed class SupervisorHarness : IAsyncDisposable
     internal LinkedDeviceLock Lock => _lock ??= new LinkedDeviceLock(Clock);
 
     internal FakeHelperLauncher Fakes { get; } = new();
+
+    internal PermissiveFileWriteAccessInspector Inspector { get; } = new();
 
     internal IHelperProcessLauncher Launcher { get; }
 

@@ -32,6 +32,12 @@ public interface ISourceAccountRepository
 
     Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Reads the WhatsApp and Signal accounts with the linked-device sign-in only (enabled or not); no other account and so no other
+    /// account's secret is loaded.
+    /// </summary>
+    Task<List<SourceAccount>> ListLinkedDevicesAsync(CancellationToken cancellationToken);
+
     Task SaveSyncStateAsync(
         Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken);
 

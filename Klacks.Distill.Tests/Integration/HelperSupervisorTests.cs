@@ -391,6 +391,214 @@ public class HelperSupervisorTests
         (await _harness.AccountAsync(account)).LastSyncUtc.ShouldBe(SupervisorHarness.Now.AddSeconds(LinkedDeviceDefaults.LastSyncWriteMinSeconds));
     }
 
+    [Test]
+    public async Task A_database_outage_on_the_first_state_ends_the_helper_instead_of_leaving_it_running()
+    {
+        await _harness.SeedAsync();
+        _harness.Fakes.Create = _ => AnsweringStartWith("{\"t\":\"state\",\"state\":\"primaryIdle\"}", outage: true);
+
+        await TickIgnoringFailureAsync();
+        _harness.Outage.Down = false;
+
+        _harness.Fakes.Last.Process.Disposed.ShouldBeTrue();
+        _harness.Supervisor.SessionsForTests().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_terminal_first_state_sends_shutdown_before_its_error_is_written()
+    {
+        await _harness.SeedAsync();
+        _harness.Fakes.Create = _ => AnsweringStartWith("{\"t\":\"state\",\"state\":\"keysInUse\"}", outage: true);
+
+        await TickIgnoringFailureAsync();
+        _harness.Outage.Down = false;
+
+        await _harness.Fakes.Last.WaitForTypeAsync("shutdown");
+        _harness.Fakes.Last.Process.Disposed.ShouldBeTrue();
+    }
+
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    public async Task A_terminal_first_state_keeps_its_error_and_nothing_is_connected(SourceKind kind)
+    {
+        var (account, _, _) = await _harness.SeedAsync(kind);
+        var hello = kind == SourceKind.Signal ? FakeHelper.DefaultHello.Replace("\"whatsapp\"", "\"signal\"") : FakeHelper.DefaultHello;
+        _harness.Fakes.Create = _ => AnsweringStartWith("{\"t\":\"state\",\"state\":\"outdated\"}", hello: hello);
+
+        await _harness.TickAsync();
+        var fake = _harness.Fakes.Last;
+        await fake.WaitForTypeAsync("shutdown");
+        await _harness.Supervisor.WhenSessionEndedAsync(account).WaitAsync(TimeSpan.FromSeconds(10));
+        await _harness.TickAsync();
+
+        (await _harness.AccountAsync(account)).LastError.ShouldBe(SourceAccountErrors.HelperOutdated);
+        fake.ReceivedTypes.ShouldNotContain("connect");
+        _harness.Fakes.Started.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Failures_of_distill_itself_do_not_count_toward_the_crash_limit()
+    {
+        var (account, _, _) = await _harness.SeedAsync();
+        for (var failure = 0; failure < LinkedDeviceDefaults.CrashLimit; failure++)
+        {
+            await _harness.TickAsync();
+            var fake = _harness.Fakes.Last;
+            await fake.WaitForTypeAsync("start");
+            _harness.Outage.Down = true;
+            await fake.SendAsync(HelperSessionTests.Line(1, "F" + failure));
+            await _harness.Supervisor.WhenSessionEndedAsync(account).WaitAsync(TimeSpan.FromSeconds(10));
+            _harness.Outage.Down = false;
+            _harness.Clock.Advance(TimeSpan.FromSeconds(LinkedDeviceDefaults.RestartBackoffMaxSeconds));
+        }
+
+        await _harness.TickAsync();
+
+        _harness.Fakes.Started.Count.ShouldBe(LinkedDeviceDefaults.CrashLimit + 1);
+        (await _harness.AccountAsync(account)).LastError.ShouldNotBe(SourceAccountErrors.HelperCrashing);
+    }
+
+    [Test]
+    public async Task A_terminal_error_lost_to_a_database_outage_is_written_at_the_next_tick()
+    {
+        var (account, _, _) = await _harness.SeedAsync();
+        await _harness.TickAsync();
+        var fake = _harness.Fakes.Last;
+        await fake.WaitForTypeAsync("connect");
+
+        _harness.Outage.Down = true;
+        await fake.SendAsync("{\"t\":\"state\",\"state\":\"outdated\"}");
+        await _harness.Supervisor.WhenSessionEndedAsync(account).WaitAsync(TimeSpan.FromSeconds(10));
+        _harness.Outage.Down = false;
+        (await _harness.AccountAsync(account)).LastError.ShouldBeNull();
+
+        await _harness.TickAsync();
+
+        (await _harness.AccountAsync(account)).LastError.ShouldBe(SourceAccountErrors.HelperOutdated);
+        _harness.Fakes.Started.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_background_step_that_fails_is_logged_by_its_exception_type_only()
+    {
+        await _harness.SeedAsync();
+        _harness.Fakes.Create = _ =>
+        {
+            var helper = new FakeHelper();
+            var respond = helper.Respond;
+            helper.Respond = line =>
+            {
+                if (!line.Contains("\"drain\"", StringComparison.Ordinal))
+                {
+                    return respond(line);
+                }
+
+                _harness.Outage.Down = true;
+                return ["{\"t\":\"drained\",\"count\":0,\"completed\":true}"];
+            };
+            return helper;
+        };
+
+        await TickIgnoringFailureAsync();
+        _harness.Outage.Down = false;
+
+        _harness.Logs.Messages.ShouldContain(message => message.Contains("background step failed", StringComparison.Ordinal));
+        _harness.Logs.Entries.Where(entry => entry.Category.StartsWith(DistillCategoryPrefix, StringComparison.Ordinal))
+            .ShouldAllBe(entry => entry.ExceptionText == null && !entry.Message.Contains(DatabaseOutageInterceptor.Marker, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_terminal_state_is_not_overwritten_by_helper_crashing_when_the_helper_then_breaks_the_contract()
+    {
+        var (account, _, _) = await _harness.SeedAsync();
+        for (var crash = 0; crash < LinkedDeviceDefaults.CrashLimit - 1; crash++)
+        {
+            await _harness.TickAsync();
+            _harness.Fakes.Last.Exit();
+            await _harness.Supervisor.WhenSessionEndedAsync(account);
+            _harness.Clock.Advance(TimeSpan.FromMinutes(5));
+        }
+
+        _harness.Fakes.Create = _ =>
+        {
+            var helper = new FakeHelper { ExitOnShutdown = false };
+            var respond = helper.Respond;
+            helper.Respond = line => FakeHelper.TypeOf(line) == "shutdown" ? [] : respond(line);
+            return helper;
+        };
+        await _harness.TickAsync();
+        var fake = _harness.Fakes.Last;
+        await fake.WaitForTypeAsync("start");
+
+        await fake.SendAsync("{\"t\":\"state\",\"state\":\"outdated\"}");
+        await fake.WaitForTypeAsync("shutdown");
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while ((await _harness.AccountAsync(account)).LastError != SourceAccountErrors.HelperOutdated && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        await fake.SendAsync("{\"t\":\"typing\"}");
+        await _harness.Supervisor.WhenSessionEndedAsync(account).WaitAsync(TimeSpan.FromSeconds(10));
+        await _harness.Supervisor.WhenBackgroundDoneAsync();
+
+        (await _harness.AccountAsync(account)).LastError.ShouldBe(SourceAccountErrors.HelperOutdated);
+    }
+
+    [Test]
+    public async Task A_rejected_helper_binary_is_not_checked_again_at_every_tick()
+    {
+        var (account, _, _) = await _harness.SeedAsync();
+        _harness.Fakes.Create = _ => new FakeHelper(FakeHelper.DefaultHello.Replace("\"1.0\"", "\"2.0\""));
+        await _harness.TickAsync();
+        await _harness.Supervisor.WhenSessionEndedAsync(account).WaitAsync(TimeSpan.FromSeconds(10));
+        await _harness.Supervisor.WhenBackgroundDoneAsync();
+        (await _harness.AccountAsync(account)).LastError.ShouldBe(SourceAccountErrors.HelperRejected);
+        var checks = _harness.Inspector.Checks;
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            _harness.Clock.Advance(TimeSpan.FromSeconds(LinkedDeviceDefaults.SupervisorTickSeconds));
+            await _harness.TickAsync();
+        }
+
+        _harness.Inspector.Checks.ShouldBe(checks);
+        _harness.Fakes.Started.Count.ShouldBe(1);
+    }
+
+    private FakeHelper AnsweringStartWith(string state, bool outage = false, string hello = FakeHelper.DefaultHello)
+    {
+        var helper = new FakeHelper(hello);
+        var respond = helper.Respond;
+        helper.Respond = line =>
+        {
+            if (FakeHelper.TypeOf(line) != "start")
+            {
+                return respond(line);
+            }
+
+            if (outage)
+            {
+                _harness.Outage.Down = true;
+            }
+
+            return [state];
+        };
+        return helper;
+    }
+
+    private async Task TickIgnoringFailureAsync()
+    {
+        try
+        {
+            await _harness.TickAsync();
+        }
+        catch (Exception exception)
+        {
+            TestContext.Out.WriteLine($"The tick threw {exception.GetType().Name}.");
+        }
+    }
+
     private async Task WaitForStateAsync(HelperNetworkState state)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);

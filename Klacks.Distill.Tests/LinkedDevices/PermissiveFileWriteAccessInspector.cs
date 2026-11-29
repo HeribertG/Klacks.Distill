@@ -6,10 +6,19 @@ namespace Klacks.Distill.Tests.LinkedDevices;
 
 /// <summary>
 /// An inspector a test sets per path: every path in <see cref="WritablePaths"/> counts as writable, every other one as protected.
+/// <see cref="Checks"/> counts the questions asked.
 /// </summary>
 internal sealed class PermissiveFileWriteAccessInspector : IFileWriteAccessInspector
 {
+    private int _checks;
+
     internal HashSet<string> WritablePaths { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool IsWritable(string path) => WritablePaths.Contains(Path.GetFullPath(path));
+    internal int Checks => Volatile.Read(ref _checks);
+
+    public bool IsWritable(string path)
+    {
+        Interlocked.Increment(ref _checks);
+        return WritablePaths.Contains(Path.GetFullPath(path));
+    }
 }

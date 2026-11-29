@@ -65,6 +65,9 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
             .OrderBy(account => account.DisplayName)
             .ToListAsync(cancellationToken);
 
+    public Task<List<SourceAccount>> ListLinkedDevicesAsync(CancellationToken cancellationToken) =>
+        LinkedDeviceRows().AsNoTracking().OrderBy(account => account.DisplayName).ToListAsync(cancellationToken);
+
     public async Task SaveSyncStateAsync(
         Guid accountId, long? uidValidity, long? lastSeenUid, string? error, DateTime syncUtc, CancellationToken cancellationToken)
     {
@@ -376,9 +379,10 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         await LinkedDeviceRow(accountId).ExecuteUpdateAsync(
             setters => setters.SetProperty(account => account.LastSyncUtc, syncUtc), cancellationToken) > 0;
 
-    private IQueryable<SourceAccount> LinkedDeviceRow(Guid accountId) =>
-        context.SourceAccounts.Where(account => account.Id == accountId
-            && (account.Kind == SourceKind.WhatsApp || account.Kind == SourceKind.Signal)
+    private IQueryable<SourceAccount> LinkedDeviceRow(Guid accountId) => LinkedDeviceRows().Where(account => account.Id == accountId);
+
+    private IQueryable<SourceAccount> LinkedDeviceRows() =>
+        context.SourceAccounts.Where(account => (account.Kind == SourceKind.WhatsApp || account.Kind == SourceKind.Signal)
             && account.AuthKind == SourceAuthKind.LinkedDevice);
 
     private static void RefuseOverlongSecret(string? protectedSecret, string parameterName)
