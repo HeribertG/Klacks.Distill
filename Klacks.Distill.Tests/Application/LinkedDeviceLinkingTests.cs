@@ -134,6 +134,7 @@ public class LinkedDeviceLinkingTests
 
         await fake.SendAsync(OwnerLinked);
         await WaitForPhaseAsync(link, LinkPhase.Failed);
+        await WaitUntilEndedAsync(link);
         _harness.Outage.Down = false;
 
         (await _linking.GetAsync(link))!.Reason.ShouldBe(LinkFailureReason.HelperFailed);
@@ -152,6 +153,7 @@ public class LinkedDeviceLinkingTests
 
         await fake.SendAsync("{\"t\":\"linkFailed\",\"reason\":\"businessAccount\"}");
         await WaitForPhaseAsync(started.LinkId!.Value, LinkPhase.Failed);
+        await WaitUntilEndedAsync(started.LinkId.Value);
 
         (await _linking.GetAsync(started.LinkId.Value))!.Reason.ShouldBe(LinkFailureReason.BusinessAccount);
         Directory.Exists(folder).ShouldBeFalse();
@@ -338,6 +340,7 @@ public class LinkedDeviceLinkingTests
         var link = (await _linking.StartRelinkAsync(account, new RelinkInput { Method = LinkMethod.Qr }, CancellationToken.None)).LinkId!.Value;
         await _harness.Fakes.Last.SendAsync("{\"t\":\"linked\",\"self\":{\"key\":\"" + LinkedDeviceTestData.AnnaKey + "\",\"name\":\"Anna\",\"phoneLast2\":\"11\"}}");
         await WaitForPhaseAsync(link, LinkPhase.Failed);
+        await WaitUntilEndedAsync(link);
 
         (await _linking.GetAsync(link))!.Reason.ShouldBe(LinkFailureReason.WrongAccount);
         await _harness.Fakes.Last.WaitForTypeAsync("unlink");
@@ -567,6 +570,18 @@ public class LinkedDeviceLinkingTests
         }
 
         throw new TimeoutException("The line got neither ack nor nack.");
+    }
+
+    private async Task WaitUntilEndedAsync(Guid link)
+    {
+        var pending = _store.Find(link)!;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (pending.Gate.CurrentCount == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        pending.Gate.CurrentCount.ShouldBe(1);
     }
 
     private async Task WaitForPhaseAsync(Guid link, LinkPhase phase)
