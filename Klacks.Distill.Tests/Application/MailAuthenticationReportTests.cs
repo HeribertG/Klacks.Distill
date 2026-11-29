@@ -61,6 +61,57 @@ public class MailAuthenticationReportTests
     }
 
     [Test]
+    public void The_marker_line_names_only_known_path_headers_and_never_their_values()
+    {
+        KeyValuePair<string, string>[] headers =
+        [
+            new("X-Gmail-Fetch-Info", "fetched-value-3c8e"),
+            new("X-Forwarded-To", "owner-7d2a@example.org"),
+            new("X-MS-Exchange-CrossTenant-Id", "tenant-value-1b9f"),
+            new("Received-SPF", "pass (spf-value-6e4d)"),
+            new("received-spf", "fail"),
+            new("X-Private-Marker-5f0a", "x"),
+            new("Subject", "Fix the build"),
+        ];
+
+        var line = MailAuthenticationReport.MarkerLine(headers);
+
+        line.ShouldBe("  Marker headers present: x-gmail-fetch-info, x-forwarded-to, x-ms-exchange-crosstenant-id. Received-SPF fields: 2.");
+    }
+
+    [TestCase("Internal", "Internal")]
+    [TestCase("internal", "Internal")]
+    [TestCase("Anonymous", "Anonymous")]
+    [TestCase("Partner", "Partner")]
+    [TestCase("Internal<script>", "other")]
+    [TestCase("owner-4a1e@example.org", "other")]
+    public void An_authas_value_is_printed_only_as_one_of_the_known_tokens(string value, string printed)
+    {
+        var line = MailAuthenticationReport.MarkerLine([new("X-MS-Exchange-Organization-AuthAs", value)]);
+
+        line.ShouldBe($"  Marker headers present: x-ms-exchange-organization-authas={printed}. Received-SPF fields: 0.");
+    }
+
+    [Test]
+    public void Without_a_marker_the_line_says_none()
+    {
+        MailAuthenticationReport.MarkerLine([new("From", "a@b.example")])
+            .ShouldBe("  Marker headers present: none. Received-SPF fields: 0.");
+    }
+
+    [Test]
+    public void A_candidate_row_shows_its_absent_headers_and_account_domains()
+    {
+        var row = new TrustedVerdictProvider(
+            "imap.gmail.com", "mx.google.com", null, null, "candidate", AccountDomains: ["gmail.com"], AbsentHeaders: ["x-gmail-fetch-info"]);
+        var facts = new MailAuthenticationFacts(["github.com"], [], [], false);
+
+        var text = string.Join('\n', MailAuthenticationReport.Lines("imap.gmail.com", row, [new MailAuthenticationSample(true, facts)]));
+
+        text.ShouldContain("Row absent headers: x-gmail-fetch-info. Row account domains (scope only, not checked here): gmail.com.");
+    }
+
+    [Test]
     public void A_value_with_an_at_sign_is_never_printed_because_it_can_be_an_address()
     {
         var facts = new MailAuthenticationFacts(

@@ -41,6 +41,23 @@ public class MailAuthenticationFileInspectionTests
     }
 
     [Test]
+    public void A_candidate_absent_header_withholds_the_verdict_and_the_marker_is_named_without_its_value()
+    {
+        var mail = RawMail.Load(AuthenticityFixtures.Mail(
+            "GitHub <notifications@github.com>", AuthenticityFixtures.GmailPass, ["X-Gmail-Fetch-Info: fetched-marker-5a1c"]));
+
+        var with = string.Join('\n', MailAuthenticationFileInspection.Lines(
+            mail, AuthenticityFixtures.GmailHost, AuthenticityFixtures.GmailId, null, null, " X-Gmail-Fetch-Info ,", "Gmail.com"));
+        var without = string.Join('\n', MailAuthenticationFileInspection.Lines(mail, AuthenticityFixtures.GmailHost, AuthenticityFixtures.GmailId, null, null));
+
+        with.ShouldContain("Verdict with the given row: None");
+        with.ShouldContain("Row absent headers: x-gmail-fetch-info. Row account domains (scope only, not checked here): gmail.com.");
+        with.ShouldContain("Marker headers present: x-gmail-fetch-info.");
+        with.ShouldNotContain("fetched-marker-5a1c");
+        without.ShouldContain("Verdict with the given row: Verified");
+    }
+
+    [Test]
     public void Without_a_candidate_the_verdict_is_that_of_no_row()
     {
         var mail = RawMail.Load(AuthenticityFixtures.Mail("GitHub <notifications@github.com>", AuthenticityFixtures.GmailPass));
