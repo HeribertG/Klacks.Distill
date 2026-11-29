@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// window opens again when the handler has decided, before the answer is written, and the line counts as finished once the answer is
 /// written (an answer that cannot be written is logged as <c>ackUndelivered</c>). A message whose sequence number cannot be read,
 /// any unreadable or unknown line, a line over the limit, and a second <c>hello</c> end the session as a protocol fault (the process
-/// is killed). <see cref="OpenAsync"/> waits for <c>hello</c> (<see cref="LinkedDeviceDefaults.HelloTimeoutSeconds"/>), refuses
+/// is killed). A queued line whose handling throws (Distill's own storage or observer failed) ends the session as
+/// <see cref="HelperSessionEndKind.Faulted"/> with <c>handlerFailed</c>, logged by the exception's type only; the line gets no answer,
+/// so the helper delivers it again after the restart, and the process is killed. <see cref="OpenAsync"/> waits for <c>hello</c> (<see cref="LinkedDeviceDefaults.HelloTimeoutSeconds"/>), refuses
 /// another network or major (it sends <c>shutdown</c>, never <c>start</c>), writes <c>start</c> and waits for the first <c>state</c>
 /// (<see cref="LinkedDeviceDefaults.StartAnswerTimeoutSeconds"/>). Requests (<see cref="StatusAsync"/>, <see cref="DrainAsync"/>,
 /// <see cref="UnlinkAsync"/>) run one at a time and give null when no answer came in time. <see cref="ShutdownAsync"/> waits for the
@@ -259,6 +261,14 @@ public sealed class HelperSession(
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                "Helper of account {AccountId}: {Code} ({ExceptionType})", start.AccountId, HelperFaultCodes.HandlerFailed,
+                exception.GetType().Name);
+            await EndAsync(HelperSessionEndKind.Faulted, HelperFaultCodes.HandlerFailed);
+            return;
         }
 
         await EndAsync(HelperSessionEndKind.Exited, null);

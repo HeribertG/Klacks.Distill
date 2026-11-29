@@ -9,4 +9,5 @@ public enum HelperSessionEndKind
     Rejected = 2,
     TimedOut = 3,
     Stopped = 4,
+    Faulted = 5,
 }

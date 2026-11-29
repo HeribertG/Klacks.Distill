@@ -33,5 +33,5 @@ public static class HelperFaultCodes
     public const string UnknownStderrCode = "unknownStderrCode";
     public const string HeartbeatMissing = "heartbeatMissing";
     public const string StdinBroken = "stdinBroken";
-    public const string StdoutEnded = "stdoutEnded";
+    public const string HandlerFailed = "handlerFailed";
 }

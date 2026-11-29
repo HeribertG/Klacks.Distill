@@ -207,6 +207,45 @@ public class HelperSessionInterruptionTests
         (await session.Completion.WaitAsync(TimeSpan.FromSeconds(10))).Kind.ShouldBe(HelperSessionEndKind.Exited);
     }
 
+    [Test]
+    public async Task A_handler_that_throws_on_a_message_ends_the_session_as_a_fault_and_kills_the_helper_without_an_answer()
+    {
+        var (fake, session) = await OpenAsync();
+        _handler.Outcome = _ => throw new InvalidOperationException(LinkedDeviceTestData.PreviewMarker);
+
+        await fake.SendAsync(HelperSessionTests.Line(1, "A1"));
+
+        (await session.Completion.WaitAsync(TimeSpan.FromSeconds(10)))
+            .ShouldBe(new HelperSessionEnd(HelperSessionEndKind.Faulted, HelperFaultCodes.HandlerFailed));
+        fake.Process.Disposed.ShouldBeTrue();
+        fake.ReceivedTypes.ShouldBe(["start"]);
+        _observer.Events.OfType<HelperSessionEnd>().Single().Kind.ShouldBe(HelperSessionEndKind.Faulted);
+        AssertLoggedByTypeOnly();
+    }
+
+    [Test]
+    public async Task A_handler_that_throws_on_revoked_ends_the_session_as_a_fault_and_kills_the_helper()
+    {
+        var (fake, session) = await OpenAsync();
+        _handler.RevokedFailure = new InvalidOperationException(LinkedDeviceTestData.PreviewMarker);
+
+        await fake.SendAsync("{\"t\":\"revoked\",\"externalId\":\"" + LinkedDeviceTestData.AnnaKey + ":A1\"}");
+
+        (await session.Completion.WaitAsync(TimeSpan.FromSeconds(10)))
+            .ShouldBe(new HelperSessionEnd(HelperSessionEndKind.Faulted, HelperFaultCodes.HandlerFailed));
+        fake.Process.Disposed.ShouldBeTrue();
+        _handler.Revoked.Count.ShouldBe(1);
+        AssertLoggedByTypeOnly();
+    }
+
+    private void AssertLoggedByTypeOnly()
+    {
+        _logs.Messages.ShouldContain(message => message.Contains(HelperFaultCodes.HandlerFailed, StringComparison.Ordinal)
+            && message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        _logs.Exceptions.ShouldBeEmpty();
+        _logs.AllText.ShouldNotContain(text => text.Contains(LinkedDeviceTestData.PreviewMarker, StringComparison.Ordinal));
+    }
+
     private async Task<(FakeHelper Fake, HelperSession Session)> OpenAsync()
     {
         var fake = new FakeHelper();

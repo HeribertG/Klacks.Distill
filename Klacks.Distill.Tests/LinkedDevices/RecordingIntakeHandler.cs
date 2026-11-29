@@ -8,7 +8,8 @@ namespace Klacks.Distill.Tests.LinkedDevices;
 
 /// <summary>
 /// A line handler that records every message it was given (all of them, duplicates kept) and answers with <see cref="Outcome"/>,
-/// optionally after <see cref="Gate"/> opens (to hold a line in flight).
+/// optionally after <see cref="Gate"/> opens (to hold a line in flight). It records every deletion and fails it with
+/// <see cref="RevokedFailure"/> when one is set.
 /// </summary>
 internal sealed class RecordingIntakeHandler : IHelperLineHandler
 {
@@ -19,6 +20,8 @@ internal sealed class RecordingIntakeHandler : IHelperLineHandler
     internal Func<LinkedDeviceMessage, LinkedDeviceIntakeOutcome> Outcome { get; set; } = _ => LinkedDeviceIntakeOutcome.Stored;
 
     internal TaskCompletionSource? Gate { get; set; }
+
+    internal Exception? RevokedFailure { get; set; }
 
     internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -68,6 +71,6 @@ internal sealed class RecordingIntakeHandler : IHelperLineHandler
             _revoked.Add(externalId);
         }
 
-        return Task.CompletedTask;
+        return RevokedFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
     }
 }
