@@ -293,6 +293,25 @@ public class LlmModelSyncTests
     }
 
     [Test]
+    public async Task New_models_are_tested_before_disabled_ones_so_failing_retests_never_crowd_them_out()
+    {
+        var disabled = Enumerable.Range(1, LlmModelSyncLimits.MaxTestCallsPerProvider).Select(number => $"old{number}").ToArray();
+        foreach (var apiModelId in disabled)
+        {
+            await AddModelAsync($"groq-{apiModelId}", apiModelId, Groq, enabled: false);
+            _endpoints.Results[apiModelId] = FakeModelEndpointClient.Failed(ModelTestErrorKind.RateLimited);
+        }
+
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed([.. disabled, "fresh"]);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        _endpoints.TestedModels[0].ShouldBe("fresh");
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 1, 0, 0, ProviderSyncSkip.TestLimitReached)]);
+        (await ModelsAsync()).Single(model => model.ApiModelId == "fresh").IsEnabled.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_model_with_an_id_that_is_not_clean_is_ignored_and_a_name_is_cleaned_and_capped()
     {
         _endpoints.Lists[Groq] = new ProviderModelList(

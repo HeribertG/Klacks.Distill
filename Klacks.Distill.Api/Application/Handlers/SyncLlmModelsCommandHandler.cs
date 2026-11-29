@@ -19,7 +19,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 ///   refuses (<see cref="ProviderSyncSkip.ProviderError"/>). A list that cannot be read changes nothing (NoKey for a key that cannot be
 ///   decrypted, Unreachable, ProviderError).
 /// - Each listed model with a clean id (<see cref="SyncedModelRules"/>) that is not a non-chat model (<see cref="NonChatModelPatterns"/>)
-///   and not stored enabled for this provider (compared without regard to case) gets one test call. Before each call the daily budget is
+///   and not stored enabled for this provider (compared without regard to case) gets one test call, new models first (in list order),
+///   then the disabled ones, so failing retests never crowd new models out. Before each call the daily budget is
 ///   checked (<see cref="DailyTokenBudgetRule"/>; a closed usage gate of <see cref="UsageRecordingBreaker"/> counts as used up): when it is
 ///   used up no further call is made for this or any later provider (<see cref="ProviderSyncSkip.BudgetExhausted"/>), and at most
 ///   <see cref="LlmModelSyncLimits.MaxTestCallsPerProvider"/> calls are made (<see cref="ProviderSyncSkip.TestLimitReached"/>); a model
@@ -133,17 +134,15 @@ public sealed class SyncLlmModelsCommandHandler(
     {
         var candidates = listed
             .Where(model => SyncedModelRules.IsUsableApiModelId(model.ApiModelId) && !NonChatModelPatterns.IsLikelyNonChatModel(model.ApiModelId))
-            .DistinctBy(model => model.ApiModelId, StringComparer.OrdinalIgnoreCase);
+            .DistinctBy(model => model.ApiModelId, StringComparer.OrdinalIgnoreCase)
+            .Select(model => (Candidate: model, Existing: stored.FirstOrDefault(known =>
+                string.Equals(known.ApiModelId, model.ApiModelId, StringComparison.OrdinalIgnoreCase))))
+            .Where(pair => pair.Existing is not { IsEnabled: true })
+            .OrderBy(pair => pair.Existing is not null)
+            .ToList();
         var testCalls = 0;
-        foreach (var candidate in candidates)
+        foreach (var (candidate, existing) in candidates)
         {
-            var existing = stored.FirstOrDefault(model =>
-                string.Equals(model.ApiModelId, candidate.ApiModelId, StringComparison.OrdinalIgnoreCase));
-            if (existing is { IsEnabled: true })
-            {
-                continue;
-            }
-
             if (testCalls >= LlmModelSyncLimits.MaxTestCallsPerProvider)
             {
                 changes.Skipped = ProviderSyncSkip.TestLimitReached;
