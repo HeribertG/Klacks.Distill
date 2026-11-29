@@ -44,8 +44,10 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// until it is adopted; while a link of an account is pending the tick neither starts the account's helper nor drops its slot.
 /// Adopting a linked helper ends an older helper of the account that still runs and forgets every stop (terminal error, crash count,
 /// rejected binary), so after a re-link the helper is restarted by the normal policy without a restart of Distill. The helper list
-/// verifies each binary and probes a usable one once per checksum (the pinned file is started in a temp folder, only its <c>hello</c>
-/// is read, then it gets <c>shutdown</c>; never <c>start</c>, so a probe gets no key). The connection test asks a running helper
+/// verifies each binary and probes a usable one until a probe read its <c>hello</c>, which is kept per checksum (the pinned file is
+/// started in a temp folder, only its <c>hello</c> is read within <see cref="LinkedDeviceDefaults.HelperProbeSeconds"/>, bounded by
+/// that limit only, never by the request; then it gets <c>shutdown</c>; never <c>start</c>, so a probe gets no key; a probe without a
+/// <c>hello</c> is not kept). The connection test asks a running helper
 /// for <c>status</c> (a WhatsApp helper that is not connected drains for at most <see cref="LinkedDeviceDefaults.TestDrainMaxSeconds"/>)
 /// and otherwise answers from the stop the slot remembers. During a removal the tick skips the account, a linked helper is unlinked
 /// instead of adopted (its answer is kept for the removal), and the removal's unlink runs under the slot's gate: that answer, else the
@@ -84,7 +86,7 @@ public sealed class HelperSupervisor(
 
     private readonly ConcurrentDictionary<Guid, HelperSlot> _slots = new();
     private readonly ConcurrentDictionary<Task, bool> _background = new();
-    private readonly ConcurrentDictionary<string, HelperHello?> _probes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, HelperHello> _probes = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _stopping;
 
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
@@ -234,8 +236,11 @@ public sealed class HelperSupervisor(
 
             if (probeFolder is not null)
             {
-                hello = await ProbeAsync(probe, probeFolder, cancellationToken);
-                _probes[probeKey] = hello;
+                hello = await ProbeAsync(probe, probeFolder);
+                if (hello is not null)
+                {
+                    _probes[probeKey] = hello;
+                }
             }
 
             HelperUnavailableReason? reason = hello is null ? HelperUnavailableReason.NoHello
@@ -874,7 +879,7 @@ public sealed class HelperSupervisor(
         }
     }
 
-    private async Task<HelperHello?> ProbeAsync(IHelperProcess? process, string folder, CancellationToken cancellationToken)
+    private async Task<HelperHello?> ProbeAsync(IHelperProcess? process, string folder)
     {
         try
         {
@@ -885,7 +890,7 @@ public sealed class HelperSupervisor(
 
             await using (process)
             {
-                if (await ReadHelloAsync(process, cancellationToken) is not { } hello)
+                if (await ReadHelloAsync(process) is not { } hello)
                 {
                     return null;
                 }
@@ -900,13 +905,12 @@ public sealed class HelperSupervisor(
         }
     }
 
-    private async Task<HelperHello?> ReadHelloAsync(IHelperProcess process, CancellationToken cancellationToken)
+    private async Task<HelperHello?> ReadHelloAsync(IHelperProcess process)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.HelperProbeSeconds), timeProvider);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
-            var read = await new HelperLineReader(process.StandardOutput).ReadLineAsync(linked.Token);
+            var read = await new HelperLineReader(process.StandardOutput).ReadLineAsync(limit.Token);
             return read.Kind == HelperLineReadKind.Line && HelperLineParser.Parse(read.Text!, out var line) is null
                 && line!.Type == HelperContract.Hello && HelperLineParser.TryReadHello(line, out var hello) is null
                     ? hello

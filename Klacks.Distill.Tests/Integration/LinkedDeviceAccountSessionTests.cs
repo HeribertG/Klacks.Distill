@@ -362,6 +362,53 @@ public class LinkedDeviceAccountSessionTests
     }
 
     [Test]
+    public async Task A_probe_that_got_no_hello_in_time_is_not_kept_and_the_next_call_probes_again()
+    {
+        _harness.Fakes.Create = index => index == 0 ? new FakeHelper(hello: null) : new FakeHelper();
+        var first = _harness.Supervisor.ListHelpersAsync(CancellationToken.None);
+        await FakeTimeSteps.AdvanceUntilDoneAsync(_harness.Clock, first, TimeSpan.FromSeconds(1), 60);
+        (await first).Single(helper => helper.Network == HelperNetwork.WhatsApp).Reason.ShouldBe(HelperUnavailableReason.NoHello);
+
+        var second = await _harness.Supervisor.ListHelpersAsync(CancellationToken.None);
+
+        second.Single(helper => helper.Network == HelperNetwork.WhatsApp).Available.ShouldBeTrue();
+        _harness.Fakes.Started.Count.ShouldBe(3);
+    }
+
+    [Test]
+    public async Task A_cancelled_request_does_not_cut_the_probe_short_and_leaves_no_no_hello_behind()
+    {
+        _harness.Fakes.Create = index => index == 0 ? new FakeHelper(hello: null) : new FakeHelper();
+        using var cancel = new CancellationTokenSource();
+        var first = _harness.Supervisor.ListHelpersAsync(cancel.Token);
+        await cancel.CancelAsync();
+        await FakeTimeSteps.AdvanceUntilDoneAsync(_harness.Clock, first, TimeSpan.FromSeconds(1), 60);
+
+        var second = await _harness.Supervisor.ListHelpersAsync(CancellationToken.None);
+
+        second.Single(helper => helper.Network == HelperNetwork.WhatsApp).Available.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_probe_whose_start_failed_is_not_kept()
+    {
+        var starts = 0;
+        _harness.Fakes.OnStart = _ =>
+        {
+            if (Interlocked.Increment(ref starts) == 1)
+            {
+                throw new IOException("start failed");
+            }
+        };
+        var first = await _harness.Supervisor.ListHelpersAsync(CancellationToken.None);
+        first.Single(helper => helper.Network == HelperNetwork.WhatsApp).Reason.ShouldBe(HelperUnavailableReason.NoHello);
+
+        var second = await _harness.Supervisor.ListHelpersAsync(CancellationToken.None);
+
+        second.Single(helper => helper.Network == HelperNetwork.WhatsApp).Available.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_probe_reads_only_the_hello_and_sends_shutdown_and_its_answer_is_kept()
     {
         var helpers = await _harness.Supervisor.ListHelpersAsync(CancellationToken.None);

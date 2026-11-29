@@ -15,7 +15,9 @@ public interface ILinkedDeviceHelpers
 
     /// <summary>
     /// Checks the helper of every network: binary verification, then a probe that reads only its <c>hello</c> and sends
-    /// <c>shutdown</c> (no <c>start</c>, so it never gets a key). The probe result is kept per network and checksum.
+    /// <c>shutdown</c> (no <c>start</c>, so it never gets a key). A <c>hello</c> that was read is kept per network and checksum; a probe
+    /// that read none (no answer in time, a start that failed) is not kept, so the next call probes again. The probe is bounded by its
+    /// own limit, not by <paramref name="cancellationToken"/>.
     /// </summary>
     Task<IReadOnlyList<LinkedDeviceHelperInfo>> ListHelpersAsync(CancellationToken cancellationToken);
 
