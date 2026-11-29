@@ -185,6 +185,21 @@ any of them. The things the library does send by itself are listed under H9.
   Not added although the plan's step names them: nothing else; `Container.NewDevice` is not needed because `GetFirstDevice` creates a device when none exists
   (`store/sqlstore/container.go:165-175`).
 
+## Task 18: extraction getters [check H7e]
+
+- Date: 2026-11-29. `go doc` at the pin. All getters of the plan exist: `waE2E.ProtocolMessage.GetKey() *waCommon.MessageKey` (so the type in the plan's test is
+  `waCommon.MessageKey`, package `go.mau.fi/whatsmeow/proto/waCommon`), `MessageContextInfo.GetLimitSharing()` and `GetLimitSharingV2()` (both `*waCommon.LimitSharing`,
+  `GetSharingLimited() bool`), `Message.GetPollCreationMessageV3()`, `ContextInfo.GetExpiration() uint32`, `GetMentionedJID() []string`, `GetParticipant() string`,
+  `AudioMessage.GetPTT()`, `GetViewOnce()` on image, video and audio, `JID.ToNonAD()`, `JID.IsEmpty()`.
+- The library also has `PollCreationMessageV4` (a `FutureProofMessage`), `V5`, `V6`, and `ContactsArrayMessage`; the extraction handles them (kind `poll`, kind `other`).
+  `ContextInfo` is also carried by location, live location, contact, contacts array and poll messages: a mention or reply of the own account carried by any of them counts.
+- `events.Message.UnwrapRaw` (`types/events/events.go:385-445`) unwraps device-sent, bot-invoke, ephemeral, view-once (v1, v2, v2 extension), spoiler, group-mentioned,
+  audio sticker, lottie sticker, document-with-caption and edited wrappers in this order and copies the raw `MessageContextInfo` onto the unwrapped message when it has
+  none (`:441-443`), so `LimitSharing` is read from `e.Message`. A group-wide mention arrives as `GroupMentionedMessage` (`IsGroupMentioned`, `:421-424`); its
+  `ContextInfo.GroupMentions` lists groups. Not verifiable without a phone: whether such a message also lists the owner in `MentionedJID` (the extraction then would count it as a personal mention).
+- Not handled by the plan's mapper, so not delivered as a note: messages in `broadcast` lists other than status (their chat is the list) are treated as a direct chat keyed by the list id;
+  `hosted` and `hosted.lid` servers are direct chats by default. To be looked at in the supervised run.
+
 ## Task 15: guard D15 (revision I1)
 
 - Date: 2026-11-29. `go get golang.org/x/tools/go/packages golang.org/x/mod/modfile` without versions: MVS resolved
