@@ -67,5 +67,6 @@ public class DeleteSourceAccountCommandHandlerTests
         new(
             repository, tokenCache, graphTokens, names,
             TelegramAccountSessions.Create(
-                world, repository, Substitute.For<IMailboxCredentialResolver>(), Substitute.For<ISecretProtector>()));
+                world, repository, Substitute.For<IMailboxCredentialResolver>(), Substitute.For<ISecretProtector>()),
+            LinkedDeviceAccountSessions.Unused(repository));
 }

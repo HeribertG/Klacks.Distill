@@ -8,7 +8,9 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// The supervisor's memory of one linked-device account: its running session, its restart and connection policies, the next start
 /// time, a terminal error (and its end for a temporary ban), a rejected binary hash, the removal flag, the drain state, the stay after
 /// a link, the last reconnect and sync times, the preview switch last sent, the last error written, the notes of earlier sessions, and
-/// whether a link of the account is pending (<see cref="Linking"/>: the tick then starts no helper of its own and keeps the slot).
+/// whether a link of the account is pending (<see cref="Linking"/>: the tick then starts no helper of its own and keeps the slot),
+/// whether the slot was made by a removal (<see cref="MadeForRemoval"/>: a removal that is taken back drops it again, so the next tick
+/// makes it from the stored account) and the unlink answer a refused adoption got during the removal (<see cref="RemovalUnlink"/>).
 /// Changed only under <see cref="Gate"/>, except the fields a session's observer sets and the two flags (single writes read by the next
 /// tick).
 /// </summary>
@@ -70,4 +72,8 @@ public sealed class HelperSlot(Guid accountId, HelperNetwork network, string? la
     public Guid? DeleteLinkAfterEnd { get; set; }
 
     public int NotifiedBefore { get; set; }
+
+    public bool MadeForRemoval { get; init; }
+
+    public RemoteLogoutResult? RemovalUnlink { get; set; }
 }

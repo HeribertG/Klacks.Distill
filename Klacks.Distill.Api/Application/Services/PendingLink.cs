@@ -9,7 +9,8 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// One link in progress (design D9). It holds the new store key until the link ends (then it is zeroed), the current step's data
-/// (the QR string or the pairing code, a secret while it is valid) and, once finished, the result. It holds a running helper, so it
+/// (the QR string or the pairing code, a secret while it is valid), whether its helper has reported the linked device (set at once,
+/// before the result is stored, so a removal knows the new device must be unlinked) and, once finished, the result. It holds a running helper, so it
 /// lives in Application, not Domain. A class, not a record: its text form never shows the key or the data. Changes happen under
 /// <see cref="Gate"/>.
 /// </summary>
@@ -25,6 +26,8 @@ public sealed class PendingLink(
     Guid id, Guid accountId, HelperNetwork network, string displayName, string? iconKey, string? usedProtectedSecret, byte[] storeKey,
     DateTime expiresUtc)
 {
+    private bool _linkedReported;
+
     public Guid Id { get; } = id;
 
     public Guid AccountId { get; } = accountId;
@@ -66,6 +69,10 @@ public sealed class PendingLink(
     public DateTime? FinishedUtc { get; private set; }
 
     public bool IsFinished => Phase is LinkPhase.Done or LinkPhase.Failed;
+
+    public bool LinkedReported => Volatile.Read(ref _linkedReported);
+
+    public void MarkLinked() => Volatile.Write(ref _linkedReported, true);
 
     public void ShowStep(bool isCode, string linkData, DateTime expiresUtc)
     {

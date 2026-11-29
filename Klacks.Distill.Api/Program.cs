@@ -100,6 +100,8 @@ builder.Services.AddSingleton<ILinkedDeviceHelpers>(provider => provider.GetRequ
 builder.Services.AddHostedService(provider => provider.GetRequiredService<HelperSupervisor>());
 builder.Services.AddSingleton<IPendingLinkStore, InMemoryPendingLinkStore>();
 builder.Services.AddSingleton<LinkedDeviceLinking>();
+builder.Services.AddSingleton<ILinkedDeviceLinkRemoval>(provider => provider.GetRequiredService<LinkedDeviceLinking>());
+builder.Services.AddScoped<LinkedDeviceAccountSession>();
 builder.Services.AddHostedService<LinkedDeviceLinkSweeper>();
 builder.Services.AddSingleton<NoteLinkResolver>();
 builder.Services.AddSingleton<ISlackAppManifestSource, EmbeddedSlackAppManifestSource>();

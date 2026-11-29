@@ -43,8 +43,15 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// verified binary no process is started. A link runs its own helper on a fresh store folder, with a handler that refuses its messages
 /// until it is adopted; while a link of an account is pending the tick neither starts the account's helper nor drops its slot.
 /// Adopting a linked helper ends an older helper of the account that still runs and forgets every stop (terminal error, crash count,
-/// rejected binary), so after a re-link the helper is restarted by the normal policy without a restart of Distill. Log lines carry
-/// the account id and fixed codes only.
+/// rejected binary), so after a re-link the helper is restarted by the normal policy without a restart of Distill. The helper list
+/// verifies each binary and probes a usable one once per checksum (the pinned file is started in a temp folder, only its <c>hello</c>
+/// is read, then it gets <c>shutdown</c>; never <c>start</c>, so a probe gets no key). The connection test asks a running helper
+/// for <c>status</c> (a WhatsApp helper that is not connected drains for at most <see cref="LinkedDeviceDefaults.TestDrainMaxSeconds"/>)
+/// and otherwise answers from the stop the slot remembers. During a removal the tick skips the account, a linked helper is unlinked
+/// instead of adopted (its answer is kept for the removal), and the removal's unlink runs under the slot's gate: that answer, else the
+/// running helper, else a helper started only for the unlink from the pinned binary with the stored secret. Stop-and-forget ends the
+/// helper, drops the slot and deletes the store folders; taking a removal back drops a slot the removal made, so the next tick makes
+/// it again from the stored account. Log lines carry the account id and fixed codes only.
 /// </summary>
 /// <param name="scopes">One scope per tick step and per line</param>
 /// <param name="launcher">Starts helper processes</param>
@@ -73,8 +80,11 @@ public sealed class HelperSupervisor(
         SourceAccountErrors.PrimaryDeviceIdle, SourceAccountErrors.NetworkUnreachable,
     ], StringComparer.Ordinal);
 
+    private const string ProbeFolderPrefix = "distill-probe-";
+
     private readonly ConcurrentDictionary<Guid, HelperSlot> _slots = new();
     private readonly ConcurrentDictionary<Task, bool> _background = new();
+    private readonly ConcurrentDictionary<string, HelperHello?> _probes = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _stopping;
 
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
@@ -133,6 +143,11 @@ public sealed class HelperSupervisor(
         foreach (var account in enabled.Values)
         {
             var slot = _slots.GetOrAdd(account.Id, _ => new HelperSlot(account.Id, SourceAccountKinds.NetworkOf(account)!.Value, account.LastError));
+            if (slot.Removing)
+            {
+                continue;
+            }
+
             await slot.Gate.WaitAsync(cancellationToken);
             try
             {
@@ -170,15 +185,174 @@ public sealed class HelperSupervisor(
             slot.TerminalError == SourceAccountErrors.NetworkTemporaryBan ? slot.TerminalUntilUtc : null,
             slot.Crashing || slot.RejectedSha256 is not null, slot.Session?.Hello?.HelperVersion, slot.Session?.Hello?.BuiltUtc)).ToList();
 
-    public void BeginRemoval(Guid accountId)
+    public void BeginRemoval(Guid accountId, HelperNetwork network)
     {
-        var slot = _slots.GetOrAdd(accountId, _ => new HelperSlot(accountId, HelperNetwork.WhatsApp, null));
+        var slot = _slots.GetOrAdd(accountId, _ => new HelperSlot(accountId, network, null) { MadeForRemoval = true });
+        slot.RemovalUnlink = null;
         slot.Removing = true;
+    }
+
+    public void EndRemoval(Guid accountId)
+    {
+        if (!_slots.TryGetValue(accountId, out var slot))
+        {
+            return;
+        }
+
+        slot.RemovalUnlink = null;
+        slot.Removing = false;
+        if (slot.MadeForRemoval && slot.Session is null && !slot.Linking)
+        {
+            _slots.TryRemove(accountId, out _);
+        }
+    }
+
+    public async Task<IReadOnlyList<LinkedDeviceHelperInfo>> ListHelpersAsync(CancellationToken cancellationToken)
+    {
+        var helpers = new List<LinkedDeviceHelperInfo>();
+        foreach (var network in Enum.GetValues<HelperNetwork>())
+        {
+            var binaryOptions = options.Value.BinaryFor(network);
+            var probeKey = $"{network}:{binaryOptions?.Sha256?.Trim()}";
+            HelperHello? hello;
+            IHelperProcess? probe = null;
+            string? probeFolder = null;
+            using (var pin = verifier.Pin(binaryOptions))
+            {
+                if (!pin.Check.IsUsable)
+                {
+                    helpers.Add(new LinkedDeviceHelperInfo(network, false, pin.Check.Reason, null, null, null, false));
+                    continue;
+                }
+
+                if (!_probes.TryGetValue(probeKey, out hello))
+                {
+                    probeFolder = Path.Combine(Path.GetTempPath(), $"{ProbeFolderPrefix}{Guid.NewGuid():N}");
+                    probe = StartProbe(pin.Check.VerifiedPath!, probeFolder);
+                }
+            }
+
+            if (probeFolder is not null)
+            {
+                hello = await ProbeAsync(probe, probeFolder, cancellationToken);
+                _probes[probeKey] = hello;
+            }
+
+            HelperUnavailableReason? reason = hello is null ? HelperUnavailableReason.NoHello
+                : hello.Major != HelperContract.Major ? HelperUnavailableReason.UnsupportedContract
+                : hello.Network != network ? HelperUnavailableReason.WrongNetwork
+                : null;
+            var ageDays = hello is null ? (int?)null : (int)Math.Floor((Now - hello.BuiltUtc).TotalDays);
+            var warningDays = network == HelperNetwork.Signal
+                ? LinkedDeviceDefaults.HelperAgeWarningSignalDays
+                : LinkedDeviceDefaults.HelperAgeWarningWhatsAppDays;
+            helpers.Add(new LinkedDeviceHelperInfo(
+                network, reason is null, reason, hello?.HelperVersion, hello?.BuiltUtc, ageDays, ageDays >= warningDays));
+        }
+
+        return helpers;
+    }
+
+    public async Task<SourceConnectionTestResult> TestAsync(Guid accountId, HelperNetwork network, CancellationToken cancellationToken)
+    {
+        if (!_slots.TryGetValue(accountId, out var slot) || slot.Session is not { } session || session.Completion.IsCompleted)
+        {
+            return SourceConnectionTestResult.Failure(StoppedKindOf(slot, network));
+        }
+
+        var report = await session.StatusAsync(cancellationToken);
+        if (report is null)
+        {
+            return SourceConnectionTestResult.Failure(SourceConnectionTestKind.NetworkUnreachable);
+        }
+
+        switch (report.State)
+        {
+            case HelperNetworkState.Connected:
+                return SourceConnectionTestResult.ConnectedWithoutCount();
+            case HelperNetworkState.Outdated:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.HelperOutdated);
+            case HelperNetworkState.LoggedOut:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInRequired);
+            case HelperNetworkState.TempBanned:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.NetworkTemporaryBan);
+            case HelperNetworkState.KeysInUse:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.DeviceKeysInUse);
+        }
+
+        if (slot.Network == HelperNetwork.Signal)
+        {
+            return SourceConnectionTestResult.Failure(SourceConnectionTestKind.NetworkUnreachable);
+        }
+
+        var drained = await session.DrainAsync(LinkedDeviceDefaults.TestDrainMaxSeconds, cancellationToken);
+        return drained is { Completed: true }
+            ? SourceConnectionTestResult.ConnectedWithoutCount()
+            : SourceConnectionTestResult.Failure(SourceConnectionTestKind.NetworkUnreachable);
+    }
+
+    public async Task<RemoteLogoutResult> UnlinkAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        if (!_slots.TryGetValue(accountId, out var slot))
+        {
+            return await UnlinkWithOwnHelperAsync(accountId, cancellationToken);
+        }
+
+        await slot.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (slot.RemovalUnlink is { } recorded)
+            {
+                return recorded;
+            }
+
+            if (slot.Session is { } running && !running.Completion.IsCompleted)
+            {
+                return await running.UnlinkAsync(cancellationToken) == true ? RemoteLogoutResult.Done : RemoteLogoutResult.Failed;
+            }
+
+            return await UnlinkWithOwnHelperAsync(accountId, cancellationToken);
+        }
+        finally
+        {
+            slot.Gate.Release();
+        }
+    }
+
+    public async Task StopAndForgetAsync(Guid accountId)
+    {
+        if (_slots.TryGetValue(accountId, out var slot))
+        {
+            await slot.Gate.WaitAsync();
+            try
+            {
+                if (slot.Session is { } session)
+                {
+                    slot.Session = null;
+                    await session.DisposeAsync();
+                }
+
+                _slots.TryRemove(accountId, out _);
+            }
+            finally
+            {
+                slot.Gate.Release();
+            }
+        }
+
+        try
+        {
+            folders.DeleteAccount(accountId);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Store folders of account {AccountId} could not be deleted ({ExceptionType})", accountId, exception.GetType().Name);
+        }
     }
 
     public RestartHelperResult Restart(Guid accountId)
     {
-        if (!_slots.TryGetValue(accountId, out var slot))
+        if (!_slots.TryGetValue(accountId, out var slot) || slot.Removing)
         {
             return RestartHelperResult.UnknownAccount;
         }
@@ -223,12 +397,23 @@ public sealed class HelperSupervisor(
     public async Task AdoptAsync(Guid accountId, HelperNetwork network, ILinkedDeviceLinkSession session, string protectedSecret)
     {
         var link = (HelperLinkSession)session;
-        var slot = _slots.GetOrAdd(accountId, _ => new HelperSlot(accountId, network, null));
+        if (!_slots.TryGetValue(accountId, out var slot))
+        {
+            await RefuseAdoptionAsync(accountId, null, link);
+            return;
+        }
+
         await slot.Gate.WaitAsync();
         try
         {
             slot.Linking = false;
-            if (slot.Removing || _stopping)
+            if (slot.Removing)
+            {
+                await RefuseAdoptionAsync(accountId, slot, link);
+                return;
+            }
+
+            if (_stopping)
             {
                 await link.Session.DisposeAsync();
                 return;
@@ -562,6 +747,204 @@ public sealed class HelperSupervisor(
         return new LinkSessionOpening(new HelperLinkSession(session, observer, handler), null);
     }
 
+    private async Task RefuseAdoptionAsync(Guid accountId, HelperSlot? slot, HelperLinkSession link)
+    {
+        var confirmed = await link.Session.UnlinkAsync(CancellationToken.None);
+        await link.Session.DisposeAsync();
+        logger.LogInformation("Linked helper of account {AccountId} not adopted: the account is being removed", accountId);
+        if (slot is not null)
+        {
+            slot.RemovalUnlink = confirmed == true ? RemoteLogoutResult.Done : RemoteLogoutResult.Failed;
+        }
+    }
+
+    private async Task<RemoteLogoutResult> UnlinkWithOwnHelperAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        SourceAccount? account;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            account = await scope.ServiceProvider.GetRequiredService<ISourceAccountRepository>().FindAsync(accountId, cancellationToken);
+        }
+
+        if (account is null || SourceAccountKinds.NetworkOf(account) is not { } network
+            || !TryReadSecret(account.ProtectedSecret, out var secret) || !folders.Exists(account.Id, secret.LinkId))
+        {
+            return RemoteLogoutResult.Failed;
+        }
+
+        byte[] idKey;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            idKey = await scope.ServiceProvider.GetRequiredService<ILinkedDeviceIdKeyStore>().GetAsync(cancellationToken);
+        }
+
+        var storeKey = secret.StoreKey;
+        try
+        {
+            var storePath = folders.StorePathOf(account.Id, secret.LinkId);
+            IHelperProcess process;
+            using (var pin = verifier.Pin(options.Value.BinaryFor(network)))
+            {
+                if (!pin.Check.IsUsable)
+                {
+                    return RemoteLogoutResult.Failed;
+                }
+
+                try
+                {
+                    process = launcher.Start(new HelperLaunchRequest(pin.Check.VerifiedPath!, Path.GetDirectoryName(storePath)!, environment()));
+                }
+                catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
+                {
+                    logger.LogWarning("Helper of account {AccountId} could not be started ({ExceptionType})", accountId, exception.GetType().Name);
+                    return RemoteLogoutResult.Failed;
+                }
+            }
+
+            await using var session = new HelperSession(
+                process, new HelperSessionStart(account.Id, network, storePath, storeKey, idKey, account.NotifyPreviewEnabled),
+                this, new UnlinkOnlyObserver(), timeProvider, logger);
+            if (await session.OpenAsync(cancellationToken) is not null)
+            {
+                return RemoteLogoutResult.Failed;
+            }
+
+            return await session.UnlinkAsync(cancellationToken) == true ? RemoteLogoutResult.Done : RemoteLogoutResult.Failed;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(idKey);
+            CryptographicOperations.ZeroMemory(storeKey);
+        }
+    }
+
+    private SourceConnectionTestKind StoppedKindOf(HelperSlot? slot, HelperNetwork network)
+    {
+        if (slot is not null)
+        {
+            if (slot.Crashing)
+            {
+                return SourceConnectionTestKind.HelperCrashing;
+            }
+
+            if (slot.RejectedSha256 is not null)
+            {
+                return SourceConnectionTestKind.HelperRejected;
+            }
+
+            switch (slot.TerminalError ?? slot.LastErrorWritten)
+            {
+                case SourceAccountErrors.HelperRejected:
+                    return SourceConnectionTestKind.HelperRejected;
+                case SourceAccountErrors.HelperCrashing:
+                    return SourceConnectionTestKind.HelperCrashing;
+                case SourceAccountErrors.HelperOutdated:
+                    return SourceConnectionTestKind.HelperOutdated;
+                case SourceAccountErrors.NetworkTemporaryBan:
+                    return SourceConnectionTestKind.NetworkTemporaryBan;
+                case SourceAccountErrors.DeviceKeysInUse:
+                    return SourceConnectionTestKind.DeviceKeysInUse;
+                case SourceAccountErrors.SignInRequired:
+                    return SourceConnectionTestKind.SignInRequired;
+                case SourceAccountErrors.HelperMissing:
+                    return SourceConnectionTestKind.HelperMissing;
+            }
+        }
+
+        return verifier.Verify(options.Value.BinaryFor(network)).Reason switch
+        {
+            null => SourceConnectionTestKind.NetworkUnreachable,
+            HelperUnavailableReason.NotConfigured or HelperUnavailableReason.PathNotAbsolute or HelperUnavailableReason.FileMissing
+                => SourceConnectionTestKind.HelperMissing,
+            _ => SourceConnectionTestKind.HelperRejected,
+        };
+    }
+
+    private IHelperProcess? StartProbe(string path, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        try
+        {
+            return launcher.Start(new HelperLaunchRequest(path, folder, environment()));
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
+        {
+            logger.LogWarning("A probe helper could not be started ({ExceptionType})", exception.GetType().Name);
+            return null;
+        }
+    }
+
+    private async Task<HelperHello?> ProbeAsync(IHelperProcess? process, string folder, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (process is null)
+            {
+                return null;
+            }
+
+            await using (process)
+            {
+                if (await ReadHelloAsync(process, cancellationToken) is not { } hello)
+                {
+                    return null;
+                }
+
+                await EndProbeAsync(process);
+                return hello;
+            }
+        }
+        finally
+        {
+            DeleteProbeFolder(folder);
+        }
+    }
+
+    private async Task<HelperHello?> ReadHelloAsync(IHelperProcess process, CancellationToken cancellationToken)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.HelperProbeSeconds), timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        try
+        {
+            var read = await new HelperLineReader(process.StandardOutput).ReadLineAsync(linked.Token);
+            return read.Kind == HelperLineReadKind.Line && HelperLineParser.Parse(read.Text!, out var line) is null
+                && line!.Type == HelperContract.Hello && HelperLineParser.TryReadHello(line, out var hello) is null
+                    ? hello
+                    : null;
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            return null;
+        }
+    }
+
+    private async Task EndProbeAsync(IHelperProcess process)
+    {
+        try
+        {
+            using var writeLimit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.StdinWriteTimeoutSeconds), timeProvider);
+            await new HelperCommandWriter(process.StandardInput).ShutdownAsync(writeLimit.Token);
+            using var exitLimit = new CancellationTokenSource(TimeSpan.FromSeconds(LinkedDeviceDefaults.ShutdownGraceSeconds), timeProvider);
+            await process.WaitForExitAsync(exitLimit.Token);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            logger.LogInformation("A probe helper did not end by itself ({ExceptionType})", exception.GetType().Name);
+        }
+    }
+
+    private void DeleteProbeFolder(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("A probe folder could not be deleted ({ExceptionType})", exception.GetType().Name);
+        }
+    }
+
     private static void ForgetStops(HelperSlot slot)
     {
         slot.TerminalError = null;
@@ -832,6 +1215,19 @@ public sealed class HelperSupervisor(
             CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         _background[observed] = true;
         _ = observed.ContinueWith(done => _background.TryRemove(done, out _), TaskScheduler.Default);
+    }
+
+    private sealed class UnlinkOnlyObserver : IHelperSessionObserver
+    {
+        public Task OnStateAsync(HelperStateReport report) => Task.CompletedTask;
+
+        public Task OnLinkStepAsync(HelperLinkStep step) => Task.CompletedTask;
+
+        public Task OnLinkedAsync(LinkedDeviceSelf self) => Task.CompletedTask;
+
+        public Task OnLinkFailedAsync(string reason) => Task.CompletedTask;
+
+        public Task OnEndedAsync(HelperSessionEnd end) => Task.CompletedTask;
     }
 
     private sealed class SessionObserver(HelperSupervisor owner, HelperSlot slot) : IHelperSessionObserver

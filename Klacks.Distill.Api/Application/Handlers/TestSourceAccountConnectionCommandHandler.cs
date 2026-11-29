@@ -20,7 +20,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// A Slack account is never handed to the mail tester: its stored token is checked at Slack (identity and scope probes); a refused
 /// token marks the account as needing a new token, exactly as a pass would; a token of another workspace or Slack user is Failed;
 /// Connected carries no message count. A Telegram account is never handed to the mail tester: one read of its own user under its
-/// session lock (<see cref="TelegramAccountSession"/>). A pair of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not
+/// session lock (<see cref="TelegramAccountSession"/>). A WhatsApp or Signal account is never handed to the mail tester: the helper
+/// supervisor answers (<see cref="LinkedDeviceAccountSession"/>). A pair of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not
 /// know answers Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
@@ -28,12 +29,14 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="tester">Connects to the mailbox</param>
 /// <param name="verifier">Checks the token of a Slack account at Slack</param>
 /// <param name="telegram">Tests a Telegram account's stored session</param>
+/// <param name="linkedDevices">Tests a WhatsApp or Signal account through its helper</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
     ISourceConnectionTester tester,
     ISlackTokenVerifier verifier,
-    TelegramAccountSession telegram) : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
+    TelegramAccountSession telegram,
+    LinkedDeviceAccountSession linkedDevices) :IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
         TestSourceAccountConnectionCommand request, CancellationToken cancellationToken)
@@ -52,6 +55,11 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         if (SourceAccountKinds.IsTelegram(account))
         {
             return await telegram.TestAsync(account.Id, cancellationToken);
+        }
+
+        if (SourceAccountKinds.IsLinkedDevice(account))
+        {
+            return await linkedDevices.TestAsync(account.Id, cancellationToken);
         }
 
         if (!SourceAccountKinds.IsMailbox(account))

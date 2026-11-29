@@ -3,8 +3,8 @@
 namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
-/// Whether removing an account ended its session at the source: not needed (not a Telegram account), done, or failed (offline, timed
-/// out, already ended, or no readable stored session).
+/// Whether removing an account ended its session (Telegram) or its linked device (WhatsApp, Signal) at the source: not needed (none of
+/// these kinds), done (confirmed), or failed (offline, timed out, already ended, no helper, or no readable stored session).
 /// </summary>
 public enum RemoteLogoutResult
 {

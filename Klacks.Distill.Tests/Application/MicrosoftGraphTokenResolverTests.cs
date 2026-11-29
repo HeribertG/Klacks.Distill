@@ -211,7 +211,8 @@ public class MicrosoftGraphTokenResolverTests
         var delete = new DeleteSourceAccountCommandHandler(
             _repository, _mailboxCache, _graphCache, Substitute.For<IChatNameCache>(),
             TelegramAccountSessions.Create(
-                new FakeTelegram(), _repository, Substitute.For<IMailboxCredentialResolver>(), Substitute.For<ISecretProtector>()));
+                new FakeTelegram(), _repository, Substitute.For<IMailboxCredentialResolver>(), Substitute.For<ISecretProtector>()),
+            LinkedDeviceAccountSessions.Unused(_repository));
         Task<DeleteSourceAccountOutcome>? deleting = null;
         _tokenClient.RefreshForGraphAsync(RefreshToken, Arg.Any<CancellationToken>()).Returns(_ =>
         {

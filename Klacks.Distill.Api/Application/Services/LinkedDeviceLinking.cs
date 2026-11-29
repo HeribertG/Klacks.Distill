@@ -24,7 +24,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// Every other ending (failed, cancelled, expired: <see cref="LinkedDeviceDefaults.LinkExpiryWhatsAppSeconds"/> or
 /// <see cref="LinkedDeviceDefaults.LinkExpirySignalSeconds"/>, or Distill stopping: <see cref="EndAllAsync"/>) ends the helper and
 /// deletes the new store folder. A finished link is answered for <see cref="LinkedDeviceDefaults.FinishedLinkKeepSeconds"/>, then
-/// forgotten. A link past its expiry ends at the next look, whatever the sweep did. Work that outlives the request runs in scopes of
+/// forgotten. A link past its expiry ends at the next look, whatever the sweep did. The removal of an account ends its pending links
+/// first (<see cref="EndLinksOfAccountAsync"/>): a link whose helper has reported the linked device is unlinked, any other is
+/// cancelled, and a link whose result is being stored is waited for (the supervisor then refuses its adoption and unlinks it). Work that outlives the request runs in scopes of
 /// its own and without the request's token. Singleton. Log lines carry ids and kinds only: never the link data, the phone number, a
 /// name or a key.
 /// </summary>
@@ -44,7 +46,7 @@ public sealed class LinkedDeviceLinking(
     IMailboxCreationLock creationLock,
     ILinkedDeviceLock accountLock,
     TimeProvider timeProvider,
-    ILogger<LinkedDeviceLinking> logger)
+    ILogger<LinkedDeviceLinking> logger) : ILinkedDeviceLinkRemoval
 {
     private const string UserNameFormat = "{0} (…{1})";
     private const int UserNameSuffixLength = 8;
@@ -143,6 +145,40 @@ public sealed class LinkedDeviceLinking(
         foreach (var link in store.All())
         {
             await GetAsync(link.Id);
+        }
+    }
+
+    public async Task EndLinksOfAccountAsync(Guid accountId)
+    {
+        foreach (var link in store.All().Where(link => link.AccountId == accountId))
+        {
+            await link.SessionReady.Task;
+            await link.Gate.WaitAsync();
+            try
+            {
+                if (link.IsFinished)
+                {
+                    continue;
+                }
+
+                if (link.Session is { } session)
+                {
+                    if (link.LinkedReported)
+                    {
+                        await session.UnlinkAsync(CancellationToken.None);
+                    }
+                    else
+                    {
+                        await session.CancelAsync();
+                    }
+                }
+
+                await EndAsync(link, LinkFailureReason.Cancelled);
+            }
+            finally
+            {
+                link.Gate.Release();
+            }
         }
     }
 
@@ -354,7 +390,11 @@ public sealed class LinkedDeviceLinking(
             }
         }
 
-        public Task OnLinkedAsync(LinkedDeviceSelf self) => owner.Detach(() => owner.CompleteAsync(link, self));
+        public Task OnLinkedAsync(LinkedDeviceSelf self)
+        {
+            link.MarkLinked();
+            return owner.Detach(() => owner.CompleteAsync(link, self));
+        }
 
         public Task OnFailedAsync(LinkFailureReason reason) => owner.Detach(() => owner.FailAsync(link, reason, cancelFirst: false));
     }

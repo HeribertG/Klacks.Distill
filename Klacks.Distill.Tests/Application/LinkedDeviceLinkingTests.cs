@@ -367,7 +367,7 @@ public class LinkedDeviceLinkingTests
         await MarkNeedsSignInAsync(account, true);
         var link = (await _linking.StartRelinkAsync(account, new RelinkInput { Method = LinkMethod.Qr }, CancellationToken.None)).LinkId!.Value;
         var fake = _harness.Fakes.Last;
-        _harness.Supervisor.BeginRemoval(account);
+        _harness.Supervisor.BeginRemoval(account, HelperNetwork.WhatsApp);
 
         await fake.SendAsync(OwnerLinked);
         await WaitForPhaseAsync(link, LinkPhase.Done);

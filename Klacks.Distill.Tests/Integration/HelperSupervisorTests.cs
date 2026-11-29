@@ -155,7 +155,7 @@ public class HelperSupervisorTests
         await fake.WaitForTypeAsync("connect");
         using var held = await _harness.Lock.AcquireAsync(account, CancellationToken.None);
 
-        _harness.Supervisor.BeginRemoval(account);
+        _harness.Supervisor.BeginRemoval(account, HelperNetwork.WhatsApp);
         await fake.SendAsync(HelperSessionTests.Line(1, "R1"));
 
         (await fake.WaitForTypeAsync("nack")).ShouldBe("{\"t\":\"nack\",\"seq\":1,\"reason\":\"accountGone\"}");
