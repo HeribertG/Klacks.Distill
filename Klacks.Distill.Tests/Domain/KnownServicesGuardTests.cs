@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Services;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Domain;
@@ -30,7 +31,7 @@ public class KnownServicesGuardTests
             {
                 policy.Source.ShouldNotBeNullOrWhiteSpace();
                 policy.CheckedOn.ShouldBeGreaterThanOrEqualTo(oldest);
-                service.ProvingDomains.ShouldContain(policy.Domain);
+                ServiceDomainRule.Belongs(policy.Domain, service.ProvingDomains).ShouldBeTrue();
             }
         }
     }

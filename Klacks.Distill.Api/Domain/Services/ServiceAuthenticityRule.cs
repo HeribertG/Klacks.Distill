@@ -13,7 +13,7 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// RFC 6376 keeps within d) belongs to the service, so a DMARC pass carried by SPF alone never counts; or without any DMARC result an
 /// aligned DKIM pass by header.d; either only with no ARC sign other than the provider's own set, as for Failed. Failed: a DMARC fail
 /// for that domain under an enforcing, reviewed policy, with no DKIM result for the service at all, no ARC sign other than the provider's own set and the row's extra
-/// condition. Everything else is None. A fixed rule: no model is asked, nothing is looked up.
+/// condition; the most specific reviewed policy for the From domain applies. Everything else is None. A fixed rule: no model is asked, nothing is looked up.
 /// </summary>
 public static class ServiceAuthenticityRule
 {
@@ -86,6 +86,15 @@ public static class ServiceAuthenticityRule
             && (applying == AuthenticationResultsTokens.QuarantinePolicy || applying == AuthenticationResultsTokens.RejectPolicy);
     }
 
+    /// <summary>
+    /// The reviewed policy that applies to <paramref name="from"/>: of the policies whose domain it belongs to, the most specific one
+    /// (the longest domain), whatever the order of the list (RFC 7489 section 6.6.3).
+    /// </summary>
+    public static EnforcingDmarcPolicy? PolicyFor(KnownService service, string from) =>
+        service.EnforcingPolicies
+            .Where(candidate => ServiceDomainRule.Belongs(from, [candidate.Domain]))
+            .MaxBy(candidate => candidate.Domain.Length);
+
     private static bool HasServiceDkimPass(AuthenticationResultsFact top, KnownService service) =>
         top.Methods.Any(method => method.Method == AuthenticationResultsTokens.DkimMethod
             && method.Result == AuthenticationResultsTokens.Pass
@@ -99,7 +108,7 @@ public static class ServiceAuthenticityRule
     private static bool FailureIsUnambiguous(
         TrustedVerdictProvider provider, MailAuthenticationFacts facts, AuthenticationResultsFact top, KnownService service, string from)
     {
-        var policy = service.EnforcingPolicies.FirstOrDefault(candidate => ServiceDomainRule.Belongs(from, [candidate.Domain]));
+        var policy = PolicyFor(service, from);
         var noServiceDkim = !top.Methods.Any(method => method.Method == AuthenticationResultsTokens.DkimMethod
             && (ServiceDomainRule.Belongs(method.HeaderD, service.ProvingDomains)
                 || ServiceDomainRule.Belongs(method.HeaderIdentityDomain, service.ProvingDomains)));

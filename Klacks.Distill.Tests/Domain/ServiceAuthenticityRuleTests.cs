@@ -121,6 +121,24 @@ public class ServiceAuthenticityRuleTests
         ServiceAuthenticityRule.IsEnforcing(KnownServices.ByKey(KnownServices.GitHubKey)!.EnforcingPolicies.Single(), "x.github.com").ShouldBeTrue();
     }
 
+    [Test]
+    public void PolicyFor_takes_the_most_specific_policy_whatever_the_order()
+    {
+        var reviewedOn = new DateOnly(2026, 11, 28);
+        var parent = new EnforcingDmarcPolicy("example.org", "reject", "reject", AuthenticationResultsTokens.FullPercent, reviewedOn, "test");
+        var child = new EnforcingDmarcPolicy("e.example.org", "none", "none", AuthenticationResultsTokens.FullPercent, reviewedOn, "test");
+
+        foreach (var policies in new[] { new[] { parent, child }, new[] { child, parent } })
+        {
+            var service = new KnownService("test", "Test", ["example.org"], policies, [], "test", reviewedOn);
+
+            ServiceAuthenticityRule.PolicyFor(service, "e.example.org")!.Domain.ShouldBe("e.example.org");
+            ServiceAuthenticityRule.PolicyFor(service, "x.e.example.org")!.Domain.ShouldBe("e.example.org");
+            ServiceAuthenticityRule.PolicyFor(service, "example.org")!.Domain.ShouldBe("example.org");
+            ServiceAuthenticityRule.PolicyFor(service, "other.org").ShouldBeNull();
+        }
+    }
+
     private static TestCaseData Case(
         string name, TrustedVerdictProvider? provider, MailAuthenticationFacts facts, ServiceAuthenticity expected, bool claims) =>
         new TestCaseData(provider, facts, expected, claims).SetName(name);
