@@ -293,7 +293,7 @@ public class NotePurgeServiceTests
     }
 
     [Test]
-    public async Task More_bare_mail_references_beyond_the_position_than_one_batch_never_block_a_removable_one_behind_them()
+    public async Task More_bare_mail_references_beyond_the_position_than_one_batch_do_not_block_a_removable_one_behind_them()
     {
         var now = Written.AddDays(200);
         foreach (var uid in Enumerable.Range(1, 3))

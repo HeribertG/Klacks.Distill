@@ -20,8 +20,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// only its note deleted (a chat reference whose message is not yet older than the floor). It works in batches until nothing is due or
 /// the cap of batches is reached, pausing between two full batches, and at the end removes the bare mail references the mailbox
 /// position has passed meanwhile: it pages through the bare references, oldest first, until it has a batch of removable ones, the
-/// list ends or the cap of pages (the cap of batches) is reached, so bare references the position has not passed yet never block the
-/// ones behind them. The log carries counts only, and only when something was done.
+/// list ends or the cap of pages (the cap of batches) is reached, so bare references the position has not passed yet block the ones
+/// behind them only when they fill all of those pages. The log carries counts only, and only when something was done.
 /// </summary>
 /// <param name="repository">Selects what is due and applies a batch</param>
 /// <param name="clock">UTC now; the one clock of the installation</param>
