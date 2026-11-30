@@ -24,6 +24,18 @@ internal static class ProviderWebSearchRequest
     private const string AnthropicToolType = "web_search_20250305";
     private const string AnthropicToolName = "web_search";
     private const string DirectCaller = "direct";
+    private const string ModelField = "model";
+    private const string MessagesField = "messages";
+    private const string ToolsField = "tools";
+    private const string TypeField = "type";
+    private const string ThinkingField = "thinking";
+    private const string MaxTokensField = "max_tokens";
+    private const string StreamField = "stream";
+    private const string RoleField = "role";
+    private const string ContentField = "content";
+    private const string NameField = "name";
+    private const string MaxUsesField = "max_uses";
+    private const string AllowedCallersField = "allowed_callers";
 
     /// <param name="adapter">Which provider's search tool is used</param>
     /// <param name="apiModelId">The model that searches</param>
@@ -39,27 +51,27 @@ internal static class ProviderWebSearchRequest
 
     private static JsonObject DeepSeekBody(string apiModelId) => new()
     {
-        ["model"] = apiModelId,
-        ["messages"] = Messages(),
-        ["tools"] = new JsonArray(new JsonObject { ["type"] = DeepSeekToolType }),
-        ["thinking"] = new JsonObject { ["type"] = ThinkingDisabled },
-        ["max_tokens"] = WebSearchLimits.MaxOutputTokens,
-        ["stream"] = false,
+        [ModelField] = apiModelId,
+        [MessagesField] = Messages(),
+        [ToolsField] = new JsonArray(new JsonObject { [TypeField] = DeepSeekToolType }),
+        [ThinkingField] = new JsonObject { [TypeField] = ThinkingDisabled },
+        [MaxTokensField] = WebSearchLimits.MaxOutputTokens,
+        [StreamField] = false,
     };
 
     private static JsonObject AnthropicBody(string apiModelId) => new()
     {
-        ["model"] = apiModelId,
-        ["max_tokens"] = WebSearchLimits.MaxOutputTokens,
-        ["messages"] = Messages(),
-        ["tools"] = new JsonArray(new JsonObject
+        [ModelField] = apiModelId,
+        [MaxTokensField] = WebSearchLimits.MaxOutputTokens,
+        [MessagesField] = Messages(),
+        [ToolsField] = new JsonArray(new JsonObject
         {
-            ["type"] = AnthropicToolType,
-            ["name"] = AnthropicToolName,
-            ["max_uses"] = WebSearchLimits.MaxUsesPerCall,
-            ["allowed_callers"] = new JsonArray(DirectCaller),
+            [TypeField] = AnthropicToolType,
+            [NameField] = AnthropicToolName,
+            [MaxUsesField] = WebSearchLimits.MaxUsesPerCall,
+            [AllowedCallersField] = new JsonArray(DirectCaller),
         }),
     };
 
-    private static JsonArray Messages() => new(new JsonObject { ["role"] = UserRole, ["content"] = WebSearchLimits.Prompt });
+    private static JsonArray Messages() => new(new JsonObject { [RoleField] = UserRole, [ContentField] = WebSearchLimits.Prompt });
 }

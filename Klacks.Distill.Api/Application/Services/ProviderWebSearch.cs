@@ -36,6 +36,9 @@ public sealed class ProviderWebSearch(
     UsageRecordingBreaker breaker,
     ILogger<ProviderWebSearch> logger)
 {
+    private const string ReasonSeparator = ", ";
+    private const string CountAssignment = "=";
+
     public async Task<WebSearchRun> RunAsync(CancellationToken cancellationToken)
     {
         var model = await settings.FindDefaultModelAsync(cancellationToken);
@@ -128,7 +131,8 @@ public sealed class ProviderWebSearch(
         if (parse.Rejected.Count > 0)
         {
             logger.LogInformation(
-                "Web search candidates dropped: {Reasons}", string.Join(", ", parse.Rejected.Select(pair => $"{pair.Key}={pair.Value}")));
+                "Web search candidates dropped: {Reasons}",
+                string.Join(ReasonSeparator, parse.Rejected.Select(pair => $"{pair.Key}{CountAssignment}{pair.Value}")));
         }
     }
 
