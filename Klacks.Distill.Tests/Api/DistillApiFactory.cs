@@ -37,8 +37,14 @@ namespace Klacks.Distill.Tests.Api;
 /// <param name="uiRootPath">Optional folder with a built UI; without it the UI root is a folder that does not exist</param>
 /// <param name="helperSupervisorRuns">Leaves the helper supervisor's timer at its default (on); otherwise it is switched off. Either
 /// way no helper process can be started: the launcher is the in-process fake <see cref="HelperLauncher"/></param>
+/// <param name="realWebSearchClient">Keeps the application's own web search HTTP client instead of the throwing stand-in, so a test can
+/// inspect its handler; such a test must never send a request</param>
 internal sealed class DistillApiFactory(
-    Action<IServiceCollection>? overrides = null, string? keyRingPath = null, string? uiRootPath = null, bool helperSupervisorRuns = false)
+    Action<IServiceCollection>? overrides = null,
+    string? keyRingPath = null,
+    string? uiRootPath = null,
+    bool helperSupervisorRuns = false,
+    bool realWebSearchClient = false)
     : WebApplicationFactory<Program>
 {
     internal const string TestOwnerPassword = "integration-owner-password-7e3d";
@@ -162,6 +168,12 @@ internal sealed class DistillApiFactory(
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(GraphUnreachableInTests)));
             services.AddHttpClient(LlmModelEndpointClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
+            if (!realWebSearchClient)
+            {
+                services.AddHttpClient(ProviderWebSearchClient.HttpClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
+            }
+
             services.AddHttpClient(ProviderConnectivityProbe.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
             services.AddHttpClient(LocalSttContract.HttpClientName)
