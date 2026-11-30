@@ -7,7 +7,8 @@
 # other problem prints one plain German line, and the functions never throw. Start-DistillStt starts the program only when it is
 # installed under <SttFolder>\app and nothing answers yet at its health address. The two settings Stt needs (model folder and
 # address) are handed to the child process only (Start-Process -Environment); the environment of the calling script stays untouched.
-# Stop-DistillStt stops only a process that this script started AND whose program file lies under the app folder.
+# Stop-DistillStt stops only a process that this script started AND whose program file lies under the app folder. A start that does not
+# become ready (timeout, early exit, Ctrl+C during the wait) stops the process it started before it ends.
 
 $script:DistillSttDefaultFolder = Join-Path $env:USERPROFILE '.klacks\stt'
 $script:DistillSttAppSubfolder = 'app'
@@ -79,16 +80,22 @@ function Start-DistillStt {
             $script:DistillSttUrlsVariable           = $Address
         }
         $process = Start-Process -FilePath $exePath -WorkingDirectory $appFolder -WindowStyle Hidden -PassThru -Environment $environment
-        $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-        while ([DateTime]::UtcNow -lt $deadline) {
-            if ($process.HasExited) { break }
-            if (Test-DistillSttHealthy -Address $Address) {
-                Write-Host "Spracherkennung (Klacks.Stt): gestartet, bereit unter $Address."
-                return $process
+        $ready = $false
+        try {
+            $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+            while ([DateTime]::UtcNow -lt $deadline) {
+                if ($process.HasExited) { break }
+                if (Test-DistillSttHealthy -Address $Address) {
+                    $ready = $true
+                    Write-Host "Spracherkennung (Klacks.Stt): gestartet, bereit unter $Address."
+                    return $process
+                }
+                Start-Sleep -Milliseconds $script:DistillSttPollMilliseconds
             }
-            Start-Sleep -Milliseconds $script:DistillSttPollMilliseconds
         }
-        Stop-DistillStt -Process $process -AppFolder $appFolder -Quiet
+        finally {
+            if (-not $ready) { Stop-DistillStt -Process $process -AppFolder $appFolder -Quiet }
+        }
         Write-Host 'Spracherkennung (Klacks.Stt): liess sich nicht starten. Distill startet trotzdem; die Spracheingabe geht dann nicht.' -ForegroundColor Yellow
         return $null
     }

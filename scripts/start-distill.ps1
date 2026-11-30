@@ -150,37 +150,39 @@ $uiAvailable = Test-Path -LiteralPath (Join-Path $projectPath 'wwwroot\index.htm
 $uiAddress = "$($script:DistillBaseUrl.TrimEnd('/'))/"
 
 Write-Host ''
-Write-Host "Die API startet jetzt und lauscht danach unter $($script:DistillBaseUrl)." -ForegroundColor Green
-Write-Host 'Beim ersten Start kann das eine Minute dauern (Build). Sobald unten "Now listening on" steht, ist sie bereit.'
-Write-Host 'Dieses Fenster bleibt offen und zeigt das Protokoll der API.'
-Write-Host 'Beenden: Strg+C in diesem Fenster.' -ForegroundColor Green
-if ($uiAvailable -and -not $OhneBrowser) {
-    Write-Host "Sobald die API bereit ist, öffnet sich der Browser mit Distill ($uiAddress). Dort richtest du alles ein; das Fenster hier bleibt offen."
-    Write-Host "Merke dir genau diese Adresse als Lesezeichen: $uiAddress (mit 127.0.0.1, nicht mit localhost; die Anmeldung gilt nur für diesen Namen)."
-    Write-Host 'Die Skripte smoke-setup.ps1 und smoke-run.ps1 gehen weiterhin.'
-}
-elseif ($uiAvailable) {
-    Write-Host "Öffne danach im Browser: $uiAddress (mit 127.0.0.1, nicht mit localhost; die Anmeldung gilt nur für diesen Namen)."
-}
-else {
-    Write-Host 'Ohne Weboberfläche: zweites PowerShell-Fenster öffnen und smoke-setup.ps1 ausführen.'
-}
-Write-Host ''
-
-$sttProcess = Start-DistillStt -SttFolder $SttOrdner
-
+$sttProcess = $null
 $browserJob = $null
-if ($uiAvailable -and -not $OhneBrowser) {
-    $browserJob = Start-DistillBrowserWhenReady
-}
-
 $previousEnvironment = $env:ASPNETCORE_ENVIRONMENT
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
 try {
+    $sttProcess = Start-DistillStt -SttFolder $SttOrdner
+
+    Write-Host ''
+    Write-Host "Die API startet jetzt und lauscht danach unter $($script:DistillBaseUrl)." -ForegroundColor Green
+    Write-Host 'Beim ersten Start kann das eine Minute dauern (Build). Sobald unten "Now listening on" steht, ist sie bereit.'
+    Write-Host 'Dieses Fenster bleibt offen und zeigt das Protokoll der API.'
+    Write-Host 'Beenden: Strg+C in diesem Fenster.' -ForegroundColor Green
+    if ($uiAvailable -and -not $OhneBrowser) {
+        Write-Host "Sobald die API bereit ist, öffnet sich der Browser mit Distill ($uiAddress). Dort richtest du alles ein; das Fenster hier bleibt offen."
+        Write-Host "Merke dir genau diese Adresse als Lesezeichen: $uiAddress (mit 127.0.0.1, nicht mit localhost; die Anmeldung gilt nur für diesen Namen)."
+        Write-Host 'Die Skripte smoke-setup.ps1 und smoke-run.ps1 gehen weiterhin.'
+    }
+    elseif ($uiAvailable) {
+        Write-Host "Öffne danach im Browser: $uiAddress (mit 127.0.0.1, nicht mit localhost; die Anmeldung gilt nur für diesen Namen)."
+    }
+    else {
+        Write-Host 'Ohne Weboberfläche: zweites PowerShell-Fenster öffnen und smoke-setup.ps1 ausführen.'
+    }
+    Write-Host ''
+
+    if ($uiAvailable -and -not $OhneBrowser) {
+        $browserJob = Start-DistillBrowserWhenReady
+    }
+
+    $env:ASPNETCORE_ENVIRONMENT = 'Development'
     & dotnet run --project $projectPath --launch-profile $launchProfile
 }
 finally {
     $env:ASPNETCORE_ENVIRONMENT = $previousEnvironment
-    Stop-DistillBrowserJob -Job $browserJob
     Stop-DistillStt -Process $sttProcess -AppFolder (Join-Path $SttOrdner $script:DistillSttAppSubfolder)
+    Stop-DistillBrowserJob -Job $browserJob
 }
