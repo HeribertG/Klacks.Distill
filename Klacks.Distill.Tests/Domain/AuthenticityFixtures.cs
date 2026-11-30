@@ -59,6 +59,21 @@ internal static class AuthenticityFixtures
 
     internal static readonly string[] GmailArcOwn = ["ARC-Authentication-Results: i=1; mx.google.com; dkim=pass header.i=@github.com"];
 
+    internal static string[] GmailPassFor(string domain) =>
+    [
+        "Authentication-Results: mx.google.com;",
+        $"       dkim=pass header.i=@{domain} header.s=sel1 header.b=AbCdEf12;",
+        $"       spf=pass (google.com: domain of noreply@{domain} designates 192.0.2.10 as permitted sender) smtp.mailfrom=noreply@{domain};",
+        $"       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from={domain}",
+    ];
+
+    internal static string[] GmailForgedFor(string domain) =>
+    [
+        "Authentication-Results: mx.google.com;",
+        "       spf=fail (google.com: domain of x@evil.example does not designate 198.51.100.7 as permitted sender) smtp.mailfrom=x@evil.example;",
+        $"       dmarc=fail (p=REJECT sp=REJECT dis=REJECT) header.from={domain}",
+    ];
+
     internal static string[] Mail(string from, params string[][] headerBlocks) =>
         [.. headerBlocks.SelectMany(block => block), $"From: {from}", .. Envelope];
 }

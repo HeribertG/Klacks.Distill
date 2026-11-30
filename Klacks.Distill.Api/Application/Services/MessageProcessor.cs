@@ -705,14 +705,15 @@ internal sealed class MessageProcessor(
 
     /// <summary>
     /// The reference of a mail skipped after failed passes, built from the mail's header data cleaned as for any mail, already failed:
-    /// the platform is the mail's own when the account may carry it, otherwise <see cref="MessagePlatform.Mail"/> (a claimed chat
-    /// platform is not stored). It carries no Message-ID, because it never gets a note (<see cref="MessageIdRetention"/>).
+    /// the platform is the mail's own when the account may carry it and the mail was not judged forged, otherwise
+    /// <see cref="MessagePlatform.Mail"/> (a claimed chat platform is not stored). It carries no Message-ID, because it never gets a note (<see cref="MessageIdRetention"/>).
     /// </summary>
     internal MessageRef NewSkippedRef(SourceAccount account, SourceMessage message, string externalId)
     {
         var skipped = NewRef(account, message, message.Subject, readWithoutAi: false, VerdictOf(account, message));
         skipped.ExternalId = externalId;
-        skipped.Platform = SourceAccountKinds.PlatformsOf(account) is { } platforms && platforms.Contains(message.Platform)
+        skipped.Platform = skipped.ServiceAuthenticity != ServiceAuthenticity.Failed
+            && SourceAccountKinds.PlatformsOf(account) is { } platforms && platforms.Contains(message.Platform)
             ? message.Platform
             : MessagePlatform.Mail;
         skipped.State = ProcessingState.Failed;
@@ -722,12 +723,15 @@ internal sealed class MessageProcessor(
         return skipped;
     }
 
+    /// <summary>
+    /// The pending reference of a message; a mail judged forged is stored as plain mail, never with a platform label.
+    /// </summary>
     private MessageRef NewRef(SourceAccount account, SourceMessage message, string subject, bool readWithoutAi, ServiceVerdict verdict) => new()
     {
         Id = Guid.NewGuid(),
         SourceAccountId = account.Id,
         ExternalId = message.ExternalId,
-        Platform = message.Platform,
+        Platform = verdict.Authenticity == ServiceAuthenticity.Failed ? MessagePlatform.Mail : message.Platform,
         SenderName = TextSanitizer.Clean(message.SenderName, FieldLimits.NameLength, allowLineBreaks: false),
         SenderAddress = TextSanitizer.Clean(message.SenderAddress, FieldLimits.HostLength, allowLineBreaks: false),
         Subject = TextSanitizer.Clean(subject, FieldLimits.SubjectLength, allowLineBreaks: false),

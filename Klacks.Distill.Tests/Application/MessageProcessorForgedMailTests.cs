@@ -8,6 +8,8 @@ using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mail;
+using Klacks.Distill.Tests.Domain;
+using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Extensions.Logging.Abstractions;
 using MimeKit;
@@ -19,7 +21,7 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// A mail reference whose stored verdict is Failed gets the fixed warning note also when it is read without AI (the reading mode is
 /// NotifyOnly, or the reference is flagged excluded from AI): the warning branch comes before the NotifyOnly branch, so a forged mail
-/// is never written as an ordinary notify-only note. Mail accounts are always Distill today; this pins the order for a reference that
+/// is never written as an ordinary notify-only note; a skipped forged mail is stored as plain mail, never with a platform label. Mail accounts are always Distill today; this pins the order for a reference that
 /// reaches the processor in that state anyway.
 /// </summary>
 [TestFixture]
@@ -62,6 +64,34 @@ public class MessageProcessorForgedMailTests
         saved.ShouldNotBeNull();
         saved.Topic.ShouldBe(ServiceWarningNoteFactory.Create(KnownServices.GitHubKey, DistillerDefaults.DefaultNoteLanguage).Topic);
         saved.GistKind.ShouldBe(NoteGistKind.Template);
+    }
+
+    [TestCase(nameof(AuthenticityFixtures.GmailForgedFor), MessagePlatform.Mail)]
+    [TestCase(nameof(AuthenticityFixtures.GmailPassFor), MessagePlatform.LinkedIn)]
+    public void A_skipped_forged_mail_is_stored_as_plain_mail(string block, MessagePlatform expected)
+    {
+        var account = new SourceAccount
+        {
+            Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.Password, Host = AuthenticityFixtures.GmailHost,
+            UserName = "user", CreatedUtc = Now,
+        };
+        var rows = new[] { new TrustedVerdictProvider(AuthenticityFixtures.GmailHost, AuthenticityFixtures.GmailId, AuthenticityFixtures.GmailId, null, "test") };
+        var processor = new MessageProcessor(
+            Substitute.For<ISourceAccountRepository>(), Substitute.For<IMessageRepository>(), Substitute.For<ILlmUsageRepository>(),
+            new FakeDistiller(), new FakeBulkChecker(), new FixedClock(Now),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            new UsageRecordingBreaker(), NullLogger.Instance, rows);
+        var lines = block == nameof(AuthenticityFixtures.GmailForgedFor)
+            ? AuthenticityFixtures.GmailForgedFor(KnownServices.LinkedInDomain)
+            : AuthenticityFixtures.GmailPassFor(KnownServices.LinkedInDomain);
+        var message = ImapMessageMapper.Map(
+            RawMail.Load(AuthenticityFixtures.Mail("LinkedIn <messages-noreply@linkedin.com>", lines)), UidValidity, Uid);
+
+        var skipped = processor.NewSkippedRef(account, message, $"{UidValidity}:{Uid}");
+
+        skipped.State.ShouldBe(ProcessingState.Failed);
+        skipped.ServiceKey.ShouldBe(KnownServices.LinkedInKey);
+        skipped.Platform.ShouldBe(expected);
     }
 
     private static SourceMessage Mail()

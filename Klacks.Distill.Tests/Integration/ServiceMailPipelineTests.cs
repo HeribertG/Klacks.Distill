@@ -99,6 +99,62 @@ public class ServiceMailPipelineTests
         note.Importance.ShouldBe(ServiceWarningDefaults.Importance);
     }
 
+    [TestCase("messages-noreply@linkedin.com", "linkedin.com", "LinkedIn", KnownServices.LinkedInKey)]
+    [TestCase("noreply@redditmail.com", "redditmail.com", "Reddit", KnownServices.RedditKey)]
+    public async Task A_forged_platform_mail_is_stored_as_plain_mail_with_the_warning(
+        string sender, string domain, string displayName, string key)
+    {
+        Deliver(AuthenticityFixtures.GmailForgedFor(domain), $"{displayName} <{sender}>");
+
+        var result = await RunAsync(TestRows, Budget);
+
+        result.ServiceWarnings.ShouldBe(1);
+        _distiller.DistilledUids.ShouldBeEmpty();
+        _bulk.CheckedUids.ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var reference = await check.MessageRefs.AsNoTracking().SingleAsync();
+        reference.ServiceAuthenticity.ShouldBe(ServiceAuthenticity.Failed);
+        reference.ServiceKey.ShouldBe(key);
+        reference.Platform.ShouldBe(MessagePlatform.Mail);
+        reference.InternetMessageId.ShouldBeNull();
+        (await check.MessageNotes.AsNoTracking().SingleAsync()).Topic.ShouldBe($"Fraud attempt: someone is pretending to be {displayName}.");
+    }
+
+    [TestCase("messages-noreply@linkedin.com", "linkedin.com", "LinkedIn", MessagePlatform.LinkedIn, KnownServices.LinkedInKey)]
+    [TestCase("noreply@redditmail.com", "redditmail.com", "Reddit", MessagePlatform.Reddit, KnownServices.RedditKey)]
+    public async Task A_verified_platform_mail_keeps_its_platform(
+        string sender, string domain, string displayName, MessagePlatform platform, string key)
+    {
+        Deliver(AuthenticityFixtures.GmailPassFor(domain), $"{displayName} <{sender}>");
+
+        var result = await RunAsync(TestRows, Budget);
+
+        result.ServiceUnverified.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        var reference = await check.MessageRefs.AsNoTracking().SingleAsync();
+        reference.ServiceAuthenticity.ShouldBe(ServiceAuthenticity.Verified);
+        reference.ServiceKey.ShouldBe(key);
+        reference.Platform.ShouldBe(platform);
+    }
+
+    [TestCase("messages-noreply@linkedin.com", "linkedin.com", "LinkedIn", MessagePlatform.LinkedIn)]
+    [TestCase("noreply@redditmail.com", "redditmail.com", "Reddit", MessagePlatform.Reddit)]
+    public async Task An_unverifiable_platform_mail_keeps_its_platform_and_is_counted_unverified(
+        string sender, string domain, string displayName, MessagePlatform platform)
+    {
+        Deliver(AuthenticityFixtures.GmailPassFor(domain), $"{displayName} <{sender}>");
+
+        var result = await RunAsync(null, Budget);
+
+        result.ServiceUnverified.ShouldBe(1);
+        result.ServiceWarnings.ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        var reference = await check.MessageRefs.AsNoTracking().SingleAsync();
+        reference.ServiceAuthenticity.ShouldBe(ServiceAuthenticity.None);
+        reference.ServiceKey.ShouldBeNull();
+        reference.Platform.ShouldBe(platform);
+    }
+
     [Test]
     public async Task A_verified_github_notification_is_never_bulk_checked_and_is_distilled()
     {
