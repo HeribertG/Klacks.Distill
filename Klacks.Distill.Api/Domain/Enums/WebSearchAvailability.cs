@@ -5,4 +5,8 @@ namespace Klacks.Distill.Api.Domain.Enums;
 public enum WebSearchAvailability
 {
     NotAvailable = 0,
+    Done = 1,
+    SkippedBudget = 2,
+    NotConfigured = 3,
+    Failed = 4,
 }

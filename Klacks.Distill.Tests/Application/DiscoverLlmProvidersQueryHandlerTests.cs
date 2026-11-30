@@ -5,7 +5,10 @@ using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Background;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -27,13 +30,16 @@ public class DiscoverLlmProvidersQueryHandlerTests
         _repository.ListProvidersAsync(Arg.Any<CancellationToken>()).Returns(_ => _stored.ToList());
         _probe = Substitute.For<IProviderConnectivityProbe>();
         _probe.ProbeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ProviderConnectivity.Reachable);
-        _handler = new DiscoverLlmProvidersQueryHandler(_repository, _probe);
+        var webSearch = new ProviderWebSearch(
+            _repository, new FakeProviderWebSearchClient(), Substitute.For<ILlmUsageRepository>(), Substitute.For<IDistillClock>(),
+            Substitute.For<IDistillSettingsProvider>(), new UsageRecordingBreaker(), NullLogger<ProviderWebSearch>.Instance);
+        _handler = new DiscoverLlmProvidersQueryHandler(_repository, _probe, new Lazy<ProviderWebSearch>(webSearch), new LlmModelSyncGate());
     }
 
     [Test]
     public async Task Without_stored_providers_every_catalog_entry_is_a_candidate_probed_once_with_web_search_not_available()
     {
-        var discovery = await _handler.Handle(new DiscoverLlmProvidersQuery(), CancellationToken.None);
+        var discovery = (await _handler.Handle(new DiscoverLlmProvidersQuery(), CancellationToken.None)).ShouldNotBeNull();
 
         discovery.WebSearch.ShouldBe(WebSearchAvailability.NotAvailable);
         discovery.Candidates.Select(candidate => candidate.ProviderId)
@@ -52,7 +58,7 @@ public class DiscoverLlmProvidersQueryHandlerTests
         _stored.Add(Stored("GROQ", "https://example.org/other/"));
         _stored.Add(Stored("my-router", "  HTTPS://OPENROUTER.AI/api/v1 "));
 
-        var discovery = await _handler.Handle(new DiscoverLlmProvidersQuery(), CancellationToken.None);
+        var discovery = (await _handler.Handle(new DiscoverLlmProvidersQuery(), CancellationToken.None)).ShouldNotBeNull();
 
         var ids = discovery.Candidates.Select(candidate => candidate.ProviderId).ToList();
         ids.ShouldNotContain("groq");
@@ -66,7 +72,7 @@ public class DiscoverLlmProvidersQueryHandlerTests
     {
         _probe.ProbeAsync("https://api.groq.com/openai/v1/", Arg.Any<CancellationToken>()).Returns(ProviderConnectivity.ReachableNeedsKey);
 
-        var discovery = await _handler.Handle(new DiscoverLlmProvidersQuery(), CancellationToken.None);
+        var discovery = (await _handler.Handle(new DiscoverLlmProvidersQuery(), CancellationToken.None)).ShouldNotBeNull();
 
         var groq = discovery.Candidates.Single(candidate => candidate.ProviderId == "groq");
         (groq.ProviderName, groq.BaseUrl, groq.RequiresApiKey, groq.DocsUrl, groq.Connectivity).ShouldBe(

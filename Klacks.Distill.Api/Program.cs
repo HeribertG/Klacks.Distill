@@ -51,6 +51,7 @@ builder.Services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository>();
 builder.Services.AddLlmHttpClient();
 builder.Services.AddLlmDiscoveryHttpClient();
 builder.Services.AddLlmSyncHttpClient();
+builder.Services.AddLlmWebSearchHttpClient();
 builder.Services.AddSingleton<IProviderConnectivityProbe, ProviderConnectivityProbe>();
 builder.Services.Configure<MicrosoftSignInOptions>(builder.Configuration.GetSection(MicrosoftSignInOptions.SectionName));
 builder.Services.AddMicrosoftLoginHttpClient();
@@ -121,6 +122,9 @@ builder.Services.AddScoped<ILlmProviderFactory>(provider => provider.GetRequired
 builder.Services.AddScoped<ILlmModelSyncLogRepository, LlmModelSyncLogRepository>();
 builder.Services.AddScoped<ILlmModelEndpointClient, LlmModelEndpointClient>();
 builder.Services.AddSingleton<ILlmModelSyncGate, LlmModelSyncGate>();
+builder.Services.AddScoped<IProviderWebSearchClient, ProviderWebSearchClient>();
+builder.Services.AddScoped<ProviderWebSearch>();
+builder.Services.AddScoped(provider => new Lazy<ProviderWebSearch>(provider.GetRequiredService<ProviderWebSearch>));
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();

@@ -10,6 +10,6 @@ public sealed record LlmProviderCandidate(
     string BaseUrl,
     string? ApiVersion,
     bool RequiresApiKey,
-    string DocsUrl,
+    string? DocsUrl,
     ProviderCandidateSource Source,
     ProviderConnectivity Connectivity);

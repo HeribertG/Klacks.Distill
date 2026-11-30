@@ -5,4 +5,5 @@ namespace Klacks.Distill.Api.Domain.Enums;
 public enum ProviderCandidateSource
 {
     Catalog = 0,
+    Web = 1,
 }

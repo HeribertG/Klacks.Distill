@@ -5,4 +5,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Queries;
 
-public sealed record DiscoverLlmProvidersQuery : IRequest<LlmProviderDiscovery>;
+/// <summary>
+/// Asks for the providers that could be added.
+/// </summary>
+/// <param name="WebSearch">True also runs one web search; the answer is null while another search or model update runs</param>
+public sealed record DiscoverLlmProvidersQuery(bool WebSearch = false) : IRequest<LlmProviderDiscovery?>;

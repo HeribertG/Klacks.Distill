@@ -12,4 +12,14 @@ internal static class DailyTokenBudgetRule
     /// <param name="unwrittenTokens">Tokens of the day whose usage could not be stored (<see cref="UsageRecordingBreaker.UnwrittenTokens"/>)</param>
     /// <param name="budget">The daily token budget</param>
     internal static bool IsUsedUp(int storedTokens, int unwrittenTokens, int budget) => (long)storedTokens + unwrittenTokens >= budget;
+
+    /// <summary>
+    /// True when a call that may spend <paramref name="estimatedTokens"/> still fits into what is left of the day.
+    /// </summary>
+    /// <param name="storedTokens">Input and output tokens stored for the day</param>
+    /// <param name="unwrittenTokens">Tokens of the day whose usage could not be stored</param>
+    /// <param name="budget">The daily token budget</param>
+    /// <param name="estimatedTokens">The most the call may spend</param>
+    internal static bool Fits(int storedTokens, int unwrittenTokens, int budget, int estimatedTokens) =>
+        (long)storedTokens + unwrittenTokens + estimatedTokens <= budget;
 }

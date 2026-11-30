@@ -5,7 +5,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Tests.Integration;
+using NSubstitute;
 using Klacks.Distill.Tests.Telegram;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -122,6 +124,26 @@ public class InvalidTimeZoneApiTests
         {
             (await client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.OK, path);
         }
+    }
+
+    [Test]
+    public async Task The_provider_discovery_with_a_web_search_needs_the_clock_and_is_a_server_error_while_the_plain_discovery_keeps_working()
+    {
+        await CreateOwnerWithAValidTimeZoneAsync();
+        _factory.Dispose();
+        _factory = new DistillApiFactory(services =>
+        {
+            services.Configure<DistillOptions>(options => options.TimeZoneId = UnknownTimeZone);
+            services.RemoveAll<IProviderConnectivityProbe>();
+            var probe = Substitute.For<IProviderConnectivityProbe>();
+            probe.ProbeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ProviderConnectivity.Unknown);
+            services.AddSingleton(probe);
+        });
+        using var client = await _factory.CreateSignedInClientAsync();
+
+        (await client.PostAsync("/api/llm/providers/discover", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PostAsJsonAsync("/api/llm/providers/discover", new { webSearch = false })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PostAsJsonAsync("/api/llm/providers/discover", new { webSearch = true })).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
     }
 
     private static async Task CreateOwnerWithAValidTimeZoneAsync()
