@@ -154,9 +154,10 @@ ob gerade ein Lauf läuft (`running`: genau dann, wenn ein neuer Start abgelehnt
 `Cancelled`) und Zählern; nach einem Neustart von Distill ist der letzte Lauf unbekannt (`lastPass` ist null), bis der nächste Lauf zu Ende ist. Ein
 misslungener Lauf nennt im Protokoll nur den Fehlertyp, nie einen Text. `POST /api/pipeline/run` bleibt für die Skripte und wartet, bis der Lauf zu Ende ist.
 
-## Erkannte Dienste in Mails (GitHub)
+## Erkannte Dienste in Mails (GitHub, Facebook, Instagram, LinkedIn, Reddit)
 
-Distill erkennt Mails von GitHub mit einer festen Regel, nicht mit KI. Massgebend ist nur das Prüfergebnis, das dein eigener
+Distill erkennt Mails von GitHub, Facebook, Instagram, LinkedIn und Reddit mit einer festen Regel, nicht mit KI. Das Beispiel
+unten nennt GitHub; für die anderen vier gilt dasselbe. Massgebend ist nur das Prüfergebnis, das dein eigener
 Mailanbieter in die Mail geschrieben hat.
 
 - Bestätigt dein Anbieter, dass die Mail von GitHub kommt, merkt sich Distill das bei der Notiz. Benachrichtigungen von GitHub
@@ -170,9 +171,14 @@ Beispiel mit einer kaputten GitHub-Signatur oder einem fremden Weiterleitungsste
 «GitHub». Eine Mail, die Distill als Fälschung erkannt hat, bekommt nie einen Knopf zum Öffnen. Der Hinweis «GitHub» heisst nur:
 Die Mail kommt wirklich von GitHub. Ob ihr Inhalt vertrauenswürdig ist, sagt er nicht.
 
+Bei Facebook und Instagram erscheint der Name nur, wenn dein Mailanbieter die Mail bestätigt hat. LinkedIn und Reddit erkennt
+Distill zusätzlich an der Absenderadresse; ohne Bestätigung steht dort «LinkedIn (laut Absender)» bzw. «Reddit (laut Absender)»,
+nie mit Häkchen, und bei einer erkannten Fälschung nie ein Name. Benachrichtigungen von Facebook und Instagram werden erst dann
+nie als Massenmail abgelegt, wenn ihre Absenderadressen an deinen echten Mails bestätigt sind.
+
 Noch ist kein Mailanbieter freigeschaltet: Jeder Anbieter wird erst nach einer gemeinsamen, nur lesenden Prüfung echter Mails
 aufgenommen, die du selbst aus deinem Postfach exportierst; die Mails verlassen deinen Rechner dabei nicht. Bis dahin beurteilt
-Distill keine Mail, und alle GitHub-Mails sind normale Notizen. Wie viele es waren, steht in den Zählern des Laufs
+Distill keine Mail, und alle Mails dieser fünf Dienste sind normale Notizen. Wie viele es waren, steht in den Zählern des Laufs
 (`serviceUnverified`); die Weboberfläche zeigt diese Zahl noch nicht.
 
 ## Passwort vergessen
