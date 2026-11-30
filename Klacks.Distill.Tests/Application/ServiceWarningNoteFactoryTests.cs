@@ -41,6 +41,19 @@ public class ServiceWarningNoteFactoryTests
         ServiceWarningNoteFactory.Create(KnownServices.GitHubKey, language).Topic.ShouldBe(topic);
     }
 
+    [TestCase(KnownServices.FacebookKey, "de", "Betrugsversuch: Jemand gibt sich als Facebook aus.")]
+    [TestCase(KnownServices.InstagramKey, "de", "Betrugsversuch: Jemand gibt sich als Instagram aus.")]
+    [TestCase(KnownServices.LinkedInKey, "de", "Betrugsversuch: Jemand gibt sich als LinkedIn aus.")]
+    [TestCase(KnownServices.RedditKey, "de", "Betrugsversuch: Jemand gibt sich als Reddit aus.")]
+    [TestCase(KnownServices.FacebookKey, "en", "Fraud attempt: someone is pretending to be Facebook.")]
+    [TestCase(KnownServices.InstagramKey, "fr", "Tentative de fraude : quelqu'un se fait passer pour Instagram.")]
+    [TestCase(KnownServices.LinkedInKey, "it", "Tentativo di truffa: qualcuno si spaccia per LinkedIn.")]
+    [TestCase(KnownServices.RedditKey, "en", "Fraud attempt: someone is pretending to be Reddit.")]
+    public void The_topic_names_the_service_from_the_table(string key, string language, string topic)
+    {
+        ServiceWarningNoteFactory.Create(key, language).Topic.ShouldBe(topic);
+    }
+
     [Test]
     public void The_italian_reason_is_the_settled_wording()
     {

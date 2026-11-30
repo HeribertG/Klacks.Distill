@@ -127,6 +127,36 @@ public class ForgedServiceMailApiTests
         counts.GetProperty("open").GetInt32().ShouldBe(open);
     }
 
+    [Test]
+    public async Task The_service_filter_lists_only_the_verified_notes_of_that_service()
+    {
+        var client = await StartAsync();
+        await SeedAsync(ServiceAuthenticity.Verified, serviceKey: KnownServices.LinkedInKey);
+        await SeedAsync(ServiceAuthenticity.Failed, serviceKey: KnownServices.LinkedInKey);
+        await SeedAsync(ServiceAuthenticity.Verified, serviceKey: KnownServices.RedditKey);
+        await SeedAsync(ServiceAuthenticity.Verified);
+
+        var body = await client.GetStringAsync($"/api/notes?state=All&service={KnownServices.LinkedInKey}");
+        var item = JsonDocument.Parse(body).RootElement.GetProperty("items").EnumerateArray().Single();
+
+        item.GetProperty("serviceKey").GetString().ShouldBe(KnownServices.LinkedInKey);
+        item.GetProperty("serviceName").GetString().ShouldBe("LinkedIn");
+        item.GetProperty("serviceAuthenticity").GetString().ShouldBe("Verified");
+    }
+
+    [Test]
+    public async Task The_service_key_of_a_social_service_in_another_spelling_is_refused_without_echo()
+    {
+        var client = await StartAsync();
+
+        var response = await client.GetAsync("/api/notes?service=LinkedIn");
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonDocument.Parse(body).RootElement.GetProperty("errors").TryGetProperty("Service", out _).ShouldBeTrue();
+        body.ShouldNotContain("LinkedIn");
+    }
+
     [TestCase("/api/notes?service=gitlab-marker-4e1a")]
     [TestCase("/api/notes/counts?service=gitlab-marker-4e1a")]
     [TestCase("/api/notes?service=GitHub")]
@@ -180,7 +210,7 @@ public class ForgedServiceMailApiTests
         return await _factory.CreateSignedInClientAsync();
     }
 
-    private async Task<Guid> SeedAsync(ServiceAuthenticity authenticity, bool gmail = false)
+    private async Task<Guid> SeedAsync(ServiceAuthenticity authenticity, bool gmail = false, string serviceKey = KnownServices.GitHubKey)
     {
         var protector = _factory.Services.GetRequiredService<ISecretProtector>();
         var account = new SourceAccount
@@ -195,7 +225,7 @@ public class ForgedServiceMailApiTests
             Id = Guid.NewGuid(), SourceAccountId = account.Id, ExternalId = "7:42", Platform = MessagePlatform.Mail, ReceivedUtc = Now,
             State = ProcessingState.Distilled, CreatedUtc = Now,
             InternetMessageId = authenticity == ServiceAuthenticity.Failed ? null : "<forged-api-marker@example.org>",
-            ServiceKey = KnownServices.GitHubKey, ServiceAuthenticity = authenticity, SenderAddress = "notifications@github.com",
+            ServiceKey = serviceKey, ServiceAuthenticity = authenticity, SenderAddress = "notifications@github.com",
         };
         await using var context = TestDatabase.CreateContext();
         context.SourceAccounts.Add(account);

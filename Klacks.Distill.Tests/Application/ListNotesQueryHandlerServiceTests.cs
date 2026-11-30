@@ -26,6 +26,8 @@ public class ListNotesQueryHandlerServiceTests
 
     [TestCase(KnownServices.GitHubKey, ServiceAuthenticity.Verified, "GitHub")]
     [TestCase(KnownServices.GitHubKey, ServiceAuthenticity.Failed, null)]
+    [TestCase(KnownServices.LinkedInKey, ServiceAuthenticity.Verified, "LinkedIn")]
+    [TestCase(KnownServices.RedditKey, ServiceAuthenticity.Failed, null)]
     [TestCase("retired", ServiceAuthenticity.Verified, null)]
     [TestCase(null, null, null)]
     public async Task The_service_name_comes_from_the_table(string? key, ServiceAuthenticity? authenticity, string? name)

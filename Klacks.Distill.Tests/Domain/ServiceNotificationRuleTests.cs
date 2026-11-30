@@ -30,4 +30,15 @@ public class ServiceNotificationRuleTests
 
         ServiceNotificationRule.SkipsBulkCheck(reference).ShouldBe(skips);
     }
+
+    [TestCase(KnownServices.FacebookKey, "notification@facebookmail.com")]
+    [TestCase(KnownServices.InstagramKey, "no-reply@mail.instagram.com")]
+    [TestCase(KnownServices.LinkedInKey, "messages-noreply@linkedin.com")]
+    [TestCase(KnownServices.RedditKey, "noreply@redditmail.com")]
+    public void A_verified_mail_of_a_social_service_takes_the_bulk_check_until_its_senders_are_confirmed(string key, string sender)
+    {
+        var reference = new MessageRef { ServiceAuthenticity = ServiceAuthenticity.Verified, ServiceKey = key, SenderAddress = sender };
+
+        ServiceNotificationRule.SkipsBulkCheck(reference).ShouldBeFalse();
+    }
 }
