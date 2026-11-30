@@ -45,6 +45,9 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeDropNotDoneIndex = "20261128154143_MailOpenLinks";
     private const string MigrationBeforeProviderPriority = "20261128225432_NoteExpiredReference";
     private const string MigrationBeforeModelProviderForeignKey = "20261129001128_LlmModelSyncLog";
+    private const string MigrationBeforeWebSearches = "20261129211717_SpeechSetting";
+    private const int StoredInputTokens = 120;
+    private const int StoredOutputTokens = 30;
     private const string NotDoneIndexDefinition =
         "CREATE INDEX ix_message_note_not_done ON public.message_note USING btree (message_ref_id) WHERE (done_utc IS NULL)";
     private const string TelegramAccountId = "babababa-baba-baba-baba-babababababa";
@@ -87,6 +90,21 @@ public class MigrationDefaultsTests
 
         (await context.Database.SqlQueryRaw<int>("SELECT priority AS \"Value\" FROM llm_provider_setting").SingleAsync())
             .ShouldBe(LlmProviderRules.DefaultPriority);
+    }
+
+    [Test]
+    public async Task A_usage_day_stored_before_the_web_search_column_existed_keeps_its_tokens_and_counts_no_web_search()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeWebSearches);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO llm_usage_day (day, input_tokens, output_tokens) VALUES ('2026-11-29', {StoredInputTokens}, {StoredOutputTokens})");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        var row = await context.Database.SqlQueryRaw<string>(
+            "SELECT input_tokens || '/' || output_tokens || '/' || web_searches AS \"Value\" FROM llm_usage_day").SingleAsync();
+        row.ShouldBe($"{StoredInputTokens}/{StoredOutputTokens}/0");
     }
 
     [Test]

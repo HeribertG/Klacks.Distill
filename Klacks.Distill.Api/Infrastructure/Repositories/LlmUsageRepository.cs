@@ -27,7 +27,19 @@ public sealed class LlmUsageRepository(DistillDbContext context) : ILlmUsageRepo
         return usage is null ? 0 : TokenCount.Sum(usage.InputTokens, usage.OutputTokens);
     }
 
-    public async Task AddAsync(DateOnly day, int inputTokens, int outputTokens, CancellationToken cancellationToken)
+    public async Task<int> GetWebSearchCountAsync(DateOnly day, CancellationToken cancellationToken)
+    {
+        var usage = await context.LlmUsageDays.AsNoTracking().FirstOrDefaultAsync(entry => entry.Day == day, cancellationToken);
+        return usage?.WebSearches ?? 0;
+    }
+
+    public Task AddAsync(DateOnly day, int inputTokens, int outputTokens, CancellationToken cancellationToken) =>
+        UpsertAsync(day, inputTokens, outputTokens, 0, cancellationToken);
+
+    public Task AddWebSearchAsync(DateOnly day, int inputTokens, int outputTokens, CancellationToken cancellationToken) =>
+        UpsertAsync(day, inputTokens, outputTokens, 1, cancellationToken);
+
+    private async Task UpsertAsync(DateOnly day, int inputTokens, int outputTokens, int webSearches, CancellationToken cancellationToken)
     {
         var input = TokenCount.Sum(inputTokens);
         var output = TokenCount.Sum(outputTokens);
@@ -36,10 +48,11 @@ public sealed class LlmUsageRepository(DistillDbContext context) : ILlmUsageRepo
         {
             await context.Database.ExecuteSqlAsync(
                 $"""
-                INSERT INTO llm_usage_day (day, input_tokens, output_tokens) VALUES ({day}, {input}, {output})
+                INSERT INTO llm_usage_day (day, input_tokens, output_tokens, web_searches) VALUES ({day}, {input}, {output}, {webSearches})
                 ON CONFLICT (day) DO UPDATE SET
                     input_tokens = LEAST(llm_usage_day.input_tokens::bigint + excluded.input_tokens, {cap})::integer,
-                    output_tokens = LEAST(llm_usage_day.output_tokens::bigint + excluded.output_tokens, {cap})::integer
+                    output_tokens = LEAST(llm_usage_day.output_tokens::bigint + excluded.output_tokens, {cap})::integer,
+                    web_searches = LEAST(llm_usage_day.web_searches::bigint + excluded.web_searches, {cap})::integer
                 """,
                 cancellationToken);
         }

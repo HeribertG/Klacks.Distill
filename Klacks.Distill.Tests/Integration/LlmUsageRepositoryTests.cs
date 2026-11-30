@@ -73,6 +73,37 @@ public class LlmUsageRepositoryTests
         (await new LlmUsageRepository(check).GetTotalTokensAsync(Day, CancellationToken.None)).ShouldBe(int.MaxValue);
     }
 
+    [Test]
+    public async Task A_web_search_write_adds_its_tokens_and_exactly_one_search_to_the_day_and_a_plain_write_adds_no_search()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new LlmUsageRepository(context);
+
+        await repository.AddWebSearchAsync(Day, InputTokens, OutputTokens, CancellationToken.None);
+        await repository.AddAsync(Day, InputTokens, OutputTokens, CancellationToken.None);
+        await repository.AddWebSearchAsync(Day, InputTokens, OutputTokens, CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var reader = new LlmUsageRepository(check);
+        (await reader.GetWebSearchCountAsync(Day, CancellationToken.None)).ShouldBe(TwoWrites);
+        (await reader.GetTotalTokensAsync(Day, CancellationToken.None)).ShouldBe((TwoWrites + 1) * (InputTokens + OutputTokens));
+        (await reader.GetWebSearchCountAsync(Day.AddDays(1), CancellationToken.None)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_web_search_write_the_database_refuses_leaves_as_a_usage_storage_exception_and_counts_no_search()
+    {
+        await UsageTableRefusal.RefuseWritesAsync(UsageTableRefusal.DiskFullState);
+        await using var context = TestDatabase.CreateContext();
+
+        await Should.ThrowAsync<UsageStorageException>(
+            () => new LlmUsageRepository(context).AddWebSearchAsync(Day, InputTokens, OutputTokens, CancellationToken.None));
+
+        await UsageTableRefusal.AcceptWritesAsync();
+        await using var check = TestDatabase.CreateContext();
+        (await new LlmUsageRepository(check).GetWebSearchCountAsync(Day, CancellationToken.None)).ShouldBe(0);
+    }
+
     private static DbException? DatabaseErrorIn(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)

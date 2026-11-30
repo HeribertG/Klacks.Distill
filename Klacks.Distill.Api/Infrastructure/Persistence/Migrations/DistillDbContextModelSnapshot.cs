@@ -328,6 +328,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("output_tokens");
 
+                    b.Property<int>("WebSearches")
+                        .HasColumnType("integer")
+                        .HasColumnName("web_searches");
+
                     b.HasKey("Day")
                         .HasName("pk_llm_usage_day");
 

@@ -9,4 +9,6 @@ public class LlmUsageDay
     public int InputTokens { get; set; }
 
     public int OutputTokens { get; set; }
+
+    public int WebSearches { get; set; }
 }
