@@ -19,6 +19,7 @@ public sealed class UsageRecordingBreaker
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<DateOnly, UnwrittenUsage> _unwritten = [];
+    private readonly Dictionary<DateOnly, int> _unwrittenWebSearches = [];
     private int _failedWritesInARow;
 
     /// <summary>
@@ -83,6 +84,29 @@ public sealed class UsageRecordingBreaker
                 OutputTokens = TokenCount.Sum(known.OutputTokens, outputTokens),
             };
             _failedWritesInARow++;
+        }
+    }
+
+    /// <param name="day">The installation's day</param>
+    /// <returns>Web searches of that day whose usage could not be stored (kept in memory only; the probe does not store them)</returns>
+    public int UnwrittenWebSearches(DateOnly day)
+    {
+        lock (_gate)
+        {
+            return _unwrittenWebSearches.GetValueOrDefault(day);
+        }
+    }
+
+    /// <summary>
+    /// The usage write after a web search failed: like <see cref="RecordFailedWrite"/>, and the search itself is counted for the day, so
+    /// the day cap still holds.
+    /// </summary>
+    public void RecordFailedWebSearchWrite(DateOnly day, int inputTokens, int outputTokens)
+    {
+        lock (_gate)
+        {
+            RecordFailedWrite(day, inputTokens, outputTokens);
+            _unwrittenWebSearches[day] = _unwrittenWebSearches.GetValueOrDefault(day) + 1;
         }
     }
 

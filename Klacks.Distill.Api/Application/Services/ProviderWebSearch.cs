@@ -16,7 +16,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// searches were made today, or when the estimate of <see cref="WebSearchCost"/> does not fit what is left of the daily budget (a
 /// budget of 0 allows none). The call sends only the fixed prompt (<see cref="WebSearchLimits.Prompt"/>), nothing of the owner's data.
 /// Whatever was spent is written to today's usage at once (<see cref="WebSearchCost.Charge"/>), also when the caller cancels (then the
-/// whole estimate counts); a write that fails goes into the tally of the breaker. The answer text is parsed by
+/// whole estimate counts); a write that fails goes into the tally of the breaker, the search included (so the day cap holds until the process restarts). The answer text is parsed by
 /// <see cref="WebProviderAnswerParser"/>: an unusable one is Failed, but still charged. Only counts, the provider id and the kind of a
 /// failure are logged, never the text of the answer.
 /// </summary>
@@ -92,7 +92,8 @@ public sealed class ProviderWebSearch(
 
     private async Task<bool> IsStoppedByBudgetAsync(DateOnly today, int estimate, CancellationToken cancellationToken)
     {
-        if (breaker.GateClosed || await usage.GetWebSearchCountAsync(today, cancellationToken) >= WebSearchLimits.MaxPerDay)
+        if (breaker.GateClosed
+            || await usage.GetWebSearchCountAsync(today, cancellationToken) + breaker.UnwrittenWebSearches(today) >= WebSearchLimits.MaxPerDay)
         {
             return true;
         }
@@ -117,9 +118,9 @@ public sealed class ProviderWebSearch(
         }
         catch (UsageStorageException exception)
         {
-            breaker.RecordFailedWrite(today, inputTokens, outputTokens);
+            breaker.RecordFailedWebSearchWrite(today, inputTokens, outputTokens);
             logger.LogWarning(
-                "The token usage of a web search could not be stored ({ExceptionType}); its tokens are counted in memory",
+                "The token usage of a web search could not be stored ({ExceptionType}); the search and its tokens are counted in memory",
                 exception.InnerException?.GetType().Name);
         }
 

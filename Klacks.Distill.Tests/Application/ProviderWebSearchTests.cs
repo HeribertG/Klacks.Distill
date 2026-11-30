@@ -103,17 +103,14 @@ public class ProviderWebSearchTests
     }
 
     [Test]
-    public async Task The_estimate_adds_prompt_result_allowance_output_and_the_fee_equivalent_of_every_possible_search()
+    public void The_estimate_is_the_prompt_plus_three_results_of_8000_the_output_limit_and_for_anthropic_three_fees_of_20000()
     {
-        var common = WebSearchLimits.Prompt.Length
-            + (WebSearchLimits.MaxUsesPerCall * WebSearchLimits.ResultTokenAllowance)
-            + WebSearchLimits.MaxOutputTokens;
+        const int threeResults = 24_000;
+        const int outputLimit = 2_000;
+        const int threeAnthropicFees = 60_000;
 
-        WebSearchCost.Estimate(WebSearchAdapter.DeepSeek).ShouldBe(common);
-        WebSearchCost.Estimate(WebSearchAdapter.Anthropic).ShouldBe(common + (WebSearchLimits.MaxUsesPerCall * WebSearchLimits.AnthropicTokenEquivalent));
-        WebSearchLimits.AnthropicTokenEquivalent.ShouldBe(20_000);
-        WebSearchLimits.DeepSeekTokenEquivalent.ShouldBe(0);
-        WebSearchLimits.MaxPerDay.ShouldBe(3);
+        WebSearchCost.Estimate(WebSearchAdapter.DeepSeek).ShouldBe(WebSearchLimits.Prompt.Length + threeResults + outputLimit);
+        WebSearchCost.Estimate(WebSearchAdapter.Anthropic).ShouldBe(WebSearchLimits.Prompt.Length + threeResults + outputLimit + threeAnthropicFees);
     }
 
     [Test]
@@ -299,6 +296,35 @@ public class ProviderWebSearchTests
 
         run.Outcome.ShouldBe(WebSearchAvailability.Done);
         _breaker.UnwrittenTokens(Today).ShouldBe(run.TokensCharged);
+    }
+
+    [Test]
+    public async Task A_search_whose_charge_could_not_be_stored_still_counts_toward_the_day_cap()
+    {
+        _usage.AddWebSearchAsync(Arg.Any<DateOnly>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Throws(new UsageStorageException(new InvalidOperationException("disk")));
+        _searchesToday = WebSearchLimits.MaxPerDay - 1;
+        (await RunAsync()).Outcome.ShouldBe(WebSearchAvailability.Done);
+
+        var second = await RunAsync();
+
+        second.Outcome.ShouldBe(WebSearchAvailability.SkippedBudget);
+        _client.Calls.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Searches_whose_charge_could_not_be_stored_on_an_earlier_day_do_not_count_today()
+    {
+        _usage.AddWebSearchAsync(Arg.Any<DateOnly>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Throws(new UsageStorageException(new InvalidOperationException("disk")));
+        _searchesToday = WebSearchLimits.MaxPerDay - 1;
+        _clock.Today.Returns(Today.AddDays(-1));
+        _usage.GetTotalTokensAsync(Today.AddDays(-1), Arg.Any<CancellationToken>()).Returns(0);
+        _usage.GetWebSearchCountAsync(Today.AddDays(-1), Arg.Any<CancellationToken>()).Returns(0);
+        (await RunAsync()).Outcome.ShouldBe(WebSearchAvailability.Done);
+        _clock.Today.Returns(Today);
+
+        (await RunAsync()).Outcome.ShouldBe(WebSearchAvailability.Done);
     }
 
     private static WebSearchAnswer Answered(string text, int? inputTokens = null, int? outputTokens = null) =>
