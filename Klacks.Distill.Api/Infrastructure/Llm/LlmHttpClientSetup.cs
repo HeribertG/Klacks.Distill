@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -35,6 +36,23 @@ public static class LlmHttpClientSetup
                 })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
             .AddHttpMessageHandler(() => new ResponseObservingHandler());
+        return services;
+    }
+
+    /// <summary>
+    /// The client of the provider web search: no redirects (a redirect could carry the key header to another host), at most 4 MB of
+    /// buffered answer and at most 60 seconds. It calls only the endpoint the owner stored.
+    /// </summary>
+    public static IServiceCollection AddLlmWebSearchHttpClient(this IServiceCollection services)
+    {
+        services.AddHttpClient(
+                ProviderWebSearchClient.HttpClientName,
+                client =>
+                {
+                    client.Timeout = TimeSpan.FromSeconds(WebSearchLimits.TimeoutSeconds);
+                    client.MaxResponseContentBufferSize = ProviderWebSearchClient.MaxAnswerBytes;
+                })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         return services;
     }
 

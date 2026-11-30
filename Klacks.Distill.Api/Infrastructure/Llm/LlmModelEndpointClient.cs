@@ -60,7 +60,6 @@ public sealed class LlmModelEndpointClient(
     private const string DisplayNameProperty = "display_name";
     private const string GeminiDisplayNameProperty = "displayName";
     private const string GeminiModelPrefix = "models/";
-    private const int ReadBufferBytes = 81920;
     private const int SuccessStatusMin = 200;
     private const int SuccessStatusMax = 299;
 
@@ -86,7 +85,7 @@ public sealed class LlmModelEndpointClient(
                 return new ProviderModelList(ModelListOutcome.ProviderError, []);
             }
 
-            var body = await ReadCappedAsync(response, timeout.Token);
+            var body = await CappedBody.ReadAsync(response, MaxListBytes, timeout.Token);
             return (body is null ? null : Parse(body)) ?? new ProviderModelList(ModelListOutcome.ProviderError, []);
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException
@@ -166,25 +165,6 @@ public sealed class LlmModelEndpointClient(
         observation.Failed ? ModelTestErrorKind.Unreachable : ModelTestErrorKind.Other;
 
     private static int Elapsed(Stopwatch stopwatch) => (int)Math.Min(int.MaxValue, stopwatch.ElapsedMilliseconds);
-
-    private static async Task<byte[]?> ReadCappedAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadBufferBytes];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + read > MaxListBytes)
-            {
-                return null;
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
-    }
 
     private static string ListPath(string providerId)
     {
