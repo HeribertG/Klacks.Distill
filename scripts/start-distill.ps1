@@ -14,13 +14,19 @@
 # (needs Node.js, and Internet for the first build) and opens the browser at the UI once the API answers; a missing Node.js or a
 # failed build only prints a hint, the API starts anyway and an existing older build stays in place (see DistillUi.ps1).
 # -OhneBrowser: do not open the browser. -NeuBauen: rebuild the web UI even if it looks up to date.
+# Optional local speech recognition: if <SttOrdner>\app\Klacks.Stt.exe exists (default folder: .klacks\stt in the user profile) and
+# nothing answers yet at http://127.0.0.1:5095/health, the script starts it hidden, waits up to 30 seconds for the health answer and
+# stops it again when Distill ends. A missing installation prints nothing; a failed start only prints a hint (see DistillStt.ps1).
+# -SttOrdner: another folder that holds app\ and models\ of Klacks.Stt.
 
-param([switch]$MicrosoftEinrichten, [switch]$OhneBrowser, [switch]$NeuBauen)
+param([switch]$MicrosoftEinrichten, [switch]$OhneBrowser, [switch]$NeuBauen, [string]$SttOrdner)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DistillApi.ps1')
 . (Join-Path $PSScriptRoot 'DistillUi.ps1')
+. (Join-Path $PSScriptRoot 'DistillStt.ps1')
+if (-not $SttOrdner) { $SttOrdner = $script:DistillSttDefaultFolder }
 
 $pollingKey = 'Distill:PollingEnabled'
 $timeZoneKey = 'Distill:TimeZoneId'
@@ -161,6 +167,8 @@ else {
 }
 Write-Host ''
 
+$sttProcess = Start-DistillStt -SttFolder $SttOrdner
+
 $browserJob = $null
 if ($uiAvailable -and -not $OhneBrowser) {
     $browserJob = Start-DistillBrowserWhenReady
@@ -174,4 +182,5 @@ try {
 finally {
     $env:ASPNETCORE_ENVIRONMENT = $previousEnvironment
     Stop-DistillBrowserJob -Job $browserJob
+    Stop-DistillStt -Process $sttProcess -AppFolder (Join-Path $SttOrdner $script:DistillSttAppSubfolder)
 }
