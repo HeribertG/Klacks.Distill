@@ -15,6 +15,7 @@ namespace Klacks.Distill.Tests.Domain;
 public class KnownServicesGuardTests
 {
     private const int MaxFactAgeMonths = 12;
+    private const string DnsRecordPrefix = "DNS TXT _dmarc.";
 
     [Test]
     public void Every_service_fact_has_a_source_and_a_fresh_date()
@@ -33,6 +34,42 @@ public class KnownServicesGuardTests
                 policy.CheckedOn.ShouldBeGreaterThanOrEqualTo(oldest);
                 ServiceDomainRule.Belongs(policy.Domain, service.ProvingDomains).ShouldBeTrue();
             }
+        }
+    }
+
+    [Test]
+    public void No_proving_domain_belongs_to_two_services()
+    {
+        foreach (var service in KnownServices.All)
+        {
+            foreach (var other in KnownServices.All.Where(candidate => candidate.Key != service.Key))
+            {
+                foreach (var domain in service.ProvingDomains)
+                {
+                    ServiceDomainRule.Belongs(domain, other.ProvingDomains).ShouldBeFalse($"{domain} of {service.Key} belongs to {other.Key}");
+                }
+            }
+        }
+    }
+
+    [Test]
+    public void Every_sender_platform_domain_belongs_to_the_service_of_that_platform()
+    {
+        foreach (var (domain, platform) in SourceAccountKinds.MailSenderDomains)
+        {
+            var claimed = ServiceDomainRule.Claimed([domain]);
+
+            claimed.ShouldNotBeNull($"{domain} claims no service");
+            claimed.DisplayName.ShouldBe(platform.ToString());
+        }
+    }
+
+    [Test]
+    public void Every_service_policy_copy_names_its_raw_record()
+    {
+        foreach (var policy in KnownServices.All.SelectMany(service => service.EnforcingPolicies))
+        {
+            policy.Source.ShouldStartWith(DnsRecordPrefix + policy.Domain);
         }
     }
 

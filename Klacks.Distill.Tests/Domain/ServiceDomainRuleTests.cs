@@ -53,6 +53,36 @@ public class ServiceDomainRuleTests
         MailDomain.Normalize("a@b.example").ShouldBeNull();
     }
 
+    [TestCase("facebookmail.com", "facebook")]
+    [TestCase("facebook.com", "facebook")]
+    [TestCase("mail.instagram.com", "instagram")]
+    [TestCase("linkedin.com", "linkedin")]
+    [TestCase("e.linkedin.com", "linkedin")]
+    [TestCase("redditmail.com", "reddit")]
+    [TestCase("reddit.com", "reddit")]
+    public void A_mail_claims_the_service_whose_domain_it_comes_from(string raw, string key)
+    {
+        var claimed = ServiceDomainRule.Claimed([MailDomain.Normalize(raw)]);
+
+        claimed.ShouldNotBeNull();
+        claimed.Key.ShouldBe(key);
+    }
+
+    [TestCase("facebookmail.com.evil")]
+    [TestCase("evilfacebookmail.com")]
+    [TestCase("faceb00k.com")]
+    [TestCase("linkedin-mail.com")]
+    [TestCase("reddit.co")]
+    [TestCase("meta.com")]
+    [TestCase("fасebook.com")]
+    public void A_look_alike_of_a_social_service_claims_nothing(string raw)
+    {
+        var normalised = MailDomain.Normalize(raw);
+
+        normalised.ShouldNotBe("facebook.com");
+        ServiceDomainRule.Claimed([normalised]).ShouldBeNull();
+    }
+
     [Test]
     public void A_mail_claims_github_when_any_from_domain_belongs()
     {
