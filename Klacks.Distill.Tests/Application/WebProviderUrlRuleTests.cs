@@ -40,6 +40,9 @@ public class WebProviderUrlRuleTests
     [TestCase("https://api.example.com/v1?key=1")]
     [TestCase("https://api.example.com/v1#top")]
     [TestCase("https://bücher.example/v1")]
+    [TestCase("https://xn--bcher-kva.example/v1")]
+    [TestCase("https://api.xn--bcher-kva.example.com/v1")]
+    [TestCase("https://XN--bcher-kva.example/v1")]
     [TestCase("https://api.example.com/v1\u0007")]
     [TestCase("https://api.example.com/v1‮")]
     public void An_endpoint_that_breaks_the_web_rule_is_refused(string? raw) =>
@@ -69,6 +72,7 @@ public class WebProviderUrlRuleTests
     [TestCase("https://docs.example.com/guide?x=1")]
     [TestCase("https://docs.example.com/guide#top")]
     [TestCase("https://127.0.0.1/guide")]
+    [TestCase("https://xn--docs-9ua.example.com/guide")]
     [TestCase("")]
     [TestCase(null)]
     public void A_docs_page_that_breaks_the_rule_or_lies_on_another_domain_becomes_null(string? docs) =>

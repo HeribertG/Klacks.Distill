@@ -9,8 +9,8 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// The stricter rule for an address a web search proposed (untrusted text). An endpoint must pass <see cref="ProviderBaseUrlRule"/>
-/// and, in addition: https only, the default port, a DNS host name written in ASCII (no IP literal, no internationalised name), at
-/// least one dot, a last label with a letter, not this machine and not below ".localhost"; no control, format or white-space
+/// and, in addition: https only, the default port, a DNS host name written in ASCII (no IP literal, no internationalised name, no label
+/// that starts with "xn--": its punycode form looks like another name), at least one dot, a last label with a letter, not this machine and not below ".localhost"; no control, format or white-space
 /// character anywhere; at most <see cref="WebSearchLimits.UrlMaxLength"/> characters after normalising. A docs page follows the same
 /// rules without the trailing slash and must lie on the registrable domain of the endpoint (the last two host labels, three under
 /// a two-letter country domain with a second level such as co, com, org, net, gov, edu or ac; there is no public suffix list, so a
@@ -23,6 +23,7 @@ internal static class WebProviderUrlRule
     private const char IdSeparator = '-';
     private const char LabelSeparator = '.';
     private const string LocalhostSuffix = ".localhost";
+    private const string PunycodePrefix = "xn--";
     private const int CountryCodeLength = 2;
     private const int PlainDomainLabels = 2;
     private const int SecondLevelDomainLabels = 3;
@@ -100,6 +101,7 @@ internal static class WebProviderUrlRule
             && host.Contains(LabelSeparator)
             && !host.EndsWith(LabelSeparator)
             && host[(host.LastIndexOf(LabelSeparator) + 1)..].Any(char.IsAsciiLetter)
+            && !host.Split(LabelSeparator).Any(label => label.StartsWith(PunycodePrefix, StringComparison.OrdinalIgnoreCase))
             && !LlmProviderEndpointRule.IsThisMachine(host)
             && !host.EndsWith(LocalhostSuffix, StringComparison.OrdinalIgnoreCase);
     }
