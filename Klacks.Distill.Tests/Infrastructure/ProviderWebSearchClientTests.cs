@@ -182,10 +182,37 @@ public class ProviderWebSearchClientTests
         answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Unconfirmed));
     }
 
-    [Test]
-    public async Task A_call_that_gets_no_connection_was_never_sent_and_a_call_that_times_out_is_unconfirmed()
+    [TestCase(HttpRequestError.ConnectionError)]
+    [TestCase(HttpRequestError.NameResolutionError)]
+    [TestCase(HttpRequestError.SecureConnectionError)]
+    [TestCase(HttpRequestError.ProxyTunnelError)]
+    public async Task A_call_that_failed_before_any_byte_was_sent_was_never_sent(HttpRequestError error)
     {
-        var refused = new FuncHttpMessageHandler((_, _) => throw new HttpRequestException("refused"));
+        var refused = new FuncHttpMessageHandler((_, _) => throw new HttpRequestException(error, "refused"));
+
+        var answer = await ClientWith(refused).SearchAsync(Provider(LlmProviderIds.Anthropic), ModelId, CancellationToken.None);
+
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.NotSent));
+    }
+
+    [TestCase(HttpRequestError.Unknown)]
+    [TestCase(HttpRequestError.ResponseEnded)]
+    [TestCase(HttpRequestError.InvalidResponse)]
+    [TestCase(HttpRequestError.HttpProtocolError)]
+    [TestCase(HttpRequestError.UserAuthenticationError)]
+    [TestCase(HttpRequestError.ConfigurationLimitExceeded)]
+    public async Task A_call_that_failed_in_a_way_that_may_have_reached_the_provider_is_unconfirmed(HttpRequestError error)
+    {
+        var lost = new FuncHttpMessageHandler((_, _) => throw new HttpRequestException(error, "lost after sending"));
+
+        var answer = await ClientWith(lost).SearchAsync(Provider(LlmProviderIds.Anthropic), ModelId, CancellationToken.None);
+
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Unconfirmed));
+    }
+
+    [Test]
+    public async Task A_call_that_times_out_is_unconfirmed()
+    {
         var hanging = new FuncHttpMessageHandler(async (_, token) =>
         {
             await Task.Delay(Timeout.Infinite, token);
@@ -194,11 +221,36 @@ public class ProviderWebSearchClientTests
         var slow = ClientWith(hanging);
         slow.Timeout = TimeSpan.FromMilliseconds(300);
 
-        var unreachable = await ClientWith(refused).SearchAsync(Provider(LlmProviderIds.Anthropic), ModelId, CancellationToken.None);
-        var timedOut = await slow.SearchAsync(Provider(LlmProviderIds.Anthropic), ModelId, CancellationToken.None);
+        var answer = await slow.SearchAsync(Provider(LlmProviderIds.Anthropic), ModelId, CancellationToken.None);
 
-        unreachable.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.NotSent));
-        timedOut.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Unconfirmed));
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Unconfirmed));
+    }
+
+    [Test]
+    public async Task A_key_that_cannot_be_a_header_value_sends_nothing_and_is_never_sent()
+    {
+        var handler = Answering(HttpStatusCode.OK, "{}");
+        var provider = Provider(LlmProviderIds.Anthropic);
+        provider.ProtectedApiKey = _protector.Protect("bad\nkey");
+
+        var answer = await ClientWith(handler).SearchAsync(provider, ModelId, CancellationToken.None);
+
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.NotSent));
+        handler.Requests.ShouldBeEmpty();
+        _log.ToString().ShouldNotContain("bad\nkey");
+    }
+
+    [Test]
+    public async Task A_stored_endpoint_that_is_not_an_address_sends_nothing_and_is_never_sent()
+    {
+        var handler = Answering(HttpStatusCode.OK, "{}");
+        var provider = Provider(LlmProviderIds.DeepSeek);
+        provider.BaseUrl = "not an address";
+
+        var answer = await ClientWith(handler).SearchAsync(provider, ModelId, CancellationToken.None);
+
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.NotSent));
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Test]

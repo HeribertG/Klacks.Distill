@@ -13,8 +13,9 @@ namespace Klacks.Distill.Api.Infrastructure.Llm;
 /// provider's own client setup (<see cref="LlmProviderFactory.CreateProvider"/>: its key headers and its stored endpoint) on a client
 /// that follows no redirect, reads at most <see cref="MaxAnswerBytes"/> and gives up after <see cref="WebSearchLimits.TimeoutSeconds"/>.
 /// Like the model update it calls only the endpoint the owner stored. The outcome says what happened to the call: a provider without an
-/// adapter, an undecryptable key or no connection was never sent; a non-2xx answer is refused (only its status is logged, never its
-/// text); a timeout, a body over the cap or an answer that cannot be read was sent but is unconfirmed; only a caller's cancellation
+/// adapter, an undecryptable key, a stored setup that cannot be applied (a key that is no header value, an endpoint that is no address) or a
+/// failure before the first byte left (connection, name resolution, TLS or proxy tunnel) was never sent; a non-2xx answer is refused (only its status is logged, never its
+/// text); any other transport failure, a timeout, a body over the cap or an answer that cannot be read may have been sent and is unconfirmed; only a caller's cancellation
 /// leaves as an exception.
 /// </summary>
 /// <param name="httpClientFactory">Supplies the web search client</param>
@@ -36,7 +37,7 @@ public sealed class ProviderWebSearchClient(IHttpClientFactory httpClientFactory
         }
 
         using var client = httpClientFactory.CreateClient(HttpClientName);
-        if (providers.CreateProvider(provider, client) is null || client.BaseAddress is null)
+        if (!TryConfigure(provider, client))
         {
             return new WebSearchAnswer(WebSearchCallOutcome.NotSent);
         }
@@ -69,13 +70,32 @@ public sealed class ProviderWebSearchClient(IHttpClientFactory httpClientFactory
         }
     }
 
+    private static bool FailedBeforeSending(HttpRequestError error) =>
+        error is HttpRequestError.ConnectionError
+            or HttpRequestError.NameResolutionError
+            or HttpRequestError.SecureConnectionError
+            or HttpRequestError.ProxyTunnelError;
+
+    private bool TryConfigure(LlmProviderSetting provider, HttpClient client)
+    {
+        try
+        {
+            return providers.CreateProvider(provider, client) is not null && client.BaseAddress is not null;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("The web search of provider {ProviderId} could not be set up ({ExceptionType})", provider.ProviderId, exception.GetType().Name);
+            return false;
+        }
+    }
+
     private async Task<HttpResponseMessage?> SendAsync(HttpClient client, HttpRequestMessage request, string providerId, CancellationToken cancellationToken)
     {
         try
         {
             return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         }
-        catch (HttpRequestException exception)
+        catch (HttpRequestException exception) when (FailedBeforeSending(exception.HttpRequestError))
         {
             logger.LogWarning("The web search of provider {ProviderId} found no connection ({ExceptionType})", providerId, exception.GetType().Name);
             return null;
