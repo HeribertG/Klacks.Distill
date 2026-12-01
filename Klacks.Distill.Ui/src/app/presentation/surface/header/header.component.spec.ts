@@ -315,6 +315,28 @@ describe('HeaderComponent search', () => {
     expect(input()).not.toBeNull();
   });
 
+  it('puts a filler between the search and the page menu, so the search stays at the start and the menu at the end, only while the page gives a menu', async () => {
+    await create('/notes');
+    const source = TestBed.createComponent(SlotSourceComponent);
+    source.detectChanges();
+    const slot = TestBed.inject(HeaderSlotService);
+    const row = (): string[] => Array.from(host.querySelector('.header-search')?.children ?? []).map((child) => child.className);
+    expect(row()).toEqual(['search-box']);
+    expect(host.querySelector('.filler')).toBeNull();
+
+    slot.show(source.componentInstance.menu());
+    await settle(fixture);
+
+    expect(row()).toEqual(['search-box', 'filler', 'header-slot']);
+    expect(host.querySelector('.search-box app-search-input')).not.toBeNull();
+    expect(host.querySelector('.header-slot .slot-content')?.textContent).toBe('Menu');
+
+    slot.clear(source.componentInstance.menu());
+    await settle(fixture);
+
+    expect(row()).toEqual(['search-box']);
+  });
+
   it('is hidden on a page without search data, so it is neither shown nor in the tab order', async () => {
     await create('/mailboxes');
 

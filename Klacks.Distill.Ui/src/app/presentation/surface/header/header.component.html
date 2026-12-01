@@ -16,6 +16,7 @@
       </div>
     }
     @if (slot.template(); as template) {
+      <span class="filler"></span>
       <div class="header-slot"><ng-container *ngTemplateOutlet="template" /></div>
     }
   </div>

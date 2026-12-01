@@ -1,6 +1,8 @@
+$search-width: 400px;
+
 .app-header {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 400px) minmax(max-content, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, $search-width) minmax(max-content, 1fr);
   grid-template-areas: "name search actions";
   align-items: center;
   column-gap: 12px;
@@ -41,8 +43,7 @@
 }
 
 .search-box {
-  flex: 1 1 auto;
-  width: 100%;
+  flex: 0 1 $search-width;
   min-width: 0;
 }
 
@@ -111,6 +112,14 @@
 
   .header-search {
     flex-wrap: wrap;
+  }
+
+  .search-box {
+    flex: 1 1 100%;
+  }
+
+  .filler {
+    display: none;
   }
 
   .header-slot {
