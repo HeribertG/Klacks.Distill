@@ -12,7 +12,9 @@ using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
+using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Infrastructure.Network;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -63,6 +65,9 @@ builder.Services.AddSingleton<SlackApiClient>();
 builder.Services.AddSingleton<ISlackTokenVerifier, SlackTokenVerifier>();
 builder.Services.AddSingleton<SlackUserNameCache>();
 builder.Services.AddSingleton<IChatNameCache>(provider => provider.GetRequiredService<SlackUserNameCache>());
+builder.Services.AddNetworkHttpClient(
+    MastodonApiConstants.HttpClientName, MastodonApiConstants.HttpTimeoutSeconds, MastodonApiConstants.MaxResponseBytes);
+builder.Services.AddSingleton<MastodonApiClient>();
 builder.Services.AddSingleton<SlackChatReader>();
 builder.Services.AddScoped<TelegramChatReader>();
 builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRouter(

@@ -1,0 +1,146 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using Klacks.Distill.Api.Infrastructure.Mastodon;
+using Klacks.Distill.Api.Infrastructure.Network;
+using Klacks.Distill.Api.Infrastructure.Security;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Infrastructure;
+
+[TestFixture]
+public class NetworkHttpClientSetupTests
+{
+    private const string ClientName = "NetworkSetupTest";
+    private const string Host = "social.example";
+    private const string Token = "mastodon-token-marker-0123456789abcdef";
+    private const string HttpClientLogCategory = "System.Net.Http.HttpClient";
+    private const int TimeoutSeconds = 30;
+    private const long MaxResponseBytes = 2L * 1024 * 1024;
+
+    private static readonly Guid AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    [Test]
+    public void The_named_client_does_not_follow_redirects_has_no_cookie_jar_and_no_proxy()
+    {
+        using var provider = new ServiceCollection().AddNetworkHttpClient(ClientName, TimeoutSeconds, MaxResponseBytes).BuildServiceProvider();
+
+        var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(ClientName);
+        while (handler is DelegatingHandler delegating)
+        {
+            handler = delegating.InnerHandler!;
+        }
+
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ClientName);
+
+        var sockets = handler.ShouldBeOfType<SocketsHttpHandler>();
+        sockets.AllowAutoRedirect.ShouldBeFalse();
+        sockets.UseCookies.ShouldBeFalse();
+        sockets.UseProxy.ShouldBeFalse();
+        sockets.ConnectCallback.ShouldNotBeNull();
+        client.Timeout.ShouldBe(TimeSpan.FromSeconds(TimeoutSeconds));
+        client.MaxResponseContentBufferSize.ShouldBe(MaxResponseBytes);
+    }
+
+    [TestCase("10.0.0.5")]
+    [TestCase("169.254.169.254")]
+    [TestCase("::1")]
+    [TestCase("127.0.0.1")]
+    public async Task A_connection_to_a_private_address_is_refused_at_connect_time(string address)
+    {
+        await using var provider = Provider(Resolver(IPAddress.Parse(address)), new LogCapture());
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(async () =>
+        {
+            using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ClientName);
+            await client.GetAsync($"https://{Host}/api/v1/notifications");
+        });
+
+        Causes(failure).ShouldContain(cause => cause is PrivateNetworkAccessBlockedException);
+    }
+
+    [Test]
+    public async Task A_name_that_resolves_to_a_public_and_a_private_address_is_refused()
+    {
+        await using var provider = Provider(Resolver(IPAddress.Parse("8.8.8.8"), IPAddress.Parse("10.0.0.5")), new LogCapture());
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(async () =>
+        {
+            using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ClientName);
+            await client.GetAsync($"https://{Host}/api/v1/notifications");
+        });
+
+        Causes(failure).ShouldContain(cause => cause is PrivateNetworkAccessBlockedException);
+    }
+
+    [Test]
+    public async Task Outside_the_request_the_refused_connection_is_a_failed_call_that_logs_only_the_exception_type()
+    {
+        var logs = new LogCapture();
+        await using var provider = Provider(Resolver(IPAddress.Parse("169.254.169.254")), logs, MastodonApiConstants.HttpClientName);
+        var client = new MastodonApiClient(
+            provider.GetRequiredService<IHttpClientFactory>(), new CapturingLogger<MastodonApiClient>(logs));
+
+        var result = await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        var logged = string.Join("\n", logs.AllText);
+        logged.ShouldContain(nameof(HttpRequestException));
+        logged.ShouldNotContain(Host);
+        logged.ShouldNotContain(Token);
+        logged.ShouldNotContain("169.254");
+    }
+
+    [Test]
+    public async Task The_client_registers_no_http_log_lines()
+    {
+        var logs = new LogCapture();
+        var handler = new FakeMastodonHttpHandler();
+        handler.OnJson("api/v1/apps/verify_credentials", MastodonTestJson.App("read:notifications"));
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
+        services.AddNetworkHttpClient(MastodonApiConstants.HttpClientName, TimeoutSeconds, MaxResponseBytes);
+        services.AddHttpClient(MastodonApiConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+        await using var provider = services.BuildServiceProvider();
+        var client = new MastodonApiClient(
+            provider.GetRequiredService<IHttpClientFactory>(), new CapturingLogger<MastodonApiClient>(logs));
+
+        var result = await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        handler.Requests.Count.ShouldBe(1);
+        logs.Entries.ShouldNotContain(entry => entry.Category.StartsWith(HttpClientLogCategory, StringComparison.Ordinal));
+        string.Join("\n", logs.AllText).ShouldNotContain(Host);
+    }
+
+    private static IHostAddressResolver Resolver(params IPAddress[] addresses)
+    {
+        var resolver = Substitute.For<IHostAddressResolver>();
+        resolver.ResolveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(addresses);
+        return resolver;
+    }
+
+    private static ServiceProvider Provider(IHostAddressResolver resolver, LogCapture logs, string name = ClientName)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
+        services.AddSingleton(resolver);
+        services.AddNetworkHttpClient(name, TimeoutSeconds, MaxResponseBytes);
+        return services.BuildServiceProvider();
+    }
+
+    private static IEnumerable<Exception> Causes(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException!)
+        {
+            yield return current;
+            if (current.InnerException is null)
+            {
+                yield break;
+            }
+        }
+    }
+}
