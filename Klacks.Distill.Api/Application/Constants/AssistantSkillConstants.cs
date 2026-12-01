@@ -34,6 +34,8 @@ public static class AssistantSkillConstants
 
     public const string MustBeFormat = "Parameter '{0}' must be {1}.";
 
+    public const string ExpectedText = "a text";
+
     public const string ExpectedInteger = "an integer (for example 5)";
 
     public const string ExpectedBoolean = "a boolean (true or false)";

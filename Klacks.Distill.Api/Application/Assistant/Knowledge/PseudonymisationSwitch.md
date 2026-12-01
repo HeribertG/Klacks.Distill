@@ -10,4 +10,4 @@ When the address of the default model looks local, the assistant does not mask, 
 
 If the model writes a token the owner never saw, or a token that was not part of the question, Distill does not use it. Tell the owner to ask again if an answer shows a token instead of a name.
 
-The limit stays: a name that occurs only inside the text of a note, and is not a sender, is not recognised and stays readable to the model.
+The limit stays: a name that occurs only inside the text of a note, and is neither a sender nor the name of an account, is not recognised and stays readable to the model.

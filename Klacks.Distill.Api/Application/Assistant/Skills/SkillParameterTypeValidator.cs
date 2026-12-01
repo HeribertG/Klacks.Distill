@@ -3,11 +3,13 @@
 /// <summary>
 /// Validates the arguments of one skill call against the declared parameters, so a missing required argument or a value that does
 /// not fit its declared type is refused at dispatch time instead of silently degrading to a default inside the skill. The texts
-/// name the parameter and the expected type, never the received value. Undeclared arguments are ignored. Ported from Klacks.Api.
+/// name the parameter and the expected type, never the received value. A JSON object or array is never a value of any declared type.
+/// Undeclared arguments are ignored. Ported from Klacks.Api.
 /// @param declared - The parameters the skill declares
 /// @param parameters - Raw invocation arguments
 /// </summary>
 
+using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 
 namespace Klacks.Distill.Api.Application.Assistant.Skills;
@@ -23,6 +25,12 @@ public static class SkillParameterTypeValidator
         foreach (var parameter in declared)
         {
             parameters.TryGetValue(parameter.Name, out var raw);
+            if (raw is JsonElement { ValueKind: JsonValueKind.Object or JsonValueKind.Array })
+            {
+                errors.Add(string.Format(AssistantSkillConstants.MustBeFormat, parameter.Name, Expected(parameter)));
+                continue;
+            }
+
             var value = SkillParameterValueUnwrapper.Unwrap(raw);
 
             if (value is null || (value is string text && string.IsNullOrWhiteSpace(text)))
@@ -44,6 +52,15 @@ public static class SkillParameterTypeValidator
 
         return errors;
     }
+
+    private static string Expected(SkillParameter parameter) => parameter.Type switch
+    {
+        SkillParameterType.Integer => AssistantSkillConstants.ExpectedInteger,
+        SkillParameterType.Boolean => AssistantSkillConstants.ExpectedBoolean,
+        SkillParameterType.Date => AssistantSkillConstants.ExpectedDate,
+        SkillParameterType.Enum => DescribeEnum(parameter),
+        _ => AssistantSkillConstants.ExpectedText,
+    };
 
     private static string? FindMismatch(SkillParameter parameter, object value) => parameter.Type switch
     {

@@ -134,5 +134,49 @@ public class AssistantToolRunnerLimitsTests
         harness.History.Stored.Count.ShouldBe(2);
     }
 
+    [TestCase("{\"words\":{\"a\":1}}")]
+    [TestCase("{\"words\":[\"x\",\"y\"]}")]
+    [TestCase("{\"words\":[[[[1]]]]}")]
+    [TestCase("nested")]
+    public async Task A_structure_for_a_text_parameter_is_refused_with_a_code_also_when_nothing_is_masked(string arguments)
+    {
+        if (arguments == "nested")
+        {
+            arguments = "{\"words\":" + string.Concat(Enumerable.Repeat("{\"a\":", NestingLevels)) + "1" + new string('}', NestingLevels) + "}";
+        }
+
+        var skill = Skill(SearchNotes, _ => SkillResult.Ok(new { Count = 0 }), [new SkillParameter("words", "Words.", SkillParameterType.String, true)]);
+        var provider = new RoundScriptProvider([ToolCall(SearchNotes, arguments)], ["Could not search."]);
+        var harness = new AssistantTurnHarness(provider, null, skill);
+
+        var code = await harness.RunAsync(Question);
+
+        code.ShouldBeNull();
+        skill.Calls.ShouldBeEmpty();
+        provider.Requests[1].Message.ShouldContain(AssistantSkillErrors.InvalidParameter);
+        harness.Sink.Names.ShouldContain(AssistantSseEvents.Done);
+    }
+
+    [Test]
+    public async Task A_structure_for_an_integer_boolean_date_or_enum_parameter_is_refused_too()
+    {
+        var parameters = new[]
+        {
+            new SkillParameter("take", "Take.", SkillParameterType.Integer, false),
+            new SkillParameter("flag", "Flag.", SkillParameterType.Boolean, false),
+            new SkillParameter("day", "Day.", SkillParameterType.Date, false),
+            new SkillParameter("state", "State.", SkillParameterType.Enum, false, ["open", "done"]),
+        };
+        var skill = Skill(ListNotes, _ => SkillResult.Ok(new { Count = 0 }), parameters);
+        var calls = parameters.Select((parameter, index) => (object)ToolCall(ListNotes, "{\"" + parameter.Name + "\":{\"a\":1}}", index)).ToList();
+        var provider = new RoundScriptProvider(calls, ["Done."]);
+        var harness = new AssistantTurnHarness(provider, null, skill);
+
+        await harness.RunAsync(Question);
+
+        skill.Calls.ShouldBeEmpty();
+        Count(provider.Requests[1].Message, AssistantSkillErrors.InvalidParameter).ShouldBe(parameters.Length);
+    }
+
     private static int Count(string text, string part) => text.Split(part, StringSplitOptions.None).Length - 1;
 }
