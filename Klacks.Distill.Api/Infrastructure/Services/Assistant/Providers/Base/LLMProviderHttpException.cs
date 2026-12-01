@@ -13,6 +13,7 @@
 /// <param name="isTransient">True when the status code indicates a retryable upstream failure (5xx or 429)</param>
 
 using System.Net;
+using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 
 namespace Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.Base;
 
@@ -20,7 +21,7 @@ public sealed class LLMProviderHttpException(
     string message,
     HttpStatusCode statusCode,
     bool isExpectedModelIncompatibility,
-    bool isTransient) : InvalidOperationException(message)
+    bool isTransient) : InvalidOperationException(message), ITransientProviderFailure
 {
     public HttpStatusCode StatusCode { get; } = statusCode;
 

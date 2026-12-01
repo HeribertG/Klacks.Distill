@@ -50,3 +50,13 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   has the raw literals in these two files and should be fixed there too.
   Guarded by `Klacks.Distill.Tests/Infrastructure/ProviderStreamToolCallTests.cs` (canned event streams for all six provider
   classes, delivered in small byte chunks, and a byte scan of the provider folder for NUL).
+- `Domain/Services/Assistant/ProviderStreamReader.cs`, `StreamAccumulator.cs` (ported from Klacks.Api): the placeholder echo
+  filter is dropped (Distill has no tool-call stand-in text). Every log line carries the exception type or a length, never an
+  exception object, an exception message, a token text, a function name or arguments (Klacks logged `LogError(ex, ...)`, the
+  raw error message and the function name). A transient failure is recognised by the typed
+  `ITransientProviderFailure` (implemented by `LLMProviderHttpException`) instead of markers in the message text, because the
+  Distill messages carry the status name ("TooManyRequests"), not the number the Klacks markers look for. The reader takes a
+  `TimeProvider` for the backoff. `StreamAccumulator` has no `AppendFunctionCallDelta`, `AppendCompleteFunctionCalls` or `Reset`
+  (nothing in Distill uses them).
+- `Domain/Constants/LLMRetryConstants.cs` (ported unchanged), `AssistantUsageConstants.cs` and `Domain/Services/Assistant/UsageEstimate.cs`
+  (new): fail-closed token estimate for providers that report no stream usage (Gemini, Mistral, Generic).
