@@ -76,3 +76,14 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   the log line carries a count only, never the name the model chose.
 - `Domain/Constants/LLMRetryConstants.cs` (ported unchanged), `AssistantUsageConstants.cs` and `Domain/Services/Assistant/UsageEstimate.cs`
   (new): fail-closed token estimate for providers that report no stream usage (Gemini, Mistral, Generic).
+- `Domain/Services/Assistant/Pseudonymization/*` (ported in part from the Klacks.Api pseudonymisation, `PseudonymWords`, the mail and
+  phone patterns, the restorer and the stream restorer; the rest is new): the map lives for one turn in memory and is never stored
+  (Klacks keeps `llm_pseudonyms` per installation); the dictionary is built from plain strings (sender names, handles, hosts), not from
+  an employee, customer and address register; tokens are `NAME`, `MAIL`, `TEL`, `URL`, `IBAN`, `AHV`, `REF` (no personnel number,
+  birthdate, street or legend); numbering is by first appearance in the text; the restorer accepts the canonical form only (no `ma-17`,
+  `MA0017` or lower case) and only tokens the turn minted; foreign token-shaped text is neutralised (U+2011) before pseudonymising;
+  tool-call markers in the stream pass through and the held text is released first; the arguments are restored structurally after the
+  call is assembled; the value walker pseudonymises string values only (numbers, ids, dates, enums are not text); log lines carry no
+  value and the map, dictionary and entries print counts only.
+- `Domain/Services/Assistant/Pseudonymization/PseudonymWords.cs`: unchanged folding, with an added `FormC` normalisation before folding so
+  a decomposed umlaut in the text matches the stored one.
