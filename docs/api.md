@@ -79,6 +79,29 @@ The service's own words are **never** returned or logged; only the kind of a fai
 
 The page may use the microphone because every response carries `Permissions-Policy: microphone=(self), camera=(), geolocation=()`. The client of the service has no private-network block (the service is the owner's own machine, often on `127.0.0.1` or the LAN) and its own log lines are removed. Tests: `SpeechSettingsApiTests`, `SpeechTranscribeApiTests`, `SpeechStatusApiTests`, `LocalSttClientTests`, `LocalSttHttpClientTests` (the real client on a loopback listener), `WavHeaderRuleTests`, `UpdateSpeechSettingsCommandHandlerTests`.
 
+## Assistant (the floating input bar)
+
+Read-only: the assistant answers questions about the notes, the pipeline, the accounts and the token budget with nine read skills and cannot send, write, change or delete anything. Everything it sends to the model is limited to released note data and, while the pseudonymisation switch is on and the model is not local, masked (see the knowledge nuggets `WhatGoesToTheModel` and `PseudonymisationSwitch`).
+
+| Method | Route | Request | Responses |
+|---|---|---|---|
+| POST | `/api/assistant/turns` | `{ "message": string }` as `application/json` (at most 2000 characters, not empty; the whole body at most 16 KB) | **200** `text/event-stream` (below). Before the stream: **400** `{ "code": "InvalidRequest" }` (not JSON, no `message`, empty, over 2000 characters), **409** `{ "code": "TurnRunning" }` (one turn runs at a time), **424** `{ "code": "NoModel" }` (no usable default model), **500** `{ "code": "Internal" }`, **413** (body over 16 KB; refused before it is read when the length says so, never read beyond the limit), **415** (another content type), **401**, **403** without `X-Distill-Request: 1` or when cross-site. |
+| GET | `/api/assistant/history` | – | **200** `[{ "id", "role": "User" \| "Assistant", "content", "createdUtc" }]`, the running thread within 30 days, oldest first, at most 500 messages, in plain text. **401**. |
+| DELETE | `/api/assistant/history` | – | **204**, deletes the whole thread. **401**; **403** without the header. |
+
+**Stream.** `fetch` with `credentials: 'same-origin'` and the header `X-Distill-Request: 1` (the Angular interceptor covers only `HttpClient`). Headers: `Content-Type: text/event-stream`, `Cache-Control: no-store` (the middleware's), `X-Accel-Buffering: no`; no `Connection` header. Each event is `event: <name>` and one `data: <json>` line, then a blank line, flushed at once:
+
+| Event | Data | Meaning |
+|---|---|---|
+| `stream_start` | `{}` | The turn was accepted. |
+| `content` | `{ "text": string }` | A piece of the answer, real names and numbers restored. Between the text of two rounds a `"\n\n"` piece is sent. |
+| `function_call` | `{ "skill": string }` | A skill of the catalogue is about to run (its name only, never parameters; no event for a name outside the catalogue). |
+| `function_result` | `{ "skill": string, "success": bool }` | The skill ended (never its result). |
+| `done` | `{}` | The answer was stored in the history; the stream ends. |
+| `error` | `{ "code": string }` | The turn ended without an answer; the stream ends. Codes: `NoModel`, `BudgetUsedUp` (the shared daily budget would be exceeded), `TurnRunning`, `ProviderFailed` (also the 180-second time limit and an empty answer), `ProviderRateLimited` (the provider reports a temporary failure), `TooManyRounds`, `InvalidRequest`, `PseudonymRefused` (a value that should have been masked was found in the request; nothing was sent), `Internal` (also: token usage cannot be stored). Never the text of an exception or of a provider. |
+
+At most six model calls per turn; the sixth is made without skills. A client that goes away ends the turn: nothing is stored and no event is sent. Only a finished turn is stored (the owner's message and the answer in plain text, cut to 8000 characters); tool calls, results and pseudonyms are never stored. Order of the checks: guard header (403), session (401), content type (415), size (413), body (400), then the turn (409, 424, stream). Tests: `AssistantControllerTests`, `SseWriterTests`, `AssistantTurnServiceTests`, `AssistantWireTests`.
+
 ## Page "Notizen"
 
 | Method | Route | Request | Responses |
