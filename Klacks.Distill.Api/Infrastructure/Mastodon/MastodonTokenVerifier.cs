@@ -11,8 +11,10 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// Checks an access token, one allow-listed GET per step. A token that is not well-formed is refused before anything is sent. Then
 /// the application the token belongs to is asked for its registered scopes: any scope that is not read-only
 /// (<see cref="MastodonScopeRule"/>) makes the token <c>WritableToken</c> and the check stops; an answer without scopes, or a 403
-/// (an older server wants a read scope for this call) is "not provable" and the check goes on, the allow-list of the client then
-/// being the only guard. Then the identity and a one-notification probe of the list are both asked. A 403 on either of them means a
+/// (an older server wants a read scope for this call), an empty list, or a <c>scopes</c> member that is not a complete list of
+/// strings (absent, <c>null</c>, a number, an object, or an array with a non-string element) is "not provable": the check goes on,
+/// the allow-list of the client then being the only guard, and <see cref="MastodonTokenCheck.ScopesProven"/> is false so that the
+/// owner is told. A token is never refused for being "not provable". Then the identity and a one-notification probe of the list are both asked. A 403 on either of them means a
 /// missing scope only when the application check was answered (the same token, host and user agent were accepted one request
 /// earlier, so the refusal is about the scope): <c>profile</c> for the identity and <c>read:notifications</c> for the list, both
 /// named when both were refused. Without an answered application check a 403 cannot be told from a firewall and is
@@ -32,7 +34,7 @@ public sealed class MastodonTokenVerifier(MastodonApiClient client, ILogger<Mast
 
         var app = await client.AppScopesAsync(accountId, host, token, cancellationToken);
         var appProven = app.Kind == MastodonCallKind.Ok;
-        if (app.IsOk && MastodonScopeRule.WritableScopes(app.Value) is { Count: > 0 } writable)
+        if (app.IsOk && MastodonScopeRule.WritableScopes(app.Value.Names) is { Count: > 0 } writable)
         {
             return MastodonTokenCheck.Writable(writable);
         }
@@ -42,7 +44,8 @@ public sealed class MastodonTokenVerifier(MastodonApiClient client, ILogger<Mast
             return FromFailure(app.Kind, app.RetryAfterSeconds);
         }
 
-        if (!appProven || app.Value is { Count: 0 })
+        var scopesProven = app.Value is { Complete: true, Names.Count: > 0 };
+        if (!scopesProven)
         {
             logger.LogInformation(
                 "Mastodon token check for source account {AccountId}: {Result}", accountId, MastodonApiConstants.ScopesNotProvableLabel);
@@ -77,7 +80,7 @@ public sealed class MastodonTokenVerifier(MastodonApiClient client, ILogger<Mast
             return appProven ? MastodonTokenCheck.Missing(missing) : MastodonTokenCheck.Unavailable();
         }
 
-        return identity.IsOk ? MastodonTokenCheck.Valid(identity.Value) : MastodonTokenCheck.Unavailable();
+        return identity.IsOk ? MastodonTokenCheck.Valid(identity.Value, scopesProven) : MastodonTokenCheck.Unavailable();
     }
 
     private static MastodonTokenCheck FromFailure(MastodonCallKind kind, int? retryAfterSeconds) => kind switch

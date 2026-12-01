@@ -72,6 +72,7 @@ public class MastodonAccountsApiTests
         var accountId = body.GetProperty("accountId").GetGuid();
         body.GetProperty("instanceHost").GetString().ShouldBe(Instance);
         body.GetProperty("acct").GetString().ShouldBe("owner@social.example");
+        body.GetProperty("scopesProven").GetBoolean().ShouldBeFalse();
 
         var listText = await _client.GetStringAsync(SourceAccountsPath);
         listText.ShouldNotContain(Token);

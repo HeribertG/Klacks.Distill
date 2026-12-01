@@ -38,23 +38,23 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
     private const char QueryJoin = '&';
     private const char QueryAssign = '=';
 
-    public async Task<MastodonCallResult<IReadOnlyList<string>>> AppScopesAsync(
+    public async Task<MastodonCallResult<MastodonAppScopes>> AppScopesAsync(
         Guid accountId, string host, string token, CancellationToken cancellationToken)
     {
         using var reply = await GetAsync(
             accountId, MastodonApiConstants.AppRoute, host, token, MastodonApiPaths.AppVerify, [], cancellationToken);
         if (reply.Body is null)
         {
-            return MastodonCallResult<IReadOnlyList<string>>.Fail(reply.Kind, reply.RetryAfterSeconds, reply.InsufficientScope);
+            return MastodonCallResult<MastodonAppScopes>.Fail(reply.Kind, reply.RetryAfterSeconds, reply.InsufficientScope);
         }
 
         var root = reply.Body.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
         {
-            return Unreadable<IReadOnlyList<string>>(accountId, MastodonApiConstants.AppRoute);
+            return Unreadable<MastodonAppScopes>(accountId, MastodonApiConstants.AppRoute);
         }
 
-        return MastodonCallResult<IReadOnlyList<string>>.Ok(ScopesOf(root), reply.LimitReached);
+        return MastodonCallResult<MastodonAppScopes>.Ok(ScopesOf(root), reply.LimitReached);
     }
 
     public async Task<MastodonCallResult<MastodonIdentity>> VerifyAccountAsync(
@@ -178,18 +178,20 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
         return new MastodonNotificationPage(items, dropped, rawCount, oldest, newest);
     }
 
-    private static IReadOnlyList<string> ScopesOf(JsonElement root)
+    private static MastodonAppScopes ScopesOf(JsonElement root)
     {
         var scopes = MastodonJsonReader.Child(root, MastodonApiConstants.ScopesProperty);
         return scopes.ValueKind switch
         {
-            JsonValueKind.Array => scopes.EnumerateArray()
-                .Where(scope => scope.ValueKind == JsonValueKind.String)
-                .Select(scope => scope.GetString()!)
-                .Distinct(StringComparer.Ordinal)
-                .ToList(),
-            JsonValueKind.String => MastodonScopeRule.Split(scopes.GetString()),
-            _ => [],
+            JsonValueKind.Array => new MastodonAppScopes(
+                scopes.EnumerateArray()
+                    .Where(scope => scope.ValueKind == JsonValueKind.String)
+                    .Select(scope => scope.GetString()!)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList(),
+                scopes.EnumerateArray().All(scope => scope.ValueKind == JsonValueKind.String)),
+            JsonValueKind.String => new MastodonAppScopes(MastodonScopeRule.Split(scopes.GetString()), true),
+            _ => new MastodonAppScopes([], false),
         };
     }
 

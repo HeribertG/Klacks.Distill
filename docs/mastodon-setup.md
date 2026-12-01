@@ -132,6 +132,10 @@ Beim Verbinden meldet Distill (die Zahl ist der Statuscode der Schnittstelle):
 - **412, «Rechte»:** Dem Schlüssel fehlt ein Recht (`read:notifications` oder `profile`; bei einer Instanz vor 4.3 gilt statt `profile`
   das Recht `read:accounts`, auch wenn die Meldung `profile` nennt), **oder** die Anwendung ist mit einem Recht angelegt, das nicht
   nur liest. Beides nennt Distill mit den Namen der Rechte. Leg die Anwendung neu an (Abschnitt 2) und nimm nur die zwei Rechte.
+- **201 mit `scopesProven: false`:** Das Konto ist verbunden, aber die Instanz hat die Rechte der Anwendung nicht (vollständig) genannt
+  (ältere Instanz, Firewall-Sperre oder eine Antwort ohne lesbare Liste). Distill schreibt nie, kann aber nicht beweisen, dass dieser
+  Schlüssel nur lesen darf; prüf die Rechte der Anwendung in deiner Instanz selbst (Abschnitt 2). Bei `true` hat Distill die Rechte
+  gelesen und alle sind nur lesend.
 - **422:** Dieses Konto auf dieser Instanz ist schon verbunden. Bei «Schlüssel erneuern»: Der Schlüssel gehört zu einem anderen Konto.
 - **424:** Die Instanz hat den Schlüssel nicht angenommen (falsch kopiert, Anwendung gelöscht).
 - **429:** Die Instanz bremst; es gibt eine Wartezeit. Versuch es nach ein paar Minuten noch einmal.

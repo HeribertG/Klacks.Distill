@@ -61,6 +61,68 @@ public class MastodonTokenVerifierTests
         check.Identity.DisplayName.ShouldBe("Owner");
         check.MissingScopes.ShouldBeEmpty();
         check.WritableScopes.ShouldBeEmpty();
+        check.ScopesProven.ShouldBeTrue();
+    }
+
+    [TestCase("{\"scopes\":\"read:notifications profile\"}")]
+    [TestCase("{\"scopes\":[\"read\"]}")]
+    [TestCase("{\"scopes\":[\"read:notifications\",\"profile\",\"read:accounts\"]}")]
+    public async Task Registered_read_only_scopes_in_either_form_are_proven(string json)
+    {
+        _instance.OnJson(AppPath, json);
+
+        var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
+
+        check.Kind.ShouldBe(MastodonTokenCheckKind.Valid);
+        check.ScopesProven.ShouldBeTrue();
+    }
+
+    [TestCase("{\"name\":\"distill\"}")]
+    [TestCase("{\"scopes\":null}")]
+    [TestCase("{\"scopes\":5}")]
+    [TestCase("{\"scopes\":{\"read\":true}}")]
+    [TestCase("{\"scopes\":[]}")]
+    [TestCase("{\"scopes\":\"\"}")]
+    [TestCase("{\"scopes\":[\"read\",5]}")]
+    [TestCase("{\"scopes\":[\"read:notifications\",null]}")]
+    public async Task A_token_whose_scopes_could_not_be_read_is_accepted_but_not_proven(string json)
+    {
+        _instance.OnJson(AppPath, json);
+
+        var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
+
+        check.Kind.ShouldBe(MastodonTokenCheckKind.Valid);
+        check.ScopesProven.ShouldBeFalse();
+        check.Identity.ShouldNotBeNull();
+        _logs.Messages.ShouldContain(message => message.Contains("scopes-not-provable", StringComparison.Ordinal));
+    }
+
+    [TestCase("{\"scopes\":[\"write\",5]}", "write")]
+    [TestCase("{\"scopes\":[\"read:notifications write\"]}", "other")]
+    [TestCase("{\"scopes\":\"read:notifications\\twrite\"}", "other")]
+    [TestCase("{\"scopes\":\"read:notifications\\nprofile\"}", "other")]
+    [TestCase("{\"scopes\":[\"read:notifications\\twrite\"]}", "other")]
+    public async Task A_scope_that_is_not_read_only_stays_refused_also_when_the_rest_is_unreadable_or_oddly_separated(
+        string json, string reported)
+    {
+        _instance.OnJson(AppPath, json);
+
+        var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
+
+        check.Kind.ShouldBe(MastodonTokenCheckKind.WritableToken);
+        check.WritableScopes.ShouldBe([reported]);
+        check.ScopesProven.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_token_whose_app_check_was_forbidden_is_accepted_but_not_proven()
+    {
+        _instance.Enqueue(AppPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+
+        var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
+
+        check.Kind.ShouldBe(MastodonTokenCheckKind.Valid);
+        check.ScopesProven.ShouldBeFalse();
     }
 
     [Test]

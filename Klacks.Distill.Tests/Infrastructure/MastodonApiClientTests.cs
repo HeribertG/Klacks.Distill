@@ -404,7 +404,45 @@ public class MastodonApiClientTests
         var result = await CreateClient().AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
 
         result.Kind.ShouldBe(MastodonCallKind.Ok);
-        result.Value.ShouldBeEmpty();
+        result.Value!.Names.ShouldBeEmpty();
+        result.Value.Complete.ShouldBeFalse();
+    }
+
+    [TestCase("{\"scopes\":null}")]
+    [TestCase("{\"scopes\":5}")]
+    [TestCase("{\"scopes\":true}")]
+    [TestCase("{\"scopes\":{\"read\":true}}")]
+    public async Task An_app_answer_with_a_scopes_member_of_another_type_gives_an_incomplete_empty_list(string json)
+    {
+        _instance.OnJson(AppPath, json);
+
+        var result = await CreateClient().AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Value!.Names.ShouldBeEmpty();
+        result.Value.Complete.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_app_answer_with_a_non_string_element_in_the_scopes_array_is_incomplete_but_keeps_the_strings()
+    {
+        _instance.OnJson(AppPath, "{\"scopes\":[\"read\",5,null]}");
+
+        var result = await CreateClient().AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
+
+        result.Value!.Names.ShouldBe(["read"]);
+        result.Value.Complete.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_app_answer_with_an_empty_scopes_array_is_complete_and_empty()
+    {
+        _instance.OnJson(AppPath, "{\"scopes\":[]}");
+
+        var result = await CreateClient().AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
+
+        result.Value!.Names.ShouldBeEmpty();
+        result.Value.Complete.ShouldBeTrue();
     }
 
     [Test]
@@ -414,8 +452,13 @@ public class MastodonApiClientTests
         _instance.Enqueue(AppPath, FakeMastodonAnswer.Json("{\"scopes\":\"read:notifications profile\"}"));
         var client = CreateClient();
 
-        (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Value.ShouldBe(["read:notifications", "profile"]);
-        (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Value.ShouldBe(["read:notifications", "profile"]);
+        var fromArray = (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Value!;
+        var fromString = (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Value!;
+
+        fromArray.Names.ShouldBe(["read:notifications", "profile"]);
+        fromString.Names.ShouldBe(["read:notifications", "profile"]);
+        fromArray.Complete.ShouldBeTrue();
+        fromString.Complete.ShouldBeTrue();
     }
 
     [Test]

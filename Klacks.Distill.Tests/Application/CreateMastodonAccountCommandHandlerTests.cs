@@ -49,13 +49,24 @@ public class CreateMastodonAccountCommandHandlerTests
         _handler = CreateHandler(_repository, _verifier);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_answer_carries_whether_the_scopes_were_proven(bool proven)
+    {
+        _verifier.Result = MastodonTokenCheck.Valid(FakeMastodonTokenVerifier.DefaultIdentity, proven);
+
+        var outcome = await Create(new MastodonAccountInput { Instance = Host, AccessToken = Token });
+
+        outcome.Created!.ScopesProven.ShouldBe(proven);
+    }
+
     [Test]
     public async Task A_valid_token_creates_the_account_with_the_normalised_host()
     {
         var outcome = await Create(new MastodonAccountInput { Instance = "  https://Social.Example/  ", AccessToken = $"  {Token}  " });
 
         outcome.Result.ShouldBe(CreateMastodonAccountResult.Created);
-        outcome.Created.ShouldBe(new MastodonAccountCreated(outcome.Created!.AccountId, Host, "owner@social.example"));
+        outcome.Created.ShouldBe(new MastodonAccountCreated(outcome.Created!.AccountId, Host, "owner@social.example", false));
         _verifier.VerifiedTokens.ShouldBe([Token]);
         _verifier.Hosts.ShouldBe([Host]);
         _verifier.AccountIds.ShouldBe([Guid.Empty]);

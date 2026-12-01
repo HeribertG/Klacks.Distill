@@ -24,7 +24,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
 public sealed class MastodonAccountsController(IMediator mediator) : ControllerBase
 {
-    /// <response code="201">Created. Body: <c>accountId</c>, <c>instanceHost</c>, <c>acct</c>.</response>
+    /// <response code="201">Created. Body: <c>accountId</c>, <c>instanceHost</c>, <c>acct</c>, <c>scopesProven</c> (false: Distill never writes, but could not prove that the token is read-only).</response>
     /// <response code="400">Malformed body, a token of the wrong shape, an instance that is not an acceptable public host, or a given name that is empty after cleaning; nothing was sent to the instance.</response>
     /// <response code="412">The token lacks a scope or its application can write. Body: <c>missingScopes</c>, <c>writableScopes</c>. Nothing was saved.</response>
     /// <response code="422">This instance and account already have an account.</response>

@@ -93,6 +93,16 @@ public class MastodonDocsTests
     }
 
     [Test]
+    public void The_documents_say_that_unproven_read_only_scopes_are_reported()
+    {
+        var setup = string.Join(' ', File.ReadAllText(Path.Combine(Root, DocsFolder, SetupDocument)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Api.ShouldContain("`scopesProven`");
+        setup.ShouldContain("scopesProven");
+        setup.ShouldContain("Distill schreibt nie, kann aber nicht beweisen, dass dieser Schlüssel nur lesen darf");
+    }
+
+    [Test]
     public void The_readme_points_to_the_setup_document()
     {
         File.ReadAllText(Path.Combine(Root, ReadmeDocument)).ShouldContain("docs/" + SetupDocument);

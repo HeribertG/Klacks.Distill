@@ -101,7 +101,7 @@ public sealed class CreateMastodonAccountCommandHandler(
 
         logger.LogInformation("Mastodon account {AccountId} was created", account.Id);
         return new CreateMastodonAccountOutcome(
-            CreateMastodonAccountResult.Created, new MastodonAccountCreated(account.Id, account.Host, account.UserName), null, null);
+            CreateMastodonAccountResult.Created, new MastodonAccountCreated(account.Id, account.Host, account.UserName, check.ScopesProven), null, null);
     }
 
     private static string AddressOf(string acct, string host) =>
