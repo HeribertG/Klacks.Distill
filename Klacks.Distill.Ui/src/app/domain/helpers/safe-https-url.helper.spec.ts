@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { OUTLOOK_WEB_HOSTS } from '../constants/open-link-hosts.constants';
 import { MICROSOFT_SIGN_IN_HOSTS } from '../constants/microsoft-sign-in-hosts.constants';
 import { safeHttpsUrl } from './safe-https-url.helper';
 
@@ -66,5 +67,24 @@ describe('safeHttpsUrl', () => {
     expect(safeHttpsUrl('https://microsoft.com:443/x', MICROSOFT_SIGN_IN_HOSTS)).toBe('https://microsoft.com/x');
     expect(safeHttpsUrl('https://microsoft.com:80/x', MICROSOFT_SIGN_IN_HOSTS)).toBeNull();
     expect(safeHttpsUrl('https://microsoft.com:444/x', MICROSOFT_SIGN_IN_HOSTS)).toBeNull();
+  });
+
+  describe('host tricks against the Outlook hosts', () => {
+    it.each([
+      'https://outlook.live.com@evil.com/owa/?x=1',
+      'https://outlook.live.com:secret@evil.com/owa/?x=1',
+      'https://outlook.live.com./owa/?x=1',
+      'https://outlook.live.com.evil.com/owa/?x=1',
+      'https://evil.com/outlook.live.com/owa/?x=1',
+      'https://evil.com/?h=outlook.live.com',
+      'https://outlook.live.com%2eevil.com/owa/?x=1',
+      'https://outlook。live。com。evil.com/owa/?x=1',
+    ])('refuses %s', (value) => {
+      expect(safeHttpsUrl(value, OUTLOOK_WEB_HOSTS)).toBeNull();
+    });
+
+    it('takes a backslash for a slash like the browser does, so the host that is kept is the real one', () => {
+      expect(safeHttpsUrl('https://outlook.live.com\\@evil.com/owa/?x=1', OUTLOOK_WEB_HOSTS)).toBe('https://outlook.live.com/@evil.com/owa/?x=1');
+    });
   });
 });

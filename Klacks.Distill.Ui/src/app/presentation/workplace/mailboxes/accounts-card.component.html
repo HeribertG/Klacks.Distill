@@ -95,9 +95,7 @@
                   }
                 </div>
                 @if (isMail(row.account) && isMicrosoft(row.account)) {
-                  <div class="open-links-cell">
-                    <small class="open-links-state" [class.attention]="row.account.mailOpenLinkState === 'NeedsRenewal'">{{ openLinksStateKey(row.account) | translate }}</small>
-                  </div>
+                  <small class="open-links-state" [class.attention]="openLinksNeedRenewal(row.account)">{{ openLinksStateKey(row.account) | translate }}</small>
                 }
                 <div class="row-status" role="status" aria-live="polite">
                   @if (isChecking(row.account)) {
@@ -186,7 +184,7 @@
                     appIconCommand
                     type="button"
                     class="open-links-button"
-                    [tone]="row.account.mailOpenLinkState === 'NeedsRenewal' ? 'attention' : 'default'"
+                    [tone]="openLinksNeedRenewal(row.account) ? 'attention' : 'default'"
                     [label]="openLinksLabelKey(row.account) | translate: { name: row.account.displayName }"
                     [disabled]="isBusy(row.account) || row.account.needsSignIn"
                     (click)="setUpOpenLinks(row.account)"

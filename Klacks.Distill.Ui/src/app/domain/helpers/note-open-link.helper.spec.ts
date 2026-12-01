@@ -113,6 +113,10 @@ describe('note open links', () => {
       'https://outlook.live.com:8443/owa/?ItemID=x',
       'javascript:alert(1)',
       'not an address',
+      'https://outlook.live.com@evil.com/owa/?x=1',
+      'https://outlook.live.com\\@evil.com/owa/?x=1',
+      'https://outlook.live.com./owa/?x=1',
+      'https://outlook.live.com\\.evil.com/owa/?x=1',
     ])('refuses the Outlook address %s', (value) => {
       expect(safeOutlookUrl(value)).toBeNull();
     });

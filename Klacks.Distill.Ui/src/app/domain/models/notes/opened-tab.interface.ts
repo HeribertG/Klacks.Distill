@@ -2,6 +2,7 @@
 
 export interface OpenedTab {
   opener: unknown;
+  readonly closed: boolean;
   readonly location: { replace(url: string): void };
   close(): void;
 }

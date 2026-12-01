@@ -4,6 +4,10 @@ import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { MailOpenLinkRefusal } from '../../domain/models/notes/mail-open-link-refusal.type';
 
 export const NOTE_OPEN_LINK_UNAVAILABLE_KEY = 'notes.open-error.unavailable';
+export const NOTE_OPEN_LINK_RATE_LIMITED_KEY = 'notes.open-error.rate-limited';
+export const NOTE_OPEN_LINK_RATE_LIMITED_SECOND_KEY = 'notes.open-error.rate-limited-second';
+export const NOTE_OPEN_LINK_RATE_LIMITED_SECONDS_KEY = 'notes.open-error.rate-limited-seconds';
+export const NOTE_OPEN_LINK_RATE_LIMITED_MINUTES_KEY = 'notes.open-error.rate-limited-minutes';
 
 export const NOTE_OPEN_LINK_REFUSAL_KEYS: Readonly<Record<MailOpenLinkRefusal, string>> = {
   MessageGone: 'notes.open-error.gone',
@@ -14,7 +18,7 @@ export const NOTE_OPEN_LINK_REFUSAL_KEYS: Readonly<Record<MailOpenLinkRefusal, s
   MicrosoftNotConfigured: 'notes.open-error.not-configured',
   NoOpenLink: 'notes.open-error.no-link',
   NotMailNote: 'notes.open-error.no-link',
-  GraphThrottled: 'notes.open-error.rate-limited',
+  GraphThrottled: NOTE_OPEN_LINK_RATE_LIMITED_KEY,
   MicrosoftUnavailable: NOTE_OPEN_LINK_UNAVAILABLE_KEY,
   MicrosoftAnswerRefused: NOTE_OPEN_LINK_UNAVAILABLE_KEY,
 };

@@ -60,6 +60,9 @@ describe('NoteOpenLinkService', () => {
     [424, { kind: 'MailboxNeedsSignIn' }, 'notes.open-error.sign-in'],
     [424, { kind: 'MicrosoftNotConfigured' }, 'notes.open-error.not-configured'],
     [429, { kind: 'GraphThrottled' }, 'notes.open-error.rate-limited'],
+    [429, null, 'notes.open-error.rate-limited'],
+    [412, { kind: 'SomethingNew' }, 'errors.generic'],
+    [412, null, 'errors.generic'],
     [502, { kind: 'MicrosoftUnavailable' }, 'notes.open-error.unavailable'],
     [502, { kind: 'MicrosoftAnswerRefused' }, 'notes.open-error.unavailable'],
     [502, { kind: 'SomethingNew' }, 'notes.open-error.unavailable'],
@@ -87,5 +90,43 @@ describe('NoteOpenLinkService', () => {
     http.expectOne(ROUTE).flush(null, { status: 401, statusText: 'failure' });
 
     expect(call.answer()).toEqual({ kind: 'failed', messageKey: null });
+  });
+
+  describe('the wait of a throttled answer', () => {
+    const throttled = (headers: Record<string, string>, body: object | null = { kind: 'GraphThrottled' }): NoteOpenLinkResult | null => {
+      const call = ask();
+      http.expectOne(ROUTE).flush(body, { status: 429, statusText: 'Too Many Requests', headers });
+      return call.answer();
+    };
+
+    it.each([
+      ['1', { messageKey: 'notes.open-error.rate-limited-second' }],
+      ['45', { messageKey: 'notes.open-error.rate-limited-seconds', messageParams: { count: 45 } }],
+      ['90', { messageKey: 'notes.open-error.rate-limited-seconds', messageParams: { count: 90 } }],
+      ['91', { messageKey: 'notes.open-error.rate-limited-minutes', messageParams: { count: 2 } }],
+      ['600', { messageKey: 'notes.open-error.rate-limited-minutes', messageParams: { count: 10 } }],
+      ['3600', { messageKey: 'notes.open-error.rate-limited-minutes', messageParams: { count: 60 } }],
+    ])('carries the Retry-After of %s seconds into the text', (seconds, text) => {
+      expect(throttled({ 'Retry-After': seconds })).toEqual({ kind: 'failed', ...text });
+    });
+
+    it.each(['0', '-3', 'abc', '3601', '99999999999', '1.5', 'Wed, 21 Oct 2026 07:28:00 GMT', ''])('names no time for the header value "%s"', (value) => {
+      expect(throttled({ 'Retry-After': value })).toEqual({ kind: 'failed', messageKey: 'notes.open-error.rate-limited' });
+    });
+
+    it('names no time without the header, with or without a body', () => {
+      expect(throttled({})).toEqual({ kind: 'failed', messageKey: 'notes.open-error.rate-limited' });
+    });
+
+    it('reads the header also when only the status says 429', () => {
+      expect(throttled({ 'Retry-After': '60' }, null)).toEqual({ kind: 'failed', messageKey: 'notes.open-error.rate-limited-seconds', messageParams: { count: 60 } });
+    });
+
+    it('ignores the header on other answers', () => {
+      const call = ask();
+      http.expectOne(ROUTE).flush({ kind: 'MicrosoftUnavailable' }, { status: 502, statusText: 'Bad Gateway', headers: { 'Retry-After': '30' } });
+
+      expect(call.answer()).toEqual({ kind: 'failed', messageKey: 'notes.open-error.unavailable' });
+    });
   });
 });

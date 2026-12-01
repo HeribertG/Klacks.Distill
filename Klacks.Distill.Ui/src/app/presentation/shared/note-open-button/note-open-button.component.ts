@@ -4,16 +4,18 @@
  * The one "open the original" command of a note, used wherever a single note is listed (note cards, dashboard rows). It shows an
  * icon-only control, or nothing, by what the API says about the note: a checked direct link becomes a link that opens in a new tab
  * without opener and referrer; a Microsoft mail (resolved on request) becomes a button that opens a blank tab inside the click,
- * asks the API for the address, checks it again and sends the tab there. While the request runs the button is disabled; a refusal
- * is shown as a toast with its own text; a browser that blocked the blank tab gets the checked address as the link itself, with a
- * toast that says to press the icon again. Without a link kind the note has no open action. In the compact form the component keeps
+ * asks the API for the address, checks it again and sends the tab there. The tab loses its opener at once, before anything is
+ * asked. While the request runs the button is disabled; a refusal is shown as a toast with its own text; a browser that blocked the
+ * blank tab, or a tab that cannot be sent to the address, gives the checked address as the link itself, with a toast that says to
+ * press the icon again; an answer that comes after the owner closed the blank tab ends silently. The focus goes back to the control
+ * when the answer is in, also when the button has turned into a link. Without a link kind the note has no open action. In the compact form the component keeps
  * the room of the small icon even when it shows nothing, so the rows of a list do not shift.
  * @param note - The note the command belongs to
  * @param compact - True for a small icon in a dense row, false for the round primary button of a card
  * @param pending - True while the address is being asked for
  * @param readyUrl - The checked address when the browser blocked the blank tab; null otherwise
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteOpenLinkResult } from '../../../application/notes/note-open-link-result.type';
@@ -26,6 +28,8 @@ import { ToastService } from '../../toast/toast.service';
 import { NOTE_OPEN_CARD_ICON_SIZE, NOTE_OPEN_COMPACT_ICON_SIZE, NOTE_OPEN_POPUP_BLOCKED_KEY } from './note-open-button.constants';
 import { noteOpenKeys } from './note-open-keys.helper';
 import { OPEN_TAB } from './open-tab.token';
+
+const CONTROL_SELECTOR = '.open-original-link';
 
 @Component({
   selector: 'app-note-open-button',
@@ -41,6 +45,8 @@ export class NoteOpenButtonComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private waitingTab: OpenedTab | null = null;
 
   readonly note = input.required<NoteListItem>();
@@ -60,6 +66,7 @@ export class NoteOpenButtonComponent {
   protected openOnRequest(): void {
     if (this.pending()) return;
     this.waitingTab = this.openTab();
+    if (this.waitingTab !== null) this.waitingTab.opener = null;
     this.pending.set(true);
     this.links
       .resolve(this.note().messageRefId)
@@ -71,17 +78,38 @@ export class NoteOpenButtonComponent {
     const tab = this.waitingTab;
     this.waitingTab = null;
     this.pending.set(false);
+    this.focusControlAfterRender();
+    if (tab !== null && tab.closed) return;
     if (result.kind === 'failed') {
       tab?.close();
-      if (result.messageKey !== null) this.toast.showError(this.translate.instant(result.messageKey));
+      if (result.messageKey !== null) this.toast.showError(this.translate.instant(result.messageKey, result.messageParams));
       return;
     }
-    if (tab === null) {
+    if (tab === null || !this.sendTab(tab, result.url)) {
       this.readyUrl.set(result.url);
       this.toast.showSuccess(this.translate.instant(NOTE_OPEN_POPUP_BLOCKED_KEY));
+    }
+  }
+
+  private sendTab(tab: OpenedTab, url: string): boolean {
+    try {
+      tab.location.replace(url);
+      return true;
+    } catch {
+      this.closeQuietly(tab);
+      return false;
+    }
+  }
+
+  private closeQuietly(tab: OpenedTab): void {
+    try {
+      tab.close();
+    } catch {
       return;
     }
-    tab.opener = null;
-    tab.location.replace(result.url);
+  }
+
+  private focusControlAfterRender(): void {
+    afterNextRender(() => this.element.nativeElement.querySelector<HTMLElement>(CONTROL_SELECTOR)?.focus(), { injector: this.injector });
   }
 }

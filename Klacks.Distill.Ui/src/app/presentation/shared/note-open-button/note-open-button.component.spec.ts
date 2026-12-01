@@ -21,17 +21,26 @@ const GMX = 'https://www.gmx.net/mail/';
 
 interface FakeTab extends OpenedTab {
   readonly replaced: string[];
-  closed: number;
+  closeCalls: number;
+  closed: boolean;
+  replaceError: Error | null;
 }
 
 const fakeTab = (): FakeTab => {
   const tab: FakeTab = {
     opener: {} as unknown,
     replaced: [],
-    closed: 0,
-    location: { replace: (url: string) => tab.replaced.push(url) },
+    closeCalls: 0,
+    closed: false,
+    replaceError: null,
+    location: {
+      replace: (url: string) => {
+        if (tab.replaceError !== null) throw tab.replaceError;
+        tab.replaced.push(url);
+      },
+    },
     close: () => {
-      tab.closed += 1;
+      tab.closeCalls += 1;
     },
   };
   return tab;
@@ -158,7 +167,7 @@ describe('NoteOpenButtonComponent', () => {
 
       expect(tab?.opener).toBeNull();
       expect(tab?.replaced).toEqual([OUTLOOK]);
-      expect(tab?.closed).toBe(0);
+      expect(tab?.closeCalls).toBe(0);
       expect((control() as HTMLButtonElement).disabled).toBe(false);
       expect(toastTexts()).toEqual([]);
     });
@@ -182,7 +191,7 @@ describe('NoteOpenButtonComponent', () => {
       await settle(fixture);
 
       expect(tab?.replaced).toEqual([]);
-      expect(tab?.closed).toBe(1);
+      expect(tab?.closeCalls).toBe(1);
       expect(toastTexts()).toEqual(['Microsoft is not reachable right now or sent an address that Distill does not open. Try again later.']);
     });
 
@@ -195,7 +204,8 @@ describe('NoteOpenButtonComponent', () => {
       [422, { kind: 'NoOpenLink' }, 'There is no link to the original for this note.'],
       [424, { kind: 'MailboxNeedsSignIn' }, 'The mailbox first needs a new sign-in with Microsoft. You find it under "Settings", section "Accounts", at the mailbox.'],
       [424, { kind: 'MicrosoftNotConfigured' }, 'The Microsoft sign-in is not set up in Distill, so the mail cannot be opened.'],
-      [429, { kind: 'GraphThrottled' }, 'Microsoft is slowing down the requests right now. Try again in a minute.'],
+      [429, { kind: 'GraphThrottled' }, 'Microsoft is slowing down the requests right now. Try again later.'],
+      [412, { kind: 'SomethingNew' }, 'That did not work. Please try again.'],
       [502, { kind: 'MicrosoftUnavailable' }, 'Microsoft is not reachable right now or sent an address that Distill does not open. Try again later.'],
       [500, null, 'That did not work. Please try again.'],
     ])('closes the tab and shows the translated reason in a toast on %i %o', async (status, body, text) => {
@@ -205,7 +215,7 @@ describe('NoteOpenButtonComponent', () => {
       http.expectOne(ROUTE).flush(body, { status, statusText: 'failure' });
       await settle(fixture);
 
-      expect(tab?.closed).toBe(1);
+      expect(tab?.closeCalls).toBe(1);
       expect(tab?.replaced).toEqual([]);
       expect((control() as HTMLButtonElement).disabled).toBe(false);
       expect(toastTexts()).toEqual([text]);
@@ -218,7 +228,7 @@ describe('NoteOpenButtonComponent', () => {
       http.expectOne(ROUTE).flush(null, { status: 401, statusText: 'failure' });
       await settle(fixture);
 
-      expect(tab?.closed).toBe(1);
+      expect(tab?.closeCalls).toBe(1);
       expect(toastTexts()).toEqual([]);
     });
 
@@ -244,8 +254,147 @@ describe('NoteOpenButtonComponent', () => {
       await click();
       fixture.destroy();
 
-      expect(tab?.closed).toBe(1);
+      expect(tab?.closeCalls).toBe(1);
       expect(http.expectOne(ROUTE).cancelled).toBe(true);
+    });
+
+    it('takes the opener from the blank tab at once, before the answer is in', async () => {
+      await create(outlookNote());
+
+      await click();
+
+      expect(tab?.opener).toBeNull();
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+    });
+
+    it('ends silently when the owner closed the blank tab before the answer: no toast, no link, the button is free again', async () => {
+      await create(outlookNote());
+
+      await click();
+      (tab as FakeTab).closed = true;
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+
+      expect(tab?.replaced).toEqual([]);
+      expect(toastTexts()).toEqual([]);
+      expect(host.querySelector('a.open-original-link')).toBeNull();
+      expect((control() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('ends silently on a refusal too when the tab is already closed', async () => {
+      await create(outlookNote());
+
+      await click();
+      (tab as FakeTab).closed = true;
+      http.expectOne(ROUTE).flush({ kind: 'MessageGone' }, { status: 410, statusText: 'Gone' });
+      await settle(fixture);
+
+      expect(toastTexts()).toEqual([]);
+      expect((control() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('falls back to the link, not to an unhandled error, when the tab cannot be sent to the address', async () => {
+      await create(outlookNote());
+
+      await click();
+      (tab as FakeTab).replaceError = new Error('blocked');
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+
+      expect(tab?.closeCalls).toBe(1);
+      expect((control() as HTMLAnchorElement).getAttribute('href')).toBe(OUTLOOK);
+      expect(toastTexts()).toEqual(['Your browser blocked the new tab. Press the icon once more and the mail opens.']);
+    });
+
+    it('survives a tab that cannot even be closed after the failed redirect', async () => {
+      await create(outlookNote());
+
+      await click();
+      const failing = tab as FakeTab;
+      failing.replaceError = new Error('blocked');
+      failing.close = () => {
+        throw new Error('gone');
+      };
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+
+      expect((control() as HTMLAnchorElement).getAttribute('href')).toBe(OUTLOOK);
+    });
+
+    it('keeps the focus on the control when the button turns into a link', async () => {
+      tab = null;
+      await create(outlookNote());
+      (control() as HTMLButtonElement).focus();
+
+      await click();
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+
+      const link = control() as HTMLAnchorElement;
+      expect(link.tagName).toBe('A');
+      expect(document.activeElement).toBe(link);
+    });
+
+    it('gives the focus back to the button after a refusal', async () => {
+      await create(outlookNote());
+      (control() as HTMLButtonElement).focus();
+
+      await click();
+      http.expectOne(ROUTE).flush({ kind: 'Ambiguous' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(control());
+    });
+
+    it('sends exactly one request and opens exactly one tab for a second click after a refusal', async () => {
+      await create(outlookNote());
+
+      await click();
+      http.expectOne(ROUTE).flush({ kind: 'Ambiguous' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+      expect(opened).toBe(1);
+      const second = fakeTab();
+      tab = second;
+      await click();
+
+      expect(opened).toBe(2);
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+      expect(second.replaced).toEqual([OUTLOOK]);
+    });
+
+    it('starts nothing when the link of the blocker fallback is pressed', async () => {
+      tab = null;
+      await create(outlookNote());
+
+      await click();
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+      const link = control() as HTMLAnchorElement;
+      link.addEventListener('click', (event) => event.preventDefault());
+      link.click();
+      await settle(fixture);
+
+      expect(opened).toBe(1);
+      http.expectNone(ROUTE);
+    });
+
+    it.each([
+      ['a wait of 45 seconds', { 'Retry-After': '45' }, 'Microsoft is slowing down the requests right now. Try again in 45 seconds.'],
+      ['a wait of one second', { 'Retry-After': '1' }, 'Microsoft is slowing down the requests right now. Try again in one second.'],
+      ['a wait of 10 minutes', { 'Retry-After': '600' }, 'Microsoft is slowing down the requests right now. Try again in about 10 minutes.'],
+      ['no header', {}, 'Microsoft is slowing down the requests right now. Try again later.'],
+      ['an unreadable header', { 'Retry-After': 'soon' }, 'Microsoft is slowing down the requests right now. Try again later.'],
+      ['a header of zero', { 'Retry-After': '0' }, 'Microsoft is slowing down the requests right now. Try again later.'],
+      ['a header above the promised 3600', { 'Retry-After': '3601' }, 'Microsoft is slowing down the requests right now. Try again later.'],
+    ])('says on a throttled answer with %s how long to wait', async (_name, headers, text) => {
+      await create(outlookNote());
+
+      await click();
+      http.expectOne(ROUTE).flush({ kind: 'GraphThrottled' }, { status: 429, statusText: 'Too Many Requests', headers });
+      await settle(fixture);
+
+      expect(toastTexts()).toEqual([text]);
     });
 
     it.each([

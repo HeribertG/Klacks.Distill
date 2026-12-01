@@ -311,6 +311,8 @@ describe('AccountsCardComponent', () => {
       await open([account({ ...MICROSOFT, needsSignIn: true })]);
 
       expect(button(rows()[0], 'open-links-button').disabled).toBe(true);
+      expect(button(rows()[0], 'open-links-button').getAttribute('title')).toBe('Open in Outlook for "Outlook": sign the mailbox in with Microsoft again first');
+      expect(button(rows()[0], 'open-links-button').getAttribute('aria-label')).toBe('Open in Outlook for "Outlook": sign the mailbox in with Microsoft again first');
       expect(button(rows()[0], 'sign-in-button').disabled).toBe(false);
     });
 

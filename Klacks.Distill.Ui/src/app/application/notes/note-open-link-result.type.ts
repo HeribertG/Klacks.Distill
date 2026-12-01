@@ -2,4 +2,4 @@
 
 export type NoteOpenLinkResult =
   | { readonly kind: 'resolved'; readonly url: string }
-  | { readonly kind: 'failed'; readonly messageKey: string | null };
+  | { readonly kind: 'failed'; readonly messageKey: string | null; readonly messageParams?: Readonly<Record<string, number>> };

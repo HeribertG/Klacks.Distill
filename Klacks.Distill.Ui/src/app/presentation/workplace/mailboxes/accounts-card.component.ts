@@ -39,7 +39,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
 import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
-import { openLinksActionLabelKey, openLinksStateKey } from '../../../application/mailboxes/open-links-state.helper';
+import { openLinksActionLabelKey, openLinksNeedsRenewal, openLinksStateKey } from '../../../application/mailboxes/open-links-state.helper';
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
@@ -314,7 +314,11 @@ export class AccountsCardComponent implements OnInit {
   }
 
   protected openLinksLabelKey(account: SourceAccountSummary): string {
-    return openLinksActionLabelKey(account.mailOpenLinkState);
+    return openLinksActionLabelKey(account.mailOpenLinkState, account.needsSignIn);
+  }
+
+  protected openLinksNeedRenewal(account: SourceAccountSummary): boolean {
+    return openLinksNeedsRenewal(account.mailOpenLinkState);
   }
 
   protected changePassword(account: SourceAccountSummary): void {
