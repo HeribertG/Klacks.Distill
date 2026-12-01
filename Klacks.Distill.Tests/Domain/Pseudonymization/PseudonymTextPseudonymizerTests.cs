@@ -24,7 +24,31 @@ public class PseudonymTextPseudonymizerTests
 
         Forward("Mail from Anna Meier and from anna meier.", dictionary).ShouldBe("Mail from NAME-0001 and from NAME-0001.");
         Forward("Meierhof is not Anna Meierhof", Dictionary(names: ["Meier"])).ShouldBe("Meierhof is not Anna Meierhof");
-        Forward("Meier and meier and MEIER", Dictionary(names: ["Meier"])).ShouldBe("NAME-0001 and NAME-0001 and NAME-0001");
+        Forward("Meier and MEIER", Dictionary(names: ["Meier"])).ShouldBe("NAME-0001 and NAME-0001");
+    }
+
+    [Test]
+    public void A_single_word_sender_written_with_a_capital_is_not_masked_when_the_word_stands_in_lower_case_in_a_sentence()
+    {
+        var dictionary = Dictionary(names: ["Post", "Meier"]);
+
+        Forward("Post wrote. I will post it, the post is late, POST!", dictionary)
+            .ShouldBe("NAME-0001 wrote. I will post it, the post is late, NAME-0001!");
+        Forward("meier called", dictionary).ShouldBe("meier called");
+    }
+
+    [Test]
+    public void A_single_word_sender_stored_in_lower_case_is_masked_in_any_case()
+    {
+        var dictionary = Dictionary(names: ["jsmith"]);
+
+        Forward("jsmith wrote, JSmith too, Jsmith", dictionary).ShouldBe("NAME-0001 wrote, NAME-0001 too, NAME-0001");
+    }
+
+    [Test]
+    public void A_multi_word_sender_is_still_masked_in_lower_case()
+    {
+        Forward("anna meier called", Dictionary(names: ["Anna Meier"])).ShouldBe("NAME-0001 called");
     }
 
     [Test]
@@ -139,9 +163,11 @@ public class PseudonymTextPseudonymizerTests
     }
 
     [Test]
-    public void A_name_the_owner_types_in_lowercase_is_masked_when_it_is_a_full_name()
+    public void A_name_the_owner_types_in_lowercase_is_masked_when_it_is_a_multi_word_name_and_stays_when_it_is_one_word_with_a_capital()
     {
-        Forward("what did meier want", Dictionary(names: ["Meier"])).ShouldBe("what did NAME-0001 want");
+        Forward("what did anna meier want", Dictionary(names: ["Anna Meier"])).ShouldBe("what did NAME-0001 want");
+        Forward("what did meier want", Dictionary(names: ["Meier"])).ShouldBe("what did meier want");
+        Forward("what did Meier want", Dictionary(names: ["Meier"])).ShouldBe("what did NAME-0001 want");
     }
 
     [Test]
@@ -157,7 +183,7 @@ public class PseudonymTextPseudonymizerTests
     {
         var dictionary = Dictionary(names: ["Tel", "Mail"]);
 
-        Forward("Tel-0001 and Mail 0002 and tel", dictionary).ShouldBe($"Tel{Hyphen}0001 and Mail{Hyphen}0002 and NAME-0001");
+        Forward("Tel-0001 and Mail 0002 and Tel", dictionary).ShouldBe($"Tel{Hyphen}0001 and Mail{Hyphen}0002 and NAME-0001");
     }
 
     [Test]

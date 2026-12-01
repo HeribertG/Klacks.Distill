@@ -109,5 +109,24 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("others");
     }
 
+    [TestCase(DistillKnowledgeTopic.WhatGoesToTheModel)]
+    [TestCase(DistillKnowledgeTopic.PseudonymisationSwitch)]
+    public void The_local_rule_is_described_as_a_judgement_by_the_address_only_and_does_not_promise_a_closed_house(DistillKnowledgeTopic topic)
+    {
+        var text = _knowledge.Read(topic);
+
+        text.ShouldContain("judged by the address alone");
+        text.ShouldContain("proxy");
+        text.ShouldContain("DNS");
+        text.ShouldNotContain("nothing leaves the house");
+    }
+
+    [Test]
+    public void The_text_limit_stays_named_in_both_nuggets()
+    {
+        _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel).ShouldContain("stay readable to the model");
+        _knowledge.Read(DistillKnowledgeTopic.PseudonymisationSwitch).ShouldContain("stays readable to the model");
+    }
+
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
 }

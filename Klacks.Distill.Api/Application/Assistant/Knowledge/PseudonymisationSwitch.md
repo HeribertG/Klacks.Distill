@@ -6,7 +6,7 @@ On: names, e-mail addresses, phone numbers, web addresses, IBAN, AHV numbers and
 
 Off: the same values go to the model as they are. Use it only when the owner wants it; the setting is saved at once and applies to the next question.
 
-When the default model runs locally (a local base URL), the assistant does not mask, whatever the switch says, because nothing leaves the house; a model that is not local is masked while the switch is on. Only a generic OpenAI-compatible connection (an Ollama-type server) can count as local: a named cloud provider is always masked, even if its stored address looks local, and so is a model whose name ends in "cloud".
+When the address of the default model looks local, the assistant does not mask, whatever the switch says. Whether an address is local is judged by the address alone (a loopback or private network address, a name ending in ".local", a container name). Distill cannot see where it really leads: a proxy on localhost that forwards to a cloud service, or a short name that a DNS suffix turns into a public server, looks local and is not masked, so it is the owner's responsibility that a local address is really local. A model whose address does not look local is masked while the switch is on. Only a generic OpenAI-compatible connection (an Ollama-type server) can count as local: a named cloud provider is always masked, even if its stored address looks local, and so is a model whose name ends in "cloud".
 
 If the model writes a token the owner never saw, or a token that was not part of the question, Distill does not use it. Tell the owner to ask again if an answer shows a token instead of a name.
 

@@ -82,7 +82,7 @@ internal static class PseudonymDictionaryBuilder
         var entry = new PseudonymEntry(surface, parts);
         foreach (var key in keys)
         {
-            phrases[key] = new PseudonymPhrase(entry, 0, false);
+            phrases[key] = new PseudonymPhrase(entry, 0, words.Count == 1 && char.IsUpper(words[0].Value[0]));
         }
 
         if (words.Count < 2)

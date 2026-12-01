@@ -84,6 +84,52 @@ public class PseudonymPatternsTests
         Forward("see (https://example.org/x), and www.example.com/a!").ShouldBe("see (URL-0001), and URL-0002!");
     }
 
+    [TestCase("Tel:079 123 45 67", "Tel:TEL-0001")]
+    [TestCase("Mobile:+41 79 123 45 67", "Mobile:TEL-0001")]
+    [TestCase("Tel.: 079 123 45 67 oder Fax:044 123 45 67", "Tel.: TEL-0001 oder Fax:TEL-0002")]
+    [TestCase("(Tel:0791234567)", "(Tel:TEL-0001)")]
+    public void A_phone_after_a_label_with_a_colon_is_a_phone(string text, string expected)
+    {
+        Forward(text).ShouldBe(expected);
+    }
+
+    [TestCase("at 10:0123456789")]
+    [TestCase("ratio 3:0123456789")]
+    [TestCase("time 12:30:45 and 2026-12-01 08:00:00")]
+    [TestCase("range 0123-456 and 12:30")]
+    [TestCase("sum CHF 1'250.50, 4711, +5 %")]
+    public void A_colon_after_a_digit_still_keeps_a_number_from_being_a_phone(string text)
+    {
+        Forward(text).ShouldNotContain("TEL-");
+    }
+
+    [TestCase("jürg.meier@gmx.ch", "MAIL-0001")]
+    [TestCase("info@müller.de", "MAIL-0001")]
+    [TestCase("Write to Zoë.Müller@exämple.org.", "Write to MAIL-0001.")]
+    [TestCase("anna@example.ch", "MAIL-0001")]
+    public void A_mail_address_may_hold_letters_of_any_script(string text, string expected)
+    {
+        Forward(text).ShouldBe(expected);
+    }
+
+    [TestCase("See example.com/pfad now", "See URL-0001 now")]
+    [TestCase("go to shop.example.co.uk/a/b?c=1.", "go to URL-0001.")]
+    [TestCase("(müller.de/seite)", "(URL-0001)")]
+    public void A_web_address_without_a_scheme_is_found_when_it_has_a_path(string text, string expected)
+    {
+        Forward(text).ShouldBe(expected);
+    }
+
+    [TestCase("see report.pdf and notes.txt")]
+    [TestCase("version 1.2.3 and 1.5/2.0 and and/or")]
+    [TestCase("e.g. this/that, i.e. so, km/h, 24/7")]
+    [TestCase("file report.pdf, example.com alone")]
+    [TestCase("mail anna@example.com/x")]
+    public void Names_of_files_numbers_and_words_are_not_taken_for_a_web_address(string text)
+    {
+        Forward(text).ShouldNotContain("URL-");
+    }
+
     [Test]
     public void The_pattern_match_prints_no_text()
     {

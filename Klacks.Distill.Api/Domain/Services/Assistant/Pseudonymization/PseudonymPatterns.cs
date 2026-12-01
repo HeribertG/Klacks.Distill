@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /// <summary>
-/// Finds the values that need no dictionary: web addresses, mail addresses, IBANs (checksum checked), Swiss AHV numbers, card numbers
+/// Finds the values that need no dictionary: web addresses (with a scheme or www, or a host with a path such as example.com/path; a
+/// host without a path is a file name as often as an address and is left), mail addresses (letters of any script), IBANs (checksum checked), Swiss AHV numbers, card numbers
 /// (Luhn checked), phone numbers (start with + or 0, at least nine digits, never a date range) and long digit runs (eight digits or
 /// more, never a calendar date written as yyyyMMdd). A web address is found before a mail address so an address inside a link stays
 /// part of the link. Matches never overlap; the earlier rule in this order wins. Dates, amounts, times and short numbers stay.
@@ -51,6 +52,20 @@ public static partial class PseudonymPatterns
             }
 
             if (length > match.Groups["scheme"].Length)
+            {
+                TryAdd(matches, covered, new PseudonymPatternMatch(PseudonymKind.Url, match.Index, length));
+            }
+        }
+
+        foreach (Match match in BareUrlPattern().Matches(text))
+        {
+            var length = match.Length;
+            while (length > 0 && UrlTrailingPunctuation.Contains(text[match.Index + length - 1]))
+            {
+                length--;
+            }
+
+            if (length > match.Groups["host"].Length + 1)
             {
                 TryAdd(matches, covered, new PseudonymPatternMatch(PseudonymKind.Url, match.Index, length));
             }
@@ -162,7 +177,10 @@ public static partial class PseudonymPatterns
     [GeneratedRegex(@"(?<![\p{L}\p{N}@])(?<scheme>https?://|www\.)[^\s<>""'\])}]{1,2000}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UrlPattern();
 
-    [GeneratedRegex(@"(?<![\w.%+\-])[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]{1,63}(?:\.[A-Za-z0-9\-]{1,63}){0,3}\.[A-Za-z]{2,24}(?![\w\-])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}@._%+\-/:])(?<host>(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]{0,61}[\p{L}\p{N}])?\.)+\p{L}{2,24})/[^\s<>""'\])}]{1,2000}", RegexOptions.CultureInvariant)]
+    private static partial Regex BareUrlPattern();
+
+    [GeneratedRegex(@"(?<![\w.%+\-])[\p{L}\p{N}._%+\-]{1,64}@[\p{L}\p{N}\-]{1,63}(?:\.[\p{L}\p{N}\-]{1,63}){0,3}\.\p{L}{2,24}(?![\w\-])", RegexOptions.CultureInvariant)]
     private static partial Regex MailPattern();
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}])[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]){11,30}", RegexOptions.CultureInvariant)]
@@ -174,7 +192,7 @@ public static partial class PseudonymPatterns
     [GeneratedRegex(@"(?<!\d)\d{4}(?:[ \-]\d{3,6}){2,3}(?:[ \-]\d{1,4})?(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex CardPattern();
 
-    [GeneratedRegex(@"(?<![\w+\-./@:])\+?\d[\d \-()/]{5,30}\d(?![\w\-@:/])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\w+\-./@])(?<!\d:)(?<!::)\+?\d[\d \-()/]{5,30}\d(?![\w\-@:/])", RegexOptions.CultureInvariant)]
     private static partial Regex PhoneCandidatePattern();
 
     [GeneratedRegex(@"(?<!\d)\d{1,2}[/\-]\d{1,2}[/\-]\d{2,4}(?!\d)", RegexOptions.CultureInvariant)]
