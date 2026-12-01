@@ -46,7 +46,7 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
             accountId, MastodonApiConstants.AppRoute, host, token, MastodonApiPaths.AppVerify, [], cancellationToken);
         if (reply.Body is null)
         {
-            return MastodonCallResult<MastodonAppScopes>.Fail(reply.Kind, reply.RetryAfterSeconds, reply.InsufficientScope);
+            return MastodonCallResult<MastodonAppScopes>.Fail(reply.Kind, reply.RetryAfterSeconds);
         }
 
         var root = reply.Body.RootElement;
@@ -65,7 +65,7 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
             accountId, MastodonApiConstants.MeRoute, host, token, MastodonApiPaths.AccountVerify, [], cancellationToken);
         if (reply.Body is null)
         {
-            return MastodonCallResult<MastodonIdentity>.Fail(reply.Kind, reply.RetryAfterSeconds, reply.InsufficientScope);
+            return MastodonCallResult<MastodonIdentity>.Fail(reply.Kind, reply.RetryAfterSeconds);
         }
 
         var root = reply.Body.RootElement;
@@ -109,7 +109,7 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
             accountId, MastodonApiConstants.ListRoute, host, token, MastodonApiPaths.Notifications, query, cancellationToken);
         if (reply.Body is null)
         {
-            return MastodonCallResult<MastodonNotificationPage>.Fail(reply.Kind, reply.RetryAfterSeconds, reply.InsufficientScope);
+            return MastodonCallResult<MastodonNotificationPage>.Fail(reply.Kind, reply.RetryAfterSeconds);
         }
 
         var root = reply.Body.RootElement;
@@ -133,7 +133,7 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
             accountId, MastodonApiConstants.OneRoute, host, token, MastodonApiPaths.NotificationPath(notificationId), [], cancellationToken);
         if (reply.Body is null)
         {
-            return MastodonCallResult<AddressedNotification>.Fail(reply.Kind, reply.RetryAfterSeconds, reply.InsufficientScope);
+            return MastodonCallResult<AddressedNotification>.Fail(reply.Kind, reply.RetryAfterSeconds);
         }
 
         var item = MastodonNotificationMapper.Map(reply.Body.RootElement, ownAccountId, host, out var dropped);
@@ -266,7 +266,7 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
             case HttpStatusCode.Unauthorized:
                 return Reply.Failure(MastodonCallKind.SignInRequired);
             case HttpStatusCode.Forbidden:
-                return Reply.Failure(MastodonCallKind.Forbidden, insufficientScope: NamesInsufficientScope(response));
+                return Reply.Failure(MastodonCallKind.Forbidden);
             case HttpStatusCode.TooManyRequests:
                 return Reply.Failure(MastodonCallKind.RateLimited, retryAfterSeconds: RetryAfterOf(response));
             case HttpStatusCode.NotFound when route == MastodonApiConstants.OneRoute:
@@ -346,10 +346,6 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
         return buffer;
     }
 
-    private static bool NamesInsufficientScope(HttpResponseMessage response) =>
-        response.Headers.NonValidated.TryGetValues(MastodonApiConstants.AuthenticateHeader, out var values)
-        && values.Any(value => value.Contains(MastodonApiConstants.InsufficientScopeError, StringComparison.OrdinalIgnoreCase));
-
     private static bool LimitReachedOf(HttpResponseMessage response) =>
         response.Headers.TryGetValues(MastodonApiConstants.RemainingHeader, out var values)
         && int.TryParse(values.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var remaining)
@@ -388,13 +384,12 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
     private sealed class Reply : IDisposable
     {
         private Reply(
-            MastodonCallKind kind, JsonDocument? body, int? retryAfterSeconds, bool limitReached, bool insufficientScope, string? exceptionType)
+            MastodonCallKind kind, JsonDocument? body, int? retryAfterSeconds, bool limitReached, string? exceptionType)
         {
             Kind = kind;
             Body = body;
             RetryAfterSeconds = retryAfterSeconds;
             LimitReached = limitReached;
-            InsufficientScope = insufficientScope;
             ExceptionType = exceptionType;
         }
 
@@ -406,16 +401,13 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
 
         internal bool LimitReached { get; }
 
-        internal bool InsufficientScope { get; }
-
         internal string? ExceptionType { get; }
 
         internal static Reply Success(JsonDocument body, bool limitReached) =>
-            new(MastodonCallKind.Ok, body, null, limitReached, false, null);
+            new(MastodonCallKind.Ok, body, null, limitReached, null);
 
-        internal static Reply Failure(
-            MastodonCallKind kind, string? exceptionType = null, int? retryAfterSeconds = null, bool insufficientScope = false) =>
-            new(kind, null, retryAfterSeconds, false, insufficientScope, exceptionType);
+        internal static Reply Failure(MastodonCallKind kind, string? exceptionType = null, int? retryAfterSeconds = null) =>
+            new(kind, null, retryAfterSeconds, false, exceptionType);
 
         public void Dispose() => Body?.Dispose();
     }

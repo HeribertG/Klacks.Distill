@@ -10,7 +10,11 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// </summary>
 public sealed class ReadOnlyHttpAllowList
 {
-    private const string IdPlaceholder = "{id}";
+    /// <summary>
+    /// The path-template segment that stands for one id.
+    /// </summary>
+    public const string IdPlaceholder = "{id}";
+
     private const char SegmentSeparator = '/';
     private const char QueryMark = '?';
     private const char FragmentMark = '#';

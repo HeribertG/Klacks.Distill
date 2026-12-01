@@ -30,8 +30,6 @@ internal static class MastodonApiConstants
     internal const string ScopesNotProvableLabel = "scopes-not-provable";
 
     internal const string RemainingHeader = "X-RateLimit-Remaining";
-    internal const string AuthenticateHeader = "WWW-Authenticate";
-    internal const string InsufficientScopeError = "insufficient_scope";
 
     internal const string TypesField = "types[]";
     internal const string MinIdField = "min_id";

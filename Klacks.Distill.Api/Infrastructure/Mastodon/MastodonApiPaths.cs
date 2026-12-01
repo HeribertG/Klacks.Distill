@@ -16,8 +16,6 @@ internal static class MastodonApiPaths
     internal const string Notifications = "api/v1/notifications";
     internal const string NotificationTemplate = "api/v1/notifications/{id}";
 
-    private const string IdPlaceholder = "{id}";
-
     internal static readonly IReadOnlyList<string> Templates = [AppVerify, AccountVerify, Notifications, NotificationTemplate];
 
     internal static readonly ReadOnlyHttpAllowList AllowList = new(Templates, MastodonId.IsId);
@@ -31,5 +29,5 @@ internal static class MastodonApiPaths
     };
 
     internal static string NotificationPath(string notificationId) =>
-        NotificationTemplate.Replace(IdPlaceholder, notificationId, StringComparison.Ordinal);
+        NotificationTemplate.Replace(ReadOnlyHttpAllowList.IdPlaceholder, notificationId, StringComparison.Ordinal);
 }

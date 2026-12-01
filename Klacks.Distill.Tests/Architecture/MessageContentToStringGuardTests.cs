@@ -3,6 +3,8 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Architecture;
@@ -22,6 +24,9 @@ public class MessageContentToStringGuardTests
 {
     private const string Marker = "message-content-marker-6b1f";
     private const string CloneMethodName = "<Clone>$";
+    private const string IdentityId = "1001";
+    private const string IdentityAcctMarker = "owner-acct-marker-3c9d";
+    private const string IdentityNameMarker = "owner-name-marker-5a2e";
 
     private static readonly string[] ContentSuffixes = ["Body", "Text", "Preview", "Context", "Gist"];
 
@@ -64,6 +69,27 @@ public class MessageContentToStringGuardTests
         names.ShouldContain("TelegramMessageInfo");
         names.ShouldContain("TelegramCandidate");
         names.ShouldContain("AddressedNotification");
+    }
+
+    [Test]
+    public void A_mastodon_identity_and_the_results_that_hold_it_print_the_account_id_only()
+    {
+        var identity = new MastodonIdentity(IdentityId, IdentityAcctMarker, IdentityNameMarker);
+
+        var texts = new[]
+        {
+            identity.ToString(),
+            MastodonTokenCheck.Valid(identity).ToString(),
+            MastodonCallResult<MastodonIdentity>.Ok(identity).ToString(),
+        };
+
+        foreach (var text in texts)
+        {
+            text.ShouldNotContain(IdentityAcctMarker);
+            text.ShouldNotContain(IdentityNameMarker);
+        }
+
+        texts[0].ShouldContain(IdentityId);
     }
 
     private static IEnumerable<Type> ContentRecords() =>

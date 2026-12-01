@@ -240,11 +240,10 @@ public class MastodonApiClientTests
         var result = await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None);
 
         result.Kind.ShouldBe(MastodonCallKind.Forbidden);
-        result.InsufficientScope.ShouldBeFalse();
     }
 
     [Test]
-    public async Task A_403_with_www_authenticate_insufficient_scope_sets_the_insufficient_scope_flag()
+    public async Task A_403_with_www_authenticate_insufficient_scope_is_only_forbidden()
     {
         var headers = new Dictionary<string, string>
         {
@@ -255,7 +254,6 @@ public class MastodonApiClientTests
         var result = await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None);
 
         result.Kind.ShouldBe(MastodonCallKind.Forbidden);
-        result.InsufficientScope.ShouldBeTrue();
     }
 
     [Test]

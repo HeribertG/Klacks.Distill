@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Domain.Services;
 
 /// <summary>
 /// Decides what becomes of a message reference when its note expires (or, without a note, when the reference itself is 90 days old).
-/// A reference of a chat account (<see cref="SourceAccountKinds.ChatKinds"/>: Slack, Telegram, WhatsApp, Signal) is removed once its message is older than the retention floor
+/// A reference of a chat account (<see cref="SourceAccountKinds.ChatKinds"/>: Slack, Telegram, WhatsApp, Signal, Mastodon) is removed once its message is older than the retention floor
 /// (<see cref="RetentionFloor"/>: no chat reader takes such a message again, so nothing can be noted twice); before that only its note
 /// is deleted. A mail reference is removed only when the mailbox cannot deliver it again: its UID is at or below the position stored
 /// with the account under the same UID validity, or its UID validity differs from the stored one (the external id of anything fetched
