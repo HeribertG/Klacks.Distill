@@ -57,7 +57,7 @@ public sealed class MailNoteLinkBuilder : INoteLinkBuilder
     {
         var domain = address[(address.IndexOf(DomainSeparator) + 1)..];
         var webmail = KnownWebmails.All.FirstOrDefault(entry =>
-            string.Equals(entry.Domain, domain, StringComparison.OrdinalIgnoreCase)
+            (entry.Domain is null || string.Equals(entry.Domain, domain, StringComparison.OrdinalIgnoreCase))
             && string.Equals(entry.ImapHost, host, StringComparison.OrdinalIgnoreCase));
         return webmail is null ? null : NoteOpenLink.Direct(NoteOpenLinkKind.Mailbox, webmail.Url);
     }

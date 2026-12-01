@@ -16,6 +16,7 @@ public static class MailOpenLinkAllowList
     private const string GmxChHost = "www.gmx.ch";
     private const string WebDeHost = "web.de";
     private const string ICloudHost = "www.icloud.com";
+    private const string HostpointHost = "office.hostpoint.ch";
 
     private static readonly HashSet<string> Hosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -24,6 +25,7 @@ public static class MailOpenLinkAllowList
         GmxChHost,
         WebDeHost,
         ICloudHost,
+        HostpointHost,
     };
 
     public static bool IsAllowed(string? url) =>

@@ -7,6 +7,6 @@
  */
 export const OUTLOOK_WEB_HOSTS: readonly string[] = ['outlook.live.com', 'outlook.office.com', 'outlook.office365.com'];
 export const GMAIL_WEB_HOSTS: readonly string[] = ['mail.google.com'];
-export const WEBMAIL_HOSTS: readonly string[] = ['www.gmx.net', 'www.gmx.ch', 'web.de', 'www.icloud.com'];
+export const WEBMAIL_HOSTS: readonly string[] = ['www.gmx.net', 'www.gmx.ch', 'web.de', 'www.icloud.com', 'office.hostpoint.ch'];
 export const MAILBOX_WEB_HOSTS: readonly string[] = [...GMAIL_WEB_HOSTS, ...WEBMAIL_HOSTS];
 export const OUTLOOK_WEB_PATH = '/owa/';

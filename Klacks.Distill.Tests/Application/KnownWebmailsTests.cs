@@ -24,7 +24,10 @@ public class KnownWebmailsTests
             uri.Query.ShouldBeEmpty();
             uri.Fragment.ShouldBeEmpty();
             uri.UserInfo.ShouldBeEmpty();
-            KnownMailProviders.All.ShouldContain(provider => provider.Domains.Contains(entry.Domain) && provider.ImapHost == entry.ImapHost);
+            if (entry.Domain is not null)
+            {
+                KnownMailProviders.All.ShouldContain(provider => provider.Domains.Contains(entry.Domain) && provider.ImapHost == entry.ImapHost);
+            }
         }
     }
 
@@ -33,13 +36,22 @@ public class KnownWebmailsTests
     {
         foreach (var entry in KnownWebmails.All)
         {
-            MailOpenLinkAllowList.IsAllowed(entry.Url).ShouldBeTrue(entry.Domain);
+            MailOpenLinkAllowList.IsAllowed(entry.Url).ShouldBeTrue(entry.Domain ?? entry.ImapHost);
         }
     }
 
     [Test]
     public void Each_domain_has_one_entry()
     {
-        KnownWebmails.All.Select(entry => entry.Domain).ShouldBeUnique();
+        KnownWebmails.All.Where(entry => entry.Domain is not null).Select(entry => entry.Domain).ShouldBeUnique();
+    }
+
+    [Test]
+    public void An_entry_without_a_domain_is_the_only_entry_of_its_imap_server()
+    {
+        foreach (var entry in KnownWebmails.All.Where(entry => entry.Domain is null))
+        {
+            KnownWebmails.All.Count(other => other.ImapHost == entry.ImapHost).ShouldBe(1, entry.ImapHost);
+        }
     }
 }

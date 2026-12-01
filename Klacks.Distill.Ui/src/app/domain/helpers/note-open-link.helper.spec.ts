@@ -70,6 +70,7 @@ describe('note open links', () => {
       ['https://www.gmx.ch/mail/', 'Mailbox'],
       ['https://web.de/email/', 'Mailbox'],
       ['https://www.icloud.com/mail', 'Mailbox'],
+      ['https://office.hostpoint.ch/', 'Mailbox'],
     ] as const)('accepts the mail link %s of kind %s', (address, kind) => {
       expect(directOpenLink(direct(kind, address))).toBe(new URL(address).href);
     });
@@ -77,6 +78,8 @@ describe('note open links', () => {
     it.each([
       ['https://evil.example/mail/', 'Mailbox'],
       ['https://www.gmx.net.evil.example/', 'Mailbox'],
+      ['https://office.hostpoint.ch.evil.example/', 'Mailbox'],
+      ['https://admin.hostpoint.ch/public/de/auth/cloud-office?redirect=1', 'Mailbox'],
       ['http://www.gmx.net/mail/', 'Mailbox'],
       ['https://user@www.gmx.net/mail/', 'Mailbox'],
       [GMX, 'Search'],

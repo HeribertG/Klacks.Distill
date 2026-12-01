@@ -58,9 +58,10 @@ allow-list `MailOpenLinkAllowList`; a test fails when a table entry is missing t
 | `gmx.net` | `imap.gmx.net` | `https://www.gmx.net/mail/` | footer link "E-Mail" on https://www.gmx.net/ (fetched 2026-11-27) |
 | `gmx.ch` | `imap.gmx.net` | `https://www.gmx.ch/mail/` | header link "E-Mail" on https://www.gmx.ch/ (fetched 2026-11-27) |
 | `web.de` | `imap.web.de` | `https://web.de/email/` | link "E-Mail & Cloud" on https://web.de/ (fetched 2026-11-27; a product page, not a login form) |
+| any (customers use their own domain) | `imap.mail.hostpoint.ch` | `https://office.hostpoint.ch/` | Hostpoint support, "How do I log into Cloud Office?": the login page "can also be accessed directly at https://office.hostpoint.ch" (sign-in form with e-mail address and password, fetched 2026-12-01); IMAP server `imap.mail.hostpoint.ch`, port 993, from the Hostpoint support page on the Outlook 365 configuration (search result, 2026-12-01). A link `admin.hostpoint.ch/public/<language>/auth/cloud-office?redirect=1` was not used: it answers 200 with the same shell for every language, so neither the languages nor the target could be verified |
 | `icloud.com`, `me.com`, `mac.com` | `imap.mail.me.com` | `https://www.icloud.com/mail` | Apple iCloud User Guide: "Go to icloud.com/mail and sign in to your Apple Account." (search result, 2026-11-27) |
 
 Not in the table (no link): `gmx.de` and `gmx.at` (no page of GMX names their webmail address), Yahoo (only secondary sources), Bluewin,
-Telekom, Posteo, mailbox.org, Hostpoint and every other provider. Gmail is not in this table: a mailbox on `imap.gmail.com` gets the Gmail search
+Telekom, Posteo, mailbox.org and every other provider. Gmail is not in this table: a mailbox on `imap.gmail.com` gets the Gmail search
 link or the Gmail start page (`docs/api.md`, "Open links of mail notes"). A Microsoft mailbox gets no webmail start page; its link comes from the
 open links in Outlook.

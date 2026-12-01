@@ -92,6 +92,8 @@ public class MailNoteLinkBuilderTests
     [TestCase("me@gmx.net", "imap.gmx.net", "https://www.gmx.net/mail/")]
     [TestCase("me@GMX.CH", "imap.gmx.net", "https://www.gmx.ch/mail/")]
     [TestCase("me@web.de", "IMAP.WEB.DE", "https://web.de/email/")]
+    [TestCase("me@hostpoint.ch", "imap.mail.hostpoint.ch", "https://office.hostpoint.ch/")]
+    [TestCase("me@my-own-company.ch", "IMAP.MAIL.HOSTPOINT.CH", "https://office.hostpoint.ch/")]
     [TestCase("me@icloud.com", "imap.mail.me.com", "https://www.icloud.com/mail")]
     [TestCase("me@me.com", "imap.mail.me.com", "https://www.icloud.com/mail")]
     [TestCase("me@mac.com", "imap.mail.me.com", "https://www.icloud.com/mail")]
@@ -103,8 +105,10 @@ public class MailNoteLinkBuilderTests
         _builder.Link(Password(address, host, null)).ShouldBe(expected);
     }
 
-    [TestCase("me@hostpoint.ch", "imap.mail.hostpoint.ch")]
     [TestCase("me@gmx.at", "imap.gmx.net")]
+    [TestCase("me@example.ch", "imap.mail.hostpoint.ch.evil.example")]
+    [TestCase("me@example.ch", "evilimap.mail.hostpoint.ch")]
+    [TestCase("me@example.ch", "imap.hostpoint.ch")]
     [TestCase("me@gmx.de", "imap.gmx.net")]
     [TestCase("me@bluewin.ch", "imaps.bluewin.ch")]
     [TestCase("me@gmx.net", "imap.evil.example")]
