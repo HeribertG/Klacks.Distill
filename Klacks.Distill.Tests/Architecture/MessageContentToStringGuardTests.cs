@@ -16,8 +16,12 @@ namespace Klacks.Distill.Tests.Architecture;
 /// carry message text). Boundary: the application's resources (<c>Application.Resources</c>: the note list, the bulk and failed list
 /// items and the inputs) are left out on purpose: they are the API's own answers and requests, meant to be returned to the owner, and
 /// they are never formatted into a log line. The note a model returned (<c>DistilledNote</c>) is left out for the same reason: it is
-/// the note itself. The copied provider files (<c>Domain.Services.Assistant</c>, <c>Infrastructure.Services.Assistant</c>) may not be
-/// edited; they carry the prompt, are never logged as a whole, and are left out with this reason.
+/// the note itself. The copied provider files (<c>Domain.Services.Assistant.Providers</c>, <c>Infrastructure.Services.Assistant</c>) may
+/// not be edited; they carry the prompt, are never logged as a whole, and are left out with this reason. The assistant's own namespaces
+/// (<c>Application.Assistant</c> with its Resources and Skills, <c>Domain.Services.Assistant</c> with the pseudonymisation) are
+/// scanned; their model-facing items and results are not API answers to the owner. Because the suffix list below does not see members
+/// named Content, Result, Topic or Subject, <c>AssistantToStringGuardTests</c> checks every text member of the assistant's records as
+/// well. Record structs are not seen by either guard (none of the assistant's holds text).
 /// </summary>
 [TestFixture]
 public class MessageContentToStringGuardTests
@@ -38,6 +42,11 @@ public class MessageContentToStringGuardTests
         "Klacks.Distill.Api.Application.Services",
         "Klacks.Distill.Api.Infrastructure.LinkedDevices",
         "Klacks.Distill.Api.Infrastructure.Mastodon",
+        "Klacks.Distill.Api.Application.Assistant",
+        "Klacks.Distill.Api.Application.Assistant.Resources",
+        "Klacks.Distill.Api.Application.Assistant.Skills",
+        "Klacks.Distill.Api.Domain.Services.Assistant",
+        "Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization",
     ];
 
     private static readonly Dictionary<string, string> ExcludedTypes = new(StringComparer.Ordinal)
@@ -69,6 +78,9 @@ public class MessageContentToStringGuardTests
         names.ShouldContain("TelegramMessageInfo");
         names.ShouldContain("TelegramCandidate");
         names.ShouldContain("AddressedNotification");
+        names.ShouldContain("AssistantNoteItem");
+        names.ShouldContain("AssistantKnowledgeResult");
+        names.ShouldNotContain("LLMMessage");
     }
 
     [Test]

@@ -17,6 +17,7 @@ namespace Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 internal static class PseudonymDictionaryBuilder
 {
     private const int StopWordFoldMode = 1;
+    private const int MinimumWordsForNameParts = 2;
     private const string AddressCharacters = "@.:/";
     private const string LiteralTrailingPunctuation = ".:,;/";
 
@@ -85,7 +86,7 @@ internal static class PseudonymDictionaryBuilder
             phrases[key] = new PseudonymPhrase(entry, 0, words.Count == 1 && char.IsUpper(words[0].Value[0]));
         }
 
-        if (words.Count < 2)
+        if (words.Count < MinimumWordsForNameParts)
         {
             return;
         }
