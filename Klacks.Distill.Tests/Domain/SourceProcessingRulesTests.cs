@@ -63,6 +63,25 @@ public class SourceProcessingRulesTests
     }
 
     [Test]
+    public void Mastodon_allows_ai_and_offers_the_mode_choice()
+    {
+        SourceProcessingRules.AllowsAi(SourceKind.Mastodon).ShouldBeTrue();
+        SourceProcessingRules.AllowsModeChoice(SourceKind.Mastodon).ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_stored_distill_mastodon_account_is_distill() =>
+        SourceProcessingRules.EffectiveMode(SourceKind.Mastodon, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
+
+    [Test]
+    public void A_stored_notify_only_mastodon_account_is_notify_only() =>
+        SourceProcessingRules.EffectiveMode(SourceKind.Mastodon, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+
+    [Test]
+    public void An_undefined_stored_mode_of_a_mastodon_account_is_notify_only() =>
+        SourceProcessingRules.EffectiveMode(SourceKind.Mastodon, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
+
+    [Test]
     public void Only_chat_kinds_offer_a_mode_choice()
     {
         SourceProcessingRules.AllowsModeChoice(SourceKind.Imap).ShouldBeFalse();

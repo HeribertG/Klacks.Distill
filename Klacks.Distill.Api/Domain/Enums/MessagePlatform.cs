@@ -11,4 +11,5 @@ public enum MessagePlatform
     Telegram = 4,
     WhatsApp = 5,
     Signal = 6,
+    Mastodon = 7,
 }

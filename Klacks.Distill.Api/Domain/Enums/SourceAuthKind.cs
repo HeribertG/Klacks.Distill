@@ -4,8 +4,9 @@ namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
 /// How Distill logs in to a source: with a stored password, with an access token obtained from a stored Microsoft refresh token,
-/// with a stored Slack user token, with a stored Telegram session, or as a linked device whose keys a helper keeps in its encrypted
-/// store. Stored as a number: append new values at the end, never renumber.
+/// with a stored Slack user token, with a stored Telegram session, as a linked device whose keys a helper keeps in its encrypted
+/// store, or with a stored Mastodon access token that the owner created in his own instance. Stored as a number: append new values
+/// at the end, never renumber.
 /// </summary>
 public enum SourceAuthKind
 {
@@ -14,4 +15,5 @@ public enum SourceAuthKind
     SlackUserToken = 2,
     TelegramSession = 3,
     LinkedDevice = 4,
+    MastodonToken = 5,
 }

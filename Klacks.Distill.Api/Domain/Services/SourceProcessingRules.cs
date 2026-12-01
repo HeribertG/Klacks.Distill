@@ -9,11 +9,12 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// <see cref="EffectiveMode"/>, so no stored value and no API call can switch a kind without AI to <see cref="SourceProcessingMode.Distill"/>.
 /// It fails closed: a kind it does not name allows no AI, and a stored mode other than <see cref="SourceProcessingMode.Distill"/>
 /// counts as <see cref="SourceProcessingMode.NotifyOnly"/>. Mail is always <see cref="SourceProcessingMode.Distill"/>, whatever is
-/// stored: it offers no choice (the database refuses another stored mode for a mail row as well).
+/// stored: it offers no choice (the database refuses another stored mode for a mail row as well). Slack and Mastodon may use AI; a
+/// Mastodon account is Distill only when it is stored as Distill.
 /// </summary>
 public static class SourceProcessingRules
 {
-    public static bool AllowsAi(SourceKind kind) => kind is SourceKind.Imap or SourceKind.Slack;
+    public static bool AllowsAi(SourceKind kind) => kind is SourceKind.Imap or SourceKind.Slack or SourceKind.Mastodon;
 
     public static SourceProcessingMode EffectiveMode(SourceKind kind, SourceProcessingMode storedMode) =>
         kind == SourceKind.Imap || (AllowsAi(kind) && storedMode == SourceProcessingMode.Distill)
