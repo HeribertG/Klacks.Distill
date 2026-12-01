@@ -37,6 +37,8 @@ internal sealed class FakeMastodonServer : IDisposable
 
     internal bool HonoursTypes { get; set; } = true;
 
+    internal Action<FakeMastodonRequest>? DuringList { get; set; }
+
     internal IReadOnlyList<FakeMastodonRequest> ListRequests => Handler.RequestsFor(ListPath);
 
     internal IReadOnlyList<FakeMastodonRequest> Violations =>
@@ -68,6 +70,7 @@ internal sealed class FakeMastodonServer : IDisposable
 
     private FakeMastodonAnswer Answer(FakeMastodonRequest request)
     {
+        DuringList?.Invoke(request);
         var limit = request.Query.TryGetValue("limit", out var raw) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
             : DefaultLimit;
