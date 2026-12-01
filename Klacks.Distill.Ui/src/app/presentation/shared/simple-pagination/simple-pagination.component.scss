@@ -17,3 +17,15 @@
     color: var(--colorLabel);
   }
 }
+
+.pagination.inline {
+  margin-block: 0;
+
+  ngb-pagination {
+    padding-inline-end: 0;
+  }
+
+  ngb-pagination ::ng-deep ul {
+    margin-bottom: 0;
+  }
+}

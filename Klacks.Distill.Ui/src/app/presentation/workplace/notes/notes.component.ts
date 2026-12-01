@@ -34,7 +34,10 @@
  * every answer reads the list and the counts again; an answer that comes after the page ended says nothing. The empty text
  * says whether there are no notes at all (only then is the AI readiness checked), everything is done, a tab is empty, or
  * nothing matches the filter; it shows only when the list has no note at all or the first page is empty, otherwise the
- * pagination stays. The undo toast ends with the page.
+ * pagination stays. The undo toast ends with the page. The page selection (SimplePaginationComponent) stands at the end of the title row
+ * of the sticky block, so it stays in view while the list scrolls, and is not repeated under the list; it is there only while there
+ * is more than one page, and the row keeps its height without it. A page change reads the page and scrolls the list to its start; the
+ * focus stays on the page selection.
  * The title, the state tabs and the mark-all command stay at the top of the scrolling main area (a sticky block with the colour of
  * the workplace, so the cards do not shine through; the tabs themselves are transparent). Its height is measured and written as
  * the variable --notes-sticky-height on the page, so a card brought into view by the keyboard stops below the block, not under it.

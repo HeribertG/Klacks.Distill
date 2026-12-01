@@ -199,6 +199,9 @@ describe('NotesComponent: note state', () => {
   describe('the sticky head', () => {
     const sticky = (): HTMLElement => host.querySelector('.notes-sticky') as HTMLElement;
     const style = (element: Element) => globalThis.getComputedStyle(element);
+    const answer2 = (): void => {
+      only('/api/notes').flush(manyPages(2));
+    };
     const rulesOf = (selector: string): string =>
       Array.from(document.querySelectorAll('style'))
         .map((sheet) => sheet.textContent ?? '')
@@ -213,10 +216,49 @@ describe('NotesComponent: note state', () => {
 
       const page = host.querySelector('.notes-page') as HTMLElement;
       expect(page.firstElementChild).toBe(sticky());
-      expect(Array.from(sticky().children).map((child) => child.className.split(' ')[0])).toEqual(['notes-title', 'list-head']);
+      expect(Array.from(sticky().children).map((child) => child.className.split(' ')[0])).toEqual(['notes-head', 'list-head']);
       expect(sticky().querySelector('app-note-state-tabs')).not.toBeNull();
       expect(sticky().contains(host.querySelector('[role="tabpanel"]'))).toBe(false);
       expect(sticky().contains(host.querySelector('.note-list'))).toBe(false);
+    });
+
+    const manyPages = (page = 1): PagedList<NoteListItem> => ({ items: [note('a')], totalCount: 120, page, pageSize: 50 });
+
+    it('puts the page selection at the end of the title row, after the title, and not under the list any more', async () => {
+      await open(manyPages());
+
+      const row = host.querySelector('.notes-head') as HTMLElement;
+      expect(Array.from(row.children).map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'app-simple-pagination']);
+      expect(sticky().contains(row.querySelector('app-simple-pagination'))).toBe(true);
+      expect(row.querySelector('ngb-pagination')).not.toBeNull();
+      expect(host.querySelectorAll('app-simple-pagination').length).toBe(1);
+      expect((host.querySelector('[role="tabpanel"]') as HTMLElement).querySelector('app-simple-pagination')).toBeNull();
+      expect(row.querySelector('.pagination')?.classList.contains('inline')).toBe(true);
+      expect(rulesOf('.notes-pagination')).toMatch(/margin-inline-start:\s*auto/);
+    });
+
+    it('shows no page selection for one page, and the title row keeps its height rule', async () => {
+      await open(pageOf([note('a')]));
+
+      expect(host.querySelector('app-simple-pagination')).toBeNull();
+      expect(Array.from((host.querySelector('.notes-head') as HTMLElement).children).map((child) => child.tagName.toLowerCase())).toEqual(['h1']);
+      expect(rulesOf('.notes-head')).toMatch(/min-height:\s*40px/);
+      expect(rulesOf('.notes-head')).toMatch(/flex-wrap:\s*wrap/);
+    });
+
+    it('keeps the page selection itself (and so its focus) while another page is read', async () => {
+      await open(manyPages());
+      const bar = host.querySelector('app-simple-pagination') as HTMLElement;
+      const link = Array.from(bar.querySelectorAll('a.page-link')).find((anchor) => text(anchor) === '2') as HTMLAnchorElement;
+      link.focus();
+      link.click();
+      await settle();
+      answer2();
+      await settle();
+
+      expect(host.querySelector('app-simple-pagination')).toBe(bar);
+      expect(host.querySelectorAll('app-simple-pagination').length).toBe(1);
+      expect(bar.contains(document.activeElement)).toBe(true);
     });
 
     it('sticks to the top of the scrolling area with the colour of the workplace, above the cards', async () => {

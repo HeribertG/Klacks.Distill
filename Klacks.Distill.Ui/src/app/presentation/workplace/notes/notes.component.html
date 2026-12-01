@@ -4,7 +4,21 @@
   </ng-template>
 
   <div class="notes-sticky" #stickyHead>
-    <h1 class="notes-title" id="notes-title" tabindex="-1" #notesTitle>{{ 'notes.title' | translate }}</h1>
+    <div class="notes-head">
+      <h1 class="notes-title" id="notes-title" tabindex="-1" #notesTitle>{{ 'notes.title' | translate }}</h1>
+      @if (notes.result(); as result) {
+        @if (result.totalCount > notes.filter().pageSize) {
+          <app-simple-pagination
+            class="notes-pagination"
+            [inline]="true"
+            [collectionSize]="result.totalCount"
+            [pageSize]="notes.filter().pageSize"
+            [page]="notes.filter().page"
+            (pageChange)="changePage($event)"
+          />
+        }
+      }
+    </div>
 
     <div class="list-head" [class.list-head-with-bulk]="bulkOffered()">
       <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" (chosen)="chooseState($event)" />
@@ -159,15 +173,6 @@
             </article>
           }
         </div>
-
-        @if (result.totalCount > notes.filter().pageSize) {
-          <app-simple-pagination
-            [collectionSize]="result.totalCount"
-            [pageSize]="notes.filter().pageSize"
-            [page]="notes.filter().page"
-            (pageChange)="changePage($event)"
-          />
-        }
       }
     }
   </div>

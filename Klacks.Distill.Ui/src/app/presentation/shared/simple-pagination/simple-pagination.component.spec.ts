@@ -28,6 +28,18 @@ describe('SimplePaginationComponent', () => {
     expect(host.querySelector('.entry-info')?.textContent?.trim()).toBe('Total: 120');
   });
 
+  it('takes no margin of its own when it stands inline, and is a normal bar otherwise', () => {
+    const { fixture, host } = create();
+    const bar = (): HTMLElement => host.querySelector('.pagination') as HTMLElement;
+    expect(bar().classList.contains('inline')).toBe(false);
+
+    fixture.componentRef.setInput('inline', true);
+    fixture.detectChanges();
+
+    expect(bar().classList.contains('inline')).toBe(true);
+    expect(Array.from(document.querySelectorAll('style')).map((sheet) => sheet.textContent ?? '').join(' ')).toMatch(/\.pagination(?:\[[^\]]*\])?\.inline(?:\[[^\]]*\])?\s*\{[^}]*margin-block:\s*0/);
+  });
+
   it('names the first, previous, next and last links in the language of the app, also after a switch', async () => {
     const { fixture, host } = create();
     const labels = (): (string | null)[] =>

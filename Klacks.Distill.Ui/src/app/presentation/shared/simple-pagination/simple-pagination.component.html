@@ -1,4 +1,4 @@
-<div class="pagination justify-content-end">
+<div class="pagination justify-content-end" [class.inline]="inline()">
   @if (showSummary()) {
     <label for="pagination" class="entry-info">
       {{ summaryLabel() | translate }} {{ collectionSize() }}

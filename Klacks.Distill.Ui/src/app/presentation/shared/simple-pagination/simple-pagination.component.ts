@@ -13,6 +13,7 @@
  * @param boundaryLinks - Shows links to the first and the last page
  * @param showSummary - Shows the total count in front of the page links
  * @param summaryLabel - Translation key of the label in front of the total count
+ * @param inline - Takes no margin of its own and no room at the end, for a bar that stands in a row with other things (a page title)
  */
 import { afterEveryRender, ChangeDetectionStrategy, Component, ElementRef, inject, input, model } from '@angular/core';
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
@@ -37,6 +38,7 @@ export class SimplePaginationComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly translate = inject(TranslateService);
 
+  readonly inline = input(false);
   readonly collectionSize = input(0);
   readonly page = model(1);
   readonly pageSize = input(1);

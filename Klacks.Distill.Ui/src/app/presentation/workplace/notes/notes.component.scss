@@ -13,9 +13,26 @@ $sticky-height-variable: --notes-sticky-height;
   background-color: var(--backgroundColorWorkplace);
 }
 
-.notes-title {
+$head-row-min-height: 40px;
+$head-row-gap: 8px 16px;
+
+.notes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $head-row-gap;
+  min-height: $head-row-min-height;
   margin: 0 0 16px;
+}
+
+.notes-title {
+  margin: 0;
   @include page.page-title;
+}
+
+.notes-pagination {
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 
 .status {
