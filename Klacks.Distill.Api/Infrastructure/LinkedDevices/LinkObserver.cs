@@ -26,6 +26,7 @@ public sealed class LinkObserver(ILinkSessionListener listener) : IHelperSession
     };
 
     private volatile IHelperSessionObserver? _adoptedBy;
+    private volatile bool _failureReported;
 
     public void Adopt(IHelperSessionObserver target) => _adoptedBy = target;
 
@@ -36,8 +37,24 @@ public sealed class LinkObserver(ILinkSessionListener listener) : IHelperSession
 
     public Task OnLinkedAsync(LinkedDeviceSelf self) => _adoptedBy is null ? listener.OnLinkedAsync(self) : Task.CompletedTask;
 
-    public Task OnLinkFailedAsync(string reason) =>
-        _adoptedBy is null ? listener.OnFailedAsync(WireReasons.GetValueOrDefault(reason, LinkFailureReason.HelperFailed)) : Task.CompletedTask;
+    public Task OnLinkFailedAsync(string reason)
+    {
+        if (_adoptedBy is not null)
+        {
+            return Task.CompletedTask;
+        }
 
-    public Task OnEndedAsync(HelperSessionEnd end) => _adoptedBy?.OnEndedAsync(end) ?? listener.OnFailedAsync(LinkFailureReason.HelperFailed);
+        _failureReported = true;
+        return listener.OnFailedAsync(WireReasons.GetValueOrDefault(reason, LinkFailureReason.HelperFailed));
+    }
+
+    public Task OnEndedAsync(HelperSessionEnd end)
+    {
+        if (_adoptedBy is { } adopted)
+        {
+            return adopted.OnEndedAsync(end);
+        }
+
+        return _failureReported ? Task.CompletedTask : listener.OnFailedAsync(LinkFailureReason.HelperFailed);
+    }
 }
