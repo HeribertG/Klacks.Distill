@@ -34,7 +34,7 @@ public partial class MastodonReadOnlyGuardTests
     private static readonly string[] ExpectedPaths =
         ["api/v1/apps/verify_credentials", "api/v1/accounts/verify_credentials", "api/v1/notifications", "api/v1/notifications/{id}"];
 
-    private static readonly string[] AllowedLogPlaceholders = ["AccountId", "Route", "Kind", "ExceptionType", "Result"];
+    private static readonly string[] AllowedLogPlaceholders = ["AccountId", "Route", "Kind", "ExceptionType", "Result", "Count"];
 
     private static readonly string[] WritableScopesOfTheDocumentation =
     [
@@ -64,6 +64,31 @@ public partial class MastodonReadOnlyGuardTests
     {
         MastodonFiles().Count().ShouldBeGreaterThan(MinimumMastodonFiles);
         MastodonFiles().Select(path => Path.GetFileName(path)).ShouldContain(ClientFile);
+    }
+
+    [Test]
+    public void The_guard_covers_the_reader_the_pass_and_the_link_builder()
+    {
+        var names = MastodonFiles().Select(path => Path.GetFileName(path)).ToList();
+
+        names.ShouldContain("MastodonChatReader.cs");
+        names.ShouldContain("MastodonPass.cs");
+        names.ShouldContain("MastodonNoteLinkBuilder.cs");
+    }
+
+    [Test]
+    public void The_reader_and_the_pass_hold_no_request_and_no_address_of_their_own()
+    {
+        foreach (var name in new[] { "MastodonChatReader.cs", "MastodonPass.cs", "MastodonNoteLinkBuilder.cs" })
+        {
+            var source = StripComments(File.ReadAllText(PathOf(name)));
+
+            OtherUrlSource().IsMatch(source).ShouldBeFalse(name);
+            AnswerUrlUse().IsMatch(source).ShouldBeFalse(name);
+            NonGetMember().IsMatch(source).ShouldBeFalse(name);
+            CountRequestMessages(source).ShouldBe(0, name);
+            MastodonHttpClientUse().IsMatch(source).ShouldBeFalse(name);
+        }
     }
 
     [Test]

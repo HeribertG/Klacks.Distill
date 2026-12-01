@@ -3,6 +3,7 @@
 using System.Reflection;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -29,6 +30,9 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.TelegramTimeLimit] = false,
         [SourceAccountErrors.TelegramMethodRefused] = false,
         [SourceAccountErrors.TelegramListIncomplete] = true,
+        [SourceAccountErrors.MastodonRateLimited] = false,
+        [SourceAccountErrors.MastodonUnavailable] = false,
+        [SourceAccountErrors.MastodonTimeLimit] = false,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
         [SourceAccountErrors.MailSkippedAfterFailedPasses] = false,
         [SourceAccountErrors.HelperMissing] = false,
@@ -58,6 +62,21 @@ public class ChatReadErrorsTests
     [TestCaseSource(nameof(Values))]
     public void Each_error_value_is_decided_by_the_one_rule(string value) =>
         ChatReadErrors.LeavesSourceUsable(value).ShouldBe(Classified[value]);
+
+    [TestCase(SourceKind.Slack, SourceAccountErrors.SlackRateLimited)]
+    [TestCase(SourceKind.Telegram, SourceAccountErrors.TelegramTimeLimit)]
+    [TestCase(SourceKind.Mastodon, SourceAccountErrors.MastodonTimeLimit)]
+    [TestCase(SourceKind.Imap, SourceAccountErrors.UnsupportedSourceKind)]
+    [TestCase(SourceKind.WhatsApp, SourceAccountErrors.UnsupportedSourceKind)]
+    [TestCase((SourceKind)99, SourceAccountErrors.UnsupportedSourceKind)]
+    public void The_time_limit_error_follows_the_kind(SourceKind kind, string expected) =>
+        ChatReadErrors.TimeLimitFor(kind).ShouldBe(expected);
+
+    [TestCase(SourceAccountErrors.MastodonRateLimited)]
+    [TestCase(SourceAccountErrors.MastodonUnavailable)]
+    [TestCase(SourceAccountErrors.MastodonTimeLimit)]
+    public void No_mastodon_error_leaves_the_source_usable(string error) =>
+        ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
 
     [Test]
     public void An_unknown_value_does_not_leave_the_source_usable() =>

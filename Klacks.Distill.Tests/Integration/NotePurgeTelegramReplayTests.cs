@@ -113,7 +113,7 @@ public class NotePurgeTelegramReplayTests
             new FakeTelegramConnectionFactory(_world), _sessionLock, new TelegramFloodGate(), accounts, credentials,
             new TelegramSessionKeeper(accounts, _protector, NullLogger<TelegramSessionKeeper>.Instance), _clock,
             NullLogger<TelegramChatReader>.Instance);
-        var router = new ChatSourceReaderRouter(Substitute.For<IChatSourceReader>(), reader);
+        var router = new ChatSourceReaderRouter(Substitute.For<IChatSourceReader>(), reader, Substitute.For<IChatSourceReader>());
         return new DistillPipeline(
             accounts, new MessageRepository(context), new LlmUsageRepository(context), new FakeSourceReader(), router,
             new ChatCursorRepository(context), new FakeDistiller(), new FakeBulkChecker(), credentials, _clock, new FakeLlmProviderFactory(),

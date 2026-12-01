@@ -17,12 +17,45 @@ public class ChatSourceReaderRouterTests
 {
     private IChatSourceReader _slack = null!;
     private IChatSourceReader _telegram = null!;
+    private IChatSourceReader _mastodon = null!;
 
     [SetUp]
     public void SetUp()
     {
         _slack = Substitute.For<IChatSourceReader>();
         _telegram = Substitute.For<IChatSourceReader>();
+        _mastodon = Substitute.For<IChatSourceReader>();
+    }
+
+    [Test]
+    public async Task A_mastodon_account_goes_to_the_mastodon_reader()
+    {
+        var account = new SourceAccount { Kind = SourceKind.Mastodon, AuthKind = SourceAuthKind.MastodonToken };
+
+        await Router().FetchNewAsync(account, MailboxCredential.AccessToken("x"), SourceProcessingMode.Distill, [], Empty(), Empty(), CancellationToken.None);
+        await Router().FetchStoredAsync(account, MailboxCredential.AccessToken("x"), new MessageRef(), Empty(), CancellationToken.None);
+
+        await _mastodon.Received(1).FetchNewAsync(account, Arg.Any<MailboxCredential>(), Arg.Any<SourceProcessingMode>(),
+            Arg.Any<IReadOnlyList<ChatCursor>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
+        await _mastodon.Received(1).FetchStoredAsync(
+            account, Arg.Any<MailboxCredential>(), Arg.Any<MessageRef>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
+        _slack.ReceivedCalls().ShouldBeEmpty();
+        _telegram.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [TestCase(SourceKind.Mastodon, SourceAuthKind.SlackUserToken)]
+    [TestCase(SourceKind.Mastodon, SourceAuthKind.Password)]
+    [TestCase(SourceKind.Slack, SourceAuthKind.MastodonToken)]
+    [TestCase(SourceKind.Telegram, SourceAuthKind.MastodonToken)]
+    public async Task A_mismatched_pair_with_the_mastodon_kind_reaches_no_reader(SourceKind kind, SourceAuthKind authKind)
+    {
+        var account = new SourceAccount { Kind = kind, AuthKind = authKind };
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Router().FetchNewAsync(
+            account, MailboxCredential.AccessToken("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None));
+        _slack.ReceivedCalls().ShouldBeEmpty();
+        _telegram.ReceivedCalls().ShouldBeEmpty();
+        _mastodon.ReceivedCalls().ShouldBeEmpty();
     }
 
     [TestCase(SourceKind.Slack, SourceAuthKind.SlackUserToken, true, false)]
@@ -74,7 +107,7 @@ public class ChatSourceReaderRouterTests
         _telegram.ReceivedCalls().ShouldBeEmpty();
     }
 
-    private ChatSourceReaderRouter Router() => new(_slack, _telegram);
+    private ChatSourceReaderRouter Router() => new(_slack, _telegram, _mastodon);
 
     private static IReadOnlySet<string> Empty() => new HashSet<string>(StringComparer.Ordinal);
 }

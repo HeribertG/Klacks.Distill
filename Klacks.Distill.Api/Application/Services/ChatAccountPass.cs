@@ -176,7 +176,7 @@ internal sealed class ChatAccountPass(
             cancellationToken.ThrowIfCancellationRequested();
             if (timeIsUp)
             {
-                error ??= SourceAccountErrors.SlackRateLimited;
+                error ??= ChatReadErrors.TimeLimitFor(account.Kind);
                 distilling = false;
                 continue;
             }
