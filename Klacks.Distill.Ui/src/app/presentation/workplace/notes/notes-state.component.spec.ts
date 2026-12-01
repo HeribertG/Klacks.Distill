@@ -38,7 +38,7 @@ const EMPTY_DIGEST = 'd41d8cd98f00b204e9800998ecf8427e';
 const OTHER_OPEN_DIGEST = 'e4d909c290d0fb1ca068ffaddf22cbd0';
 const STEPPED_BACK_DIGEST = '0cc175b9c0f1b6a831c399e269772661';
 const counts = (open: number, steppedBack: number, done: number): NoteStateCounts => ({ open, steppedBack, done, listedAtUtc: LISTED, openDigest: OPEN_DIGEST, steppedBackDigest: EMPTY_DIGEST });
-const COUNTS = counts(2, 0, 1);
+const COUNTS = counts(2, 3, 1);
 const MARKED = '2026-11-27T08:00:00Z';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
@@ -174,8 +174,9 @@ describe('NotesComponent: note state', () => {
   it('shows the tabs with their counts and presses the open tab; each card can take focus and is named by its topic', async () => {
     await open(pageOf([note('a'), note('b')]));
 
-    expect(Array.from(host.querySelectorAll('.state-tab')).map(text)).toEqual(['Open (2)', 'Stepped back (0)', 'Done (1)', 'All']);
-    expect(text(host.querySelector('.state-tab[aria-selected="true"]'))).toBe('Open (2)');
+    expect(Array.from(host.querySelectorAll('.state-tab')).map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open, 2', 'Stepped back, 3', 'Done, 1', 'All']);
+    expect(Array.from(host.querySelectorAll('.state-tab')).map(text)).toEqual(['(2)', '(3)', '(1)', '']);
+    expect(host.querySelector('.state-tab[aria-selected="true"]')?.getAttribute('aria-label')).toBe('Open, 2');
     const card = cards()[0];
     expect(card.getAttribute('tabindex')).toBe('0');
     expect(card.getAttribute('aria-labelledby')).toBe(card.querySelector('h2')?.id);
@@ -460,7 +461,7 @@ describe('NotesComponent: note state', () => {
     await answer(pageOf([note('b')]), counts(1, 0, 2));
     const toast = toasts.toasts()[0];
     expect([toast.textOrTpl, toast.actionText, toast.delay]).toEqual(['Done.', 'Undo', 8000]);
-    expect(text(host.querySelector('.state-tab'))).toBe('Open (1)');
+    expect(host.querySelector('.state-tab')?.getAttribute('aria-label')).toBe('Open, 1');
   });
 
   it('moves the focus to the previous card when the last card of the list leaves', async () => {

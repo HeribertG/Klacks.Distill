@@ -9,6 +9,8 @@ export const NOTE_STATE_PANEL_ID = 'note-state-panel';
 const NOTE_STATE_TAB_ID_PREFIX = 'note-state-tab-';
 export const noteStateTabId = (state: NoteStateFilter): string => `${NOTE_STATE_TAB_ID_PREFIX}${state}`;
 
+export const NOTE_STATE_TAB_NAMED_COUNT_KEY = 'notes.state.tab-named-count';
+
 export const NOTE_STATE_TAB_KEYS: Readonly<Record<NoteStateFilter, string>> = {
   Open: 'notes.state.tab.open',
   SteppedBack: 'notes.state.tab.stepped-back',

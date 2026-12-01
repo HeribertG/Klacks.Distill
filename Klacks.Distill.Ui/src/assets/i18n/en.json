@@ -787,6 +787,7 @@
   "notes.state.reason.read-in-source": "Read in the original",
   "notes.state.reason.read-in-telegram": "Read in Telegram",
   "notes.state.tab-count": "({{count}})",
+  "notes.state.tab-named-count": "{{name}}, {{count}}",
   "notes.state.tab.all": "All",
   "notes.state.tab.done": "Done",
   "notes.state.tab.open": "Open",

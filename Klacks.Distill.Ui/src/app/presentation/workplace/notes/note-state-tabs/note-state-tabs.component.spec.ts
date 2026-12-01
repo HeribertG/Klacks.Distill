@@ -9,7 +9,7 @@ import { NoteStateTabsComponent } from './note-state-tabs.component';
 const LISTED = '2026-11-28T09:00:00.000Z';
 const COUNTS: NoteStateCounts = {
   open: 12,
-  steppedBack: 0,
+  steppedBack: 4,
   done: 3,
   listedAtUtc: LISTED,
   openDigest: 'd41d8cd98f00b204e9800998ecf8427e',
@@ -53,7 +53,8 @@ describe('NoteStateTabsComponent', () => {
       const list = host.querySelector('[role="tablist"]');
       expect(list?.getAttribute('aria-label')).toBe('Notes by state');
       expect(host.querySelector('[role="group"]')).toBeNull();
-      expect(tabs().map(text)).toEqual(['Open (12)', 'Stepped back (0)', 'Done (3)', 'All']);
+      expect(tabs().map(text)).toEqual(['(12)', '(4)', '(3)', '']);
+      expect(tabs().map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open, 12', 'Stepped back, 4', 'Done, 3', 'All']);
       expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false']);
       expect(tabs().every((tab) => tab.type === 'button' && !tab.hasAttribute('aria-pressed'))).toBe(true);
       expect(tabs().map((tab) => tab.classList.contains('active'))).toEqual([true, false, false, false]);
@@ -83,17 +84,161 @@ describe('NoteStateTabsComponent', () => {
     it('shows no numbers while the counts are not there', async () => {
       await create('Done', null);
 
-      expect(tabs().map(text)).toEqual(['Open', 'Stepped back', 'Done', 'All']);
-      expect(tabs()[2].getAttribute('aria-selected')).toBe('true');
+      expect(tabs().map(text)).toEqual(['', '', '']);
+      expect(tabs().map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open', 'Done', 'All']);
+      expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
     });
 
     it('emits the tab that is clicked', async () => {
       await create('Open', null);
 
+      tabs()[1].click();
       tabs()[2].click();
-      tabs()[3].click();
 
       expect(chosen).toEqual(['Done', 'All']);
+    });
+  });
+
+  describe('the tab "Stepped back" while it is empty', () => {
+    const names = (): (string | null)[] => tabs().map((tab) => tab.getAttribute('aria-label'));
+    const EMPTY: NoteStateCounts = { ...COUNTS, steppedBack: 0 };
+
+    it('is not there at 0, so three tabs show: Open, Done, All', async () => {
+      await create('Open', EMPTY);
+
+      expect(names()).toEqual(['Open, 12', 'Done, 3', 'All']);
+      expect(host.querySelector('app-icon-arrow-back')).toBeNull();
+    });
+
+    it('is not there while the counts are not loaded (no flash)', async () => {
+      await create('Open', null);
+
+      expect(names()).toEqual(['Open', 'Done', 'All']);
+    });
+
+    it('appears as soon as it has notes', async () => {
+      await create('Open', EMPTY);
+      fixture.componentRef.setInput('counts', { ...EMPTY, steppedBack: 2 });
+      fixture.detectChanges();
+
+      expect(names()).toEqual(['Open, 12', 'Stepped back, 2', 'Done, 3', 'All']);
+    });
+
+    it('stays while it is the chosen tab, also at 0, so nobody stands on a tab that is not there', async () => {
+      await create('SteppedBack', EMPTY);
+
+      expect(names()).toEqual(['Open, 12', 'Stepped back, 0', 'Done, 3', 'All']);
+      expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+      expect(tabs()[1].getAttribute('tabindex')).toBe('0');
+    });
+
+    it('stays while it is chosen even before the counts are loaded', async () => {
+      await create('SteppedBack', null);
+
+      expect(names()).toEqual(['Open', 'Stepped back', 'Done', 'All']);
+    });
+
+    it('goes when another tab is chosen and it is still empty', async () => {
+      await create('SteppedBack', EMPTY);
+      fixture.componentRef.setInput('state', 'Open');
+      fixture.detectChanges();
+
+      expect(names()).toEqual(['Open, 12', 'Done, 3', 'All']);
+    });
+
+    it.each([
+      ['ArrowRight', 'Open', 'Done'],
+      ['ArrowRight', 'All', 'Open'],
+      ['ArrowLeft', 'Open', 'All'],
+      ['ArrowLeft', 'Done', 'Open'],
+      ['Home', 'All', 'Open'],
+      ['End', 'Open', 'All'],
+    ])('skips it: %s on "%s" chooses "%s" over the tabs that are shown', async (key, from, to) => {
+      await create(from as NoteStateFilter, EMPTY);
+      const start = tabs().findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+      tabs()[start].focus();
+
+      press(start, key);
+
+      expect(chosen).toEqual([to]);
+      expect(tabs().indexOf(document.activeElement as HTMLButtonElement)).toBe(names().findIndex((name) => name?.startsWith(to)));
+    });
+
+    it('keeps the ids and the panel link of the tabs that are shown', async () => {
+      await create('Open', EMPTY);
+
+      expect(tabs().map((tab) => tab.id)).toEqual(['note-state-tab-Open', 'note-state-tab-Done', 'note-state-tab-All']);
+      expect(new Set(tabs().map((tab) => tab.getAttribute('aria-controls'))).size).toBe(1);
+    });
+  });
+
+  describe('icons instead of text', () => {
+    it('shows one icon per tab, the same one for the same state, never the double check of the mark-all command', async () => {
+      await create('Open', COUNTS);
+
+      expect(tabs().map((tab) => tab.querySelector('svg') !== null)).toEqual([true, true, true, true]);
+      expect(tabs().map((tab) => tab.querySelector('app-icon-inbox, app-icon-arrow-back, app-icon-check-circle, app-icon-list')?.tagName.toLowerCase())).toEqual([
+        'app-icon-inbox',
+        'app-icon-arrow-back',
+        'app-icon-check-circle',
+        'app-icon-list',
+      ]);
+      expect(host.querySelector('app-icon-double-check')).toBeNull();
+      expect(tabs().every((tab) => tab.querySelector('svg')?.getAttribute('aria-hidden') === 'true')).toBe(true);
+    });
+
+    it('shows no word in a tab, only the icon and the count as a number, and hides the count from the accessible name (it is in the label)', async () => {
+      await create('Done', COUNTS);
+
+      for (const tab of tabs()) {
+        expect(text(tab)).toMatch(/^(\(\d+\))?$/);
+        expect(tab.querySelector('.tab-count')?.getAttribute('aria-hidden') ?? 'true').toBe('true');
+      }
+      expect(tabs()[3].querySelector('.tab-count')).toBeNull();
+    });
+
+    it('names a tab with its name and count, in the language of the page', async () => {
+      await create('Open', { ...COUNTS, open: 82 });
+
+      expect(tabs()[0].getAttribute('aria-label')).toBe('Open, 82');
+    });
+
+    it.each([
+      [0, 'Open'],
+      [1, 'Stepped back'],
+      [2, 'Done'],
+      [3, 'All'],
+    ])('shows the name of tab %i as a tooltip on hover and on keyboard focus', async (index, name) => {
+      await create('Open', COUNTS);
+
+      tabs()[index].dispatchEvent(new Event('mouseenter'));
+      fixture.detectChanges();
+      expect(document.querySelector('ngb-tooltip-window')?.textContent?.trim()).toBe(name);
+      tabs()[index].dispatchEvent(new Event('mouseleave'));
+      fixture.detectChanges();
+
+      tabs()[index].dispatchEvent(new Event('focusin'));
+      fixture.detectChanges();
+      expect(document.querySelector('ngb-tooltip-window')?.textContent?.trim()).toBe(name);
+      tabs()[index].dispatchEvent(new Event('focusout'));
+      fixture.detectChanges();
+    });
+
+    it('keeps the tab row in one line with tabs of at least 44px, and the roving tabindex and the roles as before', async () => {
+      await create('Done', COUNTS);
+
+      const rules = Array.from(document.querySelectorAll('style'))
+        .map((sheet) => sheet.textContent ?? '')
+        .join(' ')
+        .split('}')
+        .filter((rule) => rule.includes('.nav-link') || rule.includes('.nav-tabs'))
+        .join('}');
+      expect(rules).toMatch(/flex-wrap:\s*nowrap/);
+      expect(rules).toMatch(/min-width:\s*44px/);
+      expect(rules).toMatch(/min-height:\s*44px/);
+      expect(rules).toMatch(/white-space:\s*nowrap/);
+      expect(tabs().map((tab) => tab.getAttribute('tabindex'))).toEqual(['-1', '-1', '0', '-1']);
+      expect(tabs().every((tab) => tab.getAttribute('role') === 'tab')).toBe(true);
     });
   });
 

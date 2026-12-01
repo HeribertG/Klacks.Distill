@@ -1,6 +1,6 @@
 <div class="standard-tabs-header">
   <ul class="nav nav-tabs" role="tablist" [attr.aria-label]="'notes.state.tabs-label' | translate">
-    @for (option of states; track option) {
+    @for (option of visibleStates(); track option) {
       @let shown = countOf(option);
       @let selected = option === state();
       <li class="nav-item" role="presentation">
@@ -13,13 +13,30 @@
           [id]="tabId(option)"
           [attr.aria-selected]="selected"
           [attr.aria-controls]="panelId"
+          [attr.aria-label]="(shown !== null ? namedCountKey : labelKeys[option]) | translate: { name: labelKeys[option] | translate, count: shown }"
+          [ngbTooltip]="labelKeys[option] | translate"
+          container="body"
+          placement="bottom"
           [attr.tabindex]="selected ? 0 : -1"
           (click)="chosen.emit(option)"
           (keydown)="onKeydown($event)"
         >
-          {{ labelKeys[option] | translate }}
+          @switch (option) {
+            @case ('Open') {
+              <app-icon-inbox />
+            }
+            @case ('SteppedBack') {
+              <app-icon-arrow-back />
+            }
+            @case ('Done') {
+              <app-icon-check-circle />
+            }
+            @default {
+              <app-icon-list />
+            }
+          }
           @if (shown !== null) {
-            <span class="tab-count">{{ 'notes.state.tab-count' | translate: { count: shown } }}</span>
+            <span class="tab-count" aria-hidden="true">{{ 'notes.state.tab-count' | translate: { count: shown } }}</span>
           }
         </button>
       </li>

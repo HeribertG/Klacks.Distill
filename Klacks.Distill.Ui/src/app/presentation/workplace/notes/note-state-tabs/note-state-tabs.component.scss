@@ -1,5 +1,9 @@
 @use "../../../../../assets/standard-styles/standard-tabs.scss";
 
+$tab-size: 44px;
+$tab-gap: 4px;
+$tab-padding-inline: 6px;
+$band-padding-inline: 8px;
 $active-tab-tint: 20%;
 $active-tab-weight: 600;
 $active-tab-fill: color-mix(in srgb, var(--colorHeadline) $active-tab-tint, var(--backgroundColorWorkplace));
@@ -13,6 +17,23 @@ $active-tab-fill: color-mix(in srgb, var(--colorHeadline) $active-tab-tint, var(
 .standard-tabs-header {
   background-color: transparent;
   border-bottom: none;
+  padding-inline: $band-padding-inline;
+}
+
+.standard-tabs-header .nav-tabs {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.standard-tabs-header .nav-tabs .nav-item .nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $tab-gap;
+  min-width: $tab-size;
+  min-height: $tab-size;
+  padding: 0 $tab-padding-inline;
+  white-space: nowrap;
 }
 
 .standard-tabs-header .nav-tabs .nav-item .nav-link {
