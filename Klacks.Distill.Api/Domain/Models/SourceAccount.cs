@@ -36,6 +36,10 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <c>LinkedDeviceStoredSecret</c> (store key and link id), <see cref="UserName"/> the own name with the last two digits of the number,
 /// <see cref="ExternalUserId"/> the keyed id of the own account (26 characters); such an account is always NotifyOnly, has no host,
 /// port, folder, cursors or backlog.
+/// For Mastodon (<see cref="SourceAuthKind.MastodonToken"/>), <see cref="ProtectedSecret"/> holds the encrypted access token the owner
+/// created in his own instance, <see cref="Host"/> the validated instance host (connected to, over TLS on port 443),
+/// <see cref="UserName"/> the owner's <c>user@host</c>, and <see cref="ExternalUserId"/> the owner's numeric account id on that
+/// instance; such an account may be Distill or NotifyOnly.
 /// </summary>
 public class SourceAccount
 {
