@@ -58,5 +58,21 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   Distill messages carry the status name ("TooManyRequests"), not the number the Klacks markers look for. The reader takes a
   `TimeProvider` for the backoff. `StreamAccumulator` has no `AppendFunctionCallDelta`, `AppendCompleteFunctionCalls` or `Reset`
   (nothing in Distill uses them).
+- `Application/Assistant/Skills/SkillParameterReader.cs`, `SkillParameterTypeValidator.cs`, `SkillParameterValueUnwrapper.cs`
+  (ported from Klacks.Api; the type conversion of the reader and the validator is one shared `SkillParameterConverter`):
+  only text, integer, boolean, id and ISO date (`yyyy-MM-dd`, no culture-dependent date parsing, no relative day words) are
+  supported; the validator also refuses a missing required argument, works on the declared `SkillParameter` list instead of the
+  Klacks `SkillDescriptor`, and its refusal texts never echo the received value (Klacks echoes it).
+  `SkillParameter`, `SkillParameterType` (String, Integer, Boolean, Date, Enum) and `SkillResult` are Distill-written, not copies.
+- `Application/Assistant/Skills/AssistantSkillCatalogue.cs` (new, no Klacks counterpart): a fixed list built from the registered
+  skills, refusing a duplicate name, a name outside `^[a-z][a-z0-9_]{2,40}$` and a skill that is not read-only; it describes every
+  skill as an `LLMFunction` (the Klacks provider adapters are not copied, see the plan, finding F-S).
+- `Domain/Services/Assistant/ToolResultFormatter.cs`, `ToolResultSanitizer.cs`, `ToolResultEntry.cs`, `Domain/Constants/ToolResultMarkers.cs`
+  (ported from Klacks.Api): the per-skill list `UntrustedSkillOutputs` and the overload over `LLMFunctionCall` are dropped; the
+  untrusted flag travels with each result (`ToolResultEntry.ContainsExternalContent`); the notice no longer mentions web pages; the
+  truncation notice is a constant format.
+- `Domain/Services/Assistant/ToolsetMembershipGuard.cs` (ported from Klacks.Api): no observe mode, no skill-name aliases, no
+  `LLMContext`; it takes the offered names and always rejects (an empty toolset rejects every call, Klacks judges nothing then);
+  the log line carries a count only, never the name the model chose.
 - `Domain/Constants/LLMRetryConstants.cs` (ported unchanged), `AssistantUsageConstants.cs` and `Domain/Services/Assistant/UsageEstimate.cs`
   (new): fail-closed token estimate for providers that report no stream usage (Gemini, Mistral, Generic).
