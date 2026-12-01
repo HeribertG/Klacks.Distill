@@ -54,6 +54,16 @@ public class AssistantSkillRegistrationTests
     }
 
     [Test]
+    public async Task The_turn_service_is_registered_with_one_gate_for_the_whole_process()
+    {
+        await using var first = _factory.Services.CreateAsyncScope();
+        await using var second = _factory.Services.CreateAsyncScope();
+
+        first.ServiceProvider.GetRequiredService<IAssistantTurnService>().ShouldBeOfType<AssistantTurnService>();
+        first.ServiceProvider.GetRequiredService<AssistantTurnGate>().ShouldBeSameAs(second.ServiceProvider.GetRequiredService<AssistantTurnGate>());
+    }
+
+    [Test]
     public async Task The_usage_reader_and_the_usage_repository_are_the_same_scoped_object()
     {
         await using var scope = _factory.Services.CreateAsyncScope();

@@ -20,6 +20,22 @@ public interface IPseudonymSession
     string PseudonymizeText(string raw);
 
     /// <summary>
+    /// Masks a value that names a person or an account (a sender name, a sender address, an account name) as a whole, also when the
+    /// dictionary does not know it: a value the text pass masks completely keeps that token, any other value becomes one name token.
+    /// An empty value stays as it is.
+    /// </summary>
+    /// <param name="raw">The raw value of the field</param>
+    string PseudonymizeIdentity(string raw);
+
+    /// <summary>
+    /// A detection only, nothing is replaced: true when the text still holds a value the session would mask (a mail address, a
+    /// phone number, a web address, an IBAN, an AHV number, a card number, a name, handle or host of the dictionary). Long digit runs
+    /// do not count. Always false for the pass-through session. The safety net of the provider decorator uses it on the final request.
+    /// </summary>
+    /// <param name="text">Text that is about to leave, which should carry tokens only</param>
+    bool ContainsUnmaskedValue(string text);
+
+    /// <summary>
     /// Masks every string value of a structure (a skill result) and gives it as a JSON tree; numbers, ids, dates and enums are not
     /// text. When the data was written by Distill itself, nothing is masked, but the shape is the same.
     /// </summary>

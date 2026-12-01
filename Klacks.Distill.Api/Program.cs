@@ -169,6 +169,8 @@ builder.Services.AddScoped<IAssistantSkill, ListBulkMessagesSkill>();
 builder.Services.AddScoped<IAssistantSkill, GetTokenBudgetSkill>();
 builder.Services.AddScoped<IAssistantSkill, ExplainDistillSkill>();
 builder.Services.AddScoped<AssistantSkillCatalogue>();
+builder.Services.AddSingleton<AssistantTurnGate>();
+builder.Services.AddScoped<IAssistantTurnService, AssistantTurnService>();
 builder.Services.AddHostedService<AssistantHistorySweeper>();
 builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();

@@ -5,7 +5,7 @@
 /// tool-call end marker and plain content), accumulates the first two and yields only the content tokens to the caller.
 /// A transient failure (rate limit, overload) is retried internally, but only while nothing of this call has reached the caller,
 /// because a retry after a yielded token would duplicate it. One instance reads exactly one provider call: Accumulator,
-/// HasToolEnd, Failed and Cancelled describe the call the enumeration just finished and are only valid after it ends.
+/// HasToolEnd, Failed, Cause (the exception of a failed call, never logged) and Cancelled describe the call the enumeration just finished and are only valid after it ends.
 /// Ported from Klacks.Api without the placeholder echo filter; logs only exception types and model id, never provider text.
 /// @param logger - Receives skipped-token and failure notices (exception type only)
 /// @param timeProvider - Clock for the retry backoff; the system clock when omitted
@@ -35,6 +35,8 @@ internal sealed class ProviderStreamReader(ILogger logger, TimeProvider? timePro
 
     internal bool Cancelled { get; private set; }
 
+    internal Exception? Cause { get; private set; }
+
     internal async IAsyncEnumerable<string> ReadAsync(
         ILLMProvider provider,
         LLMProviderRequest request,
@@ -47,6 +49,7 @@ internal sealed class ProviderStreamReader(ILogger logger, TimeProvider? timePro
         {
             Accumulator = new StreamAccumulator(logger);
             HasToolEnd = false;
+            Cause = null;
             var streamFailed = false;
             var streamFailureTransient = false;
             var contentEmitted = false;
@@ -75,6 +78,7 @@ internal sealed class ProviderStreamReader(ILogger logger, TimeProvider? timePro
                     {
                         logger.LogError("Streaming provider error for model {ModelId}: {ExceptionType}", modelId.ForLog(), ex.GetType().Name);
                         streamFailed = true;
+                        Cause = ex;
                         streamFailureTransient = ex is ITransientProviderFailure { IsTransient: true };
                         break;
                     }

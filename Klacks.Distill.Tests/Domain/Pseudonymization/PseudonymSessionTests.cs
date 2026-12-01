@@ -124,6 +124,75 @@ public class PseudonymSessionTests
         session.ToString().ShouldNotContain("hans");
     }
 
+    [Test]
+    public void An_identity_field_is_masked_as_a_whole_although_the_dictionary_does_not_know_it()
+    {
+        var session = new PseudonymSession(PseudonymDictionary.Empty);
+
+        var name = session.PseudonymizeIdentity("Hans Müller");
+        var address = session.PseudonymizeIdentity("hans@example.ch");
+        var again = session.PseudonymizeIdentity("Hans Müller");
+
+        name.ShouldBe("NAME-0001");
+        again.ShouldBe(name);
+        address.ShouldBe("MAIL-0001");
+        session.RestoreText(name).ShouldBe("Hans Müller");
+        session.RestoreText(address).ShouldBe("hans@example.ch");
+    }
+
+    [Test]
+    public void An_identity_field_the_dictionary_knows_keeps_the_token_of_the_text_pass()
+    {
+        var session = new PseudonymSession(Dictionary);
+        var fromText = session.PseudonymizeText("Anna Meier");
+
+        session.PseudonymizeIdentity("Anna Meier").ShouldBe(fromText);
+    }
+
+    [Test]
+    public void An_identity_field_that_is_only_partly_known_is_masked_whole()
+    {
+        var session = new PseudonymSession(Dictionary);
+
+        var masked = session.PseudonymizeIdentity("Anna Meier-Huber");
+
+        masked.ShouldNotContain("Huber");
+        masked.ShouldNotContain("Meier");
+        session.RestoreText(masked).ShouldBe("Anna Meier-Huber");
+    }
+
+    [Test]
+    public void An_empty_identity_field_stays_empty_and_the_pass_through_session_leaves_it_alone()
+    {
+        new PseudonymSession(Dictionary).PseudonymizeIdentity("  ").ShouldBe("  ");
+        new PassThroughPseudonymSession().PseudonymizeIdentity("Anna Meier").ShouldBe("Anna Meier");
+    }
+
+    [TestCase("Write to hans@example.ch")]
+    [TestCase("Call 079 123 45 67 today")]
+    [TestCase("See https://example.org/x")]
+    [TestCase("Anna Meier asked")]
+    [TestCase("host imap.mail-host.example is down")]
+    public void An_unmasked_value_is_detected_without_replacing_anything(string text)
+    {
+        new PseudonymSession(Dictionary).ContainsUnmaskedValue(text).ShouldBeTrue();
+    }
+
+    [TestCase("NAME-0001 wrote to MAIL-0002 about REF-0003")]
+    [TestCase("Budget 10000000 tokens, due 2026-12-01 at 12:30, CHF 1'250.50")]
+    [TestCase("Nothing personal here")]
+    [TestCase("")]
+    public void Tokens_numbers_dates_and_plain_text_are_no_unmasked_value(string text)
+    {
+        new PseudonymSession(Dictionary).ContainsUnmaskedValue(text).ShouldBeFalse();
+    }
+
+    [Test]
+    public void The_pass_through_session_never_reports_an_unmasked_value()
+    {
+        new PassThroughPseudonymSession().ContainsUnmaskedValue("hans@example.ch").ShouldBeFalse();
+    }
+
     private enum Mode
     {
         Open,

@@ -183,6 +183,26 @@ public class ProviderStreamReaderTests
         _capture.AllText.Where(text => text.Contains(Marker, StringComparison.Ordinal)).ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task A_failed_call_keeps_the_exception_for_the_caller()
+    {
+        var failure = new InvalidOperationException(Marker);
+
+        await ReadAsync(new ScriptedStreamProvider([failure]));
+
+        _reader.Failed.ShouldBeTrue();
+        _reader.Cause.ShouldBeSameAs(failure);
+    }
+
+    [Test]
+    public async Task A_good_call_has_no_cause()
+    {
+        await ReadAsync(new ScriptedStreamProvider([FirstContent]));
+
+        _reader.Failed.ShouldBeFalse();
+        _reader.Cause.ShouldBeNull();
+    }
+
     private static string Delta(int index, string? name, string arguments) =>
         LLMStreamingTokens.ToolCallPrefix + JsonSerializer.Serialize(new { toolCall = true, index, name, arguments });
 

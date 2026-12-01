@@ -11,4 +11,6 @@ public static class AssistantSkillErrors
     public const string InvalidId = "InvalidId";
     public const string InvalidParameter = "InvalidParameter";
     public const string NotFound = "NotFound";
+    public const string PseudonymRefused = "PseudonymRefused";
+    public const string SkillFailed = "SkillFailed";
 }

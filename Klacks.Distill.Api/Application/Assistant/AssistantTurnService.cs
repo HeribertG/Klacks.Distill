@@ -1,0 +1,321 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/// <summary>
+/// Runs one assistant turn. A message that is empty or too long, another turn running, or no usable model refuse the turn before the
+/// stream starts. Then, at most six times, it asks the model (the last time without skills): the budget is checked before a round and
+/// the usage stored after it; the answer is streamed as it arrives; the skill calls of a round run in order (read-only) and their masked
+/// results, framed as data, go back as the next message. Every raw input is masked exactly once by the session of the turn as it enters
+/// the request (the stored history oldest first, the owner's message, each skill result); what the model wrote is restored by the
+/// provider on the way back and, where it goes into the next request again (the text before a tool call), is masked once more. Every
+/// failure is an error event with a code, never a message; a cancellation by the caller sends nothing, stores nothing and ends in an
+/// OperationCanceledException; the turn time limit is a provider failure. Only a turn that ended in an answer is stored: the owner's
+/// message and the answer the owner saw, in plain text, never tool calls or results. Logs carry counts, names and codes only.
+/// @param resolver - Gives the default model with its masking session
+/// @param history - The stored thread
+/// @param catalogue - The read-only skills offered to the model
+/// @param gate - Lets one turn run at a time
+/// @param settings - The effective daily budget
+/// @param usage - Reads and stores the day's token usage
+/// @param breaker - The tally of usage that could not be stored
+/// @param clock - Names today and now
+/// @param timeProvider - Drives the turn time limit and the retry backoff
+/// @param logger - Receives names, counts and codes only
+/// </summary>
+
+using System.Text;
+using System.Text.Json;
+using Klacks.Distill.Api.Application.Assistant.Skills;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Domain.Services.Assistant;
+using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
+using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
+
+namespace Klacks.Distill.Api.Application.Assistant;
+
+public sealed class AssistantTurnService(
+    IAssistantLlmResolver resolver,
+    IAssistantHistoryRepository history,
+    AssistantSkillCatalogue catalogue,
+    AssistantTurnGate gate,
+    IDistillSettingsProvider settings,
+    ILlmUsageRepository usage,
+    UsageRecordingBreaker breaker,
+    IDistillClock clock,
+    TimeProvider timeProvider,
+    ILogger<AssistantTurnService> logger) : IAssistantTurnService
+{
+    private readonly AssistantUsageMeter _meter = new(usage, settings, breaker, clock, logger);
+    private readonly AssistantToolRunner _tools = new(catalogue, logger);
+
+    public async Task<AssistantErrorCode?> RunAsync(AssistantTurnRequest request, IAssistantEventSink sink, CancellationToken cancellationToken)
+    {
+        var message = request.Message;
+        if (string.IsNullOrWhiteSpace(message) || message.Length > AssistantDefaults.MaxMessageChars)
+        {
+            return AssistantErrorCode.InvalidRequest;
+        }
+
+        if (!gate.TryEnter())
+        {
+            return AssistantErrorCode.TurnRunning;
+        }
+
+        try
+        {
+            AssistantLlm? llm;
+            try
+            {
+                llm = await resolver.ResolveAsync(cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError("The model of an assistant turn could not be resolved: {ExceptionType}", exception.GetType().Name);
+                return AssistantErrorCode.Internal;
+            }
+
+            if (llm is null)
+            {
+                return AssistantErrorCode.NoModel;
+            }
+
+            await sink.BeginAsync(cancellationToken);
+            await RunStartedAsync(message, llm, sink, cancellationToken);
+            return null;
+        }
+        finally
+        {
+            gate.Exit();
+        }
+    }
+
+    private async Task RunStartedAsync(string message, AssistantLlm llm, IAssistantEventSink sink, CancellationToken cancellationToken)
+    {
+        Task Emit(AssistantStreamEvent streamEvent) => sink.WriteAsync(streamEvent, cancellationToken);
+
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(AssistantDefaults.TurnTimeLimitSeconds), timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+        TurnOutcome outcome;
+        try
+        {
+            await Emit(AssistantStreamEvent.Start());
+            outcome = await RunRoundsAsync(message, llm, Emit, linked.Token);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            outcome = TurnOutcome.Failed(AssistantErrorCode.ProviderFailed);
+        }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested)
+        {
+            logger.LogInformation("An assistant turn was cancelled ({ExceptionType})", exception.GetType().Name);
+            cancellationToken.ThrowIfCancellationRequested();
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError("An assistant turn failed: {ExceptionType}", exception.GetType().Name);
+            outcome = TurnOutcome.Failed(AssistantErrorCode.Internal);
+        }
+
+        if (outcome.Code is null)
+        {
+            outcome = await StoreAsync(message, outcome);
+        }
+
+        logger.LogInformation(
+            "An assistant turn ended: {Outcome}, {Rounds} round(s)", outcome.Code?.ToString() ?? AssistantSseEvents.Done, outcome.Rounds);
+        await EmitLastAsync(outcome.Code is { } code ? AssistantStreamEvent.Error(code) : AssistantStreamEvent.Done(), sink, cancellationToken);
+    }
+
+    private async Task<TurnOutcome> RunRoundsAsync(
+        string message, AssistantLlm llm, Func<AssistantStreamEvent, Task> emit, CancellationToken cancellationToken)
+    {
+        var session = llm.Session;
+        var running = await LoadHistoryAsync(session, cancellationToken);
+        var current = session.PseudonymizeText(PromptFields.Neutralise(message));
+        var functionChars = JsonSerializer.Serialize(catalogue.Functions).Length;
+        var shown = new StringBuilder();
+
+        for (var round = 1; round <= AssistantDefaults.MaxRounds; round++)
+        {
+            var offerTools = round < AssistantDefaults.MaxRounds;
+            LLMUsage? reported = null;
+            var request = AssistantPromptBuilder.Build(
+                llm.ApiModelId, clock.Today, running, current, offerTools ? catalogue.Functions : [], reportedUsage => reported = reportedUsage);
+            var requestChars = AssistantPromptBuilder.CountChars(request, offerTools ? functionChars : 0);
+            var refusal = await _meter.CheckAsync(UsageEstimate.Tokens(requestChars) + AssistantDefaults.MaxOutputTokens, cancellationToken);
+            if (refusal is not null)
+            {
+                return TurnOutcome.Failed(refusal.Value, round - 1);
+            }
+
+            var reader = new ProviderStreamReader(logger, timeProvider);
+            var roundHasContent = false;
+            try
+            {
+                await foreach (var chunk in reader.ReadAsync(llm.Provider, request, llm.ApiModelId, cancellationToken))
+                {
+                    if (!roundHasContent && shown.Length > 0)
+                    {
+                        shown.Append(AssistantSystemPrompt.RoundSeparator);
+                        await emit(AssistantStreamEvent.Content(AssistantSystemPrompt.RoundSeparator));
+                    }
+
+                    roundHasContent = true;
+                    shown.Append(chunk);
+                    await emit(AssistantStreamEvent.Content(chunk));
+                }
+
+                reader.Accumulator.FinalizeFunctionCalls();
+            }
+            finally
+            {
+                await RecordUsageAsync(reported, requestChars, reader.Accumulator);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reader.Failed)
+            {
+                return TurnOutcome.Failed(MapFailure(reader.Cause), round);
+            }
+
+            var calls = reader.Accumulator.FunctionCalls.ToList();
+            if (calls.Count == 0 || !offerTools)
+            {
+                return string.IsNullOrWhiteSpace(shown.ToString())
+                    ? TurnOutcome.Failed(calls.Count == 0 ? AssistantErrorCode.ProviderFailed : AssistantErrorCode.TooManyRounds, round)
+                    : TurnOutcome.Answered(shown.ToString(), round);
+            }
+
+            var entries = await _tools.RunAsync(calls, session, emit, cancellationToken);
+            running.Add(new LLMMessage { Role = AssistantMessageRoles.User, Content = current });
+            running.Add(new LLMMessage { Role = AssistantMessageRoles.Assistant, Content = RoundContent(reader.Accumulator.AccumulatedContent, session) });
+            current = ToolResultFormatter.Format(entries, AssistantDefaults.MaxToolResultChars);
+        }
+
+        return TurnOutcome.Failed(AssistantErrorCode.TooManyRounds, AssistantDefaults.MaxRounds);
+    }
+
+    private async Task<List<LLMMessage>> LoadHistoryAsync(IPseudonymSession session, CancellationToken cancellationToken)
+    {
+        var stored = await history.ListAsync(AssistantDefaults.MaxHistoryMessages, cancellationToken);
+        var messages = new List<LLMMessage>(stored.Count);
+        foreach (var entry in stored)
+        {
+            if (messages.Count == 0 && entry.Role == AssistantRole.Assistant)
+            {
+                continue;
+            }
+
+            messages.Add(new LLMMessage
+            {
+                Role = entry.Role == AssistantRole.User ? AssistantMessageRoles.User : AssistantMessageRoles.Assistant,
+                Content = session.PseudonymizeText(PromptFields.Neutralise(entry.Content)),
+            });
+        }
+
+        return messages;
+    }
+
+    private static string RoundContent(string restored, IPseudonymSession session) =>
+        string.IsNullOrWhiteSpace(restored) ? AssistantSystemPrompt.ToolRoundPlaceholder : session.PseudonymizeText(PromptFields.Neutralise(restored));
+
+    private async Task RecordUsageAsync(LLMUsage? reported, int requestChars, StreamAccumulator accumulator)
+    {
+        if (reported is { TotalTokens: > 0 })
+        {
+            await _meter.RecordAsync(
+                TokenCount.Sum(reported.InputTokens, reported.CacheCreationInputTokens, reported.CacheReadInputTokens),
+                TokenCount.Sum(reported.OutputTokens));
+            return;
+        }
+
+        var outputChars = accumulator.AccumulatedContent.Length
+            + accumulator.FunctionCalls.Sum(call => call.FunctionName.Length + JsonSerializer.Serialize(call.Parameters).Length);
+        await _meter.RecordAsync(UsageEstimate.Tokens(requestChars), UsageEstimate.Tokens(outputChars));
+    }
+
+    private async Task<TurnOutcome> StoreAsync(string message, TurnOutcome answered)
+    {
+        var answer = answered.Answer!;
+        try
+        {
+            var userAt = clock.UtcNow;
+            var answerAt = clock.UtcNow;
+            if (answerAt <= userAt)
+            {
+                answerAt = userAt.AddMilliseconds(1);
+            }
+
+            await history.AddAsync(
+                [
+                    new AssistantMessage { Id = Guid.NewGuid(), Role = AssistantRole.User, Content = message, CreatedUtc = userAt },
+                    new AssistantMessage { Id = Guid.NewGuid(), Role = AssistantRole.Assistant, Content = Cut(answer), CreatedUtc = answerAt },
+                ],
+                CancellationToken.None);
+            return answered;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError("The assistant thread could not be stored: {ExceptionType}", exception.GetType().Name);
+            return TurnOutcome.Failed(AssistantErrorCode.Internal, answered.Rounds);
+        }
+    }
+
+    private async Task EmitLastAsync(AssistantStreamEvent streamEvent, IAssistantEventSink sink, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await sink.WriteAsync(streamEvent, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The last event of an assistant turn could not be written: {ExceptionType}", exception.GetType().Name);
+        }
+    }
+
+    private sealed class TurnOutcome
+    {
+        private TurnOutcome(AssistantErrorCode? code, string? answer, int rounds)
+        {
+            Code = code;
+            Answer = answer;
+            Rounds = rounds;
+        }
+
+        internal AssistantErrorCode? Code { get; }
+
+        internal string? Answer { get; }
+
+        internal int Rounds { get; }
+
+        internal static TurnOutcome Answered(string answer, int rounds) => new(null, answer, rounds);
+
+        internal static TurnOutcome Failed(AssistantErrorCode code, int rounds = 0) => new(code, null, rounds);
+    }
+
+    private static AssistantErrorCode MapFailure(Exception? cause) => cause switch
+    {
+        PseudonymRefusedException => AssistantErrorCode.PseudonymRefused,
+        ITransientProviderFailure { IsTransient: true } => AssistantErrorCode.ProviderRateLimited,
+        _ => AssistantErrorCode.ProviderFailed,
+    };
+
+    private static string Cut(string answer)
+    {
+        if (answer.Length <= AssistantDefaults.MaxStoredChars)
+        {
+            return answer;
+        }
+
+        var length = char.IsHighSurrogate(answer[AssistantDefaults.MaxStoredChars - 1])
+            ? AssistantDefaults.MaxStoredChars - 1
+            : AssistantDefaults.MaxStoredChars;
+        return answer[..length];
+    }
+}

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Nodes;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 
@@ -17,6 +18,36 @@ public sealed class PseudonymSession(PseudonymDictionary dictionary) : IPseudony
     public bool IsActive => true;
 
     public string PseudonymizeText(string raw) => PseudonymTextPseudonymizer.Pseudonymize(raw, dictionary, _map);
+
+    public string PseudonymizeIdentity(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return raw;
+        }
+
+        var masked = PseudonymizeText(raw);
+        return _map.TryRestore(masked, out _) ? masked : _map.TokenFor(PseudonymKind.Name, raw);
+    }
+
+    public bool ContainsUnmaskedValue(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        if (PseudonymPatterns.Find(text).Any(match => match.Kind != PseudonymKind.Reference))
+        {
+            return true;
+        }
+
+        var patternsOnly = new PseudonymMap();
+        PseudonymTextPseudonymizer.Pseudonymize(text, PseudonymDictionary.Empty, patternsOnly);
+        var withDictionary = new PseudonymMap();
+        PseudonymTextPseudonymizer.Pseudonymize(text, dictionary, withDictionary);
+        return withDictionary.TokenCount > patternsOnly.TokenCount;
+    }
 
     public JsonNode? PseudonymizeValues(object? raw, bool distillAuthored)
     {

@@ -62,6 +62,7 @@ public static class PseudonymDefaults
     public const int MaxPassMilliseconds = 2000;
 
     public const string OrdinalLimitError = "The pseudonym numbers of this turn are used up; the request is not sent.";
+    public const string UnmaskedValueRefusedError = "The request still holds a value that should have been masked. The request was not sent.";
     public const string ImageRefusedError = "Pseudonymisation is active and this request carries an image, which cannot be pseudonymised. The request was not sent.";
 
     public static readonly IReadOnlyList<string> AllPrefixes =

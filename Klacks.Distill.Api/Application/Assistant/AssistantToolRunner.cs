@@ -1,0 +1,100 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/// <summary>
+/// Runs the skill calls of one round in the order the model made them and turns every outcome into a result entry for the next
+/// round. Per call: a name outside the catalogue is refused (no event, and the name the model chose is not repeated anywhere); the
+/// arguments are restored through the session, and a canonical token this turn never minted refuses the call; the arguments are
+/// checked against the declared parameters; the skill runs, and a skill that fails gives a fixed code, never its message. A success
+/// and a failure alike are walked and masked before they are framed, and a failure carries codes and parameter names only. Events and
+/// logs name the skill by its catalogue name, with success and duration; arguments and results are never logged or sent to the client.
+/// @param catalogue - The skills the turn offered
+/// @param logger - Receives skill name, success and duration, and the type of an exception
+/// </summary>
+
+using System.Diagnostics;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Klacks.Distill.Api.Application.Assistant.Skills;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Services.Assistant;
+using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
+using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
+
+namespace Klacks.Distill.Api.Application.Assistant;
+
+internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILogger logger)
+{
+    private static readonly JsonSerializerOptions ResultJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    internal async Task<IReadOnlyList<ToolResultEntry>> RunAsync(
+        List<LLMFunctionCall> calls, IPseudonymSession session, Func<AssistantStreamEvent, Task> emit, CancellationToken cancellationToken)
+    {
+        var executable = ToolsetMembershipGuard.Apply(calls, [.. catalogue.Skills.Select(skill => skill.Name)], logger);
+        var entries = new List<ToolResultEntry>(calls.Count);
+        foreach (var call in calls)
+        {
+            if (!executable.Contains(call))
+            {
+                entries.Add(new ToolResultEntry(AssistantSystemPrompt.UnknownSkillName, ToolsetMembershipConstants.RejectedResult));
+                continue;
+            }
+
+            entries.Add(await RunOneAsync(call, session, emit, cancellationToken));
+        }
+
+        return entries;
+    }
+
+    private async Task<ToolResultEntry> RunOneAsync(
+        LLMFunctionCall call, IPseudonymSession session, Func<AssistantStreamEvent, Task> emit, CancellationToken cancellationToken)
+    {
+        var skill = catalogue.Find(call.FunctionName)!;
+        await emit(AssistantStreamEvent.FunctionCall(skill.Name));
+        var started = Stopwatch.GetTimestamp();
+        var (result, details) = await ExecuteAsync(skill, call, session, cancellationToken);
+        logger.LogInformation(
+            "Assistant skill {Skill} finished: success {Success}, {DurationMs} ms",
+            skill.Name, result.Success, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        await emit(AssistantStreamEvent.FunctionResult(skill.Name, result.Success));
+        return new ToolResultEntry(skill.Name, Render(result, details, session), result.Success && result.ContainsExternalContent);
+    }
+
+    private async Task<(SkillResult Result, IReadOnlyList<string> Details)> ExecuteAsync(
+        IAssistantSkill skill, LLMFunctionCall call, IPseudonymSession session, CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<string, object?> arguments = call.Parameters.ToDictionary(pair => pair.Key, pair => (object?)pair.Value);
+        var restored = session.RestoreValues(arguments, out var refused);
+        if (refused)
+        {
+            call.IsRejectedUnknownPseudonym = true;
+            return (SkillResult.Failure(AssistantSkillErrors.PseudonymRefused), []);
+        }
+
+        var errors = SkillParameterTypeValidator.Validate(skill.Parameters, restored);
+        if (errors.Count > 0)
+        {
+            return (SkillResult.Failure(AssistantSkillErrors.InvalidParameter), errors);
+        }
+
+        try
+        {
+            return (await skill.ExecuteAsync(restored, cancellationToken), []);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Assistant skill {Skill} failed: {ExceptionType}", skill.Name, exception.GetType().Name);
+            return (SkillResult.Failure(AssistantSkillErrors.SkillFailed), []);
+        }
+    }
+
+    private static string? Render(SkillResult result, IReadOnlyList<string> details, IPseudonymSession session)
+    {
+        JsonNode? node = result.Success
+            ? AssistantResultMasker.Mask(result.Data, result.IsDistillAuthored, session)
+            : AssistantResultMasker.Mask(new { Error = result.ErrorCode, Details = details }, distillAuthored: false, session);
+        return node?.ToJsonString(ResultJson);
+    }
+}
