@@ -86,12 +86,12 @@ describe('ProcessingModeChoiceComponent', () => {
     await show({
       aiAllowed: false,
       mode: 'NotifyOnly',
-      noAiReasonKey: 'processing-mode.telegram-no-ai',
+      noAiReasonKey: 'processing-mode.ai-not-allowed',
       previewHintKey: 'processing-mode.preview-hint-telegram',
     });
 
-    expect(textOf(host.querySelector('#test-no-ai'))).toContain('For now Distill does not pass Telegram content to an AI');
-    expect(textOf(host.querySelector('#test-preview-hint'))).toContain('a Telegram note shows at most 280 characters');
+    expect(textOf(host.querySelector('#test-no-ai'))).toContain('Distill allows no AI for this kind of account');
+    expect(textOf(host.querySelector('#test-preview-hint'))).toContain('a Telegram note that Distill writes without AI shows at most 280 characters');
     expect(input('test-preview').getAttribute('aria-describedby')).toBe('test-preview-hint');
   });
 

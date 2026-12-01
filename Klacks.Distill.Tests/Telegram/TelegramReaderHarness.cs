@@ -84,6 +84,10 @@ internal sealed class TelegramReaderHarness
 
     internal HashSet<string> Known { get; } = new(StringComparer.Ordinal);
 
+    internal HashSet<string> AiExcluded { get; } = new(StringComparer.Ordinal);
+
+    internal SourceProcessingMode Mode { get; set; } = SourceProcessingMode.NotifyOnly;
+
     internal List<SourceMessage> Delivered { get; } = [];
 
     internal List<SourceMessage> Returned { get; } = [];
@@ -108,8 +112,7 @@ internal sealed class TelegramReaderHarness
         Account.ProtectedSecret = Accounts.Read(Account.Id).ProtectedSecret;
         var credential = MailboxCredential.AccessToken(_protector.Unprotect(Account.ProtectedSecret));
         var result = await Reader.FetchNewAsync(
-            Account, credential, SourceProcessingMode.NotifyOnly, Cursors.Select(Copy).ToList(), Known,
-            new HashSet<string>(StringComparer.Ordinal), cancellationToken);
+            Account, credential, Mode, Cursors.Select(Copy).ToList(), Known, AiExcluded, cancellationToken);
         Returned.AddRange(result.Messages);
         if (result.SignInRequired)
         {

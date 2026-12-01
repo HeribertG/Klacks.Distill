@@ -47,6 +47,10 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeModelProviderForeignKey = "20261129001128_LlmModelSyncLog";
     private const string MigrationBeforeWebSearches = "20261129211717_SpeechSetting";
     private const string MigrationBeforeAssistantHistory = "20261201083658_MastodonSource";
+    private const string MigrationBeforeTelegramText = "20261201162512_TelegramModeChoice";
+    private const string TelegramTextReferenceId = "99999999-9999-9999-9999-999999999999";
+    private const string TelegramTextAccountId = "88888888-8888-8888-8888-888888888888";
+    private const string TelegramSwitchedBeforeConsentAccountId = "99999999-9999-9999-9999-999999999999";
     private const int StoredInputTokens = 120;
     private const int StoredOutputTokens = 30;
     private const string NotDoneIndexDefinition =
@@ -106,6 +110,43 @@ public class MigrationDefaultsTests
         var row = await context.Database.SqlQueryRaw<string>(
             "SELECT input_tokens || '/' || output_tokens || '/' || web_searches AS \"Value\" FROM llm_usage_day").SingleAsync();
         row.ShouldBe($"{StoredInputTokens}/{StoredOutputTokens}/0");
+    }
+
+    [Test]
+    public async Task Going_back_before_the_telegram_text_migration_flags_every_telegram_reference_and_restores_the_constraint()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync();
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_user_id, telegram_api_id, processing_mode) " +
+            $"VALUES ('{TelegramTextAccountId}', {(int)SourceKind.Telegram}, {(int)SourceAuthKind.TelegramSession}, 'T', '', 0, true, 'u', 'x', '', true, now(), '333333', 12345, {(int)SourceProcessingMode.Distill})");
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO message_ref (id, source_account_id, external_id, platform, sender_name, sender_address, subject, received_utc, state, attempts, created_utc, chat_context, excluded_from_ai) " +
+            $"VALUES ('{TelegramTextReferenceId}', '{TelegramTextAccountId}', 'u5:1', {(int)MessagePlatform.Telegram}, 'Anna', 'u5', 'Anna', now(), 1, 0, now(), 0, false)");
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeTelegramText);
+
+        (await context.Database.SqlQueryRaw<bool>($"SELECT excluded_from_ai AS \"Value\" FROM message_ref WHERE id = '{TelegramTextReferenceId}'").SingleAsync())
+            .ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE conname = 'ck_message_ref_telegram_excluded'").SingleAsync())
+            .ShouldBe(1);
+    }
+
+    [Test]
+    public async Task The_telegram_text_migration_puts_a_telegram_account_switched_on_before_the_consent_step_back_to_notify_only()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeTelegramText);
+        await context.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO source_account (id, kind, auth_kind, display_name, host, port, use_ssl, user_name, protected_secret, folder, is_enabled, created_utc, external_user_id, telegram_api_id, processing_mode) " +
+            $"VALUES ('{TelegramSwitchedBeforeConsentAccountId}', {(int)SourceKind.Telegram}, {(int)SourceAuthKind.TelegramSession}, 'T', '', 0, true, 'u', 'x', '', true, now(), '444444', 12345, {(int)SourceProcessingMode.Distill})");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<int>(
+                $"SELECT processing_mode AS \"Value\" FROM source_account WHERE id = '{TelegramSwitchedBeforeConsentAccountId}'").SingleAsync())
+            .ShouldBe((int)SourceProcessingMode.NotifyOnly);
     }
 
     [Test]

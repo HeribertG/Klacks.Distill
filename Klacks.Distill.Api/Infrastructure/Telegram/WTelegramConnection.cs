@@ -28,6 +28,8 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// partial answer), so the reader decides "end reached" on what Telegram returned, not on what
 /// could be mapped. The documented call forms: history "newer than" a cursor (<c>offset_id</c> =
 /// cursor + 1, <c>add_offset</c> = −page, <c>limit</c> = page, <c>min_id</c> = cursor; core.telegram.org/api/offsets), the history
+/// "up to a message" (<c>offset_id</c> = the message id + 1, <c>add_offset</c> = 0: the message and the older ones, newest first; a deleted
+/// message gives the next older one, so the caller checks the first id), the history
 /// "sent before a date" (<c>offset_date</c> = the date, <c>limit</c> = what the caller asks for; "results are ordered by date
 /// (descending)", so these are the newest messages before it), the mention search with <c>inputMessagesFilterMyMentions</c> and an empty query,
 /// the chat list of folder 0 without pinned chats (a page is the end of the list only when Telegram answers with the whole list or a
@@ -56,7 +58,7 @@ public sealed class WTelegramConnection : ITelegramConnection
     private byte[]? _latestSession;
     private int _disposed;
 
-    /// <param name="request">What the connection is for: credentials, stored session, purpose, preview switch, own user id</param>
+    /// <param name="request">What the connection is for: credentials, stored session, purpose, read mode, own user id</param>
     /// <param name="pacer">Spaces the calls of one pacing key</param>
     /// <param name="logger">Logs request type names, error kinds and exception type names only</param>
     /// <param name="createClient">Creates the read-only client with the session callback; a test passes a scripted client</param>
@@ -229,6 +231,24 @@ public sealed class WTelegramConnection : ITelegramConnection
         return page with { Messages = page.Messages.Where(message => message.Id > afterId).OrderBy(message => message.Id).ToList() };
     }
 
+    public async Task<TelegramMessagePage> GetHistoryUpToAsync(TelegramPeer peer, int messageId, int limit, CancellationToken cancellationToken)
+    {
+        var result = await CallAsync(
+            () => Client.Messages_GetHistory(
+                TelegramTlMapper.InputOf(peer),
+                offset_id: messageId + FirstNewerOffset,
+                offset_date: default,
+                add_offset: NoOffset,
+                limit: limit,
+                max_id: NoOffset,
+                min_id: NoOffset,
+                hash: NoHash),
+            paced: true,
+            cancellationToken);
+        var page = MessagePageOf(result);
+        return page with { Messages = page.Messages.Where(message => message.Id <= messageId).OrderByDescending(message => message.Id).ToList() };
+    }
+
     public async Task<TelegramMessagePage> SearchMentionsAsync(
         TelegramPeer peer, int afterId, int belowId, DateTime? sinceUtc, CancellationToken cancellationToken)
     {
@@ -385,7 +405,7 @@ public sealed class WTelegramConnection : ITelegramConnection
         };
         var returnedIds = messages.Select(IdOf).Where(id => id > NoOffset).ToList();
         return new TelegramMessagePage(
-            messages.Select(message => TelegramMessageMapper.ToInfo(message, _request.SelfUserId, _request.WithPreview))
+            messages.Select(message => TelegramMessageMapper.ToInfo(message, _request.SelfUserId, _request.ReadMode))
                 .OfType<TelegramMessageInfo>()
                 .ToList(),
             TelegramTlMapper.Users(users, _request.SelfUserId),

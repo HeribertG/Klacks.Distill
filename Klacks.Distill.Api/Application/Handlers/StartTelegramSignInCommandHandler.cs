@@ -94,7 +94,7 @@ public sealed class StartTelegramSignInCommandHandler(
             {
                 Id = signInId,
                 Connection = connections.Create(new TelegramConnectionRequest(
-                    signInId, found.ApiId, found.ApiHash, null, TelegramConnectionPurpose.SignIn, withPreview: false, selfUserId: 0)),
+                    signInId, found.ApiId, found.ApiHash, null, TelegramConnectionPurpose.SignIn, NotificationReadMode.None, selfUserId: 0)),
                 ApiId = found.ApiId,
                 ApiHash = found.ApiHash,
                 PhoneNumber = TelegramSignInRules.NormalizePhoneNumber(request.PhoneNumber),

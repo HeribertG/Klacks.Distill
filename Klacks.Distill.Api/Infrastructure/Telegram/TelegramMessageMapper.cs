@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using TL;
@@ -15,25 +17,28 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// from the server's <c>mentioned</c> flag, which a reply sets too), whether it replies to a message (a <c>messageReplyHeader</c>;
 /// inside a forum topic every message carries one that points at the topic, so there only a header that also names the topic's top
 /// message, <c>reply_to_top_id</c>, is a reply to another message),
-/// and of the text only the shared preview (<see cref="NotifyPreview.Build"/>, Amendment A) when <paramref name="withPreview"/> is
-/// set. A message whose preview would be empty gets the label key of its media in every mode (photo, voice, video, sticker, file,
+/// and of the text only what <paramref name="readMode"/> allows: the shared preview (<see cref="NotifyPreview.Build"/>, Amendment A) in
+/// <see cref="NotificationReadMode.Preview"/>, the cleaned body (format characters removed, at most
+/// <see cref="TelegramDefaults.MaxBodyChars"/> characters, line breaks kept) in <see cref="NotificationReadMode.Text"/>, which only a
+/// connection of an account whose owner switched AI on is opened with, and nothing in <see cref="NotificationReadMode.None"/>. A
+/// message whose preview would be empty gets the label key of its media in every mode (photo, voice, video, sticker, file,
 /// poll, location, other; the vocabulary of <see cref="NotifyPreviewLabels"/> shared with Slack). Everything else (forward origin,
-/// author signature, quote, link targets, poll, contact and venue texts, file names, service actions) is dropped. An empty message
-/// slot or a message without a positive id gives null.
+/// author signature, quote, link targets, poll, contact and venue texts, file names, service actions) is dropped. A reply that points
+/// at a message of the same chat carries that message's id. An empty message slot or a message without a positive id gives null.
 /// </summary>
 internal static class TelegramMessageMapper
 {
     /// <param name="message">One message of a response</param>
     /// <param name="selfUserId">The account's own Telegram user id</param>
-    /// <param name="withPreview">Whether the preview may leave the mapper</param>
-    internal static TelegramMessageInfo? ToInfo(MessageBase? message, long selfUserId, bool withPreview) => message switch
+    /// <param name="readMode">How much of the text may leave the mapper</param>
+    internal static TelegramMessageInfo? ToInfo(MessageBase? message, long selfUserId, NotificationReadMode readMode) => message switch
     {
-        Message { id: > 0 } text => FromMessage(text, selfUserId, withPreview),
+        Message { id: > 0 } text => FromMessage(text, selfUserId, readMode),
         MessageService { id: > 0 } service => FromService(service, selfUserId),
         _ => null,
     };
 
-    private static TelegramMessageInfo FromMessage(Message text, long selfUserId, bool withPreview)
+    private static TelegramMessageInfo FromMessage(Message text, long selfUserId, NotificationReadMode readMode)
     {
         var outgoing = text.flags.HasFlag(Message.Flags.out_);
         var preview = NotifyPreview.Build(text.message);
@@ -46,9 +51,23 @@ internal static class TelegramMessageMapper
             false,
             mentionsSelf,
             RepliesToAMessage(text.reply_to),
-            withPreview ? preview : string.Empty,
-            preview.Length == 0 ? LabelOf(text.media) : null);
+            TextOf(text.message, preview, readMode),
+            preview.Length == 0 ? LabelOf(text.media) : null,
+            ReplyToIdOf(text.reply_to));
     }
+
+    internal static string TextOf(string? message, string preview, NotificationReadMode readMode) => readMode switch
+    {
+        NotificationReadMode.Preview => preview,
+        NotificationReadMode.Text when preview.Length > 0 =>
+            TextSanitizer.Clean(TextSanitizer.RemoveFormatCharacters(message), TelegramDefaults.MaxBodyChars, allowLineBreaks: true).Trim(),
+        _ => string.Empty,
+    };
+
+    private static int? ReplyToIdOf(MessageReplyHeaderBase? header) =>
+        RepliesToAMessage(header) && header is MessageReplyHeader { reply_to_peer_id: null, reply_to_msg_id: > 0 } reply
+            ? reply.reply_to_msg_id
+            : null;
 
     private static TelegramMessageInfo FromService(MessageService service, long selfUserId)
     {

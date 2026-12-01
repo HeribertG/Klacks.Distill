@@ -5,6 +5,15 @@
   color: var(--colorLabel);
 }
 
+.warning {
+  margin: 12px 0 0;
+  color: var(--alertWarningText);
+}
+
+.telegram-confirm {
+  margin: 12px 0;
+}
+
 .field-status {
   min-height: 1.5em;
   color: var(--colorLabel);

@@ -2,7 +2,7 @@
 
 - Mail: mailboxes over IMAP (with a password or, for Microsoft mailboxes, a Microsoft sign-in). Always in Distill mode. Bulk mail (newsletters and similar) is detected and listed separately; it gets no note unless the relevance check or the owner promotes it.
 - Slack: the owner's own Slack user token, for messages addressed to him. Distill mode or notify-only.
-- Telegram: the owner's own Telegram account. Notify-only; the owner may switch an account to Distill mode himself, but for now Telegram messages are still read as short previews only and no Telegram message goes to a model.
+- Telegram: the owner's own Telegram account, for direct messages to him and mentions of him and replies to him in groups. Notify-only unless the owner switches that account to Distill mode himself (his own decision, per account; Telegram's API terms forbid using Telegram data for AI, which the warning before the switch says). In notify-only mode only a short preview is read; in Distill mode the new messages are summarised by the model.
 - WhatsApp and Signal: linked devices, delivered by a helper process that the owner links in the account settings. Always notify-only.
 - Mastodon: the owner's own account on his instance, for mentions, replies and direct messages addressed to him. Distill mode or notify-only.
 

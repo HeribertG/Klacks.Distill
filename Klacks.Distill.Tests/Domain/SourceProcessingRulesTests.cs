@@ -43,12 +43,12 @@ public class SourceProcessingRulesTests
     }
 
     [Test]
-    public void Telegram_may_be_switched_to_ai_but_stays_notify_only_while_its_reader_hands_out_previews_only()
+    public void Telegram_hands_out_text_only_for_an_account_the_owner_switched_to_ai()
     {
         SourceProcessingRules.AllowsAi(SourceKind.Telegram).ShouldBeTrue();
         SourceProcessingRules.AllowsModeChoice(SourceKind.Telegram).ShouldBeTrue();
-        SourceProcessingRules.HandsOutText(SourceKind.Telegram).ShouldBeFalse();
-        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.HandsOutText(SourceKind.Telegram).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
         SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
     }
 

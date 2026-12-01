@@ -50,6 +50,12 @@ public interface ITelegramConnection : IAsyncDisposable
     Task<TelegramMessagePage> GetHistoryAfterAsync(TelegramPeer peer, int afterId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// At most <paramref name="limit"/> messages of the chat with an id at or below <paramref name="messageId"/>, newest first. When the
+    /// message itself no longer exists, Telegram answers with the next older ones: the caller checks the id of the first message.
+    /// </summary>
+    Task<TelegramMessagePage> GetHistoryUpToAsync(TelegramPeer peer, int messageId, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
     /// One page of the messages of a group that mention the user (Telegram's own filter), newest first, with an id above
     /// <paramref name="afterId"/> and below <paramref name="belowId"/> (0 = from the newest), sent at or after <paramref name="sinceUtc"/>
     /// when it is given.

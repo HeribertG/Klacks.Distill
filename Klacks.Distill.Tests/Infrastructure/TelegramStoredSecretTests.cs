@@ -66,7 +66,7 @@ public class TelegramStoredSecretTests
     public void The_telegram_classes_that_hold_a_secret_print_none_of_it()
     {
         var session = new byte[] { 9, 8, 7 };
-        var request = new TelegramConnectionRequest(Guid.NewGuid(), 1, ApiHash, session, TelegramConnectionPurpose.Pass, false, 0);
+        var request = new TelegramConnectionRequest(Guid.NewGuid(), 1, ApiHash, session, TelegramConnectionPurpose.Pass, NotificationReadMode.None, 0);
         var sentCode = new TelegramSentCode(PhoneCodeHash, TelegramCodeDelivery.App, false);
 
         request.ToString()!.ShouldNotContain(ApiHash);

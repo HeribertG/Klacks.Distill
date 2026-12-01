@@ -12,10 +12,11 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="apiHash">The user's own api_hash</param>
 /// <param name="session">The stored session, null for a new sign-in</param>
 /// <param name="purpose">Selects the read-only allow-list</param>
-/// <param name="withPreview">Whether a message's preview may leave the mapper</param>
+/// <param name="readMode">How much of a message's text may leave the mapper: <see cref="NotificationReadMode.Text"/> (the capped body,
+/// only for an account whose owner switched AI on), <see cref="NotificationReadMode.Preview"/> or <see cref="NotificationReadMode.None"/></param>
 /// <param name="selfUserId">The account's own Telegram user id (0 while signing in), which decides "his own" and "mentions him"</param>
 public sealed class TelegramConnectionRequest(
-    Guid pacingKey, int apiId, string apiHash, byte[]? session, TelegramConnectionPurpose purpose, bool withPreview, long selfUserId)
+    Guid pacingKey, int apiId, string apiHash, byte[]? session, TelegramConnectionPurpose purpose, NotificationReadMode readMode, long selfUserId)
 {
     public long SelfUserId { get; } = selfUserId;
 
@@ -29,5 +30,5 @@ public sealed class TelegramConnectionRequest(
 
     public TelegramConnectionPurpose Purpose { get; } = purpose;
 
-    public bool WithPreview { get; } = withPreview;
+    public NotificationReadMode ReadMode { get; } = readMode;
 }

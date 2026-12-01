@@ -11,7 +11,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// One pass over one chat account (Slack, Telegram or Mastodon; design section 6.1): resolve the token; right before the read, take the account's mode, preview
 /// switch, bot switch and enabled flag again (<see cref="MessageProcessor.RefreshAsync"/>; an account removed or disabled by then is
-/// not read); read with the effective mode, the stored cursors (untracked
+/// not read); read with the effective mode (a reader that reads the account again under its own lock, the Telegram reader, reports the mode it
+/// really used, which can only be stricter: <see cref="ChatFetchResult.ReadMode"/>; the references of a read as a preview are flagged
+/// excluded from AI by that mode, never by the mode the pass started with), the stored cursors (untracked
 /// copies), the external ids stored in the search window and the external ids excluded from AI (kept out of every context); capture every returned message and notify or distill it with the shared
 /// rules (a blocked LLM only counts the message as waiting: chat positions do not wait, decision D22); store the cursors only after
 /// the references, so a pass that ends early (an exception or a cancellation) keeps the stored cursors in front of everything it did
@@ -103,11 +105,12 @@ internal sealed class ChatAccountPass(
             return;
         }
 
+        var readMode = fetch.ReadMode ?? mode;
         var handled = new List<string>(fetch.Messages.Count);
         foreach (var message in fetch.Messages)
         {
             counters.Fetched++;
-            if (await processor.ProcessMessageAsync(account, message, llm, counters, mode, cancellationToken) == MessageStep.AccountStopped)
+            if (await processor.ProcessMessageAsync(account, message, llm, counters, readMode, cancellationToken) == MessageStep.AccountStopped)
             {
                 LogStopped(account);
                 return;
@@ -145,7 +148,7 @@ internal sealed class ChatAccountPass(
         IReadOnlySet<string> aiExcluded, bool sourceUsable, PipelineCounters counters, ReadBudget budget, CancellationToken cancellationToken)
     {
         var floorUtc = RetentionFloor.Of(clock.UtcNow, PipelineDefaults.NoteRetentionDays);
-        var waiting = await messages.ListPendingChatAsync(account.Id, handled, floorUtc, SlackDefaults.MaxRereadsPerPass, cancellationToken);
+        var waiting = await messages.ListPendingChatAsync(account.Id, handled, floorUtc, RereadLimitOf(account.Kind), cancellationToken);
         var distilling = sourceUsable;
         string? error = null;
         foreach (var messageRef in waiting)
@@ -224,6 +227,9 @@ internal sealed class ChatAccountPass(
 
         return (error, false);
     }
+
+    private static int RereadLimitOf(SourceKind kind) =>
+        kind == SourceKind.Telegram ? TelegramDefaults.MaxRereadsPerPass : SlackDefaults.MaxRereadsPerPass;
 
     private sealed class ReadBudget(TimeProvider timeProvider)
     {

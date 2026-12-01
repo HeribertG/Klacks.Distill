@@ -59,6 +59,29 @@ public class WTelegramConnectionTests
     }
 
     [Test]
+    public async Task The_history_up_to_a_message_asks_for_the_message_and_the_older_ones_and_comes_back_newest_first()
+    {
+        var script = Script().Answer<TL.Methods.Messages_GetHistory>(_ => new Messages_Messages
+        {
+            messages = [Text(9), Text(11), Text(10), Text(12)],
+            users = new Dictionary<long, User> { [Anna] = new() { id = Anna, first_name = "Anna", access_hash = AnnaHash } },
+            chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetHistoryUpToAsync(AnnaPeer, 11, 6, CancellationToken.None);
+
+        var sent = script.Sent.OfType<TL.Methods.Messages_GetHistory>().Single();
+        sent.peer.ShouldBeOfType<InputPeerUser>().access_hash.ShouldBe(AnnaHash);
+        sent.offset_id.ShouldBe(12);
+        sent.add_offset.ShouldBe(0);
+        sent.limit.ShouldBe(6);
+        sent.min_id.ShouldBe(0);
+        sent.max_id.ShouldBe(0);
+        page.Messages.Select(message => message.Id).ShouldBe([11, 10, 9]);
+    }
+
+    [Test]
     public async Task The_history_of_a_supergroup_reads_the_channel_answer()
     {
         var script = Script().Answer<TL.Methods.Messages_GetHistory>(_ => new Messages_ChannelMessages
@@ -815,7 +838,7 @@ public class WTelegramConnectionTests
         byte[] stored = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
         var request = new TelegramConnectionRequest(
             Guid.NewGuid(), ScriptedTelegramClient.TestApiId, ScriptedTelegramClient.TestApiHash, stored, TelegramConnectionPurpose.Pass,
-            withPreview: true, selfUserId: Self);
+            NotificationReadMode.Preview, selfUserId: Self);
         var connection = new WTelegramConnection(
             request,
             new TelegramCallPacer(TimeProvider.System, TimeSpan.Zero),
@@ -856,7 +879,7 @@ public class WTelegramConnectionTests
             save => new ScriptedTelegramClient(script, purpose, save));
 
     private static TelegramConnectionRequest Request(TelegramConnectionPurpose purpose) =>
-        new(Guid.NewGuid(), ScriptedTelegramClient.TestApiId, ScriptedTelegramClient.TestApiHash, null, purpose, withPreview: true, selfUserId: Self);
+        new(Guid.NewGuid(), ScriptedTelegramClient.TestApiId, ScriptedTelegramClient.TestApiHash, null, purpose, NotificationReadMode.Preview, selfUserId: Self);
 
     private static Message Text(int id) => new() { id = id, date = Sent, message = "x", peer_id = new PeerUser { user_id = Anna } };
 }

@@ -95,7 +95,7 @@ public sealed class TelegramAccountSession(
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramDefaults.ConnectionTestTimeoutSeconds), timeProvider);
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         var connection = connections.Create(new TelegramConnectionRequest(
-            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Test, false, selfId));
+            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Test, NotificationReadMode.None, selfId));
         try
         {
             await connection.ConnectAsync(bounded.Token);
@@ -165,7 +165,7 @@ public sealed class TelegramAccountSession(
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TelegramDefaults.LogOutTimeoutSeconds), timeProvider);
         var connection = connections.Create(new TelegramConnectionRequest(
-            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Removal, false, 0));
+            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Removal, NotificationReadMode.None, 0));
         try
         {
             await connection.ConnectAsync(timeout.Token);

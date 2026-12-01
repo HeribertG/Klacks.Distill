@@ -34,6 +34,15 @@ public class AiEligibleAccountsTests
         }
     }
 
+    [TestCase(SourceProcessingMode.Distill, true)]
+    [TestCase(SourceProcessingMode.NotifyOnly, false)]
+    public void A_telegram_account_is_offered_to_the_assistant_only_when_the_owner_switched_it_to_distill(SourceProcessingMode stored, bool offered)
+    {
+        var account = new SourceAccount { Kind = SourceKind.Telegram, ProcessingMode = stored };
+
+        AiEligibleAccounts.EffectiveModeIsDistill.Compile()(account).ShouldBe(offered);
+    }
+
     [Test]
     public void Only_a_summary_a_template_and_a_content_label_are_released_as_gist()
     {

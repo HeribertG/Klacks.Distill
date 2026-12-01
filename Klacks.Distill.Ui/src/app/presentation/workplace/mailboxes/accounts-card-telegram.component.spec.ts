@@ -28,7 +28,7 @@ const telegram = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountS
   needsSignIn: false,
   kind: 'Telegram',
   processingMode: 'NotifyOnly',
-  aiAllowed: false,
+  aiAllowed: true,
   notifyPreviewEnabled: true,
   includeBotMessages: true,
   iconKey: null,
@@ -83,7 +83,8 @@ describe('AccountsCardComponent: Telegram accounts', () => {
 
       const intro = textOf(host.querySelector('.intro'));
       expect(intro).toContain('asks Telegram to end a sign-in of its own when you remove the account, when you sign in again (it then ends the replaced one) and when a sign-in fails that Telegram may already have accepted');
-      expect(intro).toContain('For now, Telegram messages do not go to an AI.');
+      expect(intro).toContain('Telegram messages go to an AI only if you switch that on yourself for a Telegram account (with the mode icon, after a warning); until then a Telegram account runs without AI.');
+      expect(intro).not.toContain('For now');
     });
   });
 
@@ -95,9 +96,21 @@ describe('AccountsCardComponent: Telegram accounts', () => {
       expect(textOf(row[0])).toBe('Mein Telegram');
       expect(textOf(row[1])).toBe('Anna (…42)');
       expect(textOf(row[2]).startsWith('Telegram ')).toBe(true);
-      expect(textOf(row[2].querySelector('small.mode'))).toBe('Mode: only notify, without AI (for now)');
+      expect(textOf(row[2].querySelector('small.mode'))).toBe('Mode: only notify, without AI');
       expect(row[2].querySelector('.workspace')).toBeNull();
       expect(textOf(row[4])).toBe('OK');
+    });
+
+    it('shows "summarise with AI" for an account the user switched AI on for', async () => {
+      await open([telegram({ processingMode: 'Distill' })]);
+
+      expect(textOf(cells(rows()[0])[2].querySelector('small.mode'))).toBe('Mode: summarise with AI (switched on by you)');
+    });
+
+    it('shows "unknown" for a mode this UI does not know', async () => {
+      await open([telegram({ processingMode: 'Summarise' as SourceAccountSummary['processingMode'] })]);
+
+      expect(textOf(cells(rows()[0])[2].querySelector('small.mode'))).toBe('Mode: unknown');
     });
 
     it('offers the test, a new sign-in, the mode, the appearance and delete, never a password or key action', async () => {

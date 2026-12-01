@@ -11,9 +11,9 @@
  * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
- * A Telegram account shows its shortened user name, "Telegram", that it runs only notifying without AI (for now) and, when that switch is off, that it reads
+ * A Telegram account shows its shortened user name, "Telegram", its processing mode in its own words ("only notify, without AI" until the user switched AI on for this account, then "summarise with AI") and, when that switch is off, that it reads
  * no messages from bots and apps. It offers the connection test, "Neu anmelden" (highlighted when Telegram no longer accepts the
- * sign-in; the Telegram dialog at the phone number), "Modus ändern" (preview and bot switch only), "Anpassen" and delete. Delete
+ * sign-in; the Telegram dialog at the phone number), "Modus ändern" (mode, preview and bot switch; the dialog asks for a confirmation before AI is switched on), "Anpassen" and delete. Delete
  * has its own text: Distill also ends its own Telegram sign-in. When that log-out failed, the page says where to end the device
  * in Telegram. The add button offers Telegram as a third kind.
  * A Mastodon account shows the host of its instance (as text), its processing mode and, only when that switch is off, that it reads
@@ -80,7 +80,7 @@ import { MailboxAddResult } from './mailbox-add-dialog/mailbox-add-result.type';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
 import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-password-target.interface';
 import { ProcessingModeDialogComponent } from './processing-mode-dialog/processing-mode-dialog.component';
-import { PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
+import { PROCESSING_MODE_ROW_KEYS, TELEGRAM_PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
 import { MastodonAddDialogComponent } from './mastodon-add-dialog/mastodon-add-dialog.component';
 import { MastodonAddResult } from './mastodon-add-dialog/mastodon-add-result.interface';
 import { MastodonTokenDialogComponent } from './mastodon-token-dialog/mastodon-token-dialog.component';
@@ -100,7 +100,6 @@ const DELETE_MASTODON_MESSAGE_KEY = 'mailboxes.delete.message-mastodon';
 const DELETE_TELEGRAM_TITLE_KEY = 'mailboxes.delete.title-telegram';
 const DELETE_TELEGRAM_MESSAGE_KEY = 'mailboxes.delete.message-telegram';
 const DELETE_UNKNOWN_MESSAGE_KEY = 'mailboxes.delete.message-unknown';
-const TELEGRAM_MODE_KEY = 'mailboxes.mode.telegram';
 const UNKNOWN_MODE_KEY = 'mailboxes.mode.unknown';
 const STALE_ERROR_KEY = 'mailboxes.stale-error';
 const SLACK_STALE_ERROR_KEY = 'mailboxes.stale-error-slack';
@@ -201,9 +200,9 @@ export class AccountsCardComponent implements OnInit {
   }
 
   protected modeKey(account: SourceAccountSummary): string {
-    if (this.isTelegram(account)) return TELEGRAM_MODE_KEY;
+    const keys = this.isTelegram(account) ? TELEGRAM_PROCESSING_MODE_ROW_KEYS : PROCESSING_MODE_ROW_KEYS;
     const mode = account.processingMode;
-    return Object.hasOwn(PROCESSING_MODE_ROW_KEYS, mode) ? PROCESSING_MODE_ROW_KEYS[mode] : UNKNOWN_MODE_KEY;
+    return Object.hasOwn(keys, mode) ? keys[mode] : UNKNOWN_MODE_KEY;
   }
 
   protected isMail(account: SourceAccountSummary): boolean {

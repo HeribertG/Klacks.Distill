@@ -75,7 +75,7 @@ public class TelegramAccountSessionTests
         request.Purpose.ShouldBe(TelegramConnectionPurpose.Test);
         request.Session.ShouldBe(new byte[] { 1, 2, 3 });
         request.ApiId.ShouldBe(ApiId);
-        request.WithPreview.ShouldBeFalse();
+        request.ReadMode.ShouldBe(NotificationReadMode.None);
         request.SelfUserId.ShouldBe(FakeTelegram.SelfUserId);
         _world.DisposeCalls[_account.Id].ShouldBe(1);
         _world.OpenConnections.ShouldBe(0);

@@ -4,7 +4,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
 /// What kind of source an account reads. Stored as a number: append new values at the end, never renumber. WhatsApp and
-/// Signal are read only in <see cref="SourceProcessingMode.NotifyOnly"/> (no AI); Telegram is read as previews only for now (its stored mode may be Distill, its effective mode is NotifyOnly, see SourceProcessingRules); WhatsApp and Signal are linked devices whose
+/// Signal are read only in <see cref="SourceProcessingMode.NotifyOnly"/> (no AI); Telegram is notify-only until the owner switches the account to Distill mode (his own decision, per account; its reader then hands out the capped body and the context, see SourceProcessingRules); WhatsApp and Signal are linked devices whose
 /// messages a helper process delivers (<see cref="SourceAuthKind.LinkedDevice"/>). Mastodon is a chat account whose notification
 /// list holds the mentions, replies and direct messages addressed to the owner; it may use AI like Slack.
 /// </summary>

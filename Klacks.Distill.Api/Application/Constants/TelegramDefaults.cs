@@ -20,6 +20,12 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// account's and the sign-in's flood gate and the pass's stop). A connection test connects and reads the own user within
 /// <see cref="ConnectionTestTimeoutSeconds"/>. The scan stops at the watermark less <see cref="WatermarkMarginMinutes"/>. User
 /// <see cref="ServiceAccountUserId"/> is Telegram's own service account (login codes, new-login alerts) and is never noted.
+/// An account switched to AI by its owner hands out the capped body of at most <see cref="MaxBodyChars"/> characters and, for a direct
+/// message, the <see cref="ContextMessages"/> messages before it in the same chat; for a group mention or reply the replied-to message,
+/// at most <see cref="MaxReplyContextCallsPerGroupPerPass"/> such reads per group and pass. Every context read is one of the chat calls
+/// above, so the bounds still hold. Reading one stored message again (<see cref="MaxRereadsPerPass"/> of them at most per account pass,
+/// each on its own connection) takes at most <see cref="MaxPacedCallsPerReread"/> paced calls: the pinned chats, the chat list pages
+/// until the chat is found, and <see cref="RereadHistoryCalls"/> history calls.
 /// Sign-in: at most <see cref="MaxPendingSignIns"/> waiting, each alive <see cref="SignInLifetimeSeconds"/>, <see cref="MaxCodeTries"/>
 /// codes and <see cref="MaxPasswordTries"/> passwords, a new code not before <see cref="CodeResendAfterSeconds"/>. The device name shown
 /// in the user's Telegram "Devices" list is <see cref="DeviceModel"/>.
@@ -37,6 +43,13 @@ public static class TelegramDefaults
     public const int PinnedDialogCalls = 1;
     public const int MaxPacedCallsPerPass = MaxDialogPages + PinnedDialogCalls + MaxPeerCallsPerPass;
     public const int HistoryPageSize = 50;
+    public const int MaxBodyChars = 4000;
+    public const int ContextMessages = 5;
+    public const int MaxContextChars = SlackDefaults.MaxContextChars / SlackDefaults.MaxContextLines * ContextMessages;
+    public const int MaxReplyContextCallsPerGroupPerPass = 5;
+    public const int RereadHistoryCalls = 2;
+    public const int MaxPacedCallsPerReread = PinnedDialogCalls + MaxDialogPages + RereadHistoryCalls;
+    public const int MaxRereadsPerPass = MaxPacedCallsPerPass / MaxPacedCallsPerReread;
     public const int ProbeLimit = 1;
     public const int MinCallSpacingMilliseconds = 1000;
     public const int FloodRetryThresholdSeconds = 5;

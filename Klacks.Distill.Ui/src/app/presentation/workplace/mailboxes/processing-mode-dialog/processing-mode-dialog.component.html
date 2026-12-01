@@ -7,13 +7,30 @@
     <app-processing-mode-choice
       idPrefix="processing-mode"
       [aiAllowed]="aiAllowed()"
-      [noAiReasonKey]="noAiReasonKey()"
+      [noAiReasonKey]="noAiReasonKey"
       [previewHintKey]="previewHintKey()"
       [distillHintKey]="distillHintKey()"
       [disabled]="busy()"
-      [(mode)]="mode"
+      [mode]="mode()"
+      (modeChange)="chooseMode($event)"
       [(previewEnabled)]="previewEnabled"
     />
+    @if (telegramAiWarningShown()) {
+      <p class="warning" id="processing-mode-telegram-warning" role="note">{{ telegramAiWarningKey | translate }}</p>
+      <div class="form-check telegram-confirm">
+        <input
+          #telegramConfirmBox
+          class="form-check-input"
+          type="checkbox"
+          id="processing-mode-telegram-confirm"
+          aria-describedby="processing-mode-telegram-warning"
+          [checked]="telegramAiConfirmed()"
+          [disabled]="busy()"
+          (change)="telegramAiConfirmed.set(telegramConfirmBox.checked)"
+        />
+        <label class="form-check-label" for="processing-mode-telegram-confirm">{{ telegramAiUnderstoodKey | translate }}</label>
+      </div>
+    }
     @if (botSwitchShown()) {
       <app-bot-messages-switch
         idPrefix="processing-mode"
@@ -37,6 +54,6 @@
   </div>
   <div class="modal-footer">
     <button type="button" class="btn cancel-btn" id="processing-mode-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
-    <button type="submit" class="btn save-btn" id="processing-mode-submit" [disabled]="busy()">{{ 'common.save' | translate }}</button>
+    <button type="submit" class="btn save-btn" id="processing-mode-submit" [disabled]="!canSave()">{{ 'common.save' | translate }}</button>
   </div>
 </form>

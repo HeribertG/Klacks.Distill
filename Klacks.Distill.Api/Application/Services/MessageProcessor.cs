@@ -21,8 +21,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// pair no pass reads has no platform; its messages take the no-AI path below). A message of a chat account received at or before
 /// the retention floor (<see cref="RetentionFloor"/>) is passed over before anything is stored, also when the reader delivered it;
 /// the reader's cursors are stored as it returned them. A reference is flagged "excluded from
-/// AI" at capture when its account's effective mode is NotifyOnly, which is decided by the ACCOUNT's kind (a Telegram account's
-/// references are always excluded, whatever the reader said), and never unflagged. A flagged reference, and every pending reference of an account that is NotifyOnly
+/// AI" at capture when the mode the message was read with, or the account's effective mode right now, is NotifyOnly (the effective mode is
+/// decided by the ACCOUNT's kind and stored choice, never by the reader; a reader that read more strictly than it was told, as the Telegram
+/// reader does after it has re-read the account, says so in <see cref="ChatFetchResult.ReadMode"/>, and the chat pass hands that mode on), and never unflagged. A flagged reference, and every pending reference of an account that is NotifyOnly
 /// now, gets the template note (with the account's preview when it is on and the message is at hand) before the bulk check and every
 /// LLM gate: no model, a budget of 0 or a provider that is down never blocks it, no token is counted, and it uses no attempt unless
 /// storing fails. A new mail reference stores the service verdict (<see cref="ServiceAuthenticityRule"/>, decided once from the
@@ -32,7 +33,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <see cref="AiExclusionGuard"/>; a reference that may not reach a model (here, or refused by a model-facing component with
 /// <see cref="AiExcludedMessageException"/>) is a programming error: it is logged as an error with its id only and marked failed at
 /// once. Right before a chat message with context is distilled, the context ids are checked again against the references excluded
-/// from AI (and every line older than the retention floor, or without a readable Slack time, is dropped first: a purged reference no
+/// from AI (and every line older than the retention floor, or without a readable send time (Slack's id, or the line's own time), is dropped first: a purged reference no
 /// longer carries its exclusion) (one ids-only query, so a reference flagged earlier in the same pass counts); such lines are dropped and the distiller gets
 /// the excluded ids, so it refuses any that slipped through. A group message is captured with the group label of the note language as its subject (<see cref="ChatNoteTextSelector"/>);
 /// every other subject is stored as the reader gave it. The preview switch of the account is absolute: with it off, no template note
@@ -690,7 +691,7 @@ internal sealed class MessageProcessor(
 
         var floorUtc = RetentionFloor.Of(clock.UtcNow, PipelineDefaults.NoteRetentionDays);
         var young = context
-            .Where(line => ChatMessageId.TryGetSentUtc(line.ExternalId, out var sentUtc) && !RetentionFloor.IsTooOld(sentUtc, floorUtc))
+            .Where(line => line.TryGetSentUtc(out var sentUtc) && !RetentionFloor.IsTooOld(sentUtc, floorUtc))
             .ToList();
         var excluded = await messages.ListAiExcludedExternalIdsAsync(
             account.Id, young.Select(line => line.ExternalId).ToList(), cancellationToken);

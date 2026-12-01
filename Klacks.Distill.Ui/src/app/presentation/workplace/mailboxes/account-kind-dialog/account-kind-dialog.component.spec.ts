@@ -38,9 +38,10 @@ describe('AccountKindDialogComponent', () => {
     expect(host.querySelector('#account-kind-slack')?.getAttribute('aria-describedby')).toBe('account-kind-slack-hint');
   });
 
-  it('offers Telegram with one plain sentence that says it always runs without AI', () => {
+  it('offers Telegram with one plain sentence that says it runs without AI until the user switches it on', () => {
     expect(textOf(host.querySelector('#account-kind-telegram'))).toBe('Telegram');
-    expect(textOf(host.querySelector('#account-kind-telegram-hint'))).toContain('Without AI for now');
+    expect(textOf(host.querySelector('#account-kind-telegram-hint'))).toContain('Without AI until you switch it on yourself in the mode settings of the account');
+    expect(textOf(host.querySelector('#account-kind-telegram-hint'))).not.toContain('for now');
     expect(host.querySelector('#account-kind-telegram')?.getAttribute('aria-describedby')).toBe('account-kind-telegram-hint');
   });
 

@@ -95,7 +95,6 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
         {
             entity.ToTable("message_ref", table =>
             {
-                table.HasCheckConstraint(MessageRefCheckConstraints.TelegramExcludedName, MessageRefCheckConstraints.TelegramExcluded);
                 table.HasCheckConstraint(MessageRefCheckConstraints.ExpiredHoldsNoTextName, MessageRefCheckConstraints.ExpiredHoldsNoText);
                 table.HasCheckConstraint(
                     MessageRefCheckConstraints.ServiceKeyMatchesAuthenticityName, MessageRefCheckConstraints.ServiceKeyMatchesAuthenticity);

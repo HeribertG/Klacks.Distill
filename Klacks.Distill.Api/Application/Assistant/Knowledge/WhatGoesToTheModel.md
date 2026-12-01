@@ -7,7 +7,7 @@ When the owner asks the assistant something, the model that answers receives:
 It is never the original mail: Distill does not store message bodies, so they cannot be sent. A note whose summary is only a preview of the other person's message is sent without that summary.
 
 Never sent at all:
-- notes and messages that are excluded from AI (messages of a source in notify-only mode, such as Telegram, WhatsApp and Signal, and every message that was marked excluded from AI when it was captured);
+- notes and messages that are excluded from AI (messages of a source in notify-only mode, such as WhatsApp, Signal and Telegram not switched on, and every message that was marked excluded from AI when it was captured);
 - notes of an account that was switched to notify-only later: they disappear from the assistant's view at once;
 - passwords, tokens, hosts, user names, external ids, links and other secrets of accounts.
 
@@ -17,4 +17,4 @@ Honest limit: Distill has no register of people. Only the sender names and sende
 
 When the default model's address looks local, nothing is masked, and the switch cannot change that: the local judgement comes first. Whether an address is local is judged by the address alone: a loopback or private network address, a name ending in ".local", and any host name without a dot (a container name such as "ollama", or a container proxy such as "litellm"). Distill cannot see where such an address really leads: a proxy on localhost or under a short name (a DNS suffix can turn it into a public server) that forwards to a cloud service sends everything unmasked. The owner is responsible that a local address really is local. To have such a connection masked, use a host name with a dot that does not end in ".local" (for example "litellm.example.org").
 
-A separate fact the owner should know: the mail processing (the pipeline that writes the notes) sends the sender, subject and a part of the body of every message that is eligible for AI to the chosen model, unmasked. The masking of the assistant protects the assistant's conversation only, not the mail processing. Whether the mail processing is masked later is the owner's open decision.
+A separate fact the owner should know: the mail processing (the pipeline that writes the notes, chat messages included) sends the sender, subject and a part of the body of every message that is eligible for AI to the chosen model, unmasked, with a few earlier messages for a chat message. The masking of the assistant protects the assistant's conversation only, not the mail processing. Whether the mail processing is masked later is the owner's open decision.

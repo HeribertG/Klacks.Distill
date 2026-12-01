@@ -10,6 +10,7 @@ using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
@@ -96,24 +97,207 @@ public class TelegramPipelineTests
     }
 
     [Test]
-    public async Task A_distill_telegram_account_is_still_read_as_previews_and_no_model_is_called_until_the_text_is_handed_out()
+    public async Task A_notify_only_telegram_account_never_calls_a_model_even_with_a_model_and_a_budget()
     {
-        await using (var seed = TestDatabase.CreateContext())
-        {
-            (await new SourceAccountRepository(seed).SaveProcessingModeAsync(
-                TelegramAccount, SourceProcessingMode.Distill, true, false, CancellationToken.None)).ShouldBeTrue();
-        }
-
+        _provider.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>()).Returns(ProviderAnswer());
         await using var context = TestDatabase.CreateContext();
 
         var result = await CreatePipeline(context, realModelComponents: true).RunOnceAsync(CancellationToken.None);
 
         result.Notified.ShouldBe(2);
-        await _provider.DidNotReceiveWithAnyArgs().ProcessAsync(default!, default);
+        result.Distilled.ShouldBe(0);
+        _provider.ReceivedCalls().ShouldBeEmpty();
         await using var check = TestDatabase.CreateContext();
-        (await check.LlmUsageDays.CountAsync()).ShouldBe(0);
         (await check.MessageRefs.AsNoTracking().ToListAsync()).ShouldAllBe(reference => reference.ExcludedFromAi);
         (await check.MessageNotes.AsNoTracking().ToListAsync()).ShouldAllBe(note => note.WithoutAi && note.GistKind != NoteGistKind.Summary);
+    }
+
+    [Test]
+    public async Task A_distill_telegram_account_hands_the_text_and_the_context_to_the_distiller_and_stores_unflagged_references()
+    {
+        await SwitchOnAsync();
+        _world.Chats["u2000"].Messages.Add(new FakeTelegramMessage(3, Connected.AddMinutes(7), 2000, "Folgefrage"));
+        await using var context = TestDatabase.CreateContext();
+
+        var result = await CreatePipeline(context, realModelComponents: false).RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(3);
+        result.Notified.ShouldBe(0);
+        _distiller.Messages.ShouldAllBe(message => message.Platform == MessagePlatform.Telegram);
+        var third = _distiller.Messages.Single(message => message.ExternalId == "u2000:3");
+        third.BodyText.ShouldBe("Folgefrage");
+        third.Context!.Select(line => line.ExternalId).ShouldBe(["u2000:1"]);
+        third.Context[0].Text.ShouldContain("text-marker-8c9d");
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.AsNoTracking().ToListAsync()).ShouldAllBe(reference => !reference.ExcludedFromAi && reference.State == ProcessingState.Distilled);
+        (await check.MessageNotes.AsNoTracking().ToListAsync()).ShouldAllBe(note => !note.WithoutAi && note.GistKind == NoteGistKind.Summary);
+        (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_text_of_a_distill_telegram_account_reaches_the_provider_in_the_chat_prompt_after_the_guard()
+    {
+        await SwitchOnAsync();
+        var requests = new List<LLMProviderRequest>();
+        _provider.ProcessAsync(Arg.Do<LLMProviderRequest>(requests.Add), Arg.Any<CancellationToken>()).Returns(ProviderAnswer());
+        await using var context = TestDatabase.CreateContext();
+
+        var result = await CreatePipeline(context, realModelComponents: true).RunOnceAsync(CancellationToken.None);
+
+        result.Distilled.ShouldBe(2);
+        requests.Count.ShouldBe(2);
+        requests.ShouldContain(request => request.Message.Contains("text-marker-8c9d", StringComparison.Ordinal)
+            && request.Message.Contains("Platform: Telegram", StringComparison.Ordinal)
+            && request.Message.Contains("Where: Direct message", StringComparison.Ordinal));
+        requests.ShouldAllBe(request => !request.Message.Contains("u2000", StringComparison.Ordinal));
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.AsNoTracking().ToListAsync()).ShouldAllBe(reference => !reference.ExcludedFromAi);
+    }
+
+    [Test]
+    public async Task A_reference_captured_earlier_as_a_preview_stays_excluded_and_is_never_sent_not_even_as_context()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            foreach (var id in new[] { 1, 2 })
+            {
+                var reference = new MessageRef
+                {
+                    Id = Guid.NewGuid(), SourceAccountId = TelegramAccount, ExternalId = $"u2000:{id}", Platform = MessagePlatform.Telegram,
+                    SenderName = "Anna", SenderAddress = "u2000", Subject = "Anna", ReceivedUtc = Connected.AddMinutes(4 + id),
+                    CreatedUtc = Connected.AddMinutes(4 + id), State = ProcessingState.Distilled, ChatContext = ChatContext.DirectMessage,
+                    ExcludedFromAi = true,
+                };
+                context.MessageRefs.Add(reference);
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await SwitchOnAsync();
+        _world.Chats["u2000"].Messages.Add(new FakeTelegramMessage(3, Connected.AddMinutes(7), 2000, "Folgefrage"));
+        var requests = new List<LLMProviderRequest>();
+        _provider.ProcessAsync(Arg.Do<LLMProviderRequest>(requests.Add), Arg.Any<CancellationToken>()).Returns(ProviderAnswer());
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var result = await CreatePipeline(context, realModelComponents: true).RunOnceAsync(CancellationToken.None);
+
+            result.Distilled.ShouldBe(1);
+        }
+
+        requests.Count.ShouldBe(1);
+        requests[0].Message.ShouldContain("Folgefrage");
+        requests[0].Message.ShouldNotContain("text-marker-8c9d");
+        await using var check = TestDatabase.CreateContext();
+        var references = await check.MessageRefs.AsNoTracking().OrderBy(reference => reference.ExternalId).ToListAsync();
+        references.Select(reference => (reference.ExternalId, reference.ExcludedFromAi)).ShouldBe(
+            [("u2000:1", true), ("u2000:2", true), ("u2000:3", false)]);
+    }
+
+    [Test]
+    public async Task A_read_that_the_reader_made_stricter_than_the_account_flags_its_references_and_sends_nothing()
+    {
+        await SwitchOnAsync();
+        var reader = Substitute.For<IChatSourceReader>();
+        var preview = new SourceMessage(
+            0, "u2000:5", "Anna", "u2000", "Anna", Connected.AddMinutes(9), "short preview", false, MessagePlatform.Telegram,
+            ChatContext.DirectMessage);
+        reader.FetchNewAsync(
+                Arg.Any<SourceAccount>(), Arg.Any<MailboxCredential>(), Arg.Any<SourceProcessingMode>(), Arg.Any<IReadOnlyList<ChatCursor>>(),
+                Arg.Any<IReadOnlySet<string>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new ChatFetchResult([preview], [], null, false, 0, ReadMode: SourceProcessingMode.NotifyOnly));
+        await using var context = TestDatabase.CreateContext();
+
+        var result = await CreatePipeline(context, realModelComponents: true, telegramReader: reader).RunOnceAsync(CancellationToken.None);
+
+        result.Notified.ShouldBe(1);
+        result.Distilled.ShouldBe(0);
+        _provider.ReceivedCalls().ShouldBeEmpty();
+        await using var check = TestDatabase.CreateContext();
+        var reference = await check.MessageRefs.AsNoTracking().SingleAsync();
+        reference.ExcludedFromAi.ShouldBeTrue();
+        (await check.MessageNotes.AsNoTracking().SingleAsync()).WithoutAi.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_message_processor_keeps_only_telegram_context_lines_with_a_send_time_inside_the_retention_floor()
+    {
+        await SwitchOnAsync();
+        var floor = RetentionFloor.Of(Now, PipelineDefaults.NoteRetentionDays);
+        var reader = Substitute.For<IChatSourceReader>();
+        var message = new SourceMessage(
+            0, "u2000:5", "Anna", "u2000", "Anna", Now.AddMinutes(-5), "Und jetzt?", false, MessagePlatform.Telegram, ChatContext.DirectMessage,
+            [
+                new ChatContextLine("u2000:1", "Anna", "too old", SentUtc: floor.AddMinutes(-1)),
+                new ChatContextLine("u2000:2", "Anna", "recent", SentUtc: floor.AddMinutes(1)),
+                new ChatContextLine("u2000:3", "Anna", "no send time"),
+            ]);
+        reader.FetchNewAsync(
+                Arg.Any<SourceAccount>(), Arg.Any<MailboxCredential>(), Arg.Any<SourceProcessingMode>(), Arg.Any<IReadOnlyList<ChatCursor>>(),
+                Arg.Any<IReadOnlySet<string>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new ChatFetchResult([message], [], null, false, 0, ReadMode: SourceProcessingMode.Distill));
+        await using var context = TestDatabase.CreateContext();
+
+        await CreatePipeline(context, telegramReader: reader).RunOnceAsync(CancellationToken.None);
+
+        _distiller.Messages.Single().Context!.Select(line => line.Text).ShouldBe(["recent"]);
+    }
+
+    [Test]
+    public async Task A_waiting_distill_telegram_message_is_read_again_with_its_text_and_distilled()
+    {
+        await SwitchOnAsync();
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.MessageRefs.Add(new MessageRef
+            {
+                Id = Guid.NewGuid(), SourceAccountId = TelegramAccount, ExternalId = "u2000:1", Platform = MessagePlatform.Telegram,
+                SenderName = "Anna", SenderAddress = "u2000", Subject = "Anna", ReceivedUtc = Connected.AddMinutes(5),
+                CreatedUtc = Connected.AddMinutes(5), State = ProcessingState.Pending, ChatContext = ChatContext.DirectMessage, ExcludedFromAi = false,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var result = await CreatePipeline(context).RunOnceAsync(CancellationToken.None);
+
+            result.Distilled.ShouldBeGreaterThanOrEqualTo(1);
+        }
+
+        var reread = _distiller.Messages.Single(message => message.ExternalId == "u2000:1");
+        reread.BodyText.ShouldContain("text-marker-8c9d");
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.AsNoTracking().SingleAsync(reference => reference.ExternalId == "u2000:1")).State.ShouldBe(ProcessingState.Distilled);
+    }
+
+    [Test]
+    public async Task A_waiting_telegram_message_of_an_account_switched_back_to_notify_only_gets_its_template_note_and_nothing_is_read_again()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.MessageRefs.Add(new MessageRef
+            {
+                Id = Guid.NewGuid(), SourceAccountId = TelegramAccount, ExternalId = "u2000:77", Platform = MessagePlatform.Telegram,
+                SenderName = "Anna", SenderAddress = "u2000", Subject = "Anna", ReceivedUtc = Connected.AddMinutes(5),
+                CreatedUtc = Connected.AddMinutes(5), State = ProcessingState.Pending, ChatContext = ChatContext.DirectMessage, ExcludedFromAi = false,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await CreatePipeline(context, realModelComponents: true).RunOnceAsync(CancellationToken.None);
+        }
+
+        _provider.ReceivedCalls().ShouldBeEmpty();
+        _world.Calls.ShouldNotContain(call => call.StartsWith(FakeTelegramConnection.HistoryUpTo, StringComparison.Ordinal));
+        await using var check = TestDatabase.CreateContext();
+        var note = await check.MessageNotes.AsNoTracking()
+            .Join(check.MessageRefs.Where(reference => reference.ExternalId == "u2000:77"), note => note.MessageRefId, reference => reference.Id,
+                (note, _) => note)
+            .SingleAsync();
+        note.GistKind.ShouldBe(NoteGistKind.Template);
     }
 
     [Test]
@@ -454,6 +638,19 @@ public class TelegramPipelineTests
         (await check.ChatCursors.CountAsync()).ShouldBe(0);
         (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError
             .ShouldBe(nameof(SourcePlatformMismatchException));
+    }
+
+    private static LLMProviderResponse ProviderAnswer() => new()
+    {
+        Content = """{"topic":"Question","gist":"Anna asks something.","expectedAction":"Answer","deadline":null,"importance":3,"reason":"Direct question","language":"en","kind":"Request"}""",
+        Usage = new LLMUsage { InputTokens = 50, OutputTokens = 10 },
+    };
+
+    private static async Task SwitchOnAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        (await new SourceAccountRepository(context).SaveProcessingModeAsync(
+            TelegramAccount, SourceProcessingMode.Distill, true, true, CancellationToken.None)).ShouldBeTrue();
     }
 
     private static async Task AllowBotMessagesAsync(bool previewEnabled = true)

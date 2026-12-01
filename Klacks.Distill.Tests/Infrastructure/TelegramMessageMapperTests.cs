@@ -29,7 +29,7 @@ public class TelegramMessageMapperTests
     [Test]
     public void An_incoming_private_message_has_its_partner_as_sender_and_a_preview()
     {
-        var info = TelegramMessageMapper.ToInfo(Text("Hallo, kommst du morgen?", fromId: null, peerUser: Anna), Self, withPreview: true)!;
+        var info = TelegramMessageMapper.ToInfo(Text("Hallo, kommst du morgen?", fromId: null, peerUser: Anna), Self, NotificationReadMode.Preview)!;
 
         info.Id.ShouldBe(7);
         info.DateUtc.ShouldBe(Sent);
@@ -39,7 +39,7 @@ public class TelegramMessageMapperTests
         info.IsService.ShouldBeFalse();
         info.MentionsSelf.ShouldBeFalse();
         info.IsReply.ShouldBeFalse();
-        info.Preview.ShouldBe("Hallo, kommst du morgen?");
+        info.Text.ShouldBe("Hallo, kommst du morgen?");
         info.ContentLabel.ShouldBeNull();
     }
 
@@ -49,7 +49,7 @@ public class TelegramMessageMapperTests
         var message = Text("x", fromId: Anna, peerUser: Anna);
         message.date = DateTime.SpecifyKind(Sent, DateTimeKind.Unspecified);
 
-        var info = TelegramMessageMapper.ToInfo(message, Self, withPreview: true)!;
+        var info = TelegramMessageMapper.ToInfo(message, Self, NotificationReadMode.Preview)!;
 
         info.DateUtc.ShouldBe(Sent);
         info.DateUtc.Kind.ShouldBe(DateTimeKind.Utc);
@@ -58,9 +58,9 @@ public class TelegramMessageMapperTests
     [Test]
     public void With_the_preview_off_no_text_leaves_the_mapper()
     {
-        var info = TelegramMessageMapper.ToInfo(Text("secret text marker-91c2", fromId: Anna, peerUser: Anna), Self, withPreview: false)!;
+        var info = TelegramMessageMapper.ToInfo(Text("secret text marker-91c2", fromId: Anna, peerUser: Anna), Self, NotificationReadMode.None)!;
 
-        info.Preview.ShouldBeEmpty();
+        info.Text.ShouldBeEmpty();
         info.ContentLabel.ShouldBeNull();
         info.ToString().ShouldNotContain("marker-91c2");
     }
@@ -70,13 +70,13 @@ public class TelegramMessageMapperTests
     {
         var text = string.Concat(Enumerable.Repeat("\U0001F600", 2500));
 
-        var info = TelegramMessageMapper.ToInfo(Text(text, fromId: Anna, peerUser: Anna), Self, withPreview: true)!;
+        var info = TelegramMessageMapper.ToInfo(Text(text, fromId: Anna, peerUser: Anna), Self, NotificationReadMode.Preview)!;
 
-        info.Preview.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NotifyPreviewMaxLength);
-        info.Preview.ShouldBe(NotifyPreview.Build(text));
-        info.Preview.ShouldEndWith(NotifyPreview.Ellipsis);
-        text.ShouldStartWith(info.Preview[..^NotifyPreview.Ellipsis.Length]);
-        char.IsHighSurrogate(info.Preview[^(NotifyPreview.Ellipsis.Length + 1)]).ShouldBeFalse();
+        info.Text.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NotifyPreviewMaxLength);
+        info.Text.ShouldBe(NotifyPreview.Build(text));
+        info.Text.ShouldEndWith(NotifyPreview.Ellipsis);
+        text.ShouldStartWith(info.Text[..^NotifyPreview.Ellipsis.Length]);
+        char.IsHighSurrogate(info.Text[^(NotifyPreview.Ellipsis.Length + 1)]).ShouldBeFalse();
     }
 
     [Test]
@@ -84,12 +84,12 @@ public class TelegramMessageMapperTests
     {
         const string text = "‮abc​ def⁦ שלום";
 
-        var info = TelegramMessageMapper.ToInfo(Text(text, fromId: Anna, peerUser: Anna), Self, withPreview: true)!;
+        var info = TelegramMessageMapper.ToInfo(Text(text, fromId: Anna, peerUser: Anna), Self, NotificationReadMode.Preview)!;
 
-        info.Preview.ShouldBe(NotifyPreview.Build(text));
-        info.Preview.ShouldNotContain("‮");
-        info.Preview.ShouldNotContain("​");
-        info.Preview.ShouldContain("שלום");
+        info.Text.ShouldBe(NotifyPreview.Build(text));
+        info.Text.ShouldNotContain("‮");
+        info.Text.ShouldNotContain("​");
+        info.Text.ShouldContain("שלום");
     }
 
     [Test]
@@ -100,14 +100,14 @@ public class TelegramMessageMapperTests
         var withoutSender = Text("x", fromId: null, peerUser: Anna);
         withoutSender.flags |= Message.Flags.out_;
 
-        TelegramMessageMapper.ToInfo(withSender, Self, withPreview: true)!.Outgoing.ShouldBeTrue();
-        TelegramMessageMapper.ToInfo(withoutSender, Self, withPreview: true)!.SenderUserId.ShouldBe(Self);
+        TelegramMessageMapper.ToInfo(withSender, Self, NotificationReadMode.Preview)!.Outgoing.ShouldBeTrue();
+        TelegramMessageMapper.ToInfo(withoutSender, Self, NotificationReadMode.Preview)!.SenderUserId.ShouldBe(Self);
     }
 
     [Test]
     public void A_message_from_himself_in_a_group_has_him_as_sender()
     {
-        TelegramMessageMapper.ToInfo(Text("x", fromId: Self, peerUser: null), Self, withPreview: true)!.SenderUserId.ShouldBe(Self);
+        TelegramMessageMapper.ToInfo(Text("x", fromId: Self, peerUser: null), Self, NotificationReadMode.Preview)!.SenderUserId.ShouldBe(Self);
     }
 
     [Test]
@@ -119,12 +119,12 @@ public class TelegramMessageMapperTests
             action = new MessageActionChatEditTitle { title = Marker },
         };
 
-        var info = TelegramMessageMapper.ToInfo(service, Self, true)!;
+        var info = TelegramMessageMapper.ToInfo(service, Self, NotificationReadMode.Preview)!;
 
         info.Id.ShouldBe(8);
         info.IsService.ShouldBeTrue();
         info.SenderUserId.ShouldBe(Anna);
-        info.Preview.ShouldBeEmpty();
+        info.Text.ShouldBeEmpty();
         info.ContentLabel.ShouldBeNull();
         info.MentionsSelf.ShouldBeFalse();
         info.IsReply.ShouldBeFalse();
@@ -138,8 +138,8 @@ public class TelegramMessageMapperTests
         var other = Text("@Bob look", fromId: Anna, peerUser: null);
         other.entities = [new MessageEntityMentionName { user_id = 3000, offset = 0, length = 4 }];
 
-        TelegramMessageMapper.ToInfo(mention, Self, true)!.MentionsSelf.ShouldBeTrue();
-        TelegramMessageMapper.ToInfo(other, Self, true)!.MentionsSelf.ShouldBeFalse();
+        TelegramMessageMapper.ToInfo(mention, Self, NotificationReadMode.Preview)!.MentionsSelf.ShouldBeTrue();
+        TelegramMessageMapper.ToInfo(other, Self, NotificationReadMode.Preview)!.MentionsSelf.ShouldBeFalse();
     }
 
     [Test]
@@ -150,8 +150,8 @@ public class TelegramMessageMapperTests
         byEntity.flags |= Message.Flags.mentioned;
         var byTextOnly = Text("@owner look", fromId: Anna, peerUser: null);
 
-        TelegramMessageMapper.ToInfo(byEntity, Self, true)!.MentionsSelf.ShouldBeFalse();
-        TelegramMessageMapper.ToInfo(byTextOnly, Self, true)!.MentionsSelf.ShouldBeFalse();
+        TelegramMessageMapper.ToInfo(byEntity, Self, NotificationReadMode.Preview)!.MentionsSelf.ShouldBeFalse();
+        TelegramMessageMapper.ToInfo(byTextOnly, Self, NotificationReadMode.Preview)!.MentionsSelf.ShouldBeFalse();
     }
 
     [Test]
@@ -160,11 +160,11 @@ public class TelegramMessageMapperTests
         var reply = Text("yes", fromId: Anna, peerUser: null);
         reply.reply_to = new MessageReplyHeader { reply_to_msg_id = 3, quote_text = Marker };
 
-        var info = TelegramMessageMapper.ToInfo(reply, Self, true)!;
+        var info = TelegramMessageMapper.ToInfo(reply, Self, NotificationReadMode.Preview)!;
 
         info.IsReply.ShouldBeTrue();
         info.MentionsSelf.ShouldBeFalse();
-        info.Preview.ShouldBe("yes");
+        info.Text.ShouldBe("yes");
     }
 
     [Test]
@@ -176,7 +176,7 @@ public class TelegramMessageMapperTests
             flags = MessageReplyHeader.Flags.forum_topic | MessageReplyHeader.Flags.has_reply_to_msg_id, reply_to_msg_id = TopicTopId,
         };
 
-        TelegramMessageMapper.ToInfo(inTopic, Self, true)!.IsReply.ShouldBeFalse();
+        TelegramMessageMapper.ToInfo(inTopic, Self, NotificationReadMode.Preview)!.IsReply.ShouldBeFalse();
     }
 
     [Test]
@@ -191,7 +191,7 @@ public class TelegramMessageMapperTests
             reply_to_top_id = TopicTopId,
         };
 
-        TelegramMessageMapper.ToInfo(reply, Self, true)!.IsReply.ShouldBeTrue();
+        TelegramMessageMapper.ToInfo(reply, Self, NotificationReadMode.Preview)!.IsReply.ShouldBeTrue();
     }
 
     [Test]
@@ -205,7 +205,7 @@ public class TelegramMessageMapperTests
             flags = MessageReplyHeader.Flags.forum_topic | MessageReplyHeader.Flags.has_reply_to_msg_id, reply_to_msg_id = TopicTopId,
         };
 
-        var info = TelegramMessageMapper.ToInfo(mention, Self, true)!;
+        var info = TelegramMessageMapper.ToInfo(mention, Self, NotificationReadMode.Preview)!;
 
         info.IsReply.ShouldBeFalse();
         info.MentionsSelf.ShouldBeFalse();
@@ -243,40 +243,40 @@ public class TelegramMessageMapperTests
     [TestCaseSource(nameof(MediaLabels))]
     public void A_message_without_text_gets_the_label_of_its_media_in_every_mode_and_no_preview(MessageMedia media, string label)
     {
-        foreach (var withPreview in new[] { true, false })
+        foreach (var readMode in new[] { NotificationReadMode.Preview, NotificationReadMode.None, NotificationReadMode.Text })
         {
-            var info = TelegramMessageMapper.ToInfo(Media(media, string.Empty), Self, withPreview)!;
+            var info = TelegramMessageMapper.ToInfo(Media(media, string.Empty), Self, readMode)!;
 
             info.ContentLabel.ShouldBe(label);
-            info.Preview.ShouldBeEmpty();
+            info.Text.ShouldBeEmpty();
         }
     }
 
     [Test]
     public void A_text_of_format_and_control_characters_only_counts_as_no_text()
     {
-        var info = TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "​‮\u0007 "), Self, withPreview: true)!;
+        var info = TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "​‮\u0007 "), Self, NotificationReadMode.Preview)!;
 
-        info.Preview.ShouldBeEmpty();
+        info.Text.ShouldBeEmpty();
         info.ContentLabel.ShouldBe(NotifyPreviewLabels.Photo);
     }
 
     [Test]
     public void A_media_message_with_a_caption_gives_the_caption_as_preview_and_no_label()
     {
-        var info = TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "Look at this"), Self, withPreview: true)!;
+        var info = TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "Look at this"), Self, NotificationReadMode.Preview)!;
 
-        info.Preview.ShouldBe("Look at this");
+        info.Text.ShouldBe("Look at this");
         info.ContentLabel.ShouldBeNull();
-        TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "Look at this"), Self, withPreview: false)!.Preview.ShouldBeEmpty();
+        TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "Look at this"), Self, NotificationReadMode.None)!.Text.ShouldBeEmpty();
     }
 
     [Test]
     public void An_empty_text_message_has_neither_preview_nor_label()
     {
-        var info = TelegramMessageMapper.ToInfo(Text(string.Empty, fromId: Anna, peerUser: Anna), Self, withPreview: true)!;
+        var info = TelegramMessageMapper.ToInfo(Text(string.Empty, fromId: Anna, peerUser: Anna), Self, NotificationReadMode.Preview)!;
 
-        info.Preview.ShouldBeEmpty();
+        info.Text.ShouldBeEmpty();
         info.ContentLabel.ShouldBeNull();
     }
 
@@ -286,9 +286,9 @@ public class TelegramMessageMapperTests
         var withoutId = Text("x", fromId: Anna, peerUser: Anna);
         withoutId.id = 0;
 
-        TelegramMessageMapper.ToInfo(new MessageEmpty { id = 9 }, Self, true).ShouldBeNull();
-        TelegramMessageMapper.ToInfo(null, Self, true).ShouldBeNull();
-        TelegramMessageMapper.ToInfo(withoutId, Self, true).ShouldBeNull();
+        TelegramMessageMapper.ToInfo(new MessageEmpty { id = 9 }, Self, NotificationReadMode.Preview).ShouldBeNull();
+        TelegramMessageMapper.ToInfo(null, Self, NotificationReadMode.Preview).ShouldBeNull();
+        TelegramMessageMapper.ToInfo(withoutId, Self, NotificationReadMode.Preview).ShouldBeNull();
     }
 
     [Test]
@@ -297,10 +297,10 @@ public class TelegramMessageMapperTests
         var forwarded = Text("fwd", fromId: Anna, peerUser: Anna);
         forwarded.fwd_from = new MessageFwdHeader { from_name = Marker, from_id = new PeerUser { user_id = 3000 }, post_author = Marker };
 
-        var info = TelegramMessageMapper.ToInfo(forwarded, Self, true)!;
+        var info = TelegramMessageMapper.ToInfo(forwarded, Self, NotificationReadMode.Preview)!;
 
         info.SenderUserId.ShouldBe(Anna);
-        info.Preview.ShouldBe("fwd");
+        info.Text.ShouldBe("fwd");
     }
 
     [Test]
@@ -312,8 +312,8 @@ public class TelegramMessageMapperTests
         var asChannel = Text("anonymous admin", fromId: null, peerUser: null);
         asChannel.from_id = new PeerChannel { channel_id = Group };
 
-        TelegramMessageMapper.ToInfo(post, Self, true)!.SenderUserId.ShouldBeNull();
-        TelegramMessageMapper.ToInfo(asChannel, Self, true)!.SenderUserId.ShouldBeNull();
+        TelegramMessageMapper.ToInfo(post, Self, NotificationReadMode.Preview)!.SenderUserId.ShouldBeNull();
+        TelegramMessageMapper.ToInfo(asChannel, Self, NotificationReadMode.Preview)!.SenderUserId.ShouldBeNull();
     }
 
     [Test]
@@ -321,11 +321,85 @@ public class TelegramMessageMapperTests
     {
         var negative = Text("x", fromId: -1001234567890, peerUser: null);
 
-        TelegramMessageMapper.ToInfo(negative, Self, true)!.SenderUserId.ShouldBeNull();
+        TelegramMessageMapper.ToInfo(negative, Self, NotificationReadMode.Preview)!.SenderUserId.ShouldBeNull();
     }
 
     [Test]
-    public void Nothing_but_the_preview_is_kept_of_the_text_fields_of_a_message()
+    public void In_text_mode_the_body_is_kept_cleaned_and_capped_with_its_line_breaks()
+    {
+        var text = "Line one\u200b\u202e\nLine two\u0007\n\n\u05de\u05d9\u05dc\u05d4";
+
+        var info = TelegramMessageMapper.ToInfo(Text(text, fromId: Anna, peerUser: Anna), Self, NotificationReadMode.Text)!;
+
+        info.Text.ShouldBe("Line one\nLine two\n\n\u05de\u05d9\u05dc\u05d4");
+        info.ContentLabel.ShouldBeNull();
+    }
+
+    [Test]
+    public void In_text_mode_a_long_body_is_cut_at_the_cap_and_never_inside_a_surrogate_pair()
+    {
+        var text = new string('a', TelegramDefaults.MaxBodyChars - 1) + "😀" + new string('b', 100);
+
+        var info = TelegramMessageMapper.ToInfo(Text(text, fromId: Anna, peerUser: Anna), Self, NotificationReadMode.Text)!;
+
+        info.Text.Length.ShouldBeLessThanOrEqualTo(TelegramDefaults.MaxBodyChars);
+        char.IsHighSurrogate(info.Text[^1]).ShouldBeFalse();
+        info.Text.ShouldStartWith(new string('a', TelegramDefaults.MaxBodyChars - 1));
+    }
+
+    [Test]
+    public void In_preview_mode_a_long_body_still_gives_the_short_preview_only()
+    {
+        var text = new string('a', TelegramDefaults.MaxBodyChars);
+
+        var info = TelegramMessageMapper.ToInfo(Text(text, fromId: Anna, peerUser: Anna), Self, NotificationReadMode.Preview)!;
+
+        info.Text.ShouldBe(NotifyPreview.Build(text));
+        info.Text.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NotifyPreviewMaxLength);
+    }
+
+    [TestCase(NotificationReadMode.Text)]
+    [TestCase(NotificationReadMode.Preview)]
+    [TestCase(NotificationReadMode.None)]
+    public void A_message_without_text_keeps_its_media_label_in_every_mode(NotificationReadMode readMode)
+    {
+        var info = TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "\u200b \n"), Self, readMode)!;
+
+        info.Text.ShouldBeEmpty();
+        info.ContentLabel.ShouldBe(NotifyPreviewLabels.Photo);
+    }
+
+    [Test]
+    public void A_caption_is_kept_in_text_mode_and_the_media_label_is_not_added()
+    {
+        var info = TelegramMessageMapper.ToInfo(Media(new MessageMediaPhoto(), "Look at this"), Self, NotificationReadMode.Text)!;
+
+        info.Text.ShouldBe("Look at this");
+        info.ContentLabel.ShouldBeNull();
+    }
+
+    [Test]
+    public void A_reply_in_the_same_chat_carries_the_id_of_the_replied_to_message_and_other_replies_do_not()
+    {
+        var reply = Text("yes", fromId: Anna, peerUser: Anna);
+        reply.reply_to = new MessageReplyHeader { reply_to_msg_id = 41 };
+        var elsewhere = Text("yes", fromId: Anna, peerUser: Anna);
+        elsewhere.reply_to = new MessageReplyHeader { reply_to_msg_id = 41, reply_to_peer_id = new PeerChannel { channel_id = Group } };
+        var inTopic = Text("yes", fromId: Anna, peerUser: Anna);
+        inTopic.reply_to = new MessageReplyHeader
+        {
+            flags = MessageReplyHeader.Flags.forum_topic | MessageReplyHeader.Flags.has_reply_to_msg_id, reply_to_msg_id = TopicTopId,
+        };
+        var plain = Text("yes", fromId: Anna, peerUser: Anna);
+
+        TelegramMessageMapper.ToInfo(reply, Self, NotificationReadMode.Text)!.ReplyToId.ShouldBe(41);
+        TelegramMessageMapper.ToInfo(elsewhere, Self, NotificationReadMode.Text)!.ReplyToId.ShouldBeNull();
+        TelegramMessageMapper.ToInfo(inTopic, Self, NotificationReadMode.Text)!.ReplyToId.ShouldBeNull();
+        TelegramMessageMapper.ToInfo(plain, Self, NotificationReadMode.Text)!.ReplyToId.ShouldBeNull();
+    }
+
+    [Test]
+    public void Nothing_but_the_text_the_read_mode_allows_is_kept_of_the_text_fields_of_a_message()
     {
         var message = Media(new MessageMediaContact { phone_number = Marker, first_name = Marker, vcard = Marker }, "visible words");
         message.entities = [new MessageEntityTextUrl { url = Marker, offset = 0, length = 7 }];
@@ -333,12 +407,12 @@ public class TelegramMessageMapperTests
         message.post_author = Marker;
         message.reply_to = new MessageReplyHeader { reply_to_msg_id = 3, quote_text = Marker };
 
-        foreach (var withPreview in new[] { true, false })
+        foreach (var readMode in new[] { NotificationReadMode.Preview, NotificationReadMode.None, NotificationReadMode.Text })
         {
-            var info = TelegramMessageMapper.ToInfo(message, Self, withPreview)!;
+            var info = TelegramMessageMapper.ToInfo(message, Self, readMode)!;
 
-            new[] { info.Preview, info.ContentLabel ?? string.Empty, info.ToString() }.ShouldAllBe(value => !value.Contains(Marker));
-            info.Preview.ShouldBe(withPreview ? "visible words" : string.Empty);
+            new[] { info.Text, info.ContentLabel ?? string.Empty, info.ToString() }.ShouldAllBe(value => !value.Contains(Marker));
+            info.Text.ShouldBe(readMode == NotificationReadMode.None ? string.Empty : "visible words");
         }
     }
 

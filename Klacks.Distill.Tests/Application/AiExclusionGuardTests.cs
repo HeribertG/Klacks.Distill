@@ -17,8 +17,8 @@ namespace Klacks.Distill.Tests.Application;
 /// probe), a reference excluded from AI, a reference of another account, and every account whose effective mode is not Distill. A
 /// Telegram reference is refused when it is flagged excluded (captured in preview mode) even though its account is Distill now, and
 /// when its account is NotifyOnly even though the reference claims not to be excluded, so neither can reach the chat prompt
-/// (<see cref="ChatDistillerPrompt"/>, built only after the guard); and an unflagged reference of a Distill Telegram account is refused
-/// too, as long as the Telegram reader hands out previews only (<see cref="SourceProcessingRules.HandsOutText"/>).
+/// (<see cref="ChatDistillerPrompt"/>, built only after the guard); only an unflagged reference of a Distill Telegram account passes
+/// (<see cref="SourceProcessingRules.HandsOutText"/>), and the guard decides every combination of account mode and reference flag.
 /// </summary>
 [TestFixture]
 public class AiExclusionGuardTests
@@ -101,12 +101,24 @@ public class AiExclusionGuardTests
     }
 
     [Test]
-    public void A_telegram_reference_of_a_distill_account_never_passes_the_guard_while_the_reader_hands_out_previews_only()
+    public void An_unflagged_telegram_reference_of_a_distill_account_passes_the_guard()
     {
         var (account, reference) = TelegramOf(SourceProcessingMode.Distill, excludedFromAi: false);
 
-        AiExclusionGuard.IsAllowed(account, reference).ShouldBeFalse();
-        Should.Throw<AiExcludedMessageException>(() => AiExclusionGuard.EnsureAllowed(account, reference));
+        AiExclusionGuard.IsAllowed(account, reference).ShouldBeTrue();
+        Should.NotThrow(() => AiExclusionGuard.EnsureAllowed(account, reference));
+    }
+
+    [TestCase(SourceProcessingMode.Distill, false, true)]
+    [TestCase(SourceProcessingMode.Distill, true, false)]
+    [TestCase(SourceProcessingMode.NotifyOnly, false, false)]
+    [TestCase(SourceProcessingMode.NotifyOnly, true, false)]
+    public void The_guard_decides_a_telegram_reference_by_the_account_mode_and_the_reference_flag(
+        SourceProcessingMode mode, bool excludedFromAi, bool allowed)
+    {
+        var (account, reference) = TelegramOf(mode, excludedFromAi);
+
+        AiExclusionGuard.IsAllowed(account, reference).ShouldBe(allowed);
     }
 
     [Test]
@@ -119,8 +131,8 @@ public class AiExclusionGuardTests
     }
 
     [TestCase(SourceProcessingMode.Distill, true)]
-    [TestCase(SourceProcessingMode.Distill, false)]
     [TestCase(SourceProcessingMode.NotifyOnly, false)]
+    [TestCase(SourceProcessingMode.NotifyOnly, true)]
     public async Task A_telegram_reply_the_guard_refuses_never_reaches_the_chat_prompt_or_the_provider(
         SourceProcessingMode mode, bool excludedFromAi)
     {

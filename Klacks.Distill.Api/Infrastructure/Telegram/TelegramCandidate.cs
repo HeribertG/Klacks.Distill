@@ -2,13 +2,15 @@
 
 using System.Text;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Infrastructure.Telegram;
 
 /// <summary>
 /// A Telegram message addressed to the owner, found in this pass, before selection: ids (with the peer key of its chat), date, sender,
-/// chat label, context, the preview (empty when the account shows none) or the label key of a message without text, and whether a bot
-/// sent it. The string form shows the external id only.
+/// chat label, context, the text the read mode allows (the capped body, the preview, or empty) or the label key of a message without
+/// text, whether a bot sent it, and the context lines (only in a pass that reads the text). The string form shows the external id
+/// only.
 /// </summary>
 internal sealed record TelegramCandidate(
     string ExternalId,
@@ -19,9 +21,10 @@ internal sealed record TelegramCandidate(
     string SenderName,
     string ChatLabel,
     ChatContext Context,
-    string Preview,
+    string Text,
     string? ContentLabel,
-    bool IsFromBot)
+    bool IsFromBot,
+    IReadOnlyList<ChatContextLine>? ContextLines = null)
 {
     private bool PrintMembers(StringBuilder builder)
     {

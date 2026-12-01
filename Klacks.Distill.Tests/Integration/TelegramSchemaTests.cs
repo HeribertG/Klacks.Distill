@@ -74,7 +74,7 @@ public class TelegramSchemaTests
     }
 
     [Test]
-    public async Task A_telegram_reference_that_is_not_excluded_from_ai_is_rejected()
+    public async Task A_telegram_reference_that_is_not_excluded_from_ai_is_stored_because_the_constraint_is_gone()
     {
         var account = TelegramAccount("111111");
         await using (var context = TestDatabase.CreateContext())
@@ -84,14 +84,43 @@ public class TelegramSchemaTests
         }
 
         await using var refs = TestDatabase.CreateContext();
-        refs.MessageRefs.Add(new MessageRef
+        var reference = new MessageRef
         {
             Id = Guid.NewGuid(), SourceAccountId = account.Id, ExternalId = "u5:1", Platform = MessagePlatform.Telegram,
             ReceivedUtc = Now, CreatedUtc = Now, ChatContext = ChatContext.DirectMessage, ExcludedFromAi = false,
-        });
+        };
+        refs.MessageRefs.Add(reference);
+        await refs.SaveChangesAsync();
 
-        var exception = await Should.ThrowAsync<DbUpdateException>(() => refs.SaveChangesAsync());
-        exception.InnerException.ShouldBeOfType<PostgresException>().SqlState.ShouldBe(CheckViolation);
+        (await refs.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE conname = 'ck_message_ref_telegram_excluded'")
+            .SingleAsync()).ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageRefs.AsNoTracking().SingleAsync(stored => stored.Id == reference.Id)).ExcludedFromAi.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_unflagged_telegram_reference_can_be_flagged_but_the_flag_can_never_be_cleared()
+    {
+        var account = TelegramAccount("111111");
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.SourceAccounts.Add(account);
+            await context.SaveChangesAsync();
+        }
+
+        var id = Guid.NewGuid();
+        await using var refs = TestDatabase.CreateContext();
+        refs.MessageRefs.Add(new MessageRef
+        {
+            Id = id, SourceAccountId = account.Id, ExternalId = "u5:2", Platform = MessagePlatform.Telegram,
+            ReceivedUtc = Now, CreatedUtc = Now, ChatContext = ChatContext.DirectMessage, ExcludedFromAi = false,
+        });
+        await refs.SaveChangesAsync();
+
+        (await refs.Database.ExecuteSqlRawAsync($"UPDATE message_ref SET excluded_from_ai = true WHERE id = '{id}'")).ShouldBe(1);
+        await Should.ThrowAsync<PostgresException>(
+            () => refs.Database.ExecuteSqlRawAsync($"UPDATE message_ref SET excluded_from_ai = false WHERE id = '{id}'"));
     }
 
     [Test]

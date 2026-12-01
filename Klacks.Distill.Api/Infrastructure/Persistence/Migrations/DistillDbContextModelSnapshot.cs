@@ -607,8 +607,6 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_message_ref_service_key_matches_authenticity", "(service_key IS NULL) = (service_authenticity = 0)");
 
                             t.HasCheckConstraint("ck_message_ref_service_reason_only_verified", "service_reason IS NULL OR service_authenticity = 1");
-
-                            t.HasCheckConstraint("ck_message_ref_telegram_excluded", "platform <> 4 OR excluded_from_ai = true");
                         });
                 });
 

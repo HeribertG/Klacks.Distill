@@ -12,7 +12,7 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Infrastructure.Telegram;
 
 /// <summary>
-/// Reads what is addressed to the owner in one Telegram account, read-only and only without AI (owner decisions 1 to 4; reading steps
+/// Reads what is addressed to the owner in one Telegram account, read-only (owner decisions 1 to 4; reading steps
 /// of plan 1g1, Task 7): private chats forward from their cursors (the first read of a private chat, without a cursor yet, takes in
 /// one history call the newest messages sent before the backlog boundary, as many as the backlog budget left when the pass started, or
 /// one while none is left, and starts the cursor at the highest returned slot dated before the boundary, so the forward reading begins
@@ -25,7 +25,13 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// the read quietly with the cursors unchanged, a flagged or unusable session asks for a new sign-in, a flood gate closed meanwhile is
 /// answered without a connection. The stored session read under the lock is the one used (the credential handed over by the chat
 /// pass is not, since it may be older); the bot switch and the preview switch are
-/// those of the account handed over at read time and of the stored account, both of which must allow them. The end of a list is decided
+/// those of the account handed over at read time and of the stored account, both of which must allow them. The text is handed out
+/// only when the mode handed over is <see cref="SourceProcessingMode.Distill"/> and the effective mode of the account as it is stored
+/// under the lock is Distill as well (the stricter of the two, as the Slack reader decides it; the owner's per-account switch, default
+/// notify-only): then a message carries its capped body and its context (see below), otherwise at most the preview, or nothing when the
+/// preview is switched off; the mode really used is part of the result (<see cref="ChatFetchResult.ReadMode"/>), and the chat pass
+/// decides the AI exclusion of a new reference by it, so a reference read as a preview is always flagged excluded and a reference read
+/// as text never is. The end of a list is decided
 /// on what Telegram returned, never on what could be mapped: a history walk ends when Telegram returns nothing above the cursor (slots
 /// it returned that cannot be mapped are passed over), a mention search is complete when Telegram returned fewer than a page. Each changed private chat
 /// is read up to <see cref="TelegramDefaults.MaxNewMessagesPerPass"/> new messages and at most
@@ -45,9 +51,16 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// carries the stored secret the read ended with (<see cref="ChatFetchResult.UsedProtectedSecret"/>), so the chat pass flags a lost
 /// session against the right secret. The external id is <see cref="TelegramMessageId"/>;
 /// the sender address is the sender's peer key; the subject is the chat label; names are cleaned and a numeric id is never a name;
-/// the body is at most the preview, or empty. Log lines carry the account id and counts only. A stored message is never read again:
-/// Telegram references are excluded from AI and get their template note without the source (<see cref="FetchStoredAsync"/> is
-/// unreachable and throws).
+/// the body is the capped text, the preview, or empty, by the mode. The context of a message read as text: for a direct message the
+/// <see cref="TelegramDefaults.ContextMessages"/> messages before it in the same chat (one extra history call per chat and pass, only
+/// when the pass's own pages do not hold enough; a message the account's references excluded from AI is never one of them), for a
+/// group mention or reply the message it replies to (at most <see cref="TelegramDefaults.MaxReplyContextCallsPerGroupPerPass"/> calls
+/// per group); every such call is one of the pass's chat calls, so the bounds hold, and a message whose context could not be read is
+/// handed out without it. Log lines carry the account id and counts only. A waiting message is read again by
+/// <see cref="FetchStoredAsync"/>: under the session lock, on a connection of its own, the chat found in the chat list (the library
+/// keeps no access hash between sessions), the message and its context by one history call each; it is gone when the chat or the
+/// message is gone, and it is not handed out as text when the account's stored mode is no longer Distill. A reference that was
+/// captured as a preview (flagged excluded) is never read again by the pass: it keeps its template note.
 /// </summary>
 /// <param name="connections">Opens the pass connection</param>
 /// <param name="sessionLock">One user of the session at a time</param>
@@ -68,6 +81,8 @@ public sealed class TelegramChatReader(
     ILogger<TelegramChatReader> logger) : IChatSourceReader
 {
     private const long ChatUid = 0;
+
+    private static readonly IReadOnlySet<string> NoKnownIds = new HashSet<string>(StringComparer.Ordinal);
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
@@ -96,18 +111,226 @@ public sealed class TelegramChatReader(
 
         using (lease)
         {
-            return await ReadUnderLockAsync(account, mode, cursors, knownExternalIds, cancellationToken);
+            return await ReadUnderLockAsync(account, mode, cursors, knownExternalIds, aiExcludedExternalIds, cancellationToken);
         }
     }
 
-    public Task<ChatStoredFetch> FetchStoredAsync(
+    public async Task<ChatStoredFetch> FetchStoredAsync(
         SourceAccount account, MailboxCredential credential, MessageRef messageRef, IReadOnlySet<string> aiExcludedExternalIds,
-        CancellationToken cancellationToken) =>
-        throw new InvalidOperationException("A Telegram message is never read again: every Telegram reference is excluded from AI.");
+        CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsTelegram(account))
+        {
+            logger.LogWarning("Source account {AccountId} is not a Telegram account; nothing was read again", account.Id);
+            return new ChatStoredFetch(ChatStoredStatus.Failed);
+        }
+
+        if (!TelegramMessageId.TryParse(messageRef.ExternalId, out var kind, out var peerId, out var messageId))
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Gone);
+        }
+
+        if (floodGate.ClosedUntil(account.Id, clock.UtcNow) is not null)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+        }
+
+        IDisposable lease;
+        try
+        {
+            lease = await sessionLock.AcquireAsync(account.Id, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+        }
+
+        using (lease)
+        {
+            return await ReadStoredUnderLockAsync(
+                account, messageRef, TelegramMessageId.PeerKey(kind, peerId), messageId, aiExcludedExternalIds, cancellationToken);
+        }
+    }
+
+    private async Task<ChatStoredFetch> ReadStoredUnderLockAsync(
+        SourceAccount account, MessageRef messageRef, string peerKey, int messageId, IReadOnlySet<string> aiExcludedExternalIds,
+        CancellationToken cancellationToken)
+    {
+        SourceAccount? stored;
+        MailboxCredentialResolution resolution;
+        try
+        {
+            stored = await accounts.FindAsync(account.Id, cancellationToken);
+            if (stored is null || !stored.IsEnabled || !SourceAccountKinds.IsTelegram(stored))
+            {
+                return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+            }
+
+            if (stored.NeedsSignIn)
+            {
+                return new ChatStoredFetch(ChatStoredStatus.SignInRequired);
+            }
+
+            resolution = await credentials.ResolveAsync(stored, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+        }
+
+        if (resolution.Credential is not { } credential
+            || !TelegramStoredSecret.TryParse(credential.Secret, out var secret)
+            || !long.TryParse(stored.ExternalUserId, NumberStyles.None, CultureInfo.InvariantCulture, out var selfUserId)
+            || selfUserId <= 0
+            || stored.TelegramApiId is not { } apiId
+            || apiId <= 0)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.SignInRequired);
+        }
+
+        if (floodGate.ClosedUntil(account.Id, clock.UtcNow) is not null)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+        }
+
+        var allowsText = AllowsText(SourceProcessingMode.Distill, account, stored);
+        if (!messageRef.ExcludedFromAi && !allowsText)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+        }
+
+        var distill = allowsText && !messageRef.ExcludedFromAi;
+        var includeBots = account.IncludeBotMessages && stored.IncludeBotMessages;
+        var pass = new TelegramPass(
+            account.Id, selfUserId, includeBots, distill, aiExcludedExternalIds, account, [], NoKnownIds, clock.UtcNow);
+        var connection = connections.Create(new TelegramConnectionRequest(
+            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Pass, ReadModeOf(distill, account, stored), selfUserId));
+        try
+        {
+            await connection.ConnectAsync(cancellationToken);
+            return await ReadStoredMessageAsync(pass, connection, messageRef, peerKey, messageId, cancellationToken);
+        }
+        catch (TelegramCallException exception)
+        {
+            return StoredFailure(account.Id, exception);
+        }
+        catch (OperationCanceledException)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+        }
+        finally
+        {
+            await connection.DisposeAsync();
+            await keeper.SaveAsync(stored, secret, connection.LatestSession);
+        }
+    }
+
+    private async Task<ChatStoredFetch> ReadStoredMessageAsync(
+        TelegramPass pass, ITelegramConnection connection, MessageRef messageRef, string peerKey, int messageId,
+        CancellationToken cancellationToken)
+    {
+        if (await FindPeerAsync(pass, connection, peerKey, messageRef.ReceivedUtc, cancellationToken) is not { } peer)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Failed);
+        }
+
+        var direct = peer.Kind == TelegramPeerKind.User;
+        var limit = direct && pass.WithText ? 1 + TelegramDefaults.ContextMessages : 1;
+        var page = await connection.GetHistoryUpToAsync(peer, messageId, limit, cancellationToken);
+        pass.AddUsers(page.Users);
+        if (page.Messages.FirstOrDefault(message => message.Id == messageId) is not { SenderUserId: > 0 } target || target.IsService)
+        {
+            return new ChatStoredFetch(ChatStoredStatus.Gone);
+        }
+
+        IReadOnlyList<ChatContextLine>? context = null;
+        if (pass.WithText && direct)
+        {
+            context = TelegramContext.Earlier(pass, peerKey, page.Messages, messageId);
+        }
+        else if (pass.WithText && target.ReplyToId is { } repliedId)
+        {
+            var replied = await connection.GetHistoryUpToAsync(peer, repliedId, 1, cancellationToken);
+            pass.AddUsers(replied.Users);
+            context = TelegramContext.Replied(pass, peerKey, replied.Messages.FirstOrDefault(message => message.Id == repliedId));
+        }
+
+        var sender = target.SenderUserId!.Value;
+        var user = pass.Users.GetValueOrDefault(sender);
+        var name = TelegramPass.CleanName(user?.Name);
+        var chatContext = messageRef.ChatContext ?? (direct ? ChatContext.DirectMessage : ChatContext.Mention);
+        var candidate = new TelegramCandidate(
+            messageRef.ExternalId, peerKey, messageId, target.DateUtc, sender, name.Length > 0 || !direct ? name : messageRef.Subject,
+            messageRef.Subject, chatContext, target.Text, target.ContentLabel, user?.IsBot == true, context);
+        return new ChatStoredFetch(ChatStoredStatus.Found, ToMessage(candidate, isBacklog: false));
+    }
+
+    private static async Task<TelegramPeer?> FindPeerAsync(
+        TelegramPass pass, ITelegramConnection connection, string peerKey, DateTime sentUtc, CancellationToken cancellationToken)
+    {
+        var pinned = await connection.GetPinnedDialogsAsync(cancellationToken);
+        pass.AddUsers(pinned.Users);
+        if (PeerOf(pinned, peerKey) is { } pinnedPeer)
+        {
+            return pinnedPeer;
+        }
+
+        TelegramDialogOffset? offset = null;
+        for (var index = 0; index < TelegramDefaults.MaxDialogPages; index++)
+        {
+            var dialogs = await connection.GetDialogsAsync(offset, cancellationToken);
+            pass.AddUsers(dialogs.Users);
+            if (PeerOf(dialogs, peerKey) is { } peer)
+            {
+                return peer;
+            }
+
+            if (dialogs.ReachedEnd || dialogs.Next is not { } next || (next.DateUtc != DateTime.MinValue && next.DateUtc < sentUtc))
+            {
+                return null;
+            }
+
+            offset = next;
+        }
+
+        return null;
+    }
+
+    private static TelegramPeer? PeerOf(TelegramDialogPage page, string peerKey) =>
+        page.Dialogs.Select(dialog => dialog.Peer)
+            .FirstOrDefault(peer => peer.Kind != TelegramPeerKind.Channel && peer.Id > 0 && peer.Key == peerKey);
+
+    private ChatStoredFetch StoredFailure(Guid accountId, TelegramCallException exception)
+    {
+        switch (exception.Kind)
+        {
+            case TelegramErrorKind.PeerGone:
+                return new ChatStoredFetch(ChatStoredStatus.Gone);
+            case TelegramErrorKind.SignInRequired:
+                return new ChatStoredFetch(ChatStoredStatus.SignInRequired);
+            case TelegramErrorKind.FloodWait:
+                floodGate.Close(accountId, clock.UtcNow.AddSeconds(exception.RetryAfterSeconds ?? TelegramDefaults.DefaultFloodWaitSeconds));
+                return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+            case TelegramErrorKind.Unreachable:
+                return new ChatStoredFetch(ChatStoredStatus.Unavailable);
+            default:
+                return new ChatStoredFetch(ChatStoredStatus.Failed);
+        }
+    }
+
+    private static bool AllowsText(SourceProcessingMode mode, SourceAccount account, SourceAccount stored) =>
+        mode == SourceProcessingMode.Distill
+        && SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.Distill
+        && SourceProcessingRules.EffectiveMode(stored.Kind, stored.ProcessingMode) == SourceProcessingMode.Distill;
+
+    private static NotificationReadMode ReadModeOf(bool distill, SourceAccount account, SourceAccount stored) =>
+        distill ? NotificationReadMode.Text
+        : account.NotifyPreviewEnabled && stored.NotifyPreviewEnabled ? NotificationReadMode.Preview
+        : NotificationReadMode.None;
 
     private async Task<ChatFetchResult> ReadUnderLockAsync(
         SourceAccount account, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors, IReadOnlySet<string> knownExternalIds,
-        CancellationToken cancellationToken)
+        IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         SourceAccount? stored;
         MailboxCredentialResolution resolution;
@@ -149,10 +372,11 @@ public sealed class TelegramChatReader(
         }
 
         var includeBots = account.IncludeBotMessages && stored.IncludeBotMessages;
-        var withPreview = mode == SourceProcessingMode.NotifyOnly && account.NotifyPreviewEnabled && stored.NotifyPreviewEnabled;
-        var pass = new TelegramPass(account.Id, selfUserId, includeBots, account, cursors, knownExternalIds, clock.UtcNow);
+        var distill = AllowsText(mode, account, stored);
+        var pass = new TelegramPass(
+            account.Id, selfUserId, includeBots, distill, aiExcludedExternalIds, account, cursors, knownExternalIds, clock.UtcNow);
         var connection = connections.Create(new TelegramConnectionRequest(
-            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Pass, withPreview, selfUserId));
+            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Pass, ReadModeOf(distill, account, stored), selfUserId));
         var usedSecret = stored.ProtectedSecret;
         try
         {
@@ -198,13 +422,14 @@ public sealed class TelegramChatReader(
             "Telegram source account {AccountId}: {Captured} captured, {Skipped} skipped by rule, {SkippedBacklog} backlog beyond the budget, {Calls} chat calls",
             account.Id, selected.Count, pass.SkippedByRule, skippedBacklog, pass.PeerCalls);
         return new ChatFetchResult(
-            selected.Select(candidate => ToMessage(candidate, pass)).ToList(),
+            selected.Select(candidate => ToMessage(candidate, pass.IsBacklog(candidate.DateUtc))).ToList(),
             pass.Cursors(),
             pass.LastError,
             false,
             skippedBacklog,
             pass.BacklogWalked(),
-            usedSecret);
+            usedSecret,
+            distill ? SourceProcessingMode.Distill : SourceProcessingMode.NotifyOnly);
     }
 
     private static ChatFetchResult LostSession(IReadOnlyList<ChatCursor> cursors, string? usedSecret = null) =>
@@ -300,6 +525,38 @@ public sealed class TelegramChatReader(
     private static async Task ReadPrivateAsync(
         TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, int callLimit, CancellationToken cancellationToken)
     {
+        var seen = new List<TelegramMessageInfo>();
+        await ReadPrivatePagesAsync(pass, connection, entry, callLimit, seen, cancellationToken);
+        await AttachDirectContextAsync(pass, connection, entry, seen, callLimit, cancellationToken);
+    }
+
+    private static async Task AttachDirectContextAsync(
+        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, List<TelegramMessageInfo> seen, int callLimit,
+        CancellationToken cancellationToken)
+    {
+        if (!pass.WithText || pass.NewCandidatesOf(entry.Key) is not { Count: > 0 } fresh)
+        {
+            return;
+        }
+
+        var lowest = fresh.Min(candidate => candidate.MessageId);
+        if (lowest > 1 && !TelegramContext.HasEnoughBefore(pass, entry.Key, seen, lowest) && pass.TryCall(callLimit))
+        {
+            var before = await connection.GetHistoryUpToAsync(entry.Dialog.Peer, lowest - 1, TelegramDefaults.ContextMessages, cancellationToken);
+            pass.AddUsers(before.Users);
+            seen.AddRange(before.Messages);
+        }
+
+        foreach (var candidate in fresh)
+        {
+            pass.SetContext(candidate.ExternalId, TelegramContext.Earlier(pass, entry.Key, seen, candidate.MessageId));
+        }
+    }
+
+    private static async Task ReadPrivatePagesAsync(
+        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, int callLimit, List<TelegramMessageInfo> seen,
+        CancellationToken cancellationToken)
+    {
         var dialog = entry.Dialog;
         var cursor = pass.CursorOf(entry.Key);
         var pages = 0;
@@ -313,6 +570,7 @@ public sealed class TelegramChatReader(
             pages++;
             var backlog = await connection.GetHistoryBeforeAsync(dialog.Peer, pass.FirstReadBeforeUtc, pass.BacklogFetchLimit, cancellationToken);
             pass.AddUsers(backlog.Users);
+            seen.AddRange(backlog.Messages);
             cursor = pass.CreateCursor(entry.Key, entry.Label, FirstReadCursorOf(backlog, pass.FirstReadBeforeUtc));
             foreach (var message in backlog.Messages.Where(message => pass.IsBacklog(message.DateUtc)))
             {
@@ -331,6 +589,7 @@ public sealed class TelegramChatReader(
             pages++;
             var page = await connection.GetHistoryAfterAsync(dialog.Peer, after, cancellationToken);
             pass.AddUsers(page.Users);
+            seen.AddRange(page.Messages);
             if (page.HighestReturnedId <= after)
             {
                 pass.Skip(cursor, dialog.TopMessageId, dialog.TopMessageUtc);
@@ -398,9 +657,20 @@ public sealed class TelegramChatReader(
             pass.Block(cursor);
         }
 
+        var contextCalls = 0;
         foreach (var message in found.Where(message => message.Id > afterId).DistinctBy(message => message.Id).OrderBy(message => message.Id))
         {
-            Handle(pass, cursor, entry, message, message.MentionsSelf || !message.IsReply ? ChatContext.Mention : ChatContext.Reply);
+            var candidate = Handle(pass, cursor, entry, message, message.MentionsSelf || !message.IsReply ? ChatContext.Mention : ChatContext.Reply);
+            if (candidate is not null && pass.WithText && message.ReplyToId is { } repliedId && !pass.Known.Contains(candidate.ExternalId)
+                && contextCalls < TelegramDefaults.MaxReplyContextCallsPerGroupPerPass && pass.TryCall(callLimit))
+            {
+                contextCalls++;
+                var replied = await connection.GetHistoryUpToAsync(dialog.Peer, repliedId, 1, cancellationToken);
+                pass.AddUsers(replied.Users);
+                pass.SetContext(
+                    candidate.ExternalId,
+                    TelegramContext.Replied(pass, entry.Key, replied.Messages.FirstOrDefault(reply => reply.Id == repliedId)));
+            }
         }
 
         if (complete)
@@ -414,13 +684,14 @@ public sealed class TelegramChatReader(
         }
     }
 
-    private static void Handle(TelegramPass pass, ChatCursor cursor, TelegramChatEntry entry, TelegramMessageInfo message, ChatContext context)
+    private static TelegramCandidate? Handle(
+        TelegramPass pass, ChatCursor cursor, TelegramChatEntry entry, TelegramMessageInfo message, ChatContext context)
     {
         if (pass.BeforeWindow(message.DateUtc) || message.Outgoing || message.IsService
             || message.SenderUserId is not { } sender || sender <= 0 || sender == pass.SelfUserId)
         {
             pass.Skip(cursor, message.Id, message.DateUtc);
-            return;
+            return null;
         }
 
         var user = pass.Users.GetValueOrDefault(sender);
@@ -428,17 +699,19 @@ public sealed class TelegramChatReader(
         if (isBot && !pass.IncludeBots)
         {
             pass.Skip(cursor, message.Id, message.DateUtc);
-            return;
+            return null;
         }
 
         var name = TelegramPass.CleanName(user?.Name);
         var senderName = name.Length > 0 || context != ChatContext.DirectMessage ? name : entry.Label;
-        pass.AddCandidate(cursor, new TelegramCandidate(
+        var candidate = new TelegramCandidate(
             TelegramMessageId.Build(entry.Key, message.Id), entry.Key, message.Id, message.DateUtc, sender, senderName, entry.Label,
-            context, message.Preview, message.ContentLabel, isBot));
+            context, message.Text, message.ContentLabel, isBot);
+        pass.AddCandidate(cursor, candidate);
+        return candidate;
     }
 
-    private static SourceMessage ToMessage(TelegramCandidate candidate, TelegramPass pass) =>
+    private static SourceMessage ToMessage(TelegramCandidate candidate, bool isBacklog) =>
         new(
             ChatUid,
             candidate.ExternalId,
@@ -446,11 +719,12 @@ public sealed class TelegramChatReader(
             TelegramMessageId.PeerKey(TelegramPeerKind.User, candidate.SenderUserId),
             candidate.ChatLabel,
             candidate.DateUtc,
-            candidate.Preview,
+            candidate.Text,
             false,
             MessagePlatform.Telegram,
             candidate.Context,
+            candidate.ContextLines,
             ContentLabel: candidate.ContentLabel,
-            IsChatBacklog: pass.IsBacklog(candidate.DateUtc),
+            IsChatBacklog: isBacklog,
             IsFromBot: candidate.IsFromBot);
 }

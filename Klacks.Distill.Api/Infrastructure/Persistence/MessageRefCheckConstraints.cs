@@ -5,23 +5,19 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Infrastructure.Persistence;
 
 /// <summary>
-/// The check constraints of <c>message_ref</c>. <see cref="TelegramExcluded"/> stores a Telegram reference only with
-/// <c>excluded_from_ai = true</c>, so no code path can make a Telegram message eligible for a model (the trigger of the messenger
-/// migration already keeps the flag from being cleared). <see cref="ExpiredHoldsNoText"/> keeps a bare reference (state Expired, a
+/// The check constraints of <c>message_ref</c>. A Telegram reference may be stored without <c>excluded_from_ai</c> since an account whose
+/// owner switched AI on hands out text (migration <c>TelegramHandsOutText</c> dropped <c>ck_message_ref_telegram_excluded</c>); the
+/// structural check is <see cref="Domain.Services.AiExclusionGuard"/>, and the trigger of the messenger migration still keeps the flag
+/// from being cleared. <see cref="ExpiredHoldsNoText"/> keeps a bare reference (state Expired, a
 /// mail reference the retention purge keeps until the mailbox position has passed it) free of sender name, sender address, subject,
 /// thread timestamp, Message-ID, chat context and service verdict. <see cref="ServiceKeyMatchesAuthenticity"/> and
 /// <see cref="ServiceReasonOnlyVerified"/> keep the service verdict consistent, <see cref="ServiceAuthenticityKnown"/> admits only the
 /// values of <see cref="ServiceAuthenticity"/>, and <see cref="FailedKeepsNoMessageId"/> keeps a forged mail's reference free of a
-/// Message-ID (no open link can be built from it). <see cref="LinkedDeviceExcluded"/> does the same as <see cref="TelegramExcluded"/>
-/// for WhatsApp and Signal references.
+/// Message-ID (no open link can be built from it). <see cref="LinkedDeviceExcluded"/> stores a WhatsApp or Signal reference only with
+/// <c>excluded_from_ai = true</c>.
 /// </summary>
 public static class MessageRefCheckConstraints
 {
-    public const string TelegramExcludedName = "ck_message_ref_telegram_excluded";
-
-    public static string TelegramExcluded { get; } =
-        $"platform <> {(int)MessagePlatform.Telegram} OR excluded_from_ai = true";
-
     public const string ExpiredHoldsNoTextName = "ck_message_ref_expired_holds_no_text";
 
     public static string ExpiredHoldsNoText { get; } =

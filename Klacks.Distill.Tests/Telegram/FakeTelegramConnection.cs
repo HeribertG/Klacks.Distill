@@ -11,7 +11,7 @@ namespace Klacks.Distill.Tests.Telegram;
 
 /// <summary>
 /// A Telegram connection over the in-memory <see cref="FakeTelegram"/>. It never reaches the network. It applies the preview rule of
-/// the real mapper (<see cref="NotifyPreview.Build"/> only when the request allows previews; a message with a raw TL message goes
+/// the real mapper (the preview, the capped body or nothing by the request's read mode; a message with a raw TL message goes
 /// through the real <see cref="TelegramMessageMapper"/>, and one it cannot map still counts in the page's returned count and ids, as
 /// a slot Telegram returned), waits for the world's pacer before every chat-list, history and search call
 /// when one is set, and counts open connections, so a test can
@@ -27,6 +27,7 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
     internal const string Pinned = "pinned";
     internal const string Backlog = "backlog";
     internal const string History = "history";
+    internal const string HistoryUpTo = "historyUpTo";
     internal const string Search = "search";
     internal const string GetSelf = "self";
     internal const string SendCode = "sendCode";
@@ -153,6 +154,15 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
         return PageOf(History, peer.Key, messages);
     }
 
+    public async Task<TelegramMessagePage> GetHistoryUpToAsync(TelegramPeer peer, int messageId, int limit, CancellationToken cancellationToken)
+    {
+        await PaceAsync(cancellationToken);
+        Record(HistoryUpTo, peer.Key, cancellationToken);
+        var messages = _world.Chats[peer.Key].Messages.Where(message => message.Id <= messageId)
+            .OrderByDescending(message => message.Id).Take(limit).ToList();
+        return PageOf(HistoryUpTo, peer.Key, messages);
+    }
+
     public async Task<TelegramMessagePage> SearchMentionsAsync(
         TelegramPeer peer, int afterId, int belowId, DateTime? sinceUtc, CancellationToken cancellationToken)
     {
@@ -243,11 +253,12 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
 
     private TelegramMessageInfo? InfoOf(FakeTelegramMessage message) =>
         message.Raw is { } raw
-            ? TelegramMessageMapper.ToInfo(raw, _request.SelfUserId, _request.WithPreview)
+            ? TelegramMessageMapper.ToInfo(raw, _request.SelfUserId, _request.ReadMode)
             : new TelegramMessageInfo(
                 message.Id, message.DateUtc, message.SenderUserId, message.Outgoing, message.IsService, message.MentionsSelf, message.IsReply,
-                _request.WithPreview ? NotifyPreview.Build(message.Text) : string.Empty,
-                NotifyPreview.Build(message.Text).Length == 0 ? message.ContentLabel : null);
+                TelegramMessageMapper.TextOf(message.Text, NotifyPreview.Build(message.Text), _request.ReadMode),
+                NotifyPreview.Build(message.Text).Length == 0 ? message.ContentLabel : null,
+                message.ReplyToId);
 
     private Task PaceAsync(CancellationToken cancellationToken) =>
         _world.Pacer?.WaitTurnAsync(_request.PacingKey, cancellationToken) ?? Task.CompletedTask;

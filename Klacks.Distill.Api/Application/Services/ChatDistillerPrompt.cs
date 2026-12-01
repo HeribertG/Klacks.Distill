@@ -27,6 +27,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// A Mastodon message uses the same prompt with one difference: its place line names only the kind (<c>Mention</c>, <c>Reply</c> or
 /// <c>Direct message</c>), never the instance host that its note uses as a label, and no notification or status id ever reaches the
 /// prompt. It has no context block, and a post with a content warning arrives as the warning line only.
+/// A Telegram message uses the same prompt with Telegram's own limits: the body is cut to <see cref="TelegramDefaults.MaxBodyChars"/>
+/// characters, the context block holds the last <see cref="TelegramDefaults.ContextMessages"/> lines (each cut as any context line,
+/// together at most <see cref="TelegramDefaults.MaxContextChars"/> characters, oldest dropped first), and a group reply is named as such.
 /// </summary>
 internal static class ChatDistillerPrompt
 {
@@ -47,6 +50,7 @@ internal static class ChatDistillerPrompt
     private const string GroupWhere = "Group message";
     private const string ThreadWhereFormat = "Thread in {0}";
     private const string MentionWhereFormat = "Mention in {0}";
+    private const string ReplyWhereFormat = "Reply in {0}";
     private const string MastodonMentionWhere = "Mention";
     private const string MastodonReplyWhere = "Reply";
 
@@ -74,11 +78,11 @@ internal static class ChatDistillerPrompt
             {PromptFields.ReceivedLabel} {message.ReceivedUtc.ToString(ReceivedFormat, CultureInfo.InvariantCulture)}
             {PromptFields.PlatformLabel} {message.Platform}
 
-            {PromptFields.Body(TextSanitizer.Clean(message.BodyText, SlackDefaults.MaxChatBodyChars, allowLineBreaks: true))}
+            {PromptFields.Body(TextSanitizer.Clean(message.BodyText, BodyLimit(message.Platform), allowLineBreaks: true))}
             {PromptFields.BlockEnd}
             """;
 
-        var lines = ContextLines(message.Context);
+        var lines = ContextLines(message.Context, message.Platform);
         if (lines.Count == 0)
         {
             return text;
@@ -93,10 +97,19 @@ internal static class ChatDistillerPrompt
         return builder.Append(PromptFields.ContextBlockEnd).ToString();
     }
 
-    private static List<string> ContextLines(IReadOnlyList<ChatContextLine>? context)
+    private static int BodyLimit(MessagePlatform platform) =>
+        platform == MessagePlatform.Telegram ? TelegramDefaults.MaxBodyChars : SlackDefaults.MaxChatBodyChars;
+
+    private static int ContextLineLimit(MessagePlatform platform) =>
+        platform == MessagePlatform.Telegram ? TelegramDefaults.ContextMessages : SlackDefaults.MaxContextLines;
+
+    private static int ContextCharLimit(MessagePlatform platform) =>
+        platform == MessagePlatform.Telegram ? TelegramDefaults.MaxContextChars : SlackDefaults.MaxContextChars;
+
+    private static List<string> ContextLines(IReadOnlyList<ChatContextLine>? context, MessagePlatform platform)
     {
         var lines = (context ?? [])
-            .TakeLast(SlackDefaults.MaxContextLines)
+            .TakeLast(ContextLineLimit(platform))
             .Select(line => ContextLinePrefix
                 + SenderType(line.IsFromBot)
                 + ContextLineTypeEnd
@@ -104,7 +117,7 @@ internal static class ChatDistillerPrompt
                 + ContextLineSeparator
                 + PromptFields.Body(TextSanitizer.Clean(line.Text, SlackDefaults.MaxContextLineChars, allowLineBreaks: false)))
             .ToList();
-        while (lines.Count > 0 && lines.Sum(line => line.Length) > SlackDefaults.MaxContextChars)
+        while (lines.Count > 0 && lines.Sum(line => line.Length) > ContextCharLimit(platform))
         {
             lines.RemoveAt(0);
         }
@@ -130,6 +143,7 @@ internal static class ChatDistillerPrompt
             ChatContext.GroupMessage => GroupWhere,
             ChatContext.ThreadReply => string.Format(CultureInfo.InvariantCulture, ThreadWhereFormat, label),
             ChatContext.Mention => string.Format(CultureInfo.InvariantCulture, MentionWhereFormat, label),
+            ChatContext.Reply => string.Format(CultureInfo.InvariantCulture, ReplyWhereFormat, label),
             _ => DirectWhere,
         };
     }

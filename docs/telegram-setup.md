@@ -193,21 +193,34 @@ einzige Anfrage, mit der Distill bei Telegram etwas ändert, ist das Beenden sei
 Erneuern, und wenn es eine Anmeldung abbricht, die es nicht behält). Jede Anfrage von Distill steht auf einer festen Erlaubnisliste.
 Ob das alles ist, was bei Telegram ankommt, ist im Abschnitt «Noch nicht an einem echten Konto bestätigt» beschrieben.
 
-**Ohne KI.** Telegram-Nachrichten gehen nie an eine KI; ein Telegram-Konto läuft immer im Modus «nur melden, ohne KI (fest)», und das
-lässt sich nicht ändern. Eine Notiz ist ein fester Satz von Distill, zum Beispiel «Anna hat dir direkt geschrieben.»; in einer Gruppe
-sagt der Satz, wer dich in welchem Chat erwähnt hat oder wer dir in welchem Chat auf eine Nachricht geantwortet hat. Jede
-Telegram-Notiz hat die Wichtigkeit 4.
+**Ohne KI (Standard).** Ein Telegram-Konto beginnt im Modus «nur melden, ohne KI». Dann geht keine Telegram-Nachricht an eine KI. Eine
+Notiz ist ein fester Satz von Distill, zum Beispiel «Anna hat dir direkt geschrieben.»; in einer Gruppe sagt der Satz, wer dich in
+welchem Chat erwähnt hat oder wer dir in welchem Chat auf eine Nachricht geantwortet hat. Jede solche Telegram-Notiz hat die
+Wichtigkeit 4.
+
+**Mit KI (nur auf deinen Entscheid, pro Konto).** Du kannst ein Telegram-Konto selbst auf «mit KI» stellen (Seite «Einstellungen»,
+Bereich «Konten», Modus-Symbol beim Konto). Danach fasst die KI, die du gewählt hast, **neue** Nachrichten dieses Kontos zu Notizen
+zusammen, wie bei Slack: Distill schickt ihr den Text der Nachricht (höchstens 4000 Zeichen) und den Namen des Absenders und, für
+ein besseres Verständnis, bei einer Direktnachricht die 5 Nachrichten davor im selben Chat (auch deine eigenen) oder bei einer
+Antwort in einer Gruppe die Nachricht, auf die geantwortet wurde. Nie gesendet werden Weiterleitungs- und Autorendaten, Links,
+Dateinamen, Umfrage-, Kontakt- und Ortstexte und Dienstmeldungen. Der Text geht ungeschwärzt an die KI (die Schwärzung des
+Assistenten gilt nicht für die Verarbeitung der Notizen). Telegram verbietet in seinen API-Bedingungen (Abschnitt 1.5 und
+«Content Licensing and AI Scraping»), Telegram-Daten zu nutzen, um KI zu trainieren oder einzusetzen; diese Bedingungen ändert die
+Einstellung nicht, die Verantwortung trägst du. Ausschalten (zurück auf «nur melden») stoppt neue Sendungen, Gesendetes lässt sich
+nicht zurücknehmen. Nachrichten, die Distill schon vor dem Einschalten aufgenommen hat, bleiben für die KI gesperrt und werden nie
+gesendet; nur neue Nachrichten werden zusammengefasst. Eine Nachricht, die noch auf ihre Zusammenfassung wartet, liest Distill dafür
+einmal neu aus Telegram (über die Chatliste und den Nachrichtenverlauf, höchstens 8 Anfragen).
 
 **Die Vorschau.** Ist «Vorschau speichern» an (am Anfang ist sie es), zeigt die Notiz zusätzlich höchstens 280 Zeichen vom Anfang der
 Nachricht, unverändert, und Distill **speichert diesen Text in seiner Datenbank auf deinem Rechner**. Bei einer Nachricht ohne Text
-(Foto, Datei, Sprachnachricht …) steht eine Bezeichnung dafür. Keine KI sieht den Text. Ausschalten: Seite «Einstellungen», Bereich «Konten», beim Konto
+(Foto, Datei, Sprachnachricht …) steht eine Bezeichnung dafür. Keine KI sieht den Text, solange das Konto auf «nur melden» steht. Ausschalten: Seite «Einstellungen», Bereich «Konten», beim Konto
 das Modus-Symbol (Hinweis «Modus von … ändern»), «Vorschau speichern» abwählen. Das gilt für neue Notizen. Distill löscht heute keine Notiz von selbst; alle
 Notizen eines Kontos verschwinden, wenn du das Konto entfernst. Eine Nachricht, die du in Telegram später änderst oder löschst,
 behält in Distill ihre erste Notiz.
 
 **Was Distill speichert:** pro Nachricht eine Notiz und einen Verweis (Absendername, höchstens 80 Zeichen, Chatname, Zeit, Art der
 Nachricht, die Telegram-Kennung des Absenders und die Kennung der Nachricht). Pro Chat merkt es sich nur, bis wohin es gelesen hat.
-Nie gespeichert werden: der Nachrichtentext über die Vorschau hinaus, Medien, Dateinamen, Weiterleitungs- und Autorendaten,
+Nie gespeichert werden: der Nachrichtentext über die Vorschau hinaus (mit KI nur die Notiz, die die KI daraus macht), Medien, Dateinamen, Weiterleitungs- und Autorendaten,
 Links, die Telefonnummer, der Anmeldecode, das Passwort der zweistufigen Bestätigung und Telegrams Fehlertexte. Die Anmeldung selbst
 (Sitzung und api_hash) liegt verschlüsselt in der Datenbank von Distill.
 

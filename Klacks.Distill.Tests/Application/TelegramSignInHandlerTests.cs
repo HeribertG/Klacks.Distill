@@ -91,7 +91,7 @@ public class TelegramSignInHandlerTests
         var request = _world.Requests.Single();
         request.Purpose.ShouldBe(TelegramConnectionPurpose.SignIn);
         request.Session.ShouldBeNull();
-        request.WithPreview.ShouldBeFalse();
+        request.ReadMode.ShouldBe(NotificationReadMode.None);
         request.PacingKey.ShouldBe(outcome.Started.SignInId);
         var pending = _store.Find(outcome.Started.SignInId)!;
         pending.PhoneNumber.ShouldBe("+41790000042");
@@ -1559,7 +1559,7 @@ public class TelegramSignInHandlerTests
         {
             Id = id,
             Connection = new FakeTelegramConnectionFactory(_world).Create(
-                new TelegramConnectionRequest(id, twin.ApiId, twin.ApiHash, null, TelegramConnectionPurpose.SignIn, false, 0)),
+                new TelegramConnectionRequest(id, twin.ApiId, twin.ApiHash, null, TelegramConnectionPurpose.SignIn, NotificationReadMode.None, 0)),
             ApiId = twin.ApiId,
             ApiHash = twin.ApiHash,
             PhoneNumber = twin.PhoneNumber,

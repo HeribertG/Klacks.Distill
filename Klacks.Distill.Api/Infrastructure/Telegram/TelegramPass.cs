@@ -27,7 +27,10 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// oldest one found (<see cref="GiveUpBelow"/>: they count as handled, so its cursor moves to just below that one and the found ones are
 /// delivered from there); a group is entered only while all its search calls are left (<see cref="HasCallsFor"/>), so the calls of the
 /// pass never cut a search, and a search cut otherwise (time limit, flood wait) blocks the cursor instead (<see cref="Block"/>). The watermark moves to the pass's start only when the scan was complete, nothing stopped, and
-/// every changed chat was finished.
+/// every changed chat was finished. A pass that reads the text (<see cref="WithText"/>: the account's owner switched AI on and the
+/// stored account still says so) also holds what the context needs: the external ids excluded from AI
+/// (<see cref="AiExcluded"/>, never a context line) and the retention floor, and it attaches the context lines of a candidate
+/// (<see cref="SetContext"/>).
 /// </summary>
 internal sealed class TelegramPass
 {
@@ -45,23 +48,28 @@ internal sealed class TelegramPass
     /// <param name="accountId">The account the cursors belong to</param>
     /// <param name="selfUserId">The account's own Telegram user id</param>
     /// <param name="includeBots">Whether bot messages are read (the account's switch at read time)</param>
+    /// <param name="withText">Whether the pass reads the body and the context (the read mode is Text)</param>
+    /// <param name="aiExcluded">External ids of the account's references excluded from AI; such a message is never a context line</param>
     /// <param name="backlog">The account's backlog state (boundary, taken count, closing)</param>
     /// <param name="cursors">The stored cursors; the pass works on copies, so the handed list stays as it was stored (a lost session
     /// hands it back unchanged)</param>
     /// <param name="known">External ids already stored for the account</param>
     /// <param name="nowUtc">The pass's start</param>
     internal TelegramPass(
-        Guid accountId, long selfUserId, bool includeBots, SourceAccount backlog, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> known, DateTime nowUtc)
+        Guid accountId, long selfUserId, bool includeBots, bool withText, IReadOnlySet<string> aiExcluded, SourceAccount backlog,
+        IReadOnlyList<ChatCursor> cursors, IReadOnlySet<string> known, DateTime nowUtc)
     {
         AccountId = accountId;
         SelfUserId = selfUserId;
         IncludeBots = includeBots;
+        WithText = withText;
+        AiExcluded = aiExcluded;
         Known = known;
         NowUtc = nowUtc;
         BoundaryUtc = ChatBacklog.BoundaryOf(backlog, nowUtc);
         BacklogBudget = ChatBacklog.Remaining(backlog, nowUtc);
         var floorUtc = RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays);
+        FloorUtc = floorUtc;
         WindowStartUtc = RetentionFloor.NoEarlierThan(BacklogBudget > 0 ? ChatBacklog.WindowStart(BoundaryUtc) : BoundaryUtc, floorUtc);
         FirstReadBeforeUtc = RetentionFloor.NoEarlierThan(BoundaryUtc, floorUtc);
         foreach (var cursor in cursors)
@@ -84,6 +92,12 @@ internal sealed class TelegramPass
     internal long SelfUserId { get; }
 
     internal bool IncludeBots { get; }
+
+    internal bool WithText { get; }
+
+    internal IReadOnlySet<string> AiExcluded { get; }
+
+    internal DateTime FloorUtc { get; }
 
     internal IReadOnlySet<string> Known { get; }
 
@@ -297,6 +311,17 @@ internal sealed class TelegramPass
         if (_candidates.TryAdd(candidate.ExternalId, candidate) && !IsBacklog(candidate.DateUtc) && !Known.Contains(candidate.ExternalId))
         {
             _newPerChat[candidate.PeerKey] = _newPerChat.GetValueOrDefault(candidate.PeerKey) + 1;
+        }
+    }
+
+    internal IReadOnlyList<TelegramCandidate> NewCandidatesOf(string peerKey) =>
+        _candidates.Values.Where(candidate => candidate.PeerKey == peerKey && !Known.Contains(candidate.ExternalId)).ToList();
+
+    internal void SetContext(string externalId, IReadOnlyList<ChatContextLine> lines)
+    {
+        if (_candidates.TryGetValue(externalId, out var candidate))
+        {
+            _candidates[externalId] = candidate with { ContextLines = lines };
         }
     }
 

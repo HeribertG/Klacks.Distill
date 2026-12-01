@@ -344,7 +344,7 @@ public class InMemoryPendingTelegramSignInStoreTests
         {
             Id = id,
             Connection = new FakeTelegramConnectionFactory(world).Create(
-                new TelegramConnectionRequest(id, 1, "h", null, TelegramConnectionPurpose.SignIn, false, 0)),
+                new TelegramConnectionRequest(id, 1, "h", null, TelegramConnectionPurpose.SignIn, NotificationReadMode.None, 0)),
             ExpiresUtc = expiresUtc,
             AccountId = accountId,
         };

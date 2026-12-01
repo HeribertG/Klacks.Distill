@@ -270,27 +270,135 @@ describe('ProcessingModeDialogComponent', () => {
       mode: 'NotifyOnly',
       notifyPreviewEnabled: true,
       includeBotMessages: true,
-      aiAllowed: false,
+      aiAllowed: true,
     };
+    const WARNING = '#processing-mode-telegram-warning';
+    const CONFIRM = 'processing-mode-telegram-confirm';
+    const submitButton = (): HTMLButtonElement => el<HTMLButtonElement>('#processing-mode-submit');
 
-    it('says why there is no AI in one sentence, with the Telegram preview, bot and intro texts', async () => {
+    it('offers the same choice as the other chat accounts, with the Telegram intro, sentence, preview and bot texts', async () => {
       await open(TELEGRAM);
 
-      expect(host.querySelector('#processing-mode-distill')).toBeNull();
-      expect(textOf(el('#processing-mode-no-ai'))).toBe(
-        'For now Distill does not pass Telegram content to an AI, so this account runs in "Only notify" mode. Telegram\'s terms restrict the use of Telegram data for AI, so switching it on later will be your own decision.',
+      expect(input('processing-mode-distill')).not.toBeNull();
+      expect(input('processing-mode-notify-only').checked).toBe(true);
+      expect(input('processing-mode-distill').checked).toBe(false);
+      expect(el('#processing-mode-no-ai')).toBeNull();
+      expect(textOf(el('.modal-body > p.hint'))).toBe(
+        'The mode, the preview and the bots apply to what Distill reads from now on. Messages that Distill noted without AI stay excluded from the AI for good, also after you switch AI on.',
       );
-      expect(textOf(el('.hint'))).toBe('A change of the preview or the bots applies to what Distill reads from now on. For now, Telegram messages do not go to an AI.');
+      const hint = textOf(el('#processing-mode-distill-hint'));
+      expect(hint).toContain('gets the text of each new message, unchanged and without replacing names or numbers');
+      expect(hint).toContain('and as context up to five earlier messages of a direct chat (also your own) or the message a group reply answers');
+      expect(hint).toContain('Messages that Distill already made notes of before you switched this on never go to the AI, not even as context.');
+      expect(hint).not.toContain('Slack');
+      expect(textOf(el('#processing-mode-preview-hint'))).toContain('a Telegram note that Distill writes without AI shows at most 280 characters');
       expect(textOf(el(`#${BOTS_ID}-hint`))).toContain('private chats with bots');
       expect(textOf(el(`#${BOTS_ID}-timing`))).toBe(
         'The change applies to what Distill reads from now on. Whether Distill then still fetches what bots wrote while this was off is not promised.',
       );
-      expect(textOf(el(`#${BOTS_ID}-timing`))).not.toContain('next pass');
-      expect(textOf(host)).not.toContain('switch back to "Summarise with AI"');
+      expect(textOf(host)).not.toContain('For now');
       expect(textOf(host)).not.toContain('threads');
     });
 
-    it('sends "NotifyOnly", the preview switch and a changed bot switch, never "Distill"', async () => {
+    it('shows no warning while the account stays on "Only notify"', async () => {
+      await open(TELEGRAM);
+
+      expect(el(WARNING)).toBeNull();
+      expect(input(CONFIRM)).toBeNull();
+      expect(submitButton().disabled).toBe(false);
+    });
+
+    it('shows the warning and an unticked confirmation when "Summarise with AI" is chosen, and the save button is off', async () => {
+      await open(TELEGRAM);
+      input('processing-mode-distill').click();
+      await settle(fixture);
+
+      expect(textOf(el(WARNING))).toBe(
+        "Telegram's terms restrict using Telegram data for AI. If you switch this on, Distill sends the text of your new Telegram messages to the AI provider you chose, unchanged and without replacing names or numbers. With a direct message it also sends up to five earlier messages of that chat (from the other person and from you), with a reply in a group the message it answers. This is your decision for this account. You can switch it off again; that stops further sends, but what was already sent cannot be taken back. Messages that Distill already made notes of before you switched this on are never sent, not even as context.",
+      );
+      expect(el(WARNING).getAttribute('role')).toBe('note');
+      expect(input(CONFIRM).checked).toBe(false);
+      expect(input(CONFIRM).getAttribute('aria-describedby')).toBe('processing-mode-telegram-warning');
+      expect(textOf(el(`label[for="${CONFIRM}"]`))).toBe('I have read and understood this.');
+      expect(submitButton().disabled).toBe(true);
+    });
+
+    it('sends nothing without the confirmation, not even by submitting the form', async () => {
+      await open(TELEGRAM);
+      input('processing-mode-distill').click();
+      await settle(fixture);
+
+      el<HTMLFormElement>('form').dispatchEvent(new Event('submit', { cancelable: true }));
+      await settle(fixture);
+
+      http.expectNone({ method: 'PUT', url: PUT });
+      expect(fixture.componentInstance.busy()).toBe(false);
+    });
+
+    it('sends "Distill" once the confirmation is ticked', async () => {
+      await open(TELEGRAM);
+      input('processing-mode-distill').click();
+      await settle(fixture);
+      input(CONFIRM).click();
+      await settle(fixture);
+
+      expect(submitButton().disabled).toBe(false);
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'Distill', notifyPreviewEnabled: true });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+
+    it('asks again when the user goes back to "Only notify" and chooses AI once more', async () => {
+      await open(TELEGRAM);
+      input('processing-mode-distill').click();
+      await settle(fixture);
+      input(CONFIRM).click();
+      input('processing-mode-notify-only').click();
+      await settle(fixture);
+
+      expect(el(WARNING)).toBeNull();
+      input('processing-mode-distill').click();
+      await settle(fixture);
+
+      expect(input(CONFIRM).checked).toBe(false);
+      expect(submitButton().disabled).toBe(true);
+    });
+
+    it('sends "NotifyOnly" without a warning when an account in "Distill" is switched back', async () => {
+      await open({ ...TELEGRAM, mode: 'Distill' });
+
+      expect(input('processing-mode-distill').checked).toBe(true);
+      expect(el(WARNING)).toBeNull();
+      input('processing-mode-notify-only').click();
+      await settle(fixture);
+
+      expect(el(WARNING)).toBeNull();
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+
+    it('asks for no confirmation to save a change of the bot switch of an account that already is in "Distill"', async () => {
+      await open({ ...TELEGRAM, mode: 'Distill' });
+      input(BOTS_ID).click();
+      await settle(fixture);
+
+      expect(el(WARNING)).toBeNull();
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: false });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+
+    it('sends the preview switch and a changed bot switch together with "NotifyOnly"', async () => {
       await open(TELEGRAM);
       input('processing-mode-preview').click();
       input(BOTS_ID).click();
@@ -303,25 +411,12 @@ describe('ProcessingModeDialogComponent', () => {
       answerList();
     });
 
-    it.each([
-      ['missing', undefined],
-      ['true', true],
-    ])('offers no mode and sends "NotifyOnly" although the API reported aiAllowed as %s', async (_label, aiAllowed) => {
-      await open({ ...TELEGRAM, mode: 'Distill', aiAllowed: aiAllowed as boolean });
+    it('offers no mode and sends "NotifyOnly" when the API reports that this account may not use AI', async () => {
+      await open({ ...TELEGRAM, mode: 'Distill', aiAllowed: false });
 
       expect(host.querySelector('#processing-mode-distill')).toBeNull();
-      expect(host.querySelector('#processing-mode-notify-only')).toBeNull();
-      expect(el('#processing-mode-no-ai')).not.toBeNull();
-      await submit();
-
-      const request = put();
-      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true });
-      request.flush(null, NO_CONTENT);
-      answerList();
-    });
-
-    it('still sends "NotifyOnly" when the API reported a mode it should not have', async () => {
-      await open({ ...TELEGRAM, mode: 'Distill' });
+      expect(el(WARNING)).toBeNull();
+      expect(textOf(el('#processing-mode-no-ai'))).toBe('Distill allows no AI for this kind of account. It stays on "Only notify".');
       await submit();
 
       const request = put();

@@ -21,4 +21,5 @@ internal sealed record FakeTelegramMessage(
     bool IsReply = false,
     string? ContentLabel = null,
     bool FoundByMentionSearch = false,
-    MessageBase? Raw = null);
+    MessageBase? Raw = null,
+    int? ReplyToId = null);

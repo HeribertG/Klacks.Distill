@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Domain.Models;
 
@@ -17,9 +18,12 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="UsedProtectedSecret">The protected secret the read ended with when the reader read the account's secret itself (it may
 /// have been renewed or rotated since the account was handed over); null when the read used the handed account's secret. A conditional
 /// "needs a new sign-in" write after the read matches this one</param>
+/// <param name="ReadMode">The mode the messages were really read with, when the reader decided it itself (the Telegram reader reads
+/// the account again under its session lock and may read more strictly than it was told); null when it read as told. The chat pass
+/// decides the AI exclusion of the new references by it</param>
 public sealed record ChatFetchResult(
     IReadOnlyList<SourceMessage> Messages, IReadOnlyList<ChatCursor> Cursors, string? LastError, bool SignInRequired, int SkippedFirstRun,
-    bool BacklogWalked = false, string? UsedProtectedSecret = null)
+    bool BacklogWalked = false, string? UsedProtectedSecret = null, SourceProcessingMode? ReadMode = null)
 {
     private bool PrintMembers(StringBuilder builder)
     {

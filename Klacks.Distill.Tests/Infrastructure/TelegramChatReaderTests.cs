@@ -109,7 +109,7 @@ public class TelegramChatReaderTests
         var result = await _harness.PassAsync();
 
         result.Messages.Single().BodyText.ShouldBeEmpty();
-        _world.Requests.Single().WithPreview.ShouldBeFalse();
+        _world.Requests.Single().ReadMode.ShouldNotBe(NotificationReadMode.Text);
     }
 
     [Test]
@@ -538,7 +538,7 @@ public class TelegramChatReaderTests
 
         result.Messages.Select(message => message.ExternalId).ShouldBe(["u2000:1"]);
         result.Messages.Single().BodyText.ShouldBeEmpty();
-        _world.Requests.Single().WithPreview.ShouldBeFalse();
+        _world.Requests.Single().ReadMode.ShouldNotBe(NotificationReadMode.Text);
         _world.Calls.ShouldNotContain(call => call.Contains("u2100", StringComparison.Ordinal));
     }
 
@@ -620,13 +620,6 @@ public class TelegramChatReaderTests
         var held = timed!.HeldFor.Single();
         held.ShouldBe(spacing * (pacedCalls - 1));
         held.ShouldBeLessThan(SlackDefaults.AccountReadTimeLimit);
-    }
-
-    [Test]
-    public async Task Fetching_a_stored_telegram_message_is_unreachable_and_refused()
-    {
-        await Should.ThrowAsync<InvalidOperationException>(() => _harness.Reader.FetchStoredAsync(
-            _harness.Account, MailboxCredential.AccessToken("{}"), new MessageRef(), new HashSet<string>(), CancellationToken.None));
     }
 
     private static FakeTelegramMessage Msg(int id, int minutesAfterConnecting, long sender, string text = "") =>
