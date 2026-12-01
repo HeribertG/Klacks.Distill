@@ -42,6 +42,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<SpeechSetting> SpeechSettings => Set<SpeechSetting>();
 
+    public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -171,6 +173,14 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("distill_setting", table =>
                 table.HasCheckConstraint("ck_distill_setting_single_row", $"id = {SingleRowIds.DistillSetting}"));
             entity.Property(setting => setting.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<AssistantMessage>(entity =>
+        {
+            entity.ToTable("assistant_message", table =>
+                table.HasCheckConstraint(AssistantMessageCheckConstraints.ContentLengthName, AssistantMessageCheckConstraints.ContentLength));
+            entity.Property(message => message.Id).ValueGeneratedNever();
+            entity.HasIndex(message => message.CreatedUtc);
         });
 
         modelBuilder.Entity<LinkedDeviceKeyRow>(entity =>

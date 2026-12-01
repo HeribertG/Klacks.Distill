@@ -46,6 +46,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeProviderPriority = "20261128225432_NoteExpiredReference";
     private const string MigrationBeforeModelProviderForeignKey = "20261129001128_LlmModelSyncLog";
     private const string MigrationBeforeWebSearches = "20261129211717_SpeechSetting";
+    private const string MigrationBeforeAssistantHistory = "20261201083658_MastodonSource";
     private const int StoredInputTokens = 120;
     private const int StoredOutputTokens = 30;
     private const string NotDoneIndexDefinition =
@@ -105,6 +106,18 @@ public class MigrationDefaultsTests
         var row = await context.Database.SqlQueryRaw<string>(
             "SELECT input_tokens || '/' || output_tokens || '/' || web_searches AS \"Value\" FROM llm_usage_day").SingleAsync();
         row.ShouldBe($"{StoredInputTokens}/{StoredOutputTokens}/0");
+    }
+
+    [Test]
+    public async Task A_settings_row_stored_before_the_assistant_switch_existed_has_pseudonymisation_on()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeAssistantHistory);
+        await context.Database.ExecuteSqlRawAsync("INSERT INTO distill_setting (id, updated_utc) VALUES (1, now())");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>("SELECT assistant_pseudonymize AS \"Value\" FROM distill_setting").SingleAsync()).ShouldBeTrue();
     }
 
     [Test]

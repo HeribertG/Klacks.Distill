@@ -23,6 +23,37 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.AssistantMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<short>("Role")
+                        .HasColumnType("smallint")
+                        .HasColumnName("role");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assistant_message");
+
+                    b.HasIndex("CreatedUtc")
+                        .HasDatabaseName("ix_assistant_message_created_utc");
+
+                    b.ToTable("assistant_message", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_assistant_message_content_length", "char_length(content) <= 8000");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChatCursor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -88,6 +119,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer")
                         .HasColumnName("id");
+
+                    b.Property<bool>("AssistantPseudonymize")
+                        .HasColumnType("boolean")
+                        .HasColumnName("assistant_pseudonymize");
 
                     b.Property<int?>("DailyTokenBudget")
                         .HasColumnType("integer")

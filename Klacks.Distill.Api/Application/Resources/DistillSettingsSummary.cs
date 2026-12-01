@@ -8,4 +8,6 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="NoteLanguage">Effective note language code</param>
 /// <param name="DailyTokenBudget">Effective daily token budget</param>
 /// <param name="TokensUsedToday">Input and output tokens used so far today</param>
-public sealed record DistillSettingsSummary(string NoteLanguage, int DailyTokenBudget, int TokensUsedToday);
+/// <param name="AssistantPseudonymize">Whether the assistant masks names, addresses, numbers and links in its model requests</param>
+public sealed record DistillSettingsSummary(
+    string NoteLanguage, int DailyTokenBudget, int TokensUsedToday, bool AssistantPseudonymize = true);

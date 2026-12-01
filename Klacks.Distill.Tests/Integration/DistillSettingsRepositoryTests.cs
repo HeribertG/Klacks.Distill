@@ -39,12 +39,12 @@ public class DistillSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, First, CancellationToken.None);
+            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, null, First, CancellationToken.None);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new DistillSettingsRepository(context).SaveAsync(SecondLanguage, SecondBudget, Second, CancellationToken.None);
+            await new DistillSettingsRepository(context).SaveAsync(SecondLanguage, SecondBudget, null, Second, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -61,7 +61,7 @@ public class DistillSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, First, CancellationToken.None);
+            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, null, First, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -82,8 +82,8 @@ public class DistillSettingsRepositoryTests
             await using var secondContext = TestDatabase.CreateContext();
 
             await Task.WhenAll(
-                new DistillSettingsRepository(firstContext).SaveAsync(FirstLanguage, FirstBudget, First, CancellationToken.None),
-                new DistillSettingsRepository(secondContext).SaveAsync(SecondLanguage, SecondBudget, Second, CancellationToken.None));
+                new DistillSettingsRepository(firstContext).SaveAsync(FirstLanguage, FirstBudget, null, First, CancellationToken.None),
+                new DistillSettingsRepository(secondContext).SaveAsync(SecondLanguage, SecondBudget, null, Second, CancellationToken.None));
 
             await using var check = TestDatabase.CreateContext();
             var rows = await check.DistillSettings.AsNoTracking().ToListAsync();
@@ -91,6 +91,61 @@ public class DistillSettingsRepositoryTests
             var stored = (rows[0].NoteLanguage, rows[0].DailyTokenBudget, rows[0].UpdatedUtc);
             stored.ShouldBeOneOf((FirstLanguage, (int?)FirstBudget, First), (SecondLanguage, (int?)SecondBudget, Second));
         }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_first_save_stores_the_switch_it_is_given_also_when_it_is_off(bool value)
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, value, First, CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await new DistillSettingsRepository(check).FindAsync(CancellationToken.None))!.AssistantPseudonymize.ShouldBe(value);
+    }
+
+    [Test]
+    public async Task The_first_save_without_a_switch_stores_it_on()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, null, First, CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await new DistillSettingsRepository(check).FindAsync(CancellationToken.None))!.AssistantPseudonymize.ShouldBeTrue();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_save_without_a_switch_keeps_the_stored_switch_and_a_save_with_one_replaces_it(bool stored)
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, stored, First, CancellationToken.None);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new DistillSettingsRepository(context).SaveAsync(SecondLanguage, SecondBudget, null, Second, CancellationToken.None);
+        }
+
+        await using (var check = TestDatabase.CreateContext())
+        {
+            var kept = (await new DistillSettingsRepository(check).FindAsync(CancellationToken.None))!;
+            kept.AssistantPseudonymize.ShouldBe(stored);
+            kept.NoteLanguage.ShouldBe(SecondLanguage);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new DistillSettingsRepository(context).SaveAsync(FirstLanguage, FirstBudget, !stored, First, CancellationToken.None);
+        }
+
+        await using var final = TestDatabase.CreateContext();
+        (await new DistillSettingsRepository(final).FindAsync(CancellationToken.None))!.AssistantPseudonymize.ShouldBe(!stored);
     }
 
     [Test]

@@ -48,6 +48,19 @@ public class DistillSettingsProviderTests
     }
 
     [Test]
+    public async Task The_assistant_switch_is_on_without_a_stored_row_and_follows_a_stored_row()
+    {
+        _repository.FindAsync(Arg.Any<CancellationToken>()).Returns((DistillSetting?)null);
+        (await NewProvider(ConfiguredLanguage).GetAsync(CancellationToken.None)).AssistantPseudonymize.ShouldBeTrue();
+
+        _repository.FindAsync(Arg.Any<CancellationToken>()).Returns(new DistillSetting { AssistantPseudonymize = false });
+        (await NewProvider(ConfiguredLanguage).GetAsync(CancellationToken.None)).AssistantPseudonymize.ShouldBeFalse();
+
+        _repository.FindAsync(Arg.Any<CancellationToken>()).Returns(new DistillSetting { AssistantPseudonymize = true });
+        (await NewProvider(ConfiguredLanguage).GetAsync(CancellationToken.None)).AssistantPseudonymize.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_stored_zero_budget_is_kept()
     {
         _repository.FindAsync(Arg.Any<CancellationToken>()).Returns(new DistillSetting { DailyTokenBudget = 0 });

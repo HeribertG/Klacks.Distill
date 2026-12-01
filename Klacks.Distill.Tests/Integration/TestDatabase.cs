@@ -40,7 +40,7 @@ internal static class TestDatabase
         await UsageTableRefusal.AcceptWritesAsync();
 
         await context.Database.ExecuteSqlRawAsync(
-            "TRUNCATE chat_cursor, message_note,message_ref, source_account, llm_usage_day, llm_model_sync_log, llm_model_setting, llm_provider_setting, distill_setting, linked_device_key, profile_picture, speech_setting CASCADE");
+            "TRUNCATE assistant_message, chat_cursor, message_note,message_ref, source_account, llm_usage_day, llm_model_sync_log, llm_model_setting, llm_provider_setting, distill_setting, linked_device_key, profile_picture, speech_setting CASCADE");
     }
 
     internal static async Task RemoveOwnerAsync()

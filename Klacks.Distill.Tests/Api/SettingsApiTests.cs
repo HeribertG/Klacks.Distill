@@ -22,6 +22,7 @@ public class SettingsApiTests
     private const string LanguageProperty = "noteLanguage";
     private const string BudgetProperty = "dailyTokenBudget";
     private const string UsedProperty = "tokensUsedToday";
+    private const string PseudonymizeProperty = "assistantPseudonymize";
     private const string Language = "it";
     private const int Budget = 12_345;
     private const int UsedInput = 100;
@@ -63,7 +64,54 @@ public class SettingsApiTests
         settings.GetProperty(LanguageProperty).GetString().ShouldBe(NoteLanguageRule.Resolve(configured.NoteLanguage));
         settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(configured.DailyTokenBudget);
         settings.GetProperty(UsedProperty).GetInt32().ShouldBe(UsedInput + UsedOutput);
-        settings.EnumerateObject().Select(property => property.Name).ShouldBe([LanguageProperty, BudgetProperty, UsedProperty], ignoreOrder: true);
+        settings.EnumerateObject().Select(property => property.Name)
+            .ShouldBe([LanguageProperty, BudgetProperty, UsedProperty, PseudonymizeProperty], ignoreOrder: true);
+        settings.GetProperty(PseudonymizeProperty).GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_assistant_switch_is_stored_shown_and_effective()
+    {
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget, assistantPseudonymize = false }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await GetAsync()).GetProperty(PseudonymizeProperty).GetBoolean().ShouldBeFalse();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IDistillSettingsProvider>().GetAsync(CancellationToken.None))
+                .AssistantPseudonymize.ShouldBeFalse();
+        }
+
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget, assistantPseudonymize = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await GetAsync()).GetProperty(PseudonymizeProperty).GetBoolean().ShouldBeTrue();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_save_that_does_not_name_the_switch_keeps_it_as_it_was(bool stored)
+    {
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget, assistantPseudonymize = stored }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget + 1 })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget + 2, assistantPseudonymize = (bool?)null }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = await GetAsync();
+        settings.GetProperty(PseudonymizeProperty).GetBoolean().ShouldBe(stored);
+        settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(Budget + 2);
+    }
+
+    [Test]
+    public async Task A_first_save_that_does_not_name_the_switch_stores_it_on()
+    {
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        (await GetAsync()).GetProperty(PseudonymizeProperty).GetBoolean().ShouldBeTrue();
     }
 
     [Test]
