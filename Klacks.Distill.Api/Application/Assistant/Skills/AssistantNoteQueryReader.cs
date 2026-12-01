@@ -47,6 +47,7 @@ internal static class AssistantNoteQueryReader
             || !TryName(parameters, AssistantSkillParameterNames.Kind, Kinds, out var kind)
             || !TryName(parameters, AssistantSkillParameterNames.Sort, Sorts, out var sort)
             || !TryImportance(parameters, out var minImportance)
+            || !TryHasDeadline(parameters, out var hasDeadline)
             || !TryDate(parameters, AssistantSkillParameterNames.ReceivedSince, out var since)
             || !TryDate(parameters, AssistantSkillParameterNames.ReceivedBefore, out var before))
         {
@@ -78,9 +79,7 @@ internal static class AssistantNoteQueryReader
                 _ => null,
             },
             AccountId = accountId,
-            HasDeadline = Present(parameters, AssistantSkillParameterNames.HasDeadline)
-                ? SkillParameterReader.Read(parameters, AssistantSkillParameterNames.HasDeadline, false)
-                : null,
+            HasDeadline = hasDeadline,
             ReceivedSinceUtc = since,
             ReceivedBeforeUtc = before,
             Sort = sort == AssistantSkillParameterNames.SortReceived ? NoteSort.Received : NoteSort.Importance,
@@ -124,6 +123,24 @@ internal static class AssistantNoteQueryReader
         }
 
         importance = value;
+        return true;
+    }
+
+    private static bool TryHasDeadline(IReadOnlyDictionary<string, object?> parameters, out bool? hasDeadline)
+    {
+        hasDeadline = null;
+        if (!Present(parameters, AssistantSkillParameterNames.HasDeadline))
+        {
+            return true;
+        }
+
+        var raw = SkillParameterValueUnwrapper.Unwrap(parameters[AssistantSkillParameterNames.HasDeadline]);
+        if (!SkillParameterConverter.TryConvert(typeof(bool), raw!, out var converted) || converted is not bool flag)
+        {
+            return false;
+        }
+
+        hasDeadline = flag;
         return true;
     }
 

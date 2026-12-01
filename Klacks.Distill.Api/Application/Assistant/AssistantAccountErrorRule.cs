@@ -13,7 +13,7 @@ public static partial class AssistantAccountErrorRule
 {
     public const string OtherCode = "Other";
 
-    private const string CodePattern = "^[A-Za-z][A-Za-z0-9]{0,63}$";
+    private const string CodePattern = @"^[A-Za-z][A-Za-z0-9]{0,63}\z";
 
     public static string? Normalize(string? lastError) =>
         string.IsNullOrWhiteSpace(lastError) ? null : CodeShape().IsMatch(lastError) ? lastError : OtherCode;

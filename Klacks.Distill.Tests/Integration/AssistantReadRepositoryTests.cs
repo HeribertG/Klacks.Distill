@@ -453,7 +453,7 @@ public class AssistantReadRepositoryTests
         await SeedNoteAsync(_slackNotifyOnlyId, "Quiet", reference => reference.SenderName = "Quiet Sender");
         await SeedNoteAsync(_mailId, "Nameless", reference => reference.SenderName = string.Empty);
 
-        var repository = NewRepository(out var context);
+        var repository = NewDictionarySource(out var context);
         await using (context)
         {
             var values = await repository.ListDictionaryValuesAsync(AssistantDefaults.MaxDictionaryNames, CancellationToken.None);
@@ -467,6 +467,28 @@ public class AssistantReadRepositoryTests
     }
 
     [Test]
+    public async Task The_dictionary_leaves_out_references_older_than_the_retention_period_whatever_the_purge_does()
+    {
+        await SeedNoteAsync(_mailId, "Recent", reference => reference.SenderName = "Recent Sender", receivedUtc: Start);
+        await SeedNoteAsync(
+            _mailId, "Ancient", reference =>
+            {
+                reference.SenderName = "Ancient Sender";
+                reference.SenderAddress = "ancient@example.org";
+            },
+            receivedUtc: Start.AddDays(-(NoteLifetimeDays + 1)));
+
+        var repository = NewDictionarySource(out var context);
+        await using (context)
+        {
+            var values = await repository.ListDictionaryValuesAsync(AssistantDefaults.MaxDictionaryNames, CancellationToken.None);
+
+            values.SenderNames.ShouldBe(["Recent Sender"]);
+            values.SenderAddresses.ShouldNotContain("ancient@example.org");
+        }
+    }
+
+    [Test]
     public async Task The_dictionary_keeps_the_newest_names_up_to_its_limit()
     {
         await SeedNoteAsync(_mailId, "Old", reference => reference.SenderName = "Old Sender", receivedUtc: Start);
@@ -474,7 +496,7 @@ public class AssistantReadRepositoryTests
         await SeedNoteAsync(_mailId, "New", reference => reference.SenderName = "New Sender", receivedUtc: Start.AddHours(2));
         await SeedNoteAsync(_mailId, "Newest again", reference => reference.SenderName = "New Sender", receivedUtc: Start.AddHours(3));
 
-        var repository = NewRepository(out var context);
+        var repository = NewDictionarySource(out var context);
         await using (context)
         {
             var values = await repository.ListDictionaryValuesAsync(2, CancellationToken.None);
@@ -488,7 +510,7 @@ public class AssistantReadRepositoryTests
     {
         await SeedNoteAsync(_mailId, "One", reference => reference.SenderName = "Printed Name Marker");
 
-        var repository = NewRepository(out var context);
+        var repository = NewDictionarySource(out var context);
         await using (context)
         {
             var values = await repository.ListDictionaryValuesAsync(AssistantDefaults.MaxDictionaryNames, CancellationToken.None);
@@ -546,6 +568,13 @@ public class AssistantReadRepositoryTests
             (await repository.ListBulkAsync(AssistantDefaults.MaxListItems, CancellationToken.None)).Single().Subject.Length
                 .ShouldBe(AssistantDefaults.MaxSubjectChars);
         }
+    }
+
+    private static AssistantDictionarySource NewDictionarySource(
+        out Klacks.Distill.Api.Infrastructure.Persistence.DistillDbContext context, DateTime? now = null)
+    {
+        context = TestDatabase.CreateContext();
+        return new AssistantDictionarySource(context, new ManualTimeProvider(new DateTimeOffset(now ?? Start.AddDays(1), TimeSpan.Zero)));
     }
 
     private static AssistantReadRepository NewRepository(

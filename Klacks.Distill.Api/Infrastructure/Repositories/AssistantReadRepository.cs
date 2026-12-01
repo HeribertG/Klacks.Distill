@@ -22,7 +22,7 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// search never matches it. While the retention purge is on, a note whose 90 days are over is left out like in the owner's list, also
 /// before the purge has deleted it. A subject is cut to <see cref="AssistantDefaults.MaxSubjectChars"/>. Nothing selected here carries
 /// an external id, a message id, a link or a credential. The reusable note join of the owner's own list is not used.
-/// <see cref="ListDictionaryValuesAsync"/> is the one method that reads every reference: its values only replace text on this machine.
+/// The masking dictionary is read elsewhere (<see cref="IAssistantDictionarySource"/>), never through this class.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 /// <param name="options">Tells whether the retention purge is on, which decides whether an expired note is hidden</param>
@@ -112,36 +112,6 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
         var steppedBack = await AssistantNoteStatePredicates.InState(rows, NoteStateFilter.SteppedBack).CountAsync(cancellationToken);
         var done = await AssistantNoteStatePredicates.InState(rows, NoteStateFilter.Done).CountAsync(cancellationToken);
         return new AssistantNoteCounts(open, steppedBack, done);
-    }
-
-    public async Task<AssistantDictionaryValues> ListDictionaryValuesAsync(int maxNames, CancellationToken cancellationToken)
-    {
-        var limit = Math.Max(maxNames, 0);
-        var names = await context.MessageRefs.AsNoTracking()
-            .Where(message => message.SenderName != string.Empty)
-            .GroupBy(message => message.SenderName)
-            .Select(group => new { Value = group.Key, Newest = group.Max(message => message.ReceivedUtc) })
-            .OrderByDescending(entry => entry.Newest).ThenBy(entry => entry.Value)
-            .Take(limit)
-            .Select(entry => entry.Value)
-            .ToListAsync(cancellationToken);
-        var addresses = await context.MessageRefs.AsNoTracking()
-            .Where(message => message.SenderAddress != string.Empty)
-            .GroupBy(message => message.SenderAddress)
-            .Select(group => new { Value = group.Key, Newest = group.Max(message => message.ReceivedUtc) })
-            .OrderByDescending(entry => entry.Newest).ThenBy(entry => entry.Value)
-            .Take(limit)
-            .Select(entry => entry.Value)
-            .ToListAsync(cancellationToken);
-        var userNames = await context.SourceAccounts.AsNoTracking()
-            .Where(account => account.UserName != string.Empty)
-            .Select(account => account.UserName).Distinct()
-            .ToListAsync(cancellationToken);
-        var hosts = await context.SourceAccounts.AsNoTracking()
-            .Where(account => account.Host != string.Empty)
-            .Select(account => account.Host).Distinct()
-            .ToListAsync(cancellationToken);
-        return new AssistantDictionaryValues(names, addresses, userNames, hosts);
     }
 
     private IQueryable<MessageRef> EligibleMessages() => context.MessageRefs.AiEligible().AsNoTracking();

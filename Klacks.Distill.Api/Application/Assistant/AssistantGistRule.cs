@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Application.Assistant;
 /// </summary>
 public static class AssistantGistRule
 {
-    public static NoteGistKind[] ReleasedKinds { get; } = [NoteGistKind.Summary, NoteGistKind.Template, NoteGistKind.ContentLabel];
+    public static IReadOnlyList<NoteGistKind> ReleasedKinds { get; } =
+        Array.AsReadOnly([NoteGistKind.Summary, NoteGistKind.Template, NoteGistKind.ContentLabel]);
 
     public static bool IsReleased(NoteGistKind kind) => ReleasedKinds.Contains(kind);
 }

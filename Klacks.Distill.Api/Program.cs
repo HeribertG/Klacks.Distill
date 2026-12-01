@@ -153,6 +153,7 @@ builder.Services.AddScoped<IOpenLinkConsentCompleter, OpenLinkConsentCompleter>(
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<INoteStateRepository, NoteStateRepository>();
 builder.Services.AddScoped<IAssistantReadRepository, AssistantReadRepository>();
+builder.Services.AddScoped<IAssistantDictionarySource, AssistantDictionarySource>();
 builder.Services.AddScoped<IAssistantHistoryRepository, AssistantHistoryRepository>();
 builder.Services.AddScoped<ILlmUsageReader>(provider => provider.GetRequiredService<ILlmUsageRepository>());
 builder.Services.AddSingleton<DistillKnowledgeCatalogue>();

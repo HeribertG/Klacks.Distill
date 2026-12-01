@@ -77,6 +77,7 @@ public class ListNotesSkillTests
     [TestCase("state", "everything", AssistantSkillErrors.InvalidParameter)]
     [TestCase("kind", "spam", AssistantSkillErrors.InvalidParameter)]
     [TestCase("sort", "random", AssistantSkillErrors.InvalidParameter)]
+    [TestCase("has_deadline", "maybe", AssistantSkillErrors.InvalidParameter)]
     public async Task A_value_that_does_not_fit_gives_a_code_and_never_reaches_the_repository(string name, string value, string code)
     {
         var result = await _skill.ExecuteAsync(Call((name, value)), CancellationToken.None);
