@@ -32,6 +32,7 @@ public class MessageContentToStringGuardTests
         "Klacks.Distill.Api.Infrastructure.Telegram",
         "Klacks.Distill.Api.Application.Services",
         "Klacks.Distill.Api.Infrastructure.LinkedDevices",
+        "Klacks.Distill.Api.Infrastructure.Mastodon",
     ];
 
     private static readonly Dictionary<string, string> ExcludedTypes = new(StringComparer.Ordinal)
@@ -62,6 +63,7 @@ public class MessageContentToStringGuardTests
         names.ShouldContain("SlackSearchMatch");
         names.ShouldContain("TelegramMessageInfo");
         names.ShouldContain("TelegramCandidate");
+        names.ShouldContain("AddressedNotification");
     }
 
     private static IEnumerable<Type> ContentRecords() =>

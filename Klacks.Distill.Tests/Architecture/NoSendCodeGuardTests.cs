@@ -75,6 +75,20 @@ public partial class NoSendCodeGuardTests
         "sendMail",
         "createReply",
         "createForward",
+        "notifications/clear",
+        "/dismiss",
+        "api/v1/markers",
+        "api/v1/conversations",
+        "/oauth/revoke",
+        "oauth/token",
+        "api/v1/statuses",
+        "api/v1/follow",
+    ];
+
+    private static readonly string[] MastodonWriteFragmentsOfTheDocumentation =
+    [
+        "notifications/clear", "/dismiss", "api/v1/markers", "api/v1/conversations", "/oauth/revoke", "oauth/token", "api/v1/statuses",
+        "api/v1/follow",
     ];
 
     private static readonly string[] AllowedSlackMethods =
@@ -117,6 +131,25 @@ public partial class NoSendCodeGuardTests
     public void The_guard_detects_a_forbidden_token()
     {
         FindForbiddenTokens("using var client = new SmtpClient();").ShouldBe(["SmtpClient"]);
+    }
+
+    [Test]
+    public void The_mastodon_write_endpoints_of_the_documentation_are_all_forbidden()
+    {
+        MastodonWriteFragmentsOfTheDocumentation.Where(fragment => !ForbiddenTokens.Contains(fragment)).ShouldBeEmpty();
+    }
+
+    [TestCase("const string Path = \"api/v1/notifications/clear\";", "notifications/clear")]
+    [TestCase("const string Path = $\"api/v1/notifications/{id}/dismiss\";", "/dismiss")]
+    [TestCase("const string Path = \"api/v1/markers\";", "api/v1/markers")]
+    [TestCase("const string Path = \"api/v1/conversations\";", "api/v1/conversations")]
+    [TestCase("const string Path = \"/oauth/revoke\";", "/oauth/revoke")]
+    [TestCase("const string Path = \"/oauth/token\";", "oauth/token")]
+    [TestCase("const string Path = \"api/v1/statuses\";", "api/v1/statuses")]
+    [TestCase("const string Path = \"api/v1/follow\";", "api/v1/follow")]
+    public void The_guard_detects_a_mastodon_write_endpoint(string source, string expected)
+    {
+        FindForbiddenTokens(source).ShouldContain(expected);
     }
 
     [TestCase("await client.Messages_ReadHistory(peer, 1);", "Messages_ReadHistory")]
