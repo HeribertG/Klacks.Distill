@@ -7,7 +7,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="MaxPagesPerPass"/> and <see cref="MaxNewMessagesPerPass"/> cap one pass, <see cref="MaxBodyChars"/> cuts a plain text,
 /// <see cref="MaxHtmlChars"/> cuts the status HTML before it is parsed, <see cref="MaxJsonDepth"/> bounds the JSON an answer may
 /// nest, <see cref="MaxSenderNameChars"/> caps a display name, and <see cref="ProbeLimit"/> is the page size of a connection probe.
-/// <see cref="HttpsPort"/> is the one port a Mastodon account is stored with (the instance is always reached over TLS).
+/// <see cref="HttpsPort"/> is the one port a Mastodon account is stored with (the instance is always reached over TLS) and
+/// <see cref="MaxInstanceInputChars"/> is the longest instance text the owner may paste (a host or an https address).
 /// </summary>
 public static class MastodonDefaults
 {
@@ -20,4 +21,5 @@ public static class MastodonDefaults
     public const int MaxSenderNameChars = 80;
     public const int ProbeLimit = 1;
     public const int HttpsPort = 443;
+    public const int MaxInstanceInputChars = 300;
 }

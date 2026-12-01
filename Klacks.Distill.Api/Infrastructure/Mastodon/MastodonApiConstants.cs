@@ -27,6 +27,7 @@ internal static class MastodonApiConstants
     internal const string InvalidHostLabel = "invalid-host";
     internal const string InvalidTokenLabel = "invalid-token";
     internal const string InvalidIdLabel = "invalid-id";
+    internal const string ScopesNotProvableLabel = "scopes-not-provable";
 
     internal const string RemainingHeader = "X-RateLimit-Remaining";
     internal const string AuthenticateHeader = "WWW-Authenticate";

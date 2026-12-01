@@ -41,7 +41,7 @@ public class TestSourceAccountConnectionCommandHandlerTests
         _handler = new TestSourceAccountConnectionCommandHandler(
             _repository, _credentials, _tester, new FakeSlackTokenVerifier(),
             TelegramAccountSessions.Create(new FakeTelegram(), _repository, _credentials, Substitute.For<ISecretProtector>()),
-            LinkedDeviceAccountSessions.Unused(_repository));
+            LinkedDeviceAccountSessions.Unused(_repository), Substitute.For<IMastodonTokenVerifier>());
     }
 
     [Test]

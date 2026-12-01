@@ -33,7 +33,8 @@ public class LinkedDeviceRoutingTests
         var tester = Substitute.For<ISourceConnectionTester>();
         var verifier = Substitute.For<ISlackTokenVerifier>();
         var handler = new TestSourceAccountConnectionCommandHandler(
-            repository, Substitute.For<IMailboxCredentialResolver>(), tester, verifier, null!, Session(repository, helpers));
+            repository, Substitute.For<IMailboxCredentialResolver>(), tester, verifier, null!, Session(repository, helpers),
+            Substitute.For<IMastodonTokenVerifier>());
 
         (await handler.Handle(new TestSourceAccountConnectionCommand(account.Id), CancellationToken.None))!.Kind
             .ShouldBe(SourceConnectionTestKind.Connected);

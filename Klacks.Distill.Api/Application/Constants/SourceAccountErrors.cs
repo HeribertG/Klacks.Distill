@@ -11,7 +11,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <c>TelegramMethodRefused</c> (a request the read-only allow-list refused: a defect, never expected), and
 /// <c>TelegramListIncomplete</c> (a warning: the chat list could not be followed to its end in this pass, because a page named no dated
 /// chat to continue after or the list stopped without saying it ended; the pass still delivered what it read, and an account that keeps
-/// showing it never has its chat list walked to the end). An account whose pair of source kind
+/// showing it never has its chat list walked to the end). For Mastodon accounts a pass writes <c>MastodonRateLimited</c> and
+/// <c>MastodonTimeLimit</c> (warnings: the next pass tries again) and <c>MastodonUnavailable</c> (any other failure of the instance,
+/// a refused scope included: the scopes of a token cannot change after it passed the check, so "missing scope" is only the result of
+/// the token check and of the connection test). An account whose pair of source kind
 /// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read. A mailbox gets
 /// <c>MailSkippedAfterFailedPasses</c> in the pass that gave up one mail because that many passes in a row failed while it was processed
 /// (<c>PipelineDefaults.MaxFailedPassesPerMail</c>): the mail is listed under the failed messages without its text and the mailbox moved
@@ -35,6 +38,9 @@ public static class SourceAccountErrors
     public const string TelegramTimeLimit = "TelegramTimeLimit";
     public const string TelegramMethodRefused = "TelegramMethodRefused";
     public const string TelegramListIncomplete = "TelegramListIncomplete";
+    public const string MastodonRateLimited = "MastodonRateLimited";
+    public const string MastodonUnavailable = "MastodonUnavailable";
+    public const string MastodonTimeLimit = "MastodonTimeLimit";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
     public const string MailSkippedAfterFailedPasses = "MailSkippedAfterFailedPasses";
     public const string HelperMissing = "HelperMissing";

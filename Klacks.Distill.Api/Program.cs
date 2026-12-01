@@ -68,6 +68,7 @@ builder.Services.AddSingleton<IChatNameCache>(provider => provider.GetRequiredSe
 builder.Services.AddNetworkHttpClient(
     MastodonApiConstants.HttpClientName, MastodonApiConstants.HttpTimeoutSeconds, MastodonApiConstants.MaxResponseBytes);
 builder.Services.AddSingleton<MastodonApiClient>();
+builder.Services.AddSingleton<IMastodonTokenVerifier, MastodonTokenVerifier>();
 builder.Services.AddSingleton<SlackChatReader>();
 builder.Services.AddScoped<TelegramChatReader>();
 builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRouter(

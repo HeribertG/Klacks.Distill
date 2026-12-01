@@ -21,8 +21,10 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// token marks the account as needing a new token, exactly as a pass would; a token of another workspace or Slack user is Failed;
 /// Connected carries no message count. A Telegram account is never handed to the mail tester: one read of its own user under its
 /// session lock (<see cref="TelegramAccountSession"/>). A WhatsApp or Signal account is never handed to the mail tester: the helper
-/// supervisor answers (<see cref="LinkedDeviceAccountSession"/>). A pair of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not
-/// know answers Failed without contacting anything.
+/// supervisor answers (<see cref="LinkedDeviceAccountSession"/>). A Mastodon account is never handed to the mail tester: its stored
+/// token is checked at the stored instance host (identity, scope and notification probes); a refused token marks the account as
+/// needing a new token, exactly as a pass would; a token of another account id is Failed; Connected carries no message count. A pair
+/// of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not know answers Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
 /// <param name="credentials">Produces the login credential (password or access token)</param>
@@ -30,13 +32,15 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="verifier">Checks the token of a Slack account at Slack</param>
 /// <param name="telegram">Tests a Telegram account's stored session</param>
 /// <param name="linkedDevices">Tests a WhatsApp or Signal account through its helper</param>
+/// <param name="mastodonVerifier">Checks the token of a Mastodon account at its instance</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
     ISourceConnectionTester tester,
     ISlackTokenVerifier verifier,
     TelegramAccountSession telegram,
-    LinkedDeviceAccountSession linkedDevices)
+    LinkedDeviceAccountSession linkedDevices,
+    IMastodonTokenVerifier mastodonVerifier)
     : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
@@ -51,6 +55,11 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         if (SourceAccountKinds.IsSlack(account))
         {
             return await TestSlackAsync(account, cancellationToken);
+        }
+
+        if (SourceAccountKinds.IsMastodon(account))
+        {
+            return await TestMastodonAsync(account, cancellationToken);
         }
 
         if (SourceAccountKinds.IsTelegram(account))
@@ -121,6 +130,34 @@ public sealed class TestSourceAccountConnectionCommandHandler(
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SlackMissingScope);
             case SlackTokenCheckKind.RateLimited:
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SlackRateLimited);
+            default:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
+        }
+    }
+
+    private async Task<SourceConnectionTestResult> TestMastodonAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var resolution = await credentials.ResolveAsync(account, cancellationToken);
+        if (resolution.Credential is not { } credential)
+        {
+            return Unresolved(resolution);
+        }
+
+        var check = await mastodonVerifier.VerifyAsync(account.Id, account.Host, credential.Secret, cancellationToken);
+        switch (check.Kind)
+        {
+            case MastodonTokenCheckKind.Valid
+                when check.Identity is { } identity
+                    && !string.IsNullOrWhiteSpace(account.ExternalUserId)
+                    && string.Equals(identity.AccountId, account.ExternalUserId, StringComparison.Ordinal):
+                return SourceConnectionTestResult.ConnectedWithoutCount();
+            case MastodonTokenCheckKind.Refused:
+                await repository.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, cancellationToken);
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInRequired);
+            case MastodonTokenCheckKind.MissingScopes:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.MastodonMissingScope);
+            case MastodonTokenCheckKind.RateLimited:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.MastodonRateLimited);
             default:
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }

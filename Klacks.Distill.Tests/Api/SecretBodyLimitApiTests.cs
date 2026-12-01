@@ -54,6 +54,9 @@ public class SecretBodyLimitApiTests
     {
         yield return new TestCaseData(HttpMethod.Post, "/api/slack-accounts", "userToken").SetName("{m}(create Slack account)");
         yield return new TestCaseData(HttpMethod.Put, $"/api/slack-accounts/{Guid.NewGuid()}/token", "userToken").SetName("{m}(renew Slack token)");
+        yield return new TestCaseData(HttpMethod.Post, "/api/mastodon-accounts", "accessToken").SetName("{m}(create Mastodon account)");
+        yield return new TestCaseData(HttpMethod.Put, $"/api/mastodon-accounts/{Guid.NewGuid()}/token", "accessToken")
+            .SetName("{m}(renew Mastodon token)");
         yield return new TestCaseData(HttpMethod.Post, "/api/source-accounts", "password").SetName("{m}(create mailbox)");
         yield return new TestCaseData(HttpMethod.Put, $"/api/source-accounts/{Guid.NewGuid()}/password", "password").SetName("{m}(change mailbox password)");
         yield return new TestCaseData(HttpMethod.Put, "/api/llm/providers/deepseek", "apiKey").SetName("{m}(update LLM provider key)");

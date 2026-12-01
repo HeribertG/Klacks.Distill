@@ -8,6 +8,7 @@ using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Graph;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Llm;
+using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Slack;
 using Klacks.Distill.Api.Infrastructure.Speech;
@@ -56,6 +57,7 @@ internal sealed class DistillApiFactory(
     private const string SignedInState = "SignedIn";
     private const string SetupRequiredState = "SetupRequired";
     private const string SlackUnreachableInTests = "Slack is never reached from a test.";
+    private const string MastodonUnreachableInTests = "A Mastodon instance is never reached from a test.";
     private const string GraphUnreachableInTests = "Microsoft Graph is never reached from a test.";
     private const string LlmUnreachableInTests = "No LLM provider is ever reached from a test.";
     private const string SpeechUnreachableInTests = "The local speech service is never reached from a test.";
@@ -164,6 +166,8 @@ internal sealed class DistillApiFactory(
 
             services.AddHttpClient(SlackApiConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(SlackUnreachableInTests)));
+            services.AddHttpClient(MastodonApiConstants.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(MastodonUnreachableInTests)));
             services.AddHttpClient(GraphApiConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(GraphUnreachableInTests)));
             services.AddHttpClient(LlmModelEndpointClient.HttpClientName)

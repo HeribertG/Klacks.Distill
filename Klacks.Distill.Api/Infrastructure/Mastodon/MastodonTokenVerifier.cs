@@ -1,0 +1,89 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+
+namespace Klacks.Distill.Api.Infrastructure.Mastodon;
+
+/// <summary>
+/// Checks an access token, one allow-listed GET per step. A token that is not well-formed is refused before anything is sent. Then
+/// the application the token belongs to is asked for its registered scopes: any scope that is not read-only
+/// (<see cref="MastodonScopeRule"/>) makes the token <c>WritableToken</c> and the check stops; an answer without scopes, or a 403
+/// (an older server wants a read scope for this call) is "not provable" and the check goes on, the allow-list of the client then
+/// being the only guard. Then the identity and a one-notification probe of the list are both asked. A 403 on either of them means a
+/// missing scope only when the application check was answered (the same token, host and user agent were accepted one request
+/// earlier, so the refusal is about the scope): <c>profile</c> for the identity and <c>read:notifications</c> for the list, both
+/// named when both were refused. Without an answered application check a 403 cannot be told from a firewall and is
+/// <c>Unavailable</c>. A 401 refuses the token, a 429 limits (with the seconds), any other failure is <c>Unavailable</c>. The
+/// scope names are Distill's own, never the instance's text.
+/// </summary>
+/// <param name="client">The read-only Mastodon client</param>
+/// <param name="logger">Logs the one not-provable case without content</param>
+public sealed class MastodonTokenVerifier(MastodonApiClient client, ILogger<MastodonTokenVerifier> logger) : IMastodonTokenVerifier
+{
+    public async Task<MastodonTokenCheck> VerifyAsync(Guid accountId, string host, string token, CancellationToken cancellationToken)
+    {
+        if (!MastodonTokenRules.IsToken(token))
+        {
+            return MastodonTokenCheck.Refused();
+        }
+
+        var app = await client.AppScopesAsync(accountId, host, token, cancellationToken);
+        var appProven = app.Kind == MastodonCallKind.Ok;
+        if (app.IsOk && MastodonScopeRule.WritableScopes(app.Value) is { Count: > 0 } writable)
+        {
+            return MastodonTokenCheck.Writable(writable);
+        }
+
+        if (!appProven && app.Kind != MastodonCallKind.Forbidden)
+        {
+            return FromFailure(app.Kind, app.RetryAfterSeconds);
+        }
+
+        if (!appProven || app.Value is { Count: 0 })
+        {
+            logger.LogInformation(
+                "Mastodon token check for source account {AccountId}: {Result}", accountId, MastodonApiConstants.ScopesNotProvableLabel);
+        }
+
+        var identity = await client.VerifyAccountAsync(accountId, host, token, cancellationToken);
+        if (identity.Kind != MastodonCallKind.Ok && identity.Kind != MastodonCallKind.Forbidden)
+        {
+            return FromFailure(identity.Kind, identity.RetryAfterSeconds);
+        }
+
+        var ownId = identity.Value?.AccountId ?? string.Empty;
+        var list = await client.ListMentionsAsync(accountId, host, token, null, null, ownId, MastodonDefaults.ProbeLimit, cancellationToken);
+        if (list.Kind != MastodonCallKind.Ok && list.Kind != MastodonCallKind.Forbidden)
+        {
+            return FromFailure(list.Kind, list.RetryAfterSeconds);
+        }
+
+        var missing = new List<string>();
+        if (identity.Kind == MastodonCallKind.Forbidden)
+        {
+            missing.Add(MastodonScopeRule.IdentityScope);
+        }
+
+        if (list.Kind == MastodonCallKind.Forbidden)
+        {
+            missing.Add(MastodonScopeRule.NotificationsScope);
+        }
+
+        if (missing.Count > 0)
+        {
+            return appProven ? MastodonTokenCheck.Missing(missing) : MastodonTokenCheck.Unavailable();
+        }
+
+        return identity.IsOk ? MastodonTokenCheck.Valid(identity.Value) : MastodonTokenCheck.Unavailable();
+    }
+
+    private static MastodonTokenCheck FromFailure(MastodonCallKind kind, int? retryAfterSeconds) => kind switch
+    {
+        MastodonCallKind.SignInRequired => MastodonTokenCheck.Refused(),
+        MastodonCallKind.RateLimited => MastodonTokenCheck.Limited(retryAfterSeconds ?? MastodonApiConstants.DefaultRetryAfterSeconds),
+        _ => MastodonTokenCheck.Unavailable(),
+    };
+}
