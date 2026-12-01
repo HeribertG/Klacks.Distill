@@ -27,6 +27,8 @@ public class MastodonApiClientTests
     private const int PageLimit = 25;
     private const int RetryAfterSeconds = 17;
     private const int TwoMegabytes = 2 * 1024 * 1024;
+    private const int BodyTimeoutMilliseconds = 200;
+    private const int StalledBodyTestLimitMilliseconds = 5000;
 
     private static readonly Guid AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
@@ -377,6 +379,35 @@ public class MastodonApiClientTests
     }
 
     [Test]
+    public async Task A_body_that_stalls_after_the_headers_is_failed_after_the_client_timeout_and_not_waited_for_ever()
+    {
+        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new StalledStream()));
+        var client = CreateClient(TimeSpan.FromMilliseconds(BodyTimeoutMilliseconds));
+
+        var call = client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+        var finished = await Task.WhenAny(call, Task.Delay(StalledBodyTestLimitMilliseconds));
+
+        finished.ShouldBe(call, "the read of a stalled body must end by itself after the client timeout");
+        var result = await call;
+        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        _instance.Requests.Count.ShouldBe(1);
+        _logs.Messages.ShouldNotContain(message => message.Contains(Token, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_caller_cancellation_during_a_stalled_body_still_propagates()
+    {
+        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new StalledStream()));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(BodyTimeoutMilliseconds));
+
+        var call = CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, cancellation.Token);
+        var finished = await Task.WhenAny(call, Task.Delay(StalledBodyTestLimitMilliseconds));
+
+        finished.ShouldBe(call);
+        await Should.ThrowAsync<OperationCanceledException>(async () => await call);
+    }
+
+    [Test]
     public async Task A_network_exception_is_failed_and_the_log_names_only_the_exception_type()
     {
         _instance.On(ListPath, _ => throw new HttpRequestException($"failed to connect to {Host} with {Token} and {TextMarker}"));
@@ -574,10 +605,13 @@ public class MastodonApiClientTests
         LogShowsNoSecret();
     }
 
-    private MastodonApiClient CreateClient()
+    private MastodonApiClient CreateClient(TimeSpan? timeout = null)
     {
         var factory = Substitute.For<IHttpClientFactory>();
-        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_instance, disposeHandler: false));
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_instance, disposeHandler: false)
+        {
+            Timeout = timeout ?? Timeout.InfiniteTimeSpan,
+        });
         return new MastodonApiClient(factory, new CapturingLogger<MastodonApiClient>(_logs));
     }
 

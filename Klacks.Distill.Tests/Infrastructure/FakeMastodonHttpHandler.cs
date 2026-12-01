@@ -76,8 +76,12 @@ internal sealed class FakeMastodonHttpHandler : HttpMessageHandler
 
         var response = new HttpResponseMessage(answer.Status)
         {
-            Content = new StringContent(answer.Body, Encoding.UTF8, answer.MediaType),
+            Content = answer.Content?.Invoke() ?? new StringContent(answer.Body, Encoding.UTF8, answer.MediaType),
         };
+        if (answer.Content is not null)
+        {
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(answer.MediaType);
+        }
         foreach (var header in answer.Headers ?? new Dictionary<string, string>())
         {
             if (!response.Headers.TryAddWithoutValidation(header.Key, header.Value))

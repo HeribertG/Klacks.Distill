@@ -24,7 +24,8 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// The answer becomes a <see cref="MastodonCallKind"/>: ok, rate limited (429, with the numeric <c>Retry-After</c>), sign-in required
 /// (401), forbidden (403), gone (404 on one notification), too large (a JSON answer over the size cap or nested deeper than the limit;
 /// the caller may ask for less), or failed (any other status, a redirect, a network failure, a timeout, a refused private address, a
-/// non-JSON or unreadable answer). A failure is a result, never an exception; only a
+/// non-JSON or unreadable answer). The timeout of the named client also bounds the reading of the body (the client's own timeout
+/// stops at the headers), so a host that stalls in the middle of an answer ends as a failure. A failure is a result, never an exception; only a
 /// cancellation by the caller propagates. A 200 whose <c>X-RateLimit-Remaining</c> is 0 is used and marked
 /// <see cref="MastodonCallResult{T}.LimitReached"/>. Log lines carry the route label, the account id, the kind and, for an exception,
 /// its type name only; never the token, a host, an address, an id, a text or an exception message.
@@ -240,7 +241,9 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            return await ReadAsync(response, route, cancellationToken);
+            using var bodyLimit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            bodyLimit.CancelAfter(client.Timeout);
+            return await ReadAsync(response, route, bodyLimit.Token);
         }
         catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
