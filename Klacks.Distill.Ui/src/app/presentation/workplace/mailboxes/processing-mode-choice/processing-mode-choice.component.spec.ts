@@ -90,7 +90,7 @@ describe('ProcessingModeChoiceComponent', () => {
       previewHintKey: 'processing-mode.preview-hint-telegram',
     });
 
-    expect(textOf(host.querySelector('#test-no-ai'))).toContain('Distill never passes Telegram content to an AI');
+    expect(textOf(host.querySelector('#test-no-ai'))).toContain('For now Distill does not pass Telegram content to an AI');
     expect(textOf(host.querySelector('#test-preview-hint'))).toContain('a Telegram note shows at most 280 characters');
     expect(input('test-preview').getAttribute('aria-describedby')).toBe('test-preview-hint');
   });

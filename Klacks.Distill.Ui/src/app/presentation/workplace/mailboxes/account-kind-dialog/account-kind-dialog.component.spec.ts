@@ -40,7 +40,7 @@ describe('AccountKindDialogComponent', () => {
 
   it('offers Telegram with one plain sentence that says it always runs without AI', () => {
     expect(textOf(host.querySelector('#account-kind-telegram'))).toBe('Telegram');
-    expect(textOf(host.querySelector('#account-kind-telegram-hint'))).toContain('Always without AI');
+    expect(textOf(host.querySelector('#account-kind-telegram-hint'))).toContain('Without AI for now');
     expect(host.querySelector('#account-kind-telegram')?.getAttribute('aria-describedby')).toBe('account-kind-telegram-hint');
   });
 

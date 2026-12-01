@@ -88,7 +88,7 @@ internal sealed class ChatAccountPass(
             return;
         }
 
-        var mode = ReadModeOf(account);
+        var mode = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode);
         var (fetch, _) = await budget.ReadAsync(
             token => reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, token), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -139,15 +139,6 @@ internal sealed class ChatAccountPass(
 
         await SaveStateAsync(account, rereadError ?? fetch.LastError, cancellationToken);
     }
-
-    /// <summary>
-    /// The mode a chat account is read in. A Telegram account is read as previews whatever its stored mode, because the Telegram
-    /// reader does not hand out more than the preview yet: no Telegram message may reach a model before it does.
-    /// </summary>
-    private static SourceProcessingMode ReadModeOf(SourceAccount account) =>
-        account.Kind == SourceKind.Telegram
-            ? SourceProcessingMode.NotifyOnly
-            : SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode);
 
     private async Task<(string? Error, bool Stopped)> RereadAsync(
         SourceAccount account, MailboxCredential credential, string usedSecret, ConfiguredLlm? llm, List<string> handled,

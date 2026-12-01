@@ -121,7 +121,7 @@ describe('AccountsCardComponent', () => {
       expect(textOf(host.querySelector('.intro'))).toContain('The one exception is Telegram');
       expect(textOf(host.querySelector('.intro'))).toContain('asks Telegram to end a sign-in of its own when you remove the account');
       expect(textOf(host.querySelector('.intro'))).toContain('For mail, Slack and Mastodon the text of the messages can go to the AI provider');
-      expect(textOf(host.querySelector('.intro'))).toContain('Telegram messages never go to an AI.');
+      expect(textOf(host.querySelector('.intro'))).toContain('For now, Telegram messages do not go to an AI.');
       expect(host.querySelector('.page-alert')?.getAttribute('role')).toBe('alert');
       expect(pageAlert()).toBe('');
     });

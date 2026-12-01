@@ -83,7 +83,7 @@ describe('AccountsCardComponent: Telegram accounts', () => {
 
       const intro = textOf(host.querySelector('.intro'));
       expect(intro).toContain('asks Telegram to end a sign-in of its own when you remove the account, when you sign in again (it then ends the replaced one) and when a sign-in fails that Telegram may already have accepted');
-      expect(intro).toContain('Telegram messages never go to an AI.');
+      expect(intro).toContain('For now, Telegram messages do not go to an AI.');
     });
   });
 
@@ -95,7 +95,7 @@ describe('AccountsCardComponent: Telegram accounts', () => {
       expect(textOf(row[0])).toBe('Mein Telegram');
       expect(textOf(row[1])).toBe('Anna (…42)');
       expect(textOf(row[2]).startsWith('Telegram ')).toBe(true);
-      expect(textOf(row[2].querySelector('small.mode'))).toBe('Mode: only notify, without AI (fixed)');
+      expect(textOf(row[2].querySelector('small.mode'))).toBe('Mode: only notify, without AI (for now)');
       expect(row[2].querySelector('.workspace')).toBeNull();
       expect(textOf(row[4])).toBe('OK');
     });

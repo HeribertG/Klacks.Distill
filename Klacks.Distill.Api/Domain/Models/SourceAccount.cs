@@ -15,7 +15,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// Slack's team id and the owner's own user id. For Telegram, <see cref="ProtectedSecret"/> holds the encrypted
 /// <c>TelegramStoredSecret</c> (the api_hash and the session), <see cref="TelegramApiId"/> the user's own api_id (not secret),
 /// <see cref="UserName"/> the first name with the last two digits of the phone number, and <see cref="ExternalUserId"/> the Telegram
-/// user id; a Telegram account is always <see cref="SourceProcessingMode.NotifyOnly"/>. The protected secret is at most
+/// user id; a Telegram account is created as <see cref="SourceProcessingMode.NotifyOnly"/> and the user may switch it (its effective mode stays NotifyOnly while the reader hands out previews only). The protected secret is at most
 /// <see cref="FieldLimits.MaxProtectedSecretLength"/> characters (checked by the code that writes it). <see cref="ProcessingMode"/> is the stored choice; readers use
 /// <see cref="Services.SourceProcessingRules.EffectiveMode"/>. <see cref="NotifyPreviewEnabled"/> decides, for a notify-only account,
 /// whether its notes show a text preview (design Amendment A); it has no effect in <see cref="SourceProcessingMode.Distill"/>.

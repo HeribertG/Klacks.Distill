@@ -278,9 +278,9 @@ describe('ProcessingModeDialogComponent', () => {
 
       expect(host.querySelector('#processing-mode-distill')).toBeNull();
       expect(textOf(el('#processing-mode-no-ai'))).toBe(
-        'Distill never passes Telegram content to an AI, because Telegram\'s terms rule that out for apps like Distill; so this account always runs in "Only notify" mode.',
+        'For now Distill does not pass Telegram content to an AI, so this account runs in "Only notify" mode. Telegram\'s terms restrict the use of Telegram data for AI, so switching it on later will be your own decision.',
       );
-      expect(textOf(el('.hint'))).toBe('A change of the preview or the bots applies to what Distill reads from now on. Telegram messages never go to an AI.');
+      expect(textOf(el('.hint'))).toBe('A change of the preview or the bots applies to what Distill reads from now on. For now, Telegram messages do not go to an AI.');
       expect(textOf(el(`#${BOTS_ID}-hint`))).toContain('private chats with bots');
       expect(textOf(el(`#${BOTS_ID}-timing`))).toBe(
         'The change applies to what Distill reads from now on. Whether Distill then still fetches what bots wrote while this was off is not promised.',

@@ -149,7 +149,7 @@ describe('TelegramSignInDialogComponent', () => {
       expect(text()).not.toContain('makes no request that sets your online status');
       expect(text()).toContain('has not been checked with a real account yet');
       expect(text()).toContain('Distill asks Telegram to end its sign-in not only when you remove the account but also when you sign in again (the replaced one) or a sign-in fails that Telegram may already have accepted.');
-      expect(text()).toContain('Telegram messages never reach an AI');
+      expect(text()).toContain('For now Telegram messages do not reach an AI');
       expect(text()).toContain(DEVICE);
       expect(text()).toContain('The risk is yours.');
       expect(text()).not.toContain('nur lesen');
@@ -450,7 +450,7 @@ describe('TelegramSignInDialogComponent', () => {
       await answer(await sendCode(), CREATED, 201, ENDED);
 
       expect(text()).toContain('"Mein Telegram" is connected with Telegram.');
-      expect(text()).toContain('never read by an AI');
+      expect(text()).toContain('not read by an AI');
       expect(text()).toContain(`Telegram should now list the device "${DEVICE}" under Settings › Devices.`);
       expect(text()).not.toContain('Telegram now lists');
       expect(text()).toContain('at most 50 messages from the 7 days before');

@@ -11,7 +11,7 @@
  * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
  * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
  * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
- * A Telegram account shows its shortened user name, "Telegram", that it runs only notifying without AI (fixed) and, when that switch is off, that it reads
+ * A Telegram account shows its shortened user name, "Telegram", that it runs only notifying without AI (for now) and, when that switch is off, that it reads
  * no messages from bots and apps. It offers the connection test, "Neu anmelden" (highlighted when Telegram no longer accepts the
  * sign-in; the Telegram dialog at the phone number), "Modus ändern" (preview and bot switch only), "Anpassen" and delete. Delete
  * has its own text: Distill also ends its own Telegram sign-in. When that log-out failed, the page says where to end the device
