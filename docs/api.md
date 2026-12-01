@@ -384,8 +384,8 @@ A Mastodon account is a chat account (kind `Mastodon`, sign-in kind `MastodonTok
 | GET | `/api/llm/models/sync-log` | query `limit` (1–100, default 20) | **200** newest first `[{ id, providerId, providerName, syncedAt, newModelsCount, failedModelsCount, deactivatedModelsCount, newModelNames: string[], failedModelNames: string[], deactivatedModelNames: string[], modelTestResults: [{ apiModelId, modelName, passed, errorKind: null \| "Timeout" \| "Unauthorized" \| "RateLimited" \| "BadAnswer" \| "Unreachable" \| "Other", durationMs }] }]`; **400** key `Limit` |
 | PUT | `/api/llm/models/{modelId}/default` | – | 204; 404; 409 not usable (provider off, no key, endpoint not allowed, model disabled) |
 | DELETE | `/api/llm/models/{modelId}` | – | 204; 404; 409 it is the default model (choose another default first) |
-| GET | `/api/settings` | – | 200 `{ noteLanguage, dailyTokenBudget, tokensUsedToday }` (effective values: the stored value, else the configuration `Distill:NoteLanguage` / `Distill:DailyTokenBudget`; `tokensUsedToday` = input + output tokens of today) |
-| PUT | `/api/settings` | `{ noteLanguage, dailyTokenBudget }` (both required) | 204; 400 |
+| GET | `/api/settings` | – | 200 `{ noteLanguage, dailyTokenBudget, tokensUsedToday, assistantPseudonymize }` (effective values: the stored value, else the configuration `Distill:NoteLanguage` / `Distill:DailyTokenBudget`; `tokensUsedToday` = input + output tokens of today; `assistantPseudonymize` is `true` unless the owner turned the masking of the assistant's model requests off) |
+| PUT | `/api/settings` | `{ noteLanguage, dailyTokenBudget, assistantPseudonymize? }` (the first two required; `assistantPseudonymize` optional: left out it keeps the stored value, so a client that does not know the switch never turns it off, and a first save without it stores it on) | 204; 400 |
 
 **Providers.** The rules of `POST /api/llm/providers` and the 400 key of each:
 - `providerId` (`ProviderId`): required, `^[a-zA-Z0-9_-]{1,50}$`. It is also the path segment of the provider routes.

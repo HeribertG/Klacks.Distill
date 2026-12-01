@@ -94,3 +94,47 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   carries the tokens of the turn would neutralise them.
 - `Domain/Services/Assistant/Pseudonymization/PseudonymWords.cs`: unchanged folding, with an added `FormC` normalisation before folding so
   a decomposed umlaut in the text matches the stored one.
+- `Domain/Services/Assistant/Pseudonymization/PseudonymPatterns.cs` (mail and phone rules ported from Klacks.Api `PseudonymPatterns`, the
+  rest new): the mail rule takes letters and digits of any script (Klacks: ASCII only); the phone rule is not blocked by a colon in front
+  of it, so a number after a label ("Tel: 079 ...") is found; it is blocked only after a digit and a colon (a time such as "12:30 ...") or
+  a double colon (Klacks: after any colon); it has no branch for known numbers of a communication table (Distill has none); it also finds web addresses (with a scheme or
+  `www`, or a host followed by a path; a host alone is left, because it is as often a file name), IBANs (checksum checked), Swiss AHV
+  numbers, card numbers (Luhn checked) and long digit runs (eight or more, never a date written as yyyyMMdd). A web address is found
+  before a mail address so an address inside a link stays part of the link.
+- `Domain/Services/Assistant/Pseudonymization/PseudonymValueWalker.cs`, `Application/Assistant/AssistantResultMasker.cs` (new, no Klacks
+  counterpart): a skill result is masked structurally, string value by string value (Klacks masks the serialised text, with the
+  escape trap of `ü`). The fields that name a person or an account (sender name, sender address, account name) are masked as a
+  whole whatever the dictionary knows, because the dictionary is capped at `MaxDictionaryNames`; numbers, ids, dates and enum values
+  are never text and never meet a text rule, so a released word such as a platform name stays readable when a sender is named alike.
+- `Application/Assistant/PseudonymizingLlmProvider.cs`, `AssistantNetText.cs` (decorator ported in shape from Klacks, not in behaviour):
+  besides restoring, it is a second net. Before a call it looks over the final request (the last message and the history, not the system
+  prompt) for a value the session would still mask, in text that is neither Distill's own words nor a token, and refuses the call with
+  a fixed text when it finds one: nothing is sent, the turn ends with the code `PseudonymRefused`. A request with an image is refused
+  while the session masks. Every member of `ILLMProvider` is forwarded explicitly, default members included.
+- `Infrastructure/Services/Assistant/Providers/Base/LLMProviderHttpException.cs` (copied provider file, edited): it implements the new
+  `Domain/Services/Assistant/Providers/ITransientProviderFailure.cs` (`IsTransient`), so the stream reader and the turn service
+  recognise a temporary failure without reading the message text.
+- `Application/Interfaces/IAssistantSkill.cs` (new; replaces the Klacks `ISkill`): name, description, declared parameters, `IsReadOnly`
+  and `ExecuteAsync(parameters, cancellationToken)`. No `SkillCategory`, `RequiredPermissions`, `RequiredCapabilities` or
+  `SkillExecutionContext`: Distill has one owner and no permission model, and the catalogue refuses a skill that is not read-only.
+- `Application/Assistant/AssistantTurnService.cs`, `AssistantToolRunner.cs`, `AssistantPromptBuilder.cs`, `AssistantUsageMeter.cs`,
+  `AssistantTurnGate.cs` (Distill-written, not a copy of the Klacks chat loop): at most six model calls per turn, the sixth sent
+  without skills so a turn always ends in text; no forced tool choice (the providers differ); the skill results of a round go back as
+  one framed user message; the budget is checked before every round with a fail-closed estimate and the usage is stored after it
+  (the provider's report, else the estimate); one turn at a time per process; only a finished turn is stored. Not carried over from
+  Klacks: `RepeatedWriteCallGuard` (no write skill yet), `PlaceholderEchoFilter`, `InternalIdentifierRedactor`, retrieval,
+  `find_tools`, recipes, learning and the Klacks provider adapters (the Distill providers already map `LLMFunction` to the schema of
+  their API).
+- `Presentation/Controllers/AssistantController.cs`, `Presentation/Hosting/SseWriter.cs` (Distill-written, against the Klacks
+  `ChatController.StartEventStreamAsync`): `Cache-Control` stays the `no-store` of the security middleware (Klacks sets `no-cache`);
+  no `Connection: keep-alive` header (a connection-specific header is invalid in HTTP/2; Klacks sets it); `X-Accel-Buffering: no` is
+  kept; the cookie session and the `X-Distill-Request` header guard the request (Klacks: JWT); the events are `stream_start`,
+  `content`, `function_call`, `function_result`, `done` and `error` and carry no parameter, no result and no pseudonym; every failure is
+  an `error` event with a code, never a message; a turn that cannot start answers 400, 409 or 424 with the same code body.
+- `Application/Assistant/Knowledge/*.md`, `DistillKnowledgeCatalogue.cs`, `Skills/ExplainDistillSkill.cs` (new): Distill has no
+  Klacksy knowledge seeder, so the "Klacksy knows everything" rule is met by embedded English nuggets, one per
+  `DistillKnowledgeTopic`, which the skill `explain_distill` returns by enum value only (no free text path). A feature that changes
+  what the assistant may say changes its nugget in the same change.
+- `Application/Assistant/AssistantLlmResolver.cs` (new): the one place that asks the provider factory for the default model; the
+  assistant decides there whether a call is masked (switch on, model not local). `LlmProviderFactory` and the mail pipeline are not
+  changed: the pipeline still sends sender, subject and text of an AI-eligible message to the model unmasked.
