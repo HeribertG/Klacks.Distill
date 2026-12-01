@@ -43,13 +43,17 @@ public class SourceProcessingRulesTests
     }
 
     [Test]
-    public void Telegram_never_allows_ai()
+    public void Telegram_allows_ai_and_keeps_the_stored_mode()
     {
-        SourceProcessingRules.AllowsAi(SourceKind.Telegram).ShouldBeFalse();
-        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.AllowsAi(SourceKind.Telegram).ShouldBeTrue();
+        SourceProcessingRules.AllowsModeChoice(SourceKind.Telegram).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
         SourceProcessingRules.EffectiveMode(SourceKind.Telegram, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
-        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
     }
+
+    [Test]
+    public void Telegram_with_an_unknown_stored_mode_is_notify_only() =>
+        SourceProcessingRules.EffectiveMode(SourceKind.Telegram, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
 
     [TestCase(SourceKind.WhatsApp)]
     [TestCase(SourceKind.Signal)]

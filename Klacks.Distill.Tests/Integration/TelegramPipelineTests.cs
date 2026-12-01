@@ -96,6 +96,27 @@ public class TelegramPipelineTests
     }
 
     [Test]
+    public async Task A_distill_telegram_account_is_still_read_as_previews_and_no_model_is_called_until_the_text_is_handed_out()
+    {
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            (await new SourceAccountRepository(seed).SaveProcessingModeAsync(
+                TelegramAccount, SourceProcessingMode.Distill, true, false, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await using var context = TestDatabase.CreateContext();
+
+        var result = await CreatePipeline(context, realModelComponents: true).RunOnceAsync(CancellationToken.None);
+
+        result.Notified.ShouldBe(2);
+        await _provider.DidNotReceiveWithAnyArgs().ProcessAsync(default!, default);
+        await using var check = TestDatabase.CreateContext();
+        (await check.LlmUsageDays.CountAsync()).ShouldBe(0);
+        (await check.MessageRefs.AsNoTracking().ToListAsync()).ShouldAllBe(reference => reference.ExcludedFromAi);
+        (await check.MessageNotes.AsNoTracking().ToListAsync()).ShouldAllBe(note => note.WithoutAi && note.GistKind != NoteGistKind.Summary);
+    }
+
+    [Test]
     public async Task A_telegram_account_gets_its_backlog_boundary_before_the_reader_is_called()
     {
         _world.FailNext(FakeTelegramConnection.Connect, new TelegramCallException(TelegramErrorKind.Unreachable));

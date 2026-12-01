@@ -15,8 +15,9 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// The AI exclusion is structural: the distiller and the bulk checker refuse, before any provider call (also before the provider
 /// probe), a reference excluded from AI, a reference of another account, and every account whose effective mode is not Distill. A
-/// Telegram reference is refused even when the account object claims Distill and the reference claims not to be excluded, so it can
-/// never reach the chat prompt (<see cref="ChatDistillerPrompt"/>, built only after the guard).
+/// Telegram reference is refused when it is flagged excluded (captured in preview mode) even though its account is Distill now, and
+/// when its account is NotifyOnly even though the reference claims not to be excluded, so neither can reach the chat prompt
+/// (<see cref="ChatDistillerPrompt"/>, built only after the guard); only an unflagged reference of a Distill Telegram account passes.
 /// </summary>
 [TestFixture]
 public class AiExclusionGuardTests
@@ -81,18 +82,47 @@ public class AiExclusionGuardTests
     }
 
     [Test]
-    public void A_telegram_reference_never_passes_the_guard_whatever_mode_the_account_object_claims()
+    public void A_telegram_reference_flagged_excluded_never_passes_the_guard_even_when_the_account_is_distill()
     {
-        var (account, reference) = TelegramClaimingDistill();
+        var (account, reference) = TelegramOf(SourceProcessingMode.Distill, excludedFromAi: true);
 
         AiExclusionGuard.IsAllowed(account, reference).ShouldBeFalse();
         Should.Throw<AiExcludedMessageException>(() => AiExclusionGuard.EnsureAllowed(account, reference));
     }
 
     [Test]
-    public async Task A_telegram_reply_never_reaches_the_chat_prompt_or_the_provider()
+    public void A_telegram_reference_of_a_notify_only_account_never_passes_the_guard()
     {
-        var (account, reference) = TelegramClaimingDistill();
+        var (account, reference) = TelegramOf(SourceProcessingMode.NotifyOnly, excludedFromAi: false);
+
+        AiExclusionGuard.IsAllowed(account, reference).ShouldBeFalse();
+        Should.Throw<AiExcludedMessageException>(() => AiExclusionGuard.EnsureAllowed(account, reference));
+    }
+
+    [Test]
+    public void A_telegram_reference_of_a_distill_account_passes_the_guard()
+    {
+        var (account, reference) = TelegramOf(SourceProcessingMode.Distill, excludedFromAi: false);
+
+        AiExclusionGuard.IsAllowed(account, reference).ShouldBeTrue();
+        Should.NotThrow(() => AiExclusionGuard.EnsureAllowed(account, reference));
+    }
+
+    [Test]
+    public void A_telegram_reference_of_another_account_never_passes_the_guard()
+    {
+        var (account, reference) = TelegramOf(SourceProcessingMode.Distill, excludedFromAi: false);
+        reference.SourceAccountId = Guid.NewGuid();
+
+        AiExclusionGuard.IsAllowed(account, reference).ShouldBeFalse();
+    }
+
+    [TestCase(SourceProcessingMode.Distill, true)]
+    [TestCase(SourceProcessingMode.NotifyOnly, false)]
+    public async Task A_telegram_reply_the_guard_refuses_never_reaches_the_chat_prompt_or_the_provider(
+        SourceProcessingMode mode, bool excludedFromAi)
+    {
+        var (account, reference) = TelegramOf(mode, excludedFromAi);
         var reply = new SourceMessage(
             0, "s4000:7", "Cora", "u2002", "Team", DateTime.UtcNow, "an answer", false, MessagePlatform.Telegram, ChatContext.Reply);
 
@@ -104,15 +134,15 @@ public class AiExclusionGuardTests
         _provider.ReceivedCalls().ShouldBeEmpty();
     }
 
-    private static (SourceAccount Account, MessageRef Reference) TelegramClaimingDistill()
+    private static (SourceAccount Account, MessageRef Reference) TelegramOf(SourceProcessingMode mode, bool excludedFromAi)
     {
         var account = new SourceAccount
         {
-            Id = Guid.NewGuid(), Kind = SourceKind.Telegram, AuthKind = SourceAuthKind.TelegramSession, ProcessingMode = SourceProcessingMode.Distill,
+            Id = Guid.NewGuid(), Kind = SourceKind.Telegram, AuthKind = SourceAuthKind.TelegramSession, ProcessingMode = mode,
         };
         var reference = new MessageRef
         {
-            Id = Guid.NewGuid(), SourceAccountId = account.Id, Platform = MessagePlatform.Telegram, ExcludedFromAi = false,
+            Id = Guid.NewGuid(), SourceAccountId = account.Id, Platform = MessagePlatform.Telegram, ExcludedFromAi = excludedFromAi,
             ChatContext = ChatContext.Reply,
         };
         return (account, reference);

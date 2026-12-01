@@ -56,12 +56,13 @@ public class SetProcessingModeCommandHandlerTests
     }
 
     [Test]
-    public async Task A_telegram_account_can_never_be_switched_to_distill_but_keeps_its_preview_choice()
+    public async Task A_telegram_account_switches_to_distill_and_back_and_keeps_its_preview_choice()
     {
         var telegram = await AddAsync(SourceKind.Telegram);
         telegram.ProcessingMode = SourceProcessingMode.NotifyOnly;
 
-        (await Set(telegram.Id, SourceProcessingMode.Distill, true)).ShouldBe(SetProcessingModeResult.NotAllowed);
+        (await Set(telegram.Id, SourceProcessingMode.Distill, true)).ShouldBe(SetProcessingModeResult.Changed);
+        _repository.Read(telegram.Id).ProcessingMode.ShouldBe(SourceProcessingMode.Distill);
         (await Set(telegram.Id, SourceProcessingMode.NotifyOnly, false)).ShouldBe(SetProcessingModeResult.Changed);
         _repository.Read(telegram.Id).ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
         _repository.Read(telegram.Id).NotifyPreviewEnabled.ShouldBeFalse();
