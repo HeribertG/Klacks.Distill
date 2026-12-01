@@ -88,7 +88,11 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   `MA0017` or lower case) and only tokens the turn minted; foreign token-shaped text is neutralised (U+2011) before pseudonymising;
   tool-call markers in the stream pass through and the held text is released first; the arguments are restored structurally after the
   call is assembled; the value walker pseudonymises string values only (numbers, ids, dates, enums are not text); log lines carry no
-  value and the map, dictionary and entries print counts only.
+  value and the map, dictionary and entries print counts only. The dictionary holds every account display name, user name and host
+  (the accounts are few and are never capped) and the newest `MaxDictionaryNames` (5000) distinct sender names and addresses.
+  **Residual risk (documented, pinned by an ignored test in `AssistantTurnServiceTests`):** a sender beyond the newest 5000 stored
+  references is not in the dictionary, so its name in the owner's question or in a stored answer is not masked in the next turn (the
+  sender field of a skill result is masked as a whole whatever the dictionary knows). Closing it would mean storing the pseudonyms.
 - `Domain/Services/Assistant/Pseudonymization/LocalModelEndpoint.cs` (ported from Klacks.Api, same rule and same test cases): moved
   from the infrastructure to the domain; the decision is made by `Application/Assistant/AssistantLlmResolver.cs`, not by the provider
   decorator. Klacks hands the base URL only to the generic OpenAI-compatible client; Distill does the same through the new member

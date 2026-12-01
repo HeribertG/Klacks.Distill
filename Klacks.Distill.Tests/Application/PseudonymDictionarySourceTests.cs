@@ -27,7 +27,8 @@ public class PseudonymDictionarySourceTests
             ["Anna Meier", KnownServices.All[0].DisplayName],
             ["anna@example.ch", "@anna_m"],
             ["owner@mail.example", "worker"],
-            ["imap.mail-host.example"]));
+            ["imap.mail-host.example"],
+            []));
 
         var dictionary = await new PseudonymDictionarySource(source).BuildAsync(CancellationToken.None);
 
@@ -43,11 +44,30 @@ public class PseudonymDictionarySourceTests
     {
         var source = Substitute.For<IAssistantDictionarySource>();
         source.ListDictionaryValuesAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new AssistantDictionaryValues(
-            KnownServices.All.SelectMany(service => new[] { service.DisplayName, service.Key }).ToList(), [], [], []));
+            KnownServices.All.SelectMany(service => new[] { service.DisplayName, service.Key }).ToList(), [], [], [], []));
 
         var dictionary = await new PseudonymDictionarySource(source).BuildAsync(CancellationToken.None);
 
         dictionary.PhraseCount.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Account_display_names_are_masked_as_names_and_a_display_name_that_is_an_address_as_a_handle()
+    {
+        var source = Substitute.For<IAssistantDictionarySource>();
+        source.ListDictionaryValuesAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new AssistantDictionaryValues(
+            [], [], [], [], ["Heribert Privat", "Work", "owner@mail.example"]));
+
+        var dictionary = await new PseudonymDictionarySource(source).BuildAsync(CancellationToken.None);
+
+        var masked = PseudonymTextPseudonymizer.Pseudonymize(
+            "What came in on Heribert Privat and on heribert privat, on Work, work and owner@mail.example?", dictionary, new PseudonymMap());
+        masked.ShouldNotContain("Privat");
+        masked.ShouldNotContain("Heribert");
+        masked.ShouldNotContain("owner@");
+        masked.ShouldContain("NAME-0001");
+        masked.ShouldContain("on NAME-0002,");
+        masked.ShouldContain(" work ");
     }
 
     [Test]

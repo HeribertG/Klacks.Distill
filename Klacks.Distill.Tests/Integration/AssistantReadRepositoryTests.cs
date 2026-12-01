@@ -541,6 +541,27 @@ public class AssistantReadRepositoryTests
     }
 
     [Test]
+    public async Task The_dictionary_holds_every_account_display_name_user_name_and_host_beyond_the_sender_cap()
+    {
+        await SeedNoteAsync(_mailId, "Old", reference => reference.SenderName = "Old Sender", receivedUtc: Start);
+        await SeedNoteAsync(_mailId, "Middle", reference => reference.SenderName = "Middle Sender", receivedUtc: Start.AddHours(1));
+        await SeedNoteAsync(_mailId, "New", reference => reference.SenderName = "New Sender", receivedUtc: Start.AddHours(2));
+
+        var repository = NewDictionarySource(out var context);
+        await using (context)
+        {
+            var values = await repository.ListDictionaryValuesAsync(1, CancellationToken.None);
+
+            values.SenderNames.Count.ShouldBe(1);
+            values.AccountDisplayNames.ShouldBe(["Mailbox", "Slack", "Slack quiet"], ignoreOrder: true);
+            values.AccountUserNames.ShouldContain(AccountUserMarker);
+            values.AccountUserNames.ShouldContain("anna");
+            values.AccountUserNames.ShouldContain("berta");
+            values.AccountHosts.ShouldContain(AccountHostMarker);
+        }
+    }
+
+    [Test]
     public async Task The_dictionary_string_form_shows_counts_only()
     {
         await SeedNoteAsync(_mailId, "One", reference => reference.SenderName = "Printed Name Marker");
@@ -551,6 +572,7 @@ public class AssistantReadRepositoryTests
             var values = await repository.ListDictionaryValuesAsync(AssistantDefaults.MaxDictionaryNames, CancellationToken.None);
 
             values.ToString().ShouldNotContain("Printed Name Marker");
+            values.ToString().ShouldNotContain("Mailbox");
             values.ToString().ShouldNotContain(AccountUserMarker);
             values.ToString().ShouldNotContain(AccountHostMarker);
         }

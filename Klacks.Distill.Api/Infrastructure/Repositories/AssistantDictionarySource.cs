@@ -66,6 +66,10 @@ public sealed class AssistantDictionarySource(DistillDbContext context, IOptions
             .Where(account => account.Host != string.Empty)
             .Select(account => account.Host).Distinct()
             .ToListAsync(cancellationToken);
-        return new AssistantDictionaryValues(names, addresses, userNames, hosts);
+        var displayNames = await context.SourceAccounts.AsNoTracking()
+            .Where(account => account.DisplayName != string.Empty)
+            .Select(account => account.DisplayName).Distinct()
+            .ToListAsync(cancellationToken);
+        return new AssistantDictionaryValues(names, addresses, userNames, hosts, displayNames);
     }
 }
