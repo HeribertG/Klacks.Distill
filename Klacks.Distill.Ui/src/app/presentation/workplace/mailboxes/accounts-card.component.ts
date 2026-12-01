@@ -16,6 +16,11 @@
  * sign-in; the Telegram dialog at the phone number), "Modus ändern" (preview and bot switch only), "Anpassen" and delete. Delete
  * has its own text: Distill also ends its own Telegram sign-in. When that log-out failed, the page says where to end the device
  * in Telegram. The add button offers Telegram as a third kind.
+ * A Mastodon account shows the host of its instance (as text), its processing mode and, only when that switch is off, that it reads
+ * no messages from bots and apps; it offers the connection test, the key icon (highlighted when the instance no longer accepts the
+ * key; a dialog like the Slack one, and once the new key is stored the page tests the connection), "Modus ändern", "Anpassen" and
+ * delete (its own text: Distill's copy and its notes go, nothing is deleted in Mastodon, and the application and its key stay in the
+ * instance until the owner deletes the application there). The add button offers Mastodon as a fourth kind.
  * A Slack account shows its workspace address, its processing mode ("unknown" for a mode this UI does not know) and, only
  * when that switch is off, that it reads no messages from bots and apps; it offers the connection test, "Schlüssel erneuern"
  * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
@@ -46,7 +51,7 @@ import { SessionService } from '../../../application/session/session.service';
 import { accountDotOf } from '../../../application/shared/status-dot.helper';
 import { StatusDot } from '../../../application/shared/status-dot.type';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
-import { MAIL_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
+import { MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
@@ -76,6 +81,9 @@ import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbo
 import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-password-target.interface';
 import { ProcessingModeDialogComponent } from './processing-mode-dialog/processing-mode-dialog.component';
 import { PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
+import { MastodonAddDialogComponent } from './mastodon-add-dialog/mastodon-add-dialog.component';
+import { MastodonAddResult } from './mastodon-add-dialog/mastodon-add-result.interface';
+import { MastodonTokenDialogComponent } from './mastodon-token-dialog/mastodon-token-dialog.component';
 import { SlackAddDialogComponent } from './slack-add-dialog/slack-add-dialog.component';
 import { SlackAddResult } from './slack-add-dialog/slack-add-result.interface';
 import { SlackTokenDialogComponent } from './slack-token-dialog/slack-token-dialog.component';
@@ -87,6 +95,8 @@ const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
 const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
+const DELETE_MASTODON_TITLE_KEY = 'mailboxes.delete.title-mastodon';
+const DELETE_MASTODON_MESSAGE_KEY = 'mailboxes.delete.message-mastodon';
 const DELETE_TELEGRAM_TITLE_KEY = 'mailboxes.delete.title-telegram';
 const DELETE_TELEGRAM_MESSAGE_KEY = 'mailboxes.delete.message-telegram';
 const DELETE_UNKNOWN_MESSAGE_KEY = 'mailboxes.delete.message-unknown';
@@ -109,6 +119,9 @@ const SIGN_IN_DIALOG_TITLE_ID = 'device-code-title';
 const KIND_DIALOG_TITLE_ID = 'account-kind-title';
 const SLACK_ADD_DIALOG_TITLE_ID = 'slack-add-title';
 const SLACK_TOKEN_DIALOG_TITLE_ID = 'slack-token-title';
+const MASTODON_ADD_DIALOG_TITLE_ID = 'mastodon-add-title';
+const MASTODON_TOKEN_DIALOG_TITLE_ID = 'mastodon-token-title';
+const MASTODON_ADDED_KEY = 'mastodon-add.added';
 const PROCESSING_MODE_DIALOG_TITLE_ID = 'processing-mode-title';
 const APPEARANCE_DIALOG_TITLE_ID = 'account-appearance-title';
 const SLACK_ADDED_KEY = 'slack-add.added';
@@ -117,6 +130,7 @@ const TELEGRAM_ADDED_KEY = 'telegram-sign-in.added';
 const TELEGRAM_RENEWED_KEY = 'telegram-sign-in.renewed';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
 const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
+const MASTODON_CHOICE: AccountKindChoice = 'mastodon';
 
 @Component({
   selector: 'app-accounts-card',
@@ -174,8 +188,16 @@ export class AccountsCardComponent implements OnInit {
     return account.kind === TELEGRAM_KIND;
   }
 
+  protected isMastodon(account: SourceAccountSummary): boolean {
+    return account.kind === MASTODON_KIND;
+  }
+
   protected isChat(account: SourceAccountSummary): boolean {
-    return this.isSlack(account) || this.isTelegram(account);
+    return this.isSlack(account) || this.isTelegram(account) || this.isMastodon(account);
+  }
+
+  protected hasKey(account: SourceAccountSummary): boolean {
+    return this.isSlack(account) || this.isMastodon(account);
   }
 
   protected modeKey(account: SourceAccountSummary): string {
@@ -232,6 +254,8 @@ export class AccountsCardComponent implements OnInit {
       this.addSlack();
     } else if (choice === TELEGRAM_CHOICE) {
       this.openTelegram({ mode: 'new' });
+    } else if (choice === MASTODON_CHOICE) {
+      this.addMastodon();
     } else {
       this.addMailbox();
     }
@@ -285,6 +309,26 @@ export class AccountsCardComponent implements OnInit {
     if (!this.page.gone()) this.page.load();
   }
 
+  private addMastodon(): void {
+    const dialog = openGuardedDialog(this.modal, MastodonAddDialogComponent, {
+      injector: this.injector,
+      titleId: MASTODON_ADD_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (mastodonAdd) => mastodonAdd.allowDismiss(),
+    });
+    dialog.result.then(
+      (result: MastodonAddResult) => this.afterMastodonAdd(result),
+      () => this.reloadUnlessSignedOut(),
+    );
+  }
+
+  private afterMastodonAdd(result: MastodonAddResult): void {
+    this.toast.showSuccess(this.translate.instant(MASTODON_ADDED_KEY, { name: result.displayName }));
+    if (!this.page.gone()) this.page.load();
+  }
+
   private addMailbox(): void {
     const dialog = openGuardedDialog(this.modal, MailboxAddDialogComponent, {
       injector: this.injector,
@@ -327,11 +371,18 @@ export class AccountsCardComponent implements OnInit {
 
   protected renewToken(account: SourceAccountSummary): void {
     this.page.clearActionError();
-    const dialog = openGuardedDialog(this.modal, SlackTokenDialogComponent, {
-      injector: this.injector,
-      titleId: SLACK_TOKEN_DIALOG_TITLE_ID,
-      configure: (renewal) => renewal.configure({ accountId: account.id, displayName: this.shownName(account) }),
-    });
+    const target = { accountId: account.id, displayName: this.shownName(account) };
+    const dialog = this.isMastodon(account)
+      ? openGuardedDialog(this.modal, MastodonTokenDialogComponent, {
+          injector: this.injector,
+          titleId: MASTODON_TOKEN_DIALOG_TITLE_ID,
+          configure: (renewal) => renewal.configure(target),
+        })
+      : openGuardedDialog(this.modal, SlackTokenDialogComponent, {
+          injector: this.injector,
+          titleId: SLACK_TOKEN_DIALOG_TITLE_ID,
+          configure: (renewal) => renewal.configure(target),
+        });
     dialog.result.then(
       () => this.afterTokenRenewed(account.id),
       () => undefined,
@@ -391,6 +442,7 @@ export class AccountsCardComponent implements OnInit {
 
   private deleteKeys(account: SourceAccountSummary): readonly [string, string] {
     if (this.isSlack(account)) return [DELETE_SLACK_TITLE_KEY, DELETE_SLACK_MESSAGE_KEY];
+    if (this.isMastodon(account)) return [DELETE_MASTODON_TITLE_KEY, DELETE_MASTODON_MESSAGE_KEY];
     if (this.isTelegram(account)) return [DELETE_TELEGRAM_TITLE_KEY, DELETE_TELEGRAM_MESSAGE_KEY];
     return this.isMail(account) ? [DELETE_TITLE_KEY, DELETE_MESSAGE_KEY] : [DELETE_CONFIRM_KEY, DELETE_UNKNOWN_MESSAGE_KEY];
   }

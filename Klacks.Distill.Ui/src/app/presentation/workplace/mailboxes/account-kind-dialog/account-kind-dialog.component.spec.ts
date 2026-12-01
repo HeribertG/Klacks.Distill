@@ -44,6 +44,19 @@ describe('AccountKindDialogComponent', () => {
     expect(host.querySelector('#account-kind-telegram')?.getAttribute('aria-describedby')).toBe('account-kind-telegram-hint');
   });
 
+  it('offers Mastodon with one plain sentence about what it reads and what is ignored', () => {
+    expect(textOf(host.querySelector('#account-kind-mastodon'))).toBe('Mastodon');
+    expect(textOf(host.querySelector('#account-kind-mastodon-hint'))).toContain('mentions, replies and direct messages');
+    expect(textOf(host.querySelector('#account-kind-mastodon-hint'))).toContain('Likes, boosts and new followers are ignored');
+    expect(host.querySelector('#account-kind-mastodon')?.getAttribute('aria-describedby')).toBe('account-kind-mastodon-hint');
+  });
+
+  it('closes with "mastodon" for Mastodon', () => {
+    click('account-kind-mastodon');
+
+    expect(activeModal.close).toHaveBeenCalledWith('mastodon');
+  });
+
   it('closes with "telegram" for Telegram', () => {
     click('account-kind-telegram');
 

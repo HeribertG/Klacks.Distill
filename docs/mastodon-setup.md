@@ -1,9 +1,9 @@
 # Mastodon mit Distill verbinden: Schritt für Schritt
 
 **Stand: Die Schnittstelle von Distill ist gebaut und mit einer Attrappe einer Instanz geprüft, aber noch an keiner echten Instanz
-im Lauf ausprobiert. Der Dialog in der Oberfläche («Konto hinzufügen», «Mastodon») folgt noch und ist nicht gebaut.** Dieser Text
-nennt darum keine Beschriftungen von Distill; bis der Dialog da ist, läuft das Verbinden nur über die Schnittstelle (Technik und alle
-Antworten: [`api.md`](api.md), Abschnitt «Mastodon»). Die Beschriftungen bei Mastodon (Abschnitt 2) hat ein Mensch einmal an einem
+im Lauf ausprobiert. Der Dialog in der Oberfläche ist gebaut (Seite «Einstellungen», Bereich «Konten», Plus-Symbol «Konto
+hinzufügen», «Mastodon»), aber ebenfalls noch an keiner echten Instanz gesehen.** Technik und alle Antworten der Schnittstelle:
+[`api.md`](api.md), Abschnitt «Mastodon». Die Beschriftungen bei Mastodon (Abschnitt 2) hat ein Mensch einmal an einem
 echten Server gesehen, aber nur an einem (Abschnitt 10), und Mastodon kann sie ändern. Was bis zum ersten gemeinsamen Lauf offen ist,
 steht im Abschnitt 10.
 
@@ -55,9 +55,9 @@ ihm die Wirkung, indem du die Anwendung in der Instanz löschst.
 
 ## 3. In Distill verbinden
 
-Der Dialog folgt. Er wird dich nach drei Dingen fragen:
+Der Dialog («Konto hinzufügen», «Mastodon») hat drei Schritte: was Distill liest, den Schlüssel in deiner Instanz anlegen (Abschnitt 2, mit den beiden Rechten zum Kopieren) und verbinden. Im dritten Schritt fragt er dich nach drei Dingen:
 
-- **Deine Instanz.** Der Name ohne alles Weitere (`mastodon.example`) oder die `https`-Adresse. Distill nimmt nur eine öffentliche
+- **Deine Instanz.** (Distill prüft das Feld schon vor dem Senden und sagt, was nicht geht.) Der Name ohne alles Weitere (`mastodon.example`) oder die `https`-Adresse. Distill nimmt nur eine öffentliche
   Adresse: kein Port, kein Pfad, keine Zugangsdaten in der Adresse, keine Zahlenadresse (IP), keinen Namen aus einem Wort und keinen
   Namen auf `.local`, `.internal`, `.lan`, `.home.arpa`, `.test` oder `.invalid`.
 - **Den Zugangsschlüssel** aus Abschnitt 2. Er muss 16 bis 200 sichtbare Zeichen ohne Leerzeichen und Zeilenumbruch haben.
@@ -161,8 +161,8 @@ Im Betrieb steht beim Konto in der Liste und auf der Seite «Abruf» einer diese
 
 ## 8. Neu verbinden, prüfen, entfernen
 
-- **Neuer Schlüssel:** Leg bei Bedarf in der Instanz einen neuen Schlüssel an (Abschnitt 2) und trag ihn beim Konto ein
-  (Schnittstelle: `PUT /api/mastodon-accounts/{id}/token`). Distill nimmt nur einen Schlüssel desselben Kontos auf derselben Instanz an
+- **Neuer Schlüssel:** Leg bei Bedarf in der Instanz einen neuen Schlüssel an (Abschnitt 2) und trag ihn beim Konto mit dem
+  Schlüssel-Symbol ein (Schnittstelle: `PUT /api/mastodon-accounts/{id}/token`); danach prüft Distill die Verbindung. Distill nimmt nur einen Schlüssel desselben Kontos auf derselben Instanz an
   (sonst 422) und behält Lesestand, Referenzen und Notizen.
 - **Verbindung prüfen:** Die Prüfung der Verbindung des Kontos (`POST /api/source-accounts/{id}/test`) testet den gespeicherten
   Schlüssel bei deiner Instanz mit denselben Schritten wie beim Verbinden. Sie ändert nichts, ausser dass ein abgelehnter Schlüssel das

@@ -1,0 +1,49 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="mastodon-token-title">{{ 'mastodon-token.title' | translate: { name: target()?.displayName } }}</h2>
+  </div>
+  <div class="modal-body">
+    <p class="hint" id="mastodon-token-intro">{{ 'mastodon-token.renew-intro' | translate }}</p>
+    <p class="hint">{{ 'mastodon-token.new-application-hint' | translate }}</p>
+
+    <div class="field">
+      <app-username-hint [username]="identity()" />
+      <label class="form-label" for="mastodon-token-input">{{ 'mastodon-token.label' | translate }}</label>
+      <app-password-input
+        inputId="mastodon-token-input"
+        name="mastodon-access-token"
+        autocomplete="new-password"
+        showLabelKey="mastodon-token.show"
+        hideLabelKey="mastodon-token.hide"
+        describedBy="mastodon-token-intro mastodon-token-hint mastodon-token-status mastodon-token-error"
+        [passwordManagerOptOut]="true"
+        [maxLength]="tokenMaxLength"
+        [required]="true"
+        [focusOnOpen]="true"
+        [disabled]="busy()"
+        [invalid]="invalid()"
+        [(value)]="token"
+      />
+      <small id="mastodon-token-hint" class="hint">{{ 'mastodon-token.hint' | translate }}</small>
+    </div>
+
+    <div class="field-status" id="mastodon-token-status" role="status" aria-live="polite">
+      @if (busy()) {
+        <p class="status-text">{{ 'mastodon-add.checking' | translate }}</p>
+      }
+    </div>
+
+    <div class="field-error" id="mastodon-token-error" role="alert" aria-live="assertive">
+      @if (localErrorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+      @if (refusal(); as shown) {
+        <app-mastodon-refusal [refusal]="shown" />
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="mastodon-token-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" class="btn save-btn" id="mastodon-token-submit" [disabled]="busy()">{{ 'mastodon-token.submit' | translate }}</button>
+  </div>
+</form>

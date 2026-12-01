@@ -385,6 +385,85 @@ describe('AccountsCardComponent: adding and signing in', () => {
     });
   });
 
+  describe('adding a Mastodon account', () => {
+    const MASTODON_ACCOUNT = account({ id: 'm-9', displayName: 'Anna privat', host: 'mastodon.example', userName: 'anna@mastodon.example', authKind: 'MastodonToken', kind: 'Mastodon' });
+    const MASTODON_TOKEN = 'AbCdEf0123456789secretToken';
+    const openMastodon = async (): Promise<void> => {
+      await openKindChoice();
+      await clickInModal('#account-kind-mastodon');
+      await nextFrame();
+      await render();
+    };
+    const toConnect = async (): Promise<void> => {
+      await clickInModal('#mastodon-add-next');
+      await clickInModal('#mastodon-add-next');
+    };
+
+    it('offers Mastodon as a kind, and opens its dialog labelled by its title, with the first step', async () => {
+      await open([]);
+
+      await openMastodon();
+
+      expect(inModal('ngb-modal-window').getAttribute('aria-labelledby')).toBe('mastodon-add-title');
+      expect(textOf(inModal('.modal-title'))).toBe('Connect Mastodon');
+      expect(textOf(inModal('.step-count'))).toBe('Step 1 of 3');
+      http.expectNone({ method: 'POST', url: '/api/mastodon-accounts' });
+    });
+
+    it('connects the account, says so in a toast with the name and reads the list again; the key never stays in the page', async () => {
+      await open([]);
+      await openMastodon();
+      await toConnect();
+
+      await typeInModal('#mastodon-add-instance', 'mastodon.example');
+      await typeInModal('#mastodon-add-name', 'Anna privat');
+      await typeInModal('#mastodon-add-token', MASTODON_TOKEN);
+      await clickInModal('#mastodon-add-save');
+      const create = http.expectOne({ method: 'POST', url: '/api/mastodon-accounts' });
+      expect(create.request.body).toEqual({
+        instance: 'mastodon.example',
+        accessToken: MASTODON_TOKEN,
+        displayName: 'Anna privat',
+        processingMode: 'Distill',
+        notifyPreviewEnabled: true,
+        includeBotMessages: true,
+      });
+      create.flush({ accountId: 'm-9', instanceHost: 'mastodon.example', acct: 'anna@mastodon.example', scopesProven: false }, { status: 201, statusText: 'Created' });
+      answerList([MASTODON_ACCOUNT]);
+      await render();
+
+      expect(textOf(inModal('.result-ok'))).toBe('Connected: anna@mastodon.example at mastodon.example.');
+      expect(textOf(inModal('.done-scopes-unproven'))).toContain('cannot prove that this key may only read');
+      await clickInModal('#mastodon-add-finish');
+      answerList([MASTODON_ACCOUNT]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual(['"Anna privat" is connected to Mastodon.']);
+      expect(rows().map((row) => textOf(row.querySelector('.name')))).toEqual(['Anna privat']);
+      expect(document.body.innerHTML).not.toContain(MASTODON_TOKEN);
+    });
+
+    it('sends nothing for an instance that the rule refuses, and closes on cancel without a toast', async () => {
+      await open([]);
+      await openMastodon();
+      await toConnect();
+
+      await typeInModal('#mastodon-add-instance', 'http://192.168.1.10');
+      await typeInModal('#mastodon-add-token', MASTODON_TOKEN);
+      await clickInModal('#mastodon-add-save');
+
+      http.expectNone({ method: 'POST', url: '/api/mastodon-accounts' });
+      expect(textOf(inModal('#mastodon-add-error'))).toContain('Only an https address is possible.');
+      await clickInModal('#mastodon-add-cancel');
+      answerList([]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual([]);
+    });
+  });
+
   describe('signing a Microsoft mailbox in again', () => {
     const openRenew = async (): Promise<void> => {
       (rows()[0].querySelector('button.sign-in-button') as HTMLButtonElement).click();

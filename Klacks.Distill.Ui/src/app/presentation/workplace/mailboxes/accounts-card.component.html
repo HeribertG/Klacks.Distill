@@ -67,6 +67,9 @@
                       @if (isSlack(row.account) && row.account.host) {
                         <small class="server workspace">{{ 'mailboxes.workspace' | translate: { domain: row.account.host } }}</small>
                       }
+                      @if (isMastodon(row.account) && row.account.host) {
+                        <small class="server instance">{{ 'mailboxes.instance' | translate: { host: row.account.host } }}</small>
+                      }
                       <small class="server mode">{{ modeKey(row.account) | translate }}</small>
                       @if (!row.account.includeBotMessages) {
                         <small class="server bots-off">{{ 'mailboxes.bots-off' | translate }}</small>
@@ -124,7 +127,7 @@
                 >
                   <fa-icon [icon]="icons.test" aria-hidden="true" />
                 </button>
-                @if (isSlack(row.account)) {
+                @if (hasKey(row.account)) {
                   <button
                     appIconCommand
                     type="button"

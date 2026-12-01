@@ -27,6 +27,12 @@
     </button>
     <p class="choice-hint" id="account-kind-telegram-hint">{{ 'account-kind.telegram-hint' | translate }}</p>
   </div>
+  <div class="choice">
+    <button type="button" class="btn normal-btn choice-button" id="account-kind-mastodon" aria-describedby="account-kind-mastodon-hint" (click)="chooseMastodon()">
+      {{ 'account-kind.mastodon' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-mastodon-hint">{{ 'account-kind.mastodon-hint' | translate }}</p>
+  </div>
 </div>
 <div class="modal-footer">
   <button type="button" class="btn cancel-btn" id="account-kind-cancel" (click)="activeModal.dismiss()">{{ 'common.cancel' | translate }}</button>

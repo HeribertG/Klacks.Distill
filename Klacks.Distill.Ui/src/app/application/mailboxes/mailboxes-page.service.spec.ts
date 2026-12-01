@@ -10,6 +10,7 @@ import { MailboxesPageService } from './mailboxes-page.service';
 import { AccountAppearanceChange } from './account-appearance-change.interface';
 import { AccountAppearanceSave } from './account-appearance-save.interface';
 import { ProcessingModeChange } from './processing-mode-change.interface';
+import { MastodonTokenRenewal } from './mastodon-token-renewal.interface';
 import { SlackTokenRenewal } from './slack-token-renewal.interface';
 
 const LIST = '/api/source-accounts';
@@ -602,6 +603,103 @@ describe('MailboxesPageService', () => {
     });
 
     it('never keeps the token in the state of the page after a refusal either', () => {
+      renew();
+      one('PUT', RENEW).flush(null, { status: 424, statusText: 'Failed Dependency' });
+
+      expect(snapshot()).not.toContain(TOKEN);
+    });
+  });
+
+  describe('renewing the key of a Mastodon account', () => {
+    const RENEW = '/api/mastodon-accounts/a-1/token';
+    const TOKEN = 'AbCdEf0123456789secretToken';
+    const NONE = { missingScopes: [], writableScopes: [], retryAfterSeconds: null };
+    const renew = (): (() => MastodonTokenRenewal | undefined) => {
+      let result: MastodonTokenRenewal | undefined;
+      service.renewMastodonToken('a-1', TOKEN).subscribe((answer) => (result = answer));
+      return () => result;
+    };
+
+    it('sends the token as the only field, marks the account busy, reads the list again and says the key is stored', () => {
+      const result = renew();
+      expect(service.activity()['a-1']).toBe('renewing-token');
+
+      const request = one('PUT', RENEW);
+      expect(request.request.body).toEqual({ accessToken: TOKEN });
+      request.flush(null, NO_CONTENT);
+      reload();
+
+      expect(result()).toEqual({ stored: true, refusal: null });
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('sends nothing while another action runs on the same account', () => {
+      service.test('a-1');
+
+      const result = renew();
+
+      http.expectNone({ method: 'PUT', url: RENEW });
+      expect(result()).toBeUndefined();
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+
+    it('names the missing and the writable rights of a 412', () => {
+      const result = renew();
+      one('PUT', RENEW).flush({ missingScopes: ['profile'], writableScopes: ['write:statuses'] }, { status: 412, statusText: 'Precondition Failed' });
+
+      expect(result()).toEqual({
+        stored: false,
+        refusal: { key: 'mastodon-token.error.scopes-both', missingScopes: ['profile'], writableScopes: ['write:statuses'], retryAfterSeconds: null },
+      });
+    });
+
+    it('says that the key belongs to another account or instance (422) and leaves the page as it is', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 422, statusText: 'Unprocessable Entity' });
+
+      expect(result()).toEqual({ stored: false, refusal: { key: 'mastodon-token.error.other-identity', ...NONE } });
+      expect(service.actionErrorKey()).toBeNull();
+      http.expectNone({ method: 'GET', url: LIST });
+    });
+
+    it('says on the page that the account is gone (404) and reads the list again', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 404, statusText: 'Not Found' });
+      reload([]);
+
+      expect(result()?.refusal?.key).toBe('mailboxes.error.gone');
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('reads the list again when the account is not a Mastodon account (409)', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 409, statusText: 'Conflict' });
+      reload();
+
+      expect(result()?.refusal?.key).toBe('mastodon-token.error.not-mastodon');
+    });
+
+    it('keeps the wait of a 429', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '45' } });
+
+      expect(result()?.refusal).toEqual({ key: 'mastodon-token.error.rate-limited-wait', missingScopes: [], writableScopes: [], retryAfterSeconds: 45 });
+    });
+
+    it('gives no text when the session ended (401)', () => {
+      const result = renew();
+      one('PUT', RENEW).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(result()).toEqual({ stored: false, refusal: null });
+    });
+
+    it('never keeps the token in the state of the page, after a success and after a refusal', () => {
+      renew();
+      one('PUT', RENEW).flush(null, NO_CONTENT);
+      reload();
+      expect(snapshot()).not.toContain(TOKEN);
+
       renew();
       one('PUT', RENEW).flush(null, { status: 424, statusText: 'Failed Dependency' });
 

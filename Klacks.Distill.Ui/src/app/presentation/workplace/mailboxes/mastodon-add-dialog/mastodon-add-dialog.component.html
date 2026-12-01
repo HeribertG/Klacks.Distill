@@ -1,0 +1,180 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="mastodon-add-title">{{ 'mastodon-add.title' | translate }}</h2>
+</div>
+
+<div class="modal-body">
+  @if (step() !== 'done') {
+    <p class="step-count">{{ 'mastodon-add.step' | translate: { current: stepNumber(), total: totalSteps } }}</p>
+  }
+
+  @switch (step()) {
+    @case ('about') {
+      <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1" ngbAutofocus>{{ 'mastodon-add.about.title' | translate }}</h3>
+      <p>{{ 'mastodon-add.about.reads' | translate }}</p>
+      <p>{{ 'mastodon-add.about.never' | translate }}</p>
+      <p class="hint">{{ 'mastodon-add.about.rights' | translate }}</p>
+      <p class="note" role="note">{{ 'mastodon-add.about.not-seen' | translate }}</p>
+      <p class="hint">{{ 'mastodon-add.about.ai' | translate }}</p>
+    }
+    @case ('create') {
+      <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1">{{ 'mastodon-add.create.title' | translate }}</h3>
+      <ol class="instructions">
+        <li>{{ 'mastodon-add.create.login' | translate }}</li>
+        <li>{{ 'mastodon-add.create.development' | translate }}</li>
+        <li>{{ 'mastodon-add.create.new-application' | translate }}</li>
+        <li>
+          {{ 'mastodon-add.create.rights' | translate }}
+          <ul class="scope-list">
+            <li><code class="scope-name">read:notifications</code>: {{ 'mastodon-add.create.right-notifications' | translate }}</li>
+            <li><code class="scope-name">profile</code>: {{ 'mastodon-add.create.right-profile' | translate }}</li>
+          </ul>
+          <div class="copy-row">
+            <button type="button" class="btn btn-sm normal-btn" id="mastodon-add-copy" (click)="copyScopes()">
+              {{ (copyState() === 'copied' ? 'mastodon-add.create.copied' : 'mastodon-add.create.copy') | translate }}
+            </button>
+          </div>
+          <p class="hint copy-status" id="mastodon-add-copy-status" role="status" aria-live="polite">
+            @if (copyState() === 'copied') {
+              {{ 'mastodon-add.create.copied' | translate }}
+            } @else if (copyState() === 'failed') {
+              <span class="copy-failed">{{ 'mastodon-add.create.copy-failed' | translate }}</span>
+            }
+          </p>
+          <small class="hint rights-check">{{ 'mastodon-add.create.rights-check' | translate }}</small>
+          <small class="hint rights-before-4-3">{{ 'mastodon-add.create.before-4-3' | translate }}</small>
+        </li>
+        <li>{{ 'mastodon-add.create.save' | translate }}</li>
+        <li>{{ 'mastodon-add.create.copy-token' | translate }}</li>
+      </ol>
+      <p class="warning" role="note">{{ 'mastodon-add.create.never-share' | translate }}</p>
+    }
+    @case ('connect') {
+      <form id="mastodon-add-form" (submit)="submit($event)" novalidate>
+        <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1">{{ 'mastodon-add.connect.title' | translate }}</h3>
+        <div class="field">
+          <label class="form-label" for="mastodon-add-instance">{{ 'mastodon-add.instance.label' | translate }}</label>
+          <input
+            #instanceInput
+            id="mastodon-add-instance"
+            class="form-control"
+            type="text"
+            name="mastodon-instance"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            inputmode="url"
+            placeholder="mastodon.example"
+            [value]="instance()"
+            [disabled]="busy()"
+            [attr.maxlength]="instanceMaxLength"
+            [attr.aria-invalid]="instanceErrorKey() !== null ? 'true' : null"
+            aria-describedby="mastodon-add-instance-hint mastodon-add-error"
+            (input)="setInstance(instanceInput.value)"
+            (blur)="checkInstance()"
+          />
+          <small id="mastodon-add-instance-hint" class="hint">{{ 'mastodon-add.instance.hint' | translate }}</small>
+        </div>
+        <div class="field">
+          <app-username-hint [username]="tokenIdentity()" />
+          <label class="form-label" for="mastodon-add-token">{{ 'mastodon-token.label' | translate }}</label>
+          <app-password-input
+            inputId="mastodon-add-token"
+            name="mastodon-access-token"
+            autocomplete="new-password"
+            showLabelKey="mastodon-token.show"
+            hideLabelKey="mastodon-token.hide"
+            describedBy="mastodon-add-token-hint mastodon-add-error"
+            [passwordManagerOptOut]="true"
+            [maxLength]="tokenMaxLength"
+            [required]="true"
+            [disabled]="busy()"
+            [invalid]="tokenInvalid()"
+            [(value)]="token"
+          />
+          <small id="mastodon-add-token-hint" class="hint">{{ 'mastodon-token.hint' | translate }}</small>
+        </div>
+        <div class="field">
+          <label class="form-label" for="mastodon-add-name">{{ 'mastodon-add.name.label' | translate }}</label>
+          <input
+            #nameInput
+            id="mastodon-add-name"
+            class="form-control"
+            type="text"
+            name="mastodon-account-name"
+            autocomplete="off"
+            [value]="displayName()"
+            [disabled]="busy()"
+            [attr.maxlength]="nameMaxLength"
+            aria-describedby="mastodon-add-name-hint"
+            (input)="setDisplayName(nameInput.value)"
+          />
+          <small id="mastodon-add-name-hint" class="hint">{{ 'mastodon-add.name.hint' | translate }}</small>
+        </div>
+        <app-processing-mode-choice
+          idPrefix="mastodon-add"
+          [distillHintKey]="distillHintKey"
+          [disabled]="busy()"
+          [(mode)]="mode"
+          [(previewEnabled)]="previewEnabled"
+        />
+        <app-bot-messages-switch idPrefix="mastodon-add" [hintKey]="botHintKey" [disabled]="busy()" [(includeBotMessages)]="includeBotMessages" />
+      </form>
+    }
+    @case ('done') {
+      @if (flow.created(); as created) {
+        <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1">{{ 'mastodon-add.done.title' | translate }}</h3>
+        <p class="result-ok">{{ 'mastodon-add.done.connected' | translate: { acct: created.acct, host: created.instanceHost } }}</p>
+        <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'mastodon-add.done.mode-notify' : 'mastodon-add.done.mode-distill') | translate }}</p>
+        @if (created.scopesProven) {
+          <p class="hint done-scopes-proven">{{ 'mastodon-add.done.scopes-proven' | translate }}</p>
+        } @else {
+          <p class="warning done-scopes-unproven" role="note">{{ 'mastodon-add.done.scopes-unproven' | translate }}</p>
+        }
+        <p class="hint">{{ 'mastodon-add.done.first-pass' | translate }}</p>
+      }
+    }
+  }
+
+  <div class="field-status" id="mastodon-add-status" role="status" aria-live="polite">
+    @if (busy()) {
+      {{ 'mastodon-add.checking' | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="mastodon-add-error" role="alert" aria-live="assertive">
+    @if (instanceErrorKey(); as key) {
+      <p class="error-text instance-error">{{ key | translate }}</p>
+    }
+    @if (localErrorKey(); as key) {
+      <p class="error-text token-error">{{ key | translate }}</p>
+    }
+    @if (flow.refusal(); as refusal) {
+      <app-mastodon-refusal [refusal]="refusal" />
+    }
+  </div>
+</div>
+
+<div class="modal-footer">
+  @let shownStep = step();
+  @switch (shownStep) {
+    @case ('about') {
+      <button type="button" class="btn cancel-btn" id="mastodon-add-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn save-btn" id="mastodon-add-next" (click)="next(shownStep)">{{ 'mastodon-add.next' | translate }}</button>
+    }
+    @case ('connect') {
+      <button type="button" class="btn cancel-btn" id="mastodon-add-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="mastodon-add-back" [disabled]="busy()" (click)="back(shownStep)">{{ 'mastodon-add.back' | translate }}</button>
+      <button type="submit" form="mastodon-add-form" class="btn save-btn" id="mastodon-add-save" [disabled]="busy()">
+        {{ 'mastodon-add.submit' | translate }}
+      </button>
+    }
+    @case ('done') {
+      <button type="button" class="btn save-btn" id="mastodon-add-finish" (click)="finish()">{{ 'mastodon-add.done.finish' | translate }}</button>
+    }
+    @default {
+      <button type="button" class="btn cancel-btn" id="mastodon-add-cancel" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="button" class="btn normal-btn" id="mastodon-add-back" (click)="back(shownStep)">{{ 'mastodon-add.back' | translate }}</button>
+      <button type="button" class="btn save-btn" id="mastodon-add-next" (click)="next(shownStep)">{{ 'mastodon-add.next' | translate }}</button>
+    }
+  }
+</div>

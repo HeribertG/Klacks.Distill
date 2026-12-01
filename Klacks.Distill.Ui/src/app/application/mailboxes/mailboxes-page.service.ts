@@ -10,7 +10,7 @@
  * does, also adding a mailbox or a new sign-in through clearActionError), and reads the list again. Provided by the page
  * component, so everything ends with the page. microsoftSignInReady asks the proposal of an address whether the Microsoft
  * sign-in is set up; when it is not, or the question fails, it says so on the page and answers false. renewSlackToken sends
- * a new Slack key (only passed through into the request body) and changeProcessingMode the mode and the switches of a
+ * a new Slack key (renewMastodonToken: a new Mastodon key; both only passed through into the request body) and changeProcessingMode the mode and the switches of a
  * chat account, and changeAppearance the name and the icon of any account (the name first, then the icon, each only when
  * it is given; it reads the list again after any refusal but a 401, because the name may already be stored); each counts
  * as the one action of the account, read the list again after success, after a 404 (which also
@@ -41,8 +41,11 @@ import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { UpdateProcessingModeRequest } from '../../domain/models/mailboxes/update-processing-mode-request.interface';
+import { DataMastodonAccountsService } from '../../infrastructure/api/data-mastodon-accounts.service';
 import { DataSlackAccountsService } from '../../infrastructure/api/data-slack-accounts.service';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
+import { mastodonRefusal } from '../mastodon/mastodon-refusal.helper';
+import { RENEW_MASTODON_ERROR_KEYS } from '../mastodon/mastodon-text-keys.constants';
 import { slackRefusal } from '../slack/slack-refusal.helper';
 import { PROCESSING_MODE_ERROR_KEYS, RENEW_SLACK_ERROR_KEYS } from '../slack/slack-text-keys.constants';
 import { LoadedResource } from '../shared/loaded-resource';
@@ -55,6 +58,7 @@ import { MailboxTestOutcome } from './mailbox-test-outcome.interface';
 import { AccountAppearanceChange } from './account-appearance-change.interface';
 import { AccountAppearanceSave } from './account-appearance-save.interface';
 import { ProcessingModeChange } from './processing-mode-change.interface';
+import { MastodonTokenRenewal } from './mastodon-token-renewal.interface';
 import { SlackTokenRenewal } from './slack-token-renewal.interface';
 import {
   ACCOUNT_APPEARANCE_ERROR_KEYS,
@@ -74,6 +78,7 @@ const withoutId = <TValue>(record: Readonly<Record<string, TValue>>, id: string)
 export class MailboxesPageService {
   private readonly api = inject(DataSourceAccountsService);
   private readonly slackApi = inject(DataSlackAccountsService);
+  private readonly mastodonApi = inject(DataMastodonAccountsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly awaitingListAfterTest = new Set<string>();
   private readonly pageEnded = signal(false);
@@ -194,6 +199,18 @@ export class MailboxesPageService {
     });
   }
 
+  renewMastodonToken(id: string, key: string): Observable<MastodonTokenRenewal> {
+    return defer(() => {
+      if (!this.begin(id, 'renewing-token')) return EMPTY;
+      return this.mastodonApi.renewToken(id, key).pipe(
+        tap(() => this.list.load()),
+        map((): MastodonTokenRenewal => ({ stored: true, refusal: null })),
+        catchError((error: unknown) => of(this.mastodonRenewalRefused(error))),
+        finalize(() => this.end(id)),
+      );
+    });
+  }
+
   changeProcessingMode(id: string, request: UpdateProcessingModeRequest): Observable<ProcessingModeChange> {
     return defer(() => {
       if (!this.begin(id, 'saving-mode')) return EMPTY;
@@ -294,6 +311,13 @@ export class MailboxesPageService {
     if (status === HttpStatus.UNAUTHORIZED) return { stored: false, refusal: null };
     this.afterRefusedWrite(status);
     return { stored: false, refusal: slackRefusal(error, RENEW_SLACK_ERROR_KEYS) };
+  }
+
+  private mastodonRenewalRefused(error: unknown): MastodonTokenRenewal {
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) return { stored: false, refusal: null };
+    this.afterRefusedWrite(status);
+    return { stored: false, refusal: mastodonRefusal(error, RENEW_MASTODON_ERROR_KEYS) };
   }
 
   private modeRefused(error: unknown): ProcessingModeChange {

@@ -19,6 +19,7 @@ export const ApiRoutes = {
   MICROSOFT_SIGN_INS: '/api/microsoft-sign-ins',
   TELEGRAM_SIGN_INS: '/api/telegram-sign-ins',
   SLACK_ACCOUNTS: '/api/slack-accounts',
+  MASTODON_ACCOUNTS: '/api/mastodon-accounts',
   SLACK_APP_MANIFEST: '/api/slack/app-manifest',
   MESSAGES_BULK: '/api/messages/bulk',
   MESSAGES_FAILED: '/api/messages/failed',
@@ -51,6 +52,7 @@ export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccount
 export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceAccountUrl(id)}/processing-mode`;
 export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAccountUrl(id)}/display-name`;
 export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(id)}/icon`;
+export const mastodonAccountTokenUrl = (id: string): string => `${ApiRoutes.MASTODON_ACCOUNTS}/${segment(id)}/token`;
 export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
 export const microsoftOpenLinksUrl = (accountId: string): string => `${microsoftRenewUrl(accountId)}/open-links`;

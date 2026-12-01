@@ -26,6 +26,8 @@ const FORBIDDEN: readonly { name: string; pattern: RegExp }[] = [
   { name: 'IndexedDB', pattern: /\bindexedDB\b/ },
   { name: 'document.cookie', pattern: /\bdocument\s*\.\s*cookie\b/ },
 ];
+const MASTODON_FILE = /mastodon/i;
+const TOKEN_NAME = 'token name';
 const LOCAL_STORAGE = /\blocalStorage\b/;
 
 const toPosix = (value: string): string => value.split('\\').join('/');
@@ -33,8 +35,8 @@ const isProductionTypeScript = (path: string): boolean =>
   path.endsWith('.ts') && !path.endsWith('.spec.ts') && !path.endsWith('.testing.ts') && !path.endsWith('.d.ts') &&
   !toPosix(path).includes('/testing/');
 
-function findForbidden(source: string): string[] {
-  return FORBIDDEN.filter(({ pattern }) => pattern.test(source)).map(({ name }) => name);
+function findForbidden(source: string, path = ''): string[] {
+  return FORBIDDEN.filter(({ name, pattern }) => !(name === TOKEN_NAME && MASTODON_FILE.test(path)) && pattern.test(source)).map(({ name }) => name);
 }
 
 describe('cookie-only session', () => {
@@ -59,6 +61,13 @@ describe('cookie-only session', () => {
       expect(findForbidden("headers: { 'X-Distill-Request': '1' }")).toEqual([]);
       expect(findForbidden("readonly userCode = signal('');")).toEqual([]);
     });
+
+    it('lets only a Mastodon file name the access token of a Mastodon instance (the field of its API), nothing else', () => {
+      expect(findForbidden('const body = { accessToken: key };', 'src/app/infrastructure/api/data-mastodon-accounts.service.ts')).toEqual([]);
+      expect(findForbidden('const body = { accessToken: key };', 'src/app/application/session/session.service.ts')).toEqual(['token name']);
+      expect(findForbidden("headers.set('Authorization', v)", 'src/app/application/mastodon/mastodon.service.ts')).toEqual(['Authorization header']);
+      expect(findForbidden('sessionStorage.setItem(k, v)', 'src/app/application/mastodon/mastodon.service.ts')).toEqual(['sessionStorage']);
+    });
   });
 
   it('scans the app', () => {
@@ -67,7 +76,7 @@ describe('cookie-only session', () => {
 
   it('never sets an Authorization header, names a token or touches other browser storage', () => {
     const offenders = files
-      .map((file) => ({ path: file.path, found: findForbidden(file.source) }))
+      .map((file) => ({ path: file.path, found: findForbidden(file.source, file.path) }))
       .filter((file) => file.found.length > 0)
       .map((file) => `${file.path}: ${file.found.join(', ')}`);
     expect(offenders).toEqual([]);
