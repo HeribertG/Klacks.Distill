@@ -8,7 +8,9 @@
  * asked. While the request runs the button is disabled; a refusal is shown as a toast with its own text; a browser that blocked the
  * blank tab, or a tab that cannot be sent to the address, gives the checked address as the link itself, with a toast that says to
  * press the icon again; an answer that comes after the owner closed the blank tab ends silently. The focus goes back to the control
- * when the answer is in, also when the button has turned into a link. Without a link kind the note has no open action. In the compact form the component keeps
+ * when the answer is in, also when the button has turned into a link. A Telegram private chat has an app link (tg://user?id=), checked
+ * by the helper and handed to the template as a trusted address only after that check, without a new tab: it starts the Telegram program,
+ * nothing more. Without a link kind the note has no open action. In the compact form the component keeps
  * the room of the small icon even when it shows nothing, so the rows of a list do not shift.
  * @param note - The note the command belongs to
  * @param instanceHost - The instance host of the note's account, needed to check the link of a Mastodon note; null when it is not known
@@ -18,6 +20,7 @@
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteOpenLinkResult } from '../../../application/notes/note-open-link-result.type';
 import { NoteOpenLinkService } from '../../../application/notes/note-open-link.service';
@@ -48,6 +51,7 @@ export class NoteOpenButtonComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly sanitizer = inject(DomSanitizer);
   private waitingTab: OpenedTab | null = null;
 
   readonly note = input.required<NoteListItem>();
@@ -58,6 +62,11 @@ export class NoteOpenButtonComponent {
   protected readonly readyUrl = signal<string | null>(null);
   protected readonly action = computed(() => noteOpenAction(this.note(), this.instanceHost()));
   protected readonly linkUrl = computed(() => this.readyUrl() ?? directOpenLink(this.note(), this.instanceHost()));
+  protected readonly isAppLink = computed(() => this.readyUrl() === null && this.note().openLinkKind === 'App' && this.linkUrl() !== null);
+  protected readonly appHref = computed<SafeUrl | null>(() => {
+    const url = this.linkUrl();
+    return this.isAppLink() && url !== null ? this.sanitizer.bypassSecurityTrustUrl(url) : null;
+  });
   protected readonly keys = computed(() => noteOpenKeys(this.note()));
   protected readonly iconSize = computed(() => (this.compact() ? NOTE_OPEN_COMPACT_ICON_SIZE : NOTE_OPEN_CARD_ICON_SIZE));
 

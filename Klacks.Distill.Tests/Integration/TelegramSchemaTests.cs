@@ -37,12 +37,16 @@ public class TelegramSchemaTests
     }
 
     [Test]
-    public async Task A_telegram_row_in_distill_mode_is_rejected()
+    public async Task A_telegram_row_in_distill_mode_is_accepted()
     {
+        await using var context = TestDatabase.CreateContext();
         var account = TelegramAccount("111111");
         account.ProcessingMode = SourceProcessingMode.Distill;
+        context.SourceAccounts.Add(account);
 
-        (await SaveFailureAsync(account)).ShouldBe(CheckViolation);
+        await context.SaveChangesAsync();
+
+        (await context.SourceAccounts.CountAsync()).ShouldBe(1);
     }
 
     [TestCase(null, "111111")]

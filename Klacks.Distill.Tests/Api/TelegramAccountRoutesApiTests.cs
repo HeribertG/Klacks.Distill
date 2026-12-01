@@ -122,7 +122,7 @@ public class TelegramAccountRoutesApiTests
     }
 
     [Test]
-    public async Task The_password_route_and_distill_mode_are_refused_and_change_nothing()
+    public async Task The_password_route_is_refused_and_changes_nothing()
     {
         using var factory = CreateFactory();
         using var client = await factory.CreateSignedInClientAsync();
@@ -131,15 +131,32 @@ public class TelegramAccountRoutesApiTests
 
         (await client.PutAsJsonAsync($"{AccountsPath}/{accountId}/password", new { password = "x" })).StatusCode
             .ShouldBe(HttpStatusCode.Conflict);
-        (await client.PutAsJsonAsync(
-                $"{AccountsPath}/{accountId}/processing-mode", new { mode = "Distill", notifyPreviewEnabled = false, includeBotMessages = true }))
-            .StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
         var after = await StoredAsync();
         after.ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
         after.NotifyPreviewEnabled.ShouldBe(before.NotifyPreviewEnabled);
         after.IncludeBotMessages.ShouldBe(before.IncludeBotMessages);
         after.ProtectedSecret.ShouldBe(before.ProtectedSecret);
+        _world.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Distill_mode_is_the_users_own_switch_and_can_be_switched_off_again()
+    {
+        using var factory = CreateFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+        var accountId = await SeedTelegramAsync(factory);
+        (await StoredAsync()).ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
+
+        (await client.PutAsJsonAsync(
+                $"{AccountsPath}/{accountId}/processing-mode", new { mode = "Distill", notifyPreviewEnabled = false, includeBotMessages = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StoredAsync()).ProcessingMode.ShouldBe(SourceProcessingMode.Distill);
+
+        (await client.PutAsJsonAsync(
+                $"{AccountsPath}/{accountId}/processing-mode", new { mode = "NotifyOnly", notifyPreviewEnabled = true, includeBotMessages = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StoredAsync()).ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
         _world.Requests.ShouldBeEmpty();
     }
 

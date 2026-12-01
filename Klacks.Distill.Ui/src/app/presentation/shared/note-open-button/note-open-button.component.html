@@ -1,4 +1,17 @@
-@if (linkUrl(); as url) {
+@if (appHref(); as appUrl) {
+  <a
+    class="open-original-link"
+    [class.btn]="!compact()"
+    [class.btn-primary]="!compact()"
+    [class.compact]="compact()"
+    [href]="appUrl"
+    rel="noopener noreferrer"
+    [attr.title]="keys().title | translate"
+    [attr.aria-label]="keys().label | translate: { topic: note().topic }"
+  >
+    <app-icon-open-external [size]="iconSize()" />
+  </a>
+} @else if (linkUrl(); as url) {
   <a
     class="open-original-link"
     [class.btn]="!compact()"

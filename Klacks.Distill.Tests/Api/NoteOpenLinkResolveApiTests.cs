@@ -173,14 +173,14 @@ public class NoteOpenLinkResolveApiTests
     }
 
     [Test]
-    public async Task A_telegram_supergroup_note_answers_its_message_link_without_any_call_and_a_private_chat_note_is_not_a_mail_note()
+    public async Task A_telegram_supergroup_note_answers_its_message_link_without_any_call_and_a_basic_group_note_is_not_a_mail_note()
     {
         var client = await StartAsync();
         var supergroup = await SeedTelegramAsync("s1234567890:88", ChatContext.Mention);
-        var privateChat = await SeedTelegramAsync("u123456789:4521", ChatContext.DirectMessage);
+        var basicGroup = await SeedTelegramAsync("g42:7", ChatContext.Mention);
 
         var linked = await client.PostAsync($"/api/notes/{supergroup}/open-link", null);
-        var unlinked = await client.PostAsync($"/api/notes/{privateChat}/open-link", null);
+        var unlinked = await client.PostAsync($"/api/notes/{basicGroup}/open-link", null);
         var body = JsonDocument.Parse(await linked.Content.ReadAsStringAsync()).RootElement;
 
         linked.StatusCode.ShouldBe(HttpStatusCode.OK);

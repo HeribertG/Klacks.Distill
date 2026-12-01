@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { safeTelegramOpenUrl } from './telegram-open-url.helper';
+import { safeTelegramAppUrl, safeTelegramOpenUrl } from './telegram-open-url.helper';
 
 describe('safeTelegramOpenUrl', () => {
   it('gives the message link of a supergroup as the API builds it', () => {
@@ -38,5 +38,35 @@ describe('safeTelegramOpenUrl', () => {
     'not a url',
   ])('refuses %j', (value) => {
     expect(safeTelegramOpenUrl(value)).toBeNull();
+  });
+});
+
+describe('safeTelegramAppUrl', () => {
+  it('gives the program address of a private chat as the API builds it', () => {
+    expect(safeTelegramAppUrl('tg://user?id=8556787352')).toBe('tg://user?id=8556787352');
+  });
+
+  it('gives no link when the note has none', () => {
+    expect(safeTelegramAppUrl(null)).toBeNull();
+  });
+
+  it.each([
+    'tg://user?id=0',
+    'tg://user?id=-5',
+    'tg://user?id=012',
+    'tg://user?id=12a',
+    'tg://user?id=1234567890123456789012',
+    'tg://user?id=12&x=1',
+    'tg://user?id=12#top',
+    'tg://resolve?domain=evil',
+    'tg://user?id=',
+    'tg://user',
+    'TG://user?id=12',
+    'https://t.me/c/1234567890/88',
+    'javascript:alert(1)',
+    ' tg://user?id=12',
+    'tg://user?id=12\n',
+  ])('refuses %s', (value) => {
+    expect(safeTelegramAppUrl(value)).toBeNull();
   });
 });

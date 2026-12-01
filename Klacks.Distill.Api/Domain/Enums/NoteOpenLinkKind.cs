@@ -3,7 +3,8 @@
 namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
-/// What an open link shows: exactly the message, a search that finds it, or only the mailbox's start page. Serialised as its name;
+/// What an open link shows: exactly the message, a search that finds it, only the mailbox's start page, or only the program (the
+/// link starts the application, not the message; Telegram private chats). Serialised as its name;
 /// append new values at the end, never renumber.
 /// </summary>
 public enum NoteOpenLinkKind
@@ -11,4 +12,5 @@ public enum NoteOpenLinkKind
     Exact = 0,
     Search = 1,
     Mailbox = 2,
+    App = 3,
 }

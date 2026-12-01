@@ -857,8 +857,6 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_source_account_slack_ids", "kind <> 1 OR (length(btrim(coalesce(external_team_id, ''))) > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)");
 
                             t.HasCheckConstraint("ck_source_account_telegram_ids", "kind <> 2 OR (telegram_api_id IS NOT NULL AND telegram_api_id > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)");
-
-                            t.HasCheckConstraint("ck_source_account_telegram_mode", "kind <> 2 OR processing_mode = 1");
                         });
                 });
 

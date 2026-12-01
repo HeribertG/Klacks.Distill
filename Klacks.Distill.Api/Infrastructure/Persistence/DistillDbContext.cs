@@ -57,7 +57,6 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint(SourceAccountCheckConstraints.KindPairName, SourceAccountCheckConstraints.KindPair);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.SlackIdsName, SourceAccountCheckConstraints.SlackIds);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.MailModeName, SourceAccountCheckConstraints.MailMode);
-                table.HasCheckConstraint(SourceAccountCheckConstraints.TelegramModeName, SourceAccountCheckConstraints.TelegramMode);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.TelegramIdsName, SourceAccountCheckConstraints.TelegramIds);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.LinkedDeviceModeName, SourceAccountCheckConstraints.LinkedDeviceMode);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.LinkedDeviceIdsName, SourceAccountCheckConstraints.LinkedDeviceIds);

@@ -743,6 +743,8 @@
   "notes.open-popup-blocked": "Dein Browser hat den neuen Tab blockiert. Drück das Symbol noch einmal, dann öffnet sich die Mail.",
   "notes.open-search": "In Gmail suchen (Gmail zeigt die Mail als Suchtreffer)",
   "notes.open-search-label": "«{{topic}}» in Gmail suchen (neuer Tab)",
+  "notes.open-telegram-app": "Telegram öffnen (öffnet nur das Programm, nicht die Nachricht)",
+  "notes.open-telegram-app-label": "Telegram zu «{{topic}}» öffnen (nur das Programm, nicht die Nachricht)",
   "notes.preview.file": "Eine Datei",
   "notes.preview.location": "Ein Standort",
   "notes.preview.other": "Eine Nachricht ohne Text",

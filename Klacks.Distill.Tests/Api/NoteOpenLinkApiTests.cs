@@ -60,18 +60,22 @@ public class NoteOpenLinkApiTests
     }
 
     [Test]
-    public async Task A_telegram_supergroup_note_links_to_the_message_and_a_private_chat_note_has_no_link()
+    public async Task A_telegram_supergroup_note_links_to_the_message_a_private_chat_note_only_starts_the_program_and_a_basic_group_has_none()
     {
         var supergroup = TelegramAccount("111111");
         var privateChat = TelegramAccount("222222");
+        var basicGroup = TelegramAccount("333333");
         await SeedAsync(
             (supergroup, TelegramRef(supergroup.Id, "s1234567890:88", ChatContext.Mention)),
-            (privateChat, TelegramRef(privateChat.Id, "u123456789:4521", ChatContext.DirectMessage)));
+            (privateChat, TelegramRef(privateChat.Id, "u123456789:4521", ChatContext.DirectMessage)),
+            (basicGroup, TelegramRef(basicGroup.Id, "g42:7", ChatContext.Mention)));
 
         var items = await ListAsync();
 
         OpenUrlOf(items, supergroup.Id).GetString().ShouldBe("https://t.me/c/1234567890/88");
-        OpenUrlOf(items, privateChat.Id).ValueKind.ShouldBe(JsonValueKind.Null);
+        OpenUrlOf(items, privateChat.Id).GetString().ShouldBe("tg://user?id=123456789");
+        AssertLink(items, privateChat.Id, "App", "Direct");
+        AssertNoLink(items, basicGroup.Id);
     }
 
     [Test]
@@ -89,6 +93,7 @@ public class NoteOpenLinkApiTests
         var unknown = MailAccount("imap.unknown.example", "me@unknown.example", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
         var supergroup = TelegramAccount("111111");
         var privateChat = TelegramAccount("222222");
+        var basicGroup = TelegramAccount("333333");
         await SeedAsync(
             (slack, Ref(slack.Id, "C0CHAN01:1764230500.000200", null)),
             (gmx, MailRef(gmx.Id, null)),
@@ -100,11 +105,13 @@ public class NoteOpenLinkApiTests
             (microsoftByPassword, MailRef(microsoftByPassword.Id, "<abc.123@mail.example.org>")),
             (unknown, MailRef(unknown.Id, "<abc.123@mail.example.org>")),
             (supergroup, TelegramRef(supergroup.Id, "s1234567890:88", ChatContext.Mention)),
-            (privateChat, TelegramRef(privateChat.Id, "u123456789:4521", ChatContext.DirectMessage)));
+            (privateChat, TelegramRef(privateChat.Id, "u123456789:4521", ChatContext.DirectMessage)),
+            (basicGroup, TelegramRef(basicGroup.Id, "g42:7", ChatContext.Mention)));
 
         var items = await ListAsync();
 
         AssertLink(items, slack.Id, "Exact", "Direct");
+        AssertLink(items, privateChat.Id, "App", "Direct");
         AssertLink(items, supergroup.Id, "Exact", "Direct");
         AssertLink(items, gmx.Id, "Mailbox", "Direct");
         AssertLink(items, gmailSearch.Id, "Search", "Direct");
@@ -114,7 +121,7 @@ public class NoteOpenLinkApiTests
         AssertNoLink(items, microsoftNeedsRenewal.Id);
         AssertNoLink(items, microsoftByPassword.Id);
         AssertNoLink(items, unknown.Id);
-        AssertNoLink(items, privateChat.Id);
+        AssertNoLink(items, basicGroup.Id);
         OpenUrlOf(items, gmx.Id).GetString().ShouldBe("https://www.gmx.net/mail/");
         OpenUrlOf(items, gmailMailbox.Id).GetString().ShouldBe("https://mail.google.com/mail/u/?authuser=you%40gmail.com");
         OpenUrlOf(items, gmailSearch.Id).GetString().ShouldBe(

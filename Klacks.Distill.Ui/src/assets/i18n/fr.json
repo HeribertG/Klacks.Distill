@@ -743,6 +743,8 @@
   "notes.open-popup-blocked": "Votre navigateur a bloqué le nouvel onglet. Appuyez encore une fois sur l'icône et l'e-mail s'ouvre.",
   "notes.open-search": "Rechercher dans Gmail (Gmail montre l'e-mail comme résultat)",
   "notes.open-search-label": "Rechercher « {{topic}} » dans Gmail (nouvel onglet)",
+  "notes.open-telegram-app": "Ouvrir Telegram (seulement l'application, pas le message)",
+  "notes.open-telegram-app-label": "Ouvrir Telegram pour « {{topic}} » (seulement l'application, pas le message)",
   "notes.preview.file": "Un fichier",
   "notes.preview.location": "Une position",
   "notes.preview.other": "Un message sans texte",

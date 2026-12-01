@@ -146,7 +146,7 @@ public class TelegramAccountRepositoryTests
     }
 
     [Test]
-    public async Task The_database_refuses_a_repository_write_that_puts_a_telegram_account_into_distill_mode()
+    public async Task The_repository_stores_distill_mode_of_a_telegram_account_the_user_switched_on()
     {
         var account = Account("111");
         await using (var context = TestDatabase.CreateContext())
@@ -156,13 +156,12 @@ public class TelegramAccountRepositoryTests
 
         await using (var write = TestDatabase.CreateContext())
         {
-            var exception = await Should.ThrowAsync<PostgresException>(() => new SourceAccountRepository(write)
-                .SaveProcessingModeAsync(account.Id, SourceProcessingMode.Distill, true, true, CancellationToken.None));
-            exception.ConstraintName.ShouldBe("ck_source_account_telegram_mode");
+            (await new SourceAccountRepository(write)
+                .SaveProcessingModeAsync(account.Id, SourceProcessingMode.Distill, true, true, CancellationToken.None)).ShouldBeTrue();
         }
 
         await using var check = TestDatabase.CreateContext();
-        (await check.SourceAccounts.AsNoTracking().SingleAsync()).ProcessingMode.ShouldBe(SourceProcessingMode.NotifyOnly);
+        (await check.SourceAccounts.AsNoTracking().SingleAsync()).ProcessingMode.ShouldBe(SourceProcessingMode.Distill);
     }
 
     private static SourceAccount Account(string telegramUserId) => new()

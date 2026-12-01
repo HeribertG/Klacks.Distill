@@ -116,6 +116,30 @@ describe('NoteOpenButtonComponent', () => {
       expect(opened).toBe(0);
     });
 
+    it('is an icon-only link that starts Telegram for a private chat, without a new tab and with a tooltip that promises only the program', async () => {
+      await create(noteOf({ platform: 'Telegram', chatContext: 'DirectMessage', openUrl: 'tg://user?id=8556787352', openLinkKind: 'App', openVia: 'Direct' }));
+
+      const link = control() as HTMLAnchorElement;
+      expect(link.tagName).toBe('A');
+      expect(link.getAttribute('href')).toBe('tg://user?id=8556787352');
+      expect(link.getAttribute('target')).toBeNull();
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute('title')).toBe('Open Telegram (only the program, not the message)');
+      expect(link.getAttribute('aria-label')).toBe('Open Telegram for "Topic" (only the program, not the message)');
+      expect(textOf(link)).toBe('');
+    });
+
+    it.each([
+      ['an app link on a Slack note', noteOf({ platform: 'Slack', chatContext: 'DirectMessage', openUrl: 'tg://user?id=8556787352', openLinkKind: 'App', openVia: 'Direct' })],
+      ['an app link with a changed target', noteOf({ platform: 'Telegram', chatContext: 'DirectMessage', openUrl: 'tg://resolve?domain=evil', openLinkKind: 'App', openVia: 'Direct' })],
+      ['an https address of the kind App', noteOf({ platform: 'Telegram', chatContext: 'DirectMessage', openUrl: TELEGRAM, openLinkKind: 'App', openVia: 'Direct' })],
+      ['a tg address of the kind Exact', noteOf({ platform: 'Telegram', chatContext: 'DirectMessage', openUrl: 'tg://user?id=8556787352', openLinkKind: 'Exact', openVia: 'Direct' })],
+    ])('shows nothing for %s', async (_name, note) => {
+      await create(note);
+
+      expect(host.querySelector('a, button')).toBeNull();
+    });
+
     it('is an icon-only link to a Mastodon post on the instance of the account, with a tooltip that promises nothing', async () => {
       await create(noteOf({ platform: 'Mastodon', chatContext: 'Mention', openUrl: MASTODON, openLinkKind: 'Exact', openVia: 'Direct' }), false, 'mastodon.example');
 

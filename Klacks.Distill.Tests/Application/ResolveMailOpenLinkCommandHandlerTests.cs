@@ -130,7 +130,7 @@ public class ResolveMailOpenLinkCommandHandlerTests
     [Test]
     public async Task A_chat_note_without_a_link_is_not_a_mail_note()
     {
-        SourceIs(new NoteLinkSource(SourceKind.Telegram, null, "u123456789:4521", null));
+        SourceIs(new NoteLinkSource(SourceKind.Telegram, null, "g42:7", null));
 
         (await Handle()).Refusal.ShouldBe(MailOpenLinkRefusal.NotMailNote);
     }

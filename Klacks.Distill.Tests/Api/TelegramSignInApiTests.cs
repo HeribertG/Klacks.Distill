@@ -74,7 +74,7 @@ public class TelegramSignInApiTests
         var list = await client.GetStringAsync("/api/source-accounts");
         list.ShouldContain("\"kind\":\"Telegram\"");
         list.ShouldContain("\"processingMode\":\"NotifyOnly\"");
-        list.ShouldContain("\"aiAllowed\":false");
+        list.ShouldContain("\"aiAllowed\":true");
         _world.OpenConnections.ShouldBe(0);
     }
 

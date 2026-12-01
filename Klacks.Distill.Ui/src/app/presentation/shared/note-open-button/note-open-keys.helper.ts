@@ -2,7 +2,7 @@
 
 /**
  * Picks the tooltip and the accessible-name text keys of a note's open button by what it opens: Outlook (resolved on request),
- * a Gmail search, only a mailbox start page, a Mastodon post, a Telegram message or, for every other exact link, a Slack message. The accessible
+ * a Gmail search, only a mailbox start page, a Mastodon post, a Telegram message, the Telegram program only or, for every other exact link, a Slack message. The accessible
  * name takes the topic of the note as a parameter.
  * @param note - The note the button belongs to
  */
@@ -14,6 +14,7 @@ const OUTLOOK_KEYS: NoteOpenKeys = { title: 'notes.open-original-outlook', label
 const SEARCH_KEYS: NoteOpenKeys = { title: 'notes.open-search', label: 'notes.open-search-label' };
 const MAILBOX_KEYS: NoteOpenKeys = { title: 'notes.open-mailbox', label: 'notes.open-mailbox-label' };
 const TELEGRAM_KEYS: NoteOpenKeys = { title: 'notes.open-in-telegram', label: 'notes.open-original-label-telegram' };
+const TELEGRAM_APP_KEYS: NoteOpenKeys = { title: 'notes.open-telegram-app', label: 'notes.open-telegram-app-label' };
 const MASTODON_KEYS: NoteOpenKeys = { title: 'notes.open-in-mastodon', label: 'notes.open-original-label-mastodon' };
 const SLACK_KEYS: NoteOpenKeys = { title: 'notes.open-in-slack', label: 'notes.open-original-label' };
 
@@ -21,6 +22,7 @@ export function noteOpenKeys(note: NoteListItem): NoteOpenKeys {
   if (note.openVia === 'OnRequest') return OUTLOOK_KEYS;
   if (note.openLinkKind === 'Search') return SEARCH_KEYS;
   if (note.openLinkKind === 'Mailbox') return MAILBOX_KEYS;
+  if (note.openLinkKind === 'App') return TELEGRAM_APP_KEYS;
   if (note.platform === MASTODON_PLATFORM) return MASTODON_KEYS;
   return note.platform === TELEGRAM_PLATFORM ? TELEGRAM_KEYS : SLACK_KEYS;
 }

@@ -10,9 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// The check constraints of <c>source_account</c>. <see cref="KindPair"/> is built from <see cref="SourceAccountKinds.ValidPairs"/>,
 /// so adding a pair there is a pending model change: the next migration drops and re-adds this constraint with the new pair, and
 /// rows of the new kind can only be stored once that migration ran. <see cref="SlackIds"/> requires both external ids on a Slack row.
-/// <see cref="MailMode"/> allows a mail row only with the processing mode Distill. <see cref="TelegramMode"/> allows a Telegram row only
-/// with NotifyOnly (owner decision: no Telegram content ever reaches a model). <see cref="TelegramIds"/> requires the api_id and the
-/// Telegram user id on a Telegram row. <see cref="LinkedDeviceMode"/>, <see cref="LinkedDeviceIds"/> and
+/// <see cref="MailMode"/> allows a mail row only with the processing mode Distill. <see cref="TelegramIds"/> requires the api_id and the
+/// Telegram user id on a Telegram row; a Telegram row has no mode check (owner decision 2026-12-01: AI only when the user switches it on). <see cref="LinkedDeviceMode"/>, <see cref="LinkedDeviceIds"/> and
 /// <see cref="LinkedDeviceNoBacklog"/> allow a WhatsApp or Signal row only as NotifyOnly, with a keyed own id and without backlog
 /// values. <see cref="MastodonIds"/> requires a host, TLS, port 443 and a numeric account id on a Mastodon row (the host itself is
 /// checked by code); the filtered unique index on kind, host and account id keeps one account per instance and Mastodon account.
@@ -23,7 +22,6 @@ public static class SourceAccountCheckConstraints
     public const string KindPairName = "ck_source_account_kind_auth_kind";
     public const string SlackIdsName = "ck_source_account_slack_ids";
     public const string MailModeName = "ck_source_account_mail_mode";
-    public const string TelegramModeName = "ck_source_account_telegram_mode";
     public const string TelegramIdsName = "ck_source_account_telegram_ids";
     public const string TelegramUserIndexName = "ix_source_account_telegram_user";
     public const string LinkedDeviceModeName = "ck_source_account_linked_device_mode";
@@ -46,9 +44,6 @@ public static class SourceAccountCheckConstraints
 
     public static string SlackIds { get; } =
         $"kind <> {(int)SourceKind.Slack} OR (length(btrim(coalesce(external_team_id, ''))) > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)";
-
-    public static string TelegramMode { get; } =
-        $"kind <> {(int)SourceKind.Telegram} OR processing_mode = {(int)SourceProcessingMode.NotifyOnly}";
 
     public static string TelegramIds { get; } =
         $"kind <> {(int)SourceKind.Telegram} OR (telegram_api_id IS NOT NULL AND telegram_api_id > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)";
