@@ -121,16 +121,23 @@ public class TelegramPipelineTests
 
         var result = await CreatePipeline(context, realModelComponents: false).RunOnceAsync(CancellationToken.None);
 
-        result.Distilled.ShouldBe(3);
-        result.Notified.ShouldBe(0);
+        result.Distilled.ShouldBe(2);
+        result.Notified.ShouldBe(1);
         _distiller.Messages.ShouldAllBe(message => message.Platform == MessagePlatform.Telegram);
+        _distiller.Messages.ShouldNotContain(message => message.ExternalId == "u2000:2");
         var third = _distiller.Messages.Single(message => message.ExternalId == "u2000:3");
         third.BodyText.ShouldBe("Folgefrage");
         third.Context!.Select(line => line.ExternalId).ShouldBe(["u2000:1"]);
         third.Context[0].Text.ShouldContain("text-marker-8c9d");
         await using var check = TestDatabase.CreateContext();
-        (await check.MessageRefs.AsNoTracking().ToListAsync()).ShouldAllBe(reference => !reference.ExcludedFromAi && reference.State == ProcessingState.Distilled);
-        (await check.MessageNotes.AsNoTracking().ToListAsync()).ShouldAllBe(note => !note.WithoutAi && note.GistKind == NoteGistKind.Summary);
+        var references = await check.MessageRefs.AsNoTracking().ToListAsync();
+        references.Where(reference => reference.ExternalId != "u2000:2")
+            .ShouldAllBe(reference => !reference.ExcludedFromAi && reference.State == ProcessingState.Distilled);
+        var mediaOnly = references.Single(reference => reference.ExternalId == "u2000:2");
+        mediaOnly.ExcludedFromAi.ShouldBeTrue();
+        var notes = await check.MessageNotes.AsNoTracking().ToListAsync();
+        notes.Where(note => note.MessageRefId != mediaOnly.Id).ShouldAllBe(note => !note.WithoutAi && note.GistKind == NoteGistKind.Summary);
+        notes.Single(note => note.MessageRefId == mediaOnly.Id).GistKind.ShouldBe(NoteGistKind.ContentLabel);
         (await check.SourceAccounts.AsNoTracking().SingleAsync(account => account.Id == TelegramAccount)).LastError.ShouldBeNull();
     }
 
@@ -144,14 +151,17 @@ public class TelegramPipelineTests
 
         var result = await CreatePipeline(context, realModelComponents: true).RunOnceAsync(CancellationToken.None);
 
-        result.Distilled.ShouldBe(2);
-        requests.Count.ShouldBe(2);
+        result.Distilled.ShouldBe(1);
+        result.Notified.ShouldBe(1);
+        requests.Count.ShouldBe(1);
         requests.ShouldContain(request => request.Message.Contains("text-marker-8c9d", StringComparison.Ordinal)
             && request.Message.Contains("Platform: Telegram", StringComparison.Ordinal)
             && request.Message.Contains("Where: Direct message", StringComparison.Ordinal));
         requests.ShouldAllBe(request => !request.Message.Contains("u2000", StringComparison.Ordinal));
         await using var check = TestDatabase.CreateContext();
-        (await check.MessageRefs.AsNoTracking().ToListAsync()).ShouldAllBe(reference => !reference.ExcludedFromAi);
+        var references = await check.MessageRefs.AsNoTracking().ToListAsync();
+        references.Where(reference => reference.ExternalId != "u2000:2").ShouldAllBe(reference => !reference.ExcludedFromAi);
+        references.Single(reference => reference.ExternalId == "u2000:2").ExcludedFromAi.ShouldBeTrue();
     }
 
     [Test]

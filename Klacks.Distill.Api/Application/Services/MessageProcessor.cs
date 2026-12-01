@@ -112,7 +112,7 @@ internal sealed class MessageProcessor(
             return MessageStep.Passed;
         }
 
-        var readWithoutAi = readMode != SourceProcessingMode.Distill;
+        var readWithoutAi = readMode != SourceProcessingMode.Distill || HasNoTextToDistill(message);
         var messageRef = await messages.FindRefAsync(account.Id, message.ExternalId, cancellationToken);
         if (messageRef is null)
         {
@@ -622,6 +622,13 @@ internal sealed class MessageProcessor(
         counters.Failed++;
         await messages.SaveStateAsync(messageRef, null, cancellationToken);
     }
+
+    /// <summary>
+    /// A Telegram message without text (a photo, a voice message, a sticker) has nothing for a model to summarise: it gets its template
+    /// note with the content label, like a message read in notify-only mode, and is never sent.
+    /// </summary>
+    private static bool HasNoTextToDistill(SourceMessage message) =>
+        message.Platform == MessagePlatform.Telegram && string.IsNullOrWhiteSpace(message.BodyText);
 
     internal async Task<bool> RegisterFailedAttemptAsync(
         MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
