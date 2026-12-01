@@ -467,7 +467,7 @@ public class AssistantReadRepositoryTests
     }
 
     [Test]
-    public async Task The_dictionary_leaves_out_references_older_than_the_retention_period_whatever_the_purge_does()
+    public async Task The_dictionary_leaves_out_a_reference_whose_note_expired_while_the_purge_is_on()
     {
         await SeedNoteAsync(_mailId, "Recent", reference => reference.SenderName = "Recent Sender", receivedUtc: Start);
         await SeedNoteAsync(
@@ -485,6 +485,41 @@ public class AssistantReadRepositoryTests
 
             values.SenderNames.ShouldBe(["Recent Sender"]);
             values.SenderAddresses.ShouldNotContain("ancient@example.org");
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_dictionary_holds_every_sender_the_read_side_can_return(bool purgeEnabled)
+    {
+        var now = Start.AddDays(1);
+        await SeedNoteAsync(_mailId, "Recent", reference => reference.SenderName = "Recent Sender", receivedUtc: now.AddDays(-1));
+        await SeedNoteAsync(
+            _mailId, "Late", reference => reference.SenderName = "Late Sender", receivedUtc: now.AddDays(-(NoteLifetimeDays + 1)),
+            configureNote: note => note.ExpiresUtc = now.AddDays(5));
+        await SeedNoteAsync(
+            _mailId, "Expired", reference => reference.SenderName = "Expired Sender", receivedUtc: now.AddDays(-(2 * NoteLifetimeDays)),
+            configureNote: note => note.ExpiresUtc = now.AddDays(-NoteLifetimeDays));
+        await SeedStateAsync(_mailId, ProcessingState.Failed, "Failed", receivedUtc: now.AddDays(-(2 * NoteLifetimeDays)), senderName: "Failed Sender");
+        await SeedStateAsync(_mailId, ProcessingState.Bulk, "Bulk", receivedUtc: now.AddDays(-(2 * NoteLifetimeDays)), senderName: "Bulk Sender");
+
+        var reader = NewRepository(out var readContext, purgeEnabled, now);
+        var source = NewDictionarySource(out var dictionaryContext, now, purgeEnabled);
+        await using (readContext)
+        await using (dictionaryContext)
+        {
+            var shown = (await reader.ListNotesAsync(new AssistantNoteQuery { State = NoteStateFilter.All }, CancellationToken.None)).Select(item => item.SenderName)
+                .Concat((await reader.ListFailedAsync(AssistantDefaults.MaxListItems, CancellationToken.None)).Select(item => item.SenderName))
+                .Concat((await reader.ListBulkAsync(AssistantDefaults.MaxListItems, CancellationToken.None)).Select(item => item.SenderName))
+                .ToList();
+            var values = await source.ListDictionaryValuesAsync(AssistantDefaults.MaxDictionaryNames, CancellationToken.None);
+
+            shown.ShouldContain("Late Sender");
+            shown.ShouldContain("Failed Sender");
+            shown.ShouldContain("Bulk Sender");
+            shown.Contains("Expired Sender").ShouldBe(!purgeEnabled);
+            shown.ShouldAllBe(name => values.SenderNames.Contains(name));
+            values.SenderNames.Contains("Expired Sender").ShouldBe(!purgeEnabled);
         }
     }
 
@@ -571,10 +606,12 @@ public class AssistantReadRepositoryTests
     }
 
     private static AssistantDictionarySource NewDictionarySource(
-        out Klacks.Distill.Api.Infrastructure.Persistence.DistillDbContext context, DateTime? now = null)
+        out Klacks.Distill.Api.Infrastructure.Persistence.DistillDbContext context, DateTime? now = null, bool purgeEnabled = true)
     {
         context = TestDatabase.CreateContext();
-        return new AssistantDictionarySource(context, new ManualTimeProvider(new DateTimeOffset(now ?? Start.AddDays(1), TimeSpan.Zero)));
+        return new AssistantDictionarySource(
+            context, Options.Create(new DistillOptions { NotePurgeEnabled = purgeEnabled }),
+            new ManualTimeProvider(new DateTimeOffset(now ?? Start.AddDays(1), TimeSpan.Zero)));
     }
 
     private static AssistantReadRepository NewRepository(
@@ -608,11 +645,16 @@ public class AssistantReadRepositoryTests
 
     private static async Task SeedStateAsync(
         Guid accountId, ProcessingState state, string subject, bool excludedFromAi = false, DateTime? receivedUtc = null,
-        string? externalId = null)
+        string? externalId = null, string? senderName = null)
     {
         var reference = NewRef(accountId, subject, state, receivedUtc ?? Start);
         reference.ExcludedFromAi = excludedFromAi;
         reference.Attempts = Attempts;
+        if (senderName is not null)
+        {
+            reference.SenderName = senderName;
+        }
+
         if (externalId is not null)
         {
             reference.ExternalId = externalId;
