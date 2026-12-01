@@ -1,0 +1,52 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Assistant.Skills;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Tests.Integration;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Api;
+
+/// <summary>
+/// The assistant's read skills and its catalogue are registered in the real application: a scope resolves the catalogue with the nine
+/// skills, all read-only, and the read side of the usage is the same repository the pipeline writes through.
+/// </summary>
+[TestFixture]
+public class AssistantSkillRegistrationTests
+{
+    private const int ReadSkillCount = 9;
+
+    private DistillApiFactory _factory = null!;
+
+    [OneTimeSetUp]
+    public async Task OneTimeSetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _factory = new DistillApiFactory();
+    }
+
+    [OneTimeTearDown]
+    public void OneTimeTearDown() => _factory.Dispose();
+
+    [Test]
+    public async Task A_scope_resolves_the_catalogue_with_the_nine_read_skills()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+
+        var catalogue = scope.ServiceProvider.GetRequiredService<AssistantSkillCatalogue>();
+
+        catalogue.Skills.Count.ShouldBe(ReadSkillCount);
+        catalogue.Skills.ShouldAllBe(skill => skill.IsReadOnly);
+        catalogue.Functions.Count.ShouldBe(ReadSkillCount);
+    }
+
+    [Test]
+    public async Task The_usage_reader_and_the_usage_repository_are_the_same_scoped_object()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+
+        scope.ServiceProvider.GetRequiredService<ILlmUsageReader>()
+            .ShouldBeSameAs(scope.ServiceProvider.GetRequiredService<ILlmUsageRepository>());
+    }
+}

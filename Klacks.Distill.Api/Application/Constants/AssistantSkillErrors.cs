@@ -1,0 +1,14 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Distill.Api.Application.Constants;
+
+/// <summary>
+/// The error codes a read skill hands to the model when it cannot answer. They are fixed words, never an exception message and never
+/// a received value.
+/// </summary>
+public static class AssistantSkillErrors
+{
+    public const string InvalidId = "InvalidId";
+    public const string InvalidParameter = "InvalidParameter";
+    public const string NotFound = "NotFound";
+}

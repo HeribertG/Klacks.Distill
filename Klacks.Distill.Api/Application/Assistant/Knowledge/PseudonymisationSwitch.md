@@ -1,0 +1,13 @@
+# The pseudonymisation switch
+
+In the AI settings the owner finds "Pseudonymise assistant requests". It is on by default and applies to the assistant only: the conversation with the assistant. It does not change what the mail processing sends to the model.
+
+On: names, e-mail addresses, phone numbers, web addresses, IBAN, AHV numbers and long reference numbers go to the model as tokens (NAME-0003, MAIL-0001) and are put back locally before the answer is shown and stored. The tokens are made fresh for each question and are never stored.
+
+Off: the same values go to the model as they are. Use it only when the owner wants it; the setting is saved at once and applies to the next question.
+
+When the default model runs locally (a local base URL), the assistant does not mask, whatever the switch says, because nothing leaves the house; a model that is not local is masked while the switch is on.
+
+If the model writes a token the owner never saw, or a token that was not part of the question, Distill does not use it. Tell the owner to ask again if an answer shows a token instead of a name.
+
+The limit stays: a name that occurs only inside the text of a note, and is not a sender, is not recognised and stays readable to the model.

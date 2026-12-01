@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
+using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
@@ -152,6 +154,18 @@ builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<INoteStateRepository, NoteStateRepository>();
 builder.Services.AddScoped<IAssistantReadRepository, AssistantReadRepository>();
 builder.Services.AddScoped<IAssistantHistoryRepository, AssistantHistoryRepository>();
+builder.Services.AddScoped<ILlmUsageReader>(provider => provider.GetRequiredService<ILlmUsageRepository>());
+builder.Services.AddSingleton<DistillKnowledgeCatalogue>();
+builder.Services.AddScoped<IAssistantSkill, ListNotesSkill>();
+builder.Services.AddScoped<IAssistantSkill, SearchNotesSkill>();
+builder.Services.AddScoped<IAssistantSkill, GetNoteSkill>();
+builder.Services.AddScoped<IAssistantSkill, GetPipelineStatusSkill>();
+builder.Services.AddScoped<IAssistantSkill, ListAccountsSkill>();
+builder.Services.AddScoped<IAssistantSkill, ListFailedMessagesSkill>();
+builder.Services.AddScoped<IAssistantSkill, ListBulkMessagesSkill>();
+builder.Services.AddScoped<IAssistantSkill, GetTokenBudgetSkill>();
+builder.Services.AddScoped<IAssistantSkill, ExplainDistillSkill>();
+builder.Services.AddScoped<AssistantSkillCatalogue>();
 builder.Services.AddHostedService<AssistantHistorySweeper>();
 builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();

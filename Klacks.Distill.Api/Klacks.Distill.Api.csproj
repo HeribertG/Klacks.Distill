@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Infrastructure\Slack\slack-app-manifest.yaml" LogicalName="Klacks.Distill.Api.SlackAppManifest.yaml" />
+    <EmbeddedResource Include="Application\Assistant\Knowledge\*.md" LogicalName="Klacks.Distill.Api.Knowledge.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

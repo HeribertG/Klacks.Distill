@@ -1,0 +1,113 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Domain.Enums;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The knowledge nuggets of the assistant: one embedded English text per topic and no text without a topic, the names of the topics
+/// as the model sees them, and the statements the owner decided on (what goes to the model, what pseudonymisation does not cover,
+/// local models, the pipeline finding, the history).
+/// </summary>
+[TestFixture]
+public class DistillKnowledgeCatalogueTests
+{
+    private const string ResourcePrefix = "Klacks.Distill.Api.Knowledge.";
+    private const string ResourceSuffix = ".md";
+    private const int MaxNuggetChars = 4000;
+
+    private readonly DistillKnowledgeCatalogue _knowledge = new();
+
+    [Test]
+    public void Every_topic_has_a_nugget_and_every_nugget_a_topic()
+    {
+        var embedded = typeof(DistillKnowledgeCatalogue).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(ResourcePrefix, StringComparison.Ordinal))
+            .Select(name => name[ResourcePrefix.Length..^ResourceSuffix.Length])
+            .ToList();
+
+        embedded.ShouldBe(Enum.GetNames<DistillKnowledgeTopic>(), ignoreOrder: true);
+        embedded.Distinct().Count().ShouldBe(embedded.Count);
+    }
+
+    [TestCaseSource(nameof(Topics))]
+    public void A_nugget_is_a_short_text_that_is_not_blank(DistillKnowledgeTopic topic)
+    {
+        var text = _knowledge.Read(topic);
+
+        text.ShouldNotBeNullOrWhiteSpace();
+        text.Length.ShouldBeLessThan(MaxNuggetChars);
+    }
+
+    [Test]
+    public void The_topic_names_are_unique_lower_snake_case_and_found_again()
+    {
+        var names = Enum.GetValues<DistillKnowledgeTopic>().Select(_knowledge.NameOf).ToList();
+
+        names.Distinct().Count().ShouldBe(names.Count);
+        names.ShouldAllBe(name => name.All(character => char.IsAsciiLetterLower(character) || character == '_'));
+        foreach (var topic in Enum.GetValues<DistillKnowledgeTopic>())
+        {
+            _knowledge.TryParse(_knowledge.NameOf(topic), out var parsed).ShouldBeTrue();
+            parsed.ShouldBe(topic);
+        }
+    }
+
+    [TestCase("WhatTheAssistantCanDo")]
+    [TestCase("what_the_assistant_can_do ")]
+    [TestCase("")]
+    [TestCase("anything")]
+    [TestCase("0")]
+    public void A_name_that_is_not_a_topic_is_not_found(string name)
+    {
+        _knowledge.TryParse(name, out _).ShouldBeFalse();
+    }
+
+    [Test]
+    public void The_nugget_on_the_data_to_the_model_states_the_limits_the_owner_decided_on()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel);
+
+        text.ShouldContain("never the original mail");
+        text.ShouldContain("excluded from AI");
+        text.ShouldContain("stay readable");
+        text.ShouldContain("verified");
+        text.ShouldContain("local");
+        text.ShouldContain("mail processing");
+        text.ShouldContain("unmasked");
+    }
+
+    [Test]
+    public void The_switch_nugget_says_that_a_local_model_is_not_pseudonymised_and_the_assistant_only_is_covered()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.PseudonymisationSwitch);
+
+        text.ShouldContain("local");
+        text.ShouldContain("not");
+        text.ShouldContain("assistant");
+        text.ShouldNotContain("including local models");
+    }
+
+    [Test]
+    public void The_history_nugget_names_the_thirty_days_the_delete_command_and_the_plain_text()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.AssistantHistory);
+
+        text.ShouldContain("30 days");
+        text.ShouldContain("delete");
+        text.ShouldContain("plain text");
+    }
+
+    [Test]
+    public void The_never_sends_nugget_does_not_promise_more_than_it_is()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.DistillNeverSends);
+
+        text.ShouldContain("never sends");
+        text.ShouldContain("others");
+    }
+
+    private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
+}

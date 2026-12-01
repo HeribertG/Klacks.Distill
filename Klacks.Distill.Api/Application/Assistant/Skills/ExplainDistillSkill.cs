@@ -1,0 +1,43 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Assistant.Resources;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
+
+namespace Klacks.Distill.Api.Application.Assistant.Skills;
+
+/// <summary>
+/// Explains Distill itself: returns the knowledge nugget of one topic from a fixed list. The topic is an enum, never free text, and
+/// the nugget is Distill's own text, so it does not pass the masking dictionary. Read-only.
+/// </summary>
+/// <param name="knowledge">The embedded knowledge nuggets</param>
+public sealed class ExplainDistillSkill(DistillKnowledgeCatalogue knowledge) : IAssistantSkill
+{
+    private const string Text =
+        "Explain Distill itself (what the assistant can do, what goes to the model, pseudonymisation, history, notes and their states, retention, AI exclusion, token budget, sources). Use it for every question about how Distill works.";
+
+    private const string TopicText = "The topic to explain.";
+
+    public string Name => AssistantSkillNames.ExplainDistill;
+
+    public string Description => Text;
+
+    public IReadOnlyList<SkillParameter> Parameters { get; } =
+    [
+        new(
+            AssistantSkillParameterNames.Topic, TopicText, SkillParameterType.Enum, true,
+            Enum.GetValues<DistillKnowledgeTopic>().Select(knowledge.NameOf).ToList()),
+    ];
+
+    public bool IsReadOnly => true;
+
+    public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
+    {
+        var name = SkillParameterReader.Read<string>(parameters, AssistantSkillParameterNames.Topic)?.Trim().ToLowerInvariant();
+        return Task.FromResult(
+            knowledge.TryParse(name, out var topic)
+                ? SkillResult.Ok(new AssistantKnowledgeResult(name!, knowledge.Read(topic)), isDistillAuthored: true)
+                : SkillResult.Failure(AssistantSkillErrors.InvalidParameter));
+    }
+}

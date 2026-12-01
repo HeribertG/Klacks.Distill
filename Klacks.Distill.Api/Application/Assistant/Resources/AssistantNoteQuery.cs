@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 
@@ -29,4 +30,15 @@ public sealed record AssistantNoteQuery
     public NoteSort Sort { get; init; } = NoteSort.Importance;
 
     public int Take { get; init; } = AssistantDefaults.MaxListItems;
+
+    private const string Assignment = " = ";
+    private const string Separator = ", ";
+
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(nameof(State)).Append(Assignment).Append(State).Append(Separator);
+        builder.Append(nameof(Sort)).Append(Assignment).Append(Sort).Append(Separator);
+        builder.Append(nameof(Take)).Append(Assignment).Append(Take);
+        return true;
+    }
 }

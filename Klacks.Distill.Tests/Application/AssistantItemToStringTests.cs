@@ -39,6 +39,45 @@ public class AssistantItemToStringTests
     }
 
     [Test]
+    public void An_account_item_prints_its_id_kind_and_mode_but_no_name_and_no_error()
+    {
+        var id = Guid.NewGuid();
+
+        var text = new AssistantAccountItem(id, Marker, SourceKind.Slack, true, null, Marker, false, SourceProcessingMode.NotifyOnly).ToString();
+
+        text.ShouldNotContain(Marker);
+        text.ShouldContain(id.ToString());
+        text.ShouldContain(nameof(SourceKind.Slack));
+        text.ShouldContain(nameof(SourceProcessingMode.NotifyOnly));
+    }
+
+    [Test]
+    public void A_knowledge_result_prints_its_topic_but_not_its_text()
+    {
+        var text = new AssistantKnowledgeResult("sources", Marker).ToString();
+
+        text.ShouldNotContain(Marker);
+        text.ShouldContain("sources");
+    }
+
+    [Test]
+    public void A_note_query_prints_state_sort_and_take_but_no_id_and_no_date()
+    {
+        var accountId = Guid.NewGuid();
+
+        var text = new AssistantNoteQuery
+        {
+            State = NoteStateFilter.Done, Sort = NoteSort.Received, Take = 7, AccountId = accountId, ReceivedSinceUtc = new DateTime(2026, 11, 3, 0, 0, 0, DateTimeKind.Utc),
+        }.ToString();
+
+        text.ShouldNotContain(accountId.ToString());
+        text.ShouldNotContain("2026");
+        text.ShouldContain(nameof(NoteStateFilter.Done));
+        text.ShouldContain(nameof(NoteSort.Received));
+        text.ShouldContain("7");
+    }
+
+    [Test]
     public void A_note_item_prints_its_kind_and_state()
     {
         var item = new AssistantNoteItem(
