@@ -266,6 +266,30 @@ public class AssistantReadRepositoryTests
     }
 
     [Test]
+    public async Task Search_uses_at_most_five_terms_and_matches_every_wildcard_character_literally()
+    {
+        await SeedNoteAsync(_mailId, "Five terms", configureNote: note => note.Topic = "alpha bravo charlie delta echo");
+        await SeedNoteAsync(_mailId, "Percent", configureNote: note => note.Topic = "100% sure");
+        await SeedNoteAsync(_mailId, "Underscore", configureNote: note => note.Topic = "snake_case");
+
+        var repository = NewRepository(out var context);
+        await using (context)
+        {
+            var sixth = await repository.SearchNotesAsync("alpha bravo charlie delta echo nowhere-to-be-found", new AssistantNoteQuery(), CancellationToken.None);
+            var percent = await repository.SearchNotesAsync("%", new AssistantNoteQuery(), CancellationToken.None);
+            var underscore = await repository.SearchNotesAsync("_", new AssistantNoteQuery(), CancellationToken.None);
+            var backslash = await repository.SearchNotesAsync("\\", new AssistantNoteQuery(), CancellationToken.None);
+            var mixed = await repository.SearchNotesAsync("% _ \\ alpha bravo", new AssistantNoteQuery(), CancellationToken.None);
+
+            sixth.Select(item => item.Subject).ShouldBe(["Five terms"]);
+            percent.Select(item => item.Subject).ShouldBe(["Percent"]);
+            underscore.Select(item => item.Subject).ShouldBe(["Underscore"]);
+            backslash.ShouldBeEmpty();
+            mixed.ShouldBeEmpty();
+        }
+    }
+
+    [Test]
     public async Task Search_covers_sender_name_and_account_name_but_a_blank_search_finds_nothing()
     {
         await SeedNoteAsync(_mailId, "Subject one", reference => reference.SenderName = "Zelda Quartz");

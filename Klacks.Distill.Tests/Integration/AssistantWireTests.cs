@@ -189,7 +189,7 @@ public class AssistantWireTests
         return anthropic ? AnthropicBody(pieces, null) : OpenAiBody(pieces);
     }
 
-    private static ILLMProvider CreateProvider(Type providerType, string providerId, HttpMessageHandler handler)
+    internal static ILLMProvider CreateProvider(Type providerType, string providerId, HttpMessageHandler handler)
     {
         var services = new ServiceCollection();
         services.AddSingleton(typeof(ILogger<>), typeof(CapturingLogger<>));
@@ -209,7 +209,7 @@ public class AssistantWireTests
         return provider;
     }
 
-    private static List<string> DecodedStrings(string json)
+    internal static List<string> DecodedStrings(string json)
     {
         var strings = new List<string>();
         using var document = JsonDocument.Parse(json);
@@ -242,12 +242,12 @@ public class AssistantWireTests
         }
     }
 
-    private static string OpenAiBody(string[] pieces) =>
+    internal static string OpenAiBody(string[] pieces) =>
         string.Concat(pieces.Select(piece => Data(new { choices = new[] { new { index = 0, delta = new { content = piece }, finish_reason = (string?)null } } })))
         + Data(new { choices = new[] { new { index = 0, delta = new { }, finish_reason = "stop" } } })
         + "data: [DONE]\n\n";
 
-    private static string OpenAiToolBody(string content, string tool) =>
+    internal static string OpenAiToolBody(string content, string tool) =>
         Data(new { choices = new[] { new { index = 0, delta = new { content }, finish_reason = (string?)null } } })
         + Data(new
         {
@@ -264,7 +264,7 @@ public class AssistantWireTests
         + Data(new { choices = new[] { new { index = 0, delta = new { }, finish_reason = "tool_calls" } } })
         + "data: [DONE]\n\n";
 
-    private static string AnthropicBody(string[] pieces, string? tool)
+    internal static string AnthropicBody(string[] pieces, string? tool)
     {
         var lines = new List<string>
         {
