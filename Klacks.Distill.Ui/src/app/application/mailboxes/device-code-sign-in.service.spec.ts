@@ -506,4 +506,75 @@ describe('DeviceCodeSignInService', () => {
       expect(service.messageKey()).toBe('device-code.error.expired');
     });
   });
+
+  describe('the open-link setup', () => {
+    const OPEN_LINKS_URL = '/api/microsoft-sign-ins/accounts/account-9/open-links';
+    const ENABLED: MicrosoftSignInCompletion = { accountId: 'account-9', renewed: true, mailboxVerified: true, openLinksEnabled: true };
+
+    it('starts with POST …/accounts/{id}/open-links and ends with its own done text', () => {
+      service.startOpenLinks('account-9');
+      http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(STARTED);
+      expect(service.phase()).toBe('waiting');
+
+      answer(200, ENABLED);
+
+      expect(service.phase()).toBe('done');
+      expect(service.messageKey()).toBe('device-code.status.open-links-done');
+      expect(service.completion()).toEqual(ENABLED);
+    });
+
+    it('keeps the mailbox done text for a mailbox sign-in', () => {
+      startNew();
+
+      answer(201, CREATED);
+
+      expect(service.messageKey()).toBe('device-code.status.done');
+    });
+
+    it('says that the new sign-in could not be proven on 422 and offers to start again', () => {
+      service.startOpenLinks('account-9');
+      http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(STARTED);
+
+      fail(422);
+
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).toBe('device-code.error.open-links-not-verified');
+    });
+
+    it('says that the mailbox needs a new sign-in first on 424 at the start', () => {
+      service.startOpenLinks('account-9');
+      http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(null, { status: 424, statusText: 'failure' });
+
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).toBe('device-code.error.mailbox-needs-sign-in');
+    });
+
+    it('says that another Microsoft account was signed in on 424 at the end', () => {
+      service.startOpenLinks('account-9');
+      http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(STARTED);
+
+      fail(424);
+
+      expect(service.messageKey()).toBe('device-code.error.mailbox-refused');
+    });
+
+    it('keeps the "address exists" text for 422 of a new mailbox', () => {
+      startNew();
+
+      fail(422);
+
+      expect(service.messageKey()).toBe('device-code.error.exists');
+    });
+
+    it('forgets the open-link texts when the next sign-in is a renewal', () => {
+      service.startOpenLinks('account-9');
+      http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(STARTED);
+      service.startRenew('account-9');
+      http.expectOne({ method: 'POST', url: RENEW_URL }).flush(STARTED);
+
+      fail(422);
+
+      expect(service.messageKey()).toBe('device-code.error.exists');
+    });
+  });
 });

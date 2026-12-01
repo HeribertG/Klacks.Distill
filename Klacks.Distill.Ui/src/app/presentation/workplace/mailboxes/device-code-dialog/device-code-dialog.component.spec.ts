@@ -389,4 +389,57 @@ describe('DeviceCodeDialogComponent', () => {
       expect(activeModal.dismiss).not.toHaveBeenCalled();
     });
   });
+
+  describe('the open-links mode', () => {
+    const OPEN_LINKS_URL = '/api/microsoft-sign-ins/accounts/a-1/open-links';
+    const startOpenLinks = async (): Promise<void> => {
+      fixture.componentInstance.configure({ mode: 'open-links', accountId: 'a-1', displayName: 'Outlook' });
+      await settle(fixture);
+      http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(STARTED);
+      await settle(fixture);
+    };
+
+    it('starts with POST …/accounts/{id}/open-links, names the mailbox and explains the permission and the first-pass message', async () => {
+      await startOpenLinks();
+
+      expect(textOf(el('.modal-title'))).toBe('Set up opening in Outlook: Outlook');
+      expect(textOf(el('.open-links-intro'))).toContain('Read user basic mail');
+      expect(textOf(el('.open-links-intro'))).toContain('not the text, the preview and the attachments');
+      expect(textOf(el('.redirect-hint'))).toContain('redirect_uri');
+      expect(textOf(host.querySelectorAll('.steps li')[2])).toContain('allow "Read user basic mail"');
+      expect(el('#device-code-value').textContent).toBe('ABCD-EFGH');
+    });
+
+    it('ends with its own done text and hands the completion over', async () => {
+      await startOpenLinks();
+      const done: MicrosoftSignInCompletion = { accountId: 'a-1', renewed: true, mailboxVerified: true, openLinksEnabled: true };
+
+      (await ask()).flush(done, { status: 200, statusText: 'ok' });
+      await settle(fixture);
+
+      expect(statusText()).toBe('Done. Mails of this mailbox now open in Outlook on the web.');
+      await click('#device-code-close');
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: done, testConnection: false });
+    });
+
+    it('says that the new sign-in could not be proven on 422 and offers to start again', async () => {
+      await startOpenLinks();
+
+      (await ask()).flush({ kind: 'OpenLinksNotVerified' }, { status: 422, statusText: 'unprocessable' });
+      await settle(fixture);
+
+      expect(statusText()).toContain('could not check the mailbox with the new sign-in');
+      expect(statusText()).not.toContain('already has a mailbox');
+      expect(el('#device-code-restart')).not.toBeNull();
+    });
+
+    it('shows none of it for a renewal and for a new mailbox', async () => {
+      await startNew();
+
+      expect(el('.open-links-intro')).toBeNull();
+      expect(el('.redirect-hint')).toBeNull();
+      expect(textOf(el('.modal-title'))).toBe('Sign in with Microsoft: Privat');
+      expect(textOf(host.querySelectorAll('.steps li')[2])).toBe('Sign in there with exactly the Microsoft account of this mailbox and allow access. This window then continues by itself.');
+    });
+  });
 });

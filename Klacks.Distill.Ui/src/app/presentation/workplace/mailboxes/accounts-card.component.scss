@@ -108,9 +108,14 @@
   margin-top: 2px;
 }
 
-.state.attention {
+.state.attention,
+.open-links-state.attention {
   color: var(--alertWarningText);
   font-weight: 600;
+}
+
+.open-links-state {
+  color: var(--colorLabel);
 }
 
 .row-status:empty {

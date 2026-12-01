@@ -278,6 +278,48 @@ describe('AccountsCardComponent', () => {
       expect(button(rows()[0], 'sign-in-button').classList.contains('tone-attention')).toBe(true);
     });
 
+    it('shows for every Microsoft mailbox whether "Open in Outlook" is set up and offers its setup as an icon command', async () => {
+      await open([
+        account(),
+        account({ ...MICROSOFT, id: 'm-1', mailOpenLinkState: 'NotSetUp' }),
+        account({ ...MICROSOFT, id: 'm-2', mailOpenLinkState: 'Enabled' }),
+        account({ ...MICROSOFT, id: 'm-3', mailOpenLinkState: 'NeedsRenewal' }),
+        account({ ...MICROSOFT, id: 'm-4' }),
+      ]);
+
+      const [password, notSetUp, enabled, needsRenewal, older] = rows();
+      expect(password.querySelector('.open-links-state')).toBeNull();
+      expect(button(password, 'open-links-button')).toBeNull();
+      expect(textOf(notSetUp.querySelector('.open-links-state'))).toBe('Open in Outlook: not set up');
+      expect(textOf(enabled.querySelector('.open-links-state'))).toBe('Open in Outlook: set up');
+      expect(textOf(needsRenewal.querySelector('.open-links-state'))).toBe('Open in Outlook: needs to be set up again');
+      expect(textOf(older.querySelector('.open-links-state'))).toBe('Open in Outlook: not set up');
+      expect(needsRenewal.querySelector('.open-links-state.attention')).not.toBeNull();
+      expect(notSetUp.querySelector('.open-links-state.attention')).toBeNull();
+
+      const action = button(notSetUp, 'open-links-button');
+      expect(textOf(action)).toBe('');
+      expect(action.getAttribute('title')).toBe('Set up opening in Outlook for "Outlook"');
+      expect(action.getAttribute('aria-label')).toBe('Set up opening in Outlook for "Outlook"');
+      expect(action.classList.contains('tone-attention')).toBe(false);
+      expect(button(enabled, 'open-links-button').getAttribute('aria-label')).toBe('Set up opening in Outlook again for "Outlook"');
+      expect(button(needsRenewal, 'open-links-button').classList.contains('tone-attention')).toBe(true);
+      expect(button(older, 'open-links-button').disabled).toBe(false);
+    });
+
+    it('does not let the open-link setup start while the mailbox needs a new sign-in', async () => {
+      await open([account({ ...MICROSOFT, needsSignIn: true })]);
+
+      expect(button(rows()[0], 'open-links-button').disabled).toBe(true);
+      expect(button(rows()[0], 'sign-in-button').disabled).toBe(false);
+    });
+
+    it('keeps the state cell of a Microsoft mailbox as it was', async () => {
+      await open([account({ ...MICROSOFT, mailOpenLinkState: 'NeedsRenewal' })]);
+
+      expect(textOf(cells(rows()[0])[4])).toBe('OK');
+    });
+
     it('asks a mailbox whose sign-in ran out for a new sign-in', async () => {
       await open([account({ ...MICROSOFT, needsSignIn: true, lastError: 'SignInRequired' })]);
 

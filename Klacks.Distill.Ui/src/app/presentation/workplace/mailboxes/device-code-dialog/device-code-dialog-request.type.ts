@@ -2,4 +2,5 @@
 
 export type DeviceCodeDialogRequest =
   | { readonly mode: 'new'; readonly displayName: string; readonly mailboxAddress: string }
-  | { readonly mode: 'renew'; readonly accountId: string; readonly displayName: string };
+  | { readonly mode: 'renew'; readonly accountId: string; readonly displayName: string }
+  | { readonly mode: 'open-links'; readonly accountId: string; readonly displayName: string };

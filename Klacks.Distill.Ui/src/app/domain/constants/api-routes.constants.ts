@@ -53,6 +53,7 @@ export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAcco
 export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(id)}/icon`;
 export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
+export const microsoftOpenLinksUrl = (accountId: string): string => `${microsoftRenewUrl(accountId)}/open-links`;
 export const microsoftCompleteUrl = (signInId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/${segment(signInId)}/complete`;
 export const telegramRenewUrl = (accountId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/accounts/${segment(accountId)}`;
 export const telegramCodeUrl = (signInId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/${segment(signInId)}/code`;

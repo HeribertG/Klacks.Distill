@@ -4,4 +4,5 @@ export interface MicrosoftSignInCompletion {
   readonly accountId: string;
   readonly renewed: boolean;
   readonly mailboxVerified: boolean;
+  readonly openLinksEnabled?: boolean;
 }

@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Runs one Microsoft device-code sign-in: starts it (new mailbox or renewal), then asks the API whether the user finished,
+ * Runs one Microsoft device-code sign-in: starts it (new mailbox, renewal, or the setup of the open links in Outlook, which
+ * has its own start and complete texts), then asks the API whether the user finished,
  * strictly one question at a time (the next wait starts only after the previous answer) and never more often than the
  * interval Microsoft gave (at least one second and at most one minute; five seconds when the API gives no usable number).
  * Final answers end it with a text key; transient failures are counted, and after three in a row it stops instead of
@@ -48,9 +49,12 @@ import {
   DEVICE_CODE_DONE_KEY,
   DEVICE_CODE_DONE_UNVERIFIED_KEY,
   DEVICE_CODE_EXPIRED_KEY,
+  DEVICE_CODE_OPEN_LINKS_DONE_KEY,
   DEVICE_CODE_SERVER_ERROR_KEY,
   DEVICE_CODE_START_INVALID_KEY,
   MICROSOFT_COMPLETE_ERROR_KEYS,
+  MICROSOFT_OPEN_LINKS_COMPLETE_ERROR_KEYS,
+  MICROSOFT_OPEN_LINKS_START_ERROR_KEYS,
   MICROSOFT_RENEW_ERROR_KEYS,
   MICROSOFT_START_ERROR_KEYS,
 } from './microsoft-sign-in-text-keys.constants';
@@ -68,6 +72,7 @@ export class DeviceCodeSignInService {
   private generation = 0;
   private running = new Subscription();
   private waitedMs = 0;
+  private completeErrorKeys: ErrorKeys = MICROSOFT_COMPLETE_ERROR_KEYS;
 
   readonly phase = signal<DeviceCodePhase>('starting');
   readonly started = signal<MicrosoftSignInStart | null>(null);
@@ -81,11 +86,15 @@ export class DeviceCodeSignInService {
   }
 
   startNew(request: StartMicrosoftSignInRequest): void {
-    this.begin(this.api.start(request), MICROSOFT_START_ERROR_KEYS);
+    this.begin(this.api.start(request), MICROSOFT_START_ERROR_KEYS, MICROSOFT_COMPLETE_ERROR_KEYS);
   }
 
   startRenew(accountId: string): void {
-    this.begin(this.api.renew(accountId), MICROSOFT_RENEW_ERROR_KEYS);
+    this.begin(this.api.renew(accountId), MICROSOFT_RENEW_ERROR_KEYS, MICROSOFT_COMPLETE_ERROR_KEYS);
+  }
+
+  startOpenLinks(accountId: string): void {
+    this.begin(this.api.startOpenLinks(accountId), MICROSOFT_OPEN_LINKS_START_ERROR_KEYS, MICROSOFT_OPEN_LINKS_COMPLETE_ERROR_KEYS);
   }
 
   retryAfterConnectionProblem(): void {
@@ -108,8 +117,9 @@ export class DeviceCodeSignInService {
     this.requestOpen.set(false);
   }
 
-  private begin(request: Observable<MicrosoftSignInStart>, errorKeys: ErrorKeys): void {
+  private begin(request: Observable<MicrosoftSignInStart>, errorKeys: ErrorKeys, completeErrorKeys: ErrorKeys): void {
     this.stop();
+    this.completeErrorKeys = completeErrorKeys;
     const generation = this.generation;
     this.phase.set('starting');
     this.started.set(null);
@@ -170,7 +180,7 @@ export class DeviceCodeSignInService {
       return;
     }
     this.completion.set(completion);
-    this.finish('done', completion.mailboxVerified ? DEVICE_CODE_DONE_KEY : DEVICE_CODE_DONE_UNVERIFIED_KEY);
+    this.finish('done', completionKey(completion));
   }
 
   private onFailure(generation: number, started: MicrosoftSignInStart, error: unknown): void {
@@ -182,7 +192,7 @@ export class DeviceCodeSignInService {
       return;
     }
     if (!isTransientStatus(status)) {
-      this.finish('failed', errorKeyFor(status, MICROSOFT_COMPLETE_ERROR_KEYS));
+      this.finish('failed', errorKeyFor(status, this.completeErrorKeys));
       return;
     }
     const failures = this.failures() + 1;
@@ -227,4 +237,9 @@ export class DeviceCodeSignInService {
     const expires = parseTimestamp(started.expiresUtc);
     return expires === null || this.now() >= expires.getTime() + this.intervalMs(started);
   }
+}
+
+function completionKey(completion: MicrosoftSignInCompletion): string {
+  if (completion.openLinksEnabled === true) return DEVICE_CODE_OPEN_LINKS_DONE_KEY;
+  return completion.mailboxVerified ? DEVICE_CODE_DONE_KEY : DEVICE_CODE_DONE_UNVERIFIED_KEY;
 }

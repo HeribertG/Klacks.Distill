@@ -3,7 +3,8 @@
 /**
  * The card "Konten" of the settings page: mailboxes and Slack accounts with their kind and sign-in, the time of the last read attempt (with "without success" when it failed, never for a warning; the API sets it on every attempt of a pass) and state in plain words, adding a mailbox
  * from its mail address (a dialog; a Microsoft mailbox goes on to the sign-in by code), a connection test per mailbox (the
- * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox, the password change of a password mailbox (a
+ * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox (which also shows whether "Open in Outlook" is set up
+ * and offers to set it up, or again, through the sign-in dialog in its open-links mode; disabled while the mailbox needs a new sign-in), the password change of a password mailbox (a
  * dialog, followed by a connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens
  * in the mailbox itself). A password mailbox on a Microsoft server (same host rule as the add dialog) is never offered a
  * password field: Microsoft mailboxes accept no password here, so its action first checks that the Microsoft sign-in is
@@ -38,6 +39,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
 import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
+import { openLinksActionLabelKey, openLinksStateKey } from '../../../application/mailboxes/open-links-state.helper';
 import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-page.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { SessionService } from '../../../application/session/session.service';
@@ -99,6 +101,7 @@ const SWITCH_MESSAGE_KEY = 'mailboxes.switch-microsoft.message';
 const SWITCH_CONFIRM_KEY = 'mailboxes.switch-microsoft.confirm';
 const SIGN_IN_ADDED_KEY = 'device-code.added';
 const SIGN_IN_RENEWED_KEY = 'device-code.renewed';
+const OPEN_LINKS_DONE_KEY = 'device-code.open-links-done';
 const SESSION_ENDED: SessionState = 'SignedOut';
 const PASSWORD_DIALOG_TITLE_ID = 'mailbox-password-title';
 const ADD_DIALOG_TITLE_ID = 'mailbox-add-title';
@@ -301,6 +304,19 @@ export class AccountsCardComponent implements OnInit {
     this.openSignIn({ mode: 'renew', accountId: account.id, displayName: account.displayName });
   }
 
+  protected setUpOpenLinks(account: SourceAccountSummary): void {
+    this.page.clearActionError();
+    this.openSignIn({ mode: 'open-links', accountId: account.id, displayName: account.displayName });
+  }
+
+  protected openLinksStateKey(account: SourceAccountSummary): string {
+    return openLinksStateKey(account.mailOpenLinkState);
+  }
+
+  protected openLinksLabelKey(account: SourceAccountSummary): string {
+    return openLinksActionLabelKey(account.mailOpenLinkState);
+  }
+
   protected changePassword(account: SourceAccountSummary): void {
     this.openPassword({ accountId: account.id, displayName: account.displayName, userName: account.userName });
   }
@@ -433,7 +449,7 @@ export class AccountsCardComponent implements OnInit {
   }
 
   private afterSignIn(request: DeviceCodeDialogRequest, result: DeviceCodeDialogResult): void {
-    const key = result.completion.renewed ? SIGN_IN_RENEWED_KEY : SIGN_IN_ADDED_KEY;
+    const key = request.mode === 'open-links' ? OPEN_LINKS_DONE_KEY : result.completion.renewed ? SIGN_IN_RENEWED_KEY : SIGN_IN_ADDED_KEY;
     this.toast.showSuccess(this.translate.instant(key, { name: request.displayName }));
     if (this.page.gone()) return;
     if (result.testConnection) {

@@ -94,6 +94,11 @@
                     <small class="error-detail">{{ 'last-error.detail' | translate: { type: detail } }}</small>
                   }
                 </div>
+                @if (isMail(row.account) && isMicrosoft(row.account)) {
+                  <div class="open-links-cell">
+                    <small class="open-links-state" [class.attention]="row.account.mailOpenLinkState === 'NeedsRenewal'">{{ openLinksStateKey(row.account) | translate }}</small>
+                  </div>
+                }
                 <div class="row-status" role="status" aria-live="polite">
                   @if (isChecking(row.account)) {
                     <p class="result result-working">{{ 'mailboxes.testing' | translate }}</p>
@@ -176,6 +181,17 @@
                     (click)="signInAgain(row.account)"
                   >
                     <fa-icon [icon]="icons.signIn" aria-hidden="true" />
+                  </button>
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="open-links-button"
+                    [tone]="row.account.mailOpenLinkState === 'NeedsRenewal' ? 'attention' : 'default'"
+                    [label]="openLinksLabelKey(row.account) | translate: { name: row.account.displayName }"
+                    [disabled]="isBusy(row.account) || row.account.needsSignIn"
+                    (click)="setUpOpenLinks(row.account)"
+                  >
+                    <fa-icon [icon]="icons.openLinks" aria-hidden="true" />
                   </button>
                 } @else if (isMail(row.account) && onMicrosoftServer(row.account)) {
                   <button

@@ -334,6 +334,57 @@ describe('AccountsCardComponent: adding and signing in', () => {
     });
   });
 
+  describe('setting up "Open in Outlook"', () => {
+    const OPEN_LINKS = '/api/microsoft-sign-ins/accounts/m-1/open-links';
+    const openSetup = async (): Promise<void> => {
+      (rows()[0].querySelector('button.open-links-button') as HTMLButtonElement).click();
+      await render();
+    };
+
+    it('starts the setup of that mailbox, names the permission, and after Microsoft confirmed shows a toast and reads the list again', async () => {
+      await open([MICROSOFT_ACCOUNT]);
+
+      await openSetup();
+      http.expectOne({ method: 'POST', url: OPEN_LINKS }).flush(STARTED);
+      await render();
+      expect(textOf(inModal('.modal-title'))).toBe('Set up opening in Outlook: Outlook');
+      expect(textOf(inModal('.open-links-intro'))).toContain('Read user basic mail');
+      (await ask()).flush({ accountId: 'm-1', renewed: true, mailboxVerified: true, openLinksEnabled: true }, { status: 200, statusText: 'OK' });
+      await render();
+      expect(textOf(inModal('#device-code-status'))).toBe('Done. Mails of this mailbox now open in Outlook on the web.');
+      await clickInModal('#device-code-close');
+      answerList([{ ...MICROSOFT_ACCOUNT, mailOpenLinkState: 'Enabled' }]);
+      await render();
+
+      expect(toastTexts()).toEqual(['"Open in Outlook" is set up for "Outlook".']);
+      expect(textOf(rows()[0].querySelector('.open-links-state'))).toBe('Open in Outlook: set up');
+      http.expectNone({ method: 'POST', url: '/api/source-accounts/m-1/test' });
+    });
+
+    it('says that the mailbox needs a new sign-in first when the API answers 424', async () => {
+      await open([MICROSOFT_ACCOUNT]);
+
+      await openSetup();
+      http.expectOne({ method: 'POST', url: OPEN_LINKS }).flush(null, { status: 424, statusText: 'Failed Dependency' });
+      await render();
+
+      expect(textOf(inModal('#device-code-status'))).toContain('first needs a new sign-in with Microsoft');
+    });
+
+    it('reads the list again and shows no success toast when the dialog is cancelled', async () => {
+      await open([MICROSOFT_ACCOUNT]);
+
+      await openSetup();
+      http.expectOne({ method: 'POST', url: OPEN_LINKS }).flush(STARTED);
+      await render();
+      await clickInModal('#device-code-close');
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      expect(toastTexts()).toEqual([]);
+    });
+  });
+
   describe('signing a Microsoft mailbox in again', () => {
     const openRenew = async (): Promise<void> => {
       (rows()[0].querySelector('button.sign-in-button') as HTMLButtonElement).click();

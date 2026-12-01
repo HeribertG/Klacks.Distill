@@ -46,6 +46,14 @@ describe('DataMicrosoftSignInService', () => {
     request.flush(STARTED);
   });
 
+  it('starts the open-link setup with POST /api/microsoft-sign-ins/accounts/{id}/open-links and no body', () => {
+    service.startOpenLinks('a/1').subscribe();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/microsoft-sign-ins/accounts/a%2F1/open-links' });
+    expect(request.request.body).toBeNull();
+    request.flush(STARTED);
+  });
+
   it('asks with POST /api/microsoft-sign-ins/{id}/complete and no body, and hands over the status of 202 with an empty body', () => {
     let response: HttpResponse<MicrosoftSignInCompletion | null> | undefined;
     service.complete('s-1').subscribe((value) => (response = value));

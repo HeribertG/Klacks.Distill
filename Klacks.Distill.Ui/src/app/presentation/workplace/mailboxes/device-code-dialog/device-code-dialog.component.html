@@ -1,8 +1,11 @@
 <div class="modal-header">
-  <h2 class="modal-title h5" id="device-code-title">{{ 'device-code.title' | translate: { name: request()?.displayName } }}</h2>
+  <h2 class="modal-title h5" id="device-code-title">{{ (openLinks() ? 'device-code.open-links.title' : 'device-code.title') | translate: { name: request()?.displayName } }}</h2>
 </div>
 
 <div class="modal-body">
+  @if (openLinks()) {
+    <p class="open-links-intro">{{ 'device-code.open-links.intro' | translate }}</p>
+  }
   @if (signIn.started(); as started) {
     @if (showCode()) {
       <ol class="steps">
@@ -27,10 +30,13 @@
             <p class="hint copy-failed" role="alert">{{ 'device-code.copy-failed' | translate }}</p>
           }
         </li>
-        <li>{{ 'device-code.step.allow' | translate }}</li>
+        <li>{{ (openLinks() ? 'device-code.open-links.step-allow' : 'device-code.step.allow') | translate }}</li>
       </ol>
       <p class="hint valid-until">{{ 'device-code.valid-until' | translate: { time: (started.expiresUtc | timeOfDay: language()) } }}</p>
       <p class="hint abandon-hint">{{ 'device-code.abandon-hint' | translate }}</p>
+      @if (openLinks()) {
+        <p class="hint redirect-hint">{{ 'device-code.open-links.redirect-hint' | translate }}</p>
+      }
     }
   }
 

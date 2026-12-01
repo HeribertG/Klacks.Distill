@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { MailOpenLinkState } from './mail-open-link-state.type';
 import { SourceAuthKind } from './source-auth-kind.type';
 import { SourceKind } from './source-kind.type';
 import { SourceProcessingMode } from './source-processing-mode.type';
@@ -21,4 +22,5 @@ export interface SourceAccountSummary {
   readonly notifyPreviewEnabled: boolean;
   readonly includeBotMessages: boolean;
   readonly iconKey?: string | null;
+  readonly mailOpenLinkState?: MailOpenLinkState;
 }
