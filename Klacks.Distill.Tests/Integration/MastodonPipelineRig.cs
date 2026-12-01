@@ -61,6 +61,10 @@ internal sealed class MastodonPipelineRig : IDisposable
 
     internal LogCapture Logs { get; }
 
+    internal FakeLlmProviderFactory Llm { get; } = new();
+
+    internal int TokenBudget { get; set; } = Budget;
+
     internal MovableClock Clock { get; }
 
     internal ManualTimeProvider Time { get; }
@@ -131,8 +135,8 @@ internal sealed class MastodonPipelineRig : IDisposable
             new MailboxCredentialResolver(
                 accounts, Protector, Substitute.For<IMicrosoftTokenClient>(), new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
                 Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }), new CapturingLogger<MailboxCredentialResolver>(Logs)),
-            Clock, new FakeLlmProviderFactory(),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            Clock, Llm,
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, TokenBudget)),
             new CapturingLogger<DistillPipeline>(Logs), Time);
     }
 
