@@ -1050,6 +1050,7 @@ describe('NotesComponent', () => {
         await settle();
 
         expect(scrolled).toEqual([host.querySelector('.notes-page')]);
+        expect(scrolled[0].firstElementChild?.classList.contains('notes-sticky')).toBe(true);
       } finally {
         delete (Element.prototype as Partial<Element>).scrollIntoView;
       }

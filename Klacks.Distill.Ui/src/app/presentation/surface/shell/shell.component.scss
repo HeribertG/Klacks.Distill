@@ -1,3 +1,5 @@
+@use "../../workplace/page";
+
 .shell {
   display: grid;
   grid-template-columns: 100px 1fr;
@@ -26,7 +28,7 @@
   position: relative;
   overflow: auto;
   background-color: var(--backgroundColorWorkplace);
-  padding: 16px 24px;
+  padding: page.$main-padding-block 24px;
 }
 
 .shell-footer {

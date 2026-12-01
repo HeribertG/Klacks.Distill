@@ -35,6 +35,9 @@
  * says whether there are no notes at all (only then is the AI readiness checked), everything is done, a tab is empty, or
  * nothing matches the filter; it shows only when the list has no note at all or the first page is empty, otherwise the
  * pagination stays. The undo toast ends with the page.
+ * The title, the state tabs and the mark-all command stay at the top of the scrolling main area (a sticky block with the colour of
+ * the workplace, so the cards do not shine through; the tabs themselves are transparent). Its height is measured and written as
+ * the variable --notes-sticky-height on the page, so a card brought into view by the keyboard stops below the block, not under it.
  * "Mark all shown done" is an icon (two check marks) at the end of the tab row, only in the Open and Stepped back tabs.
  * Its tooltip and accessible name carry the count; it is disabled while the page service offers no target (counts or list
  * loading, a write pending) or a question is open. A click asks for confirmation with the count of exactly that target and,
@@ -150,6 +153,7 @@ import { NoteStateTabsComponent } from './note-state-tabs/note-state-tabs.compon
 import { isTypingTarget } from './typing-target.helper';
 
 const NOTE_ACCOUNT_ICON_SIZE = 32;
+const STICKY_HEIGHT_VARIABLE = '--notes-sticky-height';
 const CARD_ID_PREFIX = 'note-card-';
 const TOPIC_ID_PREFIX = 'note-topic-';
 const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRefId}`;
@@ -202,6 +206,7 @@ export class NotesComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly notesTitle = viewChild.required<ElementRef<HTMLElement>>('notesTitle');
+  private readonly stickyHead = viewChild.required<ElementRef<HTMLElement>>('stickyHead');
   private actionToast: Toast | null = null;
   private destroyed = false;
   private readonly modal = inject(NgbModal);
@@ -229,6 +234,7 @@ export class NotesComponent implements OnInit {
       shownMenu = template;
       untracked(() => this.headerSlot.show(template));
     });
+    afterNextRender(() => this.publishStickyHeight());
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.toast.remove(this.actionToast ?? undefined);
@@ -241,6 +247,15 @@ export class NotesComponent implements OnInit {
     this.route.queryParamMap
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => this.notes.select(noteFilterFromQuery((name) => params.get(name))));
+  }
+
+  private publishStickyHeight(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    const page = this.notesPage().nativeElement;
+    const head = this.stickyHead().nativeElement;
+    const observer = new ResizeObserver(() => page.style.setProperty(STICKY_HEIGHT_VARIABLE, `${head.offsetHeight}px`));
+    observer.observe(head);
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   protected deadlineState(deadline: string): DeadlineState {

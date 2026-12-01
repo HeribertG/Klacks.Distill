@@ -4,7 +4,20 @@
   display: block;
   flex: 1 1 auto;
   min-width: 0;
-  margin-block-end: 16px;
+}
+
+.standard-tabs-header {
+  background-color: transparent;
+  border-bottom: none;
+}
+
+.standard-tabs-header .nav-tabs .nav-item .nav-link {
+  background-color: transparent;
+}
+
+.standard-tabs-header .nav-tabs .nav-item .nav-link.active {
+  background-color: transparent;
+  border-bottom-color: var(--backgroundColorWorkplace);
 }
 
 .nav-link:focus-visible {

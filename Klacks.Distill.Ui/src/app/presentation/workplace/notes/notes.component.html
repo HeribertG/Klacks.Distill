@@ -1,26 +1,28 @@
 <section class="notes-page" aria-labelledby="notes-title" #notesPage>
-  <h1 class="notes-title" id="notes-title" tabindex="-1" #notesTitle>{{ 'notes.title' | translate }}</h1>
-
   <ng-template #filterMenu>
     <app-notes-filter-menu [filter]="notes.filter()" [accounts]="notes.accounts()" (changed)="choose($event)" (resetRequested)="resetFilters()" />
   </ng-template>
 
-  <div class="list-head">
-    <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" (chosen)="chooseState($event)" />
-    @if (bulkOffered()) {
-      @let target = notes.bulkTarget();
-      @let bulkLabel = target ? (bulkCommandKey | translate: { count: target.count }) : (bulkCommandIdleKey | translate);
-      <button
-        type="button"
-        class="mark-all-shown"
-        [attr.aria-disabled]="bulkDisabled() ? true : null"
-        [attr.title]="bulkLabel"
-        [attr.aria-label]="bulkLabel"
-        (click)="confirmMarkAllShown()"
-      >
-        <app-icon-double-check />
-      </button>
-    }
+  <div class="notes-sticky" #stickyHead>
+    <h1 class="notes-title" id="notes-title" tabindex="-1" #notesTitle>{{ 'notes.title' | translate }}</h1>
+
+    <div class="list-head" [class.list-head-with-bulk]="bulkOffered()">
+      <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" (chosen)="chooseState($event)" />
+      @if (bulkOffered()) {
+        @let target = notes.bulkTarget();
+        @let bulkLabel = target ? (bulkCommandKey | translate: { count: target.count }) : (bulkCommandIdleKey | translate);
+        <button
+          type="button"
+          class="mark-all-shown"
+          [attr.aria-disabled]="bulkDisabled() ? true : null"
+          [attr.title]="bulkLabel"
+          [attr.aria-label]="bulkLabel"
+          (click)="confirmMarkAllShown()"
+        >
+          <app-icon-double-check />
+        </button>
+      }
+    </div>
   </div>
 
   <div [id]="panelId" role="tabpanel" [attr.aria-labelledby]="activeTabId()">

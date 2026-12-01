@@ -1,5 +1,19 @@
 @use "../page";
 
+$sticky-z-index: 2;
+$sticky-bleed: 8px;
+$sticky-card-gap: 8px;
+$sticky-height-variable: --notes-sticky-height;
+
+.notes-sticky {
+  position: sticky;
+  top: 0;
+  z-index: $sticky-z-index;
+  margin: (-(page.$main-padding-block)) (-$sticky-bleed) 0;
+  padding: page.$main-padding-block $sticky-bleed page.$main-padding-block;
+  background-color: var(--backgroundColorWorkplace);
+}
+
 .notes-title {
   margin: 0 0 16px;
   @include page.page-title;
@@ -32,6 +46,7 @@ $card-padding-block: 20px;
 $card-padding-inline: 20px;
 $note-title-size: 20px;
 $bulk-button-size: 34px;
+$bulk-reserve-gap: 8px;
 
 // As many columns as fit, at least $note-min-width wide and never more than $note-max-columns; the cards of one row
 // share the height of the tallest (grid stretch).
@@ -45,6 +60,7 @@ $bulk-button-size: 34px;
 }
 
 .note-card {
+  scroll-margin-top: calc(var(#{$sticky-height-variable}, 0px) + #{$sticky-card-gap});
   display: flex;
   flex-direction: column;
   padding: $card-padding-block $card-padding-inline;
@@ -263,19 +279,27 @@ $bulk-button-size: 34px;
 }
 
 .list-head {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  border-bottom: 1px solid var(--colorLine);
+}
+
+.list-head-with-bulk {
+  padding-inline-end: calc(#{$bulk-button-size} + #{$bulk-reserve-gap});
 }
 
 .mark-all-shown {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
-  flex: none;
   align-items: center;
   justify-content: center;
   width: $bulk-button-size;
   height: $bulk-button-size;
-  margin-inline-start: auto;
   padding: 0;
   border: none;
   border-radius: 50%;

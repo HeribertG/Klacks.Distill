@@ -196,6 +196,108 @@ describe('NotesComponent: note state', () => {
     expect(host.querySelectorAll('[role="tabpanel"]').length).toBe(1);
   });
 
+  describe('the sticky head', () => {
+    const sticky = (): HTMLElement => host.querySelector('.notes-sticky') as HTMLElement;
+    const style = (element: Element) => globalThis.getComputedStyle(element);
+    const rulesOf = (selector: string): string =>
+      Array.from(document.querySelectorAll('style'))
+        .map((sheet) => sheet.textContent ?? '')
+        .join('\n')
+        .split('}')
+        .filter((rule) => new RegExp(`^\\s*${selector.replace('.', '\\.')}\\[[^\\]]*\\]\\s*\\{`).test(rule))
+        .join('}');
+    const TRANSPARENT = /^(transparent|rgba\(0, 0, 0, 0\))$/;
+
+    it('holds the title and the list head in one block at the start of the page, the list panel after it', async () => {
+      await open(pageOf([note('a')]));
+
+      const page = host.querySelector('.notes-page') as HTMLElement;
+      expect(page.firstElementChild).toBe(sticky());
+      expect(Array.from(sticky().children).map((child) => child.className.split(' ')[0])).toEqual(['notes-title', 'list-head']);
+      expect(sticky().querySelector('app-note-state-tabs')).not.toBeNull();
+      expect(sticky().contains(host.querySelector('[role="tabpanel"]'))).toBe(false);
+      expect(sticky().contains(host.querySelector('.note-list'))).toBe(false);
+    });
+
+    it('sticks to the top of the scrolling area with the colour of the workplace, above the cards', async () => {
+      await open(pageOf([note('a')]));
+
+      expect(style(sticky()).position).toBe('sticky');
+      expect(style(sticky()).top).toBe('0px');
+      expect(style(sticky()).backgroundColor).toBe('var(--backgroundColorWorkplace)');
+      expect(Number(style(sticky()).zIndex)).toBeGreaterThan(0);
+    });
+
+    it('draws no colour of its own behind the tabs, the tab band and the active tab', async () => {
+      await open(pageOf([note('a')]));
+
+      const band = host.querySelector('.standard-tabs-header') as HTMLElement;
+      const tabs = Array.from(host.querySelectorAll('.nav-link'));
+      expect(style(band).backgroundColor).toMatch(TRANSPARENT);
+      expect(tabs.length).toBe(4);
+      expect(tabs.every((tab) => TRANSPARENT.test(style(tab).backgroundColor))).toBe(true);
+    });
+
+    it('draws the line under the tabs once over the whole row, not under the tab band', async () => {
+      await open(pageOf([note('a')]));
+
+      expect(rulesOf('.list-head')).toMatch(/border-bottom:\s*1px solid/);
+      expect(rulesOf('.standard-tabs-header')).toMatch(/border-bottom:\s*none/);
+    });
+
+    it('lays the mark-all command over the end of the row after the tabs, and reserves its room only while it is offered', async () => {
+      await open(pageOf([note('a')]));
+
+      const head = host.querySelector('.list-head') as HTMLElement;
+      const bulk = head.querySelector('.mark-all-shown') as HTMLElement;
+      expect(head.classList.contains('list-head-with-bulk')).toBe(true);
+      expect(style(head).position).toBe('relative');
+      expect(style(bulk).position).toBe('absolute');
+      expect(head.firstElementChild?.tagName.toLowerCase()).toBe('app-note-state-tabs');
+      expect(head.lastElementChild).toBe(bulk);
+      expect(bulk.compareDocumentPosition(host.querySelector('[role="tab"]') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+
+      (host.querySelector('#note-state-tab-Done') as HTMLButtonElement).click();
+      await settle();
+      only('/api/notes').flush(pageOf([note('c', { state: 'Done' })]));
+      only('/api/notes/counts').flush(COUNTS);
+      await settle();
+
+      expect(head.querySelector('.mark-all-shown')).toBeNull();
+      expect(head.classList.contains('list-head-with-bulk')).toBe(false);
+    });
+
+    it('tells the page how tall the sticky head is, so a card brought into view stops below it', async () => {
+      const observed: Element[] = [];
+      let callback: () => void = () => undefined;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(handler: () => void) {
+            callback = handler;
+          }
+          observe(target: Element): void {
+            observed.push(target);
+          }
+          disconnect(): void {
+            observed.length = 0;
+          }
+        },
+      );
+      try {
+        await open(pageOf([note('a')]));
+        Object.defineProperty(sticky(), 'offsetHeight', { value: 117, configurable: true });
+
+        callback();
+
+        expect(observed).toEqual([sticky()]);
+        expect((host.querySelector('.notes-page') as HTMLElement).style.getPropertyValue('--notes-sticky-height')).toBe('117px');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
   it('keeps the list head as it was: the tabs first, the mark-all command after them', async () => {
     await open(pageOf([note('a')]));
 
