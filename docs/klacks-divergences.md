@@ -96,7 +96,11 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
 - `Domain/Services/Assistant/Pseudonymization/LocalModelEndpoint.cs` (ported from Klacks.Api, same rule and same test cases): moved
   from the infrastructure to the domain; the decision is made by `Application/Assistant/AssistantLlmResolver.cs`, not by the provider
   decorator. Klacks hands the base URL only to the generic OpenAI-compatible client; Distill does the same through the new member
-  `ConfiguredLlm.LocalCandidateBaseUrl`, set by `LlmProviderFactory` (null for every named cloud client). The pseudonymising
+  `ConfiguredLlm.LocalCandidateBaseUrl`, set by `LlmProviderFactory` (null for every named cloud client).
+  Same rule as in Klacks, including its limit: a host name without a dot (a container proxy such as `litellm`) counts as local, and a
+  proxy behind such an address that forwards to a cloud service sends everything unmasked whatever the switch says (the local
+  judgement comes first, owner decision Q3); only a host name with a dot that does not end in `.local` is masked while the switch is
+  on. The knowledge nuggets `WhatGoesToTheModel` and `PseudonymisationSwitch` say so in plain words. The pseudonymising
   decorator (`Application/Assistant/PseudonymizingLlmProvider.cs`) only restores: the request is pseudonymised once by the turn
   service through `IPseudonymSession` (Klacks pseudonymises inside its decorator), because a second pass over a request that already
   carries the tokens of the turn would neutralise them.
