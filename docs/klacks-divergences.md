@@ -123,7 +123,9 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   `SkillExecutionContext`: Distill has one owner and no permission model, and the catalogue refuses a skill that is not read-only.
 - `Application/Assistant/AssistantTurnService.cs`, `AssistantToolRunner.cs`, `AssistantPromptBuilder.cs`, `AssistantUsageMeter.cs`,
   `AssistantTurnGate.cs` (Distill-written, not a copy of the Klacks chat loop): at most six model calls per turn, the sixth sent
-  without skills so a turn always ends in text; no forced tool choice (the providers differ); the skill results of a round go back as
+  without skills so a turn always ends in text; at most five skill calls run per round (the rest get the code `TooManyCalls`) and the
+  results of a round share a character budget, so a foreign mail cannot talk the model into a flood of reads that empties the daily
+  budget shared with the pipeline; no forced tool choice (the providers differ); the skill results of a round go back as
   one framed user message; the budget is checked before every round with a fail-closed estimate and the usage is stored after it
   (the provider's report, else the estimate); one turn at a time per process; only a finished turn is stored. Not carried over from
   Klacks: `RepeatedWriteCallGuard` (no write skill yet), `PlaceholderEchoFilter`, `InternalIdentifierRedactor`, retrieval,

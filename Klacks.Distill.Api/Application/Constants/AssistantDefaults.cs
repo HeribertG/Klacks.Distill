@@ -36,5 +36,9 @@ public static class AssistantDefaults
 
     public const int MaxToolResultChars = 12000;
 
+    public const int MaxToolResultCharsPerRound = 24000;
+
+    public const int MaxCallsPerRound = 5;
+
     public const int TurnTimeLimitSeconds = 180;
 }

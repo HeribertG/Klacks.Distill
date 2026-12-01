@@ -2,8 +2,10 @@
 
 /// <summary>
 /// Runs the skill calls of one round in the order the model made them and turns every outcome into a result entry for the next
-/// round. Per call: a name outside the catalogue is refused (no event, and the name the model chose is not repeated anywhere); the
-/// arguments are restored through the session, and a canonical token this turn never minted refuses the call; the arguments are
+/// round. Only the first <see cref="AssistantDefaults.MaxCallsPerRound"/> calls of a round run; every further one gets a fixed
+/// TooManyCalls result and is neither announced nor looked at. Per call: a name outside the catalogue is refused (no event, and the
+/// name the model chose is not repeated anywhere); the arguments are restored through the session (a structure nested too deeply for
+/// that is an InvalidParameter result), and a canonical token this turn never minted refuses the call; the arguments are
 /// checked against the declared parameters; the skill runs, and a skill that fails gives a fixed code, never its message. A success
 /// and a failure alike are walked and masked before they are framed, and a failure carries codes and parameter names only. Events and
 /// logs name the skill by its catalogue name, with success and duration; arguments and results are never logged or sent to the client.
@@ -34,8 +36,15 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
     {
         var executable = ToolsetMembershipGuard.Apply(calls, [.. catalogue.Skills.Select(skill => skill.Name)], logger);
         var entries = new List<ToolResultEntry>(calls.Count);
-        foreach (var call in calls)
+        for (var position = 0; position < calls.Count; position++)
         {
+            var call = calls[position];
+            if (position >= AssistantDefaults.MaxCallsPerRound)
+            {
+                entries.Add(TooManyCalls(call, session));
+                continue;
+            }
+
             if (!executable.Contains(call))
             {
                 entries.Add(new ToolResultEntry(AssistantSystemPrompt.UnknownSkillName, ToolsetMembershipConstants.RejectedResult));
@@ -47,6 +56,10 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
 
         return entries;
     }
+
+    private ToolResultEntry TooManyCalls(LLMFunctionCall call, IPseudonymSession session) => new(
+        catalogue.Find(call.FunctionName)?.Name ?? AssistantSystemPrompt.UnknownSkillName,
+        Render(SkillResult.Failure(AssistantSkillErrors.TooManyCalls), [], session));
 
     private async Task<ToolResultEntry> RunOneAsync(
         LLMFunctionCall call, IPseudonymSession session, Func<AssistantStreamEvent, Task> emit, CancellationToken cancellationToken)
@@ -66,7 +79,18 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
         IAssistantSkill skill, LLMFunctionCall call, IPseudonymSession session, CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<string, object?> arguments = call.Parameters.ToDictionary(pair => pair.Key, pair => (object?)pair.Value);
-        var restored = session.RestoreValues(arguments, out var refused);
+        IReadOnlyDictionary<string, object?> restored;
+        bool refused;
+        try
+        {
+            restored = session.RestoreValues(arguments, out refused);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The arguments of assistant skill {Skill} could not be restored: {ExceptionType}", skill.Name, exception.GetType().Name);
+            return (SkillResult.Failure(AssistantSkillErrors.InvalidParameter), []);
+        }
+
         if (refused)
         {
             call.IsRejectedUnknownPseudonym = true;

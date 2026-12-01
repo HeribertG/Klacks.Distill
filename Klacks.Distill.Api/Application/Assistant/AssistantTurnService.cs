@@ -198,7 +198,7 @@ public sealed class AssistantTurnService(
             var entries = await _tools.RunAsync(calls, session, emit, cancellationToken);
             running.Add(new LLMMessage { Role = AssistantMessageRoles.User, Content = current });
             running.Add(new LLMMessage { Role = AssistantMessageRoles.Assistant, Content = RoundContent(reader.Accumulator.AccumulatedContent, session) });
-            current = ToolResultFormatter.Format(entries, AssistantDefaults.MaxToolResultChars);
+            current = ToolResultFormatter.Format(entries, AssistantDefaults.MaxToolResultChars, AssistantDefaults.MaxToolResultCharsPerRound);
         }
 
         return TurnOutcome.Failed(AssistantErrorCode.TooManyRounds, AssistantDefaults.MaxRounds);

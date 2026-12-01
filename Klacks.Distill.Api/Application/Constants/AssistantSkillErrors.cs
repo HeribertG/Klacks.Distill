@@ -13,4 +13,5 @@ public static class AssistantSkillErrors
     public const string NotFound = "NotFound";
     public const string PseudonymRefused = "PseudonymRefused";
     public const string SkillFailed = "SkillFailed";
+    public const string TooManyCalls = "TooManyCalls";
 }

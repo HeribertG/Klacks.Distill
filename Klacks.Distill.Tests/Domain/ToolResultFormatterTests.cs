@@ -91,6 +91,30 @@ public class ToolResultFormatterTests
     }
 
     [Test]
+    public void The_bodies_of_one_block_share_a_character_budget_and_every_frame_stays()
+    {
+        const int perResult = 80;
+        const int total = 120;
+        var body = new string('x', 100);
+
+        var text = ToolResultFormatter.Format(
+            [new ToolResultEntry("a", body), new ToolResultEntry("b", body), new ToolResultEntry("c", body)], perResult, total);
+
+        Count(text, ToolResultMarkers.ResultClose).ShouldBe(3);
+        Count(text, "[Result truncated").ShouldBe(3);
+        Count(text, "x").ShouldBe(total);
+        text.ShouldContain(string.Format(ToolResultMarkers.TruncationNoticeFormat, 100, 0));
+    }
+
+    [Test]
+    public void A_result_that_fits_the_rest_of_the_budget_is_not_cut()
+    {
+        var text = ToolResultFormatter.Format([new ToolResultEntry("a", new string('x', 50)), new ToolResultEntry("b", new string('y', 50))], 80, 100);
+
+        text.ShouldNotContain("truncated");
+    }
+
+    [Test]
     public void A_result_within_the_cap_is_not_marked_as_cut()
     {
         var text = ToolResultFormatter.Format([new ToolResultEntry("list_notes", "short")], Cap);
