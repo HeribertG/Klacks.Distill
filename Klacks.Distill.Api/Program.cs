@@ -66,7 +66,8 @@ builder.Services.AddSingleton<ISlackTokenVerifier, SlackTokenVerifier>();
 builder.Services.AddSingleton<SlackUserNameCache>();
 builder.Services.AddSingleton<IChatNameCache>(provider => provider.GetRequiredService<SlackUserNameCache>());
 builder.Services.AddNetworkHttpClient(
-    MastodonApiConstants.HttpClientName, MastodonApiConstants.HttpTimeoutSeconds, MastodonApiConstants.MaxResponseBytes);
+    MastodonApiConstants.HttpClientName, MastodonApiConstants.HttpTimeoutSeconds, MastodonApiConstants.MaxResponseBytes,
+    MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
 builder.Services.AddSingleton<MastodonApiClient>();
 builder.Services.AddSingleton<IMastodonTokenVerifier, MastodonTokenVerifier>();
 builder.Services.AddSingleton<SlackChatReader>();

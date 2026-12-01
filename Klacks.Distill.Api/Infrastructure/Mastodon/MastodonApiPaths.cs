@@ -22,6 +22,14 @@ internal static class MastodonApiPaths
 
     internal static readonly ReadOnlyHttpAllowList AllowList = new(Templates, MastodonId.IsId);
 
+    internal static readonly IReadOnlySet<string> QueryKeys = new HashSet<string>(StringComparer.Ordinal)
+    {
+        MastodonApiConstants.TypesField,
+        MastodonApiConstants.MinIdField,
+        MastodonApiConstants.MaxIdField,
+        MastodonApiConstants.LimitField,
+    };
+
     internal static string NotificationPath(string notificationId) =>
         NotificationTemplate.Replace(IdPlaceholder, notificationId, StringComparison.Ordinal);
 }

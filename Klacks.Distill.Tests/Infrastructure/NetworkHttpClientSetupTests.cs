@@ -26,7 +26,8 @@ public class NetworkHttpClientSetupTests
     [Test]
     public void The_named_client_does_not_follow_redirects_has_no_cookie_jar_and_no_proxy()
     {
-        using var provider = new ServiceCollection().AddNetworkHttpClient(ClientName, TimeoutSeconds, MaxResponseBytes).BuildServiceProvider();
+        using var provider = new ServiceCollection().AddNetworkHttpClient(ClientName, TimeoutSeconds, MaxResponseBytes, MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys)
+            .BuildServiceProvider();
 
         var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(ClientName);
         while (handler is DelegatingHandler delegating)
@@ -102,7 +103,8 @@ public class NetworkHttpClientSetupTests
         handler.OnJson("api/v1/apps/verify_credentials", MastodonTestJson.App("read:notifications"));
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
-        services.AddNetworkHttpClient(MastodonApiConstants.HttpClientName, TimeoutSeconds, MaxResponseBytes);
+        services.AddNetworkHttpClient(
+            MastodonApiConstants.HttpClientName, TimeoutSeconds, MaxResponseBytes, MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
         services.AddHttpClient(MastodonApiConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
         await using var provider = services.BuildServiceProvider();
         var client = new MastodonApiClient(
@@ -128,7 +130,7 @@ public class NetworkHttpClientSetupTests
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
         services.AddSingleton(resolver);
-        services.AddNetworkHttpClient(name, TimeoutSeconds, MaxResponseBytes);
+        services.AddNetworkHttpClient(name, TimeoutSeconds, MaxResponseBytes, MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
         return services.BuildServiceProvider();
     }
 

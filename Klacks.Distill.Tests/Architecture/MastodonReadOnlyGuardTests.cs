@@ -44,7 +44,7 @@ public partial class MastodonReadOnlyGuardTests
     ];
 
     private static readonly string[] SetupTokens =
-        ["PrivateNetworkBlockingConnectCallback", "AllowAutoRedirect = false", "UseCookies = false", "UseProxy = false", "RemoveAllLoggers()"];
+        ["ReadOnlyRequestGuardHandler", "PrivateNetworkBlockingConnectCallback", "AllowAutoRedirect = false", "UseCookies = false", "UseProxy = false", "RemoveAllLoggers()"];
 
     [Test]
     public void The_client_may_call_exactly_four_paths_and_only_with_get()
