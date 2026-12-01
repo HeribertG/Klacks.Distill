@@ -146,6 +146,10 @@ Im Betrieb steht beim Konto in der Liste und auf der Seite «Abruf» einer diese
   und macht beim nächsten Abruf weiter.
 - `MastodonTimeLimit` (Warnung): Das Lesen dieses Kontos hat in diesem Abruf sein Zeitlimit (zwei Minuten) erreicht; der nächste
   Abruf macht weiter.
+- `MastodonItemTooLarge` (Fehler): Eine einzelne Benachrichtigung nach dem aktuellen Lesestand ist für Distill zu gross (über zwei
+  MB oder zu tief verschachtelt). Distill fragt zuerst mit kleineren Seiten (zehn, dann eine Benachrichtigung) und kommt an dieser
+  einen nicht vorbei; der Lesestand bleibt stehen, und die späteren Erwähnungen werden erst gelesen, wenn die Instanz sie kleiner
+  liefert. Das ist kein Ausfall der Instanz.
 - `MastodonUnavailable` (Fehler): Die Instanz war aus einem anderen Grund nicht lesbar (nicht erreichbar, Fehler, eine Antwort
   ohne JSON, eine private Adresse oder ein 403 während des Abrufs, zum Beispiel eine Firewall oder eine Sperre).
 - `SignInRequired`: Die Instanz nimmt den Schlüssel nicht mehr an (Anwendung gelöscht, Schlüssel zurückgezogen); das Konto muss mit

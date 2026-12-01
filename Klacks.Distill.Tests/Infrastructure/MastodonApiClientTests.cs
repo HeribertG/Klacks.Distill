@@ -311,9 +311,39 @@ public class MastodonApiClientTests
     }
 
     [Test]
-    public async Task An_answer_over_two_megabytes_is_failed()
+    public async Task An_answer_over_two_megabytes_is_too_large()
     {
         _instance.OnJson(ListPath, "[" + new string(' ', TwoMegabytes) + "]");
+
+        var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+    }
+
+    [Test]
+    public async Task An_answer_nested_deeper_than_the_limit_is_too_large()
+    {
+        _instance.OnJson(ListPath, NestedArrays(MastodonDefaults.MaxJsonDepth + 1));
+
+        var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+    }
+
+    [Test]
+    public async Task An_answer_nested_exactly_to_the_limit_is_still_read()
+    {
+        _instance.OnJson(ListPath, NestedArrays(MastodonDefaults.MaxJsonDepth));
+
+        var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.Ok);
+    }
+
+    [Test]
+    public async Task A_syntax_error_in_a_deeply_nested_answer_is_failed_not_too_large()
+    {
+        _instance.OnJson(ListPath, string.Concat(Enumerable.Repeat("[", MastodonDefaults.MaxJsonDepth + 1)) + "]");
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -321,10 +351,9 @@ public class MastodonApiClientTests
     }
 
     [Test]
-    public async Task An_answer_nested_deeper_than_the_limit_is_failed()
+    public async Task A_wrong_media_type_over_two_megabytes_is_failed_not_too_large()
     {
-        var depth = MastodonDefaults.MaxJsonDepth + 1;
-        _instance.OnJson(ListPath, string.Concat(Enumerable.Repeat("[", depth)) + string.Concat(Enumerable.Repeat("]", depth)));
+        _instance.Enqueue(ListPath, new FakeMastodonAnswer(HttpStatusCode.OK, new string(' ', TwoMegabytes + 1), "text/html"));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -500,6 +529,9 @@ public class MastodonApiClientTests
         _instance.OnJson(ListPath, MastodonTestJson.List(MastodonTestJson.Notification("77")));
         _instance.OnJson(OnePath, MastodonTestJson.Notification("77"));
     }
+
+    private static string NestedArrays(int depth) =>
+        string.Concat(Enumerable.Repeat("[", depth)) + string.Concat(Enumerable.Repeat("]", depth));
 
     private void LogShowsNoSecret()
     {

@@ -22,8 +22,9 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// (<see cref="MastodonId"/>) and built into the address from the stored host. The answer must be JSON, at most
 /// <see cref="MastodonApiConstants.MaxResponseBytes"/> bytes and <see cref="MastodonDefaults.MaxJsonDepth"/> levels deep.
 /// The answer becomes a <see cref="MastodonCallKind"/>: ok, rate limited (429, with the numeric <c>Retry-After</c>), sign-in required
-/// (401), forbidden (403), gone (404 on one notification), or failed (any other status, a redirect, a network failure, a timeout, a
-/// refused private address, a non-JSON, oversized or unreadable answer). A failure is a result, never an exception; only a
+/// (401), forbidden (403), gone (404 on one notification), too large (a JSON answer over the size cap or nested deeper than the limit;
+/// the caller may ask for less), or failed (any other status, a redirect, a network failure, a timeout, a refused private address, a
+/// non-JSON or unreadable answer). A failure is a result, never an exception; only a
 /// cancellation by the caller propagates. A 200 whose <c>X-RateLimit-Remaining</c> is 0 is used and marked
 /// <see cref="MastodonCallResult{T}.LimitReached"/>. Log lines carry the route label, the account id, the kind and, for an exception,
 /// its type name only; never the token, a host, an address, an id, a text or an exception message.
@@ -269,21 +270,54 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
                 return Reply.Failure(MastodonCallKind.Failed);
         }
 
-        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, MediaTypeNames.Application.Json, StringComparison.OrdinalIgnoreCase)
-            || response.Content.Headers.ContentLength > MastodonApiConstants.MaxResponseBytes)
+        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, MediaTypeNames.Application.Json, StringComparison.OrdinalIgnoreCase))
         {
             return Reply.Failure(MastodonCallKind.Failed);
+        }
+
+        if (response.Content.Headers.ContentLength > MastodonApiConstants.MaxResponseBytes)
+        {
+            return Reply.Failure(MastodonCallKind.TooLarge);
         }
 
         await using var buffer = await ReadBoundedAsync(response, cancellationToken);
         if (buffer is null)
         {
-            return Reply.Failure(MastodonCallKind.Failed);
+            return Reply.Failure(MastodonCallKind.TooLarge);
         }
 
-        var body = await JsonDocument.ParseAsync(
-            buffer, new JsonDocumentOptions { MaxDepth = MastodonDefaults.MaxJsonDepth }, cancellationToken);
-        return Reply.Success(body, LimitReachedOf(response));
+        try
+        {
+            var body = await JsonDocument.ParseAsync(
+                buffer, new JsonDocumentOptions { MaxDepth = MastodonDefaults.MaxJsonDepth }, cancellationToken);
+            return Reply.Success(body, LimitReachedOf(response));
+        }
+        catch (JsonException) when (IsValidJson(buffer))
+        {
+            return Reply.Failure(MastodonCallKind.TooLarge);
+        }
+    }
+
+    private static bool IsValidJson(MemoryStream buffer)
+    {
+        if (!buffer.TryGetBuffer(out var segment))
+        {
+            return false;
+        }
+
+        var reader = new Utf8JsonReader(segment, new JsonReaderOptions { MaxDepth = int.MaxValue });
+        try
+        {
+            while (reader.Read())
+            {
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static async Task<MemoryStream?> ReadBoundedAsync(HttpResponseMessage response, CancellationToken cancellationToken)

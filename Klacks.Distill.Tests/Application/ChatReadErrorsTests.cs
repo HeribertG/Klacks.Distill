@@ -33,6 +33,7 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.MastodonRateLimited] = false,
         [SourceAccountErrors.MastodonUnavailable] = false,
         [SourceAccountErrors.MastodonTimeLimit] = false,
+        [SourceAccountErrors.MastodonItemTooLarge] = false,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
         [SourceAccountErrors.MailSkippedAfterFailedPasses] = false,
         [SourceAccountErrors.HelperMissing] = false,
@@ -75,6 +76,7 @@ public class ChatReadErrorsTests
     [TestCase(SourceAccountErrors.MastodonRateLimited)]
     [TestCase(SourceAccountErrors.MastodonUnavailable)]
     [TestCase(SourceAccountErrors.MastodonTimeLimit)]
+    [TestCase(SourceAccountErrors.MastodonItemTooLarge)]
     public void No_mastodon_error_leaves_the_source_usable(string error) =>
         ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
 

@@ -39,6 +39,8 @@ public class MastodonDocsTests
         api.ShouldContain("`MastodonUnavailable`");
         api.ShouldContain("`MastodonTimeLimit`");
         api.ShouldContain("last-error.mastodon-time-limit");
+        api.ShouldContain("`MastodonItemTooLarge`");
+        api.ShouldContain("last-error.mastodon-item-too-large");
     }
 
     [Test]

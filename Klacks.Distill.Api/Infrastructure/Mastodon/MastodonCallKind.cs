@@ -10,4 +10,5 @@ public enum MastodonCallKind
     Forbidden = 3,
     Gone = 4,
     Failed = 5,
+    TooLarge = 6,
 }

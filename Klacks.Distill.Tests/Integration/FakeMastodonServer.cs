@@ -68,7 +68,7 @@ internal sealed class FakeMastodonServer : IDisposable
     private static int Compare(string left, string right) =>
         left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left, right);
 
-    private FakeMastodonAnswer Answer(FakeMastodonRequest request)
+    internal FakeMastodonAnswer Answer(FakeMastodonRequest request)
     {
         DuringList?.Invoke(request);
         var limit = request.Query.TryGetValue("limit", out var raw) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)

@@ -12,7 +12,7 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// The state of one read of one Mastodon account: the notification-list cursor row it started from (its valid id, or none for a first
 /// read), the mentions the pages gave (once per notification id), the newest valid id seen on any page (noise included), how many pages
 /// were read, how many notifications were dropped as malformed, and how the pass ended. A pass is stopped early by a rate limit, a
-/// page that reported no calls left, a failure, a refused token or the time limit; the 50-message cap is applied by
+/// page that reported no calls left, a failure, a page too large even for one notification, a refused token or the time limit; the 50-message cap is applied by
 /// <see cref="Select"/>. <see cref="Select"/> decides what is handed on and where the cursor moves: after a pass that ended normally the
 /// cursor moves to the newest valid id seen (noise needs no second look); after a pass that ended early, or that was cut by the
 /// message cap, it moves only to the newest notification actually handled, so nothing unread is passed over. A first read keeps the
@@ -116,6 +116,9 @@ internal sealed class MastodonPass
                 return false;
             case MastodonCallKind.RateLimited:
                 Stop(SourceAccountErrors.MastodonRateLimited);
+                return false;
+            case MastodonCallKind.TooLarge:
+                Stop(SourceAccountErrors.MastodonItemTooLarge);
                 return false;
             default:
                 Stop(SourceAccountErrors.MastodonUnavailable);

@@ -32,6 +32,7 @@ public class MastodonChatReaderTests
     private const int StatusBase = 50000;
     private const int PageSize = MastodonDefaults.PageLimit;
     private const int PassCap = MastodonDefaults.MaxNewMessagesPerPass;
+    private const int TwoMegabytes = 2 * 1024 * 1024;
 
     private static readonly DateTime Now = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
     private static readonly Guid AccountId = Guid.Parse("33333333-3333-3333-3333-333333333333");
@@ -460,6 +461,82 @@ public class MastodonChatReaderTests
     }
 
     [Test]
+    public async Task A_later_page_that_is_always_too_large_is_asked_with_40_then_10_then_1_and_the_cursor_stays()
+    {
+        AddRange(11, 10 + PageSize, n => Now.AddHours(-1).AddSeconds(n));
+        ServeTooLargeAbove(0);
+        var cursors = new[] { Cursor(Id(10)) };
+
+        var result = await FetchAsync(Account(), cursors);
+
+        AskedLimits().ShouldBe([PageSize, MastodonDefaults.ReducedPageLimit, MastodonDefaults.SingleItemPageLimit]);
+        _server.ListRequests.ShouldAllBe(request => request.Query["min_id"] == Id(10));
+        result.LastError.ShouldBe(SourceAccountErrors.MastodonItemTooLarge);
+        result.Messages.ShouldBeEmpty();
+        result.SignInRequired.ShouldBeFalse();
+        result.Cursors.ShouldBe(cursors);
+        LogShowsNoContent();
+    }
+
+    [Test]
+    public async Task A_later_page_that_is_too_large_at_40_is_read_with_10_and_moves_the_cursor_over_those_10()
+    {
+        AddRange(11, 10 + PageSize, n => Now.AddHours(-1).AddSeconds(n));
+        ServeTooLargeAbove(MastodonDefaults.ReducedPageLimit);
+
+        var result = await FetchAsync(Account(), [Cursor(Id(10))]);
+
+        AskedLimits().ShouldBe([PageSize, MastodonDefaults.ReducedPageLimit]);
+        result.LastError.ShouldBeNull();
+        result.Messages.Select(message => message.ExternalId).ShouldBe(Enumerable.Range(11, MastodonDefaults.ReducedPageLimit).Select(ExternalId).ToList());
+        result.Cursors.Single().LastTs.ShouldBe(Id(10 + MastodonDefaults.ReducedPageLimit));
+    }
+
+    [Test]
+    public async Task A_later_page_that_is_too_large_at_40_and_10_is_read_one_notification_at_a_time()
+    {
+        AddRange(11, 10 + PageSize, n => Now.AddHours(-1).AddSeconds(n));
+        ServeTooLargeAbove(MastodonDefaults.SingleItemPageLimit);
+
+        var result = await FetchAsync(Account(), [Cursor(Id(10))]);
+
+        AskedLimits().ShouldBe([PageSize, MastodonDefaults.ReducedPageLimit, MastodonDefaults.SingleItemPageLimit]);
+        result.LastError.ShouldBeNull();
+        result.Messages.Select(message => message.ExternalId).ShouldBe([ExternalId(11)]);
+        result.Cursors.Single().LastTs.ShouldBe(Id(11));
+    }
+
+    [Test]
+    public async Task A_first_read_that_is_always_too_large_writes_the_distinct_error_and_keeps_the_old_cursors()
+    {
+        AddRange(1, 5, n => Now.AddHours(-1).AddSeconds(n));
+        ServeTooLargeAbove(0);
+
+        var result = await FetchAsync(Account());
+
+        AskedLimits().ShouldBe([PageSize, MastodonDefaults.ReducedPageLimit, MastodonDefaults.SingleItemPageLimit]);
+        result.LastError.ShouldBe(SourceAccountErrors.MastodonItemTooLarge);
+        result.Messages.ShouldBeEmpty();
+        result.Cursors.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_too_large_second_page_keeps_the_first_page_and_the_cursor_stops_after_it()
+    {
+        AddRange(11, 10 + PageSize + 5, n => Now.AddHours(-1).AddSeconds(n));
+        var secondPageMinId = Id(10 + PageSize);
+        _server.Handler.On(ListPath, request => request.Query.TryGetValue("min_id", out var minId) && minId == secondPageMinId
+            ? TooLargeAnswer()
+            : _server.Answer(request));
+
+        var result = await FetchAsync(Account(), [Cursor(Id(10))]);
+
+        result.Messages.Count.ShouldBe(PageSize);
+        result.LastError.ShouldBe(SourceAccountErrors.MastodonItemTooLarge);
+        result.Cursors.Single().LastTs.ShouldBe(Id(10 + PageSize));
+    }
+
+    [Test]
     public async Task A_cancellation_keeps_what_was_read_and_reports_the_time_limit()
     {
         using var cancellation = new CancellationTokenSource();
@@ -693,6 +770,23 @@ public class MastodonChatReaderTests
 
         fromExcluded.Message!.BodyText.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NotifyPreviewMaxLength);
         fromNotifyOnly.Message!.BodyText.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NotifyPreviewMaxLength);
+    }
+
+    private static FakeMastodonAnswer TooLargeAnswer() => FakeMastodonAnswer.Json("[" + new string(' ', TwoMegabytes + 1) + "]");
+
+    private void ServeTooLargeAbove(int largestOkLimit) =>
+        _server.Handler.On(ListPath, request =>
+            int.Parse(request.Query["limit"], CultureInfo.InvariantCulture) > largestOkLimit ? TooLargeAnswer() : _server.Answer(request));
+
+    private List<int> AskedLimits() =>
+        _server.ListRequests.Select(request => int.Parse(request.Query["limit"], CultureInfo.InvariantCulture)).ToList();
+
+    private void LogShowsNoContent()
+    {
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldNotContain(Host);
+        logged.ShouldNotContain(Token);
+        logged.ShouldNotContain(TextMarker);
     }
 
     private static string Id(int number) => (IdBase + number).ToString(CultureInfo.InvariantCulture);

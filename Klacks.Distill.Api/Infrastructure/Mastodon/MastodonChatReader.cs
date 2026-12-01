@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// Reads what is addressed to the owner in one Mastodon account, read-only: a mention, a reply to him and a direct message, each as one
 /// message (<see cref="NotificationMessageMapper"/>); every other notification is noise and leaves no trace. The list is asked with
 /// <c>types[]=mention</c>, one request per page of <see cref="MastodonDefaults.PageLimit"/>, at most
-/// <see cref="MastodonDefaults.MaxPagesPerPass"/> pages per pass. A first read (no stored notification id) walks back from the newest
+/// <see cref="MastodonDefaults.MaxPagesPerPass"/> pages per pass. A page whose answer is too large or nested too deep is asked again
+/// with the same cursor and the smaller page sizes of <see cref="MastodonDefaults.TooLargeRetryLimits"/>; if even one notification
+/// is too large the pass stops with <see cref="SourceAccountErrors.MastodonItemTooLarge"/> and the cursor stays. A first read (no stored notification id) walks back from the newest
 /// with <c>max_id</c> until a page is empty or an item is older than the account's window; a later read asks with <c>min_id</c> of the
 /// stored id and goes on with the newest id of a full page. At most <see cref="MastodonDefaults.MaxNewMessagesPerPass"/> messages leave
 /// a pass; <see cref="MastodonPass"/> decides which and where the cursor moves. The pass never asks the instance for anything but the
@@ -184,9 +186,25 @@ public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock c
         }
     }
 
-    private Task<MastodonCallResult<MastodonNotificationPage>> ListAsync(
-        MastodonPass pass, string? minId, string? maxId, CancellationToken cancellationToken) =>
+    private async Task<MastodonCallResult<MastodonNotificationPage>> ListAsync(
+        MastodonPass pass, string? minId, string? maxId, CancellationToken cancellationToken)
+    {
+        var result = await AskAsync(pass, minId, maxId, MastodonDefaults.PageLimit, cancellationToken);
+        foreach (var limit in MastodonDefaults.TooLargeRetryLimits)
+        {
+            if (result.Kind != MastodonCallKind.TooLarge)
+            {
+                break;
+            }
+
+            result = await AskAsync(pass, minId, maxId, limit, cancellationToken);
+        }
+
+        return result;
+    }
+
+    private Task<MastodonCallResult<MastodonNotificationPage>> AskAsync(
+        MastodonPass pass, string? minId, string? maxId, int limit, CancellationToken cancellationToken) =>
         client.ListMentionsAsync(
-            pass.Account.Id, pass.Account.Host, pass.Token, minId, maxId, pass.Account.ExternalUserId!, MastodonDefaults.PageLimit,
-            cancellationToken);
+            pass.Account.Id, pass.Account.Host, pass.Token, minId, maxId, pass.Account.ExternalUserId!, limit, cancellationToken);
 }
