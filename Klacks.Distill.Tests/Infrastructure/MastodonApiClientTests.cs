@@ -27,6 +27,7 @@ public class MastodonApiClientTests
     private const int PageLimit = 25;
     private const int RetryAfterSeconds = 17;
     private const int TwoMegabytes = 2 * 1024 * 1024;
+    private const int DeclaredSmallLength = 100;
     private const int BodyTimeoutMilliseconds = 200;
     private const int StalledBodyTestLimitMilliseconds = 5000;
 
@@ -336,6 +337,49 @@ public class MastodonApiClientTests
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
         result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+    }
+
+    [Test]
+    public async Task A_streamed_answer_of_unknown_length_over_two_megabytes_is_too_large_by_the_streamed_cap()
+    {
+        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new GeneratedStream(TwoMegabytes + 1)));
+
+        var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+    }
+
+    [Test]
+    public async Task An_answer_whose_content_length_understates_the_body_is_too_large_by_the_streamed_cap()
+    {
+        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new GeneratedStream(TwoMegabytes + 1), declaredLength: DeclaredSmallLength));
+
+        var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+    }
+
+    [Test]
+    public async Task A_streamed_answer_of_unknown_length_within_the_cap_is_read()
+    {
+        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new GeneratedStream(TwoMegabytes)));
+
+        var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Value!.RawCount.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_answer_with_a_content_length_over_the_cap_is_too_large_before_any_body_is_read()
+    {
+        var read = false;
+        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new ProbeStream(() => read = true), declaredLength: TwoMegabytes + 1));
+
+        var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
+
+        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+        read.ShouldBeFalse();
     }
 
     [Test]

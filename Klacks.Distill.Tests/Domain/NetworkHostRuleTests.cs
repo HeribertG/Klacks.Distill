@@ -66,6 +66,47 @@ public class NetworkHostRuleTests
     [TestCase(null)]
     public void A_refused_input_gives_null(string? input) => NetworkHostRule.Normalize(input).ShouldBeNull();
 
+    [TestCase("münchen.example", "xn--mnchen-3ya.example")]
+    [TestCase("MÜNCHEN.Example", "xn--mnchen-3ya.example")]
+    [TestCase("social.xn--p1ai", "social.xn--p1ai")]
+    [TestCase("пример.рф", "xn--e1afmkfd.xn--p1ai")]
+    [TestCase("ｓｏｃｉａｌ．ｅｘａｍｐｌｅ", "social.example")]
+    [TestCase("social。example", "social.example")]
+    [TestCase("social｡example", "social.example")]
+    [TestCase("SOCIAL.EXAMPLE", "social.example")]
+    [TestCase("https://SOCIAL.EXAMPLE/", "social.example")]
+    public void An_international_full_width_or_upper_case_host_is_accepted_only_in_its_normalised_ascii_form(string input, string expected) =>
+        NetworkHostRule.Normalize(input).ShouldBe(expected);
+
+    [TestCase("0x7f.0.0.1")]
+    [TestCase("0177.0.0.1")]
+    [TestCase("127.1")]
+    [TestCase("127.0.1")]
+    [TestCase("0x7f000001")]
+    [TestCase("017700000001")]
+    [TestCase("０x7f.0.0.1")]
+    [TestCase("１２７.０.０.１")]
+    [TestCase("127。0。0。1")]
+    [TestCase("social.example.")]
+    [TestCase("https://social.example./")]
+    [TestCase("SOCIAL.EXAMPLE.")]
+    [TestCase("social.xn--")]
+    [TestCase("xn--.example")]
+    public void An_ip_literal_in_any_notation_and_a_trailing_dot_are_refused(string input) =>
+        NetworkHostRule.Normalize(input).ShouldBeNull();
+
+    [TestCase("social.exam‍ple")]
+    [TestCase("‮social.example")]
+    [TestCase("social .example")]
+    public void A_joiner_a_direction_override_and_a_no_break_space_are_refused(string input) =>
+        NetworkHostRule.Normalize(input).ShouldBeNull();
+
+    [TestCase("soc​ial.example")]
+    [TestCase("social​.example")]
+    [TestCase("social.example​")]
+    public void A_zero_width_space_is_dropped_by_the_idn_mapping_and_only_the_plain_ascii_host_comes_out(string input) =>
+        NetworkHostRule.Normalize(input).ShouldBe("social.example");
+
     [Test]
     public void A_label_of_64_characters_is_refused() => NetworkHostRule.Normalize($"{LongLabel}.example").ShouldBeNull();
 
