@@ -16,6 +16,8 @@ public sealed class PassThroughPseudonymSession : IPseudonymSession
 
     public string PseudonymizeIdentity(string raw) => raw;
 
+    public string PseudonymizeRestored(string restored) => restored;
+
     public bool ContainsUnmaskedValue(string text) => false;
 
     public JsonNode? PseudonymizeValues(object? raw, bool distillAuthored) => PseudonymValueWalker.Walk(raw, text => text);

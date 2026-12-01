@@ -715,6 +715,79 @@ public class AssistantTurnServiceTests
     }
 
     [Test]
+    public async Task A_sender_the_dictionary_does_not_know_stays_masked_in_round_three_after_the_model_named_it_in_round_two()
+    {
+        var session = new PseudonymSession(PseudonymDictionary.Empty);
+        var script = new RoundScriptProvider(
+            [ToolCall(ListNotes, "{}")],
+            ["NAME-0001 wrote to MAIL-0001 ", "and NAME-0001s note is old.", ToolCall(ListNotes, "{}")],
+            ["Done."]);
+        var notes = Skill(
+            ListNotes,
+            _ => SkillResult.Ok(new { Items = new[] { new { SenderName = "Peter Zufall", SenderAddress = "peter@example.org" } } }, containsExternalContent: true));
+        var harness = new AssistantTurnHarness(new PseudonymizingLlmProvider(script, session), session, notes);
+
+        await harness.RunAsync(Question);
+
+        harness.Sink.ErrorCode.ShouldBeNull();
+        script.Requests.Count.ShouldBe(3);
+        script.Requests[2].AllText.ShouldNotContain("Peter");
+        script.Requests[2].AllText.ShouldNotContain("Zufall");
+        script.Requests[2].AllText.ShouldNotContain("peter@example.org");
+        script.Requests[2].History[3].ShouldBe(("assistant", "NAME-0001 wrote to MAIL-0001 and NAME-0001s note is old."));
+        harness.Sink.Text.ShouldContain("Peter Zufall wrote to peter@example.org and Peter Zufalls note is old.");
+    }
+
+    [Test]
+    [Ignore("Known residual risk: a sender beyond the dictionary cap that the model names in its answer is stored in plain text, and the next turn's history pass only knows its dictionary, so that name goes out again. Closing it would mean storing the pseudonyms.")]
+    public async Task A_stored_answer_with_a_sender_beyond_the_dictionary_is_masked_in_the_next_turn()
+    {
+        var session = new PseudonymSession(PseudonymDictionary.Empty);
+        var script = new RoundScriptProvider(["Ok"]);
+        var harness = new AssistantTurnHarness(new PseudonymizingLlmProvider(script, session), session);
+        harness.History.Stored.Add(Stored(AssistantRole.User, "Who wrote?"));
+        harness.History.Stored.Add(Stored(AssistantRole.Assistant, "Peter Zufall wrote."));
+
+        await harness.RunAsync("And then?");
+
+        script.Requests[0].AllText.ShouldNotContain("Zufall");
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task A_released_enum_word_that_is_also_a_sender_name_stays_readable_and_does_not_trip_the_net()
+    {
+        var session = new PseudonymSession(PseudonymDictionary.Build(["Telegram", "Slack"], [], []));
+        var script = new RoundScriptProvider([ToolCall(ListNotes, "{}")], ["Done."]);
+        var notes = Skill(
+            ListNotes,
+            _ => SkillResult.Ok(
+                new { Items = new[] { new { Platform = MessagePlatform.Telegram, Kind = NoteKind.Request, SenderName = "Telegram", Topic = "A message" } } },
+                containsExternalContent: true));
+        var harness = new AssistantTurnHarness(new PseudonymizingLlmProvider(script, session), session, notes);
+
+        await harness.RunAsync(Question);
+
+        harness.Sink.ErrorCode.ShouldBeNull();
+        var second = script.Requests[1].Message;
+        second.ShouldContain("\"platform\":\"Telegram\"");
+        second.ShouldContain("\"kind\":\"Request\"");
+        second.ShouldContain("\"senderName\":\"NAME-0001\"");
+    }
+
+    [Test]
+    public async Task A_round_the_net_refused_records_no_usage_because_nothing_was_sent()
+    {
+        var script = new RoundScriptProvider(["never"]);
+        var decorator = new PseudonymizingLlmProvider(script, Session("Anna Meier"));
+        var harness = new AssistantTurnHarness(decorator, new PassThroughPseudonymSession());
+
+        await harness.RunAsync("What did Anna Meier ask?");
+
+        harness.Usage.Added.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task When_the_net_of_the_decorator_finds_an_unmasked_value_the_turn_ends_with_pseudonym_refused_and_nothing_is_sent()
     {
         var script = new RoundScriptProvider(["never"]);

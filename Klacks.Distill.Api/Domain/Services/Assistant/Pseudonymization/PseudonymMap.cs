@@ -19,6 +19,7 @@ public sealed class PseudonymMap
     private readonly Dictionary<(PseudonymKind Kind, string Value), int> _patternOrdinals = new();
     private readonly Dictionary<PseudonymEntry, int> _entryOrdinals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, string> _reverse = new(StringComparer.Ordinal);
+    private readonly List<(string Token, string Surface)> _minted = [];
     private readonly int[] _counters = new int[Enum.GetValues<PseudonymKind>().Length];
 
     public int TokenCount => _reverse.Count;
@@ -29,7 +30,7 @@ public sealed class PseudonymMap
         {
             ordinal = NextOrdinal(kind);
             _patternOrdinals[(kind, value)] = ordinal;
-            _reverse[Token(kind, ordinal)] = value;
+            Mint(Token(kind, ordinal), value);
         }
 
         return Token(kind, ordinal);
@@ -41,10 +42,10 @@ public sealed class PseudonymMap
         {
             ordinal = NextOrdinal(PseudonymKind.Name);
             _entryOrdinals[entry] = ordinal;
-            _reverse[Token(PseudonymKind.Name, ordinal)] = entry.Surface;
+            Mint(Token(PseudonymKind.Name, ordinal), entry.Surface);
             foreach (var (number, word) in entry.Parts)
             {
-                _reverse[Token(PseudonymKind.Name, ordinal) + PseudonymDefaults.TokenSeparator + number.ToString(CultureInfo.InvariantCulture)] = word;
+                Mint(Token(PseudonymKind.Name, ordinal) + PseudonymDefaults.TokenSeparator + number.ToString(CultureInfo.InvariantCulture), word);
             }
         }
 
@@ -56,7 +57,15 @@ public sealed class PseudonymMap
 
     public bool TryRestore(string canonicalToken, out string surface) => _reverse.TryGetValue(canonicalToken, out surface!);
 
+    internal IReadOnlyList<(string Token, string Surface)> Minted => _minted;
+
     public override string ToString() => $"{nameof(PseudonymMap)} (tokens = {TokenCount})";
+
+    private void Mint(string token, string surface)
+    {
+        _reverse[token] = surface;
+        _minted.Add((token, surface));
+    }
 
     private int NextOrdinal(PseudonymKind kind)
     {

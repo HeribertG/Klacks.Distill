@@ -20,6 +20,14 @@ public interface IPseudonymSession
     string PseudonymizeText(string raw);
 
     /// <summary>
+    /// Masks again a text the model wrote and the provider already restored, before it goes into the next request: every value this
+    /// turn minted a token for (also one the dictionary does not know, such as a sender masked as a whole) goes back to its token, and
+    /// the rest of the text is masked as raw text. Restoring and this are inverse to each other for what the turn minted.
+    /// </summary>
+    /// <param name="restored">The restored text of an earlier round</param>
+    string PseudonymizeRestored(string restored);
+
+    /// <summary>
     /// Masks a value that names a person or an account (a sender name, a sender address, an account name) as a whole, also when the
     /// dictionary does not know it: a value the text pass masks completely keeps that token, any other value becomes one name token.
     /// An empty value stays as it is.
@@ -29,8 +37,8 @@ public interface IPseudonymSession
 
     /// <summary>
     /// A detection only, nothing is replaced: true when the text still holds a value the session would mask (a mail address, a
-    /// phone number, a web address, an IBAN, an AHV number, a card number, a name, handle or host of the dictionary). Long digit runs
-    /// do not count. Always false for the pass-through session. The safety net of the provider decorator uses it on the final request.
+    /// phone number, a web address, an IBAN, an AHV number, a name, handle or host of the dictionary). Reference numbers (long digit
+    /// runs and card numbers) do not count, because ids and counts in a result look like them. Always false for the pass-through session. The safety net of the provider decorator uses it on the final request.
     /// </summary>
     /// <param name="text">Text that is about to leave, which should carry tokens only</param>
     bool ContainsUnmaskedValue(string text);

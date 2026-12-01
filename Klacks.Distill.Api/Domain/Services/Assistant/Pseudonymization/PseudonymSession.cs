@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
@@ -28,6 +30,26 @@ public sealed class PseudonymSession(PseudonymDictionary dictionary) : IPseudony
 
         var masked = PseudonymizeText(raw);
         return _map.TryRestore(masked, out _) ? masked : _map.TokenFor(PseudonymKind.Name, raw);
+    }
+
+    public string PseudonymizeRestored(string restored)
+    {
+        var surfaces = FirstTokenPerSurface();
+        if (surfaces.Count == 0 || string.IsNullOrEmpty(restored))
+        {
+            return PseudonymizeText(restored);
+        }
+
+        var alternatives = surfaces.Keys.OrderByDescending(surface => surface.Length).Select(Boundaried);
+        var builder = new StringBuilder(restored.Length);
+        var position = 0;
+        foreach (Match match in new Regex(string.Join('|', alternatives), RegexOptions.CultureInvariant).Matches(restored))
+        {
+            builder.Append(PseudonymizeText(restored[position..match.Index])).Append(surfaces[match.Value]);
+            position = match.Index + match.Length;
+        }
+
+        return builder.Append(PseudonymizeText(restored[position..])).ToString();
     }
 
     public bool ContainsUnmaskedValue(string text)
@@ -63,4 +85,25 @@ public sealed class PseudonymSession(PseudonymDictionary dictionary) : IPseudony
     public PseudonymStreamRestorer CreateStreamRestorer() => new(_map);
 
     public override string ToString() => $"{nameof(PseudonymSession)} ({_map})";
+
+    private static string Boundaried(string surface)
+    {
+        var before = char.IsLetterOrDigit(surface[0]) ? @"(?<![\p{L}\p{N}])" : string.Empty;
+        var after = char.IsLetterOrDigit(surface[^1]) ? @"(?:(?![\p{L}\p{N}])|(?=s(?![\p{L}\p{N}])))" : string.Empty;
+        return before + Regex.Escape(surface) + after;
+    }
+
+    private Dictionary<string, string> FirstTokenPerSurface()
+    {
+        var surfaces = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (token, surface) in _map.Minted)
+        {
+            if (surface.Length > 0)
+            {
+                surfaces.TryAdd(surface, token);
+            }
+        }
+
+        return surfaces;
+    }
 }

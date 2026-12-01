@@ -175,7 +175,10 @@ public sealed class AssistantTurnService(
             }
             finally
             {
-                await RecordUsageAsync(reported, requestChars, reader.Accumulator);
+                if (reader.Cause is not PseudonymRefusedException)
+                {
+                    await RecordUsageAsync(reported, requestChars, reader.Accumulator);
+                }
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -223,7 +226,7 @@ public sealed class AssistantTurnService(
     }
 
     private static string RoundContent(string restored, IPseudonymSession session) =>
-        string.IsNullOrWhiteSpace(restored) ? AssistantSystemPrompt.ToolRoundPlaceholder : session.PseudonymizeText(PromptFields.Neutralise(restored));
+        string.IsNullOrWhiteSpace(restored) ? AssistantSystemPrompt.ToolRoundPlaceholder : session.PseudonymizeRestored(PromptFields.Neutralise(restored));
 
     private async Task RecordUsageAsync(LLMUsage? reported, int requestChars, StreamAccumulator accumulator)
     {

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 using Shouldly;
 
@@ -52,6 +53,20 @@ public class AssistantResultMaskerTests
         node["topic"]!.GetValue<string>().ShouldBe("NAME-0001 called TEL-0001");
         node["count"]!.GetValue<int>().ShouldBe(12345678);
         node["kind"]!.GetValue<string>().ShouldBe("Open");
+    }
+
+    [Test]
+    public void An_enum_value_is_never_masked_even_when_a_sender_is_named_like_it()
+    {
+        var session = new PseudonymSession(PseudonymDictionary.Build(["Telegram"], [], []));
+        var data = new { Platform = MessagePlatform.Telegram, Kind = Mode.Open, Senders = new[] { "Telegram" }, SenderName = "Telegram" };
+
+        var node = AssistantResultMasker.Mask(data, distillAuthored: false, session)!;
+
+        node["platform"]!.GetValue<string>().ShouldBe("Telegram");
+        node["kind"]!.GetValue<string>().ShouldBe("Open");
+        node["senders"]![0]!.GetValue<string>().ShouldBe("NAME-0001");
+        node["senderName"]!.GetValue<string>().ShouldBe("NAME-0001");
     }
 
     [Test]

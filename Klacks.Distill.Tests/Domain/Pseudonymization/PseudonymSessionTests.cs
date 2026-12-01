@@ -162,6 +162,35 @@ public class PseudonymSessionTests
     }
 
     [Test]
+    public void Restored_text_is_masked_again_with_every_surface_the_turn_minted_also_those_the_dictionary_does_not_know()
+    {
+        var session = new PseudonymSession(PseudonymDictionary.Empty);
+        session.PseudonymizeIdentity("Peter Zufall");
+        session.PseudonymizeText("write to p@example.ch");
+
+        var again = session.PseudonymizeRestored("Peter Zufall wrote from p@example.ch; Peter Zufalls note; Zufall alone; Peter Zufallson");
+
+        again.ShouldBe("NAME-0001 wrote from MAIL-0001; NAME-0001s note; Zufall alone; Peter Zufallson");
+        session.RestoreText(again).ShouldBe("Peter Zufall wrote from p@example.ch; Peter Zufalls note; Zufall alone; Peter Zufallson");
+    }
+
+    [Test]
+    public void Restored_text_of_a_dictionary_name_goes_back_to_the_token_it_came_from()
+    {
+        var session = new PseudonymSession(Dictionary);
+        var first = session.PseudonymizeText("Anna Meier and Meier");
+
+        session.PseudonymizeRestored("Anna Meier called Hans Müller").ShouldBe("NAME-0001 called NAME-0002");
+        first.ShouldBe("NAME-0001 and NAME-0001-2");
+    }
+
+    [Test]
+    public void The_pass_through_session_gives_restored_text_back_unchanged()
+    {
+        new PassThroughPseudonymSession().PseudonymizeRestored("Peter Zufall").ShouldBe("Peter Zufall");
+    }
+
+    [Test]
     public void An_empty_identity_field_stays_empty_and_the_pass_through_session_leaves_it_alone()
     {
         new PseudonymSession(Dictionary).PseudonymizeIdentity("  ").ShouldBe("  ");
