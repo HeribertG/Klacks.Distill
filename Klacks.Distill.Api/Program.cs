@@ -150,6 +150,7 @@ builder.Services.AddScoped<IMicrosoftGraphTokenResolver, MicrosoftGraphTokenReso
 builder.Services.AddScoped<IOpenLinkConsentCompleter, OpenLinkConsentCompleter>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<INoteStateRepository, NoteStateRepository>();
+builder.Services.AddScoped<IAssistantReadRepository, AssistantReadRepository>();
 builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
 builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository>();

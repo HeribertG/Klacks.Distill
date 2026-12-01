@@ -47,6 +47,8 @@ public partial class AiEligibleQueryGuardTests
             "open links of the note list for the UI: display only, never model-facing; excluded rows need their link as well",
         ["NoteRowQuery.All"] =
             "the note join of the UI list, its counts and the owner's own done and kept-open facts: display only, never model-facing",
+        ["AssistantReadRepository.ListDictionaryValuesAsync"] =
+            "builds the local masking dictionary from every reference; values only replace text and are never sent to a model",
         ["MessagePurgeRepository.ListWithExpiredNoteAsync"] =
             "retention purge: lists the references whose note expired by id, state and mailbox position, to delete or bare them; never a selection for a model",
         ["MessagePurgeRepository.ListWaitingOlderThanAsync"] =
