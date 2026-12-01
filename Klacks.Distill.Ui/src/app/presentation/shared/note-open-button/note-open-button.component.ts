@@ -11,6 +11,7 @@
  * when the answer is in, also when the button has turned into a link. Without a link kind the note has no open action. In the compact form the component keeps
  * the room of the small icon even when it shows nothing, so the rows of a list do not shift.
  * @param note - The note the command belongs to
+ * @param instanceHost - The instance host of the note's account, needed to check the link of a Mastodon note; null when it is not known
  * @param compact - True for a small icon in a dense row, false for the round primary button of a card
  * @param pending - True while the address is being asked for
  * @param readyUrl - The checked address when the browser blocked the blank tab; null otherwise
@@ -51,11 +52,12 @@ export class NoteOpenButtonComponent {
 
   readonly note = input.required<NoteListItem>();
   readonly compact = input(false);
+  readonly instanceHost = input<string | null>(null);
 
   protected readonly pending = signal(false);
   protected readonly readyUrl = signal<string | null>(null);
-  protected readonly action = computed(() => noteOpenAction(this.note()));
-  protected readonly linkUrl = computed(() => this.readyUrl() ?? directOpenLink(this.note()));
+  protected readonly action = computed(() => noteOpenAction(this.note(), this.instanceHost()));
+  protected readonly linkUrl = computed(() => this.readyUrl() ?? directOpenLink(this.note(), this.instanceHost()));
   protected readonly keys = computed(() => noteOpenKeys(this.note()));
   protected readonly iconSize = computed(() => (this.compact() ? NOTE_OPEN_COMPACT_ICON_SIZE : NOTE_OPEN_CARD_ICON_SIZE));
 

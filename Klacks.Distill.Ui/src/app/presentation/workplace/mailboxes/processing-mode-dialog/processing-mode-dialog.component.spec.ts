@@ -209,6 +209,59 @@ describe('ProcessingModeDialogComponent', () => {
     answerList();
   });
 
+  describe('a Mastodon account', () => {
+    const MASTODON: ProcessingModeTarget = {
+      accountId: 's-1',
+      displayName: 'Anna auf mastodon.example',
+      kind: 'Mastodon',
+      mode: 'Distill',
+      notifyPreviewEnabled: true,
+      includeBotMessages: true,
+      aiAllowed: true,
+    };
+
+    it('offers both modes with the Mastodon sentence about what goes to the AI, and never the Slack words', async () => {
+      await open(MASTODON);
+
+      expect(input('processing-mode-distill').checked).toBe(true);
+      const hint = textOf(el('#processing-mode-distill-hint'));
+      expect(hint).toContain('gets only the one message, without earlier ones');
+      expect(hint).toContain('only the warning line for a post with a content warning');
+      expect(hint).toContain('never the address of the sender, the name of your instance or any id');
+      expect(hint).toContain('A direct message at Mastodon is not end-to-end encrypted, but in this mode it also goes to your AI provider.');
+      expect(hint).not.toContain('Slack');
+      expect(hint).not.toContain('three earlier messages');
+      expect(input('processing-mode-notify-only').checked).toBe(false);
+    });
+
+    it('shows the bot switch with Mastodon words, in both modes', async () => {
+      await open(MASTODON);
+
+      expect(textOf(el(`#${BOTS_ID}-hint`))).toContain('accounts that Mastodon marks as bots');
+      expect(textOf(el(`#${BOTS_ID}-hint`))).not.toContain('threads');
+      expect(textOf(el(`#${BOTS_ID}-timing`))).toContain('is not promised');
+    });
+
+    it('sends the mode, the preview switch and a changed bot switch', async () => {
+      await open(MASTODON);
+      input('processing-mode-notify-only').click();
+      input(BOTS_ID).click();
+      await settle(fixture);
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true, includeBotMessages: false });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+
+    it('keeps the Slack sentence for a Slack account', async () => {
+      await open(TARGET);
+
+      expect(textOf(el('#processing-mode-distill-hint'))).toContain("never Slack's technical ids");
+    });
+  });
+
   describe('a Telegram account', () => {
     const TELEGRAM: ProcessingModeTarget = {
       accountId: 's-1',

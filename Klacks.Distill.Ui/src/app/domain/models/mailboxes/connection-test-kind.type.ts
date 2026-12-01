@@ -13,4 +13,6 @@ export type ConnectionTestKind =
   | 'SlackMissingScope'
   | 'SlackRateLimited'
   | 'TelegramFloodWait'
-  | 'TelegramUnreachable';
+  | 'TelegramUnreachable'
+  | 'MastodonMissingScope'
+  | 'MastodonRateLimited';

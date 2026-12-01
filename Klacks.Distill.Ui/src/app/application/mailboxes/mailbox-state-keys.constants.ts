@@ -30,6 +30,8 @@ export const WARNING_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   TelegramFloodWait: 'last-error.telegram-flood-wait',
   TelegramTimeLimit: 'last-error.telegram-time-limit',
   TelegramListIncomplete: 'last-error.telegram-list-incomplete',
+  MastodonRateLimited: 'last-error.mastodon-rate-limited',
+  MastodonTimeLimit: 'last-error.mastodon-time-limit',
   MailSkippedAfterFailedPasses: 'last-error.mail-skipped-after-failed-passes',
 };
 
@@ -42,3 +44,11 @@ export const TELEGRAM_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
 };
 
 export const TELEGRAM_NEEDS_SIGN_IN_KEY = 'mailboxes.state.telegram-needs-sign-in';
+
+export const MASTODON_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  SignInRequired: 'last-error.mastodon-sign-in-required',
+  MastodonUnavailable: 'last-error.mastodon-unavailable',
+  MastodonItemTooLarge: 'last-error.mastodon-item-too-large',
+};
+
+export const MASTODON_NEEDS_TOKEN_KEY = 'mailboxes.state.mastodon-needs-token';

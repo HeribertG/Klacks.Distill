@@ -7,6 +7,7 @@ import { SourceProcessingMode } from '../models/mailboxes/source-processing-mode
 export const MAIL_KIND: SourceKind = 'Imap';
 export const SLACK_KIND: SourceKind = 'Slack';
 export const TELEGRAM_KIND: SourceKind = 'Telegram';
+export const MASTODON_KIND: SourceKind = 'Mastodon';
 export const DISTILL_MODE: SourceProcessingMode = 'Distill';
 export const NOTIFY_ONLY_MODE: SourceProcessingMode = 'NotifyOnly';
 export const MICROSOFT_AUTH_KIND: SourceAuthKind = 'MicrosoftOAuth';

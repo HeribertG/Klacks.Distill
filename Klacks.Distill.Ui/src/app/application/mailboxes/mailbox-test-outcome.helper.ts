@@ -12,12 +12,14 @@
  * @param kind - Kind of the tested account; mail when not given
  * @param key - i18n key of a failed test request
  */
-import { MAIL_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
+import { MAIL_KIND, MASTODON_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import {
   CONNECTED_WITHOUT_COUNT_KEY,
   CONNECTION_TEST_KEYS,
+  MASTODON_CONNECTION_TEST_KEYS,
+  MASTODON_TEST_FALLBACK_KEY,
   SLACK_CONNECTION_TEST_KEYS,
   TELEGRAM_CONNECTION_TEST_KEYS,
   TELEGRAM_TEST_FALLBACK_KEY,
@@ -38,6 +40,11 @@ export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_
     const telegramKey = Object.hasOwn(TELEGRAM_CONNECTION_TEST_KEYS, result.kind) ? TELEGRAM_CONNECTION_TEST_KEYS[result.kind] : undefined;
     if (telegramKey === undefined) return failureOutcome(TELEGRAM_TEST_FALLBACK_KEY);
     return { key: telegramKey, ok: result.ok && result.kind === 'Connected', messageCount: null };
+  }
+  if (kind === MASTODON_KIND) {
+    const mastodonKey = Object.hasOwn(MASTODON_CONNECTION_TEST_KEYS, result.kind) ? MASTODON_CONNECTION_TEST_KEYS[result.kind] : undefined;
+    if (mastodonKey === undefined) return failureOutcome(MASTODON_TEST_FALLBACK_KEY);
+    return { key: mastodonKey, ok: result.ok && result.kind === 'Connected', messageCount: null };
   }
   if (kind !== MAIL_KIND) {
     return failureOutcome(UNKNOWN_ACCOUNT_KIND_KEY);

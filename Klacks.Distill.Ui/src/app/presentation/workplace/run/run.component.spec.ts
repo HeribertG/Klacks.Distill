@@ -448,7 +448,7 @@ describe('RunComponent', () => {
         expect(item).toContain('messages');
         expect(item).not.toMatch(/\bmails?\b/);
       }
-      expect(items.join(' ')).toContain('or, for a Slack message, at once when it no longer exists in Slack');
+      expect(items.join(' ')).toContain('or, for a chat message, at once when it no longer exists at its source');
     });
 
     it('explains the notes made without AI in one sentence, right after the summarised ones', async () => {

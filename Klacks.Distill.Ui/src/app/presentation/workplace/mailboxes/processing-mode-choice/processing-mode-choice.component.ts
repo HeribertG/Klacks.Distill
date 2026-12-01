@@ -13,12 +13,13 @@
  * @param disabled - True while the dialog saves
  * @param noAiReasonKey - i18n key of the sentence that says why there is no AI
  * @param previewHintKey - i18n key of the preview hint
+ * @param distillHintKey - i18n key of the sentence under "summarise with AI" (what this kind of account sends to the AI provider)
  */
 import { ChangeDetectionStrategy, Component, input, model } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { DISTILL_MODE, NOTIFY_ONLY_MODE } from '../../../../domain/constants/source-kinds.constants';
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
-import { AI_NOT_ALLOWED_KEY, PREVIEW_HINT_KEY } from '../processing-mode-text-keys.constants';
+import { AI_NOT_ALLOWED_KEY, DISTILL_HINT_KEY, PREVIEW_HINT_KEY } from '../processing-mode-text-keys.constants';
 
 @Component({
   selector: 'app-processing-mode-choice',
@@ -35,6 +36,7 @@ export class ProcessingModeChoiceComponent {
   readonly disabled = input(false);
   readonly noAiReasonKey = input(AI_NOT_ALLOWED_KEY);
   readonly previewHintKey = input(PREVIEW_HINT_KEY);
+  readonly distillHintKey = input(DISTILL_HINT_KEY);
 
   protected readonly distillMode = DISTILL_MODE;
   protected readonly notifyOnlyMode = NOTIFY_ONLY_MODE;

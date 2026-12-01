@@ -28,6 +28,9 @@ const slack = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSumm
 const telegram = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
   account({ host: '', userName: 'Anna (…42)', folder: '', authKind: 'TelegramSession', kind: 'Telegram', processingMode: 'NotifyOnly', aiAllowed: false, ...overrides });
 
+const mastodon = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+  account({ host: 'mastodon.example', userName: 'anna@mastodon.example', folder: '', authKind: 'MastodonToken', kind: 'Mastodon', ...overrides });
+
 describe('mailboxState', () => {
   it('is fine for a mailbox that was read without an error', () => {
     expect(mailboxState(account())).toEqual({ key: 'mailboxes.state.ok', detail: null, needsAttention: false });
@@ -212,5 +215,43 @@ describe('lastAttemptFailed', () => {
 
   it.each(['TelegramUnreachable', 'TelegramMethodRefused'])('is true for the error %s', (lastError) => {
     expect(lastAttemptFailed(telegram({ lastError }))).toBe(true);
+  });
+
+  it.each(['MastodonRateLimited', 'MastodonTimeLimit'])('is false for the Mastodon warning %s', (lastError) => {
+    expect(lastAttemptFailed(mastodon({ lastError }))).toBe(false);
+  });
+
+  it.each(['MastodonUnavailable', 'MastodonItemTooLarge', 'SignInRequired'])('is true for the Mastodon error %s', (lastError) => {
+    expect(lastAttemptFailed(mastodon({ lastError }))).toBe(true);
+  });
+
+});
+
+describe('mailboxState of a Mastodon account', () => {
+  it('is fine for an account that was read without an error', () => {
+    expect(mailboxState(mastodon())).toEqual({ key: 'mailboxes.state.ok', detail: null, needsAttention: false });
+  });
+
+  it('asks for a new key in Mastodon words', () => {
+    expect(mailboxState(mastodon({ needsSignIn: true }))).toEqual({ key: 'mailboxes.state.mastodon-needs-token', detail: null, needsAttention: true });
+  });
+
+  it.each([
+    ['MastodonRateLimited', 'last-error.mastodon-rate-limited'],
+    ['MastodonTimeLimit', 'last-error.mastodon-time-limit'],
+  ])('shows %s as a warning that needs no attention', (lastError, key) => {
+    expect(mailboxState(mastodon({ lastError }))).toEqual({ key, detail: null, needsAttention: false });
+  });
+
+  it.each([
+    ['SignInRequired', 'last-error.mastodon-sign-in-required'],
+    ['MastodonUnavailable', 'last-error.mastodon-unavailable'],
+    ['MastodonItemTooLarge', 'last-error.mastodon-item-too-large'],
+  ])('shows %s as an error with its own Mastodon sentence, never a mail or Microsoft sentence', (lastError, key) => {
+    expect(mailboxState(mastodon({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
+  });
+
+  it.each(['SlackMissingScope', 'TelegramUnreachable', 'AuthenticationException', 'SomethingNew'])('gives the foreign value %s the general sentence with the type as small print', (lastError) => {
+    expect(mailboxState(mastodon({ lastError }))).toEqual({ key: 'last-error.other', detail: lastError, needsAttention: true });
   });
 });

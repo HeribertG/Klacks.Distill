@@ -10,3 +10,7 @@ export const BOT_MESSAGES_HINT_KEY = 'processing-mode.bot-messages-hint';
 export const TELEGRAM_BOT_MESSAGES_HINT_KEY = 'processing-mode.bot-messages-hint-telegram';
 export const BOT_MESSAGES_TIMING_KEY = 'processing-mode.bot-messages-timing';
 export const TELEGRAM_BOT_MESSAGES_TIMING_KEY = 'processing-mode.bot-messages-timing-telegram';
+export const DISTILL_HINT_KEY = 'processing-mode.distill-hint';
+export const MASTODON_DISTILL_HINT_KEY = 'processing-mode.distill-hint-mastodon';
+export const MASTODON_BOT_MESSAGES_HINT_KEY = 'processing-mode.bot-messages-hint-mastodon';
+export const MASTODON_BOT_MESSAGES_TIMING_KEY = 'processing-mode.bot-messages-timing-mastodon';

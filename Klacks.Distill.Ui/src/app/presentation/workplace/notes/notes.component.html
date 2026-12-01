@@ -153,7 +153,7 @@
 
               @if (hasOpenAction(note)) {
                 <div class="note-foot">
-                  <app-note-open-button [note]="note" />
+                  <app-note-open-button [note]="note" [instanceHost]="noteInstanceHost(note)" />
                 </div>
               }
             </article>

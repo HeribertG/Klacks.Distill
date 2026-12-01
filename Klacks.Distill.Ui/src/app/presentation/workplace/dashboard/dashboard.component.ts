@@ -25,9 +25,9 @@ import { StatusDot } from '../../../application/shared/status-dot.type';
 import { mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { OUTCOME_KEYS } from '../../../application/run/run-text-keys.constants';
-import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName, listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
+import { noteSourceKind } from '../../../domain/helpers/note-source-kind.helper';
 import { formatDayMonth, formatTimeOfDate, parseTimestamp } from '../../../domain/helpers/date-format.helper';
 import { importanceClassOf } from '../../../domain/helpers/importance-class.helper';
 import { localDayKey } from '../../../domain/helpers/local-day.helper';
@@ -155,8 +155,12 @@ export class DashboardComponent implements OnInit {
     return this.accountOf(note)?.iconKey ?? null;
   }
 
+  protected instanceHostOf(note: NoteListItem): string | null {
+    return this.accountOf(note)?.host ?? null;
+  }
+
   protected noteKind(note: NoteListItem): SourceKind {
-    return this.accountOf(note)?.kind ?? (this.isChat(note) ? SLACK_KIND : MAIL_KIND);
+    return this.accountOf(note)?.kind ?? noteSourceKind(note.platform, note.chatContext);
   }
 
   protected importanceClass(importance: number): string {

@@ -17,6 +17,8 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   SlackRateLimited: 'connection-test.kind.slack-rate-limited',
   TelegramFloodWait: 'connection-test.kind.telegram-flood-wait',
   TelegramUnreachable: 'connection-test.kind.telegram-unreachable',
+  MastodonMissingScope: 'connection-test.kind.mastodon-missing-scope',
+  MastodonRateLimited: 'connection-test.kind.mastodon-rate-limited',
 };
 
 export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
@@ -33,6 +35,15 @@ export const TELEGRAM_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTe
   TelegramUnreachable: 'connection-test.kind.telegram-unreachable',
 };
 
+export const MASTODON_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
+  Connected: 'connection-test.kind.mastodon-connected',
+  Failed: 'connection-test.kind.mastodon-failed',
+  SignInRequired: 'connection-test.kind.mastodon-sign-in-required',
+  MastodonMissingScope: 'connection-test.kind.mastodon-missing-scope',
+  MastodonRateLimited: 'connection-test.kind.mastodon-rate-limited',
+};
+
+export const MASTODON_TEST_FALLBACK_KEY = 'connection-test.kind.mastodon-failed';
 export const TELEGRAM_TEST_FALLBACK_KEY = 'connection-test.kind.telegram-failed';
 export const REMOTE_LOGOUT_FAILED_KEY = 'mailboxes.delete.remote-logout-failed';
 export const CONNECTED_WITHOUT_COUNT_KEY = 'connection-test.kind.connected-no-count';

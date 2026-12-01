@@ -133,4 +133,28 @@ describe('toOutcome for a Telegram account', () => {
   it.each(['SomethingNew', 'constructor', ''])('gives the unknown kind "%s" the neutral failure sentence, also for Telegram', (kind) => {
     expect(toOutcome(answer(kind, { ok: true, messageCount: 1 }), 'Telegram')).toEqual({ key: 'connection-test.kind.failed', ok: false, messageCount: null });
   });
+
+});
+
+describe('toOutcome for a Mastodon account', () => {
+  it('says "connected" without a count', () => {
+    expect(toOutcome(answer('Connected', { ok: true, messageCount: 3 }), 'Mastodon')).toEqual({ key: 'connection-test.kind.mastodon-connected', ok: true, messageCount: null });
+  });
+
+  it.each([
+    ['Failed', 'connection-test.kind.mastodon-failed'],
+    ['SignInRequired', 'connection-test.kind.mastodon-sign-in-required'],
+    ['MastodonMissingScope', 'connection-test.kind.mastodon-missing-scope'],
+    ['MastodonRateLimited', 'connection-test.kind.mastodon-rate-limited'],
+  ])('gives %s its Mastodon sentence and never counts it as working', (kind, key) => {
+    expect(toOutcome(answer(kind, { ok: false }), 'Mastodon')).toEqual({ key, ok: false, messageCount: null });
+  });
+
+  it.each(['AuthenticationFailed', 'SlackMissingScope', 'TelegramFloodWait'])('gives the known kind %s the Mastodon failure, never a mail sentence', (kind) => {
+    expect(toOutcome(answer(kind, { ok: true, messageCount: 3 }), 'Mastodon')).toEqual({ key: 'connection-test.kind.mastodon-failed', ok: false, messageCount: null });
+  });
+
+  it('never reports a working test that is not "Connected"', () => {
+    expect(toOutcome(answer('MastodonRateLimited', { ok: true }), 'Mastodon').ok).toBe(false);
+  });
 });

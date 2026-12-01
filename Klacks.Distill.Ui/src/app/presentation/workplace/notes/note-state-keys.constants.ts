@@ -42,6 +42,7 @@ export const READ_IN_SOURCE_KEYS: Readonly<Record<string, string>> = {
   Mail: 'notes.state.reason.read-in-mail',
   Slack: 'notes.state.reason.read-in-slack',
   Telegram: 'notes.state.reason.read-in-telegram',
+  Mastodon: 'notes.state.reason.read-in-mastodon',
 };
 
 export const READ_IN_SOURCE_FALLBACK_KEY = 'notes.state.reason.read-in-source';

@@ -12,7 +12,7 @@
         (change)="choose(distillMode)"
       />
       <label class="form-check-label" [for]="idPrefix() + '-distill'">{{ 'processing-mode.distill' | translate }}</label>
-      <small class="hint" [id]="idPrefix() + '-distill-hint'">{{ 'processing-mode.distill-hint' | translate }}</small>
+      <small class="hint" [id]="idPrefix() + '-distill-hint'">{{ distillHintKey() | translate }}</small>
     </div>
     <div class="form-check">
       <input

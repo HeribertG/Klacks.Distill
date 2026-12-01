@@ -679,6 +679,44 @@ describe('NotesComponent', () => {
       expect(foot(4)).toBeNull();
     });
 
+    describe('a Mastodon note', () => {
+      const MASTODON_ACCOUNT: SourceAccountSummary = { ...ACCOUNT, id: 'm-1', displayName: 'Anna', host: 'mastodon.example', kind: 'Mastodon', authKind: 'MastodonToken' };
+      const post = (overrides: Partial<NoteListItem> = {}): NoteListItem =>
+        note({
+          platform: 'Mastodon',
+          chatContext: 'Mention',
+          sourceAccountId: 'm-1',
+          sourceAccountName: 'Anna',
+          ...exact('https://mastodon.example/web/statuses/112233'),
+          ...overrides,
+        });
+
+      it('offers the open command on the instance of its account, named for Mastodon, never promising the post', async () => {
+        await open(pageOf([post()]), [ACCOUNT, MASTODON_ACCOUNT]);
+
+        const link = articles()[0].querySelector('.note-foot a.open-original-link') as HTMLAnchorElement;
+        expect(link.getAttribute('href')).toBe('https://mastodon.example/web/statuses/112233');
+        expect(link.getAttribute('title')).toBe('Open on your Mastodon instance (may not open the post itself)');
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      });
+
+      it.each([
+        ['the account is not in the list', [ACCOUNT]],
+        ['the account is on another instance', [ACCOUNT, { ...MASTODON_ACCOUNT, host: 'other.example' }]],
+      ])('offers nothing while %s', async (_name, accounts) => {
+        await open(pageOf([post()]), accounts);
+
+        expect(articles()[0].querySelector('.note-foot')).toBeNull();
+      });
+
+      it('shows the note as a chat note with its kind of address and shows the Mastodon read reason, never the address of the sender', async () => {
+        await open(pageOf([post({ senderName: 'Bea', senderAddress: 'bea@social.example', subject: 'mastodon.example' })]), [ACCOUNT, MASTODON_ACCOUNT]);
+
+        expect(text(articles()[0])).toContain('Mention');
+        expect(text(articles()[0])).not.toContain('bea@social.example');
+      });
+    });
+
     it('keeps the mail note exactly as it was: sender with address, subject', async () => {
       await open(pageOf([note()]));
 

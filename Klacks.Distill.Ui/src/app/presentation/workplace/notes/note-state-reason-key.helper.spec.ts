@@ -14,6 +14,7 @@ describe('noteStateReasonKey', () => {
     ['ReadInSource', 'Mail', 'notes.state.reason.read-in-mail'],
     ['ReadInSource', 'Slack', 'notes.state.reason.read-in-slack'],
     ['ReadInSource', 'Telegram', 'notes.state.reason.read-in-telegram'],
+    ['ReadInSource', 'Mastodon', 'notes.state.reason.read-in-mastodon'],
     ['ReadInSource', 'Reddit', 'notes.state.reason.read-in-source'],
     ['ReadInSource', 'toString', 'notes.state.reason.read-in-source'],
   ])('gives for %s on %s the key %s', (stateReason, platform, key) => {

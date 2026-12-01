@@ -75,10 +75,10 @@ import { LanguageService } from '../../../application/preferences/language.servi
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
 import { BULK_DONE_STATES, NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN } from '../../../domain/constants/note-state.constants';
 import { FIRST_PAGE } from '../../../domain/constants/paging.constants';
-import { MAIL_KIND, SLACK_KIND } from '../../../domain/constants/source-kinds.constants';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
 import { isChatMessage } from '../../../domain/helpers/chat-message.helper';
+import { noteSourceKind } from '../../../domain/helpers/note-source-kind.helper';
 import { importanceClassOf } from '../../../domain/helpers/importance-class.helper';
 import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
 import {
@@ -279,7 +279,11 @@ export class NotesComponent implements OnInit {
   }
 
   protected hasOpenAction(note: NoteListItem): boolean {
-    return noteOpenAction(note) !== 'none';
+    return noteOpenAction(note, this.noteInstanceHost(note)) !== 'none';
+  }
+
+  protected noteInstanceHost(note: NoteListItem): string | null {
+    return this.notes.accounts().find((account) => account.id === note.sourceAccountId)?.host ?? null;
   }
 
   protected noteAccountName(note: NoteListItem): string | null {
@@ -291,7 +295,7 @@ export class NotesComponent implements OnInit {
   }
 
   protected noteKind(note: NoteListItem): SourceKind {
-    return this.notes.accounts().find((account) => account.id === note.sourceAccountId)?.kind ?? (this.isChat(note) ? SLACK_KIND : MAIL_KIND);
+    return this.notes.accounts().find((account) => account.id === note.sourceAccountId)?.kind ?? noteSourceKind(note.platform, note.chatContext);
   }
 
   protected importanceClass(importance: number): string {

@@ -11,11 +11,13 @@
  * list are warnings. Then switched off, then never read, else fine.
  * @param account - The account as the API reports it
  */
-import { SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
+import { MASTODON_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import {
   DISABLED_KEY,
   KNOWN_LAST_ERROR_KEYS,
+  MASTODON_LAST_ERROR_KEYS,
+  MASTODON_NEEDS_TOKEN_KEY,
   NEEDS_SIGN_IN_KEY,
   NOT_READ_YET_KEY,
   OK_KEY,
@@ -32,11 +34,13 @@ const knownKey = (keys: Readonly<Record<string, string>>, value: string): string
 
 const lastErrorKeysOf = (account: SourceAccountSummary): Readonly<Record<string, string>> => {
   if (account.kind === SLACK_KIND) return SLACK_LAST_ERROR_KEYS;
+  if (account.kind === MASTODON_KIND) return MASTODON_LAST_ERROR_KEYS;
   return account.kind === TELEGRAM_KIND ? TELEGRAM_LAST_ERROR_KEYS : KNOWN_LAST_ERROR_KEYS;
 };
 
 const needsSignInKeyOf = (account: SourceAccountSummary): string => {
   if (account.kind === SLACK_KIND) return SLACK_NEEDS_TOKEN_KEY;
+  if (account.kind === MASTODON_KIND) return MASTODON_NEEDS_TOKEN_KEY;
   return account.kind === TELEGRAM_KIND ? TELEGRAM_NEEDS_SIGN_IN_KEY : NEEDS_SIGN_IN_KEY;
 };
 

@@ -18,6 +18,7 @@ const SLACK = 'https://team.slack.com/archives/D1/p1';
 const TELEGRAM = 'https://t.me/c/1234567890/88';
 const GMAIL_SEARCH = 'https://mail.google.com/mail/u/?authuser=me%40gmail.com#search/in%3Aanywhere%20rfc822msgid%3Aa%40b.example';
 const GMX = 'https://www.gmx.net/mail/';
+const MASTODON = 'https://mastodon.example/web/statuses/112233';
 
 interface FakeTab extends OpenedTab {
   readonly replaced: string[];
@@ -53,7 +54,7 @@ describe('NoteOpenButtonComponent', () => {
   let tab: FakeTab | null;
   let opened: number;
 
-  const create = async (note: NoteListItem, compact = false): Promise<void> => {
+  const create = async (note: NoteListItem, compact = false, instanceHost: string | null = null): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [NoteOpenButtonComponent],
       providers: [
@@ -74,6 +75,7 @@ describe('NoteOpenButtonComponent', () => {
     fixture = TestBed.createComponent(NoteOpenButtonComponent);
     fixture.componentRef.setInput('note', note);
     fixture.componentRef.setInput('compact', compact);
+    fixture.componentRef.setInput('instanceHost', instanceHost);
     await settle(fixture);
     host = fixture.nativeElement as HTMLElement;
   };
@@ -112,6 +114,27 @@ describe('NoteOpenButtonComponent', () => {
       expect(link.querySelector('app-icon-open-external svg')?.getAttribute('width')).toBe('22');
       expect(link.classList.contains('btn-primary')).toBe(true);
       expect(opened).toBe(0);
+    });
+
+    it('is an icon-only link to a Mastodon post on the instance of the account, with a tooltip that promises nothing', async () => {
+      await create(noteOf({ platform: 'Mastodon', chatContext: 'Mention', openUrl: MASTODON, openLinkKind: 'Exact', openVia: 'Direct' }), false, 'mastodon.example');
+
+      const link = control() as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe(MASTODON);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute('title')).toBe('Open on your Mastodon instance (may not open the post itself)');
+      expect(link.getAttribute('aria-label')).toBe('Open "Topic" on your Mastodon instance (new tab)');
+      expect(textOf(link)).toBe('');
+    });
+
+    it.each([
+      ['no instance host', null],
+      ['another instance host', 'other.example'],
+    ])('shows nothing for a Mastodon post with %s', async (_name, host) => {
+      await create(noteOf({ platform: 'Mastodon', chatContext: 'Mention', openUrl: MASTODON, openLinkKind: 'Exact', openVia: 'Direct' }), false, host);
+
+      expect(control()).toBeNull();
     });
 
     it('binds the address as the check returns it, not the raw field', async () => {

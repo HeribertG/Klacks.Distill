@@ -9,6 +9,8 @@ const GMAIL_START = 'https://mail.google.com/mail/u/?authuser=me%40gmail.com';
 const GMX = 'https://www.gmx.net/mail/';
 const SLACK = 'https://team.slack.com/archives/D1/p1';
 const TELEGRAM = 'https://t.me/c/1234567890/88';
+const MASTODON = 'https://mastodon.example/web/statuses/112233';
+const INSTANCE = 'mastodon.example';
 
 const note = (overrides: Partial<NoteListItem>): NoteListItem =>
   ({
@@ -29,6 +31,25 @@ describe('note open links', () => {
     it('accepts the exact link of a Slack and of a Telegram note', () => {
       expect(directOpenLink(direct('Exact', SLACK, { platform: 'Slack', chatContext: 'DirectMessage' }))).toBe(SLACK);
       expect(directOpenLink(direct('Exact', TELEGRAM, { platform: 'Telegram', chatContext: 'Mention' }))).toBe(TELEGRAM);
+    });
+
+    it('accepts the exact link of a Mastodon note only on the host of the instance of its account', () => {
+      const post = direct('Exact', MASTODON, { platform: 'Mastodon', chatContext: 'Mention' });
+
+      expect(directOpenLink(post, INSTANCE)).toBe(MASTODON);
+      expect(directOpenLink(post, 'other.example')).toBeNull();
+      expect(directOpenLink(post, null)).toBeNull();
+      expect(directOpenLink(post)).toBeNull();
+      expect(noteOpenAction(post, INSTANCE)).toBe('direct');
+      expect(noteOpenAction(post, null)).toBe('none');
+    });
+
+    it('never takes a Mastodon address for a Slack, Telegram or mail note, nor a chat address for a Mastodon note', () => {
+      expect(directOpenLink(direct('Exact', MASTODON, { platform: 'Slack' }), INSTANCE)).toBeNull();
+      expect(directOpenLink(direct('Exact', MASTODON, { platform: 'Telegram' }), INSTANCE)).toBeNull();
+      expect(directOpenLink(direct('Exact', MASTODON, { platform: 'Mail' }), INSTANCE)).toBeNull();
+      expect(directOpenLink(direct('Exact', SLACK, { platform: 'Mastodon' }), INSTANCE)).toBeNull();
+      expect(directOpenLink(direct('Exact', TELEGRAM, { platform: 'Mastodon' }), INSTANCE)).toBeNull();
     });
 
     it('gives no link without a link kind, however valid the address is', () => {

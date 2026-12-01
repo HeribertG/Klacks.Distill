@@ -606,6 +606,27 @@ describe('DashboardComponent', () => {
       expect(rows[0].querySelector('app-note-open-button svg')?.getAttribute('width')).toBe('16');
     });
 
+    it('gives a Mastodon note the open command only on the instance of its account', async () => {
+      const post = (id: string, accountId: string): ReturnType<typeof dashboardNote> =>
+        dashboardNote(id, new Date(NOW - HOUR).toISOString(), {
+          platform: 'Mastodon',
+          chatContext: 'Mention',
+          sourceAccountId: accountId,
+          openUrl: 'https://mastodon.example/web/statuses/112233',
+          openLinkKind: 'Exact',
+          openVia: 'Direct',
+        });
+      await open({
+        newest: pagedOf([post('a', 'm-1'), post('b', 'gone')]),
+        accounts: [dashboardAccount({ id: 'm-1', kind: 'Mastodon', authKind: 'MastodonToken', host: 'mastodon.example' })],
+      });
+
+      const rows = Array.from(tile('importance').querySelectorAll('.top-note'));
+      expect(rows.length).toBe(2);
+      const hrefs = rows.map((row) => row.querySelector('app-note-open-button .open-original-link')?.getAttribute('href') ?? null);
+      expect(hrefs).toEqual(['https://mastodon.example/web/statuses/112233', null]);
+    });
+
     it('says "Nothing new." without new notes', async () => {
       await open({ newest: pagedOf([]) });
 

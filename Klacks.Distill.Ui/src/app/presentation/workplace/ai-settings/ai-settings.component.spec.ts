@@ -59,7 +59,9 @@ describe('AiSettingsComponent', () => {
     expect(intro).toContain(
       'the chosen provider receives the text of your mails and, for these Slack accounts, the text of the chat message, up to three earlier messages of the same conversation (which can be from other people), the display names of their senders, the time of the message and, where there is one, the name of the conversation.',
     );
-    expect(intro).toContain('Slack accounts in the mode "Only notify" send nothing to the provider.');
+    expect(intro).toContain('Slack and Mastodon accounts in the mode "Only notify" send nothing to the provider.');
+    expect(intro).toContain('the text of the post (only the warning line when the post has a content warning)');
+    expect(intro).toContain('but never the address of the sender, the name of your instance or any id, and no earlier messages');
   });
 
   it('loads providers, models and settings when it opens, and shows the three cards with their data', async () => {
