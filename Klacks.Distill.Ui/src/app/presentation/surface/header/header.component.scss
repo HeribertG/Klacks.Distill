@@ -1,4 +1,5 @@
 $search-width: 400px;
+$slot-width: 260px;
 
 .app-header {
   display: grid;
@@ -39,7 +40,7 @@ $search-width: 400px;
 }
 
 .app-header-with-slot {
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 680px) minmax(max-content, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
 }
 
 .search-box {
@@ -48,7 +49,7 @@ $search-width: 400px;
 }
 
 .header-slot {
-  flex: 0 1 260px;
+  flex: 0 0 $slot-width;
   min-width: 0;
 }
 

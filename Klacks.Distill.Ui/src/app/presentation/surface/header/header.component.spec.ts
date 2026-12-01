@@ -320,6 +320,11 @@ describe('HeaderComponent search', () => {
     const source = TestBed.createComponent(SlotSourceComponent);
     source.detectChanges();
     const slot = TestBed.inject(HeaderSlotService);
+    const header = (): HTMLElement => host.querySelector('header') as HTMLElement;
+    const sheetText = (): string =>
+      Array.from(document.querySelectorAll('style'))
+        .map((sheet) => sheet.textContent ?? '')
+        .join('\n');
     const row = (): string[] => Array.from(host.querySelector('.header-search')?.children ?? []).map((child) => child.className);
     expect(row()).toEqual(['search-box']);
     expect(host.querySelector('.filler')).toBeNull();
@@ -328,6 +333,10 @@ describe('HeaderComponent search', () => {
     await settle(fixture);
 
     expect(row()).toEqual(['search-box', 'filler', 'header-slot']);
+    expect(sheetText()).toMatch(/\.app-header-with-slot\[[^\]]*\]\s*\{[^}]*grid-template-columns:\s*max-content minmax\(0, 1fr\) max-content/);
+    expect(sheetText()).toMatch(/\.search-box\[[^\]]*\]\s*\{[^}]*flex:\s*0 1 400px/);
+    expect(sheetText()).toMatch(/\.header-slot\[[^\]]*\]\s*\{[^}]*flex:\s*0 0 260px/);
+    expect(header().classList.contains('app-header-with-slot')).toBe(true);
     expect(host.querySelector('.search-box app-search-input')).not.toBeNull();
     expect(host.querySelector('.header-slot .slot-content')?.textContent).toBe('Menu');
 
