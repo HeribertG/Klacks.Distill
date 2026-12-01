@@ -4,7 +4,7 @@
 /// Runs one assistant turn. A message that is empty or too long, another turn running, or no usable model refuse the turn before the
 /// stream starts. Then, at most six times, it asks the model (the last time without skills): the budget is checked before a round and
 /// the usage stored after it; the answer is streamed as it arrives; the skill calls of a round run in order (read-only) and their masked
-/// results, framed as data, go back as the next message. Every raw input is masked exactly once by the session of the turn as it enters
+/// results, framed as data, go back as the next message. Every raw input loses frame delimiters and is masked exactly once by the session of the turn as it enters
 /// the request (the stored history oldest first, the owner's message, each skill result); what the model wrote is restored by the
 /// provider on the way back and, where it goes into the next request again (the text before a tool call), is masked once more. Every
 /// failure is an error event with a code, never a message; a cancellation by the caller sends nothing, stores nothing and ends in an
@@ -137,7 +137,7 @@ public sealed class AssistantTurnService(
     {
         var session = llm.Session;
         var running = await LoadHistoryAsync(session, cancellationToken);
-        var current = session.PseudonymizeText(PromptFields.Neutralise(message));
+        var current = session.PseudonymizeText(RawText(message));
         var functionChars = JsonSerializer.Serialize(catalogue.Functions).Length;
         var shown = new StringBuilder();
 
@@ -218,15 +218,17 @@ public sealed class AssistantTurnService(
             messages.Add(new LLMMessage
             {
                 Role = entry.Role == AssistantRole.User ? AssistantMessageRoles.User : AssistantMessageRoles.Assistant,
-                Content = session.PseudonymizeText(PromptFields.Neutralise(entry.Content)),
+                Content = session.PseudonymizeText(RawText(entry.Content)),
             });
         }
 
         return messages;
     }
 
+    private static string RawText(string text) => ToolResultSanitizer.EscapeDelimiters(PromptFields.Neutralise(text));
+
     private static string RoundContent(string restored, IPseudonymSession session) =>
-        string.IsNullOrWhiteSpace(restored) ? AssistantSystemPrompt.ToolRoundPlaceholder : session.PseudonymizeRestored(PromptFields.Neutralise(restored));
+        string.IsNullOrWhiteSpace(restored) ? AssistantSystemPrompt.ToolRoundPlaceholder : session.PseudonymizeRestored(RawText(restored));
 
     private async Task RecordUsageAsync(LLMUsage? reported, int requestChars, StreamAccumulator accumulator)
     {

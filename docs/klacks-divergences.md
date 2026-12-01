@@ -70,7 +70,11 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
 - `Domain/Services/Assistant/ToolResultFormatter.cs`, `ToolResultSanitizer.cs`, `ToolResultEntry.cs`, `Domain/Constants/ToolResultMarkers.cs`
   (ported from Klacks.Api): the per-skill list `UntrustedSkillOutputs` and the overload over `LLMFunctionCall` are dropped; the
   untrusted flag travels with each result (`ToolResultEntry.ContainsExternalContent`); the notice no longer mentions web pages; the
-  truncation notice is a constant format.
+  truncation notice is a constant format. `ToolResultSanitizer` is widened: besides the four exact delimiters it finds variants (white
+  space or format characters inside the brackets and between the letters, so a zero-width non-joiner or joiner does not hide a
+  delimiter; full-width brackets, slash and colon; no space after the colon) with one bounded-gap pattern on the non-backtracking engine
+  (linear time). The turn service applies it to every raw text that enters a request again (stored history of both roles, the owner's
+  message, the text before a skill call), not only to skill results.
 - `Domain/Services/Assistant/ToolsetMembershipGuard.cs` (ported from Klacks.Api): no observe mode, no skill-name aliases, no
   `LLMContext`; it takes the offered names and always rejects (an empty toolset rejects every call, Klacks judges nothing then);
   the log line carries a count only, never the name the model chose.
