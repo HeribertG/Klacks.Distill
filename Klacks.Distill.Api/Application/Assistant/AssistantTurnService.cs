@@ -56,7 +56,8 @@ public sealed class AssistantTurnService(
     public async Task<AssistantErrorCode?> RunAsync(AssistantTurnRequest request, IAssistantEventSink sink, CancellationToken cancellationToken)
     {
         var message = request.Message;
-        if (string.IsNullOrWhiteSpace(message) || message.Length > AssistantDefaults.MaxMessageChars)
+        if (string.IsNullOrWhiteSpace(message) || message.Length > AssistantDefaults.MaxMessageChars
+            || message.Contains(AssistantDefaults.NulCharacter))
         {
             return AssistantErrorCode.InvalidRequest;
         }
@@ -158,8 +159,14 @@ public sealed class AssistantTurnService(
             var roundHasContent = false;
             try
             {
-                await foreach (var chunk in reader.ReadAsync(llm.Provider, request, llm.ApiModelId, cancellationToken))
+                await foreach (var received in reader.ReadAsync(llm.Provider, request, llm.ApiModelId, cancellationToken))
                 {
+                    var chunk = WithoutNul(received);
+                    if (chunk.Length == 0)
+                    {
+                        continue;
+                    }
+
                     if (!roundHasContent && shown.Length > 0)
                     {
                         shown.Append(AssistantSystemPrompt.RoundSeparator);
@@ -197,7 +204,7 @@ public sealed class AssistantTurnService(
 
             var entries = await _tools.RunAsync(calls, session, emit, cancellationToken);
             running.Add(new LLMMessage { Role = AssistantMessageRoles.User, Content = current });
-            running.Add(new LLMMessage { Role = AssistantMessageRoles.Assistant, Content = RoundContent(reader.Accumulator.AccumulatedContent, session) });
+            running.Add(new LLMMessage { Role = AssistantMessageRoles.Assistant, Content = RoundContent(WithoutNul(reader.Accumulator.AccumulatedContent), session) });
             current = ToolResultFormatter.Format(entries, AssistantDefaults.MaxToolResultChars, AssistantDefaults.MaxToolResultCharsPerRound);
         }
 
@@ -224,6 +231,9 @@ public sealed class AssistantTurnService(
 
         return messages;
     }
+
+    private static string WithoutNul(string text) =>
+        text.Contains(AssistantDefaults.NulCharacter) ? text.Replace(AssistantDefaults.NulCharacter.ToString(), string.Empty) : text;
 
     private static string RawText(string text) => ToolResultSanitizer.EscapeDelimiters(PromptFields.Neutralise(text));
 

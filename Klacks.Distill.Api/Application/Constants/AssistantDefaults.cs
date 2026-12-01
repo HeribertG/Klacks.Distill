@@ -30,6 +30,8 @@ public static class AssistantDefaults
 
     public const int MaxMessageChars = 2000;
 
+    public const char NulCharacter = '\0';
+
     public const int MaxOutputTokens = 1500;
 
     public const double Temperature = 0.2;

@@ -143,6 +143,36 @@ public class AssistantControllerTests
         (await CodeOfAsync(response)).ShouldBe(nameof(AssistantErrorCode.InvalidRequest));
     }
 
+    [TestCase("{\"message\":\"What \\u0000is open?\"}")]
+    [TestCase("{\"message\":\"\\u0000\"}")]
+    public async Task A_message_with_a_nul_character_is_400_and_nothing_is_asked_or_stored(string body)
+    {
+        var provider = new RoundScriptProvider(["x"]);
+        _resolver.Llm = Llm(provider);
+
+        var response = await _client.PostAsync(TurnsPath, Json(body));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeOfAsync(response)).ShouldBe(nameof(AssistantErrorCode.InvalidRequest));
+        provider.Requests.ShouldBeEmpty();
+        JsonDocument.Parse(await _client.GetStringAsync(HistoryPath)).RootElement.GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_nul_character_in_the_answer_neither_fails_the_turn_nor_the_storing()
+    {
+        _resolver.Llm = Llm(new RoundScriptProvider(["Hel", "lo\0 there"]));
+
+        var response = await _client.PostAsync(TurnsPath, Json(Body(Question)));
+
+        var events = Parse(await response.Content.ReadAsStringAsync());
+        events.Select(entry => entry.Name).ShouldNotContain(AssistantSseEvents.Error);
+        events[^1].Name.ShouldBe(AssistantSseEvents.Done);
+        var listed = JsonDocument.Parse(await _client.GetStringAsync(HistoryPath)).RootElement;
+        listed.GetArrayLength().ShouldBe(2);
+        listed[1].GetProperty("content").GetString().ShouldBe("Hello there");
+    }
+
     [Test]
     public async Task Without_a_usable_model_the_turn_is_424_with_the_code_no_model()
     {
