@@ -262,9 +262,10 @@ public sealed class AssistantTurnService(
         {
             var userAt = clock.UtcNow;
             var answerAt = clock.UtcNow;
-            if (answerAt <= userAt)
+            var earliest = userAt.AddMilliseconds(1);
+            if (answerAt < earliest)
             {
-                answerAt = userAt.AddMilliseconds(1);
+                answerAt = earliest;
             }
 
             await history.AddAsync(

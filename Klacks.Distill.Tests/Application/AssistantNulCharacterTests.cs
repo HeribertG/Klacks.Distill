@@ -16,6 +16,7 @@ public class AssistantNulCharacterTests
 {
     private const string Question = "What is open?";
     private const string NulText = "\0";
+    private const int NearlyNoTicks = 5;
 
     [TestCase("What \0is open?")]
     [TestCase("\0")]
@@ -52,6 +53,19 @@ public class AssistantNulCharacterTests
         harness.History.Stored.Count.ShouldBe(2);
         harness.History.Stored[1].Content.ShouldBe("Hello there");
         harness.Sink.Names.ShouldContain(AssistantSseEvents.Done);
+    }
+
+    [Test]
+    public async Task The_answer_is_stored_a_whole_millisecond_after_the_question_so_the_database_keeps_their_order()
+    {
+        var harness = new AssistantTurnHarness(new RoundScriptProvider(["Hello"]));
+        harness.Clock.ReadStep = TimeSpan.FromTicks(NearlyNoTicks);
+
+        await harness.RunAsync(Question);
+
+        var stored = harness.History.Stored;
+        stored.Select(message => message.Role).ShouldBe([AssistantRole.User, AssistantRole.Assistant]);
+        (stored[1].CreatedUtc - stored[0].CreatedUtc).ShouldBeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(1));
     }
 
     [Test]

@@ -5,12 +5,26 @@ using Klacks.Distill.Api.Application.Interfaces;
 namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
-/// A clock a test sets between passes, so a later pass runs at a later time.
+/// A clock a test sets between passes, so a later pass runs at a later time. With a read step, every read of the time moves the clock
+/// on by that step, like a real clock that has ticked a little between two reads.
 /// </summary>
 /// <param name="utcNow">The time the clock starts at</param>
 internal sealed class MovableClock(DateTime utcNow) : IDistillClock
 {
-    public DateTime UtcNow { get; set; } = utcNow;
+    private DateTime _utcNow = utcNow;
 
-    public DateOnly Today => DateOnly.FromDateTime(UtcNow);
+    public TimeSpan ReadStep { get; set; }
+
+    public DateTime UtcNow
+    {
+        get
+        {
+            var now = _utcNow;
+            _utcNow += ReadStep;
+            return now;
+        }
+        set => _utcNow = value;
+    }
+
+    public DateOnly Today => DateOnly.FromDateTime(_utcNow);
 }
