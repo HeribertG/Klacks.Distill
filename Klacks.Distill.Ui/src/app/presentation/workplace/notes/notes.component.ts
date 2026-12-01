@@ -138,6 +138,8 @@ import {
   FAILED_TOAST_KEY,
   GONE_TOAST_KEY,
   KEPT_OPEN_TOAST_KEY,
+  NOTE_STATE_PANEL_ID,
+  noteStateTabId,
   RELEASED_TOAST_KEY,
   REOPENED_TOAST_KEY,
   UNDO_ACTION_KEY,
@@ -191,6 +193,8 @@ export class NotesComponent implements OnInit {
   protected readonly accountIconSize = NOTE_ACCOUNT_ICON_SIZE;
   protected readonly deadlineKeys = DEADLINE_KEYS;
   protected readonly firstPage = FIRST_PAGE;
+  protected readonly panelId = NOTE_STATE_PANEL_ID;
+  protected readonly activeTabId = computed(() => noteStateTabId(this.notes.filter().state));
 
   protected readonly filtersActive = computed(() => hasActiveNoteFilter(this.notes.filter()));
 

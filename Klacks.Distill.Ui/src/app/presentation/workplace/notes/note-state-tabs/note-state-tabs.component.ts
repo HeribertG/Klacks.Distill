@@ -1,19 +1,30 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The state tabs above the note list: Open, Stepped back and Done with their counts, and All without one. They are toggle
- * buttons in a named group (aria-pressed), so Tab, Enter and Space are all they need. A click emits the tab; the page writes it
- * into the address. The counts are approximate (a separate read from the list).
+ * The state tabs above the note list: Open, Stepped back and Done with their counts, and All without one, drawn like the tabs of
+ * Klacks (standard-tabs.scss). They are real tabs: a tablist with a name, four tabs with aria-selected, aria-controls on the
+ * list panel of the page and a roving tabindex (the chosen tab is in the Tab order, the others are reached with the arrow keys).
+ * Left and Right choose the neighbour tab (swapped in a right-to-left page, with wrap-around), Home and End the first and the
+ * last; a key press chooses the tab and moves the focus to it. A click emits the tab; the page writes it into the address. Keys
+ * with Ctrl, Alt, Meta or Shift are left alone. The counts are approximate (a separate read from the list).
  * @param state - The tab that is shown
  * @param counts - The counts of the tabs; null while they are not there (no numbers are shown then)
- * @param chosen - Emits the tab that is clicked
+ * @param chosen - Emits the tab that is clicked or reached by a key
  */
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, viewChildren } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { NOTE_STATE_FILTERS } from '../../../../domain/constants/note-state.constants';
 import { NoteStateCounts } from '../../../../domain/models/notes/note-state-counts.interface';
 import { NoteStateFilter } from '../../../../domain/models/notes/note-state-filter.type';
-import { NOTE_STATE_TAB_KEYS } from '../note-state-keys.constants';
+import { NOTE_STATE_PANEL_ID, NOTE_STATE_TAB_KEYS, noteStateTabId } from '../note-state-keys.constants';
+
+const KEY_NEXT = 'ArrowRight';
+const KEY_PREVIOUS = 'ArrowLeft';
+const KEY_FIRST = 'Home';
+const KEY_LAST = 'End';
+const RTL = 'rtl';
+const DIRECTION_ATTRIBUTE = '[dir]';
+const STEP = 1;
 
 @Component({
   selector: 'app-note-state-tabs',
@@ -23,12 +34,17 @@ import { NOTE_STATE_TAB_KEYS } from '../note-state-keys.constants';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NoteStateTabsComponent {
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly tabs = viewChildren<ElementRef<HTMLButtonElement>>('tab');
+
   readonly state = input.required<NoteStateFilter>();
   readonly counts = input.required<NoteStateCounts | null>();
   readonly chosen = output<NoteStateFilter>();
 
   protected readonly states = NOTE_STATE_FILTERS;
   protected readonly labelKeys = NOTE_STATE_TAB_KEYS;
+  protected readonly panelId = NOTE_STATE_PANEL_ID;
+  protected readonly tabId = noteStateTabId;
 
   protected countOf(state: NoteStateFilter): number | null {
     const counts = this.counts();
@@ -36,5 +52,36 @@ export class NoteStateTabsComponent {
     if (state === 'Open') return counts.open;
     if (state === 'SteppedBack') return counts.steppedBack;
     return state === 'Done' ? counts.done : null;
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    const target = this.targetIndex(event.key, this.focusedIndex(event.target));
+    if (target === null) return;
+    event.preventDefault();
+    const option = this.states[target];
+    if (option !== this.state()) this.chosen.emit(option);
+    this.tabs()[target]?.nativeElement.focus();
+  }
+
+  private focusedIndex(eventTarget: EventTarget | null): number {
+    const index = this.tabs().findIndex((tab) => tab.nativeElement === eventTarget);
+    return index === -1 ? this.states.indexOf(this.state()) : index;
+  }
+
+  private targetIndex(key: string, current: number): number | null {
+    const last = this.states.length - STEP;
+    if (key === KEY_FIRST) return 0;
+    if (key === KEY_LAST) return last;
+    if (key !== KEY_NEXT && key !== KEY_PREVIOUS) return null;
+    const forward = (key === KEY_NEXT) !== this.isRightToLeft();
+    const next = current + (forward ? STEP : -STEP);
+    if (next > last) return 0;
+    return next < 0 ? last : next;
+  }
+
+  private isRightToLeft(): boolean {
+    const host = this.element.nativeElement;
+    return globalThis.getComputedStyle(host).direction === RTL || host.closest(DIRECTION_ATTRIBUTE)?.getAttribute('dir') === RTL;
   }
 }

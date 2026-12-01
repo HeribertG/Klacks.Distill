@@ -23,148 +23,150 @@
     }
   </div>
 
-  <div class="status" role="status" aria-live="polite">
-    @if (notes.loading()) {
-      {{ 'common.loading' | translate }}
-    }
-  </div>
-
-  @if (notes.errorKey(); as key) {
-    <div class="alert alert-danger error" role="alert">
-      <p class="error-text">{{ key | translate }}</p>
-      <button type="button" class="btn btn-sm normal-btn" (click)="notes.reload()">{{ 'notes.reload' | translate }}</button>
+  <div [id]="panelId" role="tabpanel" [attr.aria-labelledby]="activeTabId()">
+    <div class="status" role="status" aria-live="polite">
+      @if (notes.loading()) {
+        {{ 'common.loading' | translate }}
+      }
     </div>
-  } @else if (notes.result(); as result) {
-    @if (result.totalCount === 0 || (notes.items().length === 0 && notes.filter().page === firstPage)) {
-      @if (!notes.loading()) {
-        <app-note-writing-hint />
-        <div class="empty">
-          <p>{{ emptyKey() | translate }}</p>
-          @if (filtersActive()) {
-            <button type="button" class="btn normal-btn" (click)="resetFilters()">{{ 'notes.filter.reset' | translate }}</button>
+
+    @if (notes.errorKey(); as key) {
+      <div class="alert alert-danger error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button type="button" class="btn btn-sm normal-btn" (click)="notes.reload()">{{ 'notes.reload' | translate }}</button>
+      </div>
+    } @else if (notes.result(); as result) {
+      @if (result.totalCount === 0 || (notes.items().length === 0 && notes.filter().page === firstPage)) {
+        @if (!notes.loading()) {
+          <app-note-writing-hint />
+          <div class="empty">
+            <p>{{ emptyKey() | translate }}</p>
+            @if (filtersActive()) {
+              <button type="button" class="btn normal-btn" (click)="resetFilters()">{{ 'notes.filter.reset' | translate }}</button>
+            }
+          </div>
+        }
+      } @else {
+        <div class="note-list">
+          @for (note of notes.items(); track note.messageRefId) {
+            <article
+              class="note-card"
+              tabindex="0"
+              [id]="cardId(note)"
+              [attr.aria-labelledby]="topicId(note)"
+              (keydown)="onCardKeydown($event, note)"
+            >
+              <header class="note-head">
+                @let accountName = noteAccountName(note) | shownAccountName;
+                <div class="note-head-main">
+                  <span class="note-account-icon" [title]="'notes.mailbox' | translate: { name: accountName }">
+                    <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="accountIconSize" />
+                  </span>
+                  <div class="note-head-text">
+                    <h2 class="note-title" [id]="topicId(note)">{{ note.topic }}</h2>
+                    <div class="note-meta">
+                      <span class="mailbox">
+                        <span class="visually-hidden">{{ 'notes.mailbox' | translate: { name: accountName } }}</span>
+                        <span class="mailbox-name" aria-hidden="true">{{ accountName }}</span>
+                      </span>
+                      <span class="meta-separator" aria-hidden="true">·</span>
+                      @let receivedFull = note.receivedUtc | timestamp: language();
+                      <time class="received" [attr.datetime]="note.receivedUtc" [title]="'notes.received' | translate: { date: receivedFull }">
+                        <span class="visually-hidden">{{ 'notes.received' | translate: { date: receivedFull } }}</span>
+                        <span class="received-short" aria-hidden="true">{{ note.receivedUtc | shortTimestamp: language() : now }}</span>
+                      </time>
+                    </div>
+                  </div>
+                  <app-note-state-actions
+                    class="note-commands"
+                    [note]="note"
+                    [busy]="notes.busy().has(note.messageRefId)"
+                    (acted)="act(note, $event)"
+                  />
+                </div>
+                <div class="note-badges">
+                  <span [class]="'importance ' + importanceClass(note.importance)">
+                    {{ 'notes.importance' | translate: { value: note.importance } }}
+                  </span>
+                  <span class="kind">{{ kindKey(note) | translate }}</span>
+                  @if (note.withoutAi) {
+                    <span class="without-ai" [title]="'notes.without-ai-hint' | translate">{{ 'notes.without-ai' | translate }}</span>
+                  }
+                  @if (note.deadline) {
+                    @let state = deadlineState(note.deadline);
+                    <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
+                      {{ deadlineKeys[state] | translate: { date: (note.deadline | calendarDate: language()) } }}
+                    </span>
+                  }
+                  @if (reasonKey(note); as key) {
+                    <span class="state-reason">{{ key | translate }}</span>
+                  }
+                </div>
+              </header>
+
+              @switch (gistDisplay(note)) {
+                @case ('label') {
+                  <p class="gist gist-label">{{ contentLabelKey(note) | translate }}</p>
+                }
+                @case ('quote') {
+                  <p class="gist-source">{{ 'notes.gist-kind.preview' | translate }}</p>
+                  <p class="gist gist-verbatim">{{ 'notes.gist-quote' | translate: { text: note.gist } }}</p>
+                }
+                @case ('notice') {
+                  <p class="gist-source">{{ 'notes.gist-kind.template' | translate }}</p>
+                  <p class="gist gist-notice">{{ note.gist }}</p>
+                }
+                @default {
+                  <p class="gist">{{ note.gist }}</p>
+                }
+              }
+
+              @if (note.expectedAction) {
+                <p class="expected-action">
+                  <span class="label">{{ 'notes.expected-action' | translate }}</span>
+                  <span class="action-text">{{ note.expectedAction }}</span>
+                </p>
+              }
+
+              <p class="meta">
+                @if (isChat(note)) {
+                  <span class="from">{{ note.senderName ? ('notes.from' | translate: { name: note.senderName }) : ((note.senderIsBot ? 'notes.from-app' : 'notes.from-someone') | translate) }}</span>
+                  @if (note.senderIsBot) {
+                    <span class="app-badge" [title]="'notes.app-hint' | translate">{{ 'notes.app' | translate }}</span>
+                  }
+                  <span class="conversation"><app-chat-origin [chatContext]="note.chatContext" [label]="note.subject" /></span>
+                } @else {
+                  <span class="from" [title]="note.senderAddress">{{ 'notes.from' | translate: { name: note.senderName || note.senderAddress } }}</span>
+                  @if (note.senderName && note.senderName !== note.senderAddress) {
+                    <span class="address">({{ note.senderAddress }})</span>
+                  }
+                  <span class="subject">{{ 'notes.subject' | translate: { subject: note.subject } }}</span>
+                }
+              </p>
+
+              <details class="reason">
+                <summary>{{ 'notes.reason' | translate }}</summary>
+                <p>{{ note.reason }}</p>
+              </details>
+
+              @if (hasOpenAction(note)) {
+                <div class="note-foot">
+                  <app-note-open-button [note]="note" />
+                </div>
+              }
+            </article>
           }
         </div>
-      }
-    } @else {
-      <div class="note-list">
-        @for (note of notes.items(); track note.messageRefId) {
-          <article
-            class="note-card"
-            tabindex="0"
-            [id]="cardId(note)"
-            [attr.aria-labelledby]="topicId(note)"
-            (keydown)="onCardKeydown($event, note)"
-          >
-            <header class="note-head">
-              @let accountName = noteAccountName(note) | shownAccountName;
-              <div class="note-head-main">
-                <span class="note-account-icon" [title]="'notes.mailbox' | translate: { name: accountName }">
-                  <app-account-icon [iconKey]="noteIconKey(note)" [kind]="noteKind(note)" [size]="accountIconSize" />
-                </span>
-                <div class="note-head-text">
-                  <h2 class="note-title" [id]="topicId(note)">{{ note.topic }}</h2>
-                  <div class="note-meta">
-                    <span class="mailbox">
-                      <span class="visually-hidden">{{ 'notes.mailbox' | translate: { name: accountName } }}</span>
-                      <span class="mailbox-name" aria-hidden="true">{{ accountName }}</span>
-                    </span>
-                    <span class="meta-separator" aria-hidden="true">·</span>
-                    @let receivedFull = note.receivedUtc | timestamp: language();
-                    <time class="received" [attr.datetime]="note.receivedUtc" [title]="'notes.received' | translate: { date: receivedFull }">
-                      <span class="visually-hidden">{{ 'notes.received' | translate: { date: receivedFull } }}</span>
-                      <span class="received-short" aria-hidden="true">{{ note.receivedUtc | shortTimestamp: language() : now }}</span>
-                    </time>
-                  </div>
-                </div>
-                <app-note-state-actions
-                  class="note-commands"
-                  [note]="note"
-                  [busy]="notes.busy().has(note.messageRefId)"
-                  (acted)="act(note, $event)"
-                />
-              </div>
-              <div class="note-badges">
-                <span [class]="'importance ' + importanceClass(note.importance)">
-                  {{ 'notes.importance' | translate: { value: note.importance } }}
-                </span>
-                <span class="kind">{{ kindKey(note) | translate }}</span>
-                @if (note.withoutAi) {
-                  <span class="without-ai" [title]="'notes.without-ai-hint' | translate">{{ 'notes.without-ai' | translate }}</span>
-                }
-                @if (note.deadline) {
-                  @let state = deadlineState(note.deadline);
-                  <span class="deadline" [class.deadline-overdue]="state === 'overdue'" [class.deadline-today]="state === 'today'">
-                    {{ deadlineKeys[state] | translate: { date: (note.deadline | calendarDate: language()) } }}
-                  </span>
-                }
-                @if (reasonKey(note); as key) {
-                  <span class="state-reason">{{ key | translate }}</span>
-                }
-              </div>
-            </header>
 
-            @switch (gistDisplay(note)) {
-              @case ('label') {
-                <p class="gist gist-label">{{ contentLabelKey(note) | translate }}</p>
-              }
-              @case ('quote') {
-                <p class="gist-source">{{ 'notes.gist-kind.preview' | translate }}</p>
-                <p class="gist gist-verbatim">{{ 'notes.gist-quote' | translate: { text: note.gist } }}</p>
-              }
-              @case ('notice') {
-                <p class="gist-source">{{ 'notes.gist-kind.template' | translate }}</p>
-                <p class="gist gist-notice">{{ note.gist }}</p>
-              }
-              @default {
-                <p class="gist">{{ note.gist }}</p>
-              }
-            }
-
-            @if (note.expectedAction) {
-              <p class="expected-action">
-                <span class="label">{{ 'notes.expected-action' | translate }}</span>
-                <span class="action-text">{{ note.expectedAction }}</span>
-              </p>
-            }
-
-            <p class="meta">
-              @if (isChat(note)) {
-                <span class="from">{{ note.senderName ? ('notes.from' | translate: { name: note.senderName }) : ((note.senderIsBot ? 'notes.from-app' : 'notes.from-someone') | translate) }}</span>
-                @if (note.senderIsBot) {
-                  <span class="app-badge" [title]="'notes.app-hint' | translate">{{ 'notes.app' | translate }}</span>
-                }
-                <span class="conversation"><app-chat-origin [chatContext]="note.chatContext" [label]="note.subject" /></span>
-              } @else {
-                <span class="from" [title]="note.senderAddress">{{ 'notes.from' | translate: { name: note.senderName || note.senderAddress } }}</span>
-                @if (note.senderName && note.senderName !== note.senderAddress) {
-                  <span class="address">({{ note.senderAddress }})</span>
-                }
-                <span class="subject">{{ 'notes.subject' | translate: { subject: note.subject } }}</span>
-              }
-            </p>
-
-            <details class="reason">
-              <summary>{{ 'notes.reason' | translate }}</summary>
-              <p>{{ note.reason }}</p>
-            </details>
-
-            @if (hasOpenAction(note)) {
-              <div class="note-foot">
-                <app-note-open-button [note]="note" />
-              </div>
-            }
-          </article>
+        @if (result.totalCount > notes.filter().pageSize) {
+          <app-simple-pagination
+            [collectionSize]="result.totalCount"
+            [pageSize]="notes.filter().pageSize"
+            [page]="notes.filter().page"
+            (pageChange)="changePage($event)"
+          />
         }
-      </div>
-
-      @if (result.totalCount > notes.filter().pageSize) {
-        <app-simple-pagination
-          [collectionSize]="result.totalCount"
-          [pageSize]="notes.filter().pageSize"
-          [page]="notes.filter().page"
-          (pageChange)="changePage($event)"
-        />
       }
     }
-  }
+  </div>
 </section>

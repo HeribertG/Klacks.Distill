@@ -5,6 +5,10 @@ import { NoteAction } from '../../../domain/models/notes/note-action.type';
 import { NoteStateFilter } from '../../../domain/models/notes/note-state-filter.type';
 import { NoteStateReason } from '../../../domain/models/notes/note-state-reason.type';
 
+export const NOTE_STATE_PANEL_ID = 'note-state-panel';
+const NOTE_STATE_TAB_ID_PREFIX = 'note-state-tab-';
+export const noteStateTabId = (state: NoteStateFilter): string => `${NOTE_STATE_TAB_ID_PREFIX}${state}`;
+
 export const NOTE_STATE_TAB_KEYS: Readonly<Record<NoteStateFilter, string>> = {
   Open: 'notes.state.tab.open',
   SteppedBack: 'notes.state.tab.stepped-back',

@@ -1,17 +1,28 @@
-<div class="state-tabs" role="group" [attr.aria-label]="'notes.state.tabs-label' | translate">
-  @for (option of states; track option) {
-    @let shown = countOf(option);
-    <button
-      type="button"
-      class="btn btn-sm state-tab"
-      [class.active]="option === state()"
-      [attr.aria-pressed]="option === state()"
-      (click)="chosen.emit(option)"
-    >
-      {{ labelKeys[option] | translate }}
-      @if (shown !== null) {
-        <span class="tab-count">{{ 'notes.state.tab-count' | translate: { count: shown } }}</span>
-      }
-    </button>
-  }
+<div class="standard-tabs-header">
+  <ul class="nav nav-tabs" role="tablist" [attr.aria-label]="'notes.state.tabs-label' | translate">
+    @for (option of states; track option) {
+      @let shown = countOf(option);
+      @let selected = option === state();
+      <li class="nav-item" role="presentation">
+        <button
+          #tab
+          type="button"
+          role="tab"
+          class="nav-link state-tab"
+          [class.active]="selected"
+          [id]="tabId(option)"
+          [attr.aria-selected]="selected"
+          [attr.aria-controls]="panelId"
+          [attr.tabindex]="selected ? 0 : -1"
+          (click)="chosen.emit(option)"
+          (keydown)="onKeydown($event)"
+        >
+          {{ labelKeys[option] | translate }}
+          @if (shown !== null) {
+            <span class="tab-count">{{ 'notes.state.tab-count' | translate: { count: shown } }}</span>
+          }
+        </button>
+      </li>
+    }
+  </ul>
 </div>

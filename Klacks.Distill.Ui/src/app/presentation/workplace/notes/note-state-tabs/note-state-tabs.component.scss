@@ -1,17 +1,13 @@
-.state-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+@use "../../../../../assets/standard-styles/standard-tabs.scss";
+
+:host {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   margin-block-end: 16px;
 }
 
-.state-tab {
-  border: 1px solid var(--cardBorderColor);
-  background-color: var(--backgroundColorCard);
-  color: var(--standartTextColor);
-}
-
-.state-tab.active {
-  border-color: var(--colorLabel);
-  font-weight: 600;
+.nav-link:focus-visible {
+  outline: 2px solid var(--colorFocus);
+  outline-offset: -2px;
 }

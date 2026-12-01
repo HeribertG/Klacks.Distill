@@ -175,10 +175,63 @@ describe('NotesComponent: note state', () => {
     await open(pageOf([note('a'), note('b')]));
 
     expect(Array.from(host.querySelectorAll('.state-tab')).map(text)).toEqual(['Open (2)', 'Stepped back (0)', 'Done (1)', 'All']);
-    expect(text(host.querySelector('.state-tab[aria-pressed="true"]'))).toBe('Open (2)');
+    expect(text(host.querySelector('.state-tab[aria-selected="true"]'))).toBe('Open (2)');
     const card = cards()[0];
     expect(card.getAttribute('tabindex')).toBe('0');
     expect(card.getAttribute('aria-labelledby')).toBe(card.querySelector('h2')?.id);
+  });
+
+  it('links the tabs and the list panel: the panel is named by the chosen tab, which in turn controls it', async () => {
+    await open(pageOf([note('a')]), COUNTS, '/?state=Done');
+
+    const panel = host.querySelector('[role="tabpanel"]') as HTMLElement;
+    expect(panel.id).toBe('note-state-panel');
+    expect(panel.getAttribute('aria-labelledby')).toBe('note-state-tab-Done');
+    const tab = host.querySelector(`#${panel.getAttribute('aria-labelledby')}`) as HTMLElement;
+    expect(tab.getAttribute('role')).toBe('tab');
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    expect(tab.getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.querySelector('.note-list')).not.toBeNull();
+    expect(panel.contains(host.querySelector('.state-tabs, [role="tablist"]'))).toBe(false);
+    expect(host.querySelectorAll('[role="tabpanel"]').length).toBe(1);
+  });
+
+  it('keeps the list head as it was: the tabs first, the mark-all command after them', async () => {
+    await open(pageOf([note('a')]));
+
+    const head = host.querySelector('.list-head') as HTMLElement;
+    expect(head.firstElementChild?.tagName.toLowerCase()).toBe('app-note-state-tabs');
+    expect(head.querySelector('.mark-all-shown')).not.toBeNull();
+    expect(head.contains(host.querySelector('[role="tabpanel"]'))).toBe(false);
+  });
+
+  it('chooses the neighbour tab with the arrow key: writes it into the address and asks for that tab', async () => {
+    await open(pageOf([note('a')]));
+    const first = host.querySelector('#note-state-tab-Open') as HTMLButtonElement;
+    first.focus();
+
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    await settle();
+
+    expect(router.url).toContain('state=SteppedBack');
+    expect(document.activeElement?.id).toBe('note-state-tab-SteppedBack');
+    expect(only('/api/notes').request.params.get('state')).toBe('SteppedBack');
+    only('/api/notes/counts').flush(COUNTS);
+    await settle();
+    expect(host.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('note-state-tab-SteppedBack');
+    expect(host.querySelector('#note-state-tab-SteppedBack')?.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('does not take the Done key of the cards on a tab', async () => {
+    await open(pageOf([note('a')]));
+    const first = host.querySelector('#note-state-tab-Open') as HTMLButtonElement;
+    first.focus();
+
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true, cancelable: true }));
+    await settle();
+
+    expect(toastTexts()).toEqual([]);
+    expect(cards().length).toBe(1);
   });
 
   it('puts the state commands into the top right of the card header, beside the topic', async () => {
