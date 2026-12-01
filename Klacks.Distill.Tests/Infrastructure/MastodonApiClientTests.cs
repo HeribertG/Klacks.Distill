@@ -156,6 +156,22 @@ public class MastodonApiClientTests
         LogShowsNoSecret();
     }
 
+    [Test]
+    public async Task A_null_host_is_failed_without_sending_and_without_an_exception()
+    {
+        ScriptAll();
+        var client = CreateClient();
+
+        (await client.AppScopesAsync(AccountId, null!, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
+        (await client.VerifyAccountAsync(AccountId, null!, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
+        (await client.ListMentionsAsync(AccountId, null!, Token, null, null, OwnId, PageLimit, CancellationToken.None)).Kind
+            .ShouldBe(MastodonCallKind.Failed);
+        (await client.GetNotificationAsync(AccountId, null!, Token, "77", OwnId, CancellationToken.None)).Kind
+            .ShouldBe(MastodonCallKind.Failed);
+
+        _instance.Requests.ShouldBeEmpty();
+    }
+
     [TestCase("short")]
     [TestCase("has an inner space in it 12345")]
     [TestCase("tab\tinside-the-token-123456")]

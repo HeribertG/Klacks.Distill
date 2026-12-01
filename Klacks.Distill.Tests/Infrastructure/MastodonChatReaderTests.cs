@@ -461,6 +461,60 @@ public class MastodonChatReaderTests
     }
 
     [Test]
+    public async Task A_notification_dated_in_the_future_is_taken_with_the_time_of_the_pass_in_a_later_read()
+    {
+        AddRange(11, 12, n => Now.AddHours(-1).AddSeconds(n));
+        _server.Add(Note(13, created: Now.AddYears(500)));
+
+        var result = await FetchAsync(Account(), [Cursor(Id(10))]);
+
+        result.Messages.Count.ShouldBe(3);
+        result.Messages.ShouldAllBe(message => message.ReceivedUtc <= Now);
+        result.Messages.Single(message => message.ExternalId == ExternalId(13)).ReceivedUtc.ShouldBe(Now);
+        result.Cursors.Single().LastTs.ShouldBe(Id(13));
+        result.Cursors.Single().LastActivityUtc.ShouldBe(Now);
+    }
+
+    [Test]
+    public async Task A_notification_dated_in_the_future_is_taken_with_the_time_of_the_pass_in_a_first_read()
+    {
+        AddRange(1, 2, n => Now.AddHours(-1).AddSeconds(n));
+        _server.Add(Note(3, created: Now.AddYears(500)));
+
+        var result = await FetchAsync(Account());
+
+        result.Messages.ShouldAllBe(message => message.ReceivedUtc <= Now);
+        result.Messages.Single(message => message.ExternalId == ExternalId(3)).ReceivedUtc.ShouldBe(Now);
+    }
+
+    [Test]
+    public async Task A_page_that_only_holds_older_ids_than_the_stored_cursor_does_not_move_the_cursor_back()
+    {
+        _server.Handler.On(ListPath, _ => FakeMastodonAnswer.Json("[" + Note(5, created: Now.AddHours(-3)).ToJsonString() + "]"));
+        var stored = Cursor(Id(10));
+
+        var result = await FetchAsync(Account(), [stored]);
+
+        result.Cursors.Single().LastTs.ShouldBe(Id(10));
+        result.Cursors.Single().LastActivityUtc.ShouldBe(stored.LastActivityUtc);
+    }
+
+    [Test]
+    public async Task An_absurdly_high_id_is_accepted_once_and_the_cursor_never_comes_back_from_it()
+    {
+        const string Huge = "999999999999999999999999";
+        var huge = MastodonTestJson.Notification(Huge, created: Iso(Now.AddHours(-1)));
+        _server.Handler.On(ListPath, _ => FakeMastodonAnswer.Json("[" + huge + "]"));
+
+        var first = await FetchAsync(Account(), [Cursor(Id(10))]);
+        _server.Handler.On(ListPath, _ => FakeMastodonAnswer.Json("[" + Note(11).ToJsonString() + "]"));
+        var second = await FetchAsync(Account(), first.Cursors);
+
+        first.Cursors.Single().LastTs.ShouldBe(Huge);
+        second.Cursors.Single().LastTs.ShouldBe(Huge);
+    }
+
+    [Test]
     public async Task A_later_page_that_is_always_too_large_is_asked_with_40_then_10_then_1_and_the_cursor_stays()
     {
         AddRange(11, 10 + PageSize, n => Now.AddHours(-1).AddSeconds(n));

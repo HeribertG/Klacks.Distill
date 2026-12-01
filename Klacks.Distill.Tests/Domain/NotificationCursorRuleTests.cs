@@ -64,6 +64,46 @@ public class NotificationCursorRuleTests
         cursor.LastActivityUtc.ShouldBe(Created);
     }
 
+    [TestCase("119")]
+    [TestCase("99")]
+    [TestCase("120")]
+    public void An_id_that_is_not_newer_than_the_stored_one_does_not_move_the_cursor_back(string older)
+    {
+        var stored = Stored("120", Created.AddDays(-1));
+
+        var cursor = NotificationCursorRule.Advance(stored, AccountId, older, Created, Polled);
+
+        cursor.LastTs.ShouldBe("120");
+        cursor.LastActivityUtc.ShouldBe(stored.LastActivityUtc);
+        cursor.LastPolledUtc.ShouldBe(Polled);
+    }
+
+    [Test]
+    public void An_absurdly_high_id_is_accepted_but_the_cursor_stays_monotonic()
+    {
+        const string Huge = "999999999999999999999999";
+        var stored = Stored("120", Created.AddDays(-1));
+
+        var jumped = NotificationCursorRule.Advance(stored, AccountId, Huge, Created, Polled);
+        var afterwards = NotificationCursorRule.Advance(jumped, AccountId, "121", Created, Polled);
+
+        jumped.LastTs.ShouldBe(Huge);
+        afterwards.LastTs.ShouldBe(Huge);
+    }
+
+    [TestCase("")]
+    [TestCase("abc")]
+    [TestCase("0123")]
+    public void A_stored_value_that_is_not_an_id_is_replaced_by_the_first_valid_id(string garbage)
+    {
+        var stored = Stored(garbage, Created.AddDays(-1));
+
+        var cursor = NotificationCursorRule.Advance(stored, AccountId, "5", Created, Polled);
+
+        cursor.LastTs.ShouldBe("5");
+        cursor.LastActivityUtc.ShouldBe(Created);
+    }
+
     [Test]
     public void The_stored_row_is_not_changed_by_an_advance()
     {

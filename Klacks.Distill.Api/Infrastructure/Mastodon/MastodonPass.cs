@@ -15,7 +15,8 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// page that reported no calls left, a failure, a page too large even for one notification, a refused token or the time limit; the 50-message cap is applied by
 /// <see cref="Select"/>. <see cref="Select"/> decides what is handed on and where the cursor moves: after a pass that ended normally the
 /// cursor moves to the newest valid id seen (noise needs no second look); after a pass that ended early, or that was cut by the
-/// message cap, it moves only to the newest notification actually handled, so nothing unread is passed over. A first read keeps the
+/// message cap, it moves only to the newest notification actually handled, so nothing unread is passed over. A notification the
+/// instance dates after the time of the pass is taken with the time of the pass, so the retention rule can purge it. A first read keeps the
 /// newest notifications of the account's window, at most the pass cap, of which at most the account's backlog budget are from before
 /// its boundary; the rest is counted as skipped. The window starts at the boundary less the backlog days while backlog budget remains,
 /// else at the boundary, and never before the retention floor.
@@ -177,7 +178,7 @@ internal sealed class MastodonPass
         Dropped += page.Dropped;
         foreach (var item in page.Items.Where(item => _itemIds.Add(item.Id)))
         {
-            _items.Add(item);
+            _items.Add(item.CreatedUtc > NowUtc ? item with { CreatedUtc = NowUtc } : item);
         }
 
         if (page.NewestId is { } newest && (NewestSeenId is null || NotificationCursorRule.CompareIds(newest, NewestSeenId) > 0))

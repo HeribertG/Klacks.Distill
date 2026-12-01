@@ -199,7 +199,7 @@ public sealed class MastodonApiClient(IHttpClientFactory httpClientFactory, ILog
         Guid accountId, string route, string host, string token, string path, IReadOnlyList<KeyValuePair<string, string>> query,
         CancellationToken cancellationToken)
     {
-        if (!string.Equals(NetworkHostRule.Normalize(host), host, StringComparison.Ordinal))
+        if (NetworkHostRule.Normalize(host) is not { } normalised || !string.Equals(normalised, host, StringComparison.Ordinal))
         {
             return NotSent(accountId, route, MastodonApiConstants.InvalidHostLabel, MastodonCallKind.Failed);
         }
