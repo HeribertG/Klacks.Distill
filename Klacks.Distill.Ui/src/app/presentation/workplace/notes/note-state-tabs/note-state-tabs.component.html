@@ -15,6 +15,7 @@
           [attr.aria-controls]="panelId"
           [attr.aria-label]="(shown !== null ? namedCountKey : labelKeys[option]) | translate: { name: labelKeys[option] | translate, count: shown }"
           [ngbTooltip]="labelKeys[option] | translate"
+          [disableTooltip]="nameShown()"
           container="body"
           placement="bottom"
           [attr.tabindex]="selected ? 0 : -1"
@@ -35,6 +36,7 @@
               <app-icon-list />
             }
           }
+          <span class="tab-name" aria-hidden="true">{{ labelKeys[option] | translate }}</span>
           @if (shown !== null) {
             <span class="tab-count" aria-hidden="true">{{ 'notes.state.tab-count' | translate: { count: shown } }}</span>
           }

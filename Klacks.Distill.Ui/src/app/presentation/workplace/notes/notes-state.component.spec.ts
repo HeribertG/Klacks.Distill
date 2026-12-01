@@ -175,7 +175,7 @@ describe('NotesComponent: note state', () => {
     await open(pageOf([note('a'), note('b')]));
 
     expect(Array.from(host.querySelectorAll('.state-tab')).map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open, 2', 'Stepped back, 3', 'Done, 1', 'All']);
-    expect(Array.from(host.querySelectorAll('.state-tab')).map(text)).toEqual(['(2)', '(3)', '(1)', '']);
+    expect(Array.from(host.querySelectorAll('.state-tab')).map((tab) => text(tab.querySelector('.tab-count') ?? document.createElement('i')))).toEqual(['(2)', '(3)', '(1)', '']);
     expect(host.querySelector('.state-tab[aria-selected="true"]')?.getAttribute('aria-label')).toBe('Open, 2');
     const card = cards()[0];
     expect(card.getAttribute('tabindex')).toBe('0');
@@ -341,15 +341,14 @@ describe('NotesComponent: note state', () => {
 
     it('tells the page how tall the sticky head is, so a card brought into view stops below it', async () => {
       const observed: Element[] = [];
-      let callback: () => void = () => undefined;
+      const handlers = new Map<Element, () => void>();
       vi.stubGlobal(
         'ResizeObserver',
         class {
-          constructor(handler: () => void) {
-            callback = handler;
-          }
+          constructor(private readonly handler: () => void) {}
           observe(target: Element): void {
             observed.push(target);
+            handlers.set(target, this.handler);
           }
           disconnect(): void {
             observed.length = 0;
@@ -360,9 +359,9 @@ describe('NotesComponent: note state', () => {
         await open(pageOf([note('a')]));
         Object.defineProperty(sticky(), 'offsetHeight', { value: 117, configurable: true });
 
-        callback();
+        handlers.get(sticky())?.();
 
-        expect(observed).toEqual([sticky()]);
+        expect(observed).toContain(sticky());
         expect((host.querySelector('.notes-page') as HTMLElement).style.getPropertyValue('--notes-sticky-height')).toBe('117px');
       } finally {
         vi.unstubAllGlobals();

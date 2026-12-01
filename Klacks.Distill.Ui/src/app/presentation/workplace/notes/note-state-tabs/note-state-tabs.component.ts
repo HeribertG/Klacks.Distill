@@ -2,9 +2,12 @@
 
 /**
  * The state tabs above the note list: Open, Stepped back and Done with their counts, and All without one, drawn like the tabs of
- * Klacks (standard-tabs.scss) as icons only (inbox, bent arrow back, check in a circle, list), each with the count as a number
- * beside the icon. The name of a tab is its accessible name ("Open, 82"; just the name where there is no count) and its tooltip,
- * which also shows on keyboard focus; the tab row never wraps. The tab "Stepped back" is shown only while it has notes (its count
+ * Klacks (standard-tabs.scss) as icons (inbox, bent arrow back, check in a circle, list), each with the count as a number
+ * beside the icon. Where the row itself is wide enough (a container query on this component, not a window width) each tab shows
+ * its name too, between icon and count; the name is always in the DOM and only the style shows it. The accessible name of a tab
+ * is the same in both states ("Open, 82"; just the name where there is no count), so the visible name and count are hidden from
+ * assistive technology. The name is a tooltip only while it is not shown as text; the tooltip also shows on keyboard focus. The
+ * tab row never wraps. The tab "Stepped back" is shown only while it has notes (its count
  * is above 0) or is the chosen tab (so nobody stands on a tab that is not there); while the counts are not there it is hidden. The
  * arrow keys, Home and End work over the tabs that are shown. They are real tabs: a tablist with a name, four tabs with aria-selected, aria-controls on the
  * list panel of the page and a roving tabindex (the chosen tab is in the Tab order, the others are reached with the arrow keys).
@@ -15,7 +18,19 @@
  * @param counts - The counts of the tabs; null while they are not there (no numbers are shown then)
  * @param chosen - Emits the tab that is clicked or reached by a key
  */
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, output, viewChildren } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { NOTE_STATE_FILTERS } from '../../../../domain/constants/note-state.constants';
@@ -35,6 +50,8 @@ const RTL = 'rtl';
 const DIRECTION_ATTRIBUTE = '[dir]';
 const STEP = 1;
 const HIDDEN_WHILE_EMPTY: NoteStateFilter = 'SteppedBack';
+const NAME_SELECTOR = '.tab-name';
+const DISPLAY_NONE = 'none';
 
 @Component({
   selector: 'app-note-state-tabs',
@@ -46,6 +63,8 @@ const HIDDEN_WHILE_EMPTY: NoteStateFilter = 'SteppedBack';
 export class NoteStateTabsComponent {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly tabs = viewChildren<ElementRef<HTMLButtonElement>>('tab');
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly nameDisplayed = signal(false);
 
   readonly state = input.required<NoteStateFilter>();
   readonly counts = input.required<NoteStateCounts | null>();
@@ -58,6 +77,11 @@ export class NoteStateTabsComponent {
   protected readonly panelId = NOTE_STATE_PANEL_ID;
   protected readonly namedCountKey = NOTE_STATE_TAB_NAMED_COUNT_KEY;
   protected readonly tabId = noteStateTabId;
+  protected readonly nameShown = this.nameDisplayed.asReadonly();
+
+  constructor() {
+    afterNextRender(() => this.watchNameDisplay());
+  }
 
   protected countOf(state: NoteStateFilter): number | null {
     const counts = this.counts();
@@ -91,6 +115,19 @@ export class NoteStateTabsComponent {
     const next = current + (forward ? STEP : -STEP);
     if (next > last) return 0;
     return next < 0 ? last : next;
+  }
+
+  private watchNameDisplay(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    const host = this.element.nativeElement;
+    const read = (): void => {
+      const name = host.querySelector(NAME_SELECTOR);
+      this.nameDisplayed.set(name !== null && globalThis.getComputedStyle(name).display !== DISPLAY_NONE);
+    };
+    const observer = new ResizeObserver(read);
+    observer.observe(host);
+    this.destroyRef.onDestroy(() => observer.disconnect());
+    read();
   }
 
   private isRightToLeft(): boolean {

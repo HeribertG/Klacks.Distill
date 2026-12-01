@@ -4,11 +4,13 @@ $tab-size: 44px;
 $tab-gap: 4px;
 $tab-padding-inline: 6px;
 $band-padding-inline: 8px;
+$name-min-inline-size: 520px;
 $active-tab-tint: 20%;
 $active-tab-weight: 600;
 $active-tab-fill: color-mix(in srgb, var(--colorHeadline) $active-tab-tint, var(--backgroundColorWorkplace));
 
 :host {
+  container-type: inline-size;
   display: block;
   flex: 1 1 auto;
   min-width: 0;
@@ -34,6 +36,16 @@ $active-tab-fill: color-mix(in srgb, var(--colorHeadline) $active-tab-tint, var(
   min-height: $tab-size;
   padding: 0 $tab-padding-inline;
   white-space: nowrap;
+}
+
+.tab-name {
+  display: none;
+}
+
+@container (min-width: #{$name-min-inline-size}) {
+  .tab-name {
+    display: inline;
+  }
 }
 
 .standard-tabs-header .nav-tabs .nav-item .nav-link {

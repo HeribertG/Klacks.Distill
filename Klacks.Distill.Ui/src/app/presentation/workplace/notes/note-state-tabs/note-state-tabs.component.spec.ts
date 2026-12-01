@@ -38,6 +38,8 @@ describe('NoteStateTabsComponent', () => {
 
   const tabs = (): HTMLButtonElement[] => Array.from(host.querySelectorAll('[role="tab"]'));
   const text = (element: Element): string => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const countText = (tab: Element): string => text(tab.querySelector('.tab-count') ?? document.createElement('i'));
+  const nameText = (tab: Element): string => text(tab.querySelector('.tab-name') ?? document.createElement('i'));
   const press = (index: number, key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
     tabs()[index].dispatchEvent(event);
@@ -53,7 +55,7 @@ describe('NoteStateTabsComponent', () => {
       const list = host.querySelector('[role="tablist"]');
       expect(list?.getAttribute('aria-label')).toBe('Notes by state');
       expect(host.querySelector('[role="group"]')).toBeNull();
-      expect(tabs().map(text)).toEqual(['(12)', '(4)', '(3)', '']);
+      expect(tabs().map(countText)).toEqual(['(12)', '(4)', '(3)', '']);
       expect(tabs().map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open, 12', 'Stepped back, 4', 'Done, 3', 'All']);
       expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false']);
       expect(tabs().every((tab) => tab.type === 'button' && !tab.hasAttribute('aria-pressed'))).toBe(true);
@@ -84,7 +86,7 @@ describe('NoteStateTabsComponent', () => {
     it('shows no numbers while the counts are not there', async () => {
       await create('Done', null);
 
-      expect(tabs().map(text)).toEqual(['', '', '']);
+      expect(tabs().map(countText)).toEqual(['', '', '']);
       expect(tabs().map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open', 'Done', 'All']);
       expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
     });
@@ -187,11 +189,15 @@ describe('NoteStateTabsComponent', () => {
       expect(tabs().every((tab) => tab.querySelector('svg')?.getAttribute('aria-hidden') === 'true')).toBe(true);
     });
 
-    it('shows no word in a tab, only the icon and the count as a number, and hides the count from the accessible name (it is in the label)', async () => {
+    it('has icon, name and count in this order in every tab, the name and the count hidden from assistive technology', async () => {
       await create('Done', COUNTS);
 
+      expect(tabs().map(nameText)).toEqual(['Open', 'Stepped back', 'Done', 'All']);
       for (const tab of tabs()) {
-        expect(text(tab)).toMatch(/^(\(\d+\))?$/);
+        const parts = Array.from(tab.children).map((child) => (child.tagName.toLowerCase().startsWith('app-icon') ? 'icon' : child.className));
+        expect(parts[0]).toBe('icon');
+        expect(parts[1]).toBe('tab-name');
+        expect(tab.querySelector('.tab-name')?.getAttribute('aria-hidden')).toBe('true');
         expect(tab.querySelector('.tab-count')?.getAttribute('aria-hidden') ?? 'true').toBe('true');
       }
       expect(tabs()[3].querySelector('.tab-count')).toBeNull();
@@ -239,6 +245,90 @@ describe('NoteStateTabsComponent', () => {
       expect(rules).toMatch(/white-space:\s*nowrap/);
       expect(tabs().map((tab) => tab.getAttribute('tabindex'))).toEqual(['-1', '-1', '0', '-1']);
       expect(tabs().every((tab) => tab.getAttribute('role') === 'tab')).toBe(true);
+    });
+  });
+
+  describe('the name beside the icon where the row is wide enough', () => {
+    const MEASURED_ROW_WIDTHS = { de: 482.1, en: 449.1, fr: 486.3, it: 483.2 };
+    const SLACK_LIMIT = 80;
+    const styleText = (): string =>
+      Array.from(document.querySelectorAll('style'))
+        .map((sheet) => sheet.textContent ?? '')
+        .join(' ');
+    const threshold = (): number => Number(styleText().match(/@container\s*\(min-width:\s*(\d+(?:\.\d+)?)px\)/)?.[1] ?? Number.NaN);
+
+    it('is switched by the width of the row itself, with a threshold that covers the widest measured row and leaves a margin', async () => {
+      await create('Open', COUNTS);
+
+      const widest = Math.max(...Object.values(MEASURED_ROW_WIDTHS));
+      expect(styleText()).toMatch(/container-type:\s*inline-size/);
+      expect(threshold()).toBeGreaterThanOrEqual(widest);
+      expect(threshold()).toBeLessThanOrEqual(widest + SLACK_LIMIT);
+    });
+
+    it('hides the name by default and shows it only inside the container query', async () => {
+      await create('Open', COUNTS);
+
+      const css = styleText();
+      const start = css.indexOf('@container');
+      expect(start).toBeGreaterThan(-1);
+      expect(css.slice(0, start)).toMatch(/\.tab-name[^{]*\{\s*display:\s*none/);
+      expect(css.slice(0, start)).not.toMatch(/\.tab-name[^{]*\{\s*display:\s*inline/);
+      expect(css.slice(start)).toMatch(/\.tab-name[^{]*\{\s*display:\s*inline/);
+    });
+
+    it('keeps the accessible name the same whether the name is shown or not, and carries it once', async () => {
+      await create('Open', { ...COUNTS, open: 82 });
+
+      expect(tabs()[0].getAttribute('aria-label')).toBe('Open, 82');
+      expect(tabs()[0].querySelector('.tab-name')?.getAttribute('aria-hidden')).toBe('true');
+      expect(tabs()[0].querySelector('.tab-count')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    describe('the tooltip', () => {
+      let handlers: (() => void)[];
+      const showName = (shown: boolean): void => {
+        host.querySelectorAll<HTMLElement>('.tab-name').forEach((name) => name.style.setProperty('display', shown ? 'inline' : 'none'));
+        handlers.forEach((handler) => handler());
+        fixture.detectChanges();
+      };
+      const hover = (index: number): string | undefined => {
+        tabs()[index].dispatchEvent(new Event('mouseenter'));
+        fixture.detectChanges();
+        const shown = document.querySelector('ngb-tooltip-window')?.textContent?.trim();
+        tabs()[index].dispatchEvent(new Event('mouseleave'));
+        fixture.detectChanges();
+        return shown;
+      };
+
+      beforeEach(() => {
+        handlers = [];
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            constructor(handler: () => void) {
+              handlers.push(handler);
+            }
+            observe(): void {}
+            disconnect(): void {}
+          },
+        );
+      });
+
+      afterEach(() => vi.unstubAllGlobals());
+
+      it('shows only while the name is not shown as text, and again when the row gets narrow', async () => {
+        await create('Open', COUNTS);
+
+        showName(false);
+        expect(hover(2)).toBe('Done');
+
+        showName(true);
+        expect(hover(2)).toBeUndefined();
+
+        showName(false);
+        expect(hover(2)).toBe('Done');
+      });
     });
   });
 
