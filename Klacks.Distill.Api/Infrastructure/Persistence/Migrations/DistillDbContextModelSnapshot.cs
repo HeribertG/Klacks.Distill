@@ -800,9 +800,14 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_source_account_linked_device_user")
                         .HasFilter("\"kind\" IN (3, 4)");
 
+                    b.HasIndex(new[] { "Kind", "Host", "ExternalUserId" }, "ix_source_account_mastodon_user")
+                        .IsUnique()
+                        .HasDatabaseName("ix_source_account_mastodon_user")
+                        .HasFilter("\"kind\" = 5");
+
                     b.ToTable("source_account", null, t =>
                         {
-                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2) OR (kind = 2 AND auth_kind = 3) OR (kind = 3 AND auth_kind = 4) OR (kind = 4 AND auth_kind = 4)");
+                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2) OR (kind = 2 AND auth_kind = 3) OR (kind = 3 AND auth_kind = 4) OR (kind = 4 AND auth_kind = 4) OR (kind = 5 AND auth_kind = 5)");
 
                             t.HasCheckConstraint("ck_source_account_linked_device_ids", "kind NOT IN (3, 4) OR coalesce(external_user_id, '') ~ '^[A-Z2-7]{26}$'");
 
@@ -811,6 +816,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_source_account_linked_device_no_backlog", "kind NOT IN (3, 4) OR (chat_backlog_boundary_utc IS NULL AND chat_backlog_taken = 0 AND chat_backlog_closed_utc IS NULL)");
 
                             t.HasCheckConstraint("ck_source_account_mail_mode", "kind <> 0 OR processing_mode = 0");
+
+                            t.HasCheckConstraint("ck_source_account_mastodon_ids", "kind <> 5 OR (length(btrim(host)) > 0 AND use_ssl = true AND port = 443 AND coalesce(external_user_id, '') ~ '^[0-9]{1,24}$')");
 
                             t.HasCheckConstraint("ck_source_account_slack_ids", "kind <> 1 OR (length(btrim(coalesce(external_team_id, ''))) > 0 AND length(btrim(coalesce(external_user_id, ''))) > 0)");
 

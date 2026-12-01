@@ -136,6 +136,26 @@ public interface ISourceAccountRepository
         Guid accountId, string telegramUserId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Inserts a Mastodon account unless one for the same instance host and Mastodon account id exists. The filtered unique index decides
+    /// a race: the loser gets false and nothing is written. An account of another pair, a host that
+    /// <see cref="Domain.Services.NetworkHostRule"/> changes or refuses, an external user id that is not a
+    /// <see cref="Domain.Services.MastodonId"/>, or a protected secret over <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/>
+    /// characters is refused with an <see cref="ArgumentException"/> before anything is written.
+    /// </summary>
+    /// <returns>False when such an account exists already</returns>
+    Task<bool> AddMastodonAsync(SourceAccount account, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores a renewed Mastodon token, and only for the Mastodon account with this id whose stored host and external user id equal the
+    /// given ones; clears the "needs sign-in" flag and the last error. Cursors, references and notes stay. A protected secret over
+    /// <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/> characters is refused with an <see cref="ArgumentException"/>
+    /// before anything is written.
+    /// </summary>
+    /// <returns>False when no such Mastodon account exists; nothing is written then</returns>
+    Task<bool> SaveRenewedMastodonTokenAsync(
+        Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores the processing mode of an account, whether its notify-only notes show a text preview (design Amendment A) and whether
     /// messages from bots and apps are read. Existing references keep their AI flag.
     /// </summary>

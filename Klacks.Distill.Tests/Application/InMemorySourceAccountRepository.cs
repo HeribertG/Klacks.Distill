@@ -205,6 +205,43 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(!exists);
     }
 
+    public Task<bool> AddMastodonAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsMastodon(account) || NetworkHostRule.Normalize(account.Host) != account.Host || !MastodonId.IsId(account.ExternalUserId))
+        {
+            throw new ArgumentException("Not a Mastodon account with a normalised host and a numeric account id.", nameof(account));
+        }
+
+        var exists = _accounts.Values.Any(stored => stored.Kind == SourceKind.Mastodon
+            && stored.Host == account.Host
+            && stored.ExternalUserId == account.ExternalUserId);
+        if (!exists)
+        {
+            _accounts[account.Id] = Copy(account);
+        }
+
+        Calls.Add($"AddMastodon:{!exists}");
+        return Task.FromResult(!exists);
+    }
+
+    public Task<bool> SaveRenewedMastodonTokenAsync(
+        Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account)
+            && account.Kind == SourceKind.Mastodon
+            && account.Host == host
+            && account.ExternalUserId == externalUserId;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.NeedsSignIn = false;
+            account.LastError = null;
+        }
+
+        Calls.Add($"RenewMastodon:{found}");
+        return Task.FromResult(found);
+    }
+
     public Task<bool> SaveRenewedTelegramSessionAsync(
         Guid accountId, string telegramUserId, string usedProtectedSecret, string protectedSecret, CancellationToken cancellationToken)
     {

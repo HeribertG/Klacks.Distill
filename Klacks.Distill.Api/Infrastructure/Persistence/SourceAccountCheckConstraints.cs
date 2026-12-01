@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
 
@@ -13,7 +14,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// with NotifyOnly (owner decision: no Telegram content ever reaches a model). <see cref="TelegramIds"/> requires the api_id and the
 /// Telegram user id on a Telegram row. <see cref="LinkedDeviceMode"/>, <see cref="LinkedDeviceIds"/> and
 /// <see cref="LinkedDeviceNoBacklog"/> allow a WhatsApp or Signal row only as NotifyOnly, with a keyed own id and without backlog
-/// values.
+/// values. <see cref="MastodonIds"/> requires a host, TLS, port 443 and a numeric account id on a Mastodon row (the host itself is
+/// checked by code); the filtered unique index on kind, host and account id keeps one account per instance and Mastodon account.
+/// A Mastodon row has no mode check: it may be Distill or NotifyOnly.
 /// </summary>
 public static class SourceAccountCheckConstraints
 {
@@ -27,6 +30,8 @@ public static class SourceAccountCheckConstraints
     public const string LinkedDeviceIdsName = "ck_source_account_linked_device_ids";
     public const string LinkedDeviceNoBacklogName = "ck_source_account_linked_device_no_backlog";
     public const string LinkedDeviceUserIndexName = "ix_source_account_linked_device_user";
+    public const string MastodonIdsName = "ck_source_account_mastodon_ids";
+    public const string MastodonUserIndexName = "ix_source_account_mastodon_user";
 
     private const string PairSeparator = " OR ";
 
@@ -58,4 +63,10 @@ public static class SourceAccountCheckConstraints
         $"kind NOT IN ({LinkedDeviceKinds}) OR (chat_backlog_boundary_utc IS NULL AND chat_backlog_taken = 0 AND chat_backlog_closed_utc IS NULL)";
 
     public static string LinkedDeviceUserFilter { get; } = $"\"kind\" IN ({LinkedDeviceKinds})";
+
+    public static string MastodonIds { get; } =
+        $"kind <> {(int)SourceKind.Mastodon} OR (length(btrim(host)) > 0 AND use_ssl = true AND port = {MastodonDefaults.HttpsPort} " +
+        $"AND coalesce(external_user_id, '') ~ '^[0-9]{{1,{MastodonId.MaxLength}}}$')";
+
+    public static string MastodonUserFilter { get; } = $"\"kind\" = {(int)SourceKind.Mastodon}";
 }

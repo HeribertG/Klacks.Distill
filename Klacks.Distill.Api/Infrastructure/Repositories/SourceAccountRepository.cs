@@ -19,7 +19,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <see cref="SourceProcessingRules.AllowsModeChoice"/>), and an undefined mode is never stored at all. A Telegram account is added
 /// only once per Telegram user (filtered unique index); its protected secret (api_hash and session) is refused before the database
 /// when it is longer than <see cref="FieldLimits.MaxProtectedSecretLength"/>. A WhatsApp or Signal account is added only once per kind
-/// and keyed own id (filtered unique index), and its narrow writes (re-link, last error, last sync) touch linked-device rows only.
+/// and keyed own id (filtered unique index), and the narrow writes of a linked device (re-link, last error, last sync) touch linked-device
+/// rows only. A Mastodon account is added only once per instance host and Mastodon account id (filtered unique index), after the host and
+/// the account id passed their rules.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SourceAccountRepository(DistillDbContext context) : ISourceAccountRepository
@@ -28,6 +30,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     private const string MissingSlackIdsMessage = "A Slack account needs both its team id and its user id.";
     private const string NotTelegramMessage = "The account is not a Telegram account.";
     private const string MissingTelegramIdsMessage = "A Telegram account needs its api_id and its Telegram user id.";
+    private const string NotMastodonMessage = "The account is not a Mastodon account with a Mastodon token.";
+    private const string InvalidMastodonIdentityMessage = "A Mastodon account needs a normalised instance host and a numeric account id.";
     private const string ProtectedSecretTooLongMessage = "The protected secret is longer than the stored column allows.";
     private const string NotLinkedDeviceMessage = "Only a WhatsApp or Signal account can be added here.";
     private const string MissingOwnKeyMessage = "A linked-device account needs its keyed own id.";
@@ -235,6 +239,59 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
             context.Entry(account).State = EntityState.Detached;
             return false;
         }
+    }
+
+    public async Task<bool> AddMastodonAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsMastodon(account))
+        {
+            throw new ArgumentException(NotMastodonMessage, nameof(account));
+        }
+
+        if (NetworkHostRule.Normalize(account.Host) != account.Host || !MastodonId.IsId(account.ExternalUserId))
+        {
+            throw new ArgumentException(InvalidMastodonIdentityMessage, nameof(account));
+        }
+
+        RefuseOverlongSecret(account.ProtectedSecret, nameof(account));
+        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
+            stored => stored.Kind == SourceKind.Mastodon && stored.Host == account.Host && stored.ExternalUserId == account.ExternalUserId,
+            cancellationToken);
+        if (exists)
+        {
+            return false;
+        }
+
+        context.SourceAccounts.Add(account);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            context.Entry(account).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public async Task<bool> SaveRenewedMastodonTokenAsync(
+        Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        RefuseOverlongSecret(protectedSecret, nameof(protectedSecret));
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId
+                && account.Kind == SourceKind.Mastodon
+                && account.AuthKind == SourceAuthKind.MastodonToken
+                && account.Host == host
+                && account.ExternalUserId == externalUserId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.NeedsSignIn, false)
+                    .SetProperty(account => account.LastError, (string?)null),
+                cancellationToken);
+        return updated > 0;
     }
 
     public async Task<bool> SaveRenewedTelegramSessionAsync(
