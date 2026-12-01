@@ -1,0 +1,120 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { NoteListItem } from '../models/notes/note-list-item.interface';
+import { directOpenLink, noteOpenAction, safeOutlookUrl } from './note-open-link.helper';
+
+const OUTLOOK = 'https://outlook.live.com/owa/?ItemID=AQMk%3D&exvsurl=1&viewmodel=ReadMessageItem';
+const GMAIL_SEARCH = 'https://mail.google.com/mail/u/?authuser=me%40gmail.com#search/in%3Aanywhere%20rfc822msgid%3Aabc%40example.org';
+const GMAIL_START = 'https://mail.google.com/mail/u/?authuser=me%40gmail.com';
+const GMX = 'https://www.gmx.net/mail/';
+const SLACK = 'https://team.slack.com/archives/D1/p1';
+const TELEGRAM = 'https://t.me/c/1234567890/88';
+
+const note = (overrides: Partial<NoteListItem>): NoteListItem =>
+  ({
+    messageRefId: 'ref-1',
+    sourceAccountId: 'a-1',
+    sourceAccountName: 'Privat',
+    platform: 'Mail',
+    chatContext: null,
+    openUrl: null,
+    ...overrides,
+  }) as NoteListItem;
+
+const direct = (kind: 'Exact' | 'Search' | 'Mailbox', openUrl: string, extra: Partial<NoteListItem> = {}): NoteListItem =>
+  note({ openUrl, openLinkKind: kind, openVia: 'Direct', ...extra });
+
+describe('note open links', () => {
+  describe('directOpenLink', () => {
+    it('accepts the exact link of a Slack and of a Telegram note', () => {
+      expect(directOpenLink(direct('Exact', SLACK, { platform: 'Slack', chatContext: 'DirectMessage' }))).toBe(SLACK);
+      expect(directOpenLink(direct('Exact', TELEGRAM, { platform: 'Telegram', chatContext: 'Mention' }))).toBe(TELEGRAM);
+    });
+
+    it('gives no link without a link kind, however valid the address is', () => {
+      expect(directOpenLink(note({ platform: 'Slack', openUrl: SLACK }))).toBeNull();
+      expect(directOpenLink(note({ platform: 'Slack', openUrl: SLACK, openLinkKind: null, openVia: null }))).toBeNull();
+    });
+
+    it('never takes the address of one chat platform for the other, nor an exact link for a mail', () => {
+      expect(directOpenLink(direct('Exact', TELEGRAM, { platform: 'Slack' }))).toBeNull();
+      expect(directOpenLink(direct('Exact', SLACK, { platform: 'Telegram' }))).toBeNull();
+      expect(directOpenLink(direct('Exact', SLACK, { platform: 'Mail' }))).toBeNull();
+    });
+
+    it.each([
+      [GMAIL_SEARCH, 'Search'],
+      [GMAIL_START, 'Mailbox'],
+      [GMX, 'Mailbox'],
+      ['https://www.gmx.ch/mail/', 'Mailbox'],
+      ['https://web.de/email/', 'Mailbox'],
+      ['https://www.icloud.com/mail', 'Mailbox'],
+    ] as const)('accepts the mail link %s of kind %s', (address, kind) => {
+      expect(directOpenLink(direct(kind, address))).toBe(new URL(address).href);
+    });
+
+    it.each([
+      ['https://evil.example/mail/', 'Mailbox'],
+      ['https://www.gmx.net.evil.example/', 'Mailbox'],
+      ['http://www.gmx.net/mail/', 'Mailbox'],
+      ['https://user@www.gmx.net/mail/', 'Mailbox'],
+      [GMX, 'Search'],
+      [SLACK, 'Mailbox'],
+      ['javascript:alert(1)', 'Search'],
+    ] as const)('refuses the mail link %s of kind %s', (address, kind) => {
+      expect(directOpenLink(direct(kind, address))).toBeNull();
+    });
+
+    it('refuses a search or mailbox link on a chat note', () => {
+      expect(directOpenLink(direct('Mailbox', GMX, { platform: 'Slack' }))).toBeNull();
+      expect(directOpenLink(direct('Search', GMAIL_SEARCH, { platform: 'Telegram' }))).toBeNull();
+    });
+
+    it('gives no direct link for an address the API left to the click', () => {
+      expect(directOpenLink(note({ openUrl: GMX, openLinkKind: 'Mailbox', openVia: 'OnRequest' }))).toBeNull();
+      expect(directOpenLink(note({ openUrl: null, openLinkKind: 'Mailbox', openVia: 'Direct' }))).toBeNull();
+    });
+  });
+
+  describe('noteOpenAction', () => {
+    it('is direct for a checked direct link and none for an unchecked one', () => {
+      expect(noteOpenAction(direct('Exact', SLACK, { platform: 'Slack' }))).toBe('direct');
+      expect(noteOpenAction(direct('Mailbox', GMX))).toBe('direct');
+      expect(noteOpenAction(direct('Mailbox', 'https://evil.example/'))).toBe('none');
+    });
+
+    it('asks on request only for an exact link of a mail note the API marks so', () => {
+      expect(noteOpenAction(note({ openLinkKind: 'Exact', openVia: 'OnRequest' }))).toBe('on-request');
+      expect(noteOpenAction(note({ platform: 'LinkedIn', openLinkKind: 'Exact', openVia: 'OnRequest' }))).toBe('on-request');
+      expect(noteOpenAction(note({ platform: 'Slack', openLinkKind: 'Exact', openVia: 'OnRequest' }))).toBe('none');
+      expect(noteOpenAction(note({ chatContext: 'Reply', openLinkKind: 'Exact', openVia: 'OnRequest' }))).toBe('none');
+      expect(noteOpenAction(note({ openLinkKind: 'Search', openVia: 'OnRequest' }))).toBe('none');
+    });
+
+    it('is none for a note without link kind', () => {
+      expect(noteOpenAction(note({}))).toBe('none');
+      expect(noteOpenAction(note({ openVia: 'OnRequest' }))).toBe('none');
+    });
+  });
+
+  describe('safeOutlookUrl', () => {
+    it.each([OUTLOOK, 'https://outlook.office.com/owa/?ItemID=x', 'https://outlook.office365.com/owa/?ItemID=x'])('accepts the Outlook address %s', (value) => {
+      expect(safeOutlookUrl(value)).toBe(new URL(value).href);
+    });
+
+    it.each([
+      'https://outlook.live.com.evil.example/owa/?ItemID=x',
+      'http://outlook.live.com/owa/?ItemID=x',
+      'https://outlook.live.com/mail/?ItemID=x',
+      'https://outlook.live.com/owa/',
+      'https://outlook.live.com/owa/?',
+      'https://outlook.live.com/owa/?ItemID=x#y',
+      'https://user@outlook.live.com/owa/?ItemID=x',
+      'https://outlook.live.com:8443/owa/?ItemID=x',
+      'javascript:alert(1)',
+      'not an address',
+    ])('refuses the Outlook address %s', (value) => {
+      expect(safeOutlookUrl(value)).toBeNull();
+    });
+  });
+});

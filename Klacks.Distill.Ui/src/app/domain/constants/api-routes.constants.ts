@@ -45,6 +45,7 @@ export const profilePictureUrl = (version: number): string => `${ApiRoutes.PROFI
 export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCOUNTS}/${segment(id)}`;
 export const noteDoneUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/done`;
 export const noteKeptOpenUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/kept-open`;
+export const noteOpenLinkUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/open-link`;
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
 export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceAccountUrl(id)}/processing-mode`;

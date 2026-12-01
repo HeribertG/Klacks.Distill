@@ -16,6 +16,9 @@ Real browser behaviour cannot be proven by the unit specs (they check the attrib
 - After connecting a Slack account and after renewing its key, the browser must not offer to save or update any password; the key field is empty again after every answer.
 - Microphone tile, in a real browser (the specs use fakes, jsdom has no audio): the permission prompt appears once, the device names appear afterwards, the level meter moves while speaking, the playback is audible, and after leaving the profile page the browser shows no recording indicator any more. In Firefox the recording still works when the microphone does not allow 16 kHz.
 - "Open the original" on a Slack note opens Slack in a new tab; the Distill tab stays where it was and the new tab gets no referrer (check in the developer tools that `document.referrer` is empty there).
+- "Im Original öffnen" on a note of a Microsoft mailbox with "Öffnen in Outlook" set up (the icon button of the card, the same on every tab): a blank tab opens at once and turns into Outlook on the web with exactly that mail; the Distill tab stays; the new tab has no opener (`window.opener` is `null` in its developer tools) and no referrer. With the pop-up blocker set to block everything, a toast says that the browser blocked the new tab and the icon becomes a plain link: pressing it again opens the mail.
+- "In Gmail suchen" opens Gmail with a search whose result is the mail; "Postfach öffnen" (GMX, WEB.DE, iCloud) opens only the provider's start page, and its tooltip says so.
+- The same small icon sits at the end of each row of "Wichtigste Notizen" on the dashboard (before the arrow to the notes); a row without an open action keeps the empty room of the icon, so no row is shifted against another.
 
 ## Speech input: microphone test and the section "Sprache"
 

@@ -81,6 +81,8 @@ const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
   ...overrides,
 });
 
+const exact = (openUrl: string): Partial<NoteListItem> => ({ openUrl, openLinkKind: 'Exact', openVia: 'Direct' });
+
 const pageOf = (items: readonly NoteListItem[], totalCount = items.length, page = 1): PagedList<NoteListItem> => ({
   items,
   totalCount,
@@ -476,7 +478,7 @@ describe('NotesComponent', () => {
     });
 
     it('puts the open link as a primary button at the foot of the card, the topic as the title of the header and the "App" badge next to the sender', async () => {
-      await open(pageOf([chat({ senderIsBot: true, senderName: 'Jira', openUrl: SLACK_LINK })]));
+      await open(pageOf([chat({ senderIsBot: true, senderName: 'Jira', ...exact(SLACK_LINK) })]));
 
       expect(articles()[0].querySelector('header.note-head a.open-original-link')).toBeNull();
       expect(articles()[0].querySelector('.note-foot a.btn-primary.open-original-link')).not.toBeNull();
@@ -609,7 +611,7 @@ describe('NotesComponent', () => {
     });
 
     it('offers "Open in Slack" for a Slack address, in a new tab without opener and referrer', async () => {
-      await open(pageOf([chat({ openUrl: SLACK_LINK })]));
+      await open(pageOf([chat({ ...exact(SLACK_LINK) })]));
 
       const link = articles()[0].querySelector('a.open-original-link') as HTMLAnchorElement;
       expect(link.getAttribute('href')).toBe(SLACK_LINK);
@@ -624,7 +626,7 @@ describe('NotesComponent', () => {
     it.each(['https://Team.SLACK.com/archives/D1/p1', 'https://team.slack.com\\archives\\D1\\p1'])(
       'binds the address exactly as the check returns it, not the raw field, for %s',
       async (openUrl) => {
-        await open(pageOf([chat({ openUrl })]));
+        await open(pageOf([chat({ ...exact(openUrl) })]));
 
         const href = articles()[0].querySelector('a.open-original-link')?.getAttribute('href');
         expect(href).toBe(safeSlackOpenUrl(openUrl));
@@ -635,7 +637,7 @@ describe('NotesComponent', () => {
     it.each(['javascript:alert(1)', 'http://team.slack.com/archives/D1/p1', 'https://slack.com.evil.example/x', 'https://evil.example/x', 'https://slack.com/x'])(
       'offers no link for the address %s',
       async (openUrl) => {
-        await open(pageOf([chat({ openUrl })]));
+        await open(pageOf([chat({ ...exact(openUrl) })]));
 
         expect(articles()[0].querySelector('a')).toBeNull();
       },
@@ -653,9 +655,28 @@ describe('NotesComponent', () => {
       ['LinkedIn', SLACK_LINK],
       ['Reddit', 'https://t.me/c/1234567890/88'],
     ])('offers no link on a %s note even when it carries the valid chat address %s', async (platform, openUrl) => {
-      await open(pageOf([note({ platform, openUrl })]));
+      await open(pageOf([note({ platform, ...exact(openUrl) })]));
 
       expect(host.querySelector('.note-list a')).toBeNull();
+    });
+
+    it('offers the open command of a mail note by what the API says: Gmail search, mailbox page, Outlook on request; nothing for an unknown host or without a kind', async () => {
+      await open(
+        pageOf([
+          note({ messageRefId: 'r-1', openUrl: 'https://mail.google.com/mail/u/?authuser=me%40gmail.com#search/in%3Aanywhere%20rfc822msgid%3Aa%40b.example', openLinkKind: 'Search', openVia: 'Direct' }),
+          note({ messageRefId: 'r-2', openUrl: 'https://www.gmx.net/mail/', openLinkKind: 'Mailbox', openVia: 'Direct' }),
+          note({ messageRefId: 'r-3', openLinkKind: 'Exact', openVia: 'OnRequest' }),
+          note({ messageRefId: 'r-4', openUrl: 'https://webmail.evil.example/', openLinkKind: 'Mailbox', openVia: 'Direct' }),
+          note({ messageRefId: 'r-5', openUrl: 'https://www.gmx.net/mail/' }),
+        ]),
+      );
+
+      const foot = (index: number): Element | null => articles()[index].querySelector('.note-foot');
+      expect(foot(0)?.querySelector('a.open-original-link')?.getAttribute('title')).toBe('Search in Gmail (Gmail shows the mail as a search result)');
+      expect(foot(1)?.querySelector('a.open-original-link')?.getAttribute('title')).toBe('Open the mailbox (only its start page, not the mail)');
+      expect(foot(2)?.querySelector('button.open-original-link')?.getAttribute('title')).toBe('Open the original (Outlook then marks the mail as read)');
+      expect(foot(3)).toBeNull();
+      expect(foot(4)).toBeNull();
     });
 
     it('keeps the mail note exactly as it was: sender with address, subject', async () => {
@@ -670,7 +691,7 @@ describe('NotesComponent', () => {
 
     it('speaks German on a chat note', async () => {
       storedLanguage = 'de';
-      await open(pageOf([chat({ withoutAi: true, gistKind: 'ContentLabel', senderName: '', subject: '', gist: 'preview.voice', openUrl: SLACK_LINK })]));
+      await open(pageOf([chat({ withoutAi: true, gistKind: 'ContentLabel', senderName: '', subject: '', gist: 'preview.voice', ...exact(SLACK_LINK) })]));
 
       const article = articles()[0];
       expect(text(article)).toContain('Von jemandem');
@@ -692,7 +713,7 @@ describe('NotesComponent', () => {
     });
 
     it('offers "Open in Telegram" for a Telegram supergroup message, labelled for Telegram', async () => {
-      await open(pageOf([telegramChat({ chatContext: 'Mention', subject: 'Team Chat', openUrl: 'https://t.me/c/1234567890/88' })]));
+      await open(pageOf([telegramChat({ chatContext: 'Mention', subject: 'Team Chat', ...exact('https://t.me/c/1234567890/88') })]));
 
       const link = articles()[0].querySelector('.note-foot a.open-original-link') as HTMLAnchorElement;
       expect(link.getAttribute('title')).toBe('Open in Telegram');
@@ -716,13 +737,13 @@ describe('NotesComponent', () => {
       'tg://user?id=1',
       'javascript:alert(1)',
     ])('offers no link on a Telegram note for the address %s', async (openUrl) => {
-      await open(pageOf([telegramChat({ openUrl })]));
+      await open(pageOf([telegramChat({ ...exact(openUrl) })]));
 
       expect(articles()[0].querySelector('a.open-original-link')).toBeNull();
     });
 
     it('never takes a Telegram address for a Slack note, and keeps the Slack link and label of a Slack note', async () => {
-      await open(pageOf([chat({ messageRefId: 'r-1', openUrl: 'https://t.me/c/1234567890/88' }), chat({ messageRefId: 'r-2', openUrl: SLACK_LINK })]));
+      await open(pageOf([chat({ messageRefId: 'r-1', ...exact('https://t.me/c/1234567890/88') }), chat({ messageRefId: 'r-2', ...exact(SLACK_LINK) })]));
 
       expect(articles()[0].querySelector('a.open-original-link')).toBeNull();
       const slack = articles()[1].querySelector('a.open-original-link') as HTMLAnchorElement;

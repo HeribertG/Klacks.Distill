@@ -31,7 +31,6 @@ $note-max-columns: 4;
 $card-padding-block: 20px;
 $card-padding-inline: 20px;
 $note-title-size: 20px;
-$open-button-size: 44px;
 $bulk-button-size: 34px;
 
 // As many columns as fit, at least $note-min-width wide and never more than $note-max-columns; the cards of one row
@@ -256,16 +255,6 @@ $bulk-button-size: 34px;
   justify-content: flex-end;
   margin-top: auto;
   padding-top: 14px;
-}
-
-.open-original-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: $open-button-size;
-  height: $open-button-size;
-  padding: 0;
-  border-radius: 50%;
 }
 
 .note-card:focus-visible {

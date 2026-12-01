@@ -5,6 +5,7 @@
  * - the list (GET /api/notes) in a state tab;
  * - the counts of the tabs with their list time (GET /api/notes/counts);
  * - the owner's two facts per note (PUT/DELETE …/done and …/kept-open), which answer 204 without a state;
+ * - the open-link route (POST /api/notes/{id}/open-link, no body), which answers the address of a mail on request;
  * - "mark all shown done" (POST /api/notes/done) with the tab, the count, the list time and the tab's digest of one counts
  *   answer, each sent unchanged.
  *
@@ -18,9 +19,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiRoutes, noteDoneUrl, noteKeptOpenUrl } from '../../domain/constants/api-routes.constants';
+import { ApiRoutes, noteDoneUrl, noteKeptOpenUrl, noteOpenLinkUrl } from '../../domain/constants/api-routes.constants';
 import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
 import { BulkDoneTarget } from '../../domain/models/notes/bulk-done-target.interface';
+import { MailOpenLinkResolved } from '../../domain/models/notes/mail-open-link-resolved.interface';
 import { MarkShownDoneAnswer } from '../../domain/models/notes/mark-shown-done-answer.interface';
 import { MarkShownDoneRequest } from '../../domain/models/notes/mark-shown-done-request.interface';
 import { NoteAction } from '../../domain/models/notes/note-action.type';
@@ -54,6 +56,10 @@ export class DataNotesService {
       case 'release':
         return this.http.delete<void>(noteKeptOpenUrl(messageRefId));
     }
+  }
+
+  resolveOpenLink(messageRefId: string): Observable<MailOpenLinkResolved> {
+    return this.http.post<MailOpenLinkResolved>(noteOpenLinkUrl(messageRefId), null);
   }
 
   markShownDone(filter: NoteListFilter, target: BulkDoneTarget): Observable<MarkShownDoneAnswer> {

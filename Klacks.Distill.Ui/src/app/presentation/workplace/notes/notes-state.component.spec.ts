@@ -693,4 +693,22 @@ describe('NotesComponent: note state', () => {
       expect(host.querySelector('.mark-all-shown')).toBeNull();
     });
   });
+
+  describe('the open command in every tab', () => {
+    const SLACK_LINK = 'https://team.slack.com/archives/D1/p1';
+    const withLink = (topic: string, state: NoteListItem['state']): NoteListItem =>
+      note(topic, { state, platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK_LINK, openLinkKind: 'Exact', openVia: 'Direct' });
+    const outlook = (topic: string, state: NoteListItem['state']): NoteListItem => note(topic, { state, openLinkKind: 'Exact', openVia: 'OnRequest' });
+
+    it.each(['Open', 'SteppedBack', 'Done', 'All'] as const)('shows the open command of a linked note, an Outlook note and none for a plain mail in the tab %s', async (tab) => {
+      const state: NoteListItem['state'] = tab === 'All' ? 'Open' : tab;
+      await open(pageOf([withLink('slack', state), outlook('outlook', state), note('plain', { state })]), COUNTS, `/?state=${tab}`);
+
+      const [slack, microsoft, plain] = cards();
+      expect(slack.querySelector('.note-foot a.btn-primary.open-original-link')?.getAttribute('href')).toBe(SLACK_LINK);
+      expect(microsoft.querySelector('.note-foot button.open-original-link')).not.toBeNull();
+      expect(plain.querySelector('.note-foot')).toBeNull();
+      expect(plain.querySelector('.open-original-link')).toBeNull();
+    });
+  });
 });

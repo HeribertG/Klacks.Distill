@@ -559,6 +559,53 @@ describe('DashboardComponent', () => {
       expect(textOf(items[0].querySelector('.top-time'))).toMatch(/^\d{1,2}:\d{2}/);
     });
 
+    it('gives each of the most important notes the small open command, or its empty room so the rows keep their layout', async () => {
+      const slack = 'https://team.slack.com/archives/D1/p1';
+      await open({
+        newest: pagedOf([
+          dashboardNote('a', new Date(NOW - HOUR).toISOString(), {
+            importance: 5,
+            topic: 'Chat',
+            platform: 'Slack',
+            chatContext: 'DirectMessage',
+            openUrl: slack,
+            openLinkKind: 'Exact',
+            openVia: 'Direct',
+          }),
+          dashboardNote('b', new Date(NOW - 2 * HOUR).toISOString(), { importance: 4, topic: 'Plain' }),
+          dashboardNote('c', new Date(NOW - 3 * HOUR).toISOString(), { importance: 3, topic: 'Outlook', openLinkKind: 'Exact', openVia: 'OnRequest' }),
+          dashboardNote('d', new Date(NOW - 4 * HOUR).toISOString(), {
+            importance: 2,
+            topic: 'Mailbox',
+            openUrl: 'https://www.gmx.net/mail/',
+            openLinkKind: 'Mailbox',
+            openVia: 'Direct',
+          }),
+          dashboardNote('e', new Date(NOW - 5 * HOUR).toISOString(), {
+            importance: 1,
+            topic: 'Forged',
+            openUrl: 'https://evil.example/',
+            openLinkKind: 'Mailbox',
+            openVia: 'Direct',
+          }),
+        ]),
+      });
+
+      const rows = Array.from(tile('importance').querySelectorAll('.top-note'));
+      expect(rows.length).toBe(5);
+      expect(rows.every((row) => row.querySelector('app-note-open-button.note-open-compact') !== null)).toBe(true);
+      const control = (row: Element): Element | null => row.querySelector('app-note-open-button .open-original-link');
+      expect(control(rows[0])?.getAttribute('href')).toBe(slack);
+      expect(control(rows[0])?.getAttribute('aria-label')).toBe('Open "Chat" in Slack (new tab)');
+      expect(control(rows[0])?.getAttribute('title')).toBe('Open in Slack');
+      expect(control(rows[1])).toBeNull();
+      expect(control(rows[2])?.tagName).toBe('BUTTON');
+      expect(control(rows[3])?.getAttribute('href')).toBe('https://www.gmx.net/mail/');
+      expect(control(rows[4])).toBeNull();
+      expect(rows.map((row) => row.querySelector('.top-open') !== null)).toEqual([true, true, true, true, true]);
+      expect(rows[0].querySelector('app-note-open-button svg')?.getAttribute('width')).toBe('16');
+    });
+
     it('says "Nothing new." without new notes', async () => {
       await open({ newest: pagedOf([]) });
 

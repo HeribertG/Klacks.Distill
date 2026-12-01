@@ -9,7 +9,9 @@
  * abrufen" in the page head starts a pass. Below: a bar chart of the notes written in the last 14 days (every state, done ones too;
  * its link opens the tab "All"), the importance of the new
  * notes as a stacked bar with the most important ones, and the accounts as large icons with a count of their new notes and
- * a status dot. Each tile shows its own loading, error and retry; state, polling and requests live in the page service.
+ * a status dot. Each of the most important notes carries the small shared open command (NoteOpenButtonComponent), which keeps its
+ * room in the row when the note has no open action. Each tile shows its own loading, error and retry; state, polling and requests
+ * live in the page service.
  */
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -36,6 +38,7 @@ import { NoteListItem } from '../../../domain/models/notes/note-list-item.interf
 import { PipelineLastPass } from '../../../domain/models/pipeline/pipeline-last-pass.interface';
 import { SETTINGS_ACCOUNTS_FRAGMENT } from '../../../domain/constants/app-paths.constants';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
+import { NoteOpenButtonComponent } from '../../shared/note-open-button/note-open-button.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { ShortTimestampPipe } from '../../shared/pipes/short-timestamp.pipe';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
@@ -58,6 +61,7 @@ const DOT_CLASS_PREFIX = 'dot dot-';
     StatusDotComponent,
     AccountIconComponent,
     NoteWritingHintComponent,
+    NoteOpenButtonComponent,
     ShortTimestampPipe,
     ShownAccountNamePipe,
     RingGaugeComponent,

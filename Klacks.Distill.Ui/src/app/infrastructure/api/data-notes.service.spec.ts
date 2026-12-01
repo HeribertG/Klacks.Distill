@@ -144,4 +144,15 @@ describe('DataNotesService', () => {
     });
     request.flush({ marked: 12 });
   });
+
+  it('asks the open-link route with POST, no body and an encoded id', () => {
+    let answer: unknown = null;
+    service.resolveOpenLink('ref/1').subscribe((resolved) => (answer = resolved));
+
+    const request = http.expectOne('/api/notes/ref%2F1/open-link');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toBeNull();
+    request.flush({ linkKind: 'Exact', url: 'https://outlook.live.com/owa/?ItemID=x' });
+    expect(answer).toEqual({ linkKind: 'Exact', url: 'https://outlook.live.com/owa/?ItemID=x' });
+  });
 });

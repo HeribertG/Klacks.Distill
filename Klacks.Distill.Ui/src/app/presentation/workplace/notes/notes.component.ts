@@ -11,9 +11,8 @@
  * the API gives (gistKind): a summary as it is, the start of the other person's message as a labelled quotation in the
  * quotation marks of the language, Distill's own sentence as a labelled notice without quotation marks, and a label value
  * of a message without text as its translated label (one of the eight known values, otherwise the label "other", never the
- * raw value). A kind this UI does not know is shown like a summary. It offers "open in Slack/Telegram" in a new tab only for an address that passes the check of its platform
- * (safeTelegramOpenUrl for a Telegram note, which accepts only the supergroup message link https://t.me/c/<digits>/<digits>;
- * safeSlackOpenUrl for every other note), bound as the check returns it. Its label names the platform. An account name that is only a raw Slack team id is never shown (see accountName). Every text of a
+ * raw value). A kind this UI does not know is shown like a summary. The open command of a note is the shared NoteOpenButtonComponent (the
+ * foot of the card shows it only when the note has an open action). An account name that is only a raw Slack team id is never shown (see accountName). Every text of a
  * note is shown as plain text, never as HTML. A past deadline says "overdue" and today's says "today" in words, compared
  * with the browser's local calendar day (CLOCK). State and requests live in the page service, which ends with the page.
  * A page change brings the top of the page into view, so the new page starts at its first note. When the list is empty
@@ -70,7 +69,6 @@ import { NoteActionResult } from '../../../application/notes/note-action-result.
 import { NotesPageService } from '../../../application/notes/notes-page.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
-import { SLACK_PLATFORM, TELEGRAM_PLATFORM } from '../../../domain/constants/chat-platforms.constants';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
 import { BULK_DONE_STATES, NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN } from '../../../domain/constants/note-state.constants';
 import { FIRST_PAGE } from '../../../domain/constants/paging.constants';
@@ -90,8 +88,7 @@ import {
 } from '../../../domain/helpers/note-filter-query.helper';
 import { leavesStateTab, noteActionsFor } from '../../../domain/helpers/note-state-action.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
-import { safeSlackOpenUrl } from '../../../domain/helpers/slack-open-url.helper';
-import { safeTelegramOpenUrl } from '../../../domain/helpers/telegram-open-url.helper';
+import { noteOpenAction } from '../../../domain/helpers/note-open-link.helper';
 import { BulkDoneTarget } from '../../../domain/models/notes/bulk-done-target.interface';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { NoteAction } from '../../../domain/models/notes/note-action.type';
@@ -101,11 +98,11 @@ import { NoteListItem } from '../../../domain/models/notes/note-list-item.interf
 import { NoteStateFilter } from '../../../domain/models/notes/note-state-filter.type';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
 import { IconDoubleCheckComponent } from '../../icons/icon-double-check.component';
-import { IconOpenExternalComponent } from '../../icons/icon-open-external.component';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
+import { NoteOpenButtonComponent } from '../../shared/note-open-button/note-open-button.component';
 import { NoteWritingHintComponent } from '../../shared/note-writing-hint/note-writing-hint.component';
 import { CalendarDatePipe } from '../../shared/pipes/calendar-date.pipe';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
@@ -150,11 +147,7 @@ import { noteStateReasonKey } from './note-state-reason-key.helper';
 import { NoteStateTabsComponent } from './note-state-tabs/note-state-tabs.component';
 import { isTypingTarget } from './typing-target.helper';
 
-const OPEN_IN_SLACK_LABEL_KEY = 'notes.open-original-label';
-const OPEN_IN_TELEGRAM_LABEL_KEY = 'notes.open-original-label-telegram';
 const NOTE_ACCOUNT_ICON_SIZE = 32;
-const OPEN_IN_SLACK_TEXT_KEY = 'notes.open-in-slack';
-const OPEN_IN_TELEGRAM_TEXT_KEY = 'notes.open-in-telegram';
 const CARD_ID_PREFIX = 'note-card-';
 const TOPIC_ID_PREFIX = 'note-topic-';
 const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRefId}`;
@@ -172,7 +165,7 @@ const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRe
     ShownAccountNamePipe,
     NotesFilterMenuComponent,
     AccountIconComponent,
-    IconOpenExternalComponent,
+    NoteOpenButtonComponent,
     NoteStateTabsComponent,
     NoteStateActionsComponent,
     IconDoubleCheckComponent,
@@ -266,18 +259,8 @@ export class NotesComponent implements OnInit {
     return notifyPreviewLabelKey(note.gist, note.withoutAi) ?? OTHER_CONTENT_LABEL_KEY;
   }
 
-  protected openLink(note: NoteListItem): string | null {
-    if (note.platform === SLACK_PLATFORM) return safeSlackOpenUrl(note.openUrl);
-    if (note.platform === TELEGRAM_PLATFORM) return safeTelegramOpenUrl(note.openUrl);
-    return null;
-  }
-
-  protected openLabelKey(note: NoteListItem): string {
-    return note.platform === TELEGRAM_PLATFORM ? OPEN_IN_TELEGRAM_LABEL_KEY : OPEN_IN_SLACK_LABEL_KEY;
-  }
-
-  protected openTextKey(note: NoteListItem): string {
-    return note.platform === TELEGRAM_PLATFORM ? OPEN_IN_TELEGRAM_TEXT_KEY : OPEN_IN_SLACK_TEXT_KEY;
+  protected hasOpenAction(note: NoteListItem): boolean {
+    return noteOpenAction(note) !== 'none';
   }
 
   protected noteAccountName(note: NoteListItem): string | null {

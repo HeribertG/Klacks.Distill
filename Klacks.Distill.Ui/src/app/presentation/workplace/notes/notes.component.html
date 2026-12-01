@@ -148,18 +148,9 @@
               <p>{{ note.reason }}</p>
             </details>
 
-            @if (openLink(note); as link) {
+            @if (hasOpenAction(note)) {
               <div class="note-foot">
-                <a
-                  class="btn btn-primary open-original-link"
-                  [href]="link"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  [title]="openTextKey(note) | translate"
-                  [attr.aria-label]="openLabelKey(note) | translate: { topic: note.topic }"
-                >
-                  <app-icon-open-external />
-                </a>
+                <app-note-open-button [note]="note" />
               </div>
             }
           </article>

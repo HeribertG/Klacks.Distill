@@ -1,0 +1,50 @@
+$card-button-size: 44px;
+$compact-button-size: 30px;
+
+:host {
+  display: contents;
+}
+
+:host(.note-open-compact) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $compact-button-size;
+  height: $compact-button-size;
+}
+
+.open-original-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $card-button-size;
+  height: $card-button-size;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.open-original-link.compact {
+  width: $compact-button-size;
+  height: $compact-button-size;
+  border: none;
+  background: transparent;
+  color: var(--colorInactive);
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--backgroundColorHover);
+    color: var(--colorHeadline);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+}
+
+.open-original-link.pending {
+  cursor: progress;
+  opacity: 0.6;
+}
