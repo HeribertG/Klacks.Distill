@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.Base;
 using Klacks.Distill.Api.Infrastructure.Services.Assistant.Providers.Shared;
 using LLMFunction = Klacks.Distill.Api.Domain.Models.Assistant.LLMFunction;
@@ -275,14 +276,14 @@ public class GenericOpenAICompatibleProvider : BaseHttpProvider
                         name = tc.Function?.Name,
                         arguments = tc.Function?.Arguments
                     }, GetJsonSerializerOptions());
-                    yield return $" TOOL:{tcJson}";
+                    yield return $"{LLMStreamingTokens.ToolCallPrefix}{tcJson}";
                 }
             }
 
             finishReason = choice.FinishReason ?? finishReason;
             if (choice.FinishReason == "tool_calls")
             {
-                yield return " TOOL_END";
+                yield return LLMStreamingTokens.ToolCallEnd;
             }
         }
 

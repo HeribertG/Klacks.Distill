@@ -41,3 +41,12 @@ may contain a response body, a provider-supplied error message, a model reply or
 
 `LLMProviderResponse.Error`, `LLMModelTestResult.ErrorMessage` and the thrown `LLMProviderHttpException` message still carry
 the provider's text; callers decide what to do with it. Guarded by `Klacks.Distill.Tests/Infrastructure/ProviderLogLeakTests.cs`.
+
+## Assistant (delivery 1)
+
+- `Infrastructure/Services/Assistant/Providers/Generic/GenericOpenAICompatibleProvider.cs`, `Mistral/MistralProvider.cs`:
+  the tool-call sentinels were raw NUL characters written into the source (the divergence `LLMStreamingTokens` warns about).
+  They now use `LLMStreamingTokens.ToolCallPrefix` and `ToolCallEnd`; the emitted protocol is byte-identical. Klacks.Api still
+  has the raw literals in these two files and should be fixed there too.
+  Guarded by `Klacks.Distill.Tests/Infrastructure/ProviderStreamToolCallTests.cs` (canned event streams for all six provider
+  classes, delivered in small byte chunks, and a byte scan of the provider folder for NUL).
