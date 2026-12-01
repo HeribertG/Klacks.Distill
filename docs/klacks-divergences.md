@@ -85,5 +85,12 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   tool-call markers in the stream pass through and the held text is released first; the arguments are restored structurally after the
   call is assembled; the value walker pseudonymises string values only (numbers, ids, dates, enums are not text); log lines carry no
   value and the map, dictionary and entries print counts only.
+- `Domain/Services/Assistant/Pseudonymization/LocalModelEndpoint.cs` (ported from Klacks.Api, same rule and same test cases): moved
+  from the infrastructure to the domain; the decision is made by `Application/Assistant/AssistantLlmResolver.cs`, not by the provider
+  decorator. Klacks hands the base URL only to the generic OpenAI-compatible client; Distill does the same through the new member
+  `ConfiguredLlm.LocalCandidateBaseUrl`, set by `LlmProviderFactory` (null for every named cloud client). The pseudonymising
+  decorator (`Application/Assistant/PseudonymizingLlmProvider.cs`) only restores: the request is pseudonymised once by the turn
+  service through `IPseudonymSession` (Klacks pseudonymises inside its decorator), because a second pass over a request that already
+  carries the tokens of the turn would neutralise them.
 - `Domain/Services/Assistant/Pseudonymization/PseudonymWords.cs`: unchanged folding, with an added `FormC` normalisation before folding so
   a decomposed umlaut in the text matches the stored one.

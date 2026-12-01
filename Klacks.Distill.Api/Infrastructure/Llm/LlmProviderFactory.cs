@@ -59,7 +59,9 @@ public sealed class LlmProviderFactory(
         }
 
         var provider = CreateProvider(stored, httpClientFactory.CreateClient(HttpClientName));
-        return provider is null ? null : new ConfiguredLlm(provider, model.ApiModelId);
+        return provider is null
+            ? null
+            : new ConfiguredLlm(provider, model.ApiModelId, provider is GenericOpenAICompatibleProvider ? stored.BaseUrl : null);
     }
 
     /// <summary>

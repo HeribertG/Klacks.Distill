@@ -1,0 +1,35 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json.Nodes;
+
+namespace Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
+
+/// <summary>
+/// The masking session of one turn: the dictionary built for it and the map of the tokens it minted. Tokens are numbered by first
+/// appearance across everything the turn service gives it, so a name that came back in round two has the same token as in round one.
+/// Its string form prints a count only. Not thread-safe: one turn uses it one step at a time.
+/// </summary>
+/// <param name="dictionary">The names, handles and hosts that are masked</param>
+public sealed class PseudonymSession(PseudonymDictionary dictionary) : IPseudonymSession
+{
+    private readonly PseudonymMap _map = new();
+
+    public bool IsActive => true;
+
+    public string PseudonymizeText(string raw) => PseudonymTextPseudonymizer.Pseudonymize(raw, dictionary, _map);
+
+    public JsonNode? PseudonymizeValues(object? raw, bool distillAuthored)
+    {
+        Func<string, string> onString = PseudonymizeText;
+        return PseudonymValueWalker.Walk(raw, distillAuthored ? static text => text : onString);
+    }
+
+    public IReadOnlyDictionary<string, object?> RestoreValues(IReadOnlyDictionary<string, object?> arguments, out bool refused) =>
+        PseudonymValueWalker.RestoreArguments(arguments, _map, out refused);
+
+    public string RestoreText(string text) => PseudonymRestorer.RestoreText(text, _map, out _);
+
+    public PseudonymStreamRestorer CreateStreamRestorer() => new(_map);
+
+    public override string ToString() => $"{nameof(PseudonymSession)} ({_map})";
+}

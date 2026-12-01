@@ -230,6 +230,33 @@ public class LlmProviderFactoryTests
         (await _factory.ResolveDefaultAsync(CancellationToken.None)).ShouldNotBeNull();
     }
 
+    [Test]
+    public async Task A_generic_provider_hands_its_base_url_on_as_the_candidate_for_the_local_rule()
+    {
+        await AddProviderWithStoredKeyAsync(null, requiresApiKey: false, baseUrl: "http://ollama:11434/v1/");
+        await AddDefaultModelAsync();
+
+        var llm = await _factory.ResolveDefaultAsync(CancellationToken.None);
+
+        llm!.LocalCandidateBaseUrl.ShouldBe("http://ollama:11434/v1/");
+    }
+
+    [TestCase("openai")]
+    [TestCase("anthropic")]
+    [TestCase("google")]
+    [TestCase("mistral")]
+    [TestCase("deepseek")]
+    public async Task A_named_provider_never_hands_a_base_url_on_even_when_it_looks_local(string providerId)
+    {
+        await AddProviderWithStoredKeyAsync(null, requiresApiKey: false, baseUrl: "http://localhost:11434/v1/", providerId: providerId);
+        await AddDefaultModelAsync(providerId: providerId);
+
+        var llm = await _factory.ResolveDefaultAsync(CancellationToken.None);
+
+        llm.ShouldNotBeNull();
+        llm.LocalCandidateBaseUrl.ShouldBeNull();
+    }
+
     private void AssertOneErrorWithoutSecrets(string protectedValue)
     {
         _log.ErrorCount.ShouldBe(1);
@@ -241,22 +268,22 @@ public class LlmProviderFactoryTests
         AddProviderWithStoredKeyAsync(apiKey is null ? null : _protector.Protect(apiKey), requiresApiKey: true, isEnabled: isEnabled);
 
     private async Task AddProviderWithStoredKeyAsync(
-        string? storedKey, bool requiresApiKey, bool isEnabled = true, string? baseUrl = DefaultBaseUrl)
+        string? storedKey, bool requiresApiKey, bool isEnabled = true, string? baseUrl = DefaultBaseUrl, string providerId = TestProviderId)
     {
         _context.LlmProviderSettings.Add(new LlmProviderSetting
         {
-            Id = Guid.NewGuid(), ProviderId = TestProviderId, ProviderName = "Test", BaseUrl = baseUrl,
+            Id = Guid.NewGuid(), ProviderId = providerId, ProviderName = "Test", BaseUrl = baseUrl,
             ProtectedApiKey = storedKey, RequiresApiKey = requiresApiKey, IsEnabled = isEnabled,
         });
         await _context.SaveChangesAsync();
     }
 
-    private async Task AddDefaultModelAsync(bool isEnabled = true)
+    private async Task AddDefaultModelAsync(bool isEnabled = true, string providerId = TestProviderId)
     {
         _context.LlmModelSettings.Add(new LlmModelSetting
         {
             Id = Guid.NewGuid(), ModelId = "test", ModelName = "Test model", ApiModelId = ApiModelId,
-            ProviderId = TestProviderId, IsEnabled = isEnabled, IsDefault = true,
+            ProviderId = providerId, IsEnabled = isEnabled, IsDefault = true,
         });
         await _context.SaveChangesAsync();
     }

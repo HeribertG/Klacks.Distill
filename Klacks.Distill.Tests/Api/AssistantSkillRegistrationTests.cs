@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -39,6 +41,16 @@ public class AssistantSkillRegistrationTests
         catalogue.Skills.Count.ShouldBe(ReadSkillCount);
         catalogue.Skills.ShouldAllBe(skill => skill.IsReadOnly);
         catalogue.Functions.Count.ShouldBe(ReadSkillCount);
+    }
+
+    [Test]
+    public async Task The_resolver_and_the_dictionary_sources_are_registered()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+
+        scope.ServiceProvider.GetRequiredService<IAssistantLlmResolver>().ShouldBeOfType<AssistantLlmResolver>();
+        scope.ServiceProvider.GetRequiredService<IPseudonymDictionarySource>().ShouldBeOfType<PseudonymDictionarySource>();
+        scope.ServiceProvider.GetRequiredService<IAssistantDictionarySource>().ShouldBeOfType<AssistantDictionarySource>();
     }
 
     [Test]
