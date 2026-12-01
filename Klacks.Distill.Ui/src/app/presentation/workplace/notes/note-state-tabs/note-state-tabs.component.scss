@@ -1,5 +1,9 @@
 @use "../../../../../assets/standard-styles/standard-tabs.scss";
 
+$active-tab-tint: 20%;
+$active-tab-weight: 600;
+$active-tab-fill: color-mix(in srgb, var(--colorHeadline) $active-tab-tint, var(--backgroundColorWorkplace));
+
 :host {
   display: block;
   flex: 1 1 auto;
@@ -16,8 +20,10 @@
 }
 
 .standard-tabs-header .nav-tabs .nav-item .nav-link.active {
-  background-color: transparent;
-  border-bottom-color: var(--backgroundColorWorkplace);
+  background-color: $active-tab-fill;
+  border-bottom-color: $active-tab-fill;
+  color: var(--colorHeadline);
+  font-weight: $active-tab-weight;
 }
 
 .nav-link:focus-visible {

@@ -28,7 +28,7 @@
   position: relative;
   overflow: auto;
   background-color: var(--backgroundColorWorkplace);
-  padding: page.$main-padding-block 24px;
+  padding: page.$main-padding-block page.$main-padding-inline;
 }
 
 .shell-footer {

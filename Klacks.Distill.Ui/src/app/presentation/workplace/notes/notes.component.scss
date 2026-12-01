@@ -1,16 +1,15 @@
 @use "../page";
 
 $sticky-z-index: 2;
-$sticky-bleed: 8px;
 $sticky-card-gap: 8px;
 $sticky-height-variable: --notes-sticky-height;
 
 .notes-sticky {
   position: sticky;
-  top: 0;
+  top: -(page.$main-padding-block);
   z-index: $sticky-z-index;
-  margin: (-(page.$main-padding-block)) (-$sticky-bleed) 0;
-  padding: page.$main-padding-block $sticky-bleed page.$main-padding-block;
+  margin: (-(page.$main-padding-block)) (-(page.$main-padding-inline)) 0;
+  padding: page.$main-padding-block page.$main-padding-inline;
   background-color: var(--backgroundColorWorkplace);
 }
 

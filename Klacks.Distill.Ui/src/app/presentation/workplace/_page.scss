@@ -2,9 +2,12 @@
 // error with its retry button, empty state, table wrapper and data table. Mixins only, so each page keeps its own
 // selectors and margins and nothing is emitted twice; no :root, html or [data-theme] rule (see the colour-themes guard).
 
-// The padding above and below the scrolling main area of the shell. A block that sticks to the top of that area takes it as a
-// negative margin and as its own padding, so it neither moves at rest nor leaves a gap above it when it sticks.
+// The padding of the scrolling main area of the shell. A block that sticks to the top of that area takes the padding as a negative
+// margin and as its own padding, so it neither moves at rest nor leaves a strip above or beside it through which the content
+// scrolls; its offset is the negative block padding, because a sticky block measures from the content box of its scroll container,
+// not from its edge.
 $main-padding-block: 16px;
+$main-padding-inline: 24px;
 
 @mixin page-title {
   font-size: var(--fontSizeHeadline);

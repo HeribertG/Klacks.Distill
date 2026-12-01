@@ -223,19 +223,48 @@ describe('NotesComponent: note state', () => {
       await open(pageOf([note('a')]));
 
       expect(style(sticky()).position).toBe('sticky');
-      expect(style(sticky()).top).toBe('0px');
+      expect(style(sticky()).top).toBe('-16px');
+      expect(style(sticky()).marginTop).toBe('-16px');
+      expect(style(sticky()).paddingTop).toBe('16px');
       expect(style(sticky()).backgroundColor).toBe('var(--backgroundColorWorkplace)');
       expect(Number(style(sticky()).zIndex)).toBeGreaterThan(0);
     });
 
-    it('draws no colour of its own behind the tabs, the tab band and the active tab', async () => {
+    it('measures the sticky offset from the content box of the scrolling area, so the head reaches its edges on all four sides', async () => {
+      await open(pageOf([note('a')]));
+
+      expect(style(sticky()).top).toBe(style(sticky()).marginTop);
+      expect(style(sticky()).marginLeft).toBe('-24px');
+      expect(style(sticky()).marginRight).toBe('-24px');
+      expect(style(sticky()).paddingLeft).toBe('24px');
+      expect(style(sticky()).paddingRight).toBe('24px');
+      expect(style(sticky()).paddingBottom).toBe('16px');
+    });
+
+    it('draws no colour of its own behind the tab band and the tabs that are not chosen', async () => {
       await open(pageOf([note('a')]));
 
       const band = host.querySelector('.standard-tabs-header') as HTMLElement;
-      const tabs = Array.from(host.querySelectorAll('.nav-link'));
+      const unchosen = Array.from(host.querySelectorAll('.nav-link:not(.active)'));
       expect(style(band).backgroundColor).toMatch(TRANSPARENT);
-      expect(tabs.length).toBe(4);
-      expect(tabs.every((tab) => TRANSPARENT.test(style(tab).backgroundColor))).toBe(true);
+      expect(unchosen.length).toBe(3);
+      expect(unchosen.every((tab) => TRANSPARENT.test(style(tab).backgroundColor))).toBe(true);
+    });
+
+    it('sets the chosen tab off with a fill made of the theme colours of the headline and the workplace, bold text and a bottom edge of the same fill', async () => {
+      await open(pageOf([note('a')]));
+
+      const active = Array.from(document.querySelectorAll('style'))
+        .map((sheet) => sheet.textContent ?? '')
+        .join(' ')
+        .split('}')
+        .filter((rule) => rule.includes('.nav-link') && rule.includes('.active') && rule.includes('color-mix'))
+        .join('}');
+      expect(active).toMatch(/background-color:\s*color-mix\(in srgb, var\(--colorHeadline\) 20%, var\(--backgroundColorWorkplace\)\)/);
+      expect(active).toMatch(/border-bottom-color:\s*color-mix\(in srgb, var\(--colorHeadline\) 20%, var\(--backgroundColorWorkplace\)\)/);
+      expect(active).toMatch(/color:\s*var\(--colorHeadline\)/);
+      expect(active).toMatch(/font-weight:\s*600/);
+      expect(host.querySelectorAll('.nav-link.active').length).toBe(1);
     });
 
     it('draws the line under the tabs once over the whole row, not under the tab band', async () => {
