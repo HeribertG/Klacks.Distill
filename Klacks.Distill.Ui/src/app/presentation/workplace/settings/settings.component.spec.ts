@@ -32,7 +32,7 @@ describe('SettingsComponent', () => {
   };
 
   const answerSpeech = (): void => {
-    const stored = { engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: false, spokenReplies: true, replyVoice: 'supertonic:F1' };
+    const stored = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' };
     for (const request of http.match(SPEECH_SETTINGS)) request.flush(stored);
     http.expectOne(SPEECH_STATUS).flush({ engine: 'LocalStt', ready: true, reason: null });
     http.expectOne(SPEECH_VOICE).flush({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' });

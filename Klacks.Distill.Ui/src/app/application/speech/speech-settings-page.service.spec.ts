@@ -10,7 +10,7 @@ import { SpeechSettingsPageService } from './speech-settings-page.service';
 
 const SETTINGS = '/api/speech/settings';
 const STATUS = '/api/speech/status';
-const STORED = { engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: true, spokenReplies: true, replyVoice: 'supertonic:F1' };
+const STORED = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('SpeechSettingsPageService', () => {
@@ -75,11 +75,11 @@ describe('SpeechSettingsPageService', () => {
 
   describe('save', () => {
     it('sends the request, reloads the settings and the status when it worked, and says so', async () => {
-      const result = firstValueFrom(page.save({ engine: 'LocalStt', apiKey: 'secret' }));
+      const result = firstValueFrom(page.save({ engine: 'None' }));
 
       const put = http.expectOne(SETTINGS);
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual({ engine: 'LocalStt', apiKey: 'secret' });
+      expect(put.request.body).toEqual({ engine: 'None' });
       put.flush(null, NO_CONTENT);
 
       expect(await result).toEqual({ errorKey: null, sessionEnded: false });
@@ -88,11 +88,11 @@ describe('SpeechSettingsPageService', () => {
     });
 
     it('does not reload anything after a refusal and names the field of a 400', async () => {
-      const result = firstValueFrom(page.save({ engine: 'LocalStt', localSttUrl: 'ftp://x/' }));
+      const result = firstValueFrom(page.save({ engine: 'LocalStt', replyVoice: 'x' }));
 
-      http.expectOne(SETTINGS).flush({ errors: { LocalSttUrl: ['The input was not valid.'] } }, { status: 400, statusText: 'Bad Request' });
+      http.expectOne(SETTINGS).flush({ errors: { ReplyVoice: ['The input was not valid.'] } }, { status: 400, statusText: 'Bad Request' });
 
-      expect(await result).toEqual({ errorKey: SpeechSaveErrorKeys.ADDRESS, sessionEnded: false });
+      expect(await result).toEqual({ errorKey: SpeechSaveErrorKeys.VOICE, sessionEnded: false });
       http.expectNone(STATUS);
     });
 
@@ -121,14 +121,6 @@ describe('SpeechSettingsPageService', () => {
       http.expectOne(SETTINGS).flush(null, { status: 401, statusText: 'Unauthorized' });
 
       expect(await result).toEqual({ errorKey: null, sessionEnded: true });
-    });
-
-    it('never keeps the typed key: nothing of the page state holds it', async () => {
-      const result = firstValueFrom(page.save({ engine: 'LocalStt', apiKey: 'sk-secret-value-12345' }));
-      http.expectOne(SETTINGS).flush(null, { status: 500, statusText: 'x' });
-      await result;
-
-      expect(JSON.stringify([page.settings(), page.status()])).not.toContain('sk-secret-value-12345');
     });
   });
 });

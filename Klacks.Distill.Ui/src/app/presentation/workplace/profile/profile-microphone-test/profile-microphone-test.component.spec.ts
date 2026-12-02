@@ -273,8 +273,8 @@ describe('ProfileMicrophoneTestComponent', () => {
     });
 
     it.each([
-      [{ engine: 'None', ready: false, reason: 'NotConfigured' }, 'Speech recognition is not set up (settings, section «Speech»)'],
-      [{ engine: 'LocalStt', ready: false, reason: 'Unreachable' }, 'Klacks.Stt does not answer.'],
+      [{ engine: 'None', ready: false, reason: 'NotConfigured' }, 'Speech recognition is switched off (settings, section «Speech»)'],
+      [{ engine: 'LocalStt', ready: false, reason: 'Unreachable' }, 'Speech recognition on this computer is not running. Start Distill with its start script, which starts it too.'],
       [{ engine: 'LocalStt', ready: false, reason: 'Refused' }, 'Klacks.Stt refused the request.'],
     ])('names the speech line for the status %j', async (status, text) => {
       await create(READY);
@@ -319,7 +319,7 @@ describe('ProfileMicrophoneTestComponent', () => {
       await create({ engine: 'None', ready: false, reason: 'NotConfigured' });
 
       expect(textOf(el('profile-microphone-not-configured'))).toBe(
-        'Speech recognition is not set up yet. You can switch it on here: Settings, section «Speech»',
+        'Speech recognition is switched off. You can switch it on here: Settings, section «Speech»',
       );
       const link = el<HTMLAnchorElement>('profile-microphone-settings-link');
       expect(link.getAttribute('href')).toBe('/settings#speech');
@@ -406,10 +406,10 @@ describe('ProfileMicrophoneTestComponent', () => {
     });
 
     it.each([
-      [409, { kind: 'NotConfigured' }, 'Speech recognition is not set up. Choose it in the settings, section «Speech».'],
+      [409, { kind: 'NotConfigured' }, 'Speech recognition is switched off. Switch it on in the settings, section «Speech».'],
       [429, { kind: 'Busy' }, 'Speech recognition is busy right now. Try again in a moment.'],
       [502, { kind: 'Unreachable' }, 'Klacks.Stt did not answer in time, or not at all.'],
-      [502, { kind: 'Refused' }, 'Klacks.Stt refused or did not carry out the request (for example a wrong key or a model that is not installed).'],
+      [502, { kind: 'Refused' }, 'Klacks.Stt refused or did not carry out the request (for example a model that is not installed).'],
       [502, { kind: 'BadAnswer' }, 'Klacks.Stt gave an unreadable answer.'],
       [413, null, 'The recording is too large.'],
       [415, null, 'The recording was not accepted.'],

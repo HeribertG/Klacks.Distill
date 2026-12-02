@@ -25,22 +25,22 @@ describe('DataSpeechService', () => {
     api.settings().subscribe((value) => (settings = value));
 
     const request = http.expectOne('/api/speech/settings');
-    request.flush({ engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: true });
+    request.flush({ engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' });
 
     expect(request.request.method).toBe('GET');
     expect(request.request.body).toBeNull();
-    expect(settings).toEqual({ engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: true });
+    expect(settings).toEqual({ engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' });
   });
 
   it('saves the settings with a PUT of the JSON body and the guard header', () => {
     let done = false;
-    api.updateSettings({ engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', apiKey: 'secret' }).subscribe(() => (done = true));
+    api.updateSettings({ engine: 'None' }).subscribe(() => (done = true));
 
     const request = http.expectOne('/api/speech/settings');
     request.flush(null, { status: 204, statusText: 'No Content' });
 
     expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({ engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', apiKey: 'secret' });
+    expect(request.request.body).toEqual({ engine: 'None' });
     expect(request.request.headers.get('X-Distill-Request')).toBe('1');
     expect(done).toBe(true);
   });

@@ -4,8 +4,6 @@ import { SpeechEngineName } from './speech-engine.type';
 
 export interface SpeechSettings {
   readonly engine: SpeechEngineName;
-  readonly localSttUrl: string | null;
-  readonly hasApiKey: boolean;
   readonly spokenReplies: boolean;
   readonly replyVoice: string;
 }

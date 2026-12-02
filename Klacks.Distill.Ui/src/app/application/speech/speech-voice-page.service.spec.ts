@@ -13,7 +13,7 @@ import { SpeechSettingsRevisionService } from './speech-settings-revision.servic
 import { SpeechVoicePageService } from './speech-voice-page.service';
 
 const SETTINGS = '/api/speech/settings';
-const STORED = { engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: true, spokenReplies: true, replyVoice: 'supertonic:F1' };
+const STORED = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('SpeechVoicePageService', () => {

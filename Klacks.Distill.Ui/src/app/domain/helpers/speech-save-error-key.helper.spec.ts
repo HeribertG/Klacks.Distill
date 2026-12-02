@@ -10,15 +10,15 @@ describe('speechSaveErrorKey', () => {
   it.each([
     ['Engine', SpeechSaveErrorKeys.ENGINE],
     ['$.engine', SpeechSaveErrorKeys.ENGINE],
-    ['LocalSttUrl', SpeechSaveErrorKeys.ADDRESS],
-    ['ApiKey', SpeechSaveErrorKeys.KEY_TOO_LONG],
     ['ReplyVoice', SpeechSaveErrorKeys.VOICE],
   ])('tells a 400 with the field %s apart', (field, key) => {
     expect(speechSaveErrorKey(400, problem(field))).toBe(key);
   });
 
-  it('uses the general text for a 400 without a field it knows', () => {
+  it('uses the general text for a 400 without a field it knows, also for the old address and key fields', () => {
     expect(speechSaveErrorKey(400, problem('Other'))).toBe(SpeechSaveErrorKeys.INVALID);
+    expect(speechSaveErrorKey(400, problem('LocalSttUrl'))).toBe(SpeechSaveErrorKeys.INVALID);
+    expect(speechSaveErrorKey(400, problem('ApiKey'))).toBe(SpeechSaveErrorKeys.INVALID);
     expect(speechSaveErrorKey(400, null)).toBe(SpeechSaveErrorKeys.INVALID);
   });
 
@@ -34,6 +34,6 @@ describe('speechSaveErrorKey', () => {
   });
 
   it('reads the field of a 400 only when the status is 400', () => {
-    expect(speechSaveErrorKey(500, problem('LocalSttUrl'))).toBe(GENERIC_ERROR_KEY);
+    expect(speechSaveErrorKey(500, problem('Engine'))).toBe(GENERIC_ERROR_KEY);
   });
 });

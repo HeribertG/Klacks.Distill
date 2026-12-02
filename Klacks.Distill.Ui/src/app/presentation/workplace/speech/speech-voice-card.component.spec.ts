@@ -17,8 +17,6 @@ const VOICE_URL = '/api/speech/voice';
 const SYNTHESIZE_URL = '/api/speech/synthesize';
 const STORED: SpeechSettings = {
   engine: 'LocalStt',
-  localSttUrl: 'http://127.0.0.1:8099/',
-  hasApiKey: false,
   spokenReplies: true,
   replyVoice: 'supertonic:F1',
 };
@@ -103,8 +101,8 @@ describe('SpeechVoiceCardComponent', () => {
     it.each([
       [READY, 'The voice is ready.', false],
       [{ ...READY, ready: false, reason: 'VoiceNotInstalled' }, 'The voice is not installed yet. It is downloaded once, with your agreement to its licence.', true],
-      [{ ...READY, ready: false, reason: 'NotConfigured' }, 'Speech output is not set up. Choose the local engine under speech recognition and enter the address of Klacks.Stt.', true],
-      [{ ...READY, ready: false, reason: 'Unreachable' }, 'Klacks.Stt does not answer.', true],
+      [{ ...READY, ready: false, reason: 'NotConfigured' }, 'Speech output is switched off. Choose the engine «Local (Klacks.Stt)» under speech recognition.', true],
+      [{ ...READY, ready: false, reason: 'Unreachable' }, 'Speech output on this computer is not running. Start Distill with its start script, which starts it too.', true],
       [{ ...READY, ready: false, reason: 'Refused' }, 'Klacks.Stt refused.', true],
     ])('shows %j as "%s" and the sample icon is off: %s', async (voice, text, off) => {
       await create(STORED, voice);
@@ -120,7 +118,7 @@ describe('SpeechVoiceCardComponent', () => {
       await settle(fixture);
 
       await reload(STORED, { ...READY, ready: false, reason: 'Unreachable' });
-      expect(textOf(field('voice-status'))).toBe('Klacks.Stt does not answer.');
+      expect(textOf(field('voice-status'))).toBe('Speech output on this computer is not running. Start Distill with its start script, which starts it too.');
     });
   });
 
