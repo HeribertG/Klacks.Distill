@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Constants;
+
 namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
@@ -12,7 +14,7 @@ public static class AssistantActionDefaults
 
     public const int MaxTargets = AssistantDefaults.MaxListItems;
 
-    public const int MaxValueLength = 32;
+    public const int MaxValueLength = FieldLimits.AssistantActionValueLength;
 
     public const int AuditRetentionDays = 30;
 

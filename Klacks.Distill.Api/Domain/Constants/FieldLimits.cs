@@ -30,4 +30,5 @@ public static class FieldLimits
     public const int ServiceKeyLength = 32;
     public const int ServiceReasonLength = 32;
     public const int ReplyVoiceLength = 16;
+    public const int AssistantActionValueLength = 32;
 }

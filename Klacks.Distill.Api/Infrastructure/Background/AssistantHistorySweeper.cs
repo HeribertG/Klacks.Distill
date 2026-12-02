@@ -6,7 +6,8 @@ using Klacks.Distill.Api.Application.Interfaces;
 namespace Klacks.Distill.Api.Infrastructure.Background;
 
 /// <summary>
-/// Deletes the assistant messages whose retention time is over: once when the service starts and then every
+/// Deletes the assistant messages and the entries of the action audit whose retention time is over (each on its own, so one failing
+/// does not stop the other): once when the service starts and then every
 /// <see cref="AssistantDefaults.HistorySweepIntervalHours"/> hours, on the injected clock. A failed sweep is logged by exception type
 /// only and the next one runs as planned; no exception leaves the loop (it would stop the host), and the service ends quietly when
 /// the application stops.
@@ -54,6 +55,20 @@ public sealed class AssistantHistorySweeper(
         catch (Exception exception)
         {
             logger.LogWarning("The sweep of the assistant history failed ({ExceptionType})", exception.GetType().Name);
+        }
+
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IAssistantActionLogRepository>().DeleteExpiredAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("The sweep of the assistant action audit failed ({ExceptionType})", exception.GetType().Name);
         }
     }
 }
