@@ -1,0 +1,102 @@
+<section class="card" aria-labelledby="voice-title">
+  <div class="card-head">
+    <h3 class="container-header" id="voice-title">{{ 'settings.speech.voice-title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p class="card-note" id="voice-privacy">{{ 'settings.speech.voice-privacy' | translate }}</p>
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.settingsLoading() && page.settings() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.settingsErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="voice-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="voice-reload" [label]="'settings.speech.voice-reload' | translate" (click)="page.reload()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.settings(); as stored) {
+      <div class="form-check form-switch field">
+        <input
+          #replies
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="voice-replies"
+          name="voice-replies"
+          [checked]="stored.spokenReplies"
+          [disabled]="busy()"
+          aria-describedby="voice-replies-hint voice-error"
+          (change)="onReplies(replies)"
+        />
+        <label class="form-check-label" for="voice-replies">{{ 'settings.speech.voice-replies' | translate }}</label>
+        <div class="form-text" id="voice-replies-hint">{{ 'settings.speech.voice-replies-hint' | translate }}</div>
+      </div>
+
+      <div class="field">
+        <label class="form-label" for="voice-select">{{ 'settings.speech.voice-choice' | translate }}</label>
+        <select
+          #voiceSelect
+          class="form-select voice-select"
+          id="voice-select"
+          name="voice-select"
+          [disabled]="busy()"
+          aria-describedby="voice-generated voice-error"
+          (change)="onVoice(voiceSelect)"
+        >
+          @for (voice of voices; track voice.id) {
+            <option [value]="voice.id" [selected]="voice.id === selectedVoice()">{{ voice.labelKey | translate }}</option>
+          }
+        </select>
+        <div class="form-text" id="voice-generated">{{ 'settings.speech.voice-generated' | translate }}</div>
+      </div>
+    }
+
+    <div class="status-row">
+      <p class="status-line" id="voice-status" role="status" aria-live="polite">
+        @if (page.voiceLoading()) {
+          <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
+          {{ 'common.loading' | translate }}
+        } @else {
+          <fa-icon [icon]="voiceReady() ? icons.ready : icons.notReady" aria-hidden="true" />
+          {{ statusTextKey() | translate }}
+        }
+      </p>
+      <button appIconCommand type="button" id="voice-status-refresh" [label]="'settings.speech.voice-refresh' | translate" (click)="page.reload()">
+        <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+      </button>
+      @if (page.speaking()) {
+        <button appIconCommand type="button" id="voice-sample-stop" tone="attention" [label]="'settings.speech.voice-sample-stop' | translate" (click)="stopSample()">
+          <fa-icon [icon]="icons.stopSample" aria-hidden="true" />
+        </button>
+      } @else {
+        <button
+          appIconCommand
+          type="button"
+          id="voice-sample"
+          [label]="'settings.speech.voice-sample' | translate"
+          [disabled]="!voiceReady()"
+          (click)="playSample()"
+        >
+          <fa-icon [icon]="icons.sample" aria-hidden="true" />
+        </button>
+      }
+    </div>
+
+    <div class="field-error" id="voice-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+      @if (page.failureKey(); as key) {
+        <p class="error-text" id="voice-sample-error">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>

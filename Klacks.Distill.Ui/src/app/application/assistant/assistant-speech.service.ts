@@ -8,9 +8,11 @@
  * view, never for the history. prepare must be called synchronously in the click or key handler that sends a question: it ends
  * old speech and opens the audio (the autoplay policy of the browser); stop ends everything at once. A failed synthesis stops the
  * speech and leaves a translated failure text, never a text from the server. Starting a question, the language change, the end of
- * the answer and any failure release the audio.
+ * the answer and any failure release the audio. sample speaks one fixed sentence the same way (the test icon of the settings
+ * page); it needs the same click-handler rule as prepare.
  * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
  * @param enabled - The voice is ready and the switch for spoken replies is on
+ * @param refreshing - The state of the voice is being asked
  * @param speaking - A sentence is being synthesised, decoded or played
  * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
  */
@@ -38,6 +40,7 @@ export class AssistantSpeechService {
 
   readonly status = signal<VoiceStatus | null>(null);
   readonly failureKey = signal<string | null>(null);
+  readonly refreshing = signal(false);
   readonly enabled = computed(() => this.status()?.ready === true && this.status()?.spokenReplies === true);
   readonly speaking = computed(() => this.fetching() || this.queue.playing() || this.queue.pending() > 0);
 
@@ -70,10 +73,27 @@ export class AssistantSpeechService {
 
   refresh(): void {
     this.statusRequest?.unsubscribe();
+    this.refreshing.set(true);
     this.statusRequest = this.api.voiceStatus().subscribe({
-      next: (status) => this.status.set(status),
-      error: () => this.status.set(null),
+      next: (status) => {
+        this.status.set(status);
+        this.refreshing.set(false);
+      },
+      error: () => {
+        this.status.set(null);
+        this.refreshing.set(false);
+      },
     });
+  }
+
+  sample(text: string): void {
+    this.stop();
+    this.failureKey.set(null);
+    if (this.status()?.ready !== true || !this.queue.prime()) return;
+    this.armed = true;
+    this.ended = true;
+    this.waiting = [text.trim()];
+    this.pump();
   }
 
   prepare(): void {

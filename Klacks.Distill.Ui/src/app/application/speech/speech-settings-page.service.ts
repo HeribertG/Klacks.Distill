@@ -5,7 +5,7 @@
  * key is stored; never the key) and the state of the service from the status route. Each loads on its own, so one failure does not
  * hide the other; a failure becomes an i18n key, a 401 gives none (the sign-in page takes over). save returns whether it worked, or
  * the i18n key of the refusal (read from the status and the field the API names), or that the session ended (no text then); a
- * save that worked reloads both, a refused one reloads nothing. The key typed by the owner only passes through save into the
+ * save that worked reloads both and tells the voice card (SpeechSettingsRevisionService), a refused one reloads nothing. The key typed by the owner only passes through save into the
  * request body; it is never stored here. Provided by the section component, so everything ends with the section.
  * @param settings - The stored settings; null before the first answer
  * @param settingsLoading - True while the settings load
@@ -26,12 +26,14 @@ import { UpdateSpeechSettingsRequest } from '../../domain/models/speech/update-s
 import { DataSpeechService } from '../../infrastructure/api/data-speech.service';
 import { statusOf } from '../shared/http-status.helper';
 import { LoadedResource } from '../shared/loaded-resource';
+import { SpeechSettingsRevisionService } from './speech-settings-revision.service';
 import { WriteResult } from '../shared/write-result.interface';
 
 @Injectable()
 export class SpeechSettingsPageService {
   private readonly api = inject(DataSpeechService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly revision = inject(SpeechSettingsRevisionService);
 
   private readonly settingsResource = new LoadedResource<SpeechSettings | null>(() => this.api.settings(), null, this.destroyRef);
   private readonly statusResource = new LoadedResource<SpeechStatus | null>(() => this.api.status(), null, this.destroyRef);
@@ -54,7 +56,10 @@ export class SpeechSettingsPageService {
 
   save(request: UpdateSpeechSettingsRequest): Observable<WriteResult> {
     return this.api.updateSettings(request).pipe(
-      tap(() => this.load()),
+      tap(() => {
+        this.load();
+        this.revision.changed();
+      }),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
         const status = statusOf(error);

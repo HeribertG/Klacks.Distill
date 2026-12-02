@@ -2,7 +2,7 @@
 
 /**
  * The i18n key of the text for a refused save of the speech settings. A 400 is told apart by the field the API names in the
- * "errors" of its problem details (Engine or $.engine, LocalSttUrl, ApiKey); only the field name is read, never a text.
+ * "errors" of its problem details (Engine or $.engine, LocalSttUrl, ApiKey, ReplyVoice); only the field name is read, never a text.
  * 413 gives the "too large" text, status 0 the "Distill does not answer" text, any other status the generic text; null for 401,
  * because the session interceptor opens the sign-in page.
  * @param status - HTTP status, 0 when the API was not reachable
@@ -18,6 +18,7 @@ const FIELD_KEYS: readonly (readonly [string, string])[] = [
   ['$.engine', SpeechSaveErrorKeys.ENGINE],
   ['LocalSttUrl', SpeechSaveErrorKeys.ADDRESS],
   ['ApiKey', SpeechSaveErrorKeys.KEY_TOO_LONG],
+  ['ReplyVoice', SpeechSaveErrorKeys.VOICE],
 ];
 
 const STATUS_KEYS: Readonly<Partial<Record<number, string>>> = {

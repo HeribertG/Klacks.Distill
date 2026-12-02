@@ -2,7 +2,7 @@
 
 /**
  * The page "Einstellungen": the AI (providers, models, general), the accounts (mailboxes, Slack, Telegram) and the speech
- * recognition, each in a section with a header that opens and closes it (all open when the page opens; a closed section stays in the page, only hidden, so its
+ * recognition and the voice, each in a section with a header that opens and closes it (all open when the page opens; a closed section stays in the page, only hidden, so its
  * data and open dialogs are not lost). A link to the page with the fragment "accounts" (the old accounts page, the dashboard)
  * opens the accounts section and scrolls to its card, and scrolls once more when the AI and the accounts section have their first
  * answer (the cards above grow then and push the accounts card down). The same holds for the fragment "speech" and the speech
@@ -18,13 +18,14 @@ import { SettingsSectionHeaderComponent } from '../../shared/settings-section-he
 import { AiSettingsComponent } from '../ai-settings/ai-settings.component';
 import { AccountsCardComponent } from '../mailboxes/accounts-card.component';
 import { SpeechSettingsCardComponent } from '../speech/speech-settings-card.component';
+import { SpeechVoiceCardComponent } from '../speech/speech-voice-card.component';
 import { SettingsSection } from './settings-section.type';
 
 const LOADING_SECTION_COUNT = 2;
 
 @Component({
   selector: 'app-settings',
-  imports: [TranslateModule, SettingsSectionHeaderComponent, AiSettingsComponent, AccountsCardComponent, SpeechSettingsCardComponent],
+  imports: [TranslateModule, SettingsSectionHeaderComponent, AiSettingsComponent, AccountsCardComponent, SpeechSettingsCardComponent, SpeechVoiceCardComponent],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

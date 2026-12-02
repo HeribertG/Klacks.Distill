@@ -15,6 +15,7 @@ const ACCOUNTS = '/api/source-accounts';
 const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
 const SPEECH_SETTINGS = '/api/speech/settings';
 const SPEECH_STATUS = '/api/speech/status';
+const SPEECH_VOICE = '/api/speech/voice';
 
 describe('SettingsComponent', () => {
   let harness: RouterTestingHarness;
@@ -31,8 +32,10 @@ describe('SettingsComponent', () => {
   };
 
   const answerSpeech = (): void => {
-    http.expectOne(SPEECH_SETTINGS).flush({ engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: false });
+    const stored = { engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: false, spokenReplies: true, replyVoice: 'supertonic:F1' };
+    for (const request of http.match(SPEECH_SETTINGS)) request.flush(stored);
     http.expectOne(SPEECH_STATUS).flush({ engine: 'LocalStt', ready: true, reason: null });
+    http.expectOne(SPEECH_VOICE).flush({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' });
   };
 
   const open = async (url = '/settings', answerNow = true): Promise<void> => {
@@ -130,7 +133,7 @@ describe('SettingsComponent', () => {
   it('offers neither the profile nor the theme nor the language: they stay on the profile page', async () => {
     await open();
 
-    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['speech-engine']);
+    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['speech-engine', 'voice-select']);
     expect(host.querySelector('app-profile-custom-setting, app-profile-password')).toBeNull();
   });
 

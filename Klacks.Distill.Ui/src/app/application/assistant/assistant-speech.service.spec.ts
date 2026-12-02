@@ -247,6 +247,58 @@ describe('AssistantSpeechService', () => {
     });
   });
 
+  describe('sample', () => {
+    it('speaks one fixed sentence in the page language when the voice is ready, even with the switch off, and releases the audio', async () => {
+      enable({ ...READY, spokenReplies: false });
+      language.set('it');
+
+      speech.sample('Ciao, questa è la prova.');
+      await settle();
+
+      expect(calls.map((call) => [call.text, call.language])).toEqual([['Ciao, questa è la prova.', 'it']]);
+      await play(calls[0]);
+      expect(speech.speaking()).toBe(true);
+      context().sources[0].onended?.();
+      await settle();
+      expect(context().closed).toBe(true);
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('does nothing when the voice is not ready', async () => {
+      enable({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
+
+      speech.sample('Hallo');
+      await settle();
+
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(FakeAudioContext.instances).toEqual([]);
+    });
+
+    it('shows the translated failure when the sample fails', async () => {
+      enable();
+      speech.sample('Hallo');
+      await settle();
+      const body = Uint8Array.from([...'{"kind":"VoiceNotInstalled"}'].map((character) => character.charCodeAt(0))).buffer;
+      calls[0].answer.error(new HttpErrorResponse({ status: 409, error: body }));
+      await settle();
+
+      expect(speech.failureKey()).toBe('speech.voice-error.voice-not-installed');
+    });
+  });
+
+  it('tells while the state of the voice is being asked', () => {
+    speech.refresh();
+    expect(speech.refreshing()).toBe(true);
+
+    statusAnswer.next(READY);
+    expect(speech.refreshing()).toBe(false);
+
+    speech.refresh();
+    statusAnswer.error(new Error('x'));
+    expect(speech.refreshing()).toBe(false);
+    expect(speech.status()).toBeNull();
+  });
+
   describe('when a synthesis fails', () => {
     beforeEach(() => enable());
 

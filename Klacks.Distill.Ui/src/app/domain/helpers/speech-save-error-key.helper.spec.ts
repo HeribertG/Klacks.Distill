@@ -12,6 +12,7 @@ describe('speechSaveErrorKey', () => {
     ['$.engine', SpeechSaveErrorKeys.ENGINE],
     ['LocalSttUrl', SpeechSaveErrorKeys.ADDRESS],
     ['ApiKey', SpeechSaveErrorKeys.KEY_TOO_LONG],
+    ['ReplyVoice', SpeechSaveErrorKeys.VOICE],
   ])('tells a 400 with the field %s apart', (field, key) => {
     expect(speechSaveErrorKey(400, problem(field))).toBe(key);
   });
