@@ -115,6 +115,49 @@ public class HackerNewsChatReaderTests
     }
 
     [Test]
+    public async Task A_first_read_takes_its_cursor_only_from_items_it_fetched_never_from_a_gone_submitted_id()
+    {
+        const long absurd = 999_999_999_999_999_999;
+        OwnStory(Story, Now.AddDays(-1));
+        User(absurd, Story);
+
+        var result = await FetchAsync(Account());
+
+        _api.Paths.ShouldContain(ItemPath(absurd));
+        result.Cursors.Single().LastTs.ShouldBe(Story.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Test]
+    public async Task A_first_read_hit_by_the_time_limit_writes_no_cursor_and_the_next_pass_is_again_a_first_read()
+    {
+        using var cancellation = new CancellationTokenSource();
+        OwnStory(Story, Now.AddDays(-1), Range(1, 3));
+        Replies(1, 3, n => Now.AddHours(-5).AddMinutes(n));
+        User(Story);
+        _api.BeforeAnswer = async (request, _) =>
+        {
+            if (request.Path == ItemPath(ReplyBase + 2))
+            {
+                await cancellation.CancelAsync();
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+        };
+
+        var first = await FetchAsync(Account(), cancellationToken: cancellation.Token);
+
+        first.Messages.Select(message => message.ExternalId).ShouldBe([ExternalId(3)]);
+        first.LastError.ShouldBe(SourceAccountErrors.HackerNewsTimeLimit);
+        first.Cursors.ShouldBeEmpty();
+
+        _api.BeforeAnswer = null;
+        var second = await FetchAsync(Account(), first.Cursors, known: new HashSet<string>([ExternalId(3)], StringComparer.Ordinal));
+
+        second.Messages.Select(message => message.ExternalId).ShouldBe([ExternalId(1), ExternalId(2)], ignoreOrder: true);
+        second.LastError.ShouldBeNull();
+        second.Cursors.Single().LastTs.ShouldBe(Id(3));
+    }
+
+    [Test]
     public async Task A_first_read_of_a_user_without_any_item_writes_no_cursor()
     {
         User();

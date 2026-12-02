@@ -22,8 +22,9 @@ namespace Klacks.Distill.Api.Infrastructure.HackerNews;
 /// <see cref="HackerNewsDefaults.MaxNewMessagesPerPass"/> replies and moves the watermark to the last handled id, a contiguous prefix,
 /// so nothing unread is passed over. A first read stops at the request budget, at a reply older than the window start (the walk
 /// ended) or when the candidates are exhausted (the walk ended); its selection is <see cref="NotificationFirstReadRule"/> and its
-/// watermark the highest id it examined, watched or saw in the user record, so later replies (larger ids) are still above it. A first
-/// read stopped by a failure hands out its selection but writes no cursor. A reply the API dates after the pass is taken with the
+/// watermark the highest id of a reply it handled or an own item it fetched (never an id it only saw in the user record), so later
+/// replies (larger ids) are still above it. A first read that ended with an error (a failure or the time limit) hands out its
+/// selection but writes no cursor, so the next pass is again a first read. A reply the API dates after the pass is taken with the
 /// time of the pass. Its string form shows no id, name or text.
 /// </summary>
 internal sealed class HackerNewsPass
@@ -48,6 +49,7 @@ internal sealed class HackerNewsPass
     private readonly string _ownUserName;
     private readonly List<string> _submitted = [];
     private readonly List<HackerNewsItem> _watched = [];
+    private readonly List<string> _fetchedOwn = [];
     private readonly List<(AddressedNotification Reply, HackerNewsItem Parent)> _fresh = [];
     private readonly List<string> _handled = [];
     private int _ownFetches;
@@ -144,6 +146,7 @@ internal sealed class HackerNewsPass
             return false;
         }
 
+        _fetchedOwn.Add(item.Id);
         if (item.CreatedUtc is { } created && created < WatchStart)
         {
             WatchComplete = true;
@@ -234,12 +237,12 @@ internal sealed class HackerNewsPass
         var (selected, skipped) = NotificationFirstReadRule.Select(
             oldestFirst.Select(entry => entry.Reply).ToList(), WindowStart, Boundary, BacklogBudget,
             HackerNewsDefaults.MaxNewMessagesPerPass, IdOrder);
-        if (LastError == SourceAccountErrors.HackerNewsUnavailable)
+        if (LastError is not null)
         {
             return Build(selected, subjects, null, skipped, false, toMessage);
         }
 
-        var seen = _handled.Concat(_watched.Select(item => item.Id)).Concat(_submitted).ToList();
+        var seen = _handled.Concat(_fetchedOwn).ToList();
         var watermark = seen.Count == 0 ? null : seen.Max(IdOrder);
         return Build(selected, subjects, watermark, skipped, _walkEnded || _candidatesExhausted, toMessage);
     }
