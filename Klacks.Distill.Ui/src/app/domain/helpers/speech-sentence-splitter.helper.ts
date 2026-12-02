@@ -5,13 +5,16 @@
  * line break) that is followed by white space, as soon as the piece has at least MIN_SENTENCE_CHARS characters (so "Dr. Meier"
  * stays together); a piece that reaches MAX_SENTENCE_CHARS without a sentence end is cut at its last space (at the limit when
  * there is none, never inside a surrogate pair). The pieces are contiguous slices of the buffer, a closing quote or bracket
- * and the white space after the end belong to the piece it closes; with final = false the unfinished part stays in rest, with
+ * and the white space after the end belong to the piece it closes; a sentence end right after a pseudonym token prefix
+ * (PSEUDONYM_TOKEN_PREFIXES, up to three separators between) is no cut when digits follow, and the piece waits when the buffer
+ * ends there, so the two halves of a token are never spoken apart; with final = false the unfinished part stays in rest, with
  * final = true it is a piece of its own. A piece of white space only is never returned.
  * @param buffer - All text of the answer that was not yet handed out
  * @param final - The answer is complete: the rest is a piece too
  */
 import {
   AssistantSpeech,
+  PSEUDONYM_TOKEN_PREFIXES,
   SENTENCE_CLOSING_CHARACTERS,
   SENTENCE_END_CHARACTERS,
 } from '../constants/assistant-speech.constants';
@@ -22,6 +25,8 @@ const HIGH_SURROGATE_LAST = 0xdbff;
 const SURROGATE_PAIR_LENGTH = 2;
 const NEW_LINE = '\n';
 const WHITE_SPACE = /\s/;
+const DIGIT = /\d/;
+const ENDS_WITH_TOKEN_PREFIX = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${PSEUDONYM_TOKEN_PREFIXES.join('|')})[^\\p{L}\\p{N}]{0,3}$`, 'iu');
 
 const isHighSurrogate = (value: string, index: number): boolean => {
   const code = value.charCodeAt(index);
@@ -40,6 +45,10 @@ const endOfSentence = (buffer: string, start: number): number => {
     if (end >= buffer.length || end - start > AssistantSpeech.MAX_SENTENCE_CHARS) return -1;
     if (buffer[index] !== NEW_LINE && !WHITE_SPACE.test(buffer[end])) continue;
     while (end < buffer.length && WHITE_SPACE.test(buffer[end])) end++;
+    if (ENDS_WITH_TOKEN_PREFIX.test(buffer.slice(start, index))) {
+      if (end >= buffer.length) return -1;
+      if (DIGIT.test(buffer[end])) continue;
+    }
     return end;
   }
   return -1;

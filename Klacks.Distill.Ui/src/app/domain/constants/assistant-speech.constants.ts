@@ -7,6 +7,8 @@ export const AssistantSpeech = {
   RECORDING_SECONDS: 30,
 } as const;
 
+export const PSEUDONYM_TOKEN_PREFIXES = ['NAME', 'MAIL', 'TEL', 'URL', 'IBAN', 'AHV', 'REF'] as const;
+
 export const SENTENCE_END_CHARACTERS = '.!?\u2026\n';
 export const SENTENCE_CLOSING_CHARACTERS = '"\')]\u00bb\u201d\u2019';
 

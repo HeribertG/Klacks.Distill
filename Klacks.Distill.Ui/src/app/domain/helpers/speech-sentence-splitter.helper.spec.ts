@@ -11,6 +11,47 @@ describe('splitSentences', () => {
     expect(splitSentences('Hallo Welt. Das ist gut. Und', false)).toEqual({ sentences: ['Hallo Welt. Das ist gut. '], rest: 'Und' });
   });
 
+  it('never cuts a pseudonym token prefix from the digits that follow it', () => {
+    const lead = 'Bitte schreibe heute noch an ';
+    expect(splitSentences(`${lead}NAME\n0001 und frage nach. Dann`, false)).toEqual({
+      sentences: [`${lead}NAME\n0001 und frage nach. `],
+      rest: 'Dann',
+    });
+    expect(splitSentences(`${lead}NAME. 0001 und frage nach. Dann`, false)).toEqual({
+      sentences: [`${lead}NAME. 0001 und frage nach. `],
+      rest: 'Dann',
+    });
+    expect(splitSentences(`${lead}name.\n0001 und frage nach. Dann`, false).sentences).toEqual([`${lead}name.\n0001 und frage nach. `]);
+    expect(splitSentences(`${lead}IBAN.. 0001 und frage nach. Dann`, false).sentences).toEqual([`${lead}IBAN.. 0001 und frage nach. `]);
+  });
+
+  it('waits for the next text when a token prefix ends the buffer, and cuts when no digits follow', () => {
+    const lead = 'Bitte schreibe heute noch an ';
+    expect(splitSentences(`${lead}NAME\n`, false)).toEqual({ sentences: [], rest: `${lead}NAME\n` });
+    expect(splitSentences(`${lead}NAME. `, false)).toEqual({ sentences: [], rest: `${lead}NAME. ` });
+    expect(splitSentences(`${lead}NAME\n`, true)).toEqual({ sentences: [`${lead}NAME\n`], rest: '' });
+    expect(splitSentences(`${lead}NAME\nDann geht es weiter`, false)).toEqual({
+      sentences: [`${lead}NAME\n`],
+      rest: 'Dann geht es weiter',
+    });
+    expect(splitSentences(`${lead}Mail. Dann`, false).sentences).toEqual([`${lead}Mail. `]);
+  });
+
+  it('gives the same pieces for a split token when the text arrives in chunks', () => {
+    const whole = 'Bitte schreibe heute noch an NAME\n0001 und frage nach. Dann';
+    let buffer = '';
+    const got: string[] = [];
+    for (const chunk of ['Bitte schreibe heute noch an NAME', '\n', '00', '01 und frage nach. ', 'Dann']) {
+      buffer += chunk;
+      const split = splitSentences(buffer, false);
+      got.push(...split.sentences);
+      buffer = split.rest;
+    }
+    expect(got).toEqual(['Bitte schreibe heute noch an NAME\n0001 und frage nach. ']);
+    expect(buffer).toBe('Dann');
+    expect(splitSentences(whole, false).sentences).toEqual(got);
+  });
+
   it('keeps an abbreviation below the minimum joined with its sentence', () => {
     expect(splitSentences('Dr. Meier kommt morgen um acht Uhr. Dann', false)).toEqual({
       sentences: ['Dr. Meier kommt morgen um acht Uhr. '],
