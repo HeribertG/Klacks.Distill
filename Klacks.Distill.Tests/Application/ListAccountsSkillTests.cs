@@ -87,6 +87,30 @@ public class ListAccountsSkillTests
         skill.Parameters.ShouldBeEmpty();
     }
 
+    [Test]
+    public void The_skill_text_names_hacker_news()
+    {
+        new ListAccountsSkill(_accounts).Description.ShouldContain("Hacker News");
+    }
+
+    [Test]
+    public async Task A_hacker_news_account_is_listed_without_user_name()
+    {
+        var id = Guid.NewGuid();
+        _accounts.Handle(Arg.Any<ListSourceAccountsQuery>(), Arg.Any<CancellationToken>()).Returns(
+        [
+            new SourceAccountSummary(
+                id, "HN", string.Empty, UserMarker, string.Empty, true, Synced, SourceAccountErrors.HackerNewsUnavailable,
+                SourceAuthKind.PublicProfile, false, SourceKind.HackerNews, SourceProcessingMode.Distill, true, true, true, null),
+        ]);
+
+        var result = await new ListAccountsSkill(_accounts).ExecuteAsync(Call(), CancellationToken.None);
+
+        result.Data.ShouldBeOfType<AssistantListResult<AssistantAccountItem>>().Items.Single().ShouldBe(new AssistantAccountItem(
+            id, "HN", SourceKind.HackerNews, true, Synced, SourceAccountErrors.HackerNewsUnavailable, false, SourceProcessingMode.Distill));
+        Json(result).ShouldNotContain(UserMarker);
+    }
+
     private static SourceAccountSummary Summary(Guid id, string name, SourceKind kind, SourceProcessingMode mode, string? error) => new(
         id, name, HostMarker, UserMarker, "INBOX", true, Synced, error, SourceAuthKind.Password, false, kind, mode, true, true, true, null);
 }

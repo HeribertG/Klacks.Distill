@@ -75,6 +75,7 @@ builder.Services.AddSingleton<IMastodonTokenVerifier, MastodonTokenVerifier>();
 builder.Services.AddNetworkHttpClient(
     HackerNewsApiConstants.HttpClientName, HackerNewsApiConstants.ClientOptions, HackerNewsApiPaths.AllowList, HackerNewsApiPaths.QueryKeys);
 builder.Services.AddSingleton<HackerNewsApiClient>();
+builder.Services.AddSingleton<IHackerNewsUserLookup, HackerNewsUserLookup>();
 builder.Services.AddSingleton<SlackChatReader>();
 builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<SlackChatReader>());
 builder.Services.AddScoped<TelegramChatReader>();
@@ -86,6 +87,7 @@ builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetReq
 builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRouter(provider.GetServices<IChatSourceKindReader>()));
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MastodonNoteLinkBuilder>();
+builder.Services.AddSingleton<INoteLinkBuilder, HackerNewsNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, TelegramNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MailNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBlocker, ForgedServiceMailLinkBlocker>();

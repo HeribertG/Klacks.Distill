@@ -23,7 +23,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// session lock (<see cref="TelegramAccountSession"/>). A WhatsApp or Signal account is never handed to the mail tester: the helper
 /// supervisor answers (<see cref="LinkedDeviceAccountSession"/>). A Mastodon account is never handed to the mail tester: its stored
 /// token is checked at the stored instance host (identity, scope and notification probes); a refused token marks the account as
-/// needing a new token, exactly as a pass would; a token of another account id is Failed; Connected carries no message count. A pair
+/// needing a new token, exactly as a pass would; a token of another account id is Failed; Connected carries no message count. A Hacker
+/// News account is never handed to the mail tester or the credential resolver: one user request for its stored user name (Connected
+/// without a count, HackerNewsUserNotFound when the API does not know it, Failed otherwise); it never needs a new sign-in. A pair
 /// of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not know answers Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
@@ -33,6 +35,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="telegram">Tests a Telegram account's stored session</param>
 /// <param name="linkedDevices">Tests a WhatsApp or Signal account through its helper</param>
 /// <param name="mastodonVerifier">Checks the token of a Mastodon account at its instance</param>
+/// <param name="hackerNewsLookup">Checks the user name of a Hacker News account at the public API</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
@@ -40,7 +43,8 @@ public sealed class TestSourceAccountConnectionCommandHandler(
     ISlackTokenVerifier verifier,
     TelegramAccountSession telegram,
     LinkedDeviceAccountSession linkedDevices,
-    IMastodonTokenVerifier mastodonVerifier)
+    IMastodonTokenVerifier mastodonVerifier,
+    IHackerNewsUserLookup hackerNewsLookup)
     : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
@@ -60,6 +64,11 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         if (SourceAccountKinds.IsMastodon(account))
         {
             return await TestMastodonAsync(account, cancellationToken);
+        }
+
+        if (SourceAccountKinds.IsHackerNews(account))
+        {
+            return await TestHackerNewsAsync(account, cancellationToken);
         }
 
         if (SourceAccountKinds.IsTelegram(account))
@@ -162,6 +171,14 @@ public sealed class TestSourceAccountConnectionCommandHandler(
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }
     }
+
+    private async Task<SourceConnectionTestResult> TestHackerNewsAsync(SourceAccount account, CancellationToken cancellationToken) =>
+        await hackerNewsLookup.CheckAsync(account.Id, account.ExternalUserId ?? string.Empty, cancellationToken) switch
+        {
+            HackerNewsUserCheckKind.Found => SourceConnectionTestResult.ConnectedWithoutCount(),
+            HackerNewsUserCheckKind.NotFound => SourceConnectionTestResult.Failure(SourceConnectionTestKind.HackerNewsUserNotFound),
+            _ => SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed),
+        };
 
     private static bool IsRejectedAccessToken(SourceConnectionTestResult result, MailboxCredential credential) =>
         credential.IsAccessToken && result.Kind == SourceConnectionTestKind.AuthenticationFailed;

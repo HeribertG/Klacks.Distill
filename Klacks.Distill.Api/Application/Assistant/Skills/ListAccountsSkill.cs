@@ -18,7 +18,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 public sealed class ListAccountsSkill(IRequestHandler<ListSourceAccountsQuery, List<SourceAccountSummary>> accounts) : IAssistantSkill
 {
     private const string Text =
-        "List the source accounts (mailboxes, Slack, Telegram, WhatsApp, Signal, Mastodon) with display name, kind, whether they are read, the last sync, the last error code, whether they need a new sign-in, and their mode (Distill or NotifyOnly).";
+        "List the source accounts (mailboxes, Slack, Telegram, WhatsApp, Signal, Mastodon, Hacker News) with display name, kind, whether they are read, the last sync, the last error code, whether they need a new sign-in, and their mode (Distill or NotifyOnly).";
 
     public string Name => AssistantSkillNames.ListAccounts;
 

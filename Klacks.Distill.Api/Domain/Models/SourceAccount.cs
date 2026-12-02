@@ -40,6 +40,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// created in his own instance, <see cref="Host"/> the validated instance host (connected to, over TLS on port 443),
 /// <see cref="UserName"/> the owner's <c>user@host</c>, and <see cref="ExternalUserId"/> the owner's numeric account id on that
 /// instance; such an account may be Distill or NotifyOnly.
+/// For Hacker News (<see cref="SourceAuthKind.PublicProfile"/>), there is no secret: <see cref="ProtectedSecret"/>, <see cref="Host"/>
+/// and <see cref="Folder"/> are empty, <see cref="UserName"/> and <see cref="ExternalUserId"/> both hold the case-sensitive user name
+/// (unique per installation); such an account never needs a sign-in and may be Distill or NotifyOnly.
 /// </summary>
 public class SourceAccount
 {
