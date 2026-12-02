@@ -46,6 +46,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<AssistantActionLogEntry> AssistantActionLog => Set<AssistantActionLogEntry>();
 
+    public DbSet<OwnerNotificationSetting> OwnerNotificationSettings => Set<OwnerNotificationSetting>();
+
+    public DbSet<OwnerNotificationEvent> OwnerNotificationEvents => Set<OwnerNotificationEvent>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -223,6 +227,40 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                     $"reply_voice IN ({string.Join(", ", SpeechVoiceIds.All.Select(voice => $"'{voice}'"))})");
             });
             entity.Property(setting => setting.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<OwnerNotificationSetting>(entity =>
+        {
+            entity.ToTable("owner_notification_setting", table =>
+            {
+                table.HasCheckConstraint(
+                    OwnerNotificationCheckConstraints.SettingSingleRowName, OwnerNotificationCheckConstraints.SettingSingleRow);
+                table.HasCheckConstraint(
+                    OwnerNotificationCheckConstraints.SettingLanguageName, OwnerNotificationCheckConstraints.SettingLanguage);
+                table.HasCheckConstraint(
+                    OwnerNotificationCheckConstraints.SettingChannelStateName, OwnerNotificationCheckConstraints.SettingChannelState);
+                table.HasCheckConstraint(
+                    OwnerNotificationCheckConstraints.SettingPairingName, OwnerNotificationCheckConstraints.SettingPairing);
+            });
+            entity.Property(setting => setting.Id).ValueGeneratedNever();
+            entity.Property(setting => setting.TelegramEnabled).HasDefaultValue(false);
+            entity.Property(setting => setting.Language).HasDefaultValue(OwnerNotificationLanguages.Default);
+            entity.Property(setting => setting.ChannelState).HasDefaultValue(OwnerNotificationChannelState.NotConfigured);
+        });
+
+        modelBuilder.Entity<OwnerNotificationEvent>(entity =>
+        {
+            entity.ToTable("owner_notification_event", table =>
+            {
+                table.HasCheckConstraint(OwnerNotificationCheckConstraints.EventKindName, OwnerNotificationCheckConstraints.EventKind);
+                table.HasCheckConstraint(
+                    OwnerNotificationCheckConstraints.EventSubjectKeyName, OwnerNotificationCheckConstraints.EventSubjectKey);
+            });
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.HasIndex(row => new { row.Kind, row.SubjectKey })
+                .IsUnique()
+                .HasFilter(OwnerNotificationCheckConstraints.OpenEventFilter)
+                .HasDatabaseName(OwnerNotificationCheckConstraints.OpenEventIndexName);
         });
     }
 }

@@ -705,6 +705,130 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerNotificationEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("ConditionSinceUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("condition_since_utc");
+
+                    b.Property<DateTime>("DueUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_utc");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime?>("ReportedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_utc");
+
+                    b.Property<DateTime?>("ResolvedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_utc");
+
+                    b.Property<string>("SubjectKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("subject_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_notification_event");
+
+                    b.HasIndex("Kind", "SubjectKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_owner_notification_event_open")
+                        .HasFilter("\"resolved_utc\" IS NULL");
+
+                    b.ToTable("owner_notification_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_owner_notification_event_kind", "kind IN (0, 1, 2, 3)");
+
+                            t.HasCheckConstraint("ck_owner_notification_event_subject_key", "subject_key ~ '^[a-z0-9:-]{1,64}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerNotificationSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BotUserName")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("bot_user_name");
+
+                    b.Property<short>("ChannelState")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("channel_state");
+
+                    b.Property<long?>("ChatId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_id");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasDefaultValue("de")
+                        .HasColumnName("language");
+
+                    b.Property<DateTime?>("LastSentUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sent_utc");
+
+                    b.Property<string>("LinkBaseUrl")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("link_base_url");
+
+                    b.Property<DateTime?>("NextAttemptUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_utc");
+
+                    b.Property<DateTime?>("PairedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paired_utc");
+
+                    b.Property<string>("ProtectedBotToken")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("protected_bot_token");
+
+                    b.Property<bool>("TelegramEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("telegram_enabled");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_notification_setting");
+
+                    b.ToTable("owner_notification_setting", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_owner_notification_setting_channel_state", "channel_state IN (0, 1, 2, 3)");
+
+                            t.HasCheckConstraint("ck_owner_notification_setting_language", "language IN ('de', 'en', 'fr', 'it')");
+
+                            t.HasCheckConstraint("ck_owner_notification_setting_pairing", "(chat_id IS NULL) = (paired_utc IS NULL)");
+
+                            t.HasCheckConstraint("ck_owner_notification_setting_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ProfilePicture", b =>
                 {
                     b.Property<int>("Id")

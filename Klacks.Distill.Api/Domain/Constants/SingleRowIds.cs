@@ -13,4 +13,5 @@ public static class SingleRowIds
     public const int LinkedDeviceKey = 1;
     public const int ProfilePicture = 1;
     public const int SpeechSetting = 1;
+    public const int OwnerNotificationSetting = 1;
 }
