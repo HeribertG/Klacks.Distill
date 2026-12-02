@@ -1,0 +1,173 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The state of the assistant for the bar and the transcript: the running thread, whether a turn runs, the skill that runs now, the
+ * code of the last failure and whether the transcript overlay is open. A turn is one question and one streamed answer: send adds the
+ * question and grows the answer with each content event; stop aborts the request and ends the turn at once; a failure is kept as
+ * a code, never as text. There is one thread: loadHistory reads what the API holds (the last 30 days), clearHistory deletes all of
+ * it. The question is never repeated by the client.
+ * @param messages - The lines of the thread, oldest first
+ * @param running - A turn is running
+ * @param currentSkill - The name of the skill the assistant uses at this moment, else null
+ * @param errorCode - Why the last action failed, else null
+ * @param overlayOpen - The transcript overlay is shown
+ * @param clearing - The deletion of the thread is running
+ */
+import { inject, Injectable, signal } from '@angular/core';
+import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../domain/constants/assistant.constants';
+import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { AssistantErrorCode } from '../../domain/models/assistant/assistant-error-code.type';
+import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
+import { AssistantMessage } from '../../domain/models/assistant/assistant-message.interface';
+import { AssistantRole } from '../../domain/models/assistant/assistant-role.type';
+import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
+import { DataAssistantHistoryService } from '../../infrastructure/api/data-assistant-history.service';
+import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
+import { statusOf } from '../shared/http-status.helper';
+
+const LOCAL_KEY_PREFIX = 'local-';
+
+const fromHistory = (item: AssistantHistoryItem): AssistantMessage => ({ key: item.id, role: item.role, content: item.content });
+
+const failureOf = (error: unknown): AssistantErrorCode => {
+  const status = statusOf(error);
+  if (status === HttpStatus.UNAUTHORIZED) return 'SessionEnded';
+  return status === HttpStatus.UNREACHABLE ? 'Unreachable' : 'Internal';
+};
+
+@Injectable({ providedIn: 'root' })
+export class AssistantTurnService {
+  private readonly stream = inject(DataAssistantStreamService);
+  private readonly history = inject(DataAssistantHistoryService);
+
+  readonly messages = signal<readonly AssistantMessage[]>([]);
+  readonly running = signal(false);
+  readonly currentSkill = signal<string | null>(null);
+  readonly errorCode = signal<AssistantErrorCode | null>(null);
+  readonly overlayOpen = signal(false);
+  readonly clearing = signal(false);
+
+  private controller: AbortController | null = null;
+  private localCounter = 0;
+
+  async send(text: string): Promise<boolean> {
+    const message = text.trim();
+    if (this.running() || message === '' || message.length > ASSISTANT_MESSAGE_MAX_CHARS) return false;
+    const controller = new AbortController();
+    this.controller = controller;
+    this.errorCode.set(null);
+    this.currentSkill.set(null);
+    this.running.set(true);
+    this.overlayOpen.set(true);
+    this.addMessage('User', message);
+    let answerKey: string | null = null;
+    let ended = false;
+    try {
+      for await (const event of this.stream.open(message, controller.signal)) {
+        if (controller.signal.aborted) break;
+        ended = this.isEnd(event);
+        answerKey = this.apply(event, answerKey);
+      }
+      if (!ended && !controller.signal.aborted) this.fail('Unreachable');
+    } finally {
+      if (this.controller === controller) {
+        this.controller = null;
+        this.running.set(false);
+        this.currentSkill.set(null);
+      }
+    }
+    return true;
+  }
+
+  stop(): void {
+    if (this.controller === null) return;
+    this.controller.abort();
+    this.controller = null;
+    this.running.set(false);
+    this.currentSkill.set(null);
+  }
+
+  loadHistory(): void {
+    this.history.list().subscribe({
+      next: (items) => {
+        if (this.running() || this.messages().length > 0) return;
+        this.messages.set(items.map(fromHistory));
+      },
+      error: () => undefined,
+    });
+  }
+
+  clearHistory(): void {
+    if (this.running() || this.clearing()) return;
+    this.clearing.set(true);
+    this.errorCode.set(null);
+    this.history.clear().subscribe({
+      next: () => {
+        this.messages.set([]);
+        this.clearing.set(false);
+      },
+      error: (error: unknown) => {
+        this.clearing.set(false);
+        this.errorCode.set(failureOf(error));
+      },
+    });
+  }
+
+  toggleOverlay(): void {
+    this.overlayOpen.update((open) => !open);
+  }
+
+  closeOverlay(): void {
+    this.overlayOpen.set(false);
+  }
+
+  reset(): void {
+    this.stop();
+    this.messages.set([]);
+    this.errorCode.set(null);
+    this.overlayOpen.set(false);
+    this.clearing.set(false);
+  }
+
+  private isEnd(event: AssistantStreamEvent): boolean {
+    return event.kind === 'done' || event.kind === 'error';
+  }
+
+  private apply(event: AssistantStreamEvent, answerKey: string | null): string | null {
+    switch (event.kind) {
+      case 'content':
+        return this.appendAnswer(event.text, answerKey);
+      case 'function-call':
+        this.currentSkill.set(event.skill);
+        return answerKey;
+      case 'function-result':
+        this.currentSkill.set(null);
+        return answerKey;
+      case 'error':
+        this.fail(event.code);
+        return answerKey;
+      default:
+        return answerKey;
+    }
+  }
+
+  private fail(code: AssistantErrorCode): void {
+    this.errorCode.set(code);
+    if (code === 'SessionEnded') {
+      // A read through HttpClient makes the session interceptor sign the owner out and open the sign-in page.
+      this.loadHistory();
+    }
+  }
+
+  private appendAnswer(text: string, answerKey: string | null): string {
+    if (answerKey === null) return this.addMessage('Assistant', text);
+    this.messages.update((lines) => lines.map((line) => (line.key === answerKey ? { ...line, content: line.content + text } : line)));
+    return answerKey;
+  }
+
+  private addMessage(role: AssistantRole, content: string): string {
+    const key = LOCAL_KEY_PREFIX + String(++this.localCounter);
+    this.messages.update((lines) => [...lines, { key, role, content }]);
+    return key;
+  }
+}

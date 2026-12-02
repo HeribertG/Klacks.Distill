@@ -1,0 +1,233 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
+import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
+import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
+import { AssistantTurnService } from './assistant-turn.service';
+
+const HISTORY_URL = '/api/assistant/history';
+
+const controlledStream = () => {
+  const queue: (AssistantStreamEvent | null)[] = [];
+  let wake: (() => void) | null = null;
+  const state: { signal: AbortSignal | null } = { signal: null };
+  const open = vi.fn(async function* (_message: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
+    state.signal = signal;
+    signal.addEventListener('abort', () => wake?.());
+    for (;;) {
+      while (queue.length === 0 && !signal.aborted) await new Promise<void>((resolve) => (wake = resolve));
+      const next = queue.shift();
+      if (signal.aborted || next === undefined || next === null) return;
+      yield next;
+    }
+  });
+  const push = async (...events: (AssistantStreamEvent | null)[]): Promise<void> => {
+    queue.push(...events);
+    wake?.();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  return { open, push, state };
+};
+
+describe('AssistantTurnService', () => {
+  let service: AssistantTurnService;
+  let http: HttpTestingController;
+  let fake: ReturnType<typeof controlledStream>;
+
+  beforeEach(() => {
+    fake = controlledStream();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DataAssistantStreamService, useValue: { open: fake.open } }],
+    });
+    service = TestBed.inject(AssistantTurnService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  describe('a turn', () => {
+    it('adds the question, opens the overlay, grows one answer from the content events and ends on done', async () => {
+      const turn = service.send('  What is open?  ');
+      await fake.push({ kind: 'start' });
+
+      expect(service.running()).toBe(true);
+      expect(service.overlayOpen()).toBe(true);
+      expect(fake.open).toHaveBeenCalledWith('What is open?', expect.any(AbortSignal));
+
+      await fake.push({ kind: 'content', text: 'Three ' }, { kind: 'content', text: 'notes.' });
+      expect(service.messages().map((line) => [line.role, line.content])).toEqual([
+        ['User', 'What is open?'],
+        ['Assistant', 'Three notes.'],
+      ]);
+
+      await fake.push({ kind: 'done' }, null);
+      await turn;
+      expect(service.running()).toBe(false);
+      expect(service.errorCode()).toBeNull();
+    });
+
+    it('shows the skill that runs and forgets it when the skill ends and when the turn ends', async () => {
+      const turn = service.send('How much budget is left?');
+      await fake.push({ kind: 'function-call', skill: 'get_token_budget' });
+      expect(service.currentSkill()).toBe('get_token_budget');
+
+      await fake.push({ kind: 'function-result', skill: 'get_token_budget', success: true });
+      expect(service.currentSkill()).toBeNull();
+
+      await fake.push({ kind: 'function-call', skill: 'list_notes' }, { kind: 'done' }, null);
+      await turn;
+      expect(service.currentSkill()).toBeNull();
+    });
+
+    it('keeps the error code of an error event and not any text', async () => {
+      const turn = service.send('Hi');
+      await fake.push({ kind: 'error', code: 'BudgetUsedUp' }, null);
+      await turn;
+
+      expect(service.errorCode()).toBe('BudgetUsedUp');
+      expect(service.running()).toBe(false);
+      expect(service.messages().map((line) => line.role)).toEqual(['User']);
+    });
+
+    it('says Unreachable when the stream ends without done or error, and clears the code of the last turn at the next question', async () => {
+      const first = service.send('One');
+      await fake.push({ kind: 'content', text: 'Part' }, null);
+      await first;
+      expect(service.errorCode()).toBe('Unreachable');
+
+      const second = service.send('Two');
+      expect(service.errorCode()).toBeNull();
+      await fake.push({ kind: 'done' }, null);
+      await second;
+      expect(service.errorCode()).toBeNull();
+    });
+
+    it('refuses an empty question, one over 2000 characters and a second question while one runs', async () => {
+      expect(await service.send('   ')).toBe(false);
+      expect(await service.send('x'.repeat(2001))).toBe(false);
+      expect(fake.open).not.toHaveBeenCalled();
+
+      const turn = service.send('Running');
+      expect(await service.send('Another')).toBe(false);
+      expect(fake.open).toHaveBeenCalledTimes(1);
+      await fake.push({ kind: 'done' }, null);
+      await turn;
+    });
+
+    it('asks for the history when the session has ended, so the interceptor signs the owner out', async () => {
+      const turn = service.send('Hi');
+      await fake.push({ kind: 'error', code: 'SessionEnded' }, null);
+      await turn;
+
+      http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(null, { status: 401, statusText: 'Unauthorized' });
+      expect(service.errorCode()).toBe('SessionEnded');
+    });
+  });
+
+  describe('stop', () => {
+    it('aborts the request, ends running at once and leaves no error', async () => {
+      const turn = service.send('Long question');
+      await fake.push({ kind: 'content', text: 'Half' });
+
+      service.stop();
+
+      expect(fake.state.signal?.aborted).toBe(true);
+      expect(service.running()).toBe(false);
+      expect(service.currentSkill()).toBeNull();
+      await turn;
+      expect(service.errorCode()).toBeNull();
+      expect(service.messages().at(-1)?.content).toBe('Half');
+    });
+
+    it('does nothing when no turn runs and lets a new question go out afterwards', async () => {
+      service.stop();
+      expect(service.running()).toBe(false);
+
+      const turn = service.send('Hi');
+      service.stop();
+      await turn;
+      const next = service.send('Again');
+      await fake.push({ kind: 'done' }, null);
+      expect(await next).toBe(true);
+      expect(fake.open).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('history', () => {
+    const items: AssistantHistoryItem[] = [
+      { id: 'a', role: 'User', content: 'Hello', createdUtc: '2026-12-02T08:00:00Z' },
+      { id: 'b', role: 'Assistant', content: '<b>Hi</b>', createdUtc: '2026-12-02T08:00:01Z' },
+    ];
+
+    it('loads the thread as plain lines', () => {
+      service.loadHistory();
+      http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(items);
+
+      expect(service.messages()).toEqual([
+        { key: 'a', role: 'User', content: 'Hello' },
+        { key: 'b', role: 'Assistant', content: '<b>Hi</b>' },
+      ]);
+    });
+
+    it('does not replace lines of this session with a late history answer', async () => {
+      service.loadHistory();
+      const turn = service.send('New');
+      await fake.push({ kind: 'done' }, null);
+      await turn;
+
+      http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(items);
+
+      expect(service.messages().map((line) => line.content)).toEqual(['New']);
+    });
+
+    it('deletes the thread with DELETE and empties the lines', () => {
+      service.loadHistory();
+      http.expectOne(HISTORY_URL).flush(items);
+
+      service.clearHistory();
+      expect(service.clearing()).toBe(true);
+      http.expectOne({ method: 'DELETE', url: HISTORY_URL }).flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(service.messages()).toEqual([]);
+      expect(service.clearing()).toBe(false);
+    });
+
+    it('keeps the lines and names the failure when the deletion fails', () => {
+      service.loadHistory();
+      http.expectOne(HISTORY_URL).flush(items);
+
+      service.clearHistory();
+      http.expectOne({ method: 'DELETE', url: HISTORY_URL }).flush(null, { status: 500, statusText: 'Server Error' });
+
+      expect(service.messages().length).toBe(2);
+      expect(service.errorCode()).toBe('Internal');
+      expect(service.clearing()).toBe(false);
+    });
+
+    it('does not delete while a turn runs', async () => {
+      const turn = service.send('Running');
+
+      service.clearHistory();
+
+      http.expectNone(HISTORY_URL);
+      await fake.push({ kind: 'done' }, null);
+      await turn;
+    });
+  });
+
+  it('reset stops the turn and forgets everything of the session', async () => {
+    const turn = service.send('Hi');
+    await fake.push({ kind: 'content', text: 'A' });
+
+    service.reset();
+    await turn;
+
+    expect(service.running()).toBe(false);
+    expect(service.messages()).toEqual([]);
+    expect(service.overlayOpen()).toBe(false);
+    expect(fake.state.signal?.aborted).toBe(true);
+  });
+});
