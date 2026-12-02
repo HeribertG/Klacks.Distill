@@ -12,6 +12,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
+using Klacks.Distill.Api.Infrastructure.Network;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -119,7 +120,12 @@ internal sealed class MastodonPipelineRig : IDisposable
     internal DistillPipeline CreatePipeline(DistillDbContext context, Func<IMessageRepository, IMessageRepository>? wrap = null)
     {
         var factory = Substitute.For<IHttpClientFactory>();
-        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(Server.Handler, disposeHandler: false));
+        factory.CreateClient(Arg.Any<string>()).Returns(_ =>
+        {
+            var http = new HttpClient(Server.Handler, disposeHandler: false);
+            NetworkHttpClientSetup.ApplyDefaultHeaders(http, MastodonApiConstants.ClientOptions);
+            return http;
+        });
         var client = new MastodonApiClient(factory, MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(Logs));
         var reader = new MastodonChatReader(client, Clock, new CapturingLogger<MastodonChatReader>(Logs));
         var accounts = new SourceAccountRepository(context);

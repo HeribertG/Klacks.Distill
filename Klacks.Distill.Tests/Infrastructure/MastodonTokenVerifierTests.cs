@@ -4,6 +4,7 @@ using System.Net;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
+using Klacks.Distill.Api.Infrastructure.Network;
 using NSubstitute;
 using Shouldly;
 
@@ -322,7 +323,12 @@ public class MastodonTokenVerifierTests
     private MastodonTokenVerifier CreateVerifier()
     {
         var factory = Substitute.For<IHttpClientFactory>();
-        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_instance, disposeHandler: false));
+        factory.CreateClient(Arg.Any<string>()).Returns(_ =>
+        {
+            var http = new HttpClient(_instance, disposeHandler: false);
+            NetworkHttpClientSetup.ApplyDefaultHeaders(http, MastodonApiConstants.ClientOptions);
+            return http;
+        });
         var client = new MastodonApiClient(factory, MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(_logs));
         return new MastodonTokenVerifier(client, new CapturingLogger<MastodonTokenVerifier>(_logs));
     }
