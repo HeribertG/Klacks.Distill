@@ -1,0 +1,72 @@
+@use "../../workplace/page";
+
+:host {
+  display: block;
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  max-height: min(60vh, 520px);
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 8px;
+  background-color: var(--backgroundColorCard);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+}
+
+.transcript-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px 4px 16px;
+}
+
+.transcript-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.transcript-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 16px 12px;
+  overflow-y: auto;
+}
+
+.line {
+  margin-bottom: 10px;
+}
+
+.line-role {
+  display: block;
+  font-size: var(--fontSizeSmall);
+  color: var(--colorLabel);
+}
+
+.line-user .line-role {
+  color: var(--accentColor);
+}
+
+.line-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.empty,
+.running {
+  margin: 0;
+  color: var(--colorLabel);
+}
+
+.error-text {
+  margin: 4px 0 0;
+  color: var(--bs-danger);
+}
+
+.icon-command {
+  @include page.icon-command;
+}

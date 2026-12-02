@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -13,12 +15,15 @@ describe('ShellComponent', () => {
       imports: [ShellComponent],
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');
     const fixture = TestBed.createComponent(ShellComponent);
     fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('/api/assistant/history').flush([]);
     return fixture.nativeElement as HTMLElement;
   };
 
@@ -31,6 +36,13 @@ describe('ShellComponent', () => {
     expect(host.querySelector('app-nav')).not.toBeNull();
     expect(host.querySelector('main#main-content router-outlet')).not.toBeNull();
     expect(host.querySelector('app-footer')).not.toBeNull();
+  });
+
+  it('carries the assistant bar outside the page outlet, so it stays on every page', () => {
+    const host = create();
+
+    expect(host.querySelector('app-assistant-bar')).not.toBeNull();
+    expect(host.querySelector('main#main-content app-assistant-bar')).toBeNull();
   });
 
   it('puts the profile and below it the settings into the bottom group of the rail, like the sister product', () => {

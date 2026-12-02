@@ -1,0 +1,178 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { AssistantHistoryItem } from '../../../domain/models/assistant/assistant-history-item.interface';
+import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
+import { DataAssistantStreamService } from '../../../infrastructure/api/data-assistant-stream.service';
+import { settle, textOf, typeInto } from '../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
+import { AssistantBarComponent } from './assistant-bar.component';
+
+const HISTORY_URL = '/api/assistant/history';
+
+describe('AssistantBarComponent', () => {
+  let fixture: ComponentFixture<AssistantBarComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let turns: AssistantTurnService;
+  let release: () => void;
+  let open: ReturnType<typeof vi.fn>;
+
+  const create = async (history: AssistantHistoryItem[] = []): Promise<void> => {
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    open = vi.fn(async function* (): AsyncGenerator<AssistantStreamEvent> {
+      yield { kind: 'start' };
+      yield { kind: 'content', text: 'Answer' };
+      await gate;
+      yield { kind: 'done' };
+    });
+    TestBed.configureTestingModule({
+      imports: [AssistantBarComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation(), { provide: DataAssistantStreamService, useValue: { open } }],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    turns = TestBed.inject(AssistantTurnService);
+    fixture = TestBed.createComponent(AssistantBarComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(history);
+    await settle(fixture);
+  };
+  const input = (): HTMLInputElement => host.querySelector('#assistant-input') as HTMLInputElement;
+  const sendButton = (): HTMLButtonElement | null => host.querySelector('#assistant-send');
+  const stopButton = (): HTMLButtonElement | null => host.querySelector('#assistant-stop');
+  const toggle = (): HTMLButtonElement => host.querySelector('#assistant-overlay-toggle') as HTMLButtonElement;
+  const press = async (key: string, target: Element = input(), init: KeyboardEventInit = {}): Promise<void> => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    await settle(fixture);
+  };
+
+  afterEach(() => {
+    release?.();
+    http.verify();
+  });
+
+  it('reads the thread once when it appears', async () => {
+    await create([{ id: 'a', role: 'User', content: 'Earlier', createdUtc: '2026-12-02T08:00:00Z' }]);
+
+    expect(turns.messages().map((line) => line.content)).toEqual(['Earlier']);
+    expect(turns.overlayOpen()).toBe(false);
+  });
+
+  it('has a labelled field and icon commands with a label and no text', async () => {
+    await create();
+
+    expect(input().getAttribute('aria-label')).toBe('Question to the assistant');
+    expect(input().placeholder).toBe('Ask about your notes, accounts or token budget');
+    expect(input().maxLength).toBe(2000);
+    const buttons = Array.from(host.querySelectorAll('button'));
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Send question', 'Show conversation']);
+    expect(buttons.map((button) => button.getAttribute('title'))).toEqual(['Send question', 'Show conversation']);
+    expect(buttons.map((button) => textOf(button))).toEqual(['', '']);
+    expect(buttons.every((button) => button.querySelector('svg') !== null)).toBe(true);
+  });
+
+  it('keeps the send icon off while the field is empty', async () => {
+    await create();
+    expect(sendButton()?.disabled).toBe(true);
+
+    typeInto(input(), '   ');
+    await settle(fixture);
+    expect(sendButton()?.disabled).toBe(true);
+
+    typeInto(input(), 'Open notes?');
+    await settle(fixture);
+    expect(sendButton()?.disabled).toBe(false);
+  });
+
+  it('sends the question on Enter, empties the field and opens the overlay with the thread', async () => {
+    await create();
+    typeInto(input(), 'What did Anna want?');
+    await settle(fixture);
+
+    await press('Enter');
+
+    expect(open).toHaveBeenCalledWith('What did Anna want?', expect.any(AbortSignal));
+    expect(input().value).toBe('');
+    expect(turns.overlayOpen()).toBe(true);
+    expect(host.querySelector('app-assistant-transcript')).not.toBeNull();
+    expect(Array.from(host.querySelectorAll('.line-text')).map((element) => element.textContent)).toEqual(['What did Anna want?', 'Answer']);
+  });
+
+  it('sends with the send icon too', async () => {
+    await create();
+    typeInto(input(), 'Budget?');
+    await settle(fixture);
+
+    sendButton()?.click();
+    await settle(fixture);
+
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send on Enter of an input method composition, nor an empty field', async () => {
+    await create();
+    typeInto(input(), 'text');
+    await settle(fixture);
+
+    await press('Enter', input(), { isComposing: true });
+    expect(open).not.toHaveBeenCalled();
+
+    typeInto(input(), '');
+    await settle(fixture);
+    await press('Enter');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('swaps send for stop while a turn runs, and stop ends the turn', async () => {
+    await create();
+    typeInto(input(), 'Question');
+    await settle(fixture);
+    await press('Enter');
+
+    expect(sendButton()).toBeNull();
+    expect(stopButton()?.getAttribute('aria-label')).toBe('Stop answering');
+    expect(textOf(stopButton())).toBe('');
+
+    stopButton()?.click();
+    await settle(fixture);
+
+    expect(turns.running()).toBe(false);
+    expect(stopButton()).toBeNull();
+    expect(sendButton()).not.toBeNull();
+  });
+
+  it('shows and hides the overlay with the toggle icon and hides it with Esc', async () => {
+    await create();
+
+    toggle().click();
+    await settle(fixture);
+    expect(host.querySelector('app-assistant-transcript')).not.toBeNull();
+    expect(toggle().getAttribute('aria-label')).toBe('Hide conversation');
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+
+    await press('Escape');
+    expect(host.querySelector('app-assistant-transcript')).toBeNull();
+    expect(toggle().getAttribute('aria-label')).toBe('Show conversation');
+
+    toggle().click();
+    await settle(fixture);
+    await press('Escape', host.querySelector('#assistant-close') as Element);
+    expect(host.querySelector('app-assistant-transcript')).toBeNull();
+  });
+
+  it('forgets the thread when it goes away', async () => {
+    await create();
+    turns.messages.set([{ key: '1', role: 'User', content: 'Secret question' }]);
+    turns.overlayOpen.set(true);
+
+    fixture.destroy();
+
+    expect(turns.messages()).toEqual([]);
+    expect(turns.overlayOpen()).toBe(false);
+  });
+});

@@ -1,5 +1,7 @@
 @use "../../workplace/page";
 
+$assistant-bar-clearance: 64px;
+
 .shell {
   display: grid;
   grid-template-columns: 100px 1fr;
@@ -29,6 +31,7 @@
   overflow: auto;
   background-color: var(--backgroundColorWorkplace);
   padding: page.$main-padding-block page.$main-padding-inline;
+  padding-bottom: page.$main-padding-block + $assistant-bar-clearance;
 }
 
 .shell-footer {

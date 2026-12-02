@@ -1,0 +1,43 @@
+<section class="transcript" aria-labelledby="assistant-transcript-title">
+  <header class="transcript-head">
+    <h2 class="transcript-title" id="assistant-transcript-title">{{ 'assistant.title' | translate }}</h2>
+    <button
+      appIconCommand
+      type="button"
+      id="assistant-clear"
+      tone="danger"
+      [label]="'assistant.clear.label' | translate"
+      [disabled]="!canClear()"
+      (click)="confirmClear()"
+    >
+      <fa-icon [icon]="icons.clear" aria-hidden="true" />
+    </button>
+    <button appIconCommand type="button" id="assistant-close" [label]="'assistant.overlay.close' | translate" (click)="turns.closeOverlay()">
+      <fa-icon [icon]="icons.close" aria-hidden="true" />
+    </button>
+  </header>
+  <div class="transcript-body" id="assistant-log" role="log" aria-live="polite" #body>
+    @for (line of turns.messages(); track line.key) {
+      <div class="line" [class.line-user]="line.role === 'User'">
+        <span class="line-role">{{ roleKey(line) | translate }}</span>
+        <p class="line-text">{{ line.content }}</p>
+      </div>
+    } @empty {
+      @if (!turns.running()) {
+        <p class="empty">{{ 'assistant.empty' | translate }}</p>
+      }
+    }
+    @if (turns.running()) {
+      <p class="running" id="assistant-running" role="status">
+        @if (turns.currentSkill(); as skill) {
+          {{ 'assistant.running-skill' | translate: { skill: skillKey(skill) | translate } }}
+        } @else {
+          {{ 'assistant.running' | translate }}
+        }
+      </p>
+    }
+    @if (errorKey(); as key) {
+      <p class="error-text" id="assistant-error" role="alert">{{ key | translate }}</p>
+    }
+  </div>
+</section>

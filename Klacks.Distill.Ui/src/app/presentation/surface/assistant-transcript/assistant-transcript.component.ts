@@ -1,0 +1,83 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The overlay over the page that shows the thread with the assistant: every line as escaped plain text (never as HTML), a hint
+ * while the assistant answers (with the skill it uses), the text of the last failure by its code, an icon to delete the whole thread
+ * (after a confirmation) and an icon to hide the overlay. It is not a chat window and takes no input; the bar below it does.
+ * @param turns - The state of the assistant
+ */
+import { ChangeDetectionStrategy, Component, afterRenderEffect, computed, ElementRef, inject, Injector, viewChild } from '@angular/core';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { ASSISTANT_ERROR_KEYS, ASSISTANT_SKILL_FALLBACK_KEY, ASSISTANT_SKILL_KEYS } from '../../../domain/constants/assistant.constants';
+import { AssistantMessage } from '../../../domain/models/assistant/assistant-message.interface';
+import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
+import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { ASSISTANT_TRANSCRIPT_ICONS } from './assistant-transcript-icons.constants';
+
+const CLEAR_TITLE_KEY = 'assistant.clear.title';
+const CLEAR_MESSAGE_KEY = 'assistant.clear.message';
+const CLEAR_CONFIRM_KEY = 'assistant.clear.confirm';
+const ROLE_USER_KEY = 'assistant.role.user';
+const ROLE_ASSISTANT_KEY = 'assistant.role.assistant';
+
+@Component({
+  selector: 'app-assistant-transcript',
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  templateUrl: './assistant-transcript.component.html',
+  styleUrl: './assistant-transcript.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class AssistantTranscriptComponent {
+  protected readonly turns = inject(AssistantTurnService);
+  private readonly modal = inject(NgbModal);
+  private readonly injector = inject(Injector);
+  private readonly translate = inject(TranslateService);
+  private readonly body = viewChild<ElementRef<HTMLElement>>('body');
+
+  protected readonly icons = ASSISTANT_TRANSCRIPT_ICONS;
+  protected readonly errorKey = computed(() => {
+    const code = this.turns.errorCode();
+    return code === null ? null : ASSISTANT_ERROR_KEYS[code];
+  });
+  protected readonly canClear = computed(() => !this.turns.running() && !this.turns.clearing() && this.turns.messages().length > 0);
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.turns.messages();
+      this.turns.running();
+      const element = this.body()?.nativeElement;
+      if (element) element.scrollTop = element.scrollHeight;
+    });
+  }
+
+  protected roleKey(line: AssistantMessage): string {
+    return line.role === 'User' ? ROLE_USER_KEY : ROLE_ASSISTANT_KEY;
+  }
+
+  protected skillKey(skill: string): string {
+    return Object.hasOwn(ASSISTANT_SKILL_KEYS, skill) ? ASSISTANT_SKILL_KEYS[skill] : ASSISTANT_SKILL_FALLBACK_KEY;
+  }
+
+  protected confirmClear(): void {
+    if (!this.canClear()) return;
+    const dialog = openGuardedDialog(this.modal, ConfirmDialogComponent, {
+      injector: this.injector,
+      titleId: CONFIRM_DIALOG_TITLE_ID,
+      configure: (confirm) =>
+        confirm.configure({
+          titleKey: CLEAR_TITLE_KEY,
+          message: this.translate.instant(CLEAR_MESSAGE_KEY),
+          confirmKey: CLEAR_CONFIRM_KEY,
+        }),
+    });
+    dialog.result.then(
+      () => this.turns.clearHistory(),
+      () => undefined,
+    );
+  }
+}

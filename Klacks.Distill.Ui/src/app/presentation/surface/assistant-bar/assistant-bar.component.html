@@ -1,0 +1,50 @@
+<div class="bar" role="group" [attr.aria-label]="'assistant.title' | translate" (keydown.escape)="turns.closeOverlay()">
+  @if (turns.overlayOpen()) {
+    <app-assistant-transcript class="bar-transcript" />
+  }
+  <div class="bar-row">
+    <input
+      class="form-control bar-input"
+      type="text"
+      id="assistant-input"
+      name="assistant-question"
+      autocomplete="off"
+      [maxLength]="maxChars"
+      [value]="text()"
+      [placeholder]="'assistant.input.placeholder' | translate"
+      [attr.aria-label]="'assistant.input.label' | translate"
+      #field
+      (input)="text.set(field.value)"
+      (keydown.enter)="onEnter($event)"
+    />
+    @if (turns.running()) {
+      <button appIconCommand type="button" id="assistant-stop" tone="attention" [label]="'assistant.stop' | translate" (click)="stop()">
+        <fa-icon [icon]="icons.stop" aria-hidden="true" />
+      </button>
+    } @else {
+      <button
+        appIconCommand
+        type="button"
+        id="assistant-send"
+        [tone]="canSend() ? 'active' : 'default'"
+        [label]="'assistant.send' | translate"
+        [disabled]="!canSend()"
+        (click)="send()"
+      >
+        <fa-icon [icon]="icons.send" aria-hidden="true" />
+      </button>
+    }
+    <button
+      appIconCommand
+      type="button"
+      id="assistant-overlay-toggle"
+      [tone]="turns.overlayOpen() ? 'active' : 'default'"
+      [label]="(turns.overlayOpen() ? 'assistant.overlay.close' : 'assistant.overlay.open') | translate"
+      [attr.aria-expanded]="turns.overlayOpen()"
+      aria-controls="assistant-log"
+      (click)="turns.toggleOverlay()"
+    >
+      <fa-icon [icon]="icons.overlay" aria-hidden="true" />
+    </button>
+  </div>
+</div>

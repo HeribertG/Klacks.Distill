@@ -1,0 +1,189 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { AssistantErrorCode } from '../../../domain/models/assistant/assistant-error-code.type';
+import { settle, textOf } from '../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
+import { AssistantTranscriptComponent } from './assistant-transcript.component';
+
+const HISTORY_URL = '/api/assistant/history';
+const ERROR_TEXTS: Readonly<Record<AssistantErrorCode, string>> = {
+  NoModel: 'No AI model is set as the default. Choose one in the AI settings.',
+  BudgetUsedUp: 'The daily token limit would be exceeded. Raise it in the AI settings or try again tomorrow.',
+  TurnRunning: 'Another question is still being answered. Wait a moment or stop it.',
+  ProviderFailed: 'The AI provider did not answer (error or time limit). Try again.',
+  ProviderRateLimited: 'The AI provider is busy right now. Try again in a moment.',
+  TooManyRounds: 'The assistant would have needed too many steps. Ask a more specific question.',
+  InvalidRequest: 'The question was not accepted. A question must not be empty and may have at most 2000 characters.',
+  PseudonymRefused: 'Nothing was sent: a name or number that should have been masked was found in the request.',
+  Internal: 'Something went wrong in Distill. Try again.',
+  Unreachable: 'Distill cannot be reached, or the connection broke. Try again.',
+  SessionEnded: 'Your session has ended. Sign in again.',
+};
+
+describe('AssistantTranscriptComponent', () => {
+  let fixture: ComponentFixture<AssistantTranscriptComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let turns: AssistantTurnService;
+
+  const open = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [AssistantTranscriptComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    turns = TestBed.inject(AssistantTurnService);
+    fixture = TestBed.createComponent(AssistantTranscriptComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+  const clearButton = (): HTMLButtonElement => host.querySelector('#assistant-clear') as HTMLButtonElement;
+  const mockConfirm = (result: Promise<unknown>) => {
+    const configure = vi.fn();
+    const modalOpen = vi
+      .spyOn(TestBed.inject(NgbModal), 'open')
+      .mockReturnValue({ componentInstance: { configure }, result, dismiss: vi.fn() } as unknown as NgbModalRef);
+    return { modalOpen, configure };
+  };
+
+  afterEach(() => http.verify());
+
+  it('shows the lines as plain text and never as HTML', async () => {
+    await open();
+    turns.messages.set([
+      { key: '1', role: 'User', content: '<img src=x onerror=alert(1)> Who is <b>Anna</b>?' },
+      { key: '2', role: 'Assistant', content: 'Line one\n<script>alert(2)</script>' },
+    ]);
+    await settle(fixture);
+
+    const lines = Array.from(host.querySelectorAll('.line-text')).map((element) => element.textContent);
+    expect(lines).toEqual(['<img src=x onerror=alert(1)> Who is <b>Anna</b>?', 'Line one\n<script>alert(2)</script>']);
+    expect(host.querySelector('.transcript-body img, .transcript-body b, .transcript-body script')).toBeNull();
+    expect(Array.from(host.querySelectorAll('.line-role')).map((element) => textOf(element))).toEqual(['You', 'Assistant']);
+  });
+
+  it('shows a hint instead of lines while there is no thread, and not while an answer is coming', async () => {
+    await open();
+    expect(textOf(host.querySelector('.empty'))).toContain('No conversation yet');
+
+    turns.running.set(true);
+    await settle(fixture);
+    expect(host.querySelector('.empty')).toBeNull();
+  });
+
+  it('shows the running hint, with the translated label of the skill that runs', async () => {
+    await open();
+    turns.running.set(true);
+    await settle(fixture);
+    expect(textOf(host.querySelector('#assistant-running'))).toBe('The assistant is answering …');
+
+    turns.currentSkill.set('get_token_budget');
+    await settle(fixture);
+    expect(textOf(host.querySelector('#assistant-running'))).toBe('Checking the token budget …');
+
+    turns.currentSkill.set('something_new');
+    await settle(fixture);
+    expect(textOf(host.querySelector('#assistant-running'))).toBe('Working on it …');
+  });
+
+  it.each(Object.entries(ERROR_TEXTS))('shows the text of the error code %s, in words and not as a key or a code', async (code, text) => {
+    await open();
+    turns.errorCode.set(code as AssistantErrorCode);
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('#assistant-error'))).toBe(text);
+  });
+
+  it('has icon commands with a label and no text, the delete one in the danger tone', async () => {
+    await open();
+    turns.messages.set([{ key: '1', role: 'User', content: 'Hi' }]);
+    await settle(fixture);
+
+    const buttons = Array.from(host.querySelectorAll('button'));
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Delete conversation', 'Hide conversation']);
+    expect(buttons.map((button) => button.getAttribute('title'))).toEqual(['Delete conversation', 'Hide conversation']);
+    expect(buttons.map((button) => textOf(button))).toEqual(['', '']);
+    expect(clearButton().classList.contains('tone-danger')).toBe(true);
+  });
+
+  it('hides the overlay with the close icon', async () => {
+    await open();
+    turns.overlayOpen.set(true);
+
+    (host.querySelector('#assistant-close') as HTMLButtonElement).click();
+
+    expect(turns.overlayOpen()).toBe(false);
+  });
+
+  describe('delete conversation', () => {
+    const withThread = async (): Promise<void> => {
+      await open();
+      turns.messages.set([{ key: '1', role: 'User', content: 'Hi' }]);
+      await settle(fixture);
+    };
+    const answerConfirm = async (): Promise<void> => {
+      await settle(fixture);
+      await Promise.resolve();
+      await settle(fixture);
+    };
+
+    it('is off while there is nothing to delete and while a turn runs', async () => {
+      await open();
+      expect(clearButton().disabled).toBe(true);
+
+      turns.messages.set([{ key: '1', role: 'User', content: 'Hi' }]);
+      await settle(fixture);
+      expect(clearButton().disabled).toBe(false);
+
+      turns.running.set(true);
+      await settle(fixture);
+      expect(clearButton().disabled).toBe(true);
+    });
+
+    it('asks first and sends nothing before the answer', async () => {
+      await withThread();
+      const { modalOpen, configure } = mockConfirm(new Promise(() => undefined));
+
+      clearButton().click();
+      await settle(fixture);
+
+      expect(modalOpen).toHaveBeenCalledTimes(1);
+      expect(configure).toHaveBeenCalledWith({
+        titleKey: 'assistant.clear.title',
+        message: 'The whole conversation with the assistant (kept for 30 days) is deleted. This cannot be undone. Your notes are not touched.',
+        confirmKey: 'assistant.clear.confirm',
+      });
+      http.expectNone({ method: 'DELETE', url: HISTORY_URL });
+      expect(turns.messages().length).toBe(1);
+    });
+
+    it('calls DELETE after the confirmation and empties the thread', async () => {
+      await withThread();
+      mockConfirm(Promise.resolve(true));
+
+      clearButton().click();
+      await answerConfirm();
+      http.expectOne({ method: 'DELETE', url: HISTORY_URL }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+
+      expect(turns.messages()).toEqual([]);
+    });
+
+    it('sends nothing when the question is dismissed', async () => {
+      await withThread();
+      mockConfirm(Promise.reject(new Error('dismissed')));
+
+      clearButton().click();
+      await answerConfirm();
+
+      http.expectNone({ method: 'DELETE', url: HISTORY_URL });
+      expect(turns.messages().length).toBe(1);
+    });
+  });
+});
