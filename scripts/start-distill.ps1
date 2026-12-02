@@ -103,10 +103,10 @@ function Read-MicrosoftClientId {
 $storedKeys = Get-StoredSecretKeys
 if ($storedKeys -contains $pollingKey) {
     Remove-StoredSecret -Key $pollingKey
-    Write-Host "Die alte Einstellung $pollingKey = false wurde entfernt: Der automatische Abruf ist jetzt eingeschaltet (alle 15 Minuten). Takt und Schalter stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»)."
+    Write-Host "Die alte Einstellung $pollingKey = false wurde entfernt: Der automatische Abruf ist damit nicht mehr durch dieses Skript ausgeschaltet (Standard: ein, alle 15 Minuten). Takt und Schalter stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»)."
 }
 else {
-    Write-Host 'Automatischer Abruf: eingeschaltet (alle 15 Minuten). Takt und Schalter stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»).'
+    Write-Host 'Automatischer Abruf: Schalter und Takt (Standard: ein, alle 15 Minuten) stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»).'
 }
 if ($storedKeys -contains $timeZoneKey) {
     Write-Host "Zeitzone: schon eingestellt ($timeZoneKey), bleibt unverändert."
