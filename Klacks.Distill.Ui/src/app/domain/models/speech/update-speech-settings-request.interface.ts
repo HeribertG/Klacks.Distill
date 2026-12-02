@@ -7,4 +7,6 @@ export interface UpdateSpeechSettingsRequest {
   readonly localSttUrl?: string;
   readonly apiKey?: string;
   readonly clearApiKey?: boolean;
+  readonly spokenReplies?: boolean;
+  readonly replyVoice?: string;
 }

@@ -10,6 +10,16 @@ export const SpeechErrorKeys = {
   REJECTED: 'speech.error.rejected',
 } as const;
 
+export const SpeechVoiceErrorKeys = {
+  NOT_CONFIGURED: 'speech.voice-error.not-configured',
+  VOICE_NOT_INSTALLED: 'speech.voice-error.voice-not-installed',
+  BUSY: 'speech.voice-error.busy',
+  UNREACHABLE: 'speech.voice-error.unreachable',
+  REFUSED: 'speech.voice-error.refused',
+  BAD_ANSWER: 'speech.voice-error.bad-answer',
+  REJECTED: 'speech.voice-error.rejected',
+} as const;
+
 export const SpeechSaveErrorKeys = {
   ENGINE: 'speech.save-error.engine',
   ADDRESS: 'speech.save-error.address',

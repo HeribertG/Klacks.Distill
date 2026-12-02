@@ -8,7 +8,7 @@ import { speechFormErrorKey, speechSettingsChanged, speechSettingsRequest } from
 
 const STORED_URL = 'http://127.0.0.1:8099/';
 
-const stored = (overrides: Partial<SpeechSettings> = {}): SpeechSettings => ({ engine: 'LocalStt', localSttUrl: STORED_URL, hasApiKey: false, ...overrides });
+const stored = (overrides: Partial<SpeechSettings> = {}): SpeechSettings => ({ engine: 'LocalStt', localSttUrl: STORED_URL, hasApiKey: false, spokenReplies: true, replyVoice: 'supertonic:F1', ...overrides });
 const form = (overrides: Partial<SpeechSettingsForm> = {}): SpeechSettingsForm => ({
   engine: 'LocalStt',
   address: STORED_URL,

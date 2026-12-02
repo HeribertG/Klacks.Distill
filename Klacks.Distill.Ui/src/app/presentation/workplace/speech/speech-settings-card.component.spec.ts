@@ -12,7 +12,13 @@ import { SpeechSettingsCardComponent } from './speech-settings-card.component';
 
 const SETTINGS_URL = '/api/speech/settings';
 const STATUS_URL = '/api/speech/status';
-const LOCAL: SpeechSettings = { engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: false };
+const LOCAL: SpeechSettings = {
+  engine: 'LocalStt',
+  localSttUrl: 'http://127.0.0.1:8099/',
+  hasApiKey: false,
+  spokenReplies: true,
+  replyVoice: 'supertonic:F1',
+};
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const READY: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null };
 
@@ -123,7 +129,7 @@ describe('SpeechSettingsCardComponent', () => {
     });
 
     it('shows no address and no key for the engine "None"', async () => {
-      await create({ engine: 'None', localSttUrl: null, hasApiKey: false });
+      await create({ engine: 'None', localSttUrl: null, hasApiKey: false, spokenReplies: true, replyVoice: 'supertonic:F1' });
 
       expect(field('speech-address')).toBeNull();
       expect(field('speech-key')).toBeNull();
@@ -132,7 +138,7 @@ describe('SpeechSettingsCardComponent', () => {
     });
 
     it('shows the address and the key field when the engine is switched to the local one', async () => {
-      await create({ engine: 'None', localSttUrl: null, hasApiKey: false });
+      await create({ engine: 'None', localSttUrl: null, hasApiKey: false, spokenReplies: true, replyVoice: 'supertonic:F1' });
 
       await chooseEngine('LocalStt');
 
@@ -358,7 +364,7 @@ describe('SpeechSettingsCardComponent', () => {
 
   describe('the entries are checked before anything is sent', () => {
     it('asks for the address for the local engine', async () => {
-      await create({ engine: 'None', localSttUrl: null, hasApiKey: false });
+      await create({ engine: 'None', localSttUrl: null, hasApiKey: false, spokenReplies: true, replyVoice: 'supertonic:F1' });
       await chooseEngine('LocalStt');
 
       await submit();

@@ -19,6 +19,18 @@ export const SpeechFailureKind = {
   BAD_ANSWER: 'BadAnswer',
 } as const;
 
+export const SynthesisFailure = {
+  NOT_CONFIGURED: 'NotConfigured',
+  VOICE_NOT_INSTALLED: 'VoiceNotInstalled',
+  BUSY: 'Busy',
+  UNREACHABLE: 'Unreachable',
+  REFUSED: 'Refused',
+  BAD_ANSWER: 'BadAnswer',
+  REJECTED: 'Rejected',
+  NETWORK: 'Network',
+  OTHER: 'Other',
+} as const;
+
 export const SpeechLimits = {
   MAX_AUDIO_BYTES: 10_485_760,
   RECORDING_MAX_MS: 5000,

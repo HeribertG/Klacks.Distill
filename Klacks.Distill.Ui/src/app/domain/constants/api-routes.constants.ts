@@ -11,6 +11,8 @@ export const ApiRoutes = {
   SPEECH_SETTINGS: '/api/speech/settings',
   SPEECH_STATUS: '/api/speech/status',
   SPEECH_TRANSCRIBE: '/api/speech/transcribe',
+  SPEECH_SYNTHESIZE: '/api/speech/synthesize',
+  SPEECH_VOICE: '/api/speech/voice',
   NOTES: '/api/notes',
   NOTES_COUNTS: '/api/notes/counts',
   NOTES_DONE: '/api/notes/done',

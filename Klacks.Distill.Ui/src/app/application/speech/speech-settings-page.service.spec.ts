@@ -10,7 +10,7 @@ import { SpeechSettingsPageService } from './speech-settings-page.service';
 
 const SETTINGS = '/api/speech/settings';
 const STATUS = '/api/speech/status';
-const STORED = { engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: true };
+const STORED = { engine: 'LocalStt', localSttUrl: 'http://127.0.0.1:8099/', hasApiKey: true, spokenReplies: true, replyVoice: 'supertonic:F1' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('SpeechSettingsPageService', () => {

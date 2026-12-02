@@ -33,6 +33,7 @@ export class FakeAudioContext {
   static failSourceAtRate: number | null = null;
   static failProcessor = false;
   static failConstructor = false;
+  static failDecode = false;
 
   readonly sampleRate: number;
   readonly destination = {};
@@ -41,10 +42,18 @@ export class FakeAudioContext {
   readonly processor = node();
   readonly gainNode: FakeNode = { ...node(), gain: { value: 1 } };
   readonly bufferSource: FakeNode = { ...node(), start: vi.fn(), stop: vi.fn() };
+  readonly sources: FakeNode[] = [];
+  readonly decoded: unknown[] = [];
   readonly buffer = { copyToChannel: vi.fn() };
   readonly resume = vi.fn(async () => undefined);
   readonly close = vi.fn(async () => {
     this.closed = true;
+  });
+  readonly decodeAudioData = vi.fn(async (data: ArrayBuffer) => {
+    if (FakeAudioContext.failDecode) throw new DOMException('bad audio', 'EncodingError');
+    const decoded = { duration: 1, length: data.byteLength };
+    this.decoded.push(decoded);
+    return decoded;
   });
   readonly createBuffer = vi.fn((_channels: number, length: number, sampleRate: number) => Object.assign(this.buffer, { length, sampleRate }));
 
@@ -69,7 +78,9 @@ export class FakeAudioContext {
   }
 
   createBufferSource(): FakeNode {
-    return this.bufferSource;
+    const source = this.sources.length === 0 ? this.bufferSource : { ...node(), start: vi.fn(), stop: vi.fn() };
+    this.sources.push(source);
+    return source;
   }
 
   static reset(): void {
@@ -77,6 +88,7 @@ export class FakeAudioContext {
     FakeAudioContext.failSourceAtRate = null;
     FakeAudioContext.failProcessor = false;
     FakeAudioContext.failConstructor = false;
+    FakeAudioContext.failDecode = false;
   }
 }
 
