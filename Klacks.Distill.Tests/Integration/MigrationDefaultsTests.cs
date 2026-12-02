@@ -51,6 +51,9 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeDropSpeechAddressAndKey = "20261203000836_PollingSchedule";
     private const string MigrationBeforeSpokenReplies = "20261202090504_RemoveAssistantPseudonymizeSetting";
     private const string MigrationBeforeTelegramText = "20261201162512_TelegramModeChoice";
+    private const string MigrationBeforeOwnerNotifications = "20261203002825_DropSpeechAddressAndKey";
+    private const string OwnerNotificationTablesQuery =
+        "SELECT count(*)::int AS \"Value\" FROM information_schema.tables WHERE table_name IN ('owner_notification_setting', 'owner_notification_event')";
     private const string TelegramTextReferenceId = "99999999-9999-9999-9999-999999999999";
     private const string TelegramTextAccountId = "88888888-8888-8888-8888-888888888888";
     private const string TelegramSwitchedBeforeConsentAccountId = "99999999-9999-9999-9999-999999999999";
@@ -163,6 +166,27 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<int>(
                 "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'speech_setting' AND column_name IN ('spoken_replies', 'reply_voice') AND is_nullable = 'NO'")
             .SingleAsync()).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task The_owner_notification_tables_come_with_the_migration_with_their_defaults_and_going_back_drops_both()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeOwnerNotifications);
+
+        (await context.Database.SqlQueryRaw<int>(OwnerNotificationTablesQuery).SingleAsync()).ShouldBe(0);
+
+        await context.GetService<IMigrator>().MigrateAsync();
+        await context.Database.ExecuteSqlRawAsync("INSERT INTO owner_notification_setting (id, updated_utc) VALUES (1, now())");
+
+        (await context.Database.SqlQueryRaw<int>(OwnerNotificationTablesQuery).SingleAsync()).ShouldBe(2);
+        (await context.Database.SqlQueryRaw<bool>("SELECT telegram_enabled AS \"Value\" FROM owner_notification_setting").SingleAsync()).ShouldBeFalse();
+        (await context.Database.SqlQueryRaw<string>("SELECT language AS \"Value\" FROM owner_notification_setting").SingleAsync()).ShouldBe("de");
+        (await context.Database.SqlQueryRaw<int>("SELECT channel_state::int AS \"Value\" FROM owner_notification_setting").SingleAsync()).ShouldBe(0);
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeOwnerNotifications);
+
+        (await context.Database.SqlQueryRaw<int>(OwnerNotificationTablesQuery).SingleAsync()).ShouldBe(0);
     }
 
     [TestCase("http://localhost:5095/", true)]

@@ -11,8 +11,7 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// Stores the single owner-notification settings row. Every write creates the row first when it does not exist, so two first writes
-/// that race both succeed. A new or removed bot, and a new or removed recipient, also clear the retry time. The dispatch columns
-/// (last sent, next attempt) are written by <see cref="OwnerNotificationEventRepository"/> only.
+/// that race both succeed. The dispatch columns (last sent, next attempt) are never written here, only by <see cref="OwnerNotificationEventRepository"/>.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 /// <param name="timeProvider">Names now for the update time</param>
@@ -47,7 +46,6 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                 .SetProperty(setting => setting.ChatId, (long?)null)
                 .SetProperty(setting => setting.PairedUtc, (DateTime?)null)
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.NotConfigured)
-                .SetProperty(setting => setting.NextAttemptUtc, (DateTime?)null)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
     }
@@ -63,7 +61,6 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                 .SetProperty(setting => setting.ChatId, (long?)null)
                 .SetProperty(setting => setting.PairedUtc, (DateTime?)null)
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.NotConfigured)
-                .SetProperty(setting => setting.NextAttemptUtc, (DateTime?)null)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
     }
@@ -77,7 +74,6 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                 .SetProperty(setting => setting.ChatId, (long?)chatId)
                 .SetProperty(setting => setting.PairedUtc, (DateTime?)pairedUtc)
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.Ready)
-                .SetProperty(setting => setting.NextAttemptUtc, (DateTime?)null)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
     }
@@ -91,7 +87,6 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                 .SetProperty(setting => setting.ChatId, (long?)null)
                 .SetProperty(setting => setting.PairedUtc, (DateTime?)null)
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.NotConfigured)
-                .SetProperty(setting => setting.NextAttemptUtc, (DateTime?)null)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
     }

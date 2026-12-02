@@ -7,6 +7,7 @@ namespace Klacks.Distill.Tests.Integration;
 /// <summary>
 /// A clock a test sets between passes, so a later pass runs at a later time. With a read step, every read of the time moves the clock
 /// on by that step, like a real clock that has ticked a little between two reads.
+/// The local time is the UTC time (the UTC zone) and moves with it.
 /// </summary>
 /// <param name="utcNow">The time the clock starts at</param>
 internal sealed class MovableClock(DateTime utcNow) : IDistillClock

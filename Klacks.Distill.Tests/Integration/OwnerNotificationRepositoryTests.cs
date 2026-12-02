@@ -185,7 +185,7 @@ public class OwnerNotificationRepositoryTests
         found.BotUserName.ShouldBe("other_bot");
         found.ChatId.ShouldBeNull();
         found.PairedUtc.ShouldBeNull();
-        found.NextAttemptUtc.ShouldBeNull();
+        found.NextAttemptUtc.ShouldBe(Now.AddHours(1));
         found.ChannelState.ShouldBe(OwnerNotificationChannelState.NotConfigured);
     }
 
