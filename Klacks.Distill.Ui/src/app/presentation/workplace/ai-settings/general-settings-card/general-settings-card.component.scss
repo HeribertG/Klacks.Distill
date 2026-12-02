@@ -6,7 +6,7 @@
   height: 100%;
 }
 
-.general-form {
+.general-card {
   height: 100%;
 }
 
@@ -52,8 +52,4 @@
   .error-text {
     margin: 0 0 4px;
   }
-}
-
-.icon-command {
-  @include page.icon-command;
 }

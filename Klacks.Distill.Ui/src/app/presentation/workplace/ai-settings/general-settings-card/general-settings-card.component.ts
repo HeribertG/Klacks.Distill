@@ -1,18 +1,18 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Card "Allgemein" of the AI settings: the daily token budget with today's use, and the save icon in the header, which is
- * switched off while nothing differs from the stored settings. The language of the notes is not set here: it follows the
- * language chosen in the profile, so a save sends the stored note language unchanged. The budget field is required and
- * takes whole numbers from 0 to 100000000; a cleared field is null and is refused (never read as 0), and 0 itself means
- * that no AI call is made at all, so it is only saved after
- * a confirmation. Entries are checked before they are sent; a refusal of the API is shown inline. One save runs at a
- * time.
+ * Card "Allgemein" of the AI settings: the daily token budget with today's use. There is no save button: the budget is saved
+ * when the entry is committed (the field is left or Enter is pressed), never per keystroke, so a half-typed number is never
+ * sent; a successful save shows a toast. The language of the notes is not set here: it follows the language chosen in the
+ * profile, so a save sends the stored note language unchanged. The budget field is required and takes whole numbers from 0
+ * to 100000000; a cleared field is null and is refused (never read as 0), and 0 itself means that no AI call is made at
+ * all, so it is only saved after a confirmation (cancelling puts the stored budget back). Entries are checked before they
+ * are sent; a refusal of the entry or of the API is shown inline and the typed value stays. The field is read-only while a
+ * save runs, so one save runs at a time.
  * @param budgetText - The raw text of the budget field (kept as typed, so a half-typed number is never overwritten)
  * @param busy - A save is running or is being confirmed
  */
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, linkedSignal, signal } from '@angular/core';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -26,9 +26,7 @@ import { UpdateDistillSettingsRequest } from '../../../../domain/models/settings
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
-import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
 import { ToastService } from '../../../toast/toast.service';
-import { GENERAL_ICONS } from './general-icons.constants';
 
 const BUDGET_ERROR_KEY = 'ai-settings.general.error.budget';
 const ZERO_TITLE_KEY = 'ai-settings.general.budget-confirm-title';
@@ -37,7 +35,7 @@ const ZERO_CONFIRM_KEY = 'ai-settings.general.budget-confirm-yes';
 
 @Component({
   selector: 'app-general-settings-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [TranslateModule],
   templateUrl: './general-settings-card.component.html',
   styleUrl: './general-settings-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,7 +48,6 @@ export class GeneralSettingsCardComponent {
   private readonly translate = inject(TranslateService);
   private readonly uiLanguage = inject(LanguageService).language;
 
-  protected readonly icons = GENERAL_ICONS;
   protected readonly budgetMin = AiSettingsLimits.DAILY_BUDGET_MIN;
   protected readonly budgetMax = AiSettingsLimits.DAILY_BUDGET_MAX;
 
@@ -81,9 +78,8 @@ export class GeneralSettingsCardComponent {
     this.budgetErrorKey.set(null);
   }
 
-  protected save(event: Event): void {
-    event.preventDefault();
-    if (this.busy()) return;
+  protected commit(): void {
+    if (this.busy() || !this.changed()) return;
     const request = this.checkedRequest();
     if (request === null) return;
     this.busy.set(true);
@@ -118,8 +114,16 @@ export class GeneralSettingsCardComponent {
     });
     dialog.result.then(
       () => this.send(request),
-      () => this.busy.set(false),
+      () => this.cancelZero(),
     );
+  }
+
+  private cancelZero(): void {
+    const stored = this.page.settings();
+    if (stored !== null) {
+      this.budgetText.set(String(stored.dailyTokenBudget));
+    }
+    this.busy.set(false);
   }
 
   private send(request: UpdateDistillSettingsRequest): void {

@@ -1,20 +1,7 @@
-<form class="general-form" (submit)="save($event)" novalidate>
+<div class="general-card">
   <section class="card" aria-labelledby="general-title">
     <div class="card-head">
       <h3 class="container-header" id="general-title">{{ 'ai-settings.general.title' | translate }}</h3>
-      @if (page.settings() !== null) {
-        <button
-          appIconCommand
-          type="submit"
-          class="save-button"
-          id="general-save"
-          [label]="'common.save' | translate"
-          [tone]="changed() ? 'active' : 'default'"
-          [disabled]="busy() || !changed()"
-        >
-          <fa-icon [icon]="icons.save" aria-hidden="true" />
-        </button>
-      }
     </div>
     <div class="container-line"></div>
 
@@ -39,7 +26,9 @@
               [class.is-invalid]="budgetErrorKey() !== null"
               [attr.aria-invalid]="budgetErrorKey() !== null ? true : null"
               aria-describedby="general-budget-hint general-error"
+              [readOnly]="busy()"
               (input)="onBudgetInput(budgetInput.value)"
+              (change)="commit()"
             />
             <div class="form-text" id="general-budget-hint">{{ 'ai-settings.general.budget-hint' | translate: rangeParams() }}</div>
             @if (zeroSelected()) {
@@ -61,4 +50,4 @@
       </div>
     }
   </section>
-</form>
+</div>

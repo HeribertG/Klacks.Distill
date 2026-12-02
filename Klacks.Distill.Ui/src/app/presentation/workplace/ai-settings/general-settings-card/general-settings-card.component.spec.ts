@@ -47,8 +47,13 @@ describe('GeneralSettingsCardComponent', () => {
     typeInto(budget(), value);
     await settle(fixture);
   };
-  const save = async (): Promise<void> => {
-    (host.querySelector('#general-save') as HTMLButtonElement).click();
+  const typeWithoutCommit = async (value: string): Promise<void> => {
+    budget().value = value;
+    budget().dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(fixture);
+  };
+  const commit = async (): Promise<void> => {
+    budget().dispatchEvent(new Event('change', { bubbles: true }));
     await settle(fixture);
   };
   const alertText = (): string => textOf(host.querySelector('[role="alert"]'));
@@ -105,50 +110,20 @@ describe('GeneralSettingsCardComponent', () => {
       expect(hint).toContain('the field must not be empty');
     });
 
-    it('shows only its title while the settings are not loaded: no field and no save icon', async () => {
+    it('shows only its title while the settings are not loaded: no field', async () => {
       await open(null);
 
       expect(textOf(host.querySelector('h3'))).toBe('General');
       expect(host.querySelector('input')).toBeNull();
+    });
+
+    it('has no save button and is no form: the entry is saved by committing it', async () => {
+      await open();
+
+      expect(host.querySelector('button')).toBeNull();
+      expect(host.querySelector('[type="submit"]')).toBeNull();
+      expect(host.querySelector('form')).toBeNull();
       expect(host.querySelector('#general-save')).toBeNull();
-    });
-  });
-
-  describe('the save icon', () => {
-    const saveButton = (): HTMLButtonElement => host.querySelector('#general-save') as HTMLButtonElement;
-
-    it('is a submit icon in the header with a tooltip and an accessible name, and no text', async () => {
-      await open();
-
-      expect(saveButton().type).toBe('submit');
-      expect(saveButton().getAttribute('title')).toBe('Save');
-      expect(saveButton().getAttribute('aria-label')).toBe('Save');
-      expect(textOf(saveButton())).toBe('');
-      expect(host.querySelector('.card-head')?.contains(saveButton())).toBe(true);
-    });
-
-    it('is off while nothing differs from the stored settings, on after a change, off again when changed back', async () => {
-      await open();
-      expect(saveButton().disabled).toBe(true);
-
-      await change();
-      expect(saveButton().disabled).toBe(false);
-
-      typeInto(budget(), '250000');
-      await settle(fixture);
-      expect(saveButton().disabled).toBe(true);
-    });
-
-    it('is off again after a successful save, when the reloaded settings equal the entry', async () => {
-      await open();
-      await change();
-
-      await save();
-      putRequest().flush(null, NO_CONTENT);
-      http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ dailyTokenBudget: 300000 }));
-      await settle(fixture);
-
-      expect(saveButton().disabled).toBe(true);
     });
   });
 
@@ -158,48 +133,68 @@ describe('GeneralSettingsCardComponent', () => {
       expect(host.querySelector('.zero-warning')).toBeNull();
     });
 
-    it('appears as soon as 0 is typed', async () => {
+    it('appears as soon as 0 is typed, before anything is committed', async () => {
       await open();
 
-      typeInto(budget(), '0');
-      await settle(fixture);
+      await typeWithoutCommit('0');
 
       expect(textOf(host.querySelector('.zero-warning'))).toContain('with 0 Distill makes no AI call at all');
+    });
+  });
+
+  describe('when the entry is saved', () => {
+    it('sends nothing per keystroke: only the commit (field left or Enter) saves', async () => {
+      await open();
+
+      await typeWithoutCommit('3');
+      await typeWithoutCommit('30');
+      await typeWithoutCommit('300000');
+      http.expectNone({ method: 'PUT', url: '/api/settings' });
+
+      await commit();
+
+      const request = putRequest();
+      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 300000 });
+      request.flush(null, NO_CONTENT);
+      http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ dailyTokenBudget: 300000 }));
+    });
+
+    it('sends nothing when the committed entry equals the stored budget', async () => {
+      await open();
+
+      await commit();
+      await change('250000');
+
+      http.expectNone({ method: 'PUT', url: '/api/settings' });
     });
   });
 
   describe('checks before sending', () => {
     it('refuses a cleared budget (null), and does not turn it into 0', async () => {
       await open();
-      typeInto(budget(), '');
-      await settle(fixture);
 
-      await save();
+      await change('');
 
       http.expectNone({ method: 'PUT', url: '/api/settings' });
       expect(alertText()).toContain('The daily limit is a whole number from 0 to 100,000,000');
     });
 
-    it.each(['1.5', '-1', '100000001'])('refuses the budget %s', async (value) => {
+    it.each(['1.5', '-1', '100000001'])('refuses the budget %s and keeps what was typed', async (value) => {
       await open();
-      typeInto(budget(), value);
-      await settle(fixture);
 
-      await save();
+      await change(value);
 
       http.expectNone({ method: 'PUT', url: '/api/settings' });
       expect(alertText()).toContain('The daily limit is a whole number');
+      expect(budget().value).toBe(value);
     });
 
     it('removes the error text as soon as the entry is corrected', async () => {
       await open();
-      typeInto(budget(), '');
-      await settle(fixture);
-      await save();
+      await change('');
       expect(alertText()).not.toBe('');
 
-      typeInto(budget(), '5');
-      await settle(fixture);
+      await typeWithoutCommit('5');
 
       expect(alertText()).toBe('');
     });
@@ -208,10 +203,8 @@ describe('GeneralSettingsCardComponent', () => {
   describe('saving', () => {
     it('sends the stored note language unchanged with the budget, shows a toast and reloads', async () => {
       await open(settingsOf({ noteLanguage: 'en-GB' }));
-      typeInto(budget(), '500000');
-      await settle(fixture);
 
-      await save();
+      await change('500000');
       const request = putRequest();
       expect(request.request.body).toEqual({ noteLanguage: 'en-GB', dailyTokenBudget: 500000 });
       request.flush(null, NO_CONTENT);
@@ -222,41 +215,58 @@ describe('GeneralSettingsCardComponent', () => {
       expect(budget().value).toBe('500000');
     });
 
-    it('sends only one request when the button is pressed twice', async () => {
+    it('makes the field read-only while the save runs and sends nothing for a second commit', async () => {
       await open();
-      await change();
 
-      await save();
-      await save();
+      await change();
+      expect(budget().readOnly).toBe(true);
+      await commit();
 
       const requests = http.match({ method: 'PUT', url: '/api/settings' });
       expect(requests.length).toBe(1);
-      expect((host.querySelector('#general-save') as HTMLButtonElement).disabled).toBe(true);
       requests[0].flush(null, NO_CONTENT);
-      http.expectOne('/api/settings').flush(settingsOf());
+      http.expectOne('/api/settings').flush(settingsOf({ dailyTokenBudget: 300000 }));
+      await settle(fixture);
+      expect(budget().readOnly).toBe(false);
     });
 
-    it('shows the refusal of the API inline and sends no toast', async () => {
+    it('shows the refusal of the API in words, keeps the typed value and sends no toast', async () => {
       await open();
-      await change();
 
-      await save();
+      await change();
       putRequest().flush(null, { status: 400, statusText: 'Bad Request' });
       await settle(fixture);
 
       expect(alertText()).toContain('Distill does not accept this setting');
+      expect(budget().value).toBe('300000');
+      expect(budget().readOnly).toBe(false);
       expect(TestBed.inject(ToastService).toasts()).toEqual([]);
     });
 
-    it('says that Distill does not answer when the API is unreachable', async () => {
+    it('says that Distill does not answer when the API is unreachable, and keeps the typed value', async () => {
       await open();
-      await change();
 
-      await save();
+      await change();
       putRequest().error(new ProgressEvent('error'));
       await settle(fixture);
 
       expect(alertText()).toContain('Distill does not answer');
+      expect(budget().value).toBe('300000');
+    });
+
+    it('saves again after a failed save when the entry is committed anew', async () => {
+      await open();
+      await change();
+      putRequest().flush(null, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+
+      await change('400000');
+
+      expect(alertText()).toBe('');
+      const request = putRequest();
+      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 400000 });
+      request.flush(null, NO_CONTENT);
+      http.expectOne('/api/settings').flush(settingsOf({ dailyTokenBudget: 400000 }));
     });
   });
 
@@ -264,10 +274,8 @@ describe('GeneralSettingsCardComponent', () => {
     it('is not mistaken for an empty field: it asks first, in plain words', async () => {
       await open();
       const { modalOpen, configure } = mockConfirm(new Promise(() => undefined));
-      typeInto(budget(), '0');
-      await settle(fixture);
 
-      await save();
+      await change('0');
 
       expect(modalOpen.mock.calls[0][0]).toBe(ConfirmDialogComponent);
       expect(configure).toHaveBeenCalledWith({
@@ -279,26 +287,24 @@ describe('GeneralSettingsCardComponent', () => {
       expect(alertText()).toBe('');
     });
 
-    it('sends nothing when the question is cancelled, and the button works again', async () => {
+    it('sends nothing when the question is cancelled, puts the stored budget back and frees the field', async () => {
       await open();
       mockConfirm(Promise.reject(new Error('dismissed')));
-      typeInto(budget(), '0');
-      await settle(fixture);
 
-      await save();
+      await change('0');
       await answerConfirm();
 
       http.expectNone({ method: 'PUT', url: '/api/settings' });
-      expect((host.querySelector('#general-save') as HTMLButtonElement).disabled).toBe(false);
+      expect(budget().value).toBe('250000');
+      expect(budget().readOnly).toBe(false);
+      expect(host.querySelector('.zero-warning')).toBeNull();
     });
 
     it('sends 0 after the confirmation', async () => {
       await open();
       mockConfirm(Promise.resolve(true));
-      typeInto(budget(), '0');
-      await settle(fixture);
 
-      await save();
+      await change('0');
       await answerConfirm();
       const request = putRequest();
       expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 0 });
@@ -309,9 +315,8 @@ describe('GeneralSettingsCardComponent', () => {
     it('does not ask for any other budget', async () => {
       await open();
       const { modalOpen } = mockConfirm(Promise.resolve(true));
-      await change('500');
 
-      await save();
+      await change('500');
 
       expect(modalOpen).not.toHaveBeenCalled();
       putRequest().flush(null, NO_CONTENT);
@@ -340,8 +345,6 @@ describe('GeneralSettingsCardComponent with the real question', () => {
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
     typeInto(host.querySelector('#general-budget') as HTMLInputElement, '0');
-    await settle(fixture);
-    (host.querySelector('#general-save') as HTMLButtonElement).click();
     await renderAll(fixture);
   };
 
