@@ -80,6 +80,9 @@ public partial class HackerNewsReadOnlyGuardTests
     [TestCase("var host = \"hn.algolia.com\";", "hn.algolia.com")]
     [TestCase("Send(\"https://news.ycombinator.com/login\");", "news.ycombinator.com")]
     [TestCase("const string Mirror = \"hacker-news.example.org\";", "hacker-news.example.org")]
+    [TestCase("var mirror = \"hn.mirror.ch\";", "hn.mirror.ch")]
+    [TestCase("Send(\"https://hackernews.de/item\");", "hackernews.de")]
+    [TestCase("const string Proxy = \"hn-proxy.europa.eu\";", "hn-proxy.europa.eu")]
     public void The_guard_detects_a_foreign_host_literal(string source, string expected)
     {
         ForeignHosts(source).ShouldBe([expected]);
@@ -181,7 +184,7 @@ public partial class HackerNewsReadOnlyGuardTests
             .Where(path => !HackerNews.Templates.Contains(path, StringComparer.Ordinal))
             .ToList();
 
-    [GeneratedRegex("\"[^\"\\r\\n]*?(?<host>\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:com|net|org|io|dev|app|co|ai|news|example))\\b[^\"\\r\\n]*\"")]
+    [GeneratedRegex("\"[^\"\\r\\n]*?(?<host>\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,})\\b[^\"\\r\\n]*\"")]
     private static partial Regex HostLiteral();
 
     [GeneratedRegex(@"Headers\.Authorization\s*=|""Cookie""|""Authorization""|\bCookieContainer\b|\bAuthenticationHeaderValue\b")]
