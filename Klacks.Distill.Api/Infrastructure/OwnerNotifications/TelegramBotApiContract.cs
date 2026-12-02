@@ -3,11 +3,11 @@
 namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 
 /// <summary>
-/// The one place that spells the owner's notification bot service: its fixed base address (<c>https://api.telegram.org/bot</c>
-/// followed by the token), the three calls Distill makes (<c>getMe</c> to learn the bot's name, <c>getUpdates</c> to find the pairing
-/// code, <c>sendMessage</c> to deliver a notification: the only send call in the whole Api, see the guard tests), the keys of the
-/// updates query and the fixed limits (time limit, answer caps, page size). Every other file refers to these constants and never
-/// writes a call name or the address itself.
+/// The one place that spells the owner's notification bot service: its fixed base address (the service's host followed by a bot path
+/// and the token), the three calls Distill makes (one to learn the bot's name, one to read the pairing code, one to deliver a
+/// notification: the only send call in the whole Api, see the guard tests), the keys of the updates query and the fixed limits
+/// (time limit, answer caps, page size). Every other file refers to these constants and never writes a call name or the address
+/// itself; this file writes each of them once, as the constant.
 /// </summary>
 public static class TelegramBotApiContract
 {

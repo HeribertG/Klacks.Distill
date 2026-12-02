@@ -40,7 +40,7 @@ public class TelegramBotHttpClientSetupTests
         sockets.UseProxy.ShouldBeFalse();
         sockets.ConnectCallback.ShouldNotBeNull();
         client.Timeout.ShouldBe(TimeSpan.FromSeconds(TelegramBotApiContract.SendTimeoutSeconds));
-        client.MaxResponseContentBufferSize.ShouldBe(TelegramBotApiContract.MaxUpdatesResponseBytes);
+        client.MaxResponseContentBufferSize.ShouldBe(TelegramBotApiContract.MaxResponseBytes);
     }
 
     [Test]

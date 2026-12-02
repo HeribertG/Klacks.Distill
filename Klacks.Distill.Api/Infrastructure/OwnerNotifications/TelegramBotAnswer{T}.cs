@@ -12,6 +12,6 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// <param name="Result">The result of the call</param>
 /// <param name="Parameters">The extra parameters of a refusal</param>
 internal sealed record TelegramBotAnswer<T>(
-    [property: JsonPropertyName("ok")] bool Ok,
+    [property: JsonPropertyName("ok")] bool? Ok,
     [property: JsonPropertyName("result")] T? Result,
     [property: JsonPropertyName("parameters")] TelegramBotErrorParameters? Parameters);
