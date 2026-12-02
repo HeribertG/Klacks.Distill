@@ -254,7 +254,8 @@ public class DiscourseAuthorisationServiceTests
         _forum.PollRequests.Count.ShouldBe(1);
 
         var pending = _store.Get(id, Now.AddSeconds(20))!;
-        _service.Complete(id);
+        _service.Complete(id).ShouldBeTrue();
+        _service.Complete(id).ShouldBeFalse();
         pending.IsDisposed.ShouldBeTrue();
         (await _service.PollAsync(id, Now.AddSeconds(30), CancellationToken.None)).ShouldBeNull();
     }

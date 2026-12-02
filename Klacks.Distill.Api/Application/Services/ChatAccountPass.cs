@@ -9,7 +9,7 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// One pass over one chat account (Slack, Telegram or Mastodon; design section 6.1): resolve the token; right before the read, take the account's mode, preview
+/// One pass over one chat account (Slack, Telegram, Mastodon, Hacker News or Discourse; design section 6.1): resolve the token; right before the read, take the account's mode, preview
 /// switch, bot switch and enabled flag again (<see cref="MessageProcessor.RefreshAsync"/>; an account removed or disabled by then is
 /// not read); read with the effective mode (a reader that reads the account again under its own lock, the Telegram reader, reports the mode it
 /// really used, which can only be stricter: <see cref="ChatFetchResult.ReadMode"/>; the references of a read as a preview are flagged
@@ -48,7 +48,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="processor">The shared per-message rules</param>
 /// <param name="clock">UTC now</param>
 /// <param name="timeProvider">Measures the time limit of the account's reading (<see cref="SlackDefaults.AccountReadTimeLimit"/>, a
-/// Slack-named constant that bounds Slack, Telegram and Mastodon accounts alike; for a Telegram account it includes the wait for the
+/// Slack-named constant that bounds Slack, Telegram, Mastodon, Hacker News and Discourse accounts alike; for a Telegram account it includes the wait for the
 /// session lock; a Mastodon account that runs out of it shows <see cref="SourceAccountErrors.MastodonTimeLimit"/>, see
 /// <see cref="ChatReadErrors.TimeLimitFor"/>):
 /// only the time spent inside reader calls counts (each call gets what is left of the limit); when it runs out, the reader stops like

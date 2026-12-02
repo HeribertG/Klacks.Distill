@@ -51,7 +51,8 @@ public class MastodonConnectionTestHandlerTests
         _handler = new TestSourceAccountConnectionCommandHandler(
             _repository, _credentials, _mailTester, new FakeSlackTokenVerifier(),
             TelegramAccountSessions.Create(new FakeTelegram(), _repository, _credentials, Substitute.For<ISecretProtector>()),
-            LinkedDeviceAccountSessions.Unused(_repository), _verifier, Substitute.For<IHackerNewsUserLookup>());
+            LinkedDeviceAccountSessions.Unused(_repository), _verifier, Substitute.For<IHackerNewsUserLookup>(),
+            Substitute.For<IDiscourseIdentityLookup>());
     }
 
     [TearDown]

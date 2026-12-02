@@ -55,7 +55,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// (<see cref="AiExcludedMessageException"/>); that is a programming error: it is logged as an error with the reference id only, the
 /// message is marked failed at once and never handed to a model again.
 /// A mail account (<see cref="SourceAccountKinds.IsMailbox"/>) goes through the mail rules above; a chat account
-/// (<see cref="SourceAccountKinds.IsChat"/>: Slack, Telegram or Mastodon) through <see cref="ChatAccountPass"/> with the same per-message rules
+/// (<see cref="SourceAccountKinds.IsChat"/>: Slack, Telegram, Mastodon, Hacker News or Discourse) through <see cref="ChatAccountPass"/> with the same per-message rules
 /// (<see cref="MessageProcessor"/>); no account is ever handed to the reader of another kind, a linked-device account (WhatsApp,
 /// Signal) is skipped without any write (a helper delivers its messages to the intake), an account with an unknown pair of kinds
 /// is neither resolved nor read (its last error becomes <see cref="SourceAccountErrors.UnsupportedSourceKind"/>), and the stored-bulk re-check covers mail accounts only. Mail accounts are handled before all other
@@ -66,7 +66,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="messages">Message references and notes</param>
 /// <param name="usage">Daily token counter for the budget</param>
 /// <param name="reader">Reads new messages of an account, or one stored message again</param>
-/// <param name="chatReader">Reads chat accounts (Slack, Telegram and Mastodon, routed by kind)</param>
+/// <param name="chatReader">Reads chat accounts (Slack, Telegram, Mastodon, Hacker News and Discourse, routed by kind)</param>
 /// <param name="cursors">Chat cursors</param>
 /// <param name="distiller">Turns one message into a note</param>
 /// <param name="bulkChecker">Decides from sender and subject alone whether a bulk message deserves a full look</param>

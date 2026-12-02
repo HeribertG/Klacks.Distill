@@ -25,7 +25,10 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// token is checked at the stored instance host (identity, scope and notification probes); a refused token marks the account as
 /// needing a new token, exactly as a pass would; a token of another account id is Failed; Connected carries no message count. A Hacker
 /// News account is never handed to the mail tester or the credential resolver: one user request for its stored user name (Connected
-/// without a count, HackerNewsUserNotFound when the API does not know it, Failed otherwise); it never needs a new sign-in. A pair
+/// without a count, HackerNewsUserNotFound when the API does not know it, Failed otherwise); it never needs a new sign-in. A Discourse
+/// account is never handed to the mail tester: one identity request with its stored key at its stored forum host (Connected without a
+/// count when the forum user id is the stored one, Failed for another user, SignInRequired and the account marked as needing a new key
+/// when the forum refuses the key, DiscourseRateLimited when it rate limits). A pair
 /// of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not know answers Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
@@ -36,6 +39,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="linkedDevices">Tests a WhatsApp or Signal account through its helper</param>
 /// <param name="mastodonVerifier">Checks the token of a Mastodon account at its instance</param>
 /// <param name="hackerNewsLookup">Checks the user name of a Hacker News account at the public API</param>
+/// <param name="discourseLookup">Checks the key of a Discourse account at its forum</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
@@ -44,7 +48,8 @@ public sealed class TestSourceAccountConnectionCommandHandler(
     TelegramAccountSession telegram,
     LinkedDeviceAccountSession linkedDevices,
     IMastodonTokenVerifier mastodonVerifier,
-    IHackerNewsUserLookup hackerNewsLookup)
+    IHackerNewsUserLookup hackerNewsLookup,
+    IDiscourseIdentityLookup discourseLookup)
     : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
@@ -69,6 +74,11 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         if (SourceAccountKinds.IsHackerNews(account))
         {
             return await TestHackerNewsAsync(account, cancellationToken);
+        }
+
+        if (SourceAccountKinds.IsDiscourse(account))
+        {
+            return await TestDiscourseAsync(account, cancellationToken);
         }
 
         if (SourceAccountKinds.IsTelegram(account))
@@ -167,6 +177,32 @@ public sealed class TestSourceAccountConnectionCommandHandler(
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.MastodonMissingScope);
             case MastodonTokenCheckKind.RateLimited:
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.MastodonRateLimited);
+            default:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
+        }
+    }
+
+    private async Task<SourceConnectionTestResult> TestDiscourseAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var resolution = await credentials.ResolveAsync(account, cancellationToken);
+        if (resolution.Credential is not { } credential)
+        {
+            return Unresolved(resolution);
+        }
+
+        var check = await discourseLookup.CheckAsync(account.Id, account.Host, credential.Secret, cancellationToken);
+        switch (check.Kind)
+        {
+            case DiscourseIdentityCheckKind.Found
+                when check.Identity is { } identity
+                    && !string.IsNullOrWhiteSpace(account.ExternalUserId)
+                    && string.Equals(identity.UserId, account.ExternalUserId, StringComparison.Ordinal):
+                return SourceConnectionTestResult.ConnectedWithoutCount();
+            case DiscourseIdentityCheckKind.KeyRefused:
+                await repository.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, cancellationToken);
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInRequired);
+            case DiscourseIdentityCheckKind.RateLimited:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.DiscourseRateLimited);
             default:
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }

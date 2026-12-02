@@ -31,10 +31,11 @@ public interface IDiscourseAuthorisation
     Task<DiscoursePollOutcome?> PollAsync(Guid attemptId, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Ends an attempt whose authorised outcome was stored.
+    /// Takes an authorised attempt out of the pending set before its outcome is stored. True exactly once: when the attempt was still
+    /// pending. False when it was cancelled or ended meanwhile; then nothing may be stored.
     /// </summary>
     /// <param name="attemptId">The attempt id</param>
-    void Complete(Guid attemptId);
+    bool Complete(Guid attemptId);
 
     /// <summary>
     /// Ends an attempt the owner cancelled; an unknown id is ignored.

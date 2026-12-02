@@ -47,7 +47,7 @@ public sealed class DiscourseAuthorisationStore
         }
     }
 
-    internal void Remove(Guid id)
+    internal bool Remove(Guid id)
     {
         PendingDiscourseAuthorisation? removed;
         lock (_gate)
@@ -56,6 +56,7 @@ public sealed class DiscourseAuthorisationStore
         }
 
         removed?.Dispose();
+        return removed is not null;
     }
 
     internal void Sweep(DateTime nowUtc)

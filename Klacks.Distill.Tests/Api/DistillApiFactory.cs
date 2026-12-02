@@ -5,6 +5,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Infrastructure.Background;
+using Klacks.Distill.Api.Infrastructure.Discourse;
+using Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 using Klacks.Distill.Api.Infrastructure.Graph;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Llm;
@@ -66,6 +68,7 @@ internal sealed class DistillApiFactory(
     private const string SlackUnreachableInTests = "Slack is never reached from a test.";
     private const string MastodonUnreachableInTests = "A Mastodon instance is never reached from a test.";
     private const string HackerNewsUnreachableInTests = "Hacker News is never reached from a test.";
+    private const string DiscourseUnreachableInTests = "A Discourse forum is never reached from a test.";
     private const string GraphUnreachableInTests = "Microsoft Graph is never reached from a test.";
     private const string LlmUnreachableInTests = "No LLM provider is ever reached from a test.";
     private const string SpeechUnreachableInTests = "The local speech service is never reached from a test.";
@@ -184,6 +187,10 @@ internal sealed class DistillApiFactory(
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(MastodonUnreachableInTests)));
             services.AddHttpClient(HackerNewsApiConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(HackerNewsUnreachableInTests)));
+            services.AddHttpClient(DiscourseApiConstants.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(DiscourseUnreachableInTests)));
+            services.AddHttpClient(DiscourseAuthorisationConstants.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(DiscourseUnreachableInTests)));
             services.AddHttpClient(GraphApiConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(GraphUnreachableInTests)));
             services.AddHttpClient(LlmModelEndpointClient.HttpClientName)

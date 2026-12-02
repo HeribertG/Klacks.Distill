@@ -349,6 +349,27 @@ public class ChatDistillerPromptTests
         text.ShouldContain("Thanks, see you.");
     }
 
+    [TestCase(NetworkNotificationKind.Mention, "Where: Mention in Release plan")]
+    [TestCase(NetworkNotificationKind.Reply, "Where: Reply in Release plan")]
+    [TestCase(NetworkNotificationKind.DirectMessage, "Where: Direct message")]
+    public void A_discourse_message_names_the_kind_and_topic_title_and_never_the_host_or_ids(NetworkNotificationKind kind, string expectedWhere)
+    {
+        const string host = "forum.example";
+        const string postId = "918273645";
+        var notification = new AddressedNotification(
+            "55", postId, kind, "Bea", "Bea", "Thanks, see you.", Received, false, null);
+        var message = NotificationMessageMapper.ToMessage(
+            notification, MessagePlatform.Discourse, postId, "Release plan", NotificationReadMode.Text, Received);
+
+        var text = ChatDistillerPrompt.UserText(message) + ChatDistillerPrompt.SystemText("en");
+
+        Lines(text).ShouldContain(expectedWhere);
+        Lines(text).ShouldContain("Platform: Discourse");
+        text.ShouldNotContain(host, Case.Insensitive);
+        text.ShouldNotContain(postId);
+        text.ShouldContain("Thanks, see you.");
+    }
+
     private static SourceMessage MastodonMessage(NetworkNotificationKind kind, string body) => NotificationMessageMapper.ToMessage(
         new AddressedNotification("10011", "50011", kind, "Bea", "bea@remote.example", body, Received, false, null),
         MessagePlatform.Mastodon, MastodonId.BuildExternalId("10011", "50011"), kind == NetworkNotificationKind.DirectMessage ? string.Empty : "social.example",

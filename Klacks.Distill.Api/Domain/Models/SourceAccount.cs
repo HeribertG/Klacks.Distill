@@ -43,6 +43,11 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// For Hacker News (<see cref="SourceAuthKind.PublicProfile"/>), there is no secret: <see cref="ProtectedSecret"/>, <see cref="Host"/>
 /// and <see cref="Folder"/> are empty, <see cref="UserName"/> and <see cref="ExternalUserId"/> both hold the case-sensitive user name
 /// (unique per installation); such an account never needs a sign-in and may be Distill or NotifyOnly.
+/// For Discourse (<see cref="SourceAuthKind.DiscourseUserApiKey"/>), <see cref="ProtectedSecret"/> holds the encrypted user API key
+/// (scope read) the forum issued through its device authorisation, <see cref="Host"/> the validated forum host (connected to, over
+/// TLS on port 443), <see cref="UserName"/> the owner's user name on the forum, <see cref="ExternalUserId"/> his numeric user id there
+/// and <see cref="ExternalTeamId"/> the client id of this Distill account (32 lowercase hex characters, reused when the key is
+/// renewed); such an account may be Distill or NotifyOnly.
 /// </summary>
 public class SourceAccount
 {

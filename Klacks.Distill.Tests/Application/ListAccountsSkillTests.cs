@@ -111,6 +111,31 @@ public class ListAccountsSkillTests
         Json(result).ShouldNotContain(UserMarker);
     }
 
+    [Test]
+    public void The_skill_text_names_discourse()
+    {
+        new ListAccountsSkill(_accounts).Description.ShouldContain("Discourse forums");
+    }
+
+    [Test]
+    public async Task A_discourse_account_is_listed_without_user_name_or_host_detail()
+    {
+        var id = Guid.NewGuid();
+        _accounts.Handle(Arg.Any<ListSourceAccountsQuery>(), Arg.Any<CancellationToken>()).Returns(
+        [
+            new SourceAccountSummary(
+                id, "Forum", "forum.marker.example", UserMarker, string.Empty, true, Synced, SourceAccountErrors.DiscourseUnavailable,
+                SourceAuthKind.DiscourseUserApiKey, false, SourceKind.Discourse, SourceProcessingMode.Distill, true, true, true, null),
+        ]);
+
+        var result = await new ListAccountsSkill(_accounts).ExecuteAsync(Call(), CancellationToken.None);
+
+        result.Data.ShouldBeOfType<AssistantListResult<AssistantAccountItem>>().Items.Single().ShouldBe(new AssistantAccountItem(
+            id, "Forum", SourceKind.Discourse, true, Synced, SourceAccountErrors.DiscourseUnavailable, false, SourceProcessingMode.Distill));
+        Json(result).ShouldNotContain(UserMarker);
+        Json(result).ShouldNotContain("forum.marker.example");
+    }
+
     private static SourceAccountSummary Summary(Guid id, string name, SourceKind kind, SourceProcessingMode mode, string? error) => new(
         id, name, HostMarker, UserMarker, "INBOX", true, Synced, error, SourceAuthKind.Password, false, kind, mode, true, true, true, null);
 }

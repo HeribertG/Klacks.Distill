@@ -60,7 +60,7 @@ public class SlackConnectionTestHandlerTests
             _repository, _credentials, _mailTester, _verifier,
             TelegramAccountSessions.Create(_telegram, _repository, _credentials, Substitute.For<ISecretProtector>()),
             LinkedDeviceAccountSessions.Unused(_repository), Substitute.For<IMastodonTokenVerifier>(),
-            Substitute.For<IHackerNewsUserLookup>());
+            Substitute.For<IHackerNewsUserLookup>(), Substitute.For<IDiscourseIdentityLookup>());
     }
 
     [TearDown]
@@ -145,7 +145,7 @@ public class SlackConnectionTestHandlerTests
         var handler = new TestSourceAccountConnectionCommandHandler(
             _repository, resolver, _mailTester, _verifier, TelegramAccountSessions.Create(_telegram, _repository, resolver, protector),
             LinkedDeviceAccountSessions.Unused(_repository), Substitute.For<IMastodonTokenVerifier>(),
-            Substitute.For<IHackerNewsUserLookup>());
+            Substitute.For<IHackerNewsUserLookup>(), Substitute.For<IDiscourseIdentityLookup>());
 
         var result = (await handler.Handle(new TestSourceAccountConnectionCommand(_account.Id), CancellationToken.None))!;
 

@@ -104,6 +104,7 @@ builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRo
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MastodonNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, HackerNewsNoteLinkBuilder>();
+builder.Services.AddSingleton<INoteLinkBuilder, DiscourseNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, TelegramNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MailNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBlocker, ForgedServiceMailLinkBlocker>();

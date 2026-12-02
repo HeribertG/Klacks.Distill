@@ -138,7 +138,7 @@ public sealed class DiscourseAuthorisationService(
         }
     }
 
-    public void Complete(Guid attemptId) => store.Remove(attemptId);
+    public bool Complete(Guid attemptId) => store.Remove(attemptId);
 
     public void Cancel(Guid attemptId) => store.Remove(attemptId);
 

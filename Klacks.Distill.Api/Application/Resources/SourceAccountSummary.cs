@@ -7,11 +7,11 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <summary>
 /// One source account for the UI, never with its secret.
 /// </summary>
-/// <param name="Host">Mail server; for Slack the workspace domain (display only); for Mastodon the instance host; empty for Hacker News</param>
+/// <param name="Host">Mail server; for Slack the workspace domain (display only); for Mastodon the instance host; for Discourse the forum host; empty for Hacker News</param>
 /// <param name="UserName">Login name; for Slack the Slack user name; for Mastodon the owner's account on the instance; for Hacker News
 /// the case-sensitive user name</param>
-/// <param name="Folder">Mail folder; empty for Slack, Mastodon and Hacker News</param>
-/// <param name="Kind">Mail, Slack, Telegram, WhatsApp, Signal, Mastodon or HackerNews</param>
+/// <param name="Folder">Mail folder; empty for Slack, Mastodon, Hacker News and Discourse</param>
+/// <param name="Kind">Mail, Slack, Telegram, WhatsApp, Signal, Mastodon, HackerNews or Discourse</param>
 /// <param name="ProcessingMode">The effective mode (<see cref="Domain.Services.SourceProcessingRules.EffectiveMode"/>), not the stored one</param>
 /// <param name="AiAllowed">Whether this kind may ever use AI</param>
 /// <param name="NotifyPreviewEnabled">Whether notify-only notes of this account show a text preview (only meaningful in NotifyOnly)</param>
