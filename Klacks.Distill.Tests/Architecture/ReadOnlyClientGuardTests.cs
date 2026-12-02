@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Shouldly;
 using static Klacks.Distill.Tests.Architecture.ReadOnlyClientGuardRules;
 
@@ -26,12 +25,7 @@ public class ReadOnlyClientGuardTests
     private static readonly string[] SetupTokens =
         ["ReadOnlyRequestGuardHandler", "PrivateNetworkBlockingConnectCallback", "AllowAutoRedirect = false", "UseCookies = false", "UseProxy = false", "RemoveAllLoggers()"];
 
-    private static IEnumerable<TestCaseData> Cases()
-    {
-        yield return Case(new ReadOnlyClientGuardCase(
-            "Mastodon", "Infrastructure/Mastodon/", "Mastodon", "MastodonApiClient.cs", "MastodonApiConstants.cs",
-            "MastodonApiConstants.HttpClientName", MastodonApiPaths.Templates, MastodonApiConstants.UserAgent));
-    }
+    private static IEnumerable<TestCaseData> Cases() => ReadOnlyClientGuardCases.All.Select(Case);
 
     [TestCaseSource(nameof(Cases))]
     public void The_guard_sees_the_client_and_the_constants(ReadOnlyClientGuardCase guardCase)

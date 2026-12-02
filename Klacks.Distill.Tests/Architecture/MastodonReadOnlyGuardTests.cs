@@ -22,19 +22,12 @@ namespace Klacks.Distill.Tests.Architecture;
 [TestFixture]
 public partial class MastodonReadOnlyGuardTests
 {
-    private const string ClientFile = "MastodonApiClient.cs";
-    private const string HttpClientNameConstant = "MastodonApiConstants.HttpClientName";
     private const string SampleNotificationId = "77";
     private const string SendMethod = "SendAsync";
     private const string GetMethod = "GetAsync";
     private const int MinimumMastodonFiles = 10;
 
-    private static readonly ReadOnlyClientGuardCase Mastodon = new(
-        "Mastodon", "Infrastructure/Mastodon/", "Mastodon", ClientFile, "MastodonApiConstants.cs", HttpClientNameConstant,
-        MastodonApiPaths.Templates, MastodonApiConstants.UserAgent);
-
-    private static readonly string[] ExpectedPaths =
-        ["api/v1/apps/verify_credentials", "api/v1/accounts/verify_credentials", "api/v1/notifications", "api/v1/notifications/{id}"];
+    private static readonly ReadOnlyClientGuardCase Mastodon = ReadOnlyClientGuardCases.Mastodon;
 
     private static readonly string[] WritableScopesOfTheDocumentation =
     [
@@ -43,12 +36,12 @@ public partial class MastodonReadOnlyGuardTests
         "follow", "push", "admin:read", "admin:read:accounts", "admin:write", "admin:write:accounts", "admin:write:reports",
     ];
 
-    private static readonly string[] HostBuildingFiles = [ClientFile, SetupFile];
+    private static readonly string[] HostBuildingFiles = [Mastodon.ClientFile, SetupFile];
 
     [Test]
     public void The_client_may_call_exactly_four_paths_and_only_with_get()
     {
-        MastodonApiPaths.Templates.ShouldBe(ExpectedPaths, ignoreOrder: true);
+        MastodonApiPaths.Templates.ShouldBe(Mastodon.Templates, ignoreOrder: true);
         foreach (var template in MastodonApiPaths.Templates)
         {
             var path = template.Replace("{id}", SampleNotificationId, StringComparison.Ordinal);
@@ -62,7 +55,7 @@ public partial class MastodonReadOnlyGuardTests
     public void The_guard_sees_the_mastodon_files()
     {
         MastodonFiles().Count().ShouldBeGreaterThan(MinimumMastodonFiles);
-        MastodonFiles().Select(path => Path.GetFileName(path)).ShouldContain(ClientFile);
+        MastodonFiles().Select(path => Path.GetFileName(path)).ShouldContain(Mastodon.ClientFile);
     }
 
     [Test]
@@ -86,14 +79,14 @@ public partial class MastodonReadOnlyGuardTests
             UsesUrlFromAnswer(source).ShouldBeFalse(name);
             UsesNonGetMethod(source).ShouldBeFalse(name);
             CountRequestMessages(source).ShouldBe(0, name);
-            UsesNamedHttpClient(source, HttpClientNameConstant).ShouldBeFalse(name);
+            UsesNamedHttpClient(source, Mastodon.HttpClientNameConstant).ShouldBeFalse(name);
         }
     }
 
     [Test]
     public void The_client_checks_the_host_and_the_allow_list_before_every_send()
     {
-        var client = File.ReadAllText(PathOf(Mastodon, ClientFile));
+        var client = File.ReadAllText(PathOf(Mastodon, Mastodon.ClientFile));
 
         SendStartsWithTheAllowList(client).ShouldBeTrue();
         CallersOf(client, SendMethod).ShouldBe([GetMethod]);
