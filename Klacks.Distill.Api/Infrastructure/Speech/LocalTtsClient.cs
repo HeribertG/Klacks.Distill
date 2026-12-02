@@ -34,7 +34,7 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
 {
     private const int ReadBufferBytes = 8 * 1024;
 
-    private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
+    private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
 
     public async Task<SpeechSynthesisResult> SynthesizeAsync(
         string serviceUrl, string? apiKey, string text, string voice, string language, CancellationToken cancellationToken)
@@ -56,9 +56,9 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
             AddKey(request, apiKey);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             var result = await ReadAnswerAsync(response, linked.Token);
-            if (result.Failure is { } failure)
+            if (result.Failure is { } kind)
             {
-                logger.LogInformation("The local voice refused a sentence ({Kind})", failure);
+                logger.LogInformation("The local voice refused a sentence ({Kind})", kind);
             }
 
             return result;
@@ -210,5 +210,5 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
         }
     }
 
-    private static int SkipBom(byte[] body) => body.AsSpan().StartsWith(Utf8Bom) ? Utf8Bom.Length : 0;
+    private static int SkipBom(byte[] body) => body.AsSpan().StartsWith(Utf8Bom.AsSpan()) ? Utf8Bom.Length : 0;
 }
