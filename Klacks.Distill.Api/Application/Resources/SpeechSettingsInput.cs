@@ -14,6 +14,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// stored key unless a key is sent too)</param>
 /// <param name="ApiKey">New access key; null or blank keeps the stored key</param>
 /// <param name="ClearApiKey">True removes the stored key; wins over <c>ApiKey</c></param>
+/// <param name="SpokenReplies">Whether answers are read aloud; null keeps the stored value (on when nothing is stored)</param>
+/// <param name="ReplyVoice">The voice that reads them, one of the ten voice ids; null keeps the stored voice</param>
 public sealed class SpeechSettingsInput
 {
     [Required]
@@ -27,4 +29,9 @@ public sealed class SpeechSettingsInput
     public string? ApiKey { get; set; }
 
     public bool ClearApiKey { get; set; }
+
+    public bool? SpokenReplies { get; set; }
+
+    [MaxLength(FieldLimits.ReplyVoiceLength)]
+    public string? ReplyVoice { get; set; }
 }

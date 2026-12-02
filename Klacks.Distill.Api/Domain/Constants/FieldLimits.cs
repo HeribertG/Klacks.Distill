@@ -29,4 +29,5 @@ public static class FieldLimits
     public const int InternetMessageIdLength = 250;
     public const int ServiceKeyLength = 32;
     public const int ServiceReasonLength = 32;
+    public const int ReplyVoiceLength = 16;
 }

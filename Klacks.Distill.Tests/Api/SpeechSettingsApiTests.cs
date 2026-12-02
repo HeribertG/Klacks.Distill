@@ -74,10 +74,12 @@ public class SpeechSettingsApiTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var settings = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        settings.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "localSttUrl", "hasApiKey"], ignoreOrder: true);
+        settings.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "localSttUrl", "hasApiKey", "spokenReplies", "replyVoice"], ignoreOrder: true);
         settings.GetProperty("engine").GetString().ShouldBe("None");
         settings.GetProperty("localSttUrl").ValueKind.ShouldBe(JsonValueKind.Null);
         settings.GetProperty("hasApiKey").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("spokenReplies").GetBoolean().ShouldBeTrue();
+        settings.GetProperty("replyVoice").GetString().ShouldBe("supertonic:F1");
     }
 
     [Test]
@@ -295,6 +297,35 @@ public class SpeechSettingsApiTests
         var rows = await context.SpeechSettings.AsNoTracking().ToListAsync();
         rows.Count.ShouldBe(1);
         rows[0].Engine.ShouldBe(SpeechEngine.None);
+    }
+
+    [Test]
+    public async Task The_switch_and_the_voice_are_stored_and_a_later_change_without_them_keeps_them()
+    {
+        (await PutAsync(new { engine = "None", spokenReplies = false, replyVoice = "supertonic:M3" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PutAsync(new { engine = "None" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement;
+        settings.GetProperty("spokenReplies").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("replyVoice").GetString().ShouldBe("supertonic:M3");
+    }
+
+    [Test]
+    public async Task An_unknown_voice_is_refused_with_the_field_key_and_never_echoed()
+    {
+        var response = await PutAsync(new { engine = "None", replyVoice = "marker-voice" });
+
+        await ShouldBeRefusedWithAsync(response, "ReplyVoice");
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain("marker-voice");
+        (await _client.GetStringAsync(SettingsPath)).ShouldContain("supertonic:F1");
+    }
+
+    [Test]
+    public async Task A_voice_over_the_length_limit_is_refused_with_the_field_key()
+    {
+        var response = await PutAsync(new { engine = "None", replyVoice = new string('v', 40) });
+
+        await ShouldBeRefusedWithAsync(response, "ReplyVoice");
     }
 
     private Task<HttpResponseMessage> PutAsync(object body) => _client.PutAsJsonAsync(SettingsPath, body);

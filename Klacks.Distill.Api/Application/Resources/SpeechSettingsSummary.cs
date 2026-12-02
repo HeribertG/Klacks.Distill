@@ -10,4 +10,6 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Engine">The engine for speech input; <c>None</c> when nothing is stored</param>
 /// <param name="LocalSttUrl">Normalised address of the local speech service; null when none is stored</param>
 /// <param name="HasApiKey">Whether an access key is stored</param>
-public sealed record SpeechSettingsSummary(SpeechEngine Engine, string? LocalSttUrl, bool HasApiKey);
+/// <param name="SpokenReplies">Whether answers are read aloud; on when nothing is stored</param>
+/// <param name="ReplyVoice">The voice that reads them</param>
+public sealed record SpeechSettingsSummary(SpeechEngine Engine, string? LocalSttUrl, bool HasApiKey, bool SpokenReplies, string ReplyVoice);

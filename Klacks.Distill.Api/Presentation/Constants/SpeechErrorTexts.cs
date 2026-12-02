@@ -9,5 +9,6 @@ namespace Klacks.Distill.Api.Presentation.Constants;
 public static class SpeechErrorTexts
 {
     public const string AddressNotAllowed = "The field LocalSttUrl is not an allowed address.";
+    public const string ReplyVoiceNotAllowed = "The field ReplyVoice is not an allowed voice.";
     public const string AddressRequired = "The field LocalSttUrl is required for this engine.";
 }

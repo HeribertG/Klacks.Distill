@@ -7,4 +7,5 @@ public enum UpdateSpeechSettingsResult
     Updated = 0,
     InvalidAddress = 1,
     AddressRequired = 2,
+    ReplyVoiceNotAllowed = 3,
 }

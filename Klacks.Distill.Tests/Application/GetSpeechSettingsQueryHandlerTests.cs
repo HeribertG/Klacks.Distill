@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Queries;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Shouldly;
@@ -35,7 +36,19 @@ public class GetSpeechSettingsQueryHandlerTests
 
         summary.Engine.ShouldBe(SpeechEngine.None);
         summary.LocalSttUrl.ShouldBeNull();
-        summary.HasApiKey.ShouldBeFalse();
+        summary.SpokenReplies.ShouldBeTrue();
+        summary.ReplyVoice.ShouldBe(SpeechVoiceIds.Default);
+    }
+
+    [Test]
+    public async Task A_stored_row_carries_the_switch_and_the_voice()
+    {
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.None, SpokenReplies = false, ReplyVoice = "supertonic:M2" };
+
+        var summary = await _handler.Handle(new GetSpeechSettingsQuery(), CancellationToken.None);
+
+        summary.SpokenReplies.ShouldBeFalse();
+        summary.ReplyVoice.ShouldBe("supertonic:M2");
     }
 
     [Test]

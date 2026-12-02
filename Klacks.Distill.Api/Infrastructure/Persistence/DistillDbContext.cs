@@ -198,8 +198,15 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
         modelBuilder.Entity<SpeechSetting>(entity =>
         {
             entity.ToTable("speech_setting", table =>
-                table.HasCheckConstraint("ck_speech_setting_single_row", $"id = {SingleRowIds.SpeechSetting}"));
+            {
+                table.HasCheckConstraint("ck_speech_setting_single_row", $"id = {SingleRowIds.SpeechSetting}");
+                table.HasCheckConstraint(
+                    "ck_speech_setting_reply_voice",
+                    $"reply_voice IN ({string.Join(", ", SpeechVoiceIds.All.Select(voice => $"'{voice}'"))})");
+            });
             entity.Property(setting => setting.Id).ValueGeneratedNever();
+            entity.Property(setting => setting.SpokenReplies).HasDefaultValue(true).HasSentinel(true);
+            entity.Property(setting => setting.ReplyVoice).HasDefaultValue(SpeechVoiceIds.Default);
         });
     }
 }

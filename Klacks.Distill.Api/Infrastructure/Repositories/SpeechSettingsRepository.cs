@@ -20,9 +20,10 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
         context.SpeechSettings.AsNoTracking().FirstOrDefaultAsync(setting => setting.Id == SingleRowIds.SpeechSetting, cancellationToken);
 
     public async Task SaveAsync(
-        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, DateTime updatedUtc, CancellationToken cancellationToken)
+        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, bool spokenReplies, string replyVoice, DateTime updatedUtc,
+        CancellationToken cancellationToken)
     {
-        if (await UpdateAsync(engine, localSttUrl, protectedApiKey, updatedUtc, cancellationToken))
+        if (await UpdateAsync(engine, localSttUrl, protectedApiKey, spokenReplies, replyVoice, updatedUtc, cancellationToken))
         {
             return;
         }
@@ -33,6 +34,8 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
             Engine = engine,
             LocalSttUrl = localSttUrl,
             ProtectedApiKey = protectedApiKey,
+            SpokenReplies = spokenReplies,
+            ReplyVoice = replyVoice,
             UpdatedUtc = updatedUtc,
         });
         try
@@ -42,12 +45,13 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             entry.State = EntityState.Detached;
-            await UpdateAsync(engine, localSttUrl, protectedApiKey, updatedUtc, cancellationToken);
+            await UpdateAsync(engine, localSttUrl, protectedApiKey, spokenReplies, replyVoice, updatedUtc, cancellationToken);
         }
     }
 
     private async Task<bool> UpdateAsync(
-        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, bool spokenReplies, string replyVoice, DateTime updatedUtc,
+        CancellationToken cancellationToken) =>
         await context.SpeechSettings
             .Where(setting => setting.Id == SingleRowIds.SpeechSetting)
             .ExecuteUpdateAsync(
@@ -55,6 +59,8 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
                     .SetProperty(setting => setting.Engine, engine)
                     .SetProperty(setting => setting.LocalSttUrl, localSttUrl)
                     .SetProperty(setting => setting.ProtectedApiKey, protectedApiKey)
+                    .SetProperty(setting => setting.SpokenReplies, spokenReplies)
+                    .SetProperty(setting => setting.ReplyVoice, replyVoice)
                     .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
                 cancellationToken) == 1;
 }

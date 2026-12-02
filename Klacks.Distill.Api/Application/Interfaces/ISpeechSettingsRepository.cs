@@ -18,6 +18,10 @@ public interface ISpeechSettingsRepository
     /// <param name="engine">The engine that turns speech into text</param>
     /// <param name="localSttUrl">Normalised address of the local speech service; null for none</param>
     /// <param name="protectedApiKey">The access key, already encrypted; null for none</param>
+    /// <param name="spokenReplies">Whether answers are read aloud</param>
+    /// <param name="replyVoice">The voice that reads them, one of <see cref="Domain.Constants.SpeechVoiceIds.All"/></param>
     /// <param name="updatedUtc">Time of the change</param>
-    Task SaveAsync(SpeechEngine engine, string? localSttUrl, string? protectedApiKey, DateTime updatedUtc, CancellationToken cancellationToken);
+    Task SaveAsync(
+        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, bool spokenReplies, string replyVoice, DateTime updatedUtc,
+        CancellationToken cancellationToken);
 }

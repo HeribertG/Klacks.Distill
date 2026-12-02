@@ -21,6 +21,8 @@ public class SpeechSettingsRepositoryTests
     private const string FirstProtectedKey = "protected-key-one";
     private const string SecondProtectedKey = "protected-key-two";
     private const string CheckViolation = "23514";
+    private const string DefaultVoice = "supertonic:F1";
+    private const string OtherVoice = "supertonic:M3";
     private const int SecondRowId = 2;
     private const int RaceRounds = 25;
 
@@ -43,7 +45,7 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, true, DefaultVoice, First, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -58,16 +60,55 @@ public class SpeechSettingsRepositoryTests
     }
 
     [Test]
-    public async Task A_second_save_replaces_every_value_and_leaves_one_row()
+    public async Task Spoken_replies_and_voice_round_trip()
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, null, false, OtherVoice, First, CancellationToken.None);
+        }
+
+        await using (var check = TestDatabase.CreateContext())
+        {
+            var found = await new SpeechSettingsRepository(check).FindAsync(CancellationToken.None);
+            found.ShouldNotBeNull();
+            found.SpokenReplies.ShouldBeFalse();
+            found.ReplyVoice.ShouldBe(OtherVoice);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, SecondUrl, SecondProtectedKey, Second, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, null, true, DefaultVoice, Second, CancellationToken.None);
+        }
+
+        await using var again = TestDatabase.CreateContext();
+        var second = await new SpeechSettingsRepository(again).FindAsync(CancellationToken.None);
+        second!.SpokenReplies.ShouldBeTrue();
+        second.ReplyVoice.ShouldBe(DefaultVoice);
+    }
+
+    [Test]
+    public async Task The_database_refuses_a_voice_outside_the_list()
+    {
+        await using var context = TestDatabase.CreateContext();
+
+        var exception = await Should.ThrowAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
+            $"INSERT INTO speech_setting (id, engine, updated_utc, reply_voice) VALUES ({SingleRowIds.SpeechSetting}, 0, {First}, 'supertonic:Z9')"));
+
+        exception.SqlState.ShouldBe(CheckViolation);
+        exception.ConstraintName.ShouldBe("ck_speech_setting_reply_voice");
+    }
+
+    [Test]
+    public async Task A_second_save_replaces_every_value_and_leaves_one_row()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, true, DefaultVoice, First, CancellationToken.None);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, SecondUrl, SecondProtectedKey, true, DefaultVoice, Second, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -83,12 +124,12 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, true, DefaultVoice, First, CancellationToken.None);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, Second, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, true, DefaultVoice, Second, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -109,8 +150,8 @@ public class SpeechSettingsRepositoryTests
             await using var secondContext = TestDatabase.CreateContext();
 
             await Task.WhenAll(
-                new SpeechSettingsRepository(firstContext).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, First, CancellationToken.None),
-                new SpeechSettingsRepository(secondContext).SaveAsync(SpeechEngine.None, SecondUrl, SecondProtectedKey, Second, CancellationToken.None));
+                new SpeechSettingsRepository(firstContext).SaveAsync(SpeechEngine.LocalStt, FirstUrl, FirstProtectedKey, true, DefaultVoice, First, CancellationToken.None),
+                new SpeechSettingsRepository(secondContext).SaveAsync(SpeechEngine.None, SecondUrl, SecondProtectedKey, true, DefaultVoice, Second, CancellationToken.None));
 
             await using var check = TestDatabase.CreateContext();
             var rows = await check.SpeechSettings.AsNoTracking().ToListAsync();

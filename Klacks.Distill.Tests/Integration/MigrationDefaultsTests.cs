@@ -47,6 +47,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeModelProviderForeignKey = "20261129001128_LlmModelSyncLog";
     private const string MigrationBeforeWebSearches = "20261129211717_SpeechSetting";
     private const string MigrationBeforeSwitchRemoval = "20261201192010_TelegramHandsOutText";
+    private const string MigrationBeforeSpokenReplies = "20261202090504_RemoveAssistantPseudonymizeSetting";
     private const string MigrationBeforeTelegramText = "20261201162512_TelegramModeChoice";
     private const string TelegramTextReferenceId = "99999999-9999-9999-9999-999999999999";
     private const string TelegramTextAccountId = "88888888-8888-8888-8888-888888888888";
@@ -80,6 +81,31 @@ public class MigrationDefaultsTests
         await _context.GetService<IMigrator>().MigrateAsync();
         await _context.DisposeAsync();
         await TestDatabase.ResetAsync();
+    }
+
+    [Test]
+    public async Task A_speech_row_stored_before_the_spoken_replies_columns_gets_them_on_with_voice_f1_and_going_back_drops_them()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeSpokenReplies);
+        await context.Database.ExecuteSqlRawAsync("INSERT INTO speech_setting (id, engine, updated_utc) VALUES (1, 1, now())");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>("SELECT spoken_replies AS \"Value\" FROM speech_setting").SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<string>("SELECT reply_voice AS \"Value\" FROM speech_setting").SingleAsync()).ShouldBe("supertonic:F1");
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE conname = 'ck_speech_setting_reply_voice'").SingleAsync())
+            .ShouldBe(1);
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeSpokenReplies);
+
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'speech_setting' AND column_name IN ('spoken_replies', 'reply_voice')")
+            .SingleAsync()).ShouldBe(0);
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE conname = 'ck_speech_setting_reply_voice'").SingleAsync())
+            .ShouldBe(0);
     }
 
     [Test]

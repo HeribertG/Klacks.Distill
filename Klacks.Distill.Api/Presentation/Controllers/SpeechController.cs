@@ -43,6 +43,7 @@ public sealed class SpeechController(IMediator mediator) : ControllerBase
         {
             UpdateSpeechSettingsResult.Updated => NoContent(),
             UpdateSpeechSettingsResult.AddressRequired => Refused(nameof(SpeechSettingsInput.LocalSttUrl), SpeechErrorTexts.AddressRequired),
+            UpdateSpeechSettingsResult.ReplyVoiceNotAllowed => Refused(nameof(SpeechSettingsInput.ReplyVoice), SpeechErrorTexts.ReplyVoiceNotAllowed),
             _ => Refused(nameof(SpeechSettingsInput.LocalSttUrl), SpeechErrorTexts.AddressNotAllowed),
         };
     }
