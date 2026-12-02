@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -32,6 +33,19 @@ public class OwnerNotificationLedgerTests
     {
         _events = new InMemoryOwnerNotificationEventRepository();
         _ledger = new OwnerNotificationLedger(_events, NullLogger<OwnerNotificationLedger>.Instance);
+    }
+
+    [Test]
+    public async Task A_gone_condition_is_resolved_before_a_new_one_is_added()
+    {
+        _events.Rows.Add(new OwnerNotificationEvent
+        {
+            Id = Guid.NewGuid(), Kind = OwnerNotificationKind.FetchFailing, SubjectKey = FetchKey, ConditionSinceUtc = Now.AddHours(-4), DueUtc = Now.AddHours(-1),
+        });
+
+        await _ledger.ReconcileAsync([Condition(OwnerNotificationKind.DeadlineSoon, DeadlineKey)], Now, CancellationToken.None);
+
+        _events.Calls.ShouldBe([nameof(IOwnerNotificationEventRepository.ResolveAsync), nameof(IOwnerNotificationEventRepository.AddAsync)]);
     }
 
     [Test]

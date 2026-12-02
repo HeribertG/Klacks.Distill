@@ -47,6 +47,14 @@ public class OwnerNotificationScheduleTests
     }
 
     [Test]
+    public void The_cap_alone_allows_a_first_message_and_one_exactly_two_hours_after_the_last()
+    {
+        OwnerNotificationSchedule.CapAllows(Now, null, OwnerNotificationRules.MinHoursBetweenMessages).ShouldBeTrue();
+        OwnerNotificationSchedule.CapAllows(Now, Now.AddHours(-2), OwnerNotificationRules.MinHoursBetweenMessages).ShouldBeTrue();
+        OwnerNotificationSchedule.CapAllows(Now, Now.AddHours(-2).AddSeconds(1), OwnerNotificationRules.MinHoursBetweenMessages).ShouldBeFalse();
+    }
+
+    [Test]
     public void No_send_within_two_hours_of_the_last()
     {
         MaySend(Daytime, Now.AddHours(-2).AddSeconds(1), null).ShouldBeFalse();

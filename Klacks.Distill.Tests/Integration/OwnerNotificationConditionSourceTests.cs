@@ -109,6 +109,7 @@ public class OwnerNotificationConditionSourceTests
             failing.ExternalUserId = "U0USER";
             failing.NeedsSignIn = true;
             failing.LastError = "SlackUnavailable";
+            failing.LastSyncUtc = Now.AddMinutes(-5);
             seed.SourceAccounts.AddRange(failing, Account(disabled, SourceKind.Imap, enabled: false));
             await seed.SaveChangesAsync();
         }
@@ -121,7 +122,9 @@ public class OwnerNotificationConditionSourceTests
         slack.Kind.ShouldBe(SourceKind.Slack);
         slack.NeedsSignIn.ShouldBeTrue();
         slack.LastError.ShouldBe("SlackUnavailable");
+        slack.LastSyncUtc.ShouldBe(Now.AddMinutes(-5));
         found.Single(item => item.AccountId == _accountId).LastError.ShouldBeNull();
+        found.Single(item => item.AccountId == _accountId).LastSyncUtc.ShouldBeNull();
     }
 
     [Test]

@@ -7,13 +7,16 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 
 /// <summary>
 /// The one rule for the address the owner sets so that a message can link into Distill: an absolute http or https address with a
-/// host and an optional port and nothing else (no user information, no query, no fragment, no path, no white space or control
-/// character, no backslash), at most <see cref="FieldLimits.LinkBaseUrlLength"/> characters. Blank means "no link". The address is
-/// never taken from a request, only from what the owner saved.
+/// host and an optional port and nothing else (no user information, no query, no fragment, no path, no backslash, no <c>@</c>, no
+/// character outside printable ASCII, which also refuses white space, control, zero-width and full-width characters), at most
+/// <see cref="FieldLimits.LinkBaseUrlLength"/> characters. Blank means "no link". The address is never taken from a request, only
+/// from what the owner saved.
 /// </summary>
 public static class LinkBaseUrlRule
 {
-    private const string ForbiddenCharacters = "\\?#";
+    private const string ForbiddenCharacters = "\\?#@";
+    private const char FirstPrintableAscii = '!';
+    private const char LastPrintableAscii = '~';
 
     /// <param name="raw">What the owner typed; null or blank means no link</param>
     /// <param name="normalized">The address in canonical form without a trailing slash, null for "no link" and when refused</param>
@@ -28,7 +31,7 @@ public static class LinkBaseUrlRule
 
         var trimmed = raw.Trim();
         if (trimmed.Length > FieldLimits.LinkBaseUrlLength
-            || trimmed.Any(character => char.IsWhiteSpace(character) || char.IsControl(character) || ForbiddenCharacters.Contains(character)))
+            || trimmed.Any(character => character is < FirstPrintableAscii or > LastPrintableAscii || ForbiddenCharacters.Contains(character)))
         {
             return false;
         }

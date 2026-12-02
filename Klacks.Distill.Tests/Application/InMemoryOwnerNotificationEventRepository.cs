@@ -14,6 +14,8 @@ internal sealed class InMemoryOwnerNotificationEventRepository : IOwnerNotificat
 {
     public List<OwnerNotificationEvent> Rows { get; } = [];
 
+    public List<string> Calls { get; } = [];
+
     public int AddCalls { get; private set; }
 
     public int ResolveCalls { get; private set; }
@@ -26,6 +28,7 @@ internal sealed class InMemoryOwnerNotificationEventRepository : IOwnerNotificat
     public Task AddAsync(IReadOnlyList<OwnerNotificationEvent> rows, CancellationToken cancellationToken)
     {
         AddCalls++;
+        Calls.Add(nameof(AddAsync));
         Rows.AddRange(rows);
         return Task.CompletedTask;
     }
@@ -33,6 +36,7 @@ internal sealed class InMemoryOwnerNotificationEventRepository : IOwnerNotificat
     public Task ResolveAsync(IReadOnlyList<Guid> ids, DateTime resolvedUtc, CancellationToken cancellationToken)
     {
         ResolveCalls++;
+        Calls.Add(nameof(ResolveAsync));
         foreach (var row in Rows.Where(row => ids.Contains(row.Id) && row.ResolvedUtc is null))
         {
             row.ResolvedUtc = resolvedUtc;
@@ -47,7 +51,7 @@ internal sealed class InMemoryOwnerNotificationEventRepository : IOwnerNotificat
         return Task.FromResult(Rows.RemoveAll(row => row.ResolvedUtc is not null && row.ResolvedUtc < cutoffUtc));
     }
 
-    public Task<OwnerNotificationReservation> ReserveDueAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
+    public Task<OwnerNotificationReservation> ReserveDueAsync(DateTime nowUtc, int minHoursBetweenMessages, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
     public Task RevertReservationAsync(

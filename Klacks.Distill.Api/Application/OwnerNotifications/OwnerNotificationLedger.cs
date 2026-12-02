@@ -8,7 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace Klacks.Distill.Api.Application.OwnerNotifications;
 
 /// <summary>
-/// Keeps the event ledger in step with what the detector sees. A condition without an open row starts one (first seen now, due after
+/// Keeps the event ledger in step with what the detector sees (gone rows are resolved before new ones are added; a new row that meets
+/// an open row of the same kind and key written meanwhile is dropped by the store, not an error). A condition without an open row starts one (first seen now, due after
 /// the condition's delay); an open row without its condition is resolved now, whether or not it was ever sent; an open row with its
 /// condition stays as it is, so its first-seen time is the "since" of a fetch failure and a reported row is not reported again. A
 /// condition that returns after its row was resolved starts a new row. Resolved rows older than the retention are deleted.
@@ -41,14 +42,14 @@ public sealed class OwnerNotificationLedger(IOwnerNotificationEventRepository ev
             .ToList();
         var gone = open.Where(row => !wanted.ContainsKey((row.Kind, row.SubjectKey))).Select(row => row.Id).ToList();
 
-        if (created.Count > 0)
-        {
-            await events.AddAsync(created, cancellationToken);
-        }
-
         if (gone.Count > 0)
         {
             await events.ResolveAsync(gone, nowUtc, cancellationToken);
+        }
+
+        if (created.Count > 0)
+        {
+            await events.AddAsync(created, cancellationToken);
         }
 
         var deleted = await events.DeleteResolvedBeforeAsync(nowUtc.AddDays(-OwnerNotificationRules.EventRetentionDays), cancellationToken);

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
@@ -22,7 +23,6 @@ namespace Klacks.Distill.Tests.Integration;
 public class OwnerNotificationRepositoryTests
 {
     private const string CheckViolation = "23514";
-    private const string UniqueViolation = "23505";
     private const string ProtectedToken = "protected-token-marker-7f3a";
     private const string BotName = "distill_owner_bot";
     private const long ChatId = 987654321012L;
@@ -30,6 +30,7 @@ public class OwnerNotificationRepositoryTests
     private const int SubjectKeyTooLong = 65;
     private const int RaceRounds = 10;
     private const int RetentionDays = 30;
+    private const int MinHours = OwnerNotificationRules.MinHoursBetweenMessages;
 
     private static readonly DateTime Now = new(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Earlier = new(2026, 12, 2, 7, 0, 0, DateTimeKind.Utc);
@@ -244,7 +245,7 @@ public class OwnerNotificationRepositoryTests
         {
             await Settings(context).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None);
             await Settings(context).SavePairedChatAsync(ChatId, Earlier, CancellationToken.None);
-            await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, CancellationToken.None);
+            await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, ProtectedToken, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -254,6 +255,29 @@ public class OwnerNotificationRepositoryTests
         found.ProtectedBotToken.ShouldBe(ProtectedToken);
     }
 
+    [Test]
+    public async Task The_channel_state_lands_only_when_the_token_is_still_the_one_used()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Settings(context).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None);
+            await Settings(context).SavePairedChatAsync(ChatId, Earlier, CancellationToken.None);
+            (await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, "another-token", CancellationToken.None))
+                .ShouldBeFalse();
+        }
+
+        await using (var check = TestDatabase.CreateContext())
+        {
+            (await Settings(check).GetAsync(CancellationToken.None)).ChannelState.ShouldBe(OwnerNotificationChannelState.Ready);
+            await Settings(check).RemoveBotAsync(CancellationToken.None);
+            (await Settings(check).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, ProtectedToken, CancellationToken.None))
+                .ShouldBeFalse();
+        }
+
+        await using var again = TestDatabase.CreateContext();
+        (await Settings(again).GetAsync(CancellationToken.None)).ChannelState.ShouldBe(OwnerNotificationChannelState.NotConfigured);
+    }
+
     [TestCase("deadline:ABC")]
     [TestCase("deadline abc")]
     [TestCase("")]
@@ -261,9 +285,9 @@ public class OwnerNotificationRepositoryTests
     {
         await using var context = TestDatabase.CreateContext();
 
-        var exception = await Should.ThrowAsync<DbUpdateException>(() => Events(context).AddAsync([Row(key, OwnerNotificationKind.DeadlineSoon, Now)], CancellationToken.None));
+        var exception = await Should.ThrowAsync<PostgresException>(() => Events(context).AddAsync([Row(key, OwnerNotificationKind.DeadlineSoon, Now)], CancellationToken.None));
 
-        ((PostgresException)exception.InnerException!).SqlState.ShouldBe(CheckViolation);
+        exception.SqlState.ShouldBe(CheckViolation);
     }
 
     [Test]
@@ -275,7 +299,7 @@ public class OwnerNotificationRepositoryTests
         }
 
         await using var tooLong = TestDatabase.CreateContext();
-        await Should.ThrowAsync<DbUpdateException>(
+        await Should.ThrowAsync<PostgresException>(
             () => Events(tooLong).AddAsync([Row(new string('a', SubjectKeyTooLong), OwnerNotificationKind.SignInLost, Now)], CancellationToken.None));
     }
 
@@ -300,22 +324,23 @@ public class OwnerNotificationRepositoryTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            var exception = await Should.ThrowAsync<DbUpdateException>(
-                () => Events(context).AddAsync([Row("budget:20261202", OwnerNotificationKind.BudgetUsedUp, Now)], CancellationToken.None));
-            ((PostgresException)exception.InnerException!).SqlState.ShouldBe(UniqueViolation);
+            var sibling = Row("budget:20261203", OwnerNotificationKind.BudgetUsedUp, Now);
+            await Events(context).AddAsync([Row("budget:20261202", OwnerNotificationKind.BudgetUsedUp, Now), sibling], CancellationToken.None);
+            (await Events(context).ListOpenAsync(CancellationToken.None)).Count.ShouldBe(2);
+            (await context.OwnerNotificationEvents.CountAsync()).ShouldBe(2);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
             await Events(context).AddAsync([Row("budget:20261202", OwnerNotificationKind.SignInLost, Now)], CancellationToken.None);
             var open = await Events(context).ListOpenAsync(CancellationToken.None);
-            await Events(context).ResolveAsync([open.First(row => row.Kind == OwnerNotificationKind.BudgetUsedUp).Id], Now, CancellationToken.None);
+            await Events(context).ResolveAsync([open.First(row => row.Kind == OwnerNotificationKind.BudgetUsedUp && row.SubjectKey == "budget:20261202").Id], Now, CancellationToken.None);
         }
 
         await using var again = TestDatabase.CreateContext();
         await Events(again).AddAsync([Row("budget:20261202", OwnerNotificationKind.BudgetUsedUp, Now)], CancellationToken.None);
-        (await Events(again).ListOpenAsync(CancellationToken.None)).Count.ShouldBe(2);
-        (await again.OwnerNotificationEvents.CountAsync()).ShouldBe(3);
+        (await Events(again).ListOpenAsync(CancellationToken.None)).Count.ShouldBe(3);
+        (await again.OwnerNotificationEvents.CountAsync()).ShouldBe(4);
     }
 
     [Test]
@@ -355,7 +380,7 @@ public class OwnerNotificationRepositoryTests
         OwnerNotificationReservation reservation;
         await using (var context = TestDatabase.CreateContext())
         {
-            reservation = await Events(context).ReserveDueAsync(Now, CancellationToken.None);
+            reservation = await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None);
         }
 
         reservation.Rows.Select(row => row.Id).ShouldBe([dueEarlier.Id, due.Id], ignoreOrder: true);
@@ -369,7 +394,128 @@ public class OwnerNotificationRepositoryTests
         (await Settings(check).GetAsync(CancellationToken.None)).LastSentUtc.ShouldBe(Now);
 
         await using var again = TestDatabase.CreateContext();
-        (await Events(again).ReserveDueAsync(Now, CancellationToken.None)).Rows.ShouldBeEmpty();
+        (await Events(again).ReserveDueAsync(Now, MinHours, CancellationToken.None)).Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Reserve_returns_nothing_while_the_last_message_is_within_the_cap()
+    {
+        var due = Row("signin:due", OwnerNotificationKind.SignInLost, Now);
+        var lastSent = Now.AddHours(-1);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Events(context).AddAsync([due], CancellationToken.None);
+            await Settings(context).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None);
+            await context.Database.ExecuteSqlAsync($"UPDATE owner_notification_setting SET last_sent_utc = {lastSent}");
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None)).Rows.ShouldBeEmpty();
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerNotificationEvents.AsNoTracking().SingleAsync()).ReportedUtc.ShouldBeNull();
+        (await Settings(check).GetAsync(CancellationToken.None)).LastSentUtc.ShouldBe(lastSent);
+    }
+
+    [Test]
+    public async Task A_second_dispatch_after_the_first_reserved_gets_nothing_even_for_a_row_that_became_due_meanwhile()
+    {
+        var first = Row("signin:first", OwnerNotificationKind.SignInLost, Now);
+        var second = Row("signin:second", OwnerNotificationKind.SignInLost, Now);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Events(context).AddAsync([first], CancellationToken.None);
+        }
+
+        OwnerNotificationReservation firstReservation;
+        await using (var one = TestDatabase.CreateContext())
+        {
+            firstReservation = await Events(one).ReserveDueAsync(Now, MinHours, CancellationToken.None);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Events(context).AddAsync([second], CancellationToken.None);
+        }
+
+        await using (var two = TestDatabase.CreateContext())
+        {
+            (await Events(two).ReserveDueAsync(Now, MinHours, CancellationToken.None)).Rows.ShouldBeEmpty();
+        }
+
+        firstReservation.Rows.Select(row => row.Id).ShouldBe([first.Id]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerNotificationEvents.AsNoTracking().SingleAsync(row => row.Id == second.Id)).ReportedUtc.ShouldBeNull();
+        (await Settings(check).GetAsync(CancellationToken.None)).LastSentUtc.ShouldBe(Now);
+    }
+
+    [Test]
+    public async Task Two_simultaneous_dispatches_reserve_once()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Events(context).AddAsync(
+                [Row("signin:a", OwnerNotificationKind.SignInLost, Now), Row("signin:b", OwnerNotificationKind.SignInLost, Now)],
+                CancellationToken.None);
+        }
+
+        for (var round = 0; round < RaceRounds; round++)
+        {
+            await using (var reset = TestDatabase.CreateContext())
+            {
+                await reset.Database.ExecuteSqlAsync($"UPDATE owner_notification_event SET reported_utc = NULL");
+                await reset.Database.ExecuteSqlAsync($"UPDATE owner_notification_setting SET last_sent_utc = NULL");
+            }
+
+            var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+            {
+                await using var context = TestDatabase.CreateContext();
+                return await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None);
+            }));
+
+            results.Count(result => result.Rows.Count > 0).ShouldBe(1);
+            results.Sum(result => result.Rows.Count).ShouldBe(2);
+        }
+    }
+
+    [Test]
+    public async Task A_late_revert_does_not_restore_the_last_sent_time_of_a_newer_reservation()
+    {
+        var first = Row("signin:first", OwnerNotificationKind.SignInLost, Now);
+        var second = Row("signin:second", OwnerNotificationKind.SignInLost, Now.AddHours(MinHours + 1));
+        var later = Now.AddHours(MinHours + 1);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Events(context).AddAsync([first, second], CancellationToken.None);
+            await Settings(context).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None);
+            await context.Database.ExecuteSqlAsync($"UPDATE owner_notification_setting SET last_sent_utc = {Earlier}");
+        }
+
+        OwnerNotificationReservation firstReservation;
+        await using (var one = TestDatabase.CreateContext())
+        {
+            firstReservation = await Events(one).ReserveDueAsync(Now, MinHours, CancellationToken.None);
+        }
+
+        await using (var two = TestDatabase.CreateContext())
+        {
+            (await Events(two).ReserveDueAsync(later, MinHours, CancellationToken.None)).Rows.Select(row => row.Id).ShouldBe([second.Id]);
+        }
+
+        await using (var revert = TestDatabase.CreateContext())
+        {
+            await Events(revert).RevertReservationAsync(firstReservation, later.AddMinutes(10), CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var rows = await check.OwnerNotificationEvents.AsNoTracking().ToListAsync();
+        rows.Single(row => row.Id == first.Id).ReportedUtc.ShouldBeNull();
+        rows.Single(row => row.Id == second.Id).ReportedUtc.ShouldBe(later);
+        var settings = await Settings(check).GetAsync(CancellationToken.None);
+        settings.LastSentUtc.ShouldBe(later);
+        settings.NextAttemptUtc.ShouldBe(later.AddMinutes(10));
     }
 
     [Test]
@@ -385,7 +531,7 @@ public class OwnerNotificationRepositoryTests
         OwnerNotificationReservation reservation;
         await using (var context = TestDatabase.CreateContext())
         {
-            reservation = await Events(context).ReserveDueAsync(Now, CancellationToken.None);
+            reservation = await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None);
         }
 
         reservation.Rows.ShouldBeEmpty();
@@ -400,7 +546,7 @@ public class OwnerNotificationRepositoryTests
     {
         await using var context = TestDatabase.CreateContext();
 
-        (await Events(context).ReserveDueAsync(Now, CancellationToken.None)).Rows.ShouldBeEmpty();
+        (await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None)).Rows.ShouldBeEmpty();
 
         (await context.OwnerNotificationSettings.CountAsync()).ShouldBe(0);
     }
@@ -411,7 +557,7 @@ public class OwnerNotificationRepositoryTests
         await using (var context = TestDatabase.CreateContext())
         {
             await Events(context).AddAsync([Row("signin:due", OwnerNotificationKind.SignInLost, Now)], CancellationToken.None);
-            var reservation = await Events(context).ReserveDueAsync(Now, CancellationToken.None);
+            var reservation = await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None);
             reservation.Rows.Count.ShouldBe(1);
             reservation.PreviousLastSentUtc.ShouldBeNull();
         }
@@ -434,7 +580,7 @@ public class OwnerNotificationRepositoryTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            var reservation = await Events(context).ReserveDueAsync(Now, CancellationToken.None);
+            var reservation = await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None);
             await Events(context).RevertReservationAsync(reservation, Now.AddMinutes(10), CancellationToken.None);
         }
 
@@ -445,7 +591,7 @@ public class OwnerNotificationRepositoryTests
         settings.NextAttemptUtc.ShouldBe(Now.AddMinutes(10));
 
         await using var again = TestDatabase.CreateContext();
-        (await Events(again).ReserveDueAsync(Now, CancellationToken.None)).Rows.Count.ShouldBe(1);
+        (await Events(again).ReserveDueAsync(Now, MinHours, CancellationToken.None)).Rows.Count.ShouldBe(1);
     }
 
     [Test]
@@ -456,7 +602,7 @@ public class OwnerNotificationRepositoryTests
         await using (var context = TestDatabase.CreateContext())
         {
             await Events(context).AddAsync([first, second], CancellationToken.None);
-            var reservation = await Events(context).ReserveDueAsync(Now, CancellationToken.None);
+            var reservation = await Events(context).ReserveDueAsync(Now, MinHours, CancellationToken.None);
             await Events(context).ResolveAsync([second.Id], Now, CancellationToken.None);
             await Events(context).RevertReservationAsync(reservation, null, CancellationToken.None);
         }
@@ -529,7 +675,7 @@ public class OwnerNotificationRepositoryTests
         var settings = await Settings(check).GetAsync(CancellationToken.None);
         var row = Row("signin:marker-key", OwnerNotificationKind.SignInLost, Now);
 
-        var texts = new[] { settings.ToString()!, row.ToString()!, new OwnerNotificationReservation([row], Earlier).ToString() };
+        var texts = new[] { settings.ToString()!, row.ToString()!, new OwnerNotificationReservation([row], Earlier, Now).ToString() };
 
         foreach (var text in texts)
         {

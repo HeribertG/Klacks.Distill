@@ -51,6 +51,15 @@ public class LinkBaseUrlRuleTests
     [TestCase("https://x/\u0001")]
     [TestCase("https://x\\sub")]
     [TestCase("file:///etc/passwd")]
+    [TestCase("https://@x")]
+    [TestCase("https://x@")]
+    [TestCase("https://\uFF45xample.org")]
+    [TestCase("https://exa\u200Bmple.org")]
+    [TestCase("https://example.org\u200B")]
+    [TestCase("\u200Bhttps://example.org")]
+    [TestCase("https://b\u00FCcher.example")]
+    [TestCase("https://exa\u0301mple.org")]
+    [TestCase("https://x\u007F")]
     public void Anything_but_a_plain_address_is_refused(string raw)
     {
         LinkBaseUrlRule.TryNormalize(raw, out var normalized).ShouldBeFalse();

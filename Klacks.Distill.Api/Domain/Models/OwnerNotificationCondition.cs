@@ -12,4 +12,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="Kind">What kind of situation it is</param>
 /// <param name="SubjectKey">Ids and dates only, lower-case letters, digits, colon and hyphen</param>
 /// <param name="DueAfter">The time from the first sighting until the situation may be reported; zero for an immediate one</param>
-public sealed record OwnerNotificationCondition(OwnerNotificationKind Kind, string SubjectKey, TimeSpan DueAfter);
+public sealed record OwnerNotificationCondition(OwnerNotificationKind Kind, string SubjectKey, TimeSpan DueAfter)
+{
+    public override string ToString() => $"{nameof(OwnerNotificationCondition)} {Kind}";
+}

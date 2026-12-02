@@ -15,6 +15,10 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// </summary>
 public class OwnerNotificationEvent
 {
+    private const string StageOpen = "Open";
+    private const string StageReported = "Reported";
+    private const string StageResolved = "Resolved";
+
     public Guid Id { get; set; }
 
     public OwnerNotificationKind Kind { get; set; }
@@ -31,5 +35,5 @@ public class OwnerNotificationEvent
     public DateTime? ResolvedUtc { get; set; }
 
     public override string ToString() =>
-        $"{nameof(OwnerNotificationEvent)} {Kind} {(ResolvedUtc is not null ? "Resolved" : ReportedUtc is not null ? "Reported" : "Open")}";
+        $"{nameof(OwnerNotificationEvent)} {Kind} {(ResolvedUtc is not null ? StageResolved : ReportedUtc is not null ? StageReported : StageOpen)}";
 }

@@ -15,6 +15,12 @@ public static class OwnerNotificationSchedule
     public static bool IsQuiet(TimeOnly localTime, int quietStartHour, int quietEndHour) =>
         localTime.Hour >= quietStartHour || localTime.Hour < quietEndHour;
 
+    /// <param name="nowUtc">The current time in UTC</param>
+    /// <param name="lastSentUtc">When the last message was reserved, null when none was sent yet</param>
+    /// <param name="minHoursBetweenMessages">Cap: hours between two messages</param>
+    public static bool CapAllows(DateTime nowUtc, DateTime? lastSentUtc, int minHoursBetweenMessages) =>
+        lastSentUtc is null || nowUtc >= lastSentUtc.Value.AddHours(minHoursBetweenMessages);
+
     /// <param name="localTime">The time of day on the installation's wall clock</param>
     /// <param name="nowUtc">The current time in UTC</param>
     /// <param name="lastSentUtc">When the last message was reserved, null when none was sent yet</param>
@@ -31,6 +37,6 @@ public static class OwnerNotificationSchedule
         int quietEndHour,
         int minHoursBetweenMessages) =>
         !IsQuiet(localTime, quietStartHour, quietEndHour)
-        && (lastSentUtc is null || nowUtc >= lastSentUtc.Value.AddHours(minHoursBetweenMessages))
+        && CapAllows(nowUtc, lastSentUtc, minHoursBetweenMessages)
         && (nextAttemptUtc is null || nowUtc >= nextAttemptUtc.Value);
 }

@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// the daily token budget used up, and an account or the whole pass that fails to fetch. It returns ids, dates and counts in keys and
 /// nothing else; the time since which a situation lasts is the ledger's business, not the detector's. A read that fails throws, so
 /// the ledger never mistakes a failed read for "everything is fine". The AI budget 0 is no event (the owner switched the AI off
-/// himself). Fetch failures count only while polling is on, except for linked devices, which a helper process feeds regardless.
+/// himself). Fetch failures of pass-read accounts count only while polling is on and only when the account was read within
+/// <see cref="OwnerNotificationRules.FetchEvidenceMaxAgeMinutes"/> minutes (an old error after a sleeping laptop is no evidence);
+/// linked devices, which a helper process feeds regardless, need neither. A stored credential failure counts as a lost sign-in.
 /// </summary>
 /// <param name="source">The database reads of notes and accounts</param>
 /// <param name="clock">The installation's day and the current instant</param>
@@ -36,6 +38,7 @@ public sealed class OwnerNotificationDetector(
     IPipelineStatusStore status)
 {
     private static readonly TimeSpan FetchFailureDelay = TimeSpan.FromHours(OwnerNotificationRules.FetchFailureHours);
+    private static readonly TimeSpan FetchEvidenceMaxAge = TimeSpan.FromMinutes(OwnerNotificationRules.FetchEvidenceMaxAgeMinutes);
 
     public async Task<IReadOnlyList<OwnerNotificationCondition>> DetectAsync(CancellationToken cancellationToken)
     {
@@ -72,15 +75,16 @@ public sealed class OwnerNotificationDetector(
     {
         var conditions = new List<OwnerNotificationCondition>();
         var polling = PollingEnabled();
+        var nowUtc = clock.UtcNow;
         foreach (var account in await source.ListEnabledAccountStatesAsync(cancellationToken))
         {
             var subject = account.AccountId.ToString(OwnerNotificationRules.KeyGuidFormat);
-            if (account.NeedsSignIn || account.LastError == SourceAccountErrors.SignInRequired)
+            if (account.NeedsSignIn || IsSignInLost(account.LastError))
             {
                 conditions.Add(new OwnerNotificationCondition(
                     OwnerNotificationKind.SignInLost, Key(OwnerNotificationRules.KeySignIn, subject), TimeSpan.Zero));
             }
-            else if (IsFetchFailure(account.LastError) && (polling || SourceAccountKinds.IsLinkedDeviceKind(account.Kind)))
+            else if (IsFetchFailure(account.LastError) && IsCurrent(account.Kind, account.LastSyncUtc, polling, nowUtc))
             {
                 conditions.Add(new OwnerNotificationCondition(
                     OwnerNotificationKind.FetchFailing, Key(OwnerNotificationRules.KeyFetch, subject), FetchFailureDelay));
@@ -110,6 +114,14 @@ public sealed class OwnerNotificationDetector(
             ? new OwnerNotificationCondition(
                 OwnerNotificationKind.FetchFailing, Key(OwnerNotificationRules.KeyFetch, OwnerNotificationRules.PassSubject), FetchFailureDelay)
             : null;
+
+    private static bool IsSignInLost(string? lastError) =>
+        lastError == SourceAccountErrors.SignInRequired
+        || (lastError is not null && OwnerNotificationRules.SignInLostErrorTypeNames.Contains(lastError));
+
+    private static bool IsCurrent(SourceKind kind, DateTime? lastSyncUtc, bool polling, DateTime nowUtc) =>
+        SourceAccountKinds.IsLinkedDeviceKind(kind)
+        || (polling && lastSyncUtc is { } lastSync && nowUtc - lastSync <= FetchEvidenceMaxAge);
 
     private static bool IsFetchFailure(string? lastError) =>
         !string.IsNullOrEmpty(lastError) && !OwnerNotificationRules.FetchFailureIgnoredErrors.Contains(lastError);

@@ -7,7 +7,11 @@ namespace Klacks.Distill.Api.Domain.Constants;
 /// </summary>
 public static class OwnerNotificationLanguages
 {
-    public const string Default = "de";
+    public const string De = "de";
+    public const string En = "en";
+    public const string Fr = "fr";
+    public const string It = "it";
+    public const string Default = De;
 
-    public static readonly IReadOnlyList<string> All = ["de", "en", "fr", "it"];
+    public static readonly IReadOnlyList<string> All = [De, En, Fr, It];
 }

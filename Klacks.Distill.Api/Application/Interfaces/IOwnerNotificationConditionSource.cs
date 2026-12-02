@@ -20,8 +20,8 @@ public interface IOwnerNotificationConditionSource
         DateOnly from, DateOnly to, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The sign-in flag and the last error code or exception type name of every enabled source account.
+    /// The sign-in flag, the last error code or exception type name and the time of the last read of every enabled source account.
     /// </summary>
-    Task<IReadOnlyList<(Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError)>> ListEnabledAccountStatesAsync(
+    Task<IReadOnlyList<(Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError, DateTime? LastSyncUtc)>> ListEnabledAccountStatesAsync(
         CancellationToken cancellationToken);
 }

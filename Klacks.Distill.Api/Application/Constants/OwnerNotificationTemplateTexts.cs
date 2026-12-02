@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Frozen;
 using Klacks.Distill.Api.Application.OwnerNotifications;
+using Klacks.Distill.Api.Domain.Constants;
 
 namespace Klacks.Distill.Api.Application.Constants;
 
@@ -11,9 +13,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 public static class OwnerNotificationTemplateTexts
 {
     public static readonly IReadOnlyDictionary<string, OwnerNotificationTemplateSet> ByLanguage =
-        new Dictionary<string, OwnerNotificationTemplateSet>(StringComparer.Ordinal)
+        new Dictionary<string, OwnerNotificationTemplateSet>
         {
-            ["de"] = new(
+            [OwnerNotificationLanguages.De] = new(
                 Header: "Distill: Es gibt etwas zu tun.",
                 DeadlineSoon: "Notizen mit Frist heute oder morgen: {0}",
                 SignInLost: "Konten, die eine neue Anmeldung brauchen: {0}",
@@ -22,7 +24,7 @@ public static class OwnerNotificationTemplateTexts
                 OpenLink: "Öffnen: {0}",
                 NoLink: "Details findest du in Distill.",
                 Test: "Distill: Testnachricht. Deine Benachrichtigungen kommen hier an."),
-            ["en"] = new(
+            [OwnerNotificationLanguages.En] = new(
                 Header: "Distill: something needs your attention.",
                 DeadlineSoon: "Notes with a deadline today or tomorrow: {0}",
                 SignInLost: "Accounts that need a new sign-in: {0}",
@@ -31,7 +33,7 @@ public static class OwnerNotificationTemplateTexts
                 OpenLink: "Open: {0}",
                 NoLink: "Details are in Distill.",
                 Test: "Distill: test message. Your notifications arrive here."),
-            ["fr"] = new(
+            [OwnerNotificationLanguages.Fr] = new(
                 Header: "Distill : quelque chose demande ton attention.",
                 DeadlineSoon: "Notes avec une échéance aujourd'hui ou demain : {0}",
                 SignInLost: "Comptes qui demandent une nouvelle connexion : {0}",
@@ -40,7 +42,7 @@ public static class OwnerNotificationTemplateTexts
                 OpenLink: "Ouvrir : {0}",
                 NoLink: "Les détails sont dans Distill.",
                 Test: "Distill : message de test. Tes notifications arrivent ici."),
-            ["it"] = new(
+            [OwnerNotificationLanguages.It] = new(
                 Header: "Distill: c'è qualcosa che richiede la tua attenzione.",
                 DeadlineSoon: "Note con scadenza oggi o domani: {0}",
                 SignInLost: "Account che richiedono un nuovo accesso: {0}",
@@ -49,5 +51,5 @@ public static class OwnerNotificationTemplateTexts
                 OpenLink: "Apri: {0}",
                 NoLink: "I dettagli sono in Distill.",
                 Test: "Distill: messaggio di prova. Le tue notifiche arrivano qui."),
-        };
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 }

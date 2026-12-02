@@ -19,5 +19,12 @@ public interface IOwnerNotificationSettingsRepository
 
     Task RemovePairedChatAsync(CancellationToken cancellationToken);
 
-    Task SaveChannelStateAsync(OwnerNotificationChannelState state, CancellationToken cancellationToken);
+/// <summary>
+    /// Saves the channel state only while the stored bot token is still <paramref name="usedProtectedBotToken"/>, the one the delivery
+    /// that found the state was made with, so a token the owner replaced meanwhile keeps its fresh state. Returns whether it was saved.
+    /// </summary>
+    /// <param name="state">The state the delivery found</param>
+    /// <param name="usedProtectedBotToken">The protected bot token the delivery used</param>
+    Task<bool> SaveChannelStateAsync(
+        OwnerNotificationChannelState state, string usedProtectedBotToken, CancellationToken cancellationToken);
 }

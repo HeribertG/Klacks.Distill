@@ -91,15 +91,18 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
             cancellationToken);
     }
 
-    public async Task SaveChannelStateAsync(OwnerNotificationChannelState state, CancellationToken cancellationToken)
+    public async Task<bool> SaveChannelStateAsync(
+        OwnerNotificationChannelState state, string usedProtectedBotToken, CancellationToken cancellationToken)
     {
         var now = Now();
-        await OwnerNotificationSettingRow.EnsureAsync(context, now, cancellationToken);
-        await Row().ExecuteUpdateAsync(
-            setters => setters
-                .SetProperty(setting => setting.ChannelState, state)
-                .SetProperty(setting => setting.UpdatedUtc, now),
-            cancellationToken);
+        var updated = await Row()
+            .Where(setting => setting.ProtectedBotToken == usedProtectedBotToken)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(setting => setting.ChannelState, state)
+                    .SetProperty(setting => setting.UpdatedUtc, now),
+                cancellationToken);
+        return updated > 0;
     }
 
     private DateTime Now() => timeProvider.GetUtcNow().UtcDateTime;

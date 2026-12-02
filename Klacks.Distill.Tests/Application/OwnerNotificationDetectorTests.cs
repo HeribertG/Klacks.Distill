@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Reflection;
+using System.Security.Authentication;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
@@ -9,6 +11,7 @@ using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Extensions.Options;
@@ -212,6 +215,77 @@ public class OwnerNotificationDetectorTests
         condition.SubjectKey.ShouldBe($"fetch:{device:N}");
     }
 
+    [TestCase(nameof(MailboxLoginRejectedException))]
+    [TestCase(nameof(CryptographicException))]
+    public async Task The_exception_names_a_credential_failure_writes_are_sign_in_lost(string error)
+    {
+        var account = Guid.NewGuid();
+        Accounts((account, SourceKind.Imap, false, error));
+
+        var condition = (await DetectAsync()).Single();
+
+        condition.Kind.ShouldBe(OwnerNotificationKind.SignInLost);
+        condition.SubjectKey.ShouldBe($"signin:{account:N}");
+        condition.DueAfter.ShouldBe(TimeSpan.Zero);
+    }
+
+    [Test]
+    public async Task The_tls_authentication_exception_is_no_sign_in_lost()
+    {
+        Accounts((Guid.NewGuid(), SourceKind.Imap, false, nameof(AuthenticationException)));
+
+        (await DetectAsync()).Single().Kind.ShouldBe(OwnerNotificationKind.FetchFailing);
+    }
+
+    [Test]
+    public void The_sign_in_error_type_names_are_the_exceptions_of_the_credential_path()
+    {
+        OwnerNotificationRules.SignInLostErrorTypeNames.ShouldBe(
+            [nameof(MailboxLoginRejectedException), nameof(CryptographicException)], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task A_stale_error_after_a_laptop_sleep_is_no_condition()
+    {
+        AccountsSynced((Guid.NewGuid(), SourceKind.Imap, false, UnknownExceptionName, _now.AddMinutes(-OwnerNotificationRules.FetchEvidenceMaxAgeMinutes - 1)));
+
+        (await DetectAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_fresh_error_is_fetch_failing_and_exactly_the_maximum_age_still_counts()
+    {
+        var account = Guid.NewGuid();
+        AccountsSynced((account, SourceKind.Imap, false, UnknownExceptionName, _now.AddMinutes(-OwnerNotificationRules.FetchEvidenceMaxAgeMinutes)));
+
+        (await DetectAsync()).Single().SubjectKey.ShouldBe($"fetch:{account:N}");
+    }
+
+    [Test]
+    public async Task An_error_of_an_account_never_read_is_no_condition()
+    {
+        AccountsSynced((Guid.NewGuid(), SourceKind.Slack, false, SourceAccountErrors.SlackUnavailable, null));
+
+        (await DetectAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_linked_device_error_needs_no_fresh_sync()
+    {
+        var device = Guid.NewGuid();
+        AccountsSynced((device, SourceKind.WhatsApp, false, SourceAccountErrors.HelperCrashing, null));
+
+        (await DetectAsync()).Single().SubjectKey.ShouldBe($"fetch:{device:N}");
+    }
+
+    [Test]
+    public async Task A_stale_sign_in_lost_still_counts()
+    {
+        AccountsSynced((Guid.NewGuid(), SourceKind.Imap, true, null, _now.AddDays(-2)));
+
+        (await DetectAsync()).Single().Kind.ShouldBe(OwnerNotificationKind.SignInLost);
+    }
+
     [Test]
     public async Task A_used_up_budget_is_one_condition_per_day()
     {
@@ -331,21 +405,21 @@ public class OwnerNotificationDetectorTests
         [SourceAccountErrors.SignInRequired] = Classification.SignInLost,
         [SourceAccountErrors.SignInNotConfigured] = Classification.FetchFailing,
         [SourceAccountErrors.SignInServiceUnreachable] = Classification.FetchFailing,
-        [SourceAccountErrors.SlackRateLimited] = Classification.FetchFailing,
+        [SourceAccountErrors.SlackRateLimited] = Classification.Ignored,
         [SourceAccountErrors.SlackMissingScope] = Classification.Ignored,
         [SourceAccountErrors.SlackSearchUnavailable] = Classification.Ignored,
         [SourceAccountErrors.SlackUnavailable] = Classification.FetchFailing,
         [SourceAccountErrors.TelegramFloodWait] = Classification.FetchFailing,
         [SourceAccountErrors.TelegramUnreachable] = Classification.FetchFailing,
-        [SourceAccountErrors.TelegramTimeLimit] = Classification.FetchFailing,
+        [SourceAccountErrors.TelegramTimeLimit] = Classification.Ignored,
         [SourceAccountErrors.TelegramMethodRefused] = Classification.FetchFailing,
         [SourceAccountErrors.TelegramListIncomplete] = Classification.Ignored,
         [SourceAccountErrors.MastodonRateLimited] = Classification.FetchFailing,
         [SourceAccountErrors.MastodonUnavailable] = Classification.FetchFailing,
-        [SourceAccountErrors.MastodonTimeLimit] = Classification.FetchFailing,
+        [SourceAccountErrors.MastodonTimeLimit] = Classification.Ignored,
         [SourceAccountErrors.MastodonItemTooLarge] = Classification.FetchFailing,
         [SourceAccountErrors.HackerNewsUnavailable] = Classification.FetchFailing,
-        [SourceAccountErrors.HackerNewsTimeLimit] = Classification.FetchFailing,
+        [SourceAccountErrors.HackerNewsTimeLimit] = Classification.Ignored,
         [SourceAccountErrors.HackerNewsUserGone] = Classification.FetchFailing,
         [SourceAccountErrors.UnsupportedSourceKind] = Classification.FetchFailing,
         [SourceAccountErrors.MailSkippedAfterFailedPasses] = Classification.FetchFailing,
@@ -389,7 +463,7 @@ public class OwnerNotificationDetectorTests
     {
         var expected = new Dictionary<MailboxCredentialStatus, Classification>
         {
-            [MailboxCredentialStatus.Unreadable] = Classification.FetchFailing,
+            [MailboxCredentialStatus.Unreadable] = Classification.SignInLost,
             [MailboxCredentialStatus.SignInRequired] = Classification.SignInLost,
             [MailboxCredentialStatus.SignInNotConfigured] = Classification.FetchFailing,
             [MailboxCredentialStatus.SignInServiceUnreachable] = Classification.FetchFailing,
@@ -412,6 +486,9 @@ public class OwnerNotificationDetectorTests
             : found.Single().Kind == OwnerNotificationKind.SignInLost ? Classification.SignInLost : Classification.FetchFailing;
 
     private void Accounts(params (Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError)[] accounts) =>
+        AccountsSynced(accounts.Select(account => (account.AccountId, account.Kind, account.NeedsSignIn, account.LastError, (DateTime?)_now.AddMinutes(-1))).ToArray());
+
+    private void AccountsSynced(params (Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError, DateTime? LastSyncUtc)[] accounts) =>
         _source.ListEnabledAccountStatesAsync(default).ReturnsForAnyArgs(accounts);
 
     private void PassEnded(PipelinePassOutcome outcome) =>

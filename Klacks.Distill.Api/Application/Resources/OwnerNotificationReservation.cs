@@ -10,7 +10,10 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// </summary>
 /// <param name="Rows">The event rows marked as reported by this reservation</param>
 /// <param name="PreviousLastSentUtc">The last-sent time before the reservation, null when no message had been sent</param>
-public sealed record OwnerNotificationReservation(IReadOnlyList<OwnerNotificationEvent> Rows, DateTime? PreviousLastSentUtc)
+/// <param name="ReservedUtc">The time the reservation wrote as last-sent; a revert restores the previous time only while it is still this one</param>
+public sealed record OwnerNotificationReservation(IReadOnlyList<OwnerNotificationEvent> Rows, DateTime? PreviousLastSentUtc, DateTime? ReservedUtc)
 {
-    public static OwnerNotificationReservation Empty { get; } = new([], null);
+    public static OwnerNotificationReservation Empty { get; } = new([], null, null);
+
+    public override string ToString() => $"{nameof(OwnerNotificationReservation)} {Rows.Count}";
 }
