@@ -153,3 +153,26 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
 - `Application/Assistant/AssistantLlmResolver.cs` (new): the one place that asks the provider factory for the default model; the
   assistant decides there whether a call is masked (always, unless the model is local). `LlmProviderFactory` and the mail pipeline are not
   changed: the pipeline still sends sender, subject and text of an AI-eligible message to the model unmasked.
+
+## Assistant (delivery 2: speech)
+
+- `Application/Services/TtsTextSanitizer.cs`: copied 1:1 from Klacks.Api (namespace only).
+- `TtsTextChunker` is not ported to the API: its meaning moved to the Ui (`speech-sentence-splitter.helper.ts`), which cuts the
+  streamed answer into sentences (a sentence end plus white space from 24 characters, a forced cut at 400, surrogate safe). The API
+  takes one sentence of at most 400 characters per request and has no `WavConcatenator`.
+- `ITtsProvider` and the provider choice are not ported: the one voice is the local Klacks.Stt, so `ILocalTtsClient` (after
+  `LocalSttClient`) returns a `SpeechSynthesisResult` (audio or a failure kind) and never throws for a service or network failure.
+- `LocalTtsService` is rewritten, not copied: no `LogError(ex)`, no address in a log line, no `ex.Message`, failure kinds instead of
+  exceptions, the error body of the service is read up to 1 KiB and only for its `error.code`, the answer must be a mono 16-bit
+  PCM WAV of at most 4 MiB, the call-time address rule of `LocalSpeechTarget` runs before every request.
+- `TtsController` is not copied: no provider choice, no test route that returns the text of an exception, busy is **429** (Klacks
+  answers 503), the voice model is never installed by a Distill route (an owner step with the recorded licence consent).
+- `SpokenTokenFilter` is new (Klacks has no pseudonyms): every pseudonym token and every form of it that the neutraliser makes
+  is replaced by the word "unknown" in the language of the request before synthesis, so a token is never spoken.
+- Voice ids live in `Domain/Constants/SpeechVoiceIds` (the Domain model needs them; the plan had put the list into
+  `SpeechSynthesisRules` in the Application).
+- Klacks.Ui `audio-queue.service.ts` is not copied: its behaviour (a queue of audio pieces, stop at once) is rebuilt on the Web
+  Audio API (`SpeechPlaybackQueueService`), because blob addresses for an audio element would be blocked by the
+  Content-Security-Policy of Distill (no `media-src`).
+- The transcription timeout of `POST /api/speech/transcribe` is 60 seconds (was 30) because the assistant bar records up to 30
+  seconds; the transcription handler now also checks the stored address at call time (`LocalSpeechTarget`).
