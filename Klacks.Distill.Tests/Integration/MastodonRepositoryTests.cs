@@ -40,7 +40,7 @@ public class MastodonRepositoryTests
         stored.Kind.ShouldBe(SourceKind.Mastodon);
         stored.AuthKind.ShouldBe(SourceAuthKind.MastodonToken);
         stored.Host.ShouldBe(Host);
-        stored.Port.ShouldBe(MastodonDefaults.HttpsPort);
+        stored.Port.ShouldBe(NetworkDefaults.HttpsPort);
         stored.UseSsl.ShouldBeTrue();
         stored.ExternalUserId.ShouldBe(AccountId);
         stored.ProtectedSecret.ShouldBe(StoredSecret);
@@ -251,7 +251,7 @@ public class MastodonRepositoryTests
     private static SourceAccount Account(string host = Host, string? userId = AccountId) => new()
     {
         Id = Guid.NewGuid(), Kind = SourceKind.Mastodon, AuthKind = SourceAuthKind.MastodonToken, DisplayName = "Mastodon", Host = host,
-        Port = MastodonDefaults.HttpsPort, UseSsl = true, UserName = $"owner@{host}", ProtectedSecret = StoredSecret, IsEnabled = true,
+        Port = NetworkDefaults.HttpsPort, UseSsl = true, UserName = $"owner@{host}", ProtectedSecret = StoredSecret, IsEnabled = true,
         CreatedUtc = Now, ExternalUserId = userId, ProcessingMode = SourceProcessingMode.Distill,
     };
 }

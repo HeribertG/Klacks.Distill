@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Mime;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Klacks.Distill.Api.Infrastructure.Network;
 
@@ -11,7 +12,10 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// The shared bounded JSON transport of the web-source clients. It sends one request the client built (the user agent and
 /// the <c>Accept</c> header come only from the client defaults, <see cref="NetworkHttpClientSetup.ApplyDefaultHeaders"/>) and turns
 /// the answer into a <see cref="NetworkReply"/>: ok (a 200 with a JSON body, a JSON <c>null</c> included), rate limited (429, with
-/// the numeric <c>Retry-After</c>, at most <see cref="MaxRetryAfterSeconds"/>), sign-in required (401), forbidden (403), gone (404,
+/// the numeric <c>Retry-After</c>, at most <see cref="MaxRetryAfterSeconds"/>), sign-in required (401), forbidden (403; when
+/// <see cref="NetworkClientOptions.ForbiddenErrorTypeProperty"/> is set, the JSON body is read under the same byte and depth caps and
+/// the property's string value is kept as the error type when it is 1 to 40 lower-case letters or underscores; any other body leaves
+/// the 403 without a type, and without the option the body is never read), gone (404,
 /// only when the caller asks for it), too large (a body over
 /// <see cref="NetworkClientOptions.MaxResponseBytes"/>, declared or read, or valid JSON nested deeper than
 /// <see cref="NetworkClientOptions.MaxJsonDepth"/>), or failed (any other status, a redirect, a network failure, a timeout, a
@@ -20,7 +24,7 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// 200 whose <see cref="NetworkClientOptions.RateLimitRemainingHeader"/> is 0 is used and marked as the last allowed call; without
 /// that header option nothing is ever marked.
 /// </summary>
-internal static class BoundedJsonResponse
+internal static partial class BoundedJsonResponse
 {
     internal const int MaxRetryAfterSeconds = 3600;
 
@@ -64,7 +68,10 @@ internal static class BoundedJsonResponse
             case HttpStatusCode.Unauthorized:
                 return NetworkReply.Failure(NetworkCallKind.SignInRequired);
             case HttpStatusCode.Forbidden:
-                return NetworkReply.Failure(NetworkCallKind.Forbidden);
+                return NetworkReply.Forbidden(
+                    options.ForbiddenErrorTypeProperty is { } property
+                        ? await ErrorTypeOfAsync(response, property, options, cancellationToken)
+                        : null);
             case HttpStatusCode.TooManyRequests:
                 return NetworkReply.Failure(NetworkCallKind.RateLimited, retryAfterSeconds: RetryAfterOf(response));
             case HttpStatusCode.NotFound when notFoundIsGone:
@@ -100,6 +107,42 @@ internal static class BoundedJsonResponse
             return NetworkReply.Failure(NetworkCallKind.TooLarge);
         }
     }
+
+    private static async Task<string?> ErrorTypeOfAsync(
+        HttpResponseMessage response, string property, NetworkClientOptions options, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, MediaTypeNames.Application.Json, StringComparison.OrdinalIgnoreCase)
+            || response.Content.Headers.ContentLength > options.MaxResponseBytes)
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var buffer = await ReadBoundedAsync(response, options.MaxResponseBytes, cancellationToken);
+            if (buffer is null)
+            {
+                return null;
+            }
+
+            using var body = await JsonDocument.ParseAsync(
+                buffer, new JsonDocumentOptions { MaxDepth = options.MaxJsonDepth }, cancellationToken);
+            return body.RootElement.ValueKind == JsonValueKind.Object
+                && body.RootElement.TryGetProperty(property, out var value)
+                && value.ValueKind == JsonValueKind.String
+                && value.GetString() is { } text
+                && ErrorTypeShape().IsMatch(text)
+                    ? text
+                    : null;
+        }
+        catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+
+    [GeneratedRegex(@"\A[a-z_]{1,40}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorTypeShape();
 
     private static bool IsValidJson(MemoryStream buffer)
     {

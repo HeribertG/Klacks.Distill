@@ -19,6 +19,10 @@ public class ReadOnlyRequestGuardHandlerTests
     private const string AppPath = "api/v1/apps/verify_credentials";
     private const string Token = "mastodon-token-marker-0123456789abcdef";
     private const string OwnId = "1001";
+    private const string RuledBase = "https://forum.example/";
+    private const string RuledPath = "notifications.json";
+    private const string RuledFilter = "mentioned,replied";
+    private const string RuledQuery = RuledPath + "?filter_by_types=mentioned%2Creplied&limit=60&silent=true";
 
     private static readonly Guid AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
@@ -239,6 +243,132 @@ public class ReadOnlyRequestGuardHandlerTests
             await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, baseAddress + ListPath), CancellationToken.None));
 
         _network.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase(RuledPath + "?filter_by_types=" + RuledFilter + "&limit=60")]
+    [TestCase(RuledPath + "?limit=60&silent=true")]
+    [TestCase(RuledPath)]
+    public async Task A_route_query_rule_refuses_a_missing_required_key(string relative)
+    {
+        using var invoker = RuledInvoker();
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, RuledBase + relative), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase("silent=false")]
+    [TestCase("silent=1")]
+    [TestCase("silent=")]
+    public async Task A_route_query_rule_refuses_a_wrong_value(string silent)
+    {
+        using var invoker = RuledInvoker();
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(
+                new HttpRequestMessage(HttpMethod.Get, RuledBase + RuledPath + "?filter_by_types=" + RuledFilter + "&limit=60&" + silent),
+                CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase("recent=true")]
+    [TestCase("username=someone")]
+    [TestCase("user_api_key=abc")]
+    public async Task A_route_query_rule_refuses_an_unknown_key(string extra)
+    {
+        using var invoker = RuledInvoker();
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, RuledBase + RuledQuery + "&" + extra), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase("silent=true")]
+    [TestCase("offset=0&offset=60")]
+    public async Task A_route_query_rule_refuses_a_repeated_key(string extra)
+    {
+        using var invoker = RuledInvoker();
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, RuledBase + RuledQuery + "&" + extra), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase(RuledPath + "?filter_by_types=" + RuledFilter + "&limit=60&silent")]
+    [TestCase(RuledQuery + "&offset")]
+    [TestCase(RuledQuery + "&")]
+    public async Task A_route_query_rule_refuses_a_key_without_value(string relative)
+    {
+        using var invoker = RuledInvoker();
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, RuledBase + relative), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase(RuledQuery)]
+    [TestCase(RuledQuery + "&offset=0")]
+    [TestCase(RuledQuery + "&offset=120")]
+    [TestCase(RuledPath + "?silent=true&offset=60&limit=60&filter_by_types=" + RuledFilter)]
+    public async Task A_query_that_meets_the_route_rule_reaches_the_network(string relative)
+    {
+        using var invoker = RuledInvoker();
+
+        (await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, RuledBase + relative), CancellationToken.None)).Dispose();
+
+        _network.Requests.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_route_without_a_rule_keeps_the_client_wide_key_list()
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        (await invoker.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, Base + ListPath + "?types%5B%5D=mention&limit=10"), CancellationToken.None)).Dispose();
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, Base + ListPath + "?silent=true"), CancellationToken.None));
+
+        _network.Requests.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task An_escaped_value_is_checked_after_unescaping()
+    {
+        using var invoker = RuledInvoker();
+
+        (await invoker.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, RuledBase + RuledPath + "?filter_by_types=mentioned%2Creplied&limit=60&silent=%74rue"),
+            CancellationToken.None)).Dispose();
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(
+                new HttpRequestMessage(HttpMethod.Get, RuledBase + RuledPath + "?filter_by_types=mentioned%2Cliked&limit=60&silent=true"),
+                CancellationToken.None));
+
+        _network.Requests.Count.ShouldBe(1);
+    }
+
+    private HttpMessageInvoker RuledInvoker()
+    {
+        var rule = new QueryRule(
+            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal)
+            {
+                ["filter_by_types"] = value => value == RuledFilter,
+                ["limit"] = value => value == "60",
+                ["silent"] = value => value == "true",
+                ["offset"] = value => value is "0" or "60" or "120",
+            },
+            new HashSet<string>(StringComparer.Ordinal) { "filter_by_types", "limit", "silent" });
+        var allowList = new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Get, RuledPath, rule)], new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal), _ => true);
+        return new(
+            new ReadOnlyRequestGuardHandler(allowList, new HashSet<string>(StringComparer.Ordinal)) { InnerHandler = _network },
+            disposeHandler: false);
     }
 
     private HttpMessageInvoker Invoker(ReadOnlyHttpAllowList allowList) =>

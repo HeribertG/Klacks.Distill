@@ -189,6 +189,36 @@ public class ReadOnlyHttpAllowListTests
         Create(_ => true).IsAllowed(HttpMethod.Get, "api/v1/notifications/").ShouldBeFalse();
     }
 
+    [Test]
+    public void Route_of_returns_the_matching_route_with_its_rule()
+    {
+        var rule = new QueryRule(
+            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { ["limit"] = value => value == "60" },
+            new HashSet<string>(StringComparer.Ordinal) { "limit" });
+        var ruled = new AllowedRoute(HttpMethod.Get, "notifications.json", rule);
+        var plain = new AllowedRoute(HttpMethod.Get, ItemTemplate);
+        var list = new ReadOnlyHttpAllowList([ruled, plain], Placeholders(), AnyHost);
+
+        list.RouteOf(HttpMethod.Get, "/notifications.json").ShouldBeSameAs(ruled);
+        list.RouteOf(HttpMethod.Get, "notifications.json")!.Query.ShouldBeSameAs(rule);
+        list.RouteOf(HttpMethod.Get, "v0/item/12.json").ShouldBeSameAs(plain);
+        list.RouteOf(HttpMethod.Get, "v0/item/12.json")!.Query.ShouldBeNull();
+        list.RouteOf(HttpMethod.Get, "posts.json").ShouldBeNull();
+        list.RouteOf(HttpMethod.Post, "notifications.json").ShouldBeNull();
+        list.IsAllowed(HttpMethod.Get, "notifications.json").ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_rule_whose_required_keys_are_not_allowed_is_refused_at_construction()
+    {
+        var rule = new QueryRule(
+            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { ["limit"] = _ => true },
+            new HashSet<string>(StringComparer.Ordinal) { "limit", "silent" });
+
+        Should.Throw<ArgumentException>(() =>
+            new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, "notifications.json", rule)], Placeholders(), AnyHost));
+    }
+
     private static ReadOnlyHttpAllowList AcceptAllRoutes() =>
         new(
             [new AllowedRoute(HttpMethod.Get, ItemTemplate), new AllowedRoute(HttpMethod.Get, "v0/{item}/{user}")],

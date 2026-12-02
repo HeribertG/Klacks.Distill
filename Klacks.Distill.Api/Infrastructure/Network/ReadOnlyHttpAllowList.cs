@@ -11,6 +11,8 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// method are refused before anything is sent. Whatever the placeholder predicates say, a segment holding <c>%</c> or <c>\</c> and the
 /// segments <c>.</c> and <c>..</c> are refused. A template that names a placeholder without a predicate is refused at construction.
 /// The host predicate (required) says which hosts a request may go to; it is applied by <see cref="ReadOnlyRequestGuardHandler"/>.
+/// A route may carry its own <see cref="QueryRule"/> (<see cref="RouteOf"/> returns it to the guard); a rule whose required keys are
+/// not all among its allowed keys is refused at construction.
 /// </summary>
 public sealed class ReadOnlyHttpAllowList
 {
@@ -24,6 +26,7 @@ public sealed class ReadOnlyHttpAllowList
     private const char PlaceholderStart = '{';
     private const string OnlyGetMessage = "A read-only allow-list accepts only GET routes.";
     private const string UnknownPlaceholderMessage = "A path template names a placeholder without a predicate.";
+    private const string UnknownRequiredKeyMessage = "A query rule requires a key it does not allow.";
 
     private readonly AllowedRoute[] _routes;
     private readonly string[][] _templates;
@@ -52,6 +55,11 @@ public sealed class ReadOnlyHttpAllowList
             throw new ArgumentException(UnknownPlaceholderMessage, nameof(placeholders));
         }
 
+        if (_routes.Any(route => route.Query is { } rule && !rule.Required.All(rule.Values.ContainsKey)))
+        {
+            throw new ArgumentException(UnknownRequiredKeyMessage, nameof(routes));
+        }
+
         _isAllowedHost = isAllowedHost;
     }
 
@@ -60,17 +68,27 @@ public sealed class ReadOnlyHttpAllowList
     /// </summary>
     /// <param name="method">The HTTP method</param>
     /// <param name="path">The path without query and fragment, with or without one leading slash</param>
-    public bool IsAllowed(HttpMethod method, string path)
+    public bool IsAllowed(HttpMethod method, string path) => RouteOf(method, path) is not null;
+
+    /// <summary>
+    /// The first route a GET on the path matches, with its query rule, or null when <see cref="IsAllowed"/> would be false.
+    /// </summary>
+    /// <param name="method">The HTTP method</param>
+    /// <param name="path">The path without query and fragment, with or without one leading slash</param>
+    public AllowedRoute? RouteOf(HttpMethod method, string path)
     {
         if (method != HttpMethod.Get || path.Contains(QueryMark) || path.Contains(FragmentMark))
         {
-            return false;
+            return null;
         }
 
         var segments = Segments(path);
-        return segments.All(segment => segment.Length > 0)
-            && _routes.Select((route, index) => (route, index))
-                .Any(entry => entry.route.Method == method && Matches(_templates[entry.index], segments));
+        if (!segments.All(segment => segment.Length > 0))
+        {
+            return null;
+        }
+
+        return _routes.Where((route, index) => route.Method == method && Matches(_templates[index], segments)).FirstOrDefault();
     }
 
     /// <summary>

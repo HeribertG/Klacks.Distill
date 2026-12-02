@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
 
@@ -64,7 +64,7 @@ public static class SourceAccountCheckConstraints
     public static string LinkedDeviceUserFilter { get; } = $"\"kind\" IN ({LinkedDeviceKinds})";
 
     public static string MastodonIds { get; } =
-        $"kind <> {(int)SourceKind.Mastodon} OR (length(btrim(host)) > 0 AND use_ssl = true AND port = {MastodonDefaults.HttpsPort} " +
+        $"kind <> {(int)SourceKind.Mastodon} OR (length(btrim(host)) > 0 AND use_ssl = true AND port = {NetworkDefaults.HttpsPort} " +
         $"AND coalesce(external_user_id, '') ~ '^[0-9]{{1,{MastodonId.MaxLength}}}$')";
 
     public static string MastodonUserFilter { get; } = $"\"kind\" = {(int)SourceKind.Mastodon}";

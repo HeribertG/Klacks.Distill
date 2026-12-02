@@ -8,8 +8,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="MaxHtmlChars"/> cuts the status HTML before it is parsed, <see cref="MaxJsonDepth"/> bounds the JSON an answer may
 /// nest, <see cref="MaxSenderNameChars"/> caps a display name, and <see cref="ProbeLimit"/> is the page size of a connection probe. When a page is too large or too deeply nested the same
 /// request is repeated with the page sizes of <see cref="TooLargeRetryLimits"/> in that order.
-/// <see cref="HttpsPort"/> is the one port a Mastodon account is stored with (the instance is always reached over TLS) and
-/// <see cref="MaxInstanceInputChars"/> is the longest instance text the owner may paste (a host or an https address).
+/// <see cref="MaxInstanceInputChars"/> is the longest instance text the owner may paste (a host or an https address); the port a
+/// Mastodon account is stored with is <see cref="Domain.Constants.NetworkDefaults.HttpsPort"/>.
 /// </summary>
 public static class MastodonDefaults
 {
@@ -26,6 +26,5 @@ public static class MastodonDefaults
 
     public static readonly IReadOnlyList<int> TooLargeRetryLimits = [ReducedPageLimit, SingleItemPageLimit];
 
-    public const int HttpsPort = 443;
     public const int MaxInstanceInputChars = 300;
 }

@@ -10,5 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// <param name="MaxJsonDepth">The deepest JSON nesting accepted</param>
 /// <param name="UserAgent">The fixed generic user agent</param>
 /// <param name="RateLimitRemainingHeader">The header whose value 0 marks the last allowed call, or null</param>
+/// <param name="ForbiddenErrorTypeProperty">The JSON property of a 403 body that names the kind of refusal, or null when a 403 body
+/// is never read</param>
 public sealed record NetworkClientOptions(
-    int TimeoutSeconds, long MaxResponseBytes, int MaxJsonDepth, string UserAgent, string? RateLimitRemainingHeader);
+    int TimeoutSeconds, long MaxResponseBytes, int MaxJsonDepth, string UserAgent, string? RateLimitRemainingHeader,
+    string? ForbiddenErrorTypeProperty = null);

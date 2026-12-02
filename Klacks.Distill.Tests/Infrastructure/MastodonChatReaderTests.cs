@@ -899,7 +899,7 @@ public class MastodonChatReaderTests
     private static SourceAccount Account(
         SourceProcessingMode mode = SourceProcessingMode.Distill, bool previewEnabled = true, DateTime? boundary = null) => new()
     {
-        Id = AccountId, Kind = SourceKind.Mastodon, AuthKind = SourceAuthKind.MastodonToken, Host = Host, UseSsl = true, Port = MastodonDefaults.HttpsPort,
+        Id = AccountId, Kind = SourceKind.Mastodon, AuthKind = SourceAuthKind.MastodonToken, Host = Host, UseSsl = true, Port = NetworkDefaults.HttpsPort,
         ExternalUserId = OwnId, UserName = "owner@social.example", ProcessingMode = mode, NotifyPreviewEnabled = previewEnabled,
         ChatBacklogBoundaryUtc = boundary, CreatedUtc = Now, IncludeBotMessages = true, ProtectedSecret = "protected",
     };

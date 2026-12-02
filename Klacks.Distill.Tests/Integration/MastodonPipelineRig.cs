@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
@@ -104,7 +105,7 @@ internal sealed class MastodonPipelineRig : IDisposable
         context.SourceAccounts.Add(new SourceAccount
         {
             Id = AccountId, Kind = SourceKind.Mastodon, AuthKind = SourceAuthKind.MastodonToken, DisplayName = "Mastodon", Host = _host,
-            Port = MastodonDefaults.HttpsPort, UseSsl = true, UserName = "owner@" + _host, ProtectedSecret = Protector.Protect(Token),
+            Port = NetworkDefaults.HttpsPort, UseSsl = true, UserName = "owner@" + _host, ProtectedSecret = Protector.Protect(Token),
             IsEnabled = true, CreatedUtc = connectedUtc ?? Start.AddDays(-ConnectedDaysBefore), ExternalUserId = OwnId,
             ProcessingMode = mode, NotifyPreviewEnabled = previewEnabled,
         });

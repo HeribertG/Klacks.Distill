@@ -21,6 +21,7 @@ public class BoundedJsonResponseTests
     private const int SmallCap = 100;
     private const int ShallowDepth = 2;
     private const int ReadChunk = 7;
+    private const string ErrorTypeProperty = "error_type";
 
     private static readonly NetworkClientOptions Defaults = new(30, 2L * 1024 * 1024, 16, "Klacks.Distill", RemainingHeader);
 
@@ -161,6 +162,83 @@ public class BoundedJsonResponseTests
         reply.Kind.ShouldBe(NetworkCallKind.Failed);
     }
 
+    [Test]
+    public async Task A_403_body_error_type_is_kept_when_the_option_names_it()
+    {
+        using var reply = await SendAsync(
+            Forbidden("{\"errors\":[\"x\"],\"error_type\":\"invalid_access\"}"), Defaults with { ForbiddenErrorTypeProperty = ErrorTypeProperty });
+
+        reply.Kind.ShouldBe(NetworkCallKind.Forbidden);
+        reply.ErrorType.ShouldBe("invalid_access");
+        reply.Body.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Without_the_option_a_403_body_is_not_read()
+    {
+        var stream = new ReadTrackingStream("{\"error_type\":\"invalid_access\"}");
+        var content = new StreamContent(stream);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(MediaTypeNames.Application.Json);
+
+        using var reply = await SendAsync(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = content }, Defaults);
+
+        reply.Kind.ShouldBe(NetworkCallKind.Forbidden);
+        reply.ErrorType.ShouldBeNull();
+        stream.WasRead.ShouldBeFalse();
+    }
+
+    [TestCase("\"Invalid Access\"")]
+    [TestCase("\"abcdefghijklmnopqrstuvwxyzabcdefghijklmno\"")]
+    [TestCase("5")]
+    [TestCase("\"\"")]
+    [TestCase("null")]
+    public async Task An_error_type_of_the_wrong_shape_is_dropped(string value)
+    {
+        using var reply = await SendAsync(
+            Forbidden("{\"error_type\":" + value + "}"), Defaults with { ForbiddenErrorTypeProperty = ErrorTypeProperty });
+
+        reply.Kind.ShouldBe(NetworkCallKind.Forbidden);
+        reply.ErrorType.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_error_type_of_exactly_forty_letters_is_kept()
+    {
+        var forty = new string('a', 40);
+
+        using var reply = await SendAsync(
+            Forbidden("{\"error_type\":\"" + forty + "\"}"), Defaults with { ForbiddenErrorTypeProperty = ErrorTypeProperty });
+
+        reply.ErrorType.ShouldBe(forty);
+    }
+
+    [Test]
+    public async Task A_403_with_a_non_json_or_oversized_body_is_forbidden_without_type()
+    {
+        var options = Defaults with { ForbiddenErrorTypeProperty = ErrorTypeProperty, MaxResponseBytes = SmallCap };
+        var html = new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent("<html>error_type invalid_access</html>", Encoding.UTF8, "text/html"),
+        };
+        var oversized = Forbidden("{\"error_type\":\"invalid_access\",\"pad\":\"" + new string('a', SmallCap) + "\"}");
+        var undeclared = UndeclaredLength("{\"error_type\":\"invalid_access\",\"pad\":\"" + new string('a', SmallCap) + "\"}");
+        undeclared.StatusCode = HttpStatusCode.Forbidden;
+        var broken = Forbidden("{\"error_type\":\"invalid_access\"");
+        var array = Forbidden("[\"invalid_access\"]");
+        var deep = Forbidden("{\"error_type\":\"invalid_access\",\"x\":[[[[1]]]]}");
+
+        foreach (var response in new[] { html, oversized, undeclared, broken, array, deep })
+        {
+            using var reply = await SendAsync(response, options with { MaxJsonDepth = ShallowDepth + 1 });
+
+            reply.Kind.ShouldBe(NetworkCallKind.Forbidden);
+            reply.ErrorType.ShouldBeNull();
+        }
+    }
+
+    private static HttpResponseMessage Forbidden(string body) =>
+        new(HttpStatusCode.Forbidden) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
+
     private static async Task<NetworkReply> SendAsync(HttpResponseMessage response, NetworkClientOptions options, bool notFoundIsGone = false)
     {
         var handler = new FuncHttpMessageHandler((_, _) => Task.FromResult(response));
@@ -187,4 +265,33 @@ public class BoundedJsonResponseTests
     }
 
     private static HttpResponseMessage Status(HttpStatusCode status) => new(status);
+
+    private sealed class ReadTrackingStream(string body) : MemoryStream(Encoding.UTF8.GetBytes(body))
+    {
+        internal bool WasRead { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            WasRead = true;
+            return base.Read(buffer, offset, count);
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            WasRead = true;
+            return base.Read(buffer);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            WasRead = true;
+            return base.ReadAsync(buffer, offset, count, cancellationToken);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            WasRead = true;
+            return base.ReadAsync(buffer, cancellationToken);
+        }
+    }
 }

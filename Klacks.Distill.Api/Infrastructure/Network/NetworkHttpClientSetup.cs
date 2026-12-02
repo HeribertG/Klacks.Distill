@@ -18,6 +18,8 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// options are registered as a keyed singleton under the client's name. The client's own log lines are removed, because the request
 /// address carries ids. Every request through the client also passes <see cref="ReadOnlyRequestGuardHandler"/>, so no other code that
 /// asks for the named client can send a write, reach a path outside the allow-list or a host its host predicate refuses.
+/// <see cref="AddGuardedNetworkHttpClient"/> registers the same hardened client with a guard of the caller's choice instead (a client
+/// whose fixed routes the read-only guard cannot express, such as a sign-in flow that must send a JSON body).
 /// </summary>
 public static class NetworkHttpClientSetup
 {
@@ -28,7 +30,20 @@ public static class NetworkHttpClientSetup
     /// <param name="allowedQueryKeys">The query keys a request through this client may carry</param>
     public static IServiceCollection AddNetworkHttpClient(
         this IServiceCollection services, string name, NetworkClientOptions options, ReadOnlyHttpAllowList allowList,
-        IReadOnlySet<string> allowedQueryKeys)
+        IReadOnlySet<string> allowedQueryKeys) =>
+        services.AddGuardedNetworkHttpClient(name, options, () => new ReadOnlyRequestGuardHandler(allowList, allowedQueryKeys));
+
+    /// <summary>
+    /// Registers the hardened named client (no redirect, no cookies, no proxy, private addresses refused at connect time, fixed
+    /// default headers, no client log lines, options as keyed singleton) with <paramref name="guard"/> as the first handler every
+    /// request passes.
+    /// </summary>
+    /// <param name="services">The service collection</param>
+    /// <param name="name">The name of the client</param>
+    /// <param name="options">The timeout, answer limits and user agent of the client</param>
+    /// <param name="guard">Creates the guard handler that checks every request before it leaves</param>
+    public static IServiceCollection AddGuardedNetworkHttpClient(
+        this IServiceCollection services, string name, NetworkClientOptions options, Func<DelegatingHandler> guard)
     {
         services.TryAddSingleton<IHostAddressResolver, DnsHostAddressResolver>();
         services.AddKeyedSingleton(name, options);
@@ -40,7 +55,7 @@ public static class NetworkHttpClientSetup
                     client.MaxResponseContentBufferSize = options.MaxResponseBytes;
                     ApplyDefaultHeaders(client, options);
                 })
-            .AddHttpMessageHandler(() => new ReadOnlyRequestGuardHandler(allowList, allowedQueryKeys))
+            .AddHttpMessageHandler(guard)
             .ConfigurePrimaryHttpMessageHandler(provider =>
             {
                 var callback = new PrivateNetworkBlockingConnectCallback(provider.GetRequiredService<IHostAddressResolver>());

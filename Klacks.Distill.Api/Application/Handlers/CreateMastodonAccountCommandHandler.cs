@@ -74,7 +74,7 @@ public sealed class CreateMastodonAccountCommandHandler(
             AuthKind = SourceAuthKind.MastodonToken,
             DisplayName = DisplayNameFor(request.Input.DisplayName, address, host),
             Host = host,
-            Port = MastodonDefaults.HttpsPort,
+            Port = NetworkDefaults.HttpsPort,
             UseSsl = true,
             UserName = TextSanitizer.Clean(address, FieldLimits.NameLength, allowLineBreaks: false),
             ProtectedSecret = protector.Protect(token),

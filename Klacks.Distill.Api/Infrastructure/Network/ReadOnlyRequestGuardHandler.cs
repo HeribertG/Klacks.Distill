@@ -8,15 +8,18 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// own <c>Host</c> header, the address host must pass the allow-list's host predicate
 /// (<see cref="ReadOnlyHttpAllowList.IsAllowedHost"/>), the method and the path of the request that is actually sent must pass the allow-list, the query may only
 /// hold the allowed keys (each at most once), and a body is never sent; anything else throws
-/// <see cref="ReadOnlyRequestRefusedException"/> before a connection is opened.
+/// <see cref="ReadOnlyRequestRefusedException"/> before a connection is opened. When the matched route carries its own
+/// <see cref="QueryRule"/>, that rule replaces the client-wide key list: every key needs a value that passes the key's predicate after
+/// unescaping, no key may repeat, and every required key must be present.
 /// </summary>
 /// <param name="allowList">The allowed method and paths</param>
-/// <param name="allowedQueryKeys">The query keys a request may carry</param>
+/// <param name="allowedQueryKeys">The query keys a request may carry on a route without its own query rule</param>
 public sealed class ReadOnlyRequestGuardHandler(ReadOnlyHttpAllowList allowList, IReadOnlySet<string> allowedQueryKeys) : DelegatingHandler
 {
     private const char QueryMark = '?';
     private const char QueryJoin = '&';
     private const char QueryAssign = '=';
+    private const int KeyAndValue = 2;
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -27,13 +30,34 @@ public sealed class ReadOnlyRequestGuardHandler(ReadOnlyHttpAllowList allowList,
             || uri.UserInfo.Length > 0
             || request.Headers.Host is not null
             || !allowList.IsAllowedHost(uri.IdnHost)
-            || !allowList.IsAllowed(request.Method, uri.AbsolutePath)
-            || !QueryIsAllowed(uri.Query))
+            || allowList.RouteOf(request.Method, uri.AbsolutePath) is not { } route
+            || !(route.Query is { } rule ? QueryMatches(uri.Query, rule) : QueryIsAllowed(uri.Query)))
         {
             throw new ReadOnlyRequestRefusedException();
         }
 
         return base.SendAsync(request, cancellationToken);
+    }
+
+    private static bool QueryMatches(string query, QueryRule rule)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (query.Length > 0)
+        {
+            foreach (var part in query.TrimStart(QueryMark).Split(QueryJoin))
+            {
+                var pair = part.Split(QueryAssign, KeyAndValue);
+                if (pair.Length != KeyAndValue
+                    || !rule.Values.TryGetValue(Uri.UnescapeDataString(pair[0]), out var isValue)
+                    || !seen.Add(Uri.UnescapeDataString(pair[0]))
+                    || !isValue(Uri.UnescapeDataString(pair[1])))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return rule.Required.IsSubsetOf(seen);
     }
 
     private bool QueryIsAllowed(string query)

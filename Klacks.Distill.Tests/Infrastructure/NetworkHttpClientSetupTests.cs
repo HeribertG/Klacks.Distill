@@ -172,6 +172,52 @@ public class NetworkHttpClientSetupTests
         request.Headers["Accept"].ShouldBe("application/json");
     }
 
+    [Test]
+    public async Task The_guarded_setup_uses_the_given_guard_and_keeps_every_hardening()
+    {
+        var guards = new List<MarkerGuard>();
+        var services = new ServiceCollection();
+        services.AddGuardedNetworkHttpClient(ClientName, Options, () =>
+        {
+            var guard = new MarkerGuard();
+            guards.Add(guard);
+            return guard;
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredKeyedService<NetworkClientOptions>(ClientName).ShouldBeSameAs(Options);
+        var chain = new List<HttpMessageHandler>();
+        for (HttpMessageHandler? current = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(ClientName);
+             current is not null;
+             current = (current as DelegatingHandler)?.InnerHandler)
+        {
+            chain.Add(current);
+        }
+
+        var own = chain.Where(handler => handler.GetType().Namespace?.StartsWith("Microsoft.Extensions.Http", StringComparison.Ordinal) != true).ToList();
+        own[0].ShouldBeOfType<MarkerGuard>();
+        own.ShouldNotContain(handler => handler is ReadOnlyRequestGuardHandler);
+        var sockets = own[^1].ShouldBeOfType<SocketsHttpHandler>();
+        own.Count.ShouldBe(2);
+        sockets.AllowAutoRedirect.ShouldBeFalse();
+        sockets.UseCookies.ShouldBeFalse();
+        sockets.UseProxy.ShouldBeFalse();
+        sockets.ConnectCallback.ShouldNotBeNull();
+
+        var answers = new FuncHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        services.AddHttpClient(ClientName).ConfigurePrimaryHttpMessageHandler(() => answers);
+        await using var answering = services.BuildServiceProvider();
+        using var client = answering.GetRequiredService<IHttpClientFactory>().CreateClient(ClientName);
+        (await client.GetAsync($"https://{Host}/anything")).Dispose();
+
+        client.Timeout.ShouldBe(TimeSpan.FromSeconds(TimeoutSeconds));
+        client.MaxResponseContentBufferSize.ShouldBe(MaxResponseBytes);
+        guards.ShouldContain(guard => guard.Seen == 1);
+        var sent = answers.Requests.Single();
+        sent.Headers.UserAgent.ToString().ShouldBe(ConfiguredUserAgent);
+        sent.Headers.Accept.ToString().ShouldBe("application/json");
+    }
+
     private static IHostAddressResolver Resolver(params IPAddress[] addresses)
     {
         var resolver = Substitute.For<IHostAddressResolver>();
@@ -197,6 +243,17 @@ public class NetworkHttpClientSetupTests
             {
                 yield break;
             }
+        }
+    }
+
+    private sealed class MarkerGuard : DelegatingHandler
+    {
+        internal int Seen { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Seen++;
+            return base.SendAsync(request, cancellationToken);
         }
     }
 }
