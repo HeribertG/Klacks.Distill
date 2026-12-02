@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// address; <c>Busy</c>: the speech service is busy, try again later; <c>Unreachable</c>: no answer (refused, not found, TLS failure,
 /// timed out); <c>Refused</c>: the service answered with an error status (wrong key, not allowed, failed, redirected);
 /// <c>BadAnswer</c>: the service answered success but with something that is no usable transcription. The answer of the service is
-/// never handed on.
+/// never handed on. <c>VoiceNotInstalled</c>: the speech service runs but the voice model is not installed (spoken replies only).
 /// </summary>
 public enum SpeechFailureKind
 {
@@ -16,4 +16,5 @@ public enum SpeechFailureKind
     Unreachable = 2,
     Refused = 3,
     BadAnswer = 4,
+    VoiceNotInstalled = 5,
 }

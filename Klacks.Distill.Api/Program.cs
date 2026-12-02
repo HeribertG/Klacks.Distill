@@ -180,6 +180,7 @@ builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>(
 builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
 builder.Services.AddLocalSttHttpClient();
 builder.Services.AddSingleton<ILocalSttClient, LocalSttClient>();
+builder.Services.AddSingleton<ILocalTtsClient, LocalTtsClient>();
 builder.Services.AddSingleton<IPipelineStatusStore, InMemoryPipelineStatusStore>();
 builder.Services.AddSingleton<UsageRecordingBreaker>();
 builder.Services.AddScoped<DistillPipeline>();

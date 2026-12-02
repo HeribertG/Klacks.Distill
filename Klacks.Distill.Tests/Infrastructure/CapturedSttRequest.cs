@@ -12,10 +12,12 @@ namespace Klacks.Distill.Tests.Infrastructure;
 /// <param name="Authorization">The value of the authorization header; null when none was sent</param>
 /// <param name="ContentType">The content type of the body; null for a request without a body</param>
 /// <param name="Parts">The parts of a multipart body; empty otherwise</param>
+/// <param name="Body">The text of a JSON body; null for any other body</param>
 internal sealed record CapturedSttRequest(
     HttpMethod Method,
     Uri Uri,
     IReadOnlyList<string> HeaderNames,
     string? Authorization,
     string? ContentType,
-    IReadOnlyList<CapturedSttPart> Parts);
+    IReadOnlyList<CapturedSttPart> Parts,
+    string? Body = null);

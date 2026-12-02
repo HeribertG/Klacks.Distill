@@ -7,7 +7,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
 /// Stands in for the local speech service behind the HTTP client: copies every request (headers and the parts of a multipart body)
-/// before the client disposes its content, then answers what the test's function returns.
+/// (a JSON body as text) before the client disposes its content, then answers what the test's function returns.
 /// </summary>
 /// <param name="respond">Builds the answer to one captured request; may throw or wait for the token</param>
 internal sealed class FakeLocalSttService(Func<CapturedSttRequest, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
@@ -52,6 +52,12 @@ internal sealed class FakeLocalSttService(Func<CapturedSttRequest, CancellationT
             .ToList();
         var contentType = request.Content?.Headers.ContentType?.ToString();
         var parts = new List<CapturedSttPart>();
+        string? jsonBody = null;
+        if (request.Content is not null && request.Content.Headers.ContentType?.MediaType == "application/json")
+        {
+            jsonBody = await request.Content.ReadAsStringAsync(cancellationToken);
+        }
+
         if (request.Content is not null && request.Content.Headers.ContentType?.MediaType == "multipart/form-data")
         {
             var boundary = HeaderUtilities.RemoveQuotes(MediaTypeHeaderValue.Parse(contentType).Boundary).Value!;
@@ -71,6 +77,6 @@ internal sealed class FakeLocalSttService(Func<CapturedSttRequest, CancellationT
         }
 
         return new CapturedSttRequest(
-            request.Method, request.RequestUri!, headerNames, request.Headers.Authorization?.ToString(), contentType, parts);
+            request.Method, request.RequestUri!, headerNames, request.Headers.Authorization?.ToString(), contentType, parts, jsonBody);
     }
 }
