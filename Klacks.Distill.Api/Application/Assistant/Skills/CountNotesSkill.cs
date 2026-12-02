@@ -17,7 +17,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 public sealed class CountNotesSkill(IAssistantReadRepository repository, IDistillClock clock) : IAssistantSkill
 {
     private const string Text =
-        "Count the owner's notes, filtered like list_notes, and get only numbers: total and by_state (open, stepped_back, done). Use it once for every \"how many\" question, for example the notes received today (received_on = today's date).";
+        "Count the owner's notes, filtered like list_notes, and get only numbers: total and byState (open, steppedBack, done). Use it once for every \"how many\" question, for example the notes received today (received_on = today's date).";
 
     public string Name => AssistantSkillNames.CountNotes;
 

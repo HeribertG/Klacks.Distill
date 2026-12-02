@@ -85,6 +85,30 @@ public class AssistantAccountNameTurnTests
         second.ShouldContain("Distill reads mail, Slack and Telegram.");
     }
 
+    [Test]
+    public async Task Accounts_named_like_the_words_of_a_call_summary_do_not_fail_the_turn()
+    {
+        var session = await SessionWithAccountsAsync("Open", "Reply", "Kind", "Words", "State", "Invalid", "True", "Done", "All");
+        var notes = Skill(ListNotes, _ => SkillResult.Ok(new { Count = 0 }), AssistantNoteQueryReader.FilterParameters);
+        var search = Skill(
+            AssistantSkillNames.SearchNotes, _ => SkillResult.Ok(new { Count = 0 }),
+            [new SkillParameter("words", "Words.", SkillParameterType.String, true), .. AssistantNoteQueryReader.FilterParameters]);
+        var script = new RoundScriptProvider(
+            [
+                ToolCall(ListNotes, "{\"state\":\"open\",\"kind\":\"reply\",\"has_deadline\":true,\"received_on\":\"2026-12-01\",\"take\":5}", 0),
+                ToolCall(AssistantSkillNames.SearchNotes, "{\"words\":\"invoice reminder\",\"state\":\"all\",\"sort\":\"nonsense\"}", 1),
+            ],
+            ["Nothing."]);
+        var harness = new AssistantTurnHarness(new PseudonymizingLlmProvider(script, session), session, notes, search);
+
+        var code = await harness.RunAsync("How many notes came in?");
+
+        code.ShouldBeNull();
+        harness.Sink.ErrorCode.ShouldBeNull();
+        script.Requests.Count.ShouldBe(2);
+        script.Requests[1].History[1].Content.ShouldContain("list_notes(state=open, kind=reply, has_deadline=true, received_on=2026-12-01, take=5)");
+    }
+
     private static async Task<PseudonymSession> SessionWithAccountsAsync(params string[] displayNames)
     {
         var source = Substitute.For<IAssistantDictionarySource>();
