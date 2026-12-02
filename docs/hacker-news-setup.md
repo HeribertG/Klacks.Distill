@@ -42,6 +42,8 @@ alles weiter unten im Faden sind kein Thema für Distill.
 - Antworten weiter unten im Faden (eine Antwort auf den Kommentar eines anderen unter deinem Beitrag) zählen nicht.
 - Fällt ein Beitrag aus deinen 30 neuesten heraus oder ist er älter als 15 Tage, schaut Distill dort nicht mehr nach.
 - Hacker News hat keine Erwähnungen und keine Direktnachrichten.
+- Eine Antwort, die dauerhaft nicht lesbar ist, hält die Leseposition bei dieser Antwort fest: neuere Antworten kommen erst, wenn
+  sie wieder lesbar ist.
 
 ## 5. Meldungen, und wohin du schaust
 
@@ -54,7 +56,8 @@ alles weiter unten im Faden sind kein Thema für Distill.
 - **`HackerNewsUnavailable`** (Fehler): Hacker News war nicht erreichbar oder hat mit einem Fehler geantwortet. Die Leseposition
   bleibt, der nächste Durchgang versucht es wieder.
 - **`HackerNewsTimeLimit`** (Warnung): Das Lesen hat die 120 Sekunden des Kontos erreicht. Was gelesen war, bleibt; der nächste
-  Durchgang liest weiter.
+  Durchgang liest weiter. Traf es das allererste Lesen, beginnt der nächste Durchgang dieses erste Lesen von vorn (schon Gelesenes
+  kommt nicht doppelt).
 - Eine neue Anmeldung braucht ein Hacker-News-Konto in Distill nie.
 
 ## 6. Prüfen und entfernen

@@ -149,7 +149,8 @@ Im Betrieb steht beim Konto in der Liste und auf der Seite «Abruf» einer diese
 - `MastodonRateLimited` (Warnung): Die Instanz hat gebremst oder keine Aufrufe mehr frei gemeldet. Distill behält, was es gelesen hat,
   und macht beim nächsten Abruf weiter.
 - `MastodonTimeLimit` (Warnung): Das Lesen dieses Kontos hat in diesem Abruf sein Zeitlimit (zwei Minuten) erreicht; der nächste
-  Abruf macht weiter.
+  Abruf macht weiter. Traf eine dieser Warnungen oder ein Fehler das allererste Lesen, beginnt der nächste Abruf dieses erste Lesen
+  von vorn (schon Gelesenes kommt nicht doppelt).
 - `MastodonItemTooLarge` (Fehler): Eine einzelne Benachrichtigung nach dem aktuellen Lesestand ist für Distill zu gross (über zwei
   MB oder zu tief verschachtelt). Distill fragt zuerst mit kleineren Seiten (zehn, dann eine Benachrichtigung) und kommt an dieser
   einen nicht vorbei; der Lesestand bleibt stehen, und die späteren Erwähnungen werden erst gelesen, wenn die Instanz sie kleiner
