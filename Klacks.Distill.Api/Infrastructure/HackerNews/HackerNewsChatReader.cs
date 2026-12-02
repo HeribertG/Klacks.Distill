@@ -47,6 +47,7 @@ public sealed class HackerNewsChatReader(HackerNewsApiClient client, IDistillClo
         {
             if (!pass.AcceptUser(await client.GetUserAsync(account.Id, account.ExternalUserId, cancellationToken)))
             {
+                logger.LogWarning("Reading Hacker News source account {AccountId} stopped at its user: {Result}", account.Id, pass.LastError);
                 return pass.Unchanged(pass.LastError);
             }
 
