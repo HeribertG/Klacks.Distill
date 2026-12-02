@@ -63,6 +63,7 @@ describe('HackerNewsAddDialogComponent', () => {
       const body = textOf(el('.modal-body'));
       expect(textOf(el('#hacker-news-add-title'))).toBe('Connect Hacker News');
       expect(body).toContain('direct replies of other people to your own comments and stories');
+      expect(body).toContain('up to 30 newest comments and stories of the last 15 days');
       expect(body).toContain('Votes and everything else are ignored');
       expect(body).toContain('never signs in, writes, replies, votes, flags or favourites anything');
       expect(body).toContain('only what Hacker News shows to everyone');
@@ -161,10 +162,10 @@ describe('HackerNewsAddDialogComponent', () => {
 
   describe('refusals', () => {
     it.each([
-      [400, 'Distill does not accept this user name. Check it and try again.'],
+      [400, 'Distill does not accept this input. Check the user name and the name and try again.'],
       [422, 'This Hacker News account is already connected to Distill.'],
       [424, 'Hacker News does not know this user name, or the user has no comment or story yet.'],
-      [502, 'Hacker News could not be reached right now. Try again later.'],
+      [502, 'Hacker News could not be reached, or is not answering usefully right now. Try again later.'],
       [500, 'That did not work. Please try again.'],
     ])('says in its own sentence what a %i means, keeps the typed name and allows a new try', async (status, text) => {
       await open();
@@ -218,6 +219,7 @@ describe('HackerNewsAddDialogComponent', () => {
       expect(textOf(el('.result-ok'))).toBe('Connected: pg at Hacker News.');
       expect(textOf(el('.done-mode'))).toBe('Distill summarises the replies of this account with AI.');
       expect(textOf(el('.modal-body'))).toContain('at most 50');
+      expect(textOf(el('.modal-body'))).toContain('replies to items older than 15 days are not included');
       http.expectOne({ method: 'GET', url: LIST_URL }).flush([]);
     });
 

@@ -12,4 +12,3 @@ export const HACKER_NEWS_KIND: SourceKind = 'HackerNews';
 export const DISTILL_MODE: SourceProcessingMode = 'Distill';
 export const NOTIFY_ONLY_MODE: SourceProcessingMode = 'NotifyOnly';
 export const MICROSOFT_AUTH_KIND: SourceAuthKind = 'MicrosoftOAuth';
-export const PUBLIC_PROFILE_AUTH_KIND: SourceAuthKind = 'PublicProfile';
