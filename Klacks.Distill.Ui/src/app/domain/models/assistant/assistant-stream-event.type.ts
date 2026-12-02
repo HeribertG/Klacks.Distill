@@ -1,0 +1,16 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * One event of the stream of an assistant turn, as the client reads it: the turn was accepted (start), a piece of the answer
+ * (content), a skill began or ended (function-call, function-result; the name of a catalogue skill only), the answer is stored
+ * (done), or the turn ended without an answer (error, with its code).
+ */
+import { AssistantErrorCode } from './assistant-error-code.type';
+
+export type AssistantStreamEvent =
+  | { readonly kind: 'start' }
+  | { readonly kind: 'content'; readonly text: string }
+  | { readonly kind: 'function-call'; readonly skill: string }
+  | { readonly kind: 'function-result'; readonly skill: string; readonly success: boolean }
+  | { readonly kind: 'done' }
+  | { readonly kind: 'error'; readonly code: AssistantErrorCode };

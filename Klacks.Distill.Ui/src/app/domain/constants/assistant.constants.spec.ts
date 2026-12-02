@@ -1,0 +1,35 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import {
+  ASSISTANT_ERROR_KEYS,
+  ASSISTANT_SERVER_ERROR_CODES,
+  ASSISTANT_SKILL_KEYS,
+  AssistantEventNames,
+} from './assistant.constants';
+
+describe('assistant constants', () => {
+  it('names the nine read skills of the API, each with its own label key', () => {
+    expect(Object.keys(ASSISTANT_SKILL_KEYS).sort()).toEqual([
+      'explain_distill',
+      'get_note',
+      'get_pipeline_status',
+      'get_token_budget',
+      'list_accounts',
+      'list_bulk_messages',
+      'list_failed_messages',
+      'list_notes',
+      'search_notes',
+    ]);
+    expect(new Set(Object.values(ASSISTANT_SKILL_KEYS)).size).toBe(9);
+  });
+
+  it('has a text key for each of the nine codes of the API and the two of the client, all different', () => {
+    expect(ASSISTANT_SERVER_ERROR_CODES.length).toBe(9);
+    expect(Object.keys(ASSISTANT_ERROR_KEYS).sort()).toEqual([...ASSISTANT_SERVER_ERROR_CODES, 'SessionEnded', 'Unreachable'].sort());
+    expect(new Set(Object.values(ASSISTANT_ERROR_KEYS)).size).toBe(11);
+  });
+
+  it('uses the event names of the API', () => {
+    expect(Object.values(AssistantEventNames)).toEqual(['stream_start', 'content', 'function_call', 'function_result', 'done', 'error']);
+  });
+});

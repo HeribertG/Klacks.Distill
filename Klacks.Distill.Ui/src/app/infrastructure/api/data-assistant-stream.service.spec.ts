@@ -1,0 +1,128 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { TestBed } from '@angular/core/testing';
+import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
+import { DataAssistantStreamService } from './data-assistant-stream.service';
+
+const encoder = new TextEncoder();
+
+const streamOf = (chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> =>
+  new ReadableStream<Uint8Array>({
+    start(controller) {
+      chunks.forEach((chunk) => controller.enqueue(chunk));
+      controller.close();
+    },
+  });
+
+const okResponse = (chunks: readonly Uint8Array[]): Response =>
+  new Response(streamOf(chunks), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+
+const collect = async (stream: AsyncGenerator<AssistantStreamEvent>): Promise<AssistantStreamEvent[]> => {
+  const events: AssistantStreamEvent[] = [];
+  for await (const event of stream) events.push(event);
+  return events;
+};
+
+describe('DataAssistantStreamService', () => {
+  let service: DataAssistantStreamService;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    service = TestBed.inject(DataAssistantStreamService);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('posts the question once, with the guard header, the cookie of the same origin and the signal, and nothing else that identifies the owner', async () => {
+    fetchMock.mockResolvedValue(okResponse([encoder.encode('event: done\ndata: {}\n\n')]));
+    const controller = new AbortController();
+
+    await collect(service.open('Which notes are open?', controller.signal));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/assistant/turns');
+    expect(init.method).toBe('POST');
+    expect(init.credentials).toBe('same-origin');
+    expect(init.signal).toBe(controller.signal);
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Distill-Request': '1' });
+    expect(JSON.parse(init.body as string)).toEqual({ message: 'Which notes are open?' });
+  });
+
+  it('reads the events from pieces that split an event, a line and a multi-byte character', async () => {
+    const bytes = encoder.encode(
+      'event: stream_start\ndata: {}\n\nevent: content\ndata: {"text":"Grüße ä€"}\n\nevent: done\ndata: {}\n\n',
+    );
+    const pieces: Uint8Array[] = [];
+    for (let at = 0; at < bytes.length; at += 3) pieces.push(bytes.slice(at, at + 3));
+    fetchMock.mockResolvedValue(okResponse(pieces));
+
+    const events = await collect(service.open('hi', new AbortController().signal));
+
+    expect(events).toEqual([{ kind: 'start' }, { kind: 'content', text: 'Grüße ä€' }, { kind: 'done' }]);
+  });
+
+  it.each([
+    [409, { code: 'TurnRunning' }, 'TurnRunning'],
+    [424, { code: 'NoModel' }, 'NoModel'],
+    [400, { code: 'InvalidRequest' }, 'InvalidRequest'],
+    [401, null, 'SessionEnded'],
+    [403, null, 'Internal'],
+    [413, null, 'InvalidRequest'],
+    [500, { code: 'Internal' }, 'Internal'],
+  ])('turns the answer %i before the stream into the error code %s and sends no second request', async (status, body, code) => {
+    fetchMock.mockResolvedValue(new Response(body === null ? null : JSON.stringify(body), { status }));
+
+    const events = await collect(service.open('hi', new AbortController().signal));
+
+    expect(events).toEqual([{ kind: 'error', code }]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('says Unreachable when there is no answer at all, and never uses the text of the failure', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch https://secret.example'));
+
+    const events = await collect(service.open('hi', new AbortController().signal));
+
+    expect(events).toEqual([{ kind: 'error', code: 'Unreachable' }]);
+  });
+
+  it('ends silently when the request is aborted before an answer', async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(new DOMException('aborted', 'AbortError'));
+    });
+
+    expect(await collect(service.open('hi', controller.signal))).toEqual([]);
+  });
+
+  it('ends silently when the stream is aborted while it is read, and keeps what came before', async () => {
+    const controller = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(encoder.encode('event: content\ndata: {"text":"a"}\n\n'));
+      },
+      pull() {
+        controller.abort();
+        return Promise.reject(new DOMException('aborted', 'AbortError'));
+      },
+    });
+    fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+
+    expect(await collect(service.open('hi', controller.signal))).toEqual([{ kind: 'content', text: 'a' }]);
+  });
+
+  it('says Unreachable when the stream breaks without an abort', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      pull() {
+        return Promise.reject(new TypeError('network error'));
+      },
+    });
+    fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+
+    expect(await collect(service.open('hi', new AbortController().signal))).toEqual([{ kind: 'error', code: 'Unreachable' }]);
+  });
+});

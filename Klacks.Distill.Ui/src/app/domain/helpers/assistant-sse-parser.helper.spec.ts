@@ -1,0 +1,86 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { AssistantStreamEvent } from '../models/assistant/assistant-stream-event.type';
+import { parseSseText } from './assistant-sse-parser.helper';
+
+const frame = (name: string, data: string): string => `event: ${name}\ndata: ${data}\n\n`;
+
+const readInPieces = (text: string, size: number): AssistantStreamEvent[] => {
+  const events: AssistantStreamEvent[] = [];
+  let pending = '';
+  for (let at = 0; at < text.length; at += size) {
+    const result = parseSseText(pending, text.slice(at, at + size));
+    events.push(...result.events);
+    pending = result.rest;
+  }
+  return events;
+};
+
+describe('parseSseText', () => {
+  const whole =
+    frame('stream_start', '{}') +
+    frame('function_call', '{"skill":"list_notes"}') +
+    frame('function_result', '{"skill":"list_notes","success":true}') +
+    frame('content', '{"text":"Hallo Z\\u00fcrich \\u00e4 \\"quoted\\" <b>x</b>"}') +
+    frame('done', '{}');
+  const expected: AssistantStreamEvent[] = [
+    { kind: 'start' },
+    { kind: 'function-call', skill: 'list_notes' },
+    { kind: 'function-result', skill: 'list_notes', success: true },
+    { kind: 'content', text: 'Hallo Zürich ä "quoted" <b>x</b>' },
+    { kind: 'done' },
+  ];
+
+  it('reads all event kinds of a whole stream', () => {
+    expect(parseSseText('', whole)).toEqual({ events: expected, rest: '' });
+  });
+
+  it.each([1, 2, 3, 7, 13])('gives the same events when the stream arrives in pieces of %i characters', (size) => {
+    expect(readInPieces(whole, size)).toEqual(expected);
+  });
+
+  it('keeps an incomplete event as the rest until the blank line arrives', () => {
+    const first = parseSseText('', 'event: content\ndata: {"text":"ab"}\n');
+    expect(first).toEqual({ events: [], rest: 'event: content\ndata: {"text":"ab"}\n' });
+
+    expect(parseSseText(first.rest, '\n').events).toEqual([{ kind: 'content', text: 'ab' }]);
+  });
+
+  it('reads CRLF line breaks, also when the CR and the LF arrive in different pieces', () => {
+    const text = 'event: content\r\ndata: {"text":"x"}\r\n\r\n';
+
+    expect(parseSseText('', text).events).toEqual([{ kind: 'content', text: 'x' }]);
+    for (let split = 1; split < text.length; split++) {
+      const first = parseSseText('', text.slice(0, split));
+      const second = parseSseText(first.rest, text.slice(split));
+      expect([...first.events, ...second.events]).toEqual([{ kind: 'content', text: 'x' }]);
+    }
+  });
+
+  it('skips malformed JSON, wrong shapes, unknown events, comments and events without data, and goes on with the next', () => {
+    const text =
+      frame('content', '{"text":') +
+      frame('content', '{"text":5}') +
+      frame('content', '"plain"') +
+      frame('function_result', '{"skill":"a"}') +
+      frame('error', '{"code":"Nonsense"}') +
+      frame('unknown_event', '{}') +
+      ': keep-alive\n\n' +
+      'event: content\n\n' +
+      'data: {"text":"no name"}\n\n' +
+      frame('content', '{"text":"ok"}');
+
+    expect(parseSseText('', text).events).toEqual([{ kind: 'content', text: 'ok' }]);
+  });
+
+  it('reads an error event with a known code and joins several data lines', () => {
+    expect(parseSseText('', frame('error', '{"code":"BudgetUsedUp"}')).events).toEqual([{ kind: 'error', code: 'BudgetUsedUp' }]);
+    expect(parseSseText('', 'event: content\ndata: {"text":\ndata: "two"}\n\n').events).toEqual([{ kind: 'content', text: 'two' }]);
+  });
+
+  it('keeps the characters of a text exactly, line breaks included', () => {
+    const data = JSON.stringify({ text: 'a\n\nb' });
+
+    expect(parseSseText('', frame('content', data)).events).toEqual([{ kind: 'content', text: 'a\n\nb' }]);
+  });
+});
