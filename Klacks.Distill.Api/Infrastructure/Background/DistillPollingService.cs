@@ -2,27 +2,38 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Infrastructure.Background;
 
 /// <summary>
-/// Runs the pipeline at the configured interval, each pass in its own scope. No exception leaves a
-/// pass, because an exception escaping a background service stops the host. The result line of a pass names its counters (with those of the retention purge
-/// that ran after it) and the cause of a closed model gate (<c>open</c> when there is none).
+/// Runs the pipeline at the interval the owner set, each pass in its own scope. Every <see cref="RecheckSeconds"/> seconds it reads the
+/// schedule again (the owner's switch and interval, else the configuration), so a change in the settings applies without a restart.
+/// A pass is due when the last pass of any kind (this timer's or a manual one) ended at least one interval ago, or when none has ended
+/// since the process started; with the owner's switch off no pass starts, also not at the start. The configuration key
+/// <c>Distill:PollingEnabled</c> = false is an operator kill switch: the service then does nothing at all. No exception leaves a
+/// pass or a schedule read, because an exception escaping a background service stops the host. The result line of a pass names its
+/// counters (with those of the retention purge that ran after it) and the cause of a closed model gate (<c>open</c> when there is none).
 /// </summary>
-/// <param name="scopeFactory">Creates the scope of one pass</param>
-/// <param name="options">Poll interval and the on/off switch</param>
-/// <param name="gate">Allows one pass at a time; a tick is skipped while a pass runs</param>
+/// <param name="scopeFactory">Creates the scope of one pass and of one schedule read</param>
+/// <param name="options">The operator kill switch</param>
+/// <param name="gate">Allows one pass at a time; a due pass is skipped while another runs</param>
 /// <param name="failureRecorder">Records a pass that failed before the pipeline could begin</param>
+/// <param name="statusStore">Tells when the last pass ended, whoever started it</param>
+/// <param name="timeProvider">Names now and waits between two checks</param>
 /// <param name="logger">Logs pass results and failures</param>
 public sealed class DistillPollingService(
     IServiceScopeFactory scopeFactory,
     IOptions<DistillOptions> options,
     IPipelineRunGate gate,
     IPipelineStartFailureRecorder failureRecorder,
+    IPipelineStatusStore statusStore,
+    TimeProvider timeProvider,
     ILogger<DistillPollingService> logger) : BackgroundService
 {
+    public const int RecheckSeconds = 30;
+
     private const string ModelGateOpen = "open";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -32,12 +43,21 @@ public sealed class DistillPollingService(
             return;
         }
 
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(DistillOptions.MinPollIntervalMinutes, options.Value.PollIntervalMinutes)));
-        do
+        DateTime? lastAttemptUtc = null;
+        while (!stoppingToken.IsCancellationRequested)
         {
-            await RunPassAsync(stoppingToken);
+            var schedule = await ReadScheduleAsync(stoppingToken);
+            if (schedule is { Enabled: true } && IsDue(schedule, lastAttemptUtc))
+            {
+                lastAttemptUtc = timeProvider.GetUtcNow().UtcDateTime;
+                await RunPassAsync(stoppingToken);
+            }
+
+            if (!await WaitAsync(stoppingToken))
+            {
+                return;
+            }
         }
-        while (await WaitAsync(timer, stoppingToken));
     }
 
     internal async Task RunPassAsync(CancellationToken stoppingToken)
@@ -83,11 +103,37 @@ public sealed class DistillPollingService(
         }
     }
 
-    private static async Task<bool> WaitAsync(PeriodicTimer timer, CancellationToken stoppingToken)
+    private bool IsDue(EffectivePollingSchedule schedule, DateTime? lastAttemptUtc)
+    {
+        var lastEndUtc = statusStore.Snapshot().LastPass?.FinishedUtc;
+        var reference = lastAttemptUtc is { } attempt && lastEndUtc is { } end ? (attempt > end ? attempt : end) : lastAttemptUtc ?? lastEndUtc;
+        return reference is null || timeProvider.GetUtcNow().UtcDateTime - reference.Value >= TimeSpan.FromMinutes(schedule.PollIntervalMinutes);
+    }
+
+    private async Task<EffectivePollingSchedule?> ReadScheduleAsync(CancellationToken stoppingToken)
     {
         try
         {
-            return await timer.WaitForNextTickAsync(stoppingToken);
+            await using var scope = scopeFactory.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<IPollingScheduleProvider>().GetAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError("Polling schedule could not be read ({ExceptionType}); no pass is started at this check", exception.GetType().Name);
+            return null;
+        }
+    }
+
+    private async Task<bool> WaitAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(RecheckSeconds), timeProvider, stoppingToken);
+            return true;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

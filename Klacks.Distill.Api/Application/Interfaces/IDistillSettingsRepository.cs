@@ -18,4 +18,12 @@ public interface IDistillSettingsRepository
     /// <param name="dailyTokenBudget">Daily token budget</param>
     /// <param name="updatedUtc">Time of the change</param>
     Task SaveAsync(string noteLanguage, int dailyTokenBudget, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Inserts the settings row or replaces only its polling columns; language and budget stay as they are.
+    /// </summary>
+    /// <param name="autoPollingEnabled">The owner's switch for automatic reading</param>
+    /// <param name="pollIntervalMinutes">Minutes between two automatic passes</param>
+    /// <param name="updatedUtc">Time of the change</param>
+    Task SavePollingAsync(bool autoPollingEnabled, int pollIntervalMinutes, DateTime updatedUtc, CancellationToken cancellationToken);
 }

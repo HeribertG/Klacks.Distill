@@ -24,6 +24,13 @@ public class SettingsApiTests
     private const string LanguageProperty = "noteLanguage";
     private const string BudgetProperty = "dailyTokenBudget";
     private const string UsedProperty = "tokensUsedToday";
+    private const string PollingPath = "/api/settings/polling";
+    private const string PollingSwitchProperty = "autoPollingEnabled";
+    private const string PollingIntervalProperty = "pollIntervalMinutes";
+    private const string DisabledByServerProperty = "disabledByServer";
+    private const string PipelineStatusPath = "/api/pipeline/status";
+    private const int DefaultInterval = 15;
+    private const int StoredInterval = 45;
     private const string FormerSwitchProperty = "assistantPseudonymize";
     private const string Language = "it";
     private const int Budget = 12_345;
@@ -156,6 +163,121 @@ public class SettingsApiTests
     {
         (await _client.PutAsJsonAsync(SettingsPath, new { dailyTokenBudget = Budget })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
+
+    [Test]
+    public async Task Without_a_stored_schedule_the_polling_settings_show_on_every_fifteen_minutes_and_the_server_kill_switch_of_the_test_host()
+    {
+        var polling = await GetPollingAsync();
+
+        polling.EnumerateObject().Select(property => property.Name)
+            .ShouldBe([PollingSwitchProperty, PollingIntervalProperty, DisabledByServerProperty], ignoreOrder: true);
+        polling.GetProperty(PollingSwitchProperty).GetBoolean().ShouldBeTrue();
+        polling.GetProperty(PollingIntervalProperty).GetInt32().ShouldBe(DefaultInterval);
+        polling.GetProperty(DisabledByServerProperty).GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_stored_schedule_is_shown_and_applies_to_the_effective_schedule_without_a_restart()
+    {
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = false, pollIntervalMinutes = StoredInterval })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        var polling = await GetPollingAsync();
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var effective = await scope.ServiceProvider.GetRequiredService<IPollingScheduleProvider>().GetAsync(CancellationToken.None);
+
+        polling.GetProperty(PollingSwitchProperty).GetBoolean().ShouldBeFalse();
+        polling.GetProperty(PollingIntervalProperty).GetInt32().ShouldBe(StoredInterval);
+        effective.ShouldBe(new EffectivePollingSchedule(false, StoredInterval, true));
+    }
+
+    [Test]
+    public async Task The_pipeline_status_reports_the_effective_schedule_and_the_kill_switch_wins()
+    {
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = true, pollIntervalMinutes = StoredInterval })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        var status = JsonDocument.Parse(await _client.GetStringAsync(PipelineStatusPath)).RootElement;
+
+        status.GetProperty("pollIntervalMinutes").GetInt32().ShouldBe(StoredInterval);
+        status.GetProperty("pollingEnabled").GetBoolean().ShouldBeFalse();
+    }
+
+    [TestCase(DistillSettingLimits.MinPollIntervalMinutes)]
+    [TestCase(DistillSettingLimits.MaxPollIntervalMinutes)]
+    public async Task The_limits_of_the_interval_are_accepted(int minutes)
+    {
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = true, pollIntervalMinutes = minutes })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        (await GetPollingAsync()).GetProperty(PollingIntervalProperty).GetInt32().ShouldBe(minutes);
+    }
+
+    [TestCase(DistillSettingLimits.MinPollIntervalMinutes - 1)]
+    [TestCase(DistillSettingLimits.MaxPollIntervalMinutes + 1)]
+    [TestCase(0)]
+    [TestCase(-5)]
+    public async Task An_interval_outside_the_limits_is_refused_and_nothing_is_stored(int minutes)
+    {
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = false, pollIntervalMinutes = minutes })).StatusCode
+            .ShouldBe(HttpStatusCode.BadRequest);
+
+        var polling = await GetPollingAsync();
+        polling.GetProperty(PollingSwitchProperty).GetBoolean().ShouldBeTrue();
+        polling.GetProperty(PollingIntervalProperty).GetInt32().ShouldBe(DefaultInterval);
+    }
+
+    [Test]
+    public async Task A_missing_or_null_switch_or_interval_is_refused_and_does_not_become_off_or_zero()
+    {
+        (await _client.PutAsJsonAsync(PollingPath, new { pollIntervalMinutes = StoredInterval })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = (bool?)null, pollIntervalMinutes = StoredInterval })).StatusCode
+            .ShouldBe(HttpStatusCode.BadRequest);
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = true })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = true, pollIntervalMinutes = (int?)null })).StatusCode
+            .ShouldBe(HttpStatusCode.BadRequest);
+
+        var polling = await GetPollingAsync();
+        polling.GetProperty(PollingSwitchProperty).GetBoolean().ShouldBeTrue();
+        polling.GetProperty(PollingIntervalProperty).GetInt32().ShouldBe(DefaultInterval);
+    }
+
+    [Test]
+    public async Task Saving_the_polling_schedule_leaves_language_and_budget_alone_and_the_other_way_round()
+    {
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = false, pollIntervalMinutes = StoredInterval })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = await GetAsync();
+        settings.GetProperty(LanguageProperty).GetString().ShouldBe(Language);
+        settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(Budget);
+
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget + 1 })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        var polling = await GetPollingAsync();
+        polling.GetProperty(PollingSwitchProperty).GetBoolean().ShouldBeFalse();
+        polling.GetProperty(PollingIntervalProperty).GetInt32().ShouldBe(StoredInterval);
+    }
+
+    [Test]
+    public async Task Saving_only_the_schedule_does_not_invent_a_language_or_a_budget()
+    {
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = true, pollIntervalMinutes = StoredInterval })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var configured = scope.ServiceProvider.GetRequiredService<IOptions<DistillOptions>>().Value;
+        var settings = await GetAsync();
+
+        settings.GetProperty(LanguageProperty).GetString().ShouldBe(NoteLanguageRule.Resolve(configured.NoteLanguage));
+        settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(configured.DailyTokenBudget);
+    }
+
+    private async Task<JsonElement> GetPollingAsync() =>
+        JsonDocument.Parse(await _client.GetStringAsync(PollingPath)).RootElement.Clone();
 
     private async Task<JsonElement> GetAsync() =>
         JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement.Clone();

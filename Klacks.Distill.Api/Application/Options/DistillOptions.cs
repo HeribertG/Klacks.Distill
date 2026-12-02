@@ -10,13 +10,20 @@ public sealed class DistillOptions
 
     public const int MinPollIntervalMinutes = 1;
 
-    private const int DefaultPollIntervalMinutes = 5;
+    private const int DefaultPollIntervalMinutes = 15;
     private const int DefaultDailyTokenBudget = 2_000_000;
 
     public string TimeZoneId { get; set; } = TimeZoneInfo.Utc.Id;
 
+    /// <summary>
+    /// Fallback minutes between two automatic passes, used until the owner stores an interval in the settings.
+    /// </summary>
     public int PollIntervalMinutes { get; set; } = DefaultPollIntervalMinutes;
 
+    /// <summary>
+    /// Operator kill switch: false stops the automatic passes whatever the owner chose in the settings, and the settings page says so.
+    /// True (the default) leaves the decision to the owner's switch.
+    /// </summary>
     public bool PollingEnabled { get; set; } = true;
 
     public int DailyTokenBudget { get; set; } = DefaultDailyTokenBudget;

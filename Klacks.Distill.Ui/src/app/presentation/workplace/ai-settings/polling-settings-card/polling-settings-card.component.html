@@ -1,0 +1,91 @@
+<section class="card" aria-labelledby="polling-title">
+  <div class="card-head">
+    <h3 class="container-header" id="polling-title">{{ 'ai-settings.polling.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p class="card-note" id="polling-note">{{ 'ai-settings.polling.note' | translate }}</p>
+
+    @if (page.settingsErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="polling-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+      </div>
+    }
+
+    @if (page.settings(); as stored) {
+      @if (stored.disabledByServer) {
+        <div class="alert alert-warning server-off" id="polling-server-off" role="status">
+          {{ 'ai-settings.polling.server-off' | translate }}
+        </div>
+      }
+
+      <div class="form-check form-switch field">
+        <input
+          #enabled
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="polling-enabled"
+          name="polling-enabled"
+          [checked]="stored.autoPollingEnabled"
+          [disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          aria-describedby="polling-enabled-hint polling-error"
+          (change)="onSwitch(enabled)"
+        />
+        <label class="form-check-label" for="polling-enabled">{{ 'ai-settings.polling.switch' | translate }}</label>
+        <div class="form-text" id="polling-enabled-hint">{{ 'ai-settings.polling.switch-hint' | translate }}</div>
+      </div>
+
+      <div class="field">
+        <label class="form-label" for="polling-interval">{{ 'ai-settings.polling.interval' | translate }}</label>
+        <input
+          class="form-control interval-input"
+          type="number"
+          id="polling-interval"
+          inputmode="numeric"
+          step="1"
+          required
+          aria-required="true"
+          #intervalInput
+          [value]="intervalText()"
+          [min]="intervalMin"
+          [max]="intervalMax"
+          [class.is-invalid]="intervalErrorKey() !== null"
+          [attr.aria-invalid]="intervalErrorKey() !== null ? true : null"
+          aria-describedby="polling-interval-hint polling-error"
+          [readOnly]="busy()"
+          [attr.aria-busy]="busy()"
+          (input)="onIntervalInput(intervalInput.value)"
+          (keydown.enter)="commit()"
+          (blur)="commit()"
+        />
+        <div class="form-text" id="polling-interval-hint">{{ 'ai-settings.polling.interval-hint' | translate: rangeParams() }}</div>
+      </div>
+
+      <p class="pass-line" id="polling-pass-line">
+        @if (!stored.autoPollingEnabled || stored.disabledByServer) {
+          {{ 'ai-settings.polling.off' | translate }}
+        } @else if (page.status() !== null && page.status()?.lastPass === null) {
+          {{ 'ai-settings.polling.no-pass' | translate }}
+        } @else if (page.nextPass() !== null) {
+          @if (nextIsDue()) {
+            {{ 'ai-settings.polling.last-next-soon' | translate: passParams() }}
+          } @else {
+            {{ 'ai-settings.polling.last-next' | translate: passParams() }}
+          }
+        }
+      </p>
+    }
+
+    <div class="field-error" id="polling-error" role="alert" aria-live="assertive">
+      @if (intervalErrorKey(); as key) {
+        <p class="error-text">{{ key | translate: rangeParams() }}</p>
+      }
+      @if (saveErrorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>

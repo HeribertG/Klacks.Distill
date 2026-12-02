@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
 /// Settings the owner changes in the web UI. A null value means "use the configuration" (<c>Distill:NoteLanguage</c>,
-/// <c>Distill:DailyTokenBudget</c>). One row at most (<see cref="SingleRowIds.DistillSetting"/>).
+/// <c>Distill:DailyTokenBudget</c>, <c>Distill:PollIntervalMinutes</c>). One row at most (<see cref="SingleRowIds.DistillSetting"/>).
 /// </summary>
 public class DistillSetting
 {
@@ -17,6 +17,10 @@ public class DistillSetting
     public string? NoteLanguage { get; set; }
 
     public int? DailyTokenBudget { get; set; }
+
+    public bool AutoPollingEnabled { get; set; } = true;
+
+    public int? PollIntervalMinutes { get; set; }
 
     public DateTime UpdatedUtc { get; set; }
 }

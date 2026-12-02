@@ -32,6 +32,7 @@ export const ApiRoutes = {
   LLM_MODELS_SYNC: '/api/llm/models/sync',
   LLM_MODELS_SYNC_LOG: '/api/llm/models/sync-log',
   SETTINGS: '/api/settings',
+  SETTINGS_POLLING: '/api/settings/polling',
   PIPELINE_START: '/api/pipeline/start',
   PIPELINE_STATUS: '/api/pipeline/status',
   ASSISTANT_TURNS: '/api/assistant/turns',

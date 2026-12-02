@@ -5,7 +5,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { modelOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
+import { modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
+import { dashboardStatus } from '../../../testing/dashboard.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AiSettingsComponent } from './ai-settings.component';
@@ -42,7 +43,13 @@ describe('AiSettingsComponent', () => {
     reply('/api/llm/models', [modelOf({ isDefault: true })], 'models');
     reply('/api/settings', settingsOf(), 'settings');
     if (withLog) reply(SYNC_LOG, [], 'syncLog');
+    if (withLog) answerPollingCard();
     await settle(fixture);
+  };
+
+  const answerPollingCard = (): void => {
+    http.expectOne('/api/settings/polling').flush(pollingSettingsOf());
+    http.expectOne('/api/pipeline/status').flush(dashboardStatus());
   };
 
   afterEach(() => {
@@ -94,7 +101,7 @@ describe('AiSettingsComponent', () => {
     expect(textOf(host.querySelector('app-models-card .rows'))).toContain('deepseek-chat');
   });
 
-  it('lays the cards out like the settings of the sister product: two small cards in a row, the log of the model update and the general card wide below', async () => {
+  it('lays the cards out like the settings of the sister product: two small cards in a row, the log of the model update wide, and the general card next to the automatic reading card', async () => {
     await create();
     await answer();
 
@@ -104,8 +111,12 @@ describe('AiSettingsComponent', () => {
     expect(rows[0].children[0].classList.contains('container-setting-small')).toBe(true);
     expect(Array.from(rows[1].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-sync-log-card']);
     expect(rows[1].children[0].classList.contains('container-profile')).toBe(true);
-    expect(Array.from(rows[2].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-general-settings-card']);
-    expect(rows[2].children[0].classList.contains('container-profile')).toBe(true);
+    expect(Array.from(rows[2].children).map((card) => card.tagName.toLowerCase())).toEqual([
+      'app-general-settings-card',
+      'app-polling-settings-card',
+    ]);
+    expect(rows[2].children[0].classList.contains('container-setting-small')).toBe(true);
+    expect(rows[2].children[1].classList.contains('container-setting-small')).toBe(true);
   });
 
   describe('the log of the model update', () => {
@@ -129,6 +140,7 @@ describe('AiSettingsComponent', () => {
           modelTestResults: [],
         },
       ]);
+      answerPollingCard();
       await settle(fixture);
 
       expect(textOf(host.querySelector('app-sync-log-card .provider-name'))).toBe('DeepSeek');
@@ -150,6 +162,7 @@ describe('AiSettingsComponent', () => {
       http.expectOne('/api/llm/models').flush(models);
       http.expectOne('/api/settings').flush(settingsOf());
       http.expectOne(SYNC_LOG).flush([]);
+      answerPollingCard();
       await settle(fixture);
     };
     const warning = (): string => textOf(host.querySelector('.readiness-warning'));
@@ -203,6 +216,7 @@ describe('AiSettingsComponent', () => {
     http.expectOne('/api/llm/models').flush([]);
     http.expectOne('/api/settings').flush(settingsOf());
     http.expectOne(SYNC_LOG).flush([]);
+    answerPollingCard();
     await settle(fixture);
 
     expect(textOf(host.querySelector('.load-error'))).toContain('Distill does not answer');

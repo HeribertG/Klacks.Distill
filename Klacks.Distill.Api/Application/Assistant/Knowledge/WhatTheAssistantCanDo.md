@@ -5,7 +5,7 @@ The assistant is the input bar at the bottom of every Distill page. The owner ty
 It can:
 - list and search the owner's notes (the distilled summaries of messages), and show one note in detail;
 - count the owner's notes (numbers only, by state, kind, importance, account, deadline and day; a day is the owner's local day, so "today" means today in the installation's time zone);
-- report the state of the pipeline (does a pass run, polling, how the last pass ended, how many notes are open, stepped back and done);
+- report the state of the pipeline (does a pass run, whether automatic reading is on and how often, how the last pass ended, how many notes are open, stepped back and done);
 - list the source accounts with their kind, mode, last sync and last error code;
 - list failed messages and bulk messages;
 - report today's token use against the daily token budget;

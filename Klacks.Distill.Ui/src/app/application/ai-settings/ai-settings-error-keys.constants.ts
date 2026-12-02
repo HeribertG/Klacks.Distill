@@ -44,6 +44,10 @@ export const MODEL_SYNC_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = 
   [HttpStatus.CONFLICT]: 'ai-settings.model.error.sync-running',
 };
 
+export const POLLING_UPDATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'ai-settings.polling.error.invalid',
+};
+
 export const SETTINGS_UPDATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.BAD_REQUEST]: 'ai-settings.general.error.invalid',
 };

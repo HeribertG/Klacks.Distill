@@ -164,6 +164,29 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_automatic_reading_nugget_says_it_is_on_by_default_with_its_interval_and_limits_and_that_a_change_needs_no_restart()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.AutomaticReading);
+
+        text.ShouldContain("on by default");
+        text.ShouldContain("every 15 minutes");
+        text.ShouldContain("5 to 1440 minutes");
+        text.ShouldContain("without a restart");
+        text.ShouldContain("end of the last pass");
+        text.ShouldContain("server configuration");
+        text.ShouldContain("Read automatically");
+        text.ShouldContain("Read now");
+    }
+
+    [Test]
+    public void The_assistant_nugget_no_longer_speaks_of_polling_as_a_state_and_the_explain_skill_names_the_topic()
+    {
+        _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain("whether automatic reading is on");
+        _knowledge.TryParse("automatic_reading", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.AutomaticReading);
+    }
+
+    [Test]
     public void The_speech_facts_are_in_the_amended_nuggets()
     {
         _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain("read its answers aloud");

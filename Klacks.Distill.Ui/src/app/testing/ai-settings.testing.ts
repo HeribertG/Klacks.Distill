@@ -6,6 +6,7 @@
 import { LlmModel } from '../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../domain/models/llm/llm-provider.interface';
 import { DistillSettings } from '../domain/models/settings/distill-settings.interface';
+import { PollingSettings } from '../domain/models/settings/polling-settings.interface';
 
 export const providerOf = (overrides: Partial<LlmProvider> = {}): LlmProvider => ({
   providerId: 'deepseek',
@@ -26,6 +27,13 @@ export const modelOf = (overrides: Partial<LlmModel> = {}): LlmModel => ({
   providerId: 'deepseek',
   isEnabled: true,
   isDefault: false,
+  ...overrides,
+});
+
+export const pollingSettingsOf = (overrides: Partial<PollingSettings> = {}): PollingSettings => ({
+  autoPollingEnabled: true,
+  pollIntervalMinutes: 15,
+  disabledByServer: false,
   ...overrides,
 });
 

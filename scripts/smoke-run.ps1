@@ -34,7 +34,7 @@ $subjectWidth = 50
 $accountWidth = 20
 
 $runMessages = @{
-    409     = 'Es läuft schon ein Lauf (zum Beispiel ein früher gestarteter). Warte, bis er fertig ist, und starte dieses Skript dann noch einmal.'
+    409     = 'Es läuft schon ein Lauf (zum Beispiel ein früher gestarteter oder der automatische Abruf). Warte, bis er fertig ist, und starte dieses Skript dann noch einmal.'
     500     = 'Der Lauf ist in der API mit einem internen Fehler abgebrochen. Schau im Fenster der API nach dem Fehlertyp. Was schon fertig war, bleibt gespeichert.'
     timeout = "Nach $($runTimeoutSeconds / 60) Minuten kam keine Antwort. Die Anfrage wurde abgebrochen und damit auch der Lauf in der API. Fertige Notizen bleiben gespeichert; schon verarbeitete Mails werden beim nächsten Lauf nicht noch einmal an den Anbieter gesendet."
 }

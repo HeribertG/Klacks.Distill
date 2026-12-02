@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { DistillSettings } from '../../domain/models/settings/distill-settings.interface';
+import { PollingSettings } from '../../domain/models/settings/polling-settings.interface';
 import { DataSettingsService } from './data-settings.service';
 
 describe('DataSettingsService', () => {
@@ -32,6 +33,25 @@ describe('DataSettingsService', () => {
 
     const request = http.expectOne({ method: 'PUT', url: '/api/settings' });
     expect(request.request.body).toEqual({ noteLanguage: 'en-GB', dailyTokenBudget: 0 });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('reads the schedule of the automatic reading with GET /api/settings/polling', () => {
+    let polling: PollingSettings | undefined;
+    service.polling().subscribe((value) => (polling = value));
+
+    http
+      .expectOne({ method: 'GET', url: '/api/settings/polling' })
+      .flush({ autoPollingEnabled: true, pollIntervalMinutes: 15, disabledByServer: false });
+
+    expect(polling).toEqual({ autoPollingEnabled: true, pollIntervalMinutes: 15, disabledByServer: false });
+  });
+
+  it('stores the schedule with PUT /api/settings/polling and exactly the two fields', () => {
+    service.updatePolling({ autoPollingEnabled: false, pollIntervalMinutes: 30 }).subscribe();
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/settings/polling' });
+    expect(request.request.body).toEqual({ autoPollingEnabled: false, pollIntervalMinutes: 30 });
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 });

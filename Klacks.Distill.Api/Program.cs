@@ -185,6 +185,7 @@ builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();
 builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository>();
 builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
+builder.Services.AddScoped<IPollingScheduleProvider, PollingScheduleProvider>();
 builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>();
 builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
 builder.Services.AddOptions<SpeechServiceOptions>()

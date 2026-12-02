@@ -3,6 +3,8 @@
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,9 +17,16 @@ namespace Klacks.Distill.Tests.Infrastructure;
 [TestFixture]
 public class DistillPollingServiceTests
 {
+    private const int FifteenMinutes = 15;
+    private static readonly DateTimeOffset Start = new(2026, 12, 2, 8, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Check = TimeSpan.FromSeconds(DistillPollingService.RecheckSeconds);
+
     private IDistillPipeline _pipeline = null!;
     private IPipelineRunGate _gate = null!;
     private IPipelineStartFailureRecorder _recorder = null!;
+    private IPipelineStatusStore _statusStore = null!;
+    private IPollingScheduleProvider _schedule = null!;
+    private ManualTimeProvider _time = null!;
     private ServiceProvider _provider = null!;
     private LogCapture _logs = null!;
 
@@ -28,7 +37,13 @@ public class DistillPollingServiceTests
         _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
         _gate = Substitute.For<IPipelineRunGate>();
         _recorder = Substitute.For<IPipelineStartFailureRecorder>();
-        _provider = new ServiceCollection().AddScoped(_ => _pipeline).BuildServiceProvider();
+        _statusStore = Substitute.For<IPipelineStatusStore>();
+        _statusStore.Snapshot().Returns(new PipelineStatusSnapshot(null, null));
+        _schedule = Substitute.For<IPollingScheduleProvider>();
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectivePollingSchedule(true, FifteenMinutes, false));
+        _time = new ManualTimeProvider(Start);
+        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
+        _provider = new ServiceCollection().AddScoped(_ => _pipeline).AddScoped(_ => _schedule).BuildServiceProvider();
         _logs = new LogCapture();
     }
 
@@ -142,6 +157,8 @@ public class DistillPollingServiceTests
             Options.Create(new DistillOptions()),
             _gate,
             _recorder,
+            _statusStore,
+            _time,
             new CapturingLogger<DistillPollingService>(_logs));
 
         await service.RunPassAsync(CancellationToken.None);
@@ -163,35 +180,173 @@ public class DistillPollingServiceTests
         _recorder.DidNotReceive().RecordFailure();
     }
 
-    [TestCase(0)]
-    [TestCase(-5)]
-    public async Task A_poll_interval_below_one_minute_is_treated_as_one_minute_and_does_not_stop_the_host(int minutes)
+    [Test]
+    public async Task A_pass_runs_right_at_the_start_when_the_reading_is_on()
     {
-        var ran = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _gate.TryEnter().Returns(Substitute.For<IDisposable>());
-        _pipeline.RunOnceAsync(Arg.Any<CancellationToken>()).Returns(_ =>
-        {
-            ran.TrySetResult();
-            return new PipelineRunResult(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        });
-        var service = new DistillPollingService(
-            _provider.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new DistillOptions { PollIntervalMinutes = minutes }),
-            _gate,
-            _recorder,
-            new CapturingLogger<DistillPollingService>(_logs));
+        await using var run = await StartAsync();
 
-        await service.StartAsync(CancellationToken.None);
-        await ran.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await service.StopAsync(CancellationToken.None);
-
-        service.ExecuteTask!.IsFaulted.ShouldBeFalse();
+        await _pipeline.Received(1).RunOnceAsync(Arg.Any<CancellationToken>());
     }
 
-    private DistillPollingService NewService() => new(
+    [Test]
+    public async Task The_next_pass_runs_one_interval_after_the_last_attempt_and_not_before()
+    {
+        await using var run = await StartAsync();
+
+        await StepAsync(TimeSpan.FromMinutes(FifteenMinutes - 1));
+        await _pipeline.Received(1).RunOnceAsync(Arg.Any<CancellationToken>());
+
+        await StepAsync(Check + Check);
+        await _pipeline.Received(2).RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_new_interval_applies_at_the_next_check_without_a_restart()
+    {
+        await using var run = await StartAsync();
+
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectivePollingSchedule(true, 5, false));
+        await StepAsync(TimeSpan.FromMinutes(5));
+
+        await _pipeline.Received(2).RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Switching_off_stops_the_passes_and_switching_on_again_resumes_them_without_a_restart()
+    {
+        await using var run = await StartAsync();
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectivePollingSchedule(false, FifteenMinutes, false));
+
+        await StepAsync(TimeSpan.FromMinutes(FifteenMinutes * 2));
+        await _pipeline.Received(1).RunOnceAsync(Arg.Any<CancellationToken>());
+
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectivePollingSchedule(true, FifteenMinutes, false));
+        await StepAsync(Check);
+
+        await _pipeline.Received(2).RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task With_the_reading_off_no_pass_runs_at_the_start_either()
+    {
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectivePollingSchedule(false, FifteenMinutes, false));
+
+        await using var run = await StartAsync(expectedPasses: 0);
+        await StepAsync(TimeSpan.FromMinutes(FifteenMinutes * 2));
+
+        await _pipeline.DidNotReceive().RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task The_kill_switch_of_the_configuration_ends_the_service_before_it_reads_anything()
+    {
+        var service = NewService(new DistillOptions { PollingEnabled = false });
+
+        await service.StartAsync(CancellationToken.None);
+        await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+        await service.StopAsync(CancellationToken.None);
+
+        await _schedule.DidNotReceive().GetAsync(Arg.Any<CancellationToken>());
+        await _pipeline.DidNotReceive().RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_pass_that_ended_recently_by_hand_delays_the_first_automatic_pass()
+    {
+        _statusStore.Snapshot().Returns(new PipelineStatusSnapshot(null, LastPassFinished(Start.UtcDateTime.AddMinutes(-2))));
+
+        await using var run = await StartAsync(expectedPasses: 0);
+        await _pipeline.DidNotReceive().RunOnceAsync(Arg.Any<CancellationToken>());
+
+        await StepAsync(TimeSpan.FromMinutes(FifteenMinutes - 3));
+        await _pipeline.DidNotReceive().RunOnceAsync(Arg.Any<CancellationToken>());
+
+        await StepAsync(TimeSpan.FromMinutes(1) + Check);
+        await _pipeline.Received(1).RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_last_pass_that_ended_long_ago_lets_the_first_pass_run_at_once()
+    {
+        _statusStore.Snapshot().Returns(new PipelineStatusSnapshot(null, LastPassFinished(Start.UtcDateTime.AddMinutes(-FifteenMinutes - 1))));
+
+        await using var run = await StartAsync();
+
+        await _pipeline.Received(1).RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_schedule_that_cannot_be_read_starts_no_pass_logs_only_the_exception_type_and_keeps_the_service_alive()
+    {
+        const string Secret = "SCHEDULE-DB-REPLY-77ef";
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns<Task<EffectivePollingSchedule>>(_ => throw new InvalidOperationException(Secret));
+
+        await using var run = await StartAsync(expectedPasses: 0);
+        await StepAsync(TimeSpan.FromMinutes(FifteenMinutes));
+
+        await _pipeline.DidNotReceive().RunOnceAsync(Arg.Any<CancellationToken>());
+        run.Service.ExecuteTask!.IsCompleted.ShouldBeFalse();
+        string.Join(Environment.NewLine, _logs.AllText).ShouldNotContain(Secret);
+        _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException)));
+
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectivePollingSchedule(true, FifteenMinutes, false));
+        await StepAsync(Check);
+
+        await _pipeline.Received(1).RunOnceAsync(Arg.Any<CancellationToken>());
+    }
+
+    private static PipelineLastPass LastPassFinished(DateTime finishedUtc) =>
+        new(finishedUtc.AddMinutes(-1), finishedUtc, PipelinePassOutcome.Completed, null);
+
+    private async Task<RunningService> StartAsync(int expectedPasses = 1, DistillOptions? options = null)
+    {
+        var service = NewService(options ?? new DistillOptions());
+        await service.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => _time.TimersCreated >= 1);
+        _pipeline.ReceivedCalls().Count().ShouldBe(expectedPasses);
+        return new RunningService(service);
+    }
+
+    private async Task StepAsync(TimeSpan by)
+    {
+        var remaining = by;
+        while (remaining > TimeSpan.Zero)
+        {
+            var step = remaining < Check ? remaining : Check;
+            var before = _time.TimersCreated;
+            _time.Advance(step);
+            await WaitUntilAsync(() => _time.TimersCreated > before);
+            remaining -= step;
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until)
+            {
+                throw new TimeoutException("The polling service did not reach the expected state.");
+            }
+
+            await Task.Delay(5);
+        }
+    }
+
+    private sealed class RunningService(DistillPollingService service) : IAsyncDisposable
+    {
+        internal DistillPollingService Service { get; } = service;
+
+        public async ValueTask DisposeAsync() => await Service.StopAsync(CancellationToken.None);
+    }
+
+    private DistillPollingService NewService(DistillOptions? options = null) => new(
         _provider.GetRequiredService<IServiceScopeFactory>(),
-        Options.Create(new DistillOptions()),
+        Options.Create(options ?? new DistillOptions()),
         _gate,
         _recorder,
+        _statusStore,
+        _time,
         new CapturingLogger<DistillPollingService>(_logs));
 }

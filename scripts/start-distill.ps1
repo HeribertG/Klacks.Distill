@@ -1,8 +1,10 @@
 ﻿# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #Requires -Version 7
 
-# Starts the Distill API in the foreground for the supervised first run. Before it starts, it stores two user secrets of the
-# Api project: Distill:PollingEnabled = false (the smoke run is exactly one manual pass, no timer) and, unless they exist,
+# Starts the Distill API in the foreground for the supervised first run. Before it starts, it removes the user secret
+# Distill:PollingEnabled of the Api project when an older version of this script stored it (that secret switched the automatic
+# reading off for good, as an operator kill switch; without it the automatic reading is on, and the owner sets its interval or
+# switches it off in the settings of the web UI) and, unless they exist, stores the user secrets
 # Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written; only the fallback, a language chosen in the web UI wins). If the Microsoft
 # application id (MicrosoftSignIn:ClientId, not a secret but a local setting) is handled only on request: without a parameter the
 # script never asks for it and, if none is stored, prints one info line. With -MicrosoftEinrichten it asks for the id (Enter skips
@@ -52,7 +54,7 @@ $probe = Invoke-DistillApi -Method GET -Path $script:DistillSessionPath -Timeout
 if ($probe.StatusCode -gt 0) {
     Write-Host "Eine Distill-API antwortet bereits unter $($script:DistillBaseUrl)." -ForegroundColor Yellow
     Write-Host 'Wenn du sie nicht mit diesem Skript gestartet hast, beende sie (Strg+C in ihrem Fenster) und starte dieses Skript noch einmal.'
-    Write-Host 'Nur so ist sicher, dass die automatische Abfrage ausgeschaltet ist.'
+    Write-Host 'Nur so ist sicher, dass die API mit den Einstellungen dieses Skripts läuft.'
     exit 1
 }
 
@@ -74,6 +76,14 @@ function Set-StoredSecret {
     }
 }
 
+function Remove-StoredSecret {
+    param([string]$Key)
+    $null = & dotnet user-secrets remove $Key --project $projectPath 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Stop-DistillScript "Die Einstellung $Key konnte nicht entfernt werden."
+    }
+}
+
 function Read-MicrosoftClientId {
     param([string]$Prompt = 'Anwendungs-ID von Microsoft (Enter = später)')
     while ($true) {
@@ -91,8 +101,13 @@ function Read-MicrosoftClientId {
 }
 
 $storedKeys = Get-StoredSecretKeys
-Set-StoredSecret -Key $pollingKey -Value 'false'
-Write-Host "Automatische Abfrage ausgeschaltet ($pollingKey = false): Es läuft nur der eine Lauf, den du selbst startest."
+if ($storedKeys -contains $pollingKey) {
+    Remove-StoredSecret -Key $pollingKey
+    Write-Host "Die alte Einstellung $pollingKey = false wurde entfernt: Der automatische Abruf ist jetzt eingeschaltet (alle 15 Minuten). Takt und Schalter stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»)."
+}
+else {
+    Write-Host 'Automatischer Abruf: eingeschaltet (alle 15 Minuten). Takt und Schalter stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»).'
+}
 if ($storedKeys -contains $timeZoneKey) {
     Write-Host "Zeitzone: schon eingestellt ($timeZoneKey), bleibt unverändert."
 }

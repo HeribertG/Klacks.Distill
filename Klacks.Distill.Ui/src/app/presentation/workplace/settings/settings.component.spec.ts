@@ -6,13 +6,16 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { modelOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
+import { modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
+import { dashboardStatus } from '../../../testing/dashboard.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { SettingsComponent } from './settings.component';
 
 const ACCOUNTS = '/api/source-accounts';
 const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
+const POLLING = '/api/settings/polling';
+const PIPELINE_STATUS = '/api/pipeline/status';
 const SPEECH_SETTINGS = '/api/speech/settings';
 const SPEECH_STATUS = '/api/speech/status';
 const SPEECH_VOICE = '/api/speech/voice';
@@ -28,6 +31,8 @@ describe('SettingsComponent', () => {
     http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
     http.expectOne('/api/settings').flush(settingsOf());
     http.expectOne(SYNC_LOG).flush([]);
+    http.expectOne(POLLING).flush(pollingSettingsOf());
+    http.expectOne(PIPELINE_STATUS).flush(dashboardStatus());
     http.expectOne(ACCOUNTS).flush([]);
   };
 
@@ -213,6 +218,8 @@ describe('SettingsComponent', () => {
       http.expectOne('/api/llm/models').flush([modelOf({ isDefault: true })]);
       http.expectOne('/api/settings').flush(settingsOf());
       http.expectOne(SYNC_LOG).flush([]);
+      http.expectOne(POLLING).flush(pollingSettingsOf());
+      http.expectOne(PIPELINE_STATUS).flush(dashboardStatus());
       await settle(harness.fixture);
       expect(scrolled.length).toBe(1);
 
@@ -230,6 +237,8 @@ describe('SettingsComponent', () => {
       http.expectOne('/api/llm/models').error(new ProgressEvent('error'));
       http.expectOne('/api/settings').error(new ProgressEvent('error'));
       http.expectOne(SYNC_LOG).error(new ProgressEvent('error'));
+      http.expectOne(POLLING).error(new ProgressEvent('error'));
+      http.expectOne(PIPELINE_STATUS).error(new ProgressEvent('error'));
       http.expectOne(ACCOUNTS).error(new ProgressEvent('error'));
       await settle(harness.fixture);
       header(0).click();

@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// Note language and daily token budget, as the owner changes them in the web UI; the stored values win over the configuration
-/// from the next pass on.
+/// Note language and daily token budget, and the schedule of the automatic reading, as the owner changes them in the web UI; the
+/// stored values win over the configuration (language and budget from the next pass on, the schedule at the next check of the timer).
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -25,6 +25,17 @@ public sealed class SettingsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> Update([FromBody] DistillSettingsInput input, CancellationToken cancellationToken)
     {
         await mediator.Send(new UpdateDistillSettingsCommand(input), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("polling")]
+    public Task<PollingSettingsSummary> GetPolling(CancellationToken cancellationToken) =>
+        mediator.Send(new GetPollingSettingsQuery(), cancellationToken);
+
+    [HttpPut("polling")]
+    public async Task<IActionResult> UpdatePolling([FromBody] PollingSettingsInput input, CancellationToken cancellationToken)
+    {
+        await mediator.Send(new UpdatePollingSettingsCommand(input), cancellationToken);
         return NoContent();
     }
 }

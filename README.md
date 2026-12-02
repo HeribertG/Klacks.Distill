@@ -87,12 +87,12 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
 
 1. **Fenster 1, die API starten und offen lassen:**
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\start-distill.ps1`
-   Es schaltet die automatische Abfrage aus (es läuft nur der eine Lauf, den du selbst startest). Warte auf "Now listening on". Beenden mit Strg+C.
+   Der automatische Abruf ist eingeschaltet (alle 15 Minuten; gleich nach dem Start läuft ein Abruf). Schalter und Takt (5 bis 1440 Minuten) stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»); sie gelten ohne Neustart. Warte auf "Now listening on". Beenden mit Strg+C.
    Das Skript baut vorher bei Bedarf die Weboberfläche und öffnet den Browser; mit `-OhneBrowser` öffnet es ihn nicht, mit `-NeuBauen` baut es die Oberfläche neu (Abschnitt «Weboberfläche»).
    Es fragt nie nach der Microsoft-Anwendungs-ID (Einstellung `MicrosoftSignIn:ClientId`); fehlt sie, steht nur ein Hinweis da
    (Passwort-Postfächer gehen auch ohne). Zum Eintragen oder Ersetzen: `start-distill.ps1 -MicrosoftEinrichten`; ist schon eine ID
    gespeichert, fragt es zuerst, ob es sie ersetzen soll (Enter = behalten).
-   Die Einstellung bleibt in den User Secrets des Api-Projekts; wieder einschalten: `dotnet user-secrets remove Distill:PollingEnabled --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`.
+   Eine ältere Fassung des Skripts hat in den User Secrets des Api-Projekts `Distill:PollingEnabled = false` gespeichert; das Skript entfernt diese Einstellung beim Start. Wer den automatischen Abruf für die ganze Installation abschalten will (zum Beispiel ein Betreiber), setzt `Distill:PollingEnabled` auf `false`; die Weboberfläche sagt dann, dass er durch die Konfiguration des Servers ausgeschaltet ist. Beim Probelauf mit `smoke-run.ps1` kann ein Abruf der Automatik schon laufen; das Skript meldet das und du startest es nach dessen Ende noch einmal.
 2. **Fenster 2, einrichten:**
    Statt der Skripte kannst du alles in der Weboberfläche einrichten (Abschnitt «Weboberfläche»); die Skripte bleiben als Weg ohne Browser.
    `pwsh -File C:\SourceCode\Klacks.Distill\scripts\smoke-setup.ps1`

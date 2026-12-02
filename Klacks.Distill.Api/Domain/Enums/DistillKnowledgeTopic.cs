@@ -21,4 +21,5 @@ public enum DistillKnowledgeTopic
     Sources,
     SpokenReplies,
     MicrophoneInput,
+    AutomaticReading,
 }

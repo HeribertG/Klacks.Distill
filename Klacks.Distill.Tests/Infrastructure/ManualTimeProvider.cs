@@ -13,6 +13,7 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = start;
     private TaskCompletionSource? _nextTimerCreated;
+    private int _timersCreated;
 
     public override DateTimeOffset GetUtcNow()
     {
@@ -30,12 +31,27 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
         lock (_gate)
         {
             _timers.Add(timer);
+            _timersCreated++;
             created = _nextTimerCreated;
             _nextTimerCreated = null;
         }
 
         created?.TrySetResult();
         return timer;
+    }
+
+    /// <summary>
+    /// How many timers were created through this clock so far.
+    /// </summary>
+    internal int TimersCreated
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _timersCreated;
+            }
+        }
     }
 
     /// <summary>
