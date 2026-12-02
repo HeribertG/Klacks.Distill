@@ -4,7 +4,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
 /// What the IMAP login of one account uses: a password, or an OAuth2 access token for SASL XOAUTH2. The reader and the connection
-/// test do not know where it came from. A class, not a record, so that its text form never shows the secret.
+/// test do not know where it came from. <see cref="None"/> is the empty credential of an account that holds no secret (Hacker News).
+/// A class, not a record, so that its text form never shows the secret.
 /// </summary>
 public sealed class MailboxCredential
 {
@@ -21,4 +22,6 @@ public sealed class MailboxCredential
     public static MailboxCredential Password(string password) => new(password, false);
 
     public static MailboxCredential AccessToken(string accessToken) => new(accessToken, true);
+
+    public static MailboxCredential None() => new(string.Empty, false);
 }

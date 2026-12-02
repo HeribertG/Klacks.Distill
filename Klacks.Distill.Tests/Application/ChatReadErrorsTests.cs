@@ -34,6 +34,9 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.MastodonUnavailable] = false,
         [SourceAccountErrors.MastodonTimeLimit] = false,
         [SourceAccountErrors.MastodonItemTooLarge] = false,
+        [SourceAccountErrors.HackerNewsUnavailable] = false,
+        [SourceAccountErrors.HackerNewsTimeLimit] = false,
+        [SourceAccountErrors.HackerNewsUserGone] = false,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
         [SourceAccountErrors.MailSkippedAfterFailedPasses] = false,
         [SourceAccountErrors.HelperMissing] = false,
@@ -78,6 +81,16 @@ public class ChatReadErrorsTests
     [TestCase(SourceAccountErrors.MastodonTimeLimit)]
     [TestCase(SourceAccountErrors.MastodonItemTooLarge)]
     public void No_mastodon_error_leaves_the_source_usable(string error) =>
+        ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
+
+    [Test]
+    public void The_time_limit_of_hacker_news_is_its_own() =>
+        ChatReadErrors.TimeLimitFor(SourceKind.HackerNews).ShouldBe(SourceAccountErrors.HackerNewsTimeLimit);
+
+    [TestCase(SourceAccountErrors.HackerNewsUnavailable)]
+    [TestCase(SourceAccountErrors.HackerNewsTimeLimit)]
+    [TestCase(SourceAccountErrors.HackerNewsUserGone)]
+    public void No_hacker_news_error_leaves_the_source_usable(string error) =>
         ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
 
     [Test]

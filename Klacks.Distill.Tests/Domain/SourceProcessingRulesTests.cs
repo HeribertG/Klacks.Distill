@@ -87,6 +87,22 @@ public class SourceProcessingRulesTests
         SourceProcessingRules.EffectiveMode(SourceKind.Mastodon, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
 
     [Test]
+    public void Hacker_news_allows_ai_and_hands_out_text()
+    {
+        SourceProcessingRules.AllowsAi(SourceKind.HackerNews).ShouldBeTrue();
+        SourceProcessingRules.HandsOutText(SourceKind.HackerNews).ShouldBeTrue();
+        SourceProcessingRules.AllowsModeChoice(SourceKind.HackerNews).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(SourceKind.HackerNews, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
+    }
+
+    [Test]
+    public void A_stored_notify_only_hacker_news_account_is_notify_only()
+    {
+        SourceProcessingRules.EffectiveMode(SourceKind.HackerNews, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.EffectiveMode(SourceKind.HackerNews, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
+    }
+
+    [Test]
     public void Only_chat_kinds_offer_a_mode_choice()
     {
         SourceProcessingRules.AllowsModeChoice(SourceKind.Imap).ShouldBeFalse();

@@ -8,7 +8,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// The one rule, for every chat reader, on whether the source still answered after a read, so that the re-read of the same pass may
 /// ask it again: only no error and the warnings that leave the source usable (<see cref="SourceAccountErrors.SlackMissingScope"/>,
-/// <see cref="SourceAccountErrors.SlackSearchUnavailable"/>, <see cref="SourceAccountErrors.TelegramListIncomplete"/>) say yes. Every stop of the Slack, the Telegram or the Mastodon reader and any value this
+/// <see cref="SourceAccountErrors.SlackSearchUnavailable"/>, <see cref="SourceAccountErrors.TelegramListIncomplete"/>) say yes. Every stop of the Slack, the Telegram, the Mastodon or the Hacker News reader and any value this
 /// rule does not name say no (fail closed), so a new reader's error values cannot slip through as "usable".
 /// </summary>
 internal static class ChatReadErrors
@@ -31,6 +31,7 @@ internal static class ChatReadErrors
         SourceKind.Slack => SourceAccountErrors.SlackRateLimited,
         SourceKind.Telegram => SourceAccountErrors.TelegramTimeLimit,
         SourceKind.Mastodon => SourceAccountErrors.MastodonTimeLimit,
+        SourceKind.HackerNews => SourceAccountErrors.HackerNewsTimeLimit,
         _ => SourceAccountErrors.UnsupportedSourceKind,
     };
 }

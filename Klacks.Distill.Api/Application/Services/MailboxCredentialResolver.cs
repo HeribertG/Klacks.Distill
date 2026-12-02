@@ -27,7 +27,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// resolved like a Slack account: its decrypted stored secret (the JSON with the api_hash and the session) is the credential. The pair of kind and
 /// sign-in kind is checked first against <see cref="SourceAccountKinds"/>: any pair that is not known, including values no enum member
 /// has, is unreadable before anything is decrypted, so a Slack token never reaches a mail login and no stored secret of such a row
-/// reaches Microsoft. The Microsoft path is taken only for a mailbox with a Microsoft sign-in.
+/// reaches Microsoft. The Microsoft path is taken only for a mailbox with a Microsoft sign-in. A Hacker News account holds no secret
+/// (<see cref="SourceAccountKinds.HoldsNoSecret"/>): it gets the empty credential before the sign-in flag is looked at and before
+/// anything is decrypted, because no route could ever clear that flag for it.
 /// </summary>
 /// <param name="accounts">Re-reads the account, stores a rotated refresh token and the "needs new sign-in" flag</param>
 /// <param name="protector">Decrypts the stored secret and encrypts a rotated refresh token</param>
@@ -118,6 +120,11 @@ public sealed class MailboxCredentialResolver(
 
     private MailboxCredentialResolution ResolveChat(SourceAccount account)
     {
+        if (SourceAccountKinds.HoldsNoSecret(account))
+        {
+            return MailboxCredentialResolution.Resolved(MailboxCredential.None());
+        }
+
         if (account.NeedsSignIn)
         {
             return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInRequired);

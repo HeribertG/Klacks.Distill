@@ -16,7 +16,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// position was too large or nested too deep even when asked for one notification, so the position cannot pass it; a poisoned
 /// notification, not an outage) and <c>MastodonUnavailable</c> (any other failure of the instance,
 /// a refused scope included: the scopes of a token cannot change after it passed the check, so "missing scope" is only the result of
-/// the token check and of the connection test). An account whose pair of source kind
+/// the token check and of the connection test). For Hacker News accounts a pass writes <c>HackerNewsTimeLimit</c> (a warning: the
+/// next pass tries again), <c>HackerNewsUserGone</c> (the API answers no user for the stored name: renamed, deleted or without public
+/// activity) and <c>HackerNewsUnavailable</c> (any other failure); none of them leaves the source usable. An account whose pair of source kind
 /// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read. A mailbox gets
 /// <c>MailSkippedAfterFailedPasses</c> in the pass that gave up one mail because that many passes in a row failed while it was processed
 /// (<c>PipelineDefaults.MaxFailedPassesPerMail</c>): the mail is listed under the failed messages without its text and the mailbox moved
@@ -44,6 +46,9 @@ public static class SourceAccountErrors
     public const string MastodonUnavailable = "MastodonUnavailable";
     public const string MastodonTimeLimit = "MastodonTimeLimit";
     public const string MastodonItemTooLarge = "MastodonItemTooLarge";
+    public const string HackerNewsUnavailable = "HackerNewsUnavailable";
+    public const string HackerNewsTimeLimit = "HackerNewsTimeLimit";
+    public const string HackerNewsUserGone = "HackerNewsUserGone";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
     public const string MailSkippedAfterFailedPasses = "MailSkippedAfterFailedPasses";
     public const string HelperMissing = "HelperMissing";

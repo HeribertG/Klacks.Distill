@@ -37,4 +37,5 @@ public enum SourceConnectionTestKind
     DeviceKeysInUse = 19,
     MastodonMissingScope = 20,
     MastodonRateLimited = 21,
+    HackerNewsUserNotFound = 22,
 }
