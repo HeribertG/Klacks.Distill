@@ -93,9 +93,9 @@ public class ChatPipelineTests
 
     [TestCase(SourceKind.Imap, SourceAuthKind.SlackUserToken)]
     [TestCase(SourceKind.Imap, (SourceAuthKind)99)]
-    [TestCase((SourceKind)7, SourceAuthKind.Password)]
+    [TestCase((SourceKind)99, SourceAuthKind.Password)]
     [TestCase(SourceKind.Slack, SourceAuthKind.Password)]
-    [TestCase((SourceKind)7, SourceAuthKind.SlackUserToken)]
+    [TestCase((SourceKind)99, SourceAuthKind.SlackUserToken)]
     public async Task An_account_whose_kinds_are_not_a_known_pair_is_neither_resolved_nor_read(SourceKind kind, SourceAuthKind authKind)
     {
         var account = NewMailAccount();

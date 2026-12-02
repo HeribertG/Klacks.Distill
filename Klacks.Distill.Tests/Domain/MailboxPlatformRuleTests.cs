@@ -81,7 +81,7 @@ public class MailboxPlatformRuleTests
 
     [TestCase(SourceKind.Imap, SourceAuthKind.SlackUserToken)]
     [TestCase(SourceKind.Slack, SourceAuthKind.Password)]
-    [TestCase((SourceKind)7, SourceAuthKind.Password)]
+    [TestCase((SourceKind)99, SourceAuthKind.Password)]
     public void An_account_of_a_pair_no_pass_reads_has_no_platforms(SourceKind kind, SourceAuthKind authKind)
     {
         SourceAccountKinds.PlatformsOf(AccountOf(kind, authKind)).ShouldBeNull();
