@@ -2,7 +2,7 @@
 
 Distill only reads. It never sends mail or messages to others: no reply, no draft that goes out, no forward. There is no code path in Distill that sends a message through a mail server or a chat service.
 
-The assistant has the same rule and, in this version, no skill that writes or changes anything. It cannot mark notes done, delete anything, change a setting or start a pass. It only reads and explains.
+The assistant has the same rule: it sends nothing. It can change a few things inside Distill (see "assistant actions"), most of them only after the owner confirms; it deletes nothing.
 
 Open links in a note take the owner to the original message in his own application; Distill does not open or send anything on its own.
 

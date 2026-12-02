@@ -22,4 +22,5 @@ public enum DistillKnowledgeTopic
     SpokenReplies,
     MicrophoneInput,
     AutomaticReading,
+    AssistantActions,
 }

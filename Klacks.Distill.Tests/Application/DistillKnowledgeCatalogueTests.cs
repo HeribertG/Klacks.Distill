@@ -111,6 +111,35 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("others");
     }
 
+    [Test]
+    public void The_actions_nugget_names_confirmation_undo_and_the_excluded_list()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.AssistantActions);
+
+        text.ShouldContain("check icon");
+        text.ShouldContain("5 minutes");
+        text.ShouldContain("Any other message cancels it");
+        text.ShouldContain("undo icon");
+        text.ShouldContain("30 days");
+        text.ShouldContain("changed meanwhile");
+        text.ShouldContain("can never confirm");
+        text.ShouldContain("never sends anything");
+        text.ShouldContain("passwords");
+        text.ShouldContain("AI is off");
+        text.ShouldContain("stepped back");
+    }
+
+    [TestCase(DistillKnowledgeTopic.WhatTheAssistantCanDo)]
+    [TestCase(DistillKnowledgeTopic.DistillNeverSends)]
+    public void No_nugget_still_calls_the_assistant_read_only(DistillKnowledgeTopic topic)
+    {
+        var text = _knowledge.Read(topic);
+
+        text.ShouldNotContain("read-only");
+        text.ShouldNotContain("It reads only");
+        text.ShouldContain("assistant actions");
+    }
+
     [TestCase(DistillKnowledgeTopic.WhatGoesToTheModel)]
     [TestCase(DistillKnowledgeTopic.Pseudonymisation)]
     public void The_local_rule_is_described_as_a_judgement_by_the_address_only_and_does_not_promise_a_closed_house(DistillKnowledgeTopic topic)
