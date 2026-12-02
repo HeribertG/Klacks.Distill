@@ -135,7 +135,7 @@ public class HackerNewsApiClientTests
     [TestCase(HttpStatusCode.NotFound)]
     public async Task A_403_429_500_redirect_or_non_json_is_unavailable_kind(HttpStatusCode status)
     {
-        _api.Answer(FakeHackerNewsHttpHandler.ItemPath("8863"), FakeMastodonAnswer.WithStatus(status));
+        _api.Answer(FakeHackerNewsHttpHandler.ItemPath("8863"), FakeHttpAnswer.WithStatus(status));
 
         var result = await CreateClient().GetItemAsync(AccountId, "8863", CancellationToken.None);
 
@@ -149,7 +149,7 @@ public class HackerNewsApiClientTests
     {
         _api.Answer(
             FakeHackerNewsHttpHandler.UserPath(UserName),
-            new FakeMastodonAnswer(HttpStatusCode.OK, "<html>" + TextMarker + "</html>", MediaTypeNames.Text.Html));
+            new FakeHttpAnswer(HttpStatusCode.OK, "<html>" + TextMarker + "</html>", MediaTypeNames.Text.Html));
 
         (await CreateClient().GetUserAsync(AccountId, UserName, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
         LogShowsNoSecret();
@@ -160,7 +160,7 @@ public class HackerNewsApiClientTests
     {
         _api.Answer(
             FakeHackerNewsHttpHandler.UserPath(UserName),
-            FakeMastodonAnswer.Json("{\"id\":\"owner\",\"about\":\"" + new string('a', TwoMegabytes) + "\"}"));
+            FakeHttpAnswer.Json("{\"id\":\"owner\",\"about\":\"" + new string('a', TwoMegabytes) + "\"}"));
 
         (await CreateClient().GetUserAsync(AccountId, UserName, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.TooLarge);
     }

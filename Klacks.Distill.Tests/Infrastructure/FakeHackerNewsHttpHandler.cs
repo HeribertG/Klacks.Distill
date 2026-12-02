@@ -23,13 +23,13 @@ internal sealed class FakeHackerNewsHttpHandler : HttpMessageHandler
     private readonly Lock _gate = new();
     private readonly Dictionary<string, string> _users = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _items = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Func<FakeMastodonAnswer>> _answers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<FakeHttpAnswer>> _answers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Exception> _failures = new(StringComparer.Ordinal);
-    private readonly List<FakeMastodonRequest> _requests = [];
+    private readonly List<FakeHttpRequest> _requests = [];
 
-    internal Func<FakeMastodonRequest, CancellationToken, Task>? BeforeAnswer { get; set; }
+    internal Func<FakeHttpRequest, CancellationToken, Task>? BeforeAnswer { get; set; }
 
-    internal IReadOnlyList<FakeMastodonRequest> Requests
+    internal IReadOnlyList<FakeHttpRequest> Requests
     {
         get
         {
@@ -70,9 +70,9 @@ internal sealed class FakeHackerNewsHttpHandler : HttpMessageHandler
         }
     }
 
-    internal void Answer(string path, FakeMastodonAnswer answer) => Answer(path, () => answer);
+    internal void Answer(string path, FakeHttpAnswer answer) => Answer(path, () => answer);
 
-    internal void Answer(string path, Func<FakeMastodonAnswer> answer)
+    internal void Answer(string path, Func<FakeHttpAnswer> answer)
     {
         lock (_gate)
         {
@@ -104,7 +104,7 @@ internal sealed class FakeHackerNewsHttpHandler : HttpMessageHandler
         var query = QueryHelpers.ParseQuery(uri.Query).ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.Ordinal);
         var headers = request.Headers.ToDictionary(pair => pair.Key, pair => string.Join(",", pair.Value), StringComparer.OrdinalIgnoreCase);
         var path = uri.AbsolutePath.TrimStart('/');
-        var recorded = new FakeMastodonRequest(
+        var recorded = new FakeHttpRequest(
             request.Method, uri, path, query, body, request.Headers.Authorization?.Scheme, request.Headers.Authorization?.Parameter, headers);
         lock (_gate)
         {
@@ -116,7 +116,7 @@ internal sealed class FakeHackerNewsHttpHandler : HttpMessageHandler
             await before(recorded, cancellationToken);
         }
 
-        FakeMastodonAnswer answer;
+        FakeHttpAnswer answer;
         lock (_gate)
         {
             if (_failures.TryGetValue(path, out var failure))
@@ -142,21 +142,21 @@ internal sealed class FakeHackerNewsHttpHandler : HttpMessageHandler
         return response;
     }
 
-    private FakeMastodonAnswer Default(string path)
+    private FakeHttpAnswer Default(string path)
     {
         if (!path.EndsWith(JsonSuffix, StringComparison.Ordinal))
         {
-            return FakeMastodonAnswer.WithStatus(HttpStatusCode.NotFound);
+            return FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound);
         }
 
         var key = path[..^JsonSuffix.Length];
         if (key.StartsWith(UserPrefix, StringComparison.Ordinal))
         {
-            return FakeMastodonAnswer.Json(_users.GetValueOrDefault(key[UserPrefix.Length..], JsonNull));
+            return FakeHttpAnswer.Json(_users.GetValueOrDefault(key[UserPrefix.Length..], JsonNull));
         }
 
         return key.StartsWith(ItemPrefix, StringComparison.Ordinal)
-            ? FakeMastodonAnswer.Json(_items.GetValueOrDefault(key[ItemPrefix.Length..], JsonNull))
-            : FakeMastodonAnswer.WithStatus(HttpStatusCode.NotFound);
+            ? FakeHttpAnswer.Json(_items.GetValueOrDefault(key[ItemPrefix.Length..], JsonNull))
+            : FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound);
     }
 }

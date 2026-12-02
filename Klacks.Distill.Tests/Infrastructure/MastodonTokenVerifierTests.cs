@@ -118,7 +118,7 @@ public class MastodonTokenVerifierTests
     [Test]
     public async Task A_token_whose_app_check_was_forbidden_is_accepted_but_not_proven()
     {
-        _instance.Enqueue(AppPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(AppPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -175,7 +175,7 @@ public class MastodonTokenVerifierTests
     [Test]
     public async Task A_403_on_the_app_check_is_not_provable_and_goes_on()
     {
-        _instance.Enqueue(AppPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(AppPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -186,7 +186,7 @@ public class MastodonTokenVerifierTests
     [Test]
     public async Task A_403_on_the_identity_check_after_a_proven_app_check_names_profile()
     {
-        _instance.Enqueue(MePath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(MePath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -197,7 +197,7 @@ public class MastodonTokenVerifierTests
     [Test]
     public async Task A_403_on_the_list_probe_after_a_proven_app_check_names_read_notifications()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -208,8 +208,8 @@ public class MastodonTokenVerifierTests
     [Test]
     public async Task Both_missing_scopes_are_named_together()
     {
-        _instance.Enqueue(MePath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(MePath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -220,9 +220,9 @@ public class MastodonTokenVerifierTests
     [Test]
     public async Task A_403_everywhere_without_a_proven_app_check_is_unavailable_not_missing_scope()
     {
-        _instance.Enqueue(AppPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
-        _instance.Enqueue(MePath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(AppPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(MePath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -235,7 +235,7 @@ public class MastodonTokenVerifierTests
     [TestCase(ListPath)]
     public async Task A_401_at_any_step_is_refused(string path)
     {
-        _instance.Enqueue(path, FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized));
+        _instance.Enqueue(path, FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized));
 
         (await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonTokenCheckKind.Refused);
     }
@@ -245,7 +245,7 @@ public class MastodonTokenVerifierTests
     [TestCase(ListPath)]
     public async Task A_429_is_rate_limited_with_the_seconds(string path)
     {
-        _instance.Enqueue(path, FakeMastodonAnswer.WithStatus(
+        _instance.Enqueue(path, FakeHttpAnswer.WithStatus(
             HttpStatusCode.TooManyRequests, new Dictionary<string, string> { ["Retry-After"] = "17" }));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
@@ -257,7 +257,7 @@ public class MastodonTokenVerifierTests
     [Test]
     public async Task A_429_without_retry_after_gets_the_default_wait()
     {
-        _instance.Enqueue(AppPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.TooManyRequests));
+        _instance.Enqueue(AppPath, FakeHttpAnswer.WithStatus(HttpStatusCode.TooManyRequests));
 
         var check = await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -269,7 +269,7 @@ public class MastodonTokenVerifierTests
     [TestCase(ListPath)]
     public async Task A_failure_at_any_step_is_unavailable(string path)
     {
-        _instance.Enqueue(path, FakeMastodonAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        _instance.Enqueue(path, FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
 
         (await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonTokenCheckKind.Unavailable);
     }
@@ -307,7 +307,7 @@ public class MastodonTokenVerifierTests
     public async Task The_log_shows_no_token_host_or_scope_text()
     {
         _instance.OnJson(AppPath, MastodonTestJson.App(HostileScope));
-        _instance.Enqueue(AppPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(AppPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);
         await CreateVerifier().VerifyAsync(AccountId, Host, Token, CancellationToken.None);

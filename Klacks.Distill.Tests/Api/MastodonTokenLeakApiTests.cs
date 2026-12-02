@@ -46,9 +46,9 @@ public class MastodonTokenLeakApiTests
         await TestDatabase.ResetAsync();
         _instance = new FakeMastodonHttpHandler();
         _instance.On(AppPath, request => request.AuthorizationParameter == RefusedToken
-            ? FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized)
-            : FakeMastodonAnswer.Json(MastodonTestJson.App("read:notifications", "profile")));
-        _instance.On(MePath, request => FakeMastodonAnswer.Json(
+            ? FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized)
+            : FakeHttpAnswer.Json(MastodonTestJson.App("read:notifications", "profile")));
+        _instance.On(MePath, request => FakeHttpAnswer.Json(
             MastodonTestJson.Account(request.AuthorizationParameter == OtherToken ? OtherAccountId : AccountId, "owner", "Owner")));
         _instance.OnJson(ListPath, MastodonTestJson.List(MastodonTestJson.Notification("5550007654321", content: $"<p>{MessageText}</p>")));
     }

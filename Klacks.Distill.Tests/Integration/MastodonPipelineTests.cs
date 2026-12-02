@@ -209,7 +209,7 @@ public class MastodonPipelineTests
     public async Task A_401_marks_the_account_as_needing_a_new_token_and_writes_sign_in_required()
     {
         _rig.Server.Add(Note(1));
-        _rig.Server.Handler.Enqueue(FakeMastodonServer.ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized));
+        _rig.Server.Handler.Enqueue(FakeMastodonServer.ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized));
 
         await _rig.RunAsync();
 
@@ -229,7 +229,7 @@ public class MastodonPipelineTests
         _rig.Server.Add(Note(1));
         await _rig.RunAsync();
         _rig.Server.Add(Note(2));
-        _rig.Server.Handler.Enqueue(FakeMastodonServer.ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _rig.Server.Handler.Enqueue(FakeMastodonServer.ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         await _rig.RunAsync();
 
@@ -246,8 +246,8 @@ public class MastodonPipelineTests
         _rig.AddMentions(1, PageSize);
         _rig.Server.Handler.Enqueue(
             FakeMastodonServer.ListPath,
-            FakeMastodonAnswer.Json("[" + string.Join(",", Enumerable.Range(1, PageSize).Reverse().Select(number => Note(number).ToJsonString())) + "]"));
-        _rig.Server.Handler.Enqueue(FakeMastodonServer.ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.TooManyRequests));
+            FakeHttpAnswer.Json("[" + string.Join(",", Enumerable.Range(1, PageSize).Reverse().Select(number => Note(number).ToJsonString())) + "]"));
+        _rig.Server.Handler.Enqueue(FakeMastodonServer.ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.TooManyRequests));
 
         await _rig.RunAsync();
 

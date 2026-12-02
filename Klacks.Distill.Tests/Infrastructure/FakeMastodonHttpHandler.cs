@@ -13,11 +13,11 @@ namespace Klacks.Distill.Tests.Infrastructure;
 internal sealed class FakeMastodonHttpHandler : HttpMessageHandler
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, Queue<FakeMastodonAnswer>> _queued = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Func<FakeMastodonRequest, FakeMastodonAnswer>> _scripts = new(StringComparer.Ordinal);
-    private readonly List<FakeMastodonRequest> _requests = [];
+    private readonly Dictionary<string, Queue<FakeHttpAnswer>> _queued = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<FakeHttpRequest, FakeHttpAnswer>> _scripts = new(StringComparer.Ordinal);
+    private readonly List<FakeHttpRequest> _requests = [];
 
-    internal IReadOnlyList<FakeMastodonRequest> Requests
+    internal IReadOnlyList<FakeHttpRequest> Requests
     {
         get
         {
@@ -28,9 +28,9 @@ internal sealed class FakeMastodonHttpHandler : HttpMessageHandler
         }
     }
 
-    internal IReadOnlyList<FakeMastodonRequest> RequestsFor(string path) => Requests.Where(request => request.Path == path).ToList();
+    internal IReadOnlyList<FakeHttpRequest> RequestsFor(string path) => Requests.Where(request => request.Path == path).ToList();
 
-    internal void On(string path, Func<FakeMastodonRequest, FakeMastodonAnswer> script)
+    internal void On(string path, Func<FakeHttpRequest, FakeHttpAnswer> script)
     {
         lock (_gate)
         {
@@ -38,15 +38,15 @@ internal sealed class FakeMastodonHttpHandler : HttpMessageHandler
         }
     }
 
-    internal void OnJson(string path, string json) => On(path, _ => FakeMastodonAnswer.Json(json));
+    internal void OnJson(string path, string json) => On(path, _ => FakeHttpAnswer.Json(json));
 
-    internal void Enqueue(string path, FakeMastodonAnswer answer)
+    internal void Enqueue(string path, FakeHttpAnswer answer)
     {
         lock (_gate)
         {
             if (!_queued.TryGetValue(path, out var queue))
             {
-                queue = new Queue<FakeMastodonAnswer>();
+                queue = new Queue<FakeHttpAnswer>();
                 _queued[path] = queue;
             }
 
@@ -62,16 +62,16 @@ internal sealed class FakeMastodonHttpHandler : HttpMessageHandler
         var query = QueryHelpers.ParseQuery(uri.Query).ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.Ordinal);
         var headers = request.Headers.ToDictionary(pair => pair.Key, pair => string.Join(",", pair.Value), StringComparer.OrdinalIgnoreCase);
         var path = uri.AbsolutePath.TrimStart('/');
-        var recorded = new FakeMastodonRequest(
+        var recorded = new FakeHttpRequest(
             request.Method, uri, path, query, body, request.Headers.Authorization?.Scheme, request.Headers.Authorization?.Parameter, headers);
 
-        FakeMastodonAnswer answer;
+        FakeHttpAnswer answer;
         lock (_gate)
         {
             _requests.Add(recorded);
             answer = _queued.TryGetValue(path, out var queue) && queue.Count > 0
                 ? queue.Dequeue()
-                : _scripts.TryGetValue(path, out var script) ? script(recorded) : FakeMastodonAnswer.WithStatus(HttpStatusCode.NotFound);
+                : _scripts.TryGetValue(path, out var script) ? script(recorded) : FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound);
         }
 
         var response = new HttpResponseMessage(answer.Status)

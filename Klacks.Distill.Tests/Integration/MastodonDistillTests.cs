@@ -107,7 +107,7 @@ public class MastodonDistillTests
         _rig.Server.Add(Note(1));
         await _rig.RunAsync();
         _rig.Llm.Configured = true;
-        _rig.Server.Handler.On(FakeMastodonServer.OnePathPrefix + Id(1), _ => FakeMastodonAnswer.WithStatus(HttpStatusCode.NotFound));
+        _rig.Server.Handler.On(FakeMastodonServer.OnePathPrefix + Id(1), _ => FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound));
 
         var result = await _rig.RunAsync();
 
@@ -149,7 +149,7 @@ public class MastodonDistillTests
             _ =>
             {
                 _rig.Time.Advance(SlackDefaults.AccountReadTimeLimit + TimeSpan.FromSeconds(1));
-                return FakeMastodonAnswer.Json(Note(1).ToJsonString());
+                return FakeHttpAnswer.Json(Note(1).ToJsonString());
             });
 
         await _rig.RunAsync();
@@ -166,7 +166,7 @@ public class MastodonDistillTests
         _rig.Server.Add(Note(1));
         await _rig.RunAsync();
         _rig.Llm.Configured = true;
-        _rig.Server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(1), FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized));
+        _rig.Server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(1), FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized));
 
         await _rig.RunAsync();
 

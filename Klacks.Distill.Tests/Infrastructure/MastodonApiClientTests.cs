@@ -225,7 +225,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_401_is_sign_in_required()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -236,7 +236,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_403_is_forbidden_and_is_not_called_missing_scope()
     {
-        _instance.Enqueue(MePath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _instance.Enqueue(MePath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var result = await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -250,7 +250,7 @@ public class MastodonApiClientTests
         {
             ["WWW-Authenticate"] = "Bearer realm=\"Doorkeeper\", error=\"insufficient_scope\", error_description=\"The request requires higher privileges\"",
         };
-        _instance.Enqueue(MePath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden, headers));
+        _instance.Enqueue(MePath, FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden, headers));
 
         var result = await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None);
 
@@ -271,9 +271,9 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_429_is_rate_limited_and_carries_a_numeric_retry_after()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(
+        _instance.Enqueue(ListPath, FakeHttpAnswer.WithStatus(
             HttpStatusCode.TooManyRequests, new Dictionary<string, string> { ["Retry-After"] = "17" }));
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.TooManyRequests));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.TooManyRequests));
         var client = CreateClient();
 
         var first = await client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
@@ -289,9 +289,9 @@ public class MastodonApiClientTests
     public async Task A_200_with_remaining_zero_is_ok_and_marks_the_result_as_limit_reached()
     {
         var notification = MastodonTestJson.Notification("77");
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Json(
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Json(
             MastodonTestJson.List(notification), new Dictionary<string, string> { ["X-RateLimit-Remaining"] = "0" }));
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Json(
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Json(
             MastodonTestJson.List(notification), new Dictionary<string, string> { ["X-RateLimit-Remaining"] = "42" }));
         var client = CreateClient();
 
@@ -307,7 +307,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_redirect_is_failed_and_is_not_followed()
     {
-        _instance.On(ListPath, _ => FakeMastodonAnswer.WithStatus(
+        _instance.On(ListPath, _ => FakeHttpAnswer.WithStatus(
             HttpStatusCode.Found, new Dictionary<string, string> { ["Location"] = "http://127.0.0.1/api/v1/notifications" }));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
@@ -319,8 +319,8 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_non_json_answer_is_failed()
     {
-        _instance.Enqueue(MePath, new FakeMastodonAnswer(HttpStatusCode.OK, "<html></html>", "text/html"));
-        _instance.Enqueue(MePath, FakeMastodonAnswer.Json("this is not json"));
+        _instance.Enqueue(MePath, new FakeHttpAnswer(HttpStatusCode.OK, "<html></html>", "text/html"));
+        _instance.Enqueue(MePath, FakeHttpAnswer.Json("this is not json"));
 
         var client = CreateClient();
 
@@ -341,7 +341,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_streamed_answer_of_unknown_length_over_two_megabytes_is_too_large_by_the_streamed_cap()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new GeneratedStream(TwoMegabytes + 1)));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Streamed(() => new GeneratedStream(TwoMegabytes + 1)));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -351,7 +351,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task An_answer_whose_content_length_understates_the_body_is_too_large_by_the_streamed_cap()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new GeneratedStream(TwoMegabytes + 1), declaredLength: DeclaredSmallLength));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Streamed(() => new GeneratedStream(TwoMegabytes + 1), declaredLength: DeclaredSmallLength));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -361,7 +361,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_streamed_answer_of_unknown_length_within_the_cap_is_read()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new GeneratedStream(TwoMegabytes)));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Streamed(() => new GeneratedStream(TwoMegabytes)));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -373,7 +373,7 @@ public class MastodonApiClientTests
     public async Task An_answer_with_a_content_length_over_the_cap_is_too_large_before_any_body_is_read()
     {
         var read = false;
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new ProbeStream(() => read = true), declaredLength: TwoMegabytes + 1));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Streamed(() => new ProbeStream(() => read = true), declaredLength: TwoMegabytes + 1));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -414,7 +414,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_wrong_media_type_over_two_megabytes_is_failed_not_too_large()
     {
-        _instance.Enqueue(ListPath, new FakeMastodonAnswer(HttpStatusCode.OK, new string(' ', TwoMegabytes + 1), "text/html"));
+        _instance.Enqueue(ListPath, new FakeHttpAnswer(HttpStatusCode.OK, new string(' ', TwoMegabytes + 1), "text/html"));
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
@@ -424,7 +424,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_body_that_stalls_after_the_headers_is_failed_after_the_client_timeout_and_not_waited_for_ever()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new StalledStream()));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Streamed(() => new StalledStream()));
         var client = CreateClient(TimeSpan.FromMilliseconds(BodyTimeoutMilliseconds));
 
         var call = client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
@@ -440,7 +440,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_caller_cancellation_during_a_stalled_body_still_propagates()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Streamed(() => new StalledStream()));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Streamed(() => new StalledStream()));
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(BodyTimeoutMilliseconds));
 
         var call = CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, cancellation.Token);
@@ -476,7 +476,7 @@ public class MastodonApiClientTests
     [Test]
     public async Task The_link_header_is_ignored()
     {
-        _instance.On(ListPath, _ => FakeMastodonAnswer.Json(
+        _instance.On(ListPath, _ => FakeHttpAnswer.Json(
             MastodonTestJson.List(MastodonTestJson.Notification("77")),
             new Dictionary<string, string> { ["Link"] = "<http://127.0.0.1/api/v1/notifications?max_id=5>; rel=\"next\"" }));
 
@@ -538,8 +538,8 @@ public class MastodonApiClientTests
     [Test]
     public async Task An_app_answer_with_scopes_as_an_array_or_as_a_string_gives_the_scopes()
     {
-        _instance.Enqueue(AppPath, FakeMastodonAnswer.Json(MastodonTestJson.App("read:notifications", "profile")));
-        _instance.Enqueue(AppPath, FakeMastodonAnswer.Json("{\"scopes\":\"read:notifications profile\"}"));
+        _instance.Enqueue(AppPath, FakeHttpAnswer.Json(MastodonTestJson.App("read:notifications", "profile")));
+        _instance.Enqueue(AppPath, FakeHttpAnswer.Json("{\"scopes\":\"read:notifications profile\"}"));
         var client = CreateClient();
 
         var fromArray = (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Value!;
@@ -620,8 +620,8 @@ public class MastodonApiClientTests
     [Test]
     public async Task One_notification_is_read_by_its_id_and_a_noise_type_is_gone()
     {
-        _instance.Enqueue(OnePath, FakeMastodonAnswer.Json(MastodonTestJson.Notification("77", content: $"<p>{TextMarker}</p>")));
-        _instance.Enqueue(OnePath, FakeMastodonAnswer.Json(MastodonTestJson.Notification("77", type: "favourite")));
+        _instance.Enqueue(OnePath, FakeHttpAnswer.Json(MastodonTestJson.Notification("77", content: $"<p>{TextMarker}</p>")));
+        _instance.Enqueue(OnePath, FakeHttpAnswer.Json(MastodonTestJson.Notification("77", type: "favourite")));
         var client = CreateClient();
 
         var found = await client.GetNotificationAsync(AccountId, Host, Token, "77", OwnId, CancellationToken.None);
@@ -635,8 +635,8 @@ public class MastodonApiClientTests
     [Test]
     public async Task A_failing_call_logs_the_route_the_account_and_the_kind_but_no_secret()
     {
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.Json(MastodonTestJson.List(MastodonTestJson.Notification("77", content: $"<p>{TextMarker}</p>"))));
-        _instance.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.Json(MastodonTestJson.List(MastodonTestJson.Notification("77", content: $"<p>{TextMarker}</p>"))));
+        _instance.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized));
         var client = CreateClient();
 
         await client.ListMentionsAsync(AccountId, Host, Token, "5", null, OwnId, PageLimit, CancellationToken.None);

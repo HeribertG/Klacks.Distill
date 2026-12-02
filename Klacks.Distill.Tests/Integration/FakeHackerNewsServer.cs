@@ -14,7 +14,7 @@ namespace Klacks.Distill.Tests.Integration;
 internal sealed partial class FakeHackerNewsServer : IDisposable
 {
     private readonly List<long> _submitted = [];
-    private readonly List<FakeMastodonRequest> _violations = [];
+    private readonly List<FakeHttpRequest> _violations = [];
     private readonly string _userName;
 
     internal FakeHackerNewsServer(string userName)
@@ -26,9 +26,9 @@ internal sealed partial class FakeHackerNewsServer : IDisposable
 
     internal FakeHackerNewsHttpHandler Handler { get; }
 
-    internal Action<FakeMastodonRequest>? DuringRequest { get; set; }
+    internal Action<FakeHttpRequest>? DuringRequest { get; set; }
 
-    internal IReadOnlyList<FakeMastodonRequest> Violations => [.. _violations];
+    internal IReadOnlyList<FakeHttpRequest> Violations => [.. _violations];
 
     internal static string Text(long id) => id.ToString(CultureInfo.InvariantCulture);
 
@@ -45,7 +45,7 @@ internal sealed partial class FakeHackerNewsServer : IDisposable
 
     internal void AddItem(long id, string json) => Handler.SetItem(Text(id), json);
 
-    internal void RemoveUser() => Handler.Answer(FakeHackerNewsHttpHandler.UserPath(_userName), FakeMastodonAnswer.Json("null"));
+    internal void RemoveUser() => Handler.Answer(FakeHackerNewsHttpHandler.UserPath(_userName), FakeHttpAnswer.Json("null"));
 
     public void Dispose() => Handler.Dispose();
 
@@ -54,7 +54,7 @@ internal sealed partial class FakeHackerNewsServer : IDisposable
 
     private void PublishUser() => Handler.SetUser(_userName, HackerNewsTestJson.User(_userName, [.. _submitted]));
 
-    private Task CheckAsync(FakeMastodonRequest request, CancellationToken cancellationToken)
+    private Task CheckAsync(FakeHttpRequest request, CancellationToken cancellationToken)
     {
         if (request.HttpMethod != HttpMethod.Get
             || !string.Equals(request.Uri.Host, FakeHackerNewsHttpHandler.ApiHost, StringComparison.Ordinal)

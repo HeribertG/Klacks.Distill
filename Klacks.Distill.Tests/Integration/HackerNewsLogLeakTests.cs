@@ -107,21 +107,21 @@ public class HackerNewsLogLeakTests
                 rig.Server.RemoveUser();
                 break;
             case LeakPath.Forbidden:
-                handler.Answer(userPath, new FakeMastodonAnswer(HttpStatusCode.Forbidden, body));
+                handler.Answer(userPath, new FakeHttpAnswer(HttpStatusCode.Forbidden, body));
                 break;
             case LeakPath.ServerError:
-                handler.Answer(userPath, new FakeMastodonAnswer(HttpStatusCode.InternalServerError, body));
+                handler.Answer(userPath, new FakeHttpAnswer(HttpStatusCode.InternalServerError, body));
                 break;
             case LeakPath.Redirect:
-                handler.Answer(userPath, new FakeMastodonAnswer(
+                handler.Answer(userPath, new FakeHttpAnswer(
                     HttpStatusCode.Redirect, body, Headers: new Dictionary<string, string> { ["Location"] = "https://evil.example/" + all }));
                 break;
             case LeakPath.PrivateAddress:
-                handler.Answer(userPath, new FakeMastodonAnswer(
+                handler.Answer(userPath, new FakeHttpAnswer(
                     HttpStatusCode.TemporaryRedirect, body, Headers: new Dictionary<string, string> { ["Location"] = "http://10.0.0.1/" + all }));
                 break;
             case LeakPath.NotJson:
-                handler.Answer(userPath, new FakeMastodonAnswer(HttpStatusCode.OK, all, MediaTypeNames.Text.Html));
+                handler.Answer(userPath, new FakeHttpAnswer(HttpStatusCode.OK, all, MediaTypeNames.Text.Html));
                 break;
             case LeakPath.Exception:
                 handler.Fail(userPath, new HttpRequestException(all));

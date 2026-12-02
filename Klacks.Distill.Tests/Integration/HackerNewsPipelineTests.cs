@@ -150,7 +150,7 @@ public class HackerNewsPipelineTests
         _rig.AddStoryWithReplies(1, 1);
         await _rig.RunAsync();
         _rig.AddStoryWithReplies(1, 2);
-        _rig.Server.Handler.Answer(FakeHackerNewsHttpHandler.ItemPath(ReplyId(2).ToString()), FakeMastodonAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        _rig.Server.Handler.Answer(FakeHackerNewsHttpHandler.ItemPath(ReplyId(2).ToString()), FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
 
         await _rig.RunAsync();
 
@@ -200,7 +200,7 @@ public class HackerNewsPipelineTests
     public async Task The_account_is_never_marked_as_needing_sign_in(HttpStatusCode status)
     {
         _rig.AddStoryWithReplies(1, 1);
-        _rig.Server.Handler.Answer(FakeHackerNewsHttpHandler.UserPath(_rig.Owner), FakeMastodonAnswer.WithStatus(status));
+        _rig.Server.Handler.Answer(FakeHackerNewsHttpHandler.UserPath(_rig.Owner), FakeHttpAnswer.WithStatus(status));
 
         await _rig.RunAsync();
         await _rig.RunAsync();

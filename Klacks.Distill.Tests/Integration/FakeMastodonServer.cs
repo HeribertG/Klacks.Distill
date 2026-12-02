@@ -37,11 +37,11 @@ internal sealed class FakeMastodonServer : IDisposable
 
     internal bool HonoursTypes { get; set; } = true;
 
-    internal Action<FakeMastodonRequest>? DuringList { get; set; }
+    internal Action<FakeHttpRequest>? DuringList { get; set; }
 
-    internal IReadOnlyList<FakeMastodonRequest> ListRequests => Handler.RequestsFor(ListPath);
+    internal IReadOnlyList<FakeHttpRequest> ListRequests => Handler.RequestsFor(ListPath);
 
-    internal IReadOnlyList<FakeMastodonRequest> Violations =>
+    internal IReadOnlyList<FakeHttpRequest> Violations =>
         Handler.Requests
             .Where(request => request.HttpMethod != HttpMethod.Get
                 || !(AllowedPaths.Contains(request.Path, StringComparer.Ordinal)
@@ -52,7 +52,7 @@ internal sealed class FakeMastodonServer : IDisposable
     {
         _notifications.Add(notification);
         var id = (string)notification["id"]!;
-        Handler.On(OnePathPrefix + id, _ => FakeMastodonAnswer.Json(notification.ToJsonString()));
+        Handler.On(OnePathPrefix + id, _ => FakeHttpAnswer.Json(notification.ToJsonString()));
     }
 
     internal void Add(params JsonObject[] notifications)
@@ -68,7 +68,7 @@ internal sealed class FakeMastodonServer : IDisposable
     private static int Compare(string left, string right) =>
         left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left, right);
 
-    internal FakeMastodonAnswer Answer(FakeMastodonRequest request)
+    internal FakeHttpAnswer Answer(FakeHttpRequest request)
     {
         DuringList?.Invoke(request);
         var limit = request.Query.TryGetValue("limit", out var raw) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
@@ -96,6 +96,6 @@ internal sealed class FakeMastodonServer : IDisposable
         }
 
         var body = "[" + string.Join(",", page.Reverse().Select(notification => notification.ToJsonString())) + "]";
-        return new FakeMastodonAnswer(HttpStatusCode.OK, body);
+        return new FakeHttpAnswer(HttpStatusCode.OK, body);
     }
 }

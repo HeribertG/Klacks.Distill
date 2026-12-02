@@ -175,7 +175,7 @@ public class HackerNewsChatReaderTests
         OwnStory(Story, Now.AddDays(-2), Range(1, 5));
         Replies(1, 5, n => Now.AddDays(-1).AddMinutes(n));
         User(Story);
-        _api.Answer(ItemPath(ReplyBase + 3), FakeMastodonAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        _api.Answer(ItemPath(ReplyBase + 3), FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
 
         var result = await FetchAsync(Account());
 
@@ -256,7 +256,7 @@ public class HackerNewsChatReaderTests
     {
         OwnStory(Story, Now.AddDays(-1), ReplyBase + 4001);
         User(Story);
-        _api.Answer(ItemPath(Story), FakeMastodonAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        _api.Answer(ItemPath(Story), FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
         var cursors = new[] { Cursor("4000") };
 
         var result = await FetchAsync(Account(), cursors);
@@ -319,7 +319,7 @@ public class HackerNewsChatReaderTests
         OwnStory(Story, Now.AddDays(-1), Range(3, 3));
         Replies(3, 5, n => Now.AddHours(-5).AddMinutes(n));
         User(Story);
-        _api.Answer(ItemPath(ReplyBase + 4), FakeMastodonAnswer.WithStatus(HttpStatusCode.Forbidden));
+        _api.Answer(ItemPath(ReplyBase + 4), FakeHttpAnswer.WithStatus(HttpStatusCode.Forbidden));
 
         var result = await FetchAsync(Account(), [Cursor(Id(2))]);
 
@@ -471,7 +471,7 @@ public class HackerNewsChatReaderTests
     [TestCase(HttpStatusCode.Found)]
     public async Task Any_non_200_writes_unavailable_and_never_sign_in_required(HttpStatusCode status)
     {
-        _api.Answer(UserPath(), FakeMastodonAnswer.WithStatus(status));
+        _api.Answer(UserPath(), FakeHttpAnswer.WithStatus(status));
         var cursors = new[] { Cursor("4000") };
 
         var result = await FetchAsync(Account(), cursors);
@@ -603,7 +603,7 @@ public class HackerNewsChatReaderTests
     [Test]
     public async Task A_re_read_that_fails_is_failed_and_a_cancelled_one_unavailable()
     {
-        _api.Answer(ItemPath(ReplyBase + 1), FakeMastodonAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        _api.Answer(ItemPath(ReplyBase + 1), FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 

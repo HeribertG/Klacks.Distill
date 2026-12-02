@@ -359,7 +359,7 @@ public class MastodonChatReaderTests
     {
         _server.HonoursTypes = false;
         _server.Add(Note(11, created: Now.AddHours(-1)), Note(12, "favourite"));
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.Json(
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.Json(
             "[" + Note(12, "favourite").ToJsonString() + "," + Note(11, created: Now.AddHours(-1)).ToJsonString() + "]",
             new Dictionary<string, string> { [FakeMastodonServer.RemainingHeader] = "0" }));
 
@@ -373,9 +373,9 @@ public class MastodonChatReaderTests
     [Test]
     public async Task When_a_failure_ends_the_pass_after_a_good_page_the_cursor_stops_at_the_newest_message_handled()
     {
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.Json(
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.Json(
             "[" + string.Join(",", Enumerable.Range(11, PageSize).Select(n => Note(n, n == 10 + PageSize ? "favourite" : "mention", Now.AddHours(-1).AddSeconds(n)).ToJsonString())) + "]"));
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.TooManyRequests));
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.TooManyRequests));
 
         var result = await FetchAsync(Account(), [Cursor(Id(10))]);
 
@@ -387,7 +387,7 @@ public class MastodonChatReaderTests
     [Test]
     public async Task A_401_returns_sign_in_required_and_no_cursor_change()
     {
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized));
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized));
         var cursors = new[] { Cursor(Id(10)) };
 
         var result = await FetchAsync(Account(), cursors);
@@ -401,7 +401,7 @@ public class MastodonChatReaderTests
     [Test]
     public async Task A_403_returns_unavailable_never_missing_scope()
     {
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.WithStatus(
             HttpStatusCode.Forbidden, new Dictionary<string, string> { ["WWW-Authenticate"] = "Bearer error=\"insufficient_scope\"" }));
         var cursors = new[] { Cursor(Id(10)) };
 
@@ -416,9 +416,9 @@ public class MastodonChatReaderTests
     public async Task A_429_after_a_good_page_returns_the_good_page_with_the_rate_limited_error()
     {
         AddRange(11, 10 + PageSize, n => Now.AddHours(-1).AddSeconds(n));
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.Json(
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.Json(
             "[" + string.Join(",", Enumerable.Range(11, PageSize).Reverse().Select(n => Note(n, "mention", Now.AddHours(-1).AddSeconds(n)).ToJsonString())) + "]"));
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.TooManyRequests));
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.TooManyRequests));
 
         var result = await FetchAsync(Account(), [Cursor(Id(10))]);
 
@@ -432,7 +432,7 @@ public class MastodonChatReaderTests
     public async Task A_200_with_remaining_zero_uses_the_page_makes_no_further_request_and_reports_rate_limited()
     {
         AddRange(11, 10 + PageSize + 10, n => Now.AddHours(-1).AddSeconds(n));
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.Json(
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.Json(
             "[" + string.Join(",", Enumerable.Range(11, PageSize).Reverse().Select(n => Note(n, "mention", Now.AddHours(-1).AddSeconds(n)).ToJsonString())) + "]",
             new Dictionary<string, string> { [FakeMastodonServer.RemainingHeader] = "0" }));
 
@@ -449,7 +449,7 @@ public class MastodonChatReaderTests
     [TestCase(HttpStatusCode.Redirect)]
     public async Task A_failure_on_the_first_request_returns_unavailable_and_the_old_cursors(HttpStatusCode status)
     {
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(status));
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.WithStatus(status));
         var cursors = new[] { Cursor(Id(10)) };
 
         var result = await FetchAsync(Account(), cursors);
@@ -491,7 +491,7 @@ public class MastodonChatReaderTests
     [Test]
     public async Task A_page_that_only_holds_older_ids_than_the_stored_cursor_does_not_move_the_cursor_back()
     {
-        _server.Handler.On(ListPath, _ => FakeMastodonAnswer.Json("[" + Note(5, created: Now.AddHours(-3)).ToJsonString() + "]"));
+        _server.Handler.On(ListPath, _ => FakeHttpAnswer.Json("[" + Note(5, created: Now.AddHours(-3)).ToJsonString() + "]"));
         var stored = Cursor(Id(10));
 
         var result = await FetchAsync(Account(), [stored]);
@@ -505,10 +505,10 @@ public class MastodonChatReaderTests
     {
         const string Huge = "999999999999999999999999";
         var huge = MastodonTestJson.Notification(Huge, created: Iso(Now.AddHours(-1)));
-        _server.Handler.On(ListPath, _ => FakeMastodonAnswer.Json("[" + huge + "]"));
+        _server.Handler.On(ListPath, _ => FakeHttpAnswer.Json("[" + huge + "]"));
 
         var first = await FetchAsync(Account(), [Cursor(Id(10))]);
-        _server.Handler.On(ListPath, _ => FakeMastodonAnswer.Json("[" + Note(11).ToJsonString() + "]"));
+        _server.Handler.On(ListPath, _ => FakeHttpAnswer.Json("[" + Note(11).ToJsonString() + "]"));
         var second = await FetchAsync(Account(), first.Cursors);
 
         first.Cursors.Single().LastTs.ShouldBe(Huge);
@@ -596,7 +596,7 @@ public class MastodonChatReaderTests
     {
         using var cancellation = new CancellationTokenSource();
         AddRange(11, 10 + PageSize, n => Now.AddHours(-1).AddSeconds(n));
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.Json(
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.Json(
             "[" + string.Join(",", Enumerable.Range(11, PageSize).Reverse().Select(n => Note(n, "mention", Now.AddHours(-1).AddSeconds(n)).ToJsonString())) + "]"));
         _server.Handler.On(ListPath, _ =>
         {
@@ -732,7 +732,7 @@ public class MastodonChatReaderTests
     public async Task A_failing_read_logs_no_token_host_id_or_text()
     {
         _server.Add(Note(11, content: "<p>" + TextMarker + "</p>", created: Now.AddHours(-1)));
-        _server.Handler.Enqueue(ListPath, FakeMastodonAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        _server.Handler.Enqueue(ListPath, FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
 
         await FetchAsync(Account(), [Cursor(Id(10))]);
         await FetchAsync(Account(), [Cursor(Id(10))]);
@@ -790,7 +790,7 @@ public class MastodonChatReaderTests
     [Test]
     public async Task A_401_on_the_re_read_is_sign_in_required()
     {
-        _server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(11), FakeMastodonAnswer.WithStatus(HttpStatusCode.Unauthorized));
+        _server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(11), FakeHttpAnswer.WithStatus(HttpStatusCode.Unauthorized));
 
         var result = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), StoredRef(ExternalId(11)), NoIds, CancellationToken.None);
 
@@ -800,7 +800,7 @@ public class MastodonChatReaderTests
     [Test]
     public async Task A_429_on_the_re_read_is_unavailable()
     {
-        _server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(11), FakeMastodonAnswer.WithStatus(HttpStatusCode.TooManyRequests));
+        _server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(11), FakeHttpAnswer.WithStatus(HttpStatusCode.TooManyRequests));
 
         var result = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), StoredRef(ExternalId(11)), NoIds, CancellationToken.None);
 
@@ -811,7 +811,7 @@ public class MastodonChatReaderTests
     [TestCase(HttpStatusCode.Forbidden)]
     public async Task Another_failure_on_the_re_read_is_failed(HttpStatusCode status)
     {
-        _server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(11), FakeMastodonAnswer.WithStatus(status));
+        _server.Handler.Enqueue(FakeMastodonServer.OnePathPrefix + Id(11), FakeHttpAnswer.WithStatus(status));
 
         var result = await _reader.FetchStoredAsync(Account(), MailboxCredential.AccessToken(Token), StoredRef(ExternalId(11)), NoIds, CancellationToken.None);
 
@@ -858,7 +858,7 @@ public class MastodonChatReaderTests
         fromNotifyOnly.Message!.BodyText.Length.ShouldBeLessThanOrEqualTo(FieldLimits.NotifyPreviewMaxLength);
     }
 
-    private static FakeMastodonAnswer TooLargeAnswer() => FakeMastodonAnswer.Json("[" + new string(' ', TwoMegabytes + 1) + "]");
+    private static FakeHttpAnswer TooLargeAnswer() => FakeHttpAnswer.Json("[" + new string(' ', TwoMegabytes + 1) + "]");
 
     private void ServeTooLargeAbove(int largestOkLimit) =>
         _server.Handler.On(ListPath, request =>

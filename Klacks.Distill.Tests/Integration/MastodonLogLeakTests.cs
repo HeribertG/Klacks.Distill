@@ -110,24 +110,24 @@ public class MastodonLogLeakTests
         switch (path)
         {
             case LeakPath.Unauthorized:
-                handler.Enqueue(FakeMastodonServer.ListPath, new FakeMastodonAnswer(HttpStatusCode.Unauthorized, body));
+                handler.Enqueue(FakeMastodonServer.ListPath, new FakeHttpAnswer(HttpStatusCode.Unauthorized, body));
                 break;
             case LeakPath.Forbidden:
-                handler.Enqueue(FakeMastodonServer.ListPath, new FakeMastodonAnswer(HttpStatusCode.Forbidden, body));
+                handler.Enqueue(FakeMastodonServer.ListPath, new FakeHttpAnswer(HttpStatusCode.Forbidden, body));
                 break;
             case LeakPath.RateLimited:
-                handler.Enqueue(FakeMastodonServer.ListPath, new FakeMastodonAnswer(
+                handler.Enqueue(FakeMastodonServer.ListPath, new FakeHttpAnswer(
                     HttpStatusCode.TooManyRequests, body, Headers: new Dictionary<string, string> { ["Retry-After"] = "30" }));
                 break;
             case LeakPath.ServerError:
-                handler.Enqueue(FakeMastodonServer.ListPath, new FakeMastodonAnswer(HttpStatusCode.InternalServerError, body));
+                handler.Enqueue(FakeMastodonServer.ListPath, new FakeHttpAnswer(HttpStatusCode.InternalServerError, body));
                 break;
             case LeakPath.Redirect:
-                handler.Enqueue(FakeMastodonServer.ListPath, new FakeMastodonAnswer(
+                handler.Enqueue(FakeMastodonServer.ListPath, new FakeHttpAnswer(
                     HttpStatusCode.Redirect, body, Headers: new Dictionary<string, string> { ["Location"] = "https://" + HostMarker + "/" + all }));
                 break;
             case LeakPath.NotJson:
-                handler.Enqueue(FakeMastodonServer.ListPath, new FakeMastodonAnswer(HttpStatusCode.OK, all, MediaTypeNames.Text.Html));
+                handler.Enqueue(FakeMastodonServer.ListPath, new FakeHttpAnswer(HttpStatusCode.OK, all, MediaTypeNames.Text.Html));
                 break;
             case LeakPath.Exception:
                 handler.On(FakeMastodonServer.ListPath, _ => throw new HttpRequestException(all));
