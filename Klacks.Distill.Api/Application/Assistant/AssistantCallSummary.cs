@@ -28,6 +28,7 @@ internal static class AssistantCallSummary
     private const string Separator = ", ";
     private const string WordsFormat = "<{0} words>";
     private const string InvalidValue = "<invalid>";
+    private const string IdsFormat = "<{0} ids>";
     private const string LargeNumber = "<large number>";
     private const int MaxRenderedInteger = 999_999;
     private const string TrueText = "true";
@@ -44,6 +45,13 @@ internal static class AssistantCallSummary
                 continue;
             }
 
+            if (parameter.Type == SkillParameterType.IdList)
+            {
+                value = AssistantIdListReader.TryRead(raw, out var ids)
+                    ? string.Format(CultureInfo.InvariantCulture, IdsFormat, ids.Count)
+                    : InvalidValue;
+            }
+
             if (!first)
             {
                 builder.Append(Separator);
@@ -58,6 +66,7 @@ internal static class AssistantCallSummary
 
     private static string Render(SkillParameter parameter, object value) => parameter.Type switch
     {
+        SkillParameterType.IdList => (string)value,
         SkillParameterType.Enum => parameter.EnumValues?.FirstOrDefault(entry =>
             value is string text && string.Equals(entry, text.Trim(), StringComparison.OrdinalIgnoreCase)) ?? InvalidValue,
         SkillParameterType.Integer => SkillParameterConverter.TryConvert(typeof(int), value, out var integer) && integer is int number

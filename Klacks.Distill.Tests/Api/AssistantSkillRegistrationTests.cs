@@ -11,13 +11,14 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The assistant's read skills and its catalogue are registered in the real application: a scope resolves the catalogue with the ten
-/// skills, all read-only, and the read side of the usage is the same repository the pipeline writes through.
+/// The assistant's skills and its catalogue are registered in the real application: a scope resolves the catalogue with the eleven
+/// read-only skills and the seven action skills (which say they are not read-only), the proposer and the one store of the open proposal, and the read side of the usage is the same repository the pipeline writes through.
 /// </summary>
 [TestFixture]
 public class AssistantSkillRegistrationTests
 {
-    private const int ReadSkillCount = 10;
+    private const int ReadSkillCount = 11;
+    private const int ActionSkillCount = 7;
 
     private DistillApiFactory _factory = null!;
 
@@ -32,15 +33,19 @@ public class AssistantSkillRegistrationTests
     public void OneTimeTearDown() => _factory.Dispose();
 
     [Test]
-    public async Task A_scope_resolves_the_catalogue_with_the_ten_read_skills()
+    public async Task A_scope_resolves_the_catalogue_with_the_read_and_the_action_skills()
     {
         await using var scope = _factory.Services.CreateAsyncScope();
 
         var catalogue = scope.ServiceProvider.GetRequiredService<AssistantSkillCatalogue>();
 
-        catalogue.Skills.Count.ShouldBe(ReadSkillCount);
-        catalogue.Skills.ShouldAllBe(skill => skill.IsReadOnly);
-        catalogue.Functions.Count.ShouldBe(ReadSkillCount);
+        catalogue.Skills.Count(skill => skill.IsReadOnly && skill is not IAssistantActionSkill).ShouldBe(ReadSkillCount);
+        catalogue.Skills.Count(skill => !skill.IsReadOnly && skill is IAssistantActionSkill).ShouldBe(ActionSkillCount);
+        catalogue.Functions.Count.ShouldBe(ReadSkillCount + ActionSkillCount);
+        scope.ServiceProvider.GetRequiredService<IAssistantActionProposer>().ShouldNotBeNull();
+        await using var other = _factory.Services.CreateAsyncScope();
+        other.ServiceProvider.GetRequiredService<IPendingAssistantActionStore>()
+            .ShouldBeSameAs(scope.ServiceProvider.GetRequiredService<IPendingAssistantActionStore>());
     }
 
     [Test]

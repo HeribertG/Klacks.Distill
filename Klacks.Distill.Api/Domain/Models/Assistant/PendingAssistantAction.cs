@@ -26,7 +26,7 @@ public sealed record PendingAssistantAction(
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append(nameof(Kind)).Append(" = ").Append(Kind).Append(", ");
-        builder.Append(nameof(TargetIds)).Append(" count = ").Append(TargetIds.Count);
+        builder.Append(nameof(TargetIds)).Append(" count = ").Append(TargetIds?.Count ?? 0);
         return true;
     }
 }

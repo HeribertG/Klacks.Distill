@@ -25,6 +25,12 @@ public static class SkillParameterTypeValidator
         foreach (var parameter in declared)
         {
             parameters.TryGetValue(parameter.Name, out var raw);
+            if (parameter.Type == SkillParameterType.IdList)
+            {
+                ValidateIdList(parameter, raw, errors);
+                continue;
+            }
+
             if (raw is JsonElement { ValueKind: JsonValueKind.Object or JsonValueKind.Array })
             {
                 errors.Add(string.Format(AssistantSkillConstants.MustBeFormat, parameter.Name, Expected(parameter)));
@@ -53,8 +59,27 @@ public static class SkillParameterTypeValidator
         return errors;
     }
 
+    private static void ValidateIdList(SkillParameter parameter, object? raw, List<string> errors)
+    {
+        if (raw is null or JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined })
+        {
+            if (parameter.Required)
+            {
+                errors.Add(string.Format(AssistantSkillConstants.RequiredFormat, parameter.Name));
+            }
+
+            return;
+        }
+
+        if (!AssistantIdListReader.TryRead(raw, out _))
+        {
+            errors.Add(string.Format(AssistantSkillConstants.MustBeFormat, parameter.Name, AssistantSkillConstants.ExpectedIdList));
+        }
+    }
+
     private static string Expected(SkillParameter parameter) => parameter.Type switch
     {
+        SkillParameterType.IdList => AssistantSkillConstants.ExpectedIdList,
         SkillParameterType.Integer => AssistantSkillConstants.ExpectedInteger,
         SkillParameterType.Boolean => AssistantSkillConstants.ExpectedBoolean,
         SkillParameterType.Date => AssistantSkillConstants.ExpectedDate,

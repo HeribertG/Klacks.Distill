@@ -20,8 +20,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 /// failing command gives Failed; logs carry kind, origin, outcome, count and duration, never a value or a note.
 /// </summary>
 /// <param name="mediator">Sends the narrow commands</param>
-/// <param name="notes">Tells which notes the assistant may see</param>
-/// <param name="facts">Reads which notes have a fact set</param>
+/// <param name="notes">Tells which notes the assistant may see and which of them have a fact set</param>
 /// <param name="current">Reads the current value of a setting</param>
 /// <param name="audit">Stores the audit entries</param>
 /// <param name="timeProvider">Names the time of an entry</param>
@@ -29,7 +28,6 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 public sealed class AssistantActionExecutor(
     IMediator mediator,
     IAssistantReadRepository notes,
-    INoteStateRepository facts,
     AssistantActionCurrentValues current,
     IAssistantActionLogRepository audit,
     TimeProvider timeProvider,
@@ -122,7 +120,7 @@ public sealed class AssistantActionExecutor(
 
         var fact = FactOf(action.Kind);
         var wanted = AssistantActionValueRules.IsTrue(action.Value);
-        var withFact = (await facts.ListWithFactAsync(ids, fact, cancellationToken)).ToHashSet();
+        var withFact = (await notes.ListNoteIdsWithFactAsync(ids, fact, cancellationToken)).ToHashSet();
         var changing = ids.Where(id => withFact.Contains(id) != wanted).ToList();
         var before = AssistantActionValueRules.Flag(!wanted);
         if (changing.Count == 0)
@@ -201,7 +199,7 @@ public sealed class AssistantActionExecutor(
         }
 
         var wanted = AssistantActionValueRules.IsTrue(entry.AfterValue);
-        var withFact = (await facts.ListWithFactAsync(entry.TargetIds, FactOf(entry.Kind), cancellationToken)).ToHashSet();
+        var withFact = (await notes.ListNoteIdsWithFactAsync(entry.TargetIds, FactOf(entry.Kind), cancellationToken)).ToHashSet();
         return entry.TargetIds.All(id => withFact.Contains(id) == wanted);
     }
 
@@ -290,10 +288,10 @@ public sealed class AssistantActionExecutor(
         AfterValue = AssistantActionValueRules.IsValid(kind, after) ? after : null,
     };
 
-    private void Log(AssistantActionKind kind, AssistantActionOrigin origin, AssistantActionResult result, long started) =>
+    private void Log(AssistantActionKind kind, AssistantActionOrigin origin, AssistantActionResult ended, long started) =>
         logger.LogInformation(
             "An assistant action ended: {Kind}, {Origin}, {Outcome}, {Targets} note(s), {DurationMs} ms",
-            kind, origin, result.Outcome, result.ChangedIds.Count, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            kind, origin, ended.Outcome, ended.ChangedIds.Count, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
 
     private static bool IsNoteKind(AssistantActionKind kind) =>
         kind is AssistantActionKind.NotesDone or AssistantActionKind.NotesKeptOpen;

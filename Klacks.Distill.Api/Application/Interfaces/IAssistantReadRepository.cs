@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Assistant.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
 
@@ -18,6 +19,11 @@ public interface IAssistantReadRepository
     Task<IReadOnlyList<AssistantNoteItem>> SearchNotesAsync(string words, AssistantNoteQuery query, CancellationToken cancellationToken);
 
     Task<AssistantNoteItem?> FindNoteAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns those of the given note ids whose note the assistant may see and has the fact set (done or kept open), in one read.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListNoteIdsWithFactAsync(IReadOnlyCollection<Guid> ids, NoteFact fact, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AssistantFailedItem>> ListFailedAsync(int take, CancellationToken cancellationToken);
 

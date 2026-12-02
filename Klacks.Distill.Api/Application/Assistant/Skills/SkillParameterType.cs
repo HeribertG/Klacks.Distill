@@ -9,4 +9,5 @@ public enum SkillParameterType
     Boolean,
     Date,
     Enum,
+    IdList,
 }

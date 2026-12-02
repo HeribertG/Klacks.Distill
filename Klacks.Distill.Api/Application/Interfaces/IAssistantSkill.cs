@@ -5,7 +5,8 @@ using Klacks.Distill.Api.Application.Assistant.Skills;
 namespace Klacks.Distill.Api.Application.Interfaces;
 
 /// <summary>
-/// One skill the assistant model may call. Delivery 1 offers read-only skills only; the catalogue refuses a skill that is not.
+/// One skill the assistant model may call. A skill that is not read-only must be an <see cref="IAssistantActionSkill"/>; the catalogue
+/// refuses any other.
 /// </summary>
 public interface IAssistantSkill
 {

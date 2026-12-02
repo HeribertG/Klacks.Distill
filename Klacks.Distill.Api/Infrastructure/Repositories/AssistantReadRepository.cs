@@ -51,6 +51,19 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
         return items.FirstOrDefault();
     }
 
+    public async Task<IReadOnlyList<Guid>> ListNoteIdsWithFactAsync(
+        IReadOnlyCollection<Guid> ids, NoteFact fact, CancellationToken cancellationToken)
+    {
+        var rows = EligibleNotes().Where(row => ids.Contains(row.Message.Id));
+        rows = fact switch
+        {
+            NoteFact.Done => rows.Where(row => row.Note.DoneUtc != null),
+            NoteFact.KeptOpen => rows.Where(row => row.Note.KeptOpenUtc != null),
+            _ => throw new ArgumentOutOfRangeException(nameof(fact), fact, null),
+        };
+        return await rows.Select(row => row.Message.Id).Distinct().ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<AssistantFailedItem>> ListFailedAsync(int take, CancellationToken cancellationToken)
     {
         var rows = await (from message in EligibleMessages()

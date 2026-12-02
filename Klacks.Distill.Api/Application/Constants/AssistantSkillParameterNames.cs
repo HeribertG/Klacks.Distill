@@ -21,6 +21,13 @@ public static class AssistantSkillParameterNames
     public const string Words = "words";
     public const string Id = "id";
     public const string Topic = "topic";
+    public const string NoteIds = "note_ids";
+    public const string Done = "done";
+    public const string KeptOpen = "kept_open";
+    public const string Tokens = "tokens";
+    public const string Language = "language";
+    public const string Enabled = "enabled";
+    public const string Voice = "voice";
 
     public const string StateOpen = "open";
     public const string StateSteppedBack = "stepped_back";

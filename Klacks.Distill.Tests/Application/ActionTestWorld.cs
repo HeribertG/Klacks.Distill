@@ -4,7 +4,6 @@ using Klacks.Distill.Api.Application.Assistant.Actions;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
-using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -20,9 +19,11 @@ namespace Klacks.Distill.Tests.Application;
 /// speech rows, a pass that may already run, and an audit. The mediator applies the narrow commands to that state and records every
 /// command it receives, so a test sees exactly which writes happened.
 /// </summary>
-internal sealed class ActionTestWorld : IMediator, INoteStateRepository
+internal sealed class ActionTestWorld : IMediator
 {
     internal static readonly DateTimeOffset Start = new(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+
+    private PendingAssistantActionStore? _store;
 
     internal ActionTestWorld()
     {
@@ -30,6 +31,12 @@ internal sealed class ActionTestWorld : IMediator, INoteStateRepository
         Notes = Substitute.For<IAssistantReadRepository>();
         Notes.FindNoteAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(call => Visible.Contains(call.Arg<Guid>()) ? AssistantSkillTestSupport.Note(call.Arg<Guid>()) : null);
+        Notes.ListNoteIdsWithFactAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<NoteFact>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var set = call.Arg<NoteFact>() == NoteFact.Done ? Done : KeptOpen;
+                return (IReadOnlyList<Guid>)call.Arg<IReadOnlyCollection<Guid>>().Where(id => Visible.Contains(id) && set.Contains(id)).ToList();
+            });
         Settings = Substitute.For<IDistillSettingsRepository>();
         Settings.FindAsync(Arg.Any<CancellationToken>()).Returns(_ => SettingRow);
         Settings.SaveDailyTokenBudgetAsync(default, default, default).ReturnsForAnyArgs(call =>
@@ -88,7 +95,13 @@ internal sealed class ActionTestWorld : IMediator, INoteStateRepository
     }
 
     internal AssistantActionExecutor Executor() =>
-        new(this, Notes, this, CurrentValues(), Audit, Time, NullLogger<AssistantActionExecutor>.Instance);
+        new(this, Notes, CurrentValues(), Audit, Time, NullLogger<AssistantActionExecutor>.Instance);
+
+    internal PendingAssistantActionStore Store => _store ??= new PendingAssistantActionStore(Time);
+
+    internal AssistantActionTurnState Turn { get; set; } = new();
+
+    internal AssistantActionProposer Proposer() => new(Store, Executor(), Notes, CurrentValues(), Turn, Time);
 
     internal AssistantActionCurrentValues CurrentValues() =>
         new(Settings, Microsoft.Extensions.Options.Options.Create(new DistillOptions { NoteLanguage = "en", DailyTokenBudget = 2_000_000 }),
@@ -113,25 +126,6 @@ internal sealed class ActionTestWorld : IMediator, INoteStateRepository
             _ => throw new InvalidOperationException("The test world does not know this request."),
         };
         return Task.FromResult((TResponse)result);
-    }
-
-    public Task<bool> SetFactAsync(Guid messageRefId, NoteFact fact, DateTime? setUtc, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public Task<NoteStateCounts> CountByStateAsync(
-        NoteSelection selection, DateTime listedAtUtc, CancellationToken cancellationToken,
-        bool hideExpired = false) => throw new NotSupportedException();
-
-    public Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
-        NoteSelection selection, NoteStateFilter state, int shownCount, string shownDigest,
-        DateTime listedAtUtc, DateTime doneUtc, CancellationToken cancellationToken, bool hideExpired = false) =>
-        throw new NotSupportedException();
-
-    public Task<IReadOnlyList<Guid>> ListWithFactAsync(
-        IReadOnlyCollection<Guid> messageRefIds, NoteFact fact, CancellationToken cancellationToken)
-    {
-        var set = fact == NoteFact.Done ? Done : KeptOpen;
-        return Task.FromResult<IReadOnlyList<Guid>>(messageRefIds.Where(set.Contains).ToList());
     }
 
     private NoteFactResult SetFact(SetNoteFactCommand command)

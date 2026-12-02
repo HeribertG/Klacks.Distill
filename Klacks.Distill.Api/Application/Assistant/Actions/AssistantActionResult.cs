@@ -26,7 +26,7 @@ public sealed record AssistantActionResult(
     {
         builder.Append(nameof(Kind)).Append(" = ").Append(Kind).Append(", ");
         builder.Append(nameof(Outcome)).Append(" = ").Append(Outcome).Append(", ");
-        builder.Append(nameof(ChangedIds)).Append(" count = ").Append(ChangedIds.Count);
+        builder.Append(nameof(ChangedIds)).Append(" count = ").Append(ChangedIds?.Count ?? 0);
         return true;
     }
 }

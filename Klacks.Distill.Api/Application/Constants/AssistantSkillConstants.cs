@@ -30,6 +30,14 @@ public static class AssistantSkillConstants
 
     public const string SchemaTypeBoolean = "boolean";
 
+    public const string SchemaTypeArray = "array";
+
+    public const string SchemaItemsKey = "items";
+
+    public const string SchemaMinItemsKey = "minItems";
+
+    public const string SchemaMaxItemsKey = "maxItems";
+
     public const string RequiredFormat = "Parameter '{0}' is required.";
 
     public const string MustBeFormat = "Parameter '{0}' must be {1}.";
@@ -41,6 +49,8 @@ public static class AssistantSkillConstants
     public const string ExpectedBoolean = "a boolean (true or false)";
 
     public const string ExpectedDate = "a date in the form yyyy-MM-dd";
+
+    public const string ExpectedIdList = "a list of 1 to 20 note ids";
 
     public const string ExpectedOneOfFormat = "one of: {0}";
 

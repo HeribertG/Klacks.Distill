@@ -51,19 +51,6 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
         return updated > 0;
     }
 
-    public async Task<IReadOnlyList<Guid>> ListWithFactAsync(
-        IReadOnlyCollection<Guid> messageRefIds, NoteFact fact, CancellationToken cancellationToken)
-    {
-        var notes = context.MessageNotes.AsNoTracking().Where(note => messageRefIds.Contains(note.MessageRefId));
-        notes = fact switch
-        {
-            NoteFact.Done => notes.Where(note => note.DoneUtc != null),
-            NoteFact.KeptOpen => notes.Where(note => note.KeptOpenUtc != null),
-            _ => throw new ArgumentOutOfRangeException(nameof(fact), fact, null),
-        };
-        return await notes.Select(note => note.MessageRefId).Distinct().ToListAsync(cancellationToken);
-    }
-
     public async Task<NoteStateCounts> CountByStateAsync(
         NoteSelection selection, DateTime listedAtUtc, CancellationToken cancellationToken, bool hideExpired = false)
     {

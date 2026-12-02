@@ -3,12 +3,14 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Assistant.Actions;
 using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Shouldly;
 
@@ -20,7 +22,10 @@ namespace Klacks.Distill.Tests.Architecture;
 /// facing read repository, the usage reader, the settings provider, the clock, the knowledge catalogue and the handler of a query
 /// (a request type of <c>Application.Queries</c>, never of <c>Application.Commands</c>). Each allowed interface has reader-named
 /// methods only (List, Search, Find, Count, Get), so a write method added later to one of them fails here. The count of skill types
-/// is pinned to the nine of delivery 1 plus count_notes (delivery 3, T1); another read skill is a conscious change of this test. Proven by bad samples (a skill that
+/// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3); another read skill is a conscious change of
+/// this test. The action skills (<see cref="IAssistantActionSkill"/>, delivery 3) say honestly that they are not read-only and take
+/// nothing but the proposer: never the executor, the mediator, a command handler or a write repository; a read skill may not take the
+/// proposer. Proven by bad samples (a skill that
 /// declares itself writable, one that takes the usage repository, one that takes the handler of a command). The catalogue itself
 /// refuses a writable skill (<c>AssistantSkillCatalogueTests</c>) and the application resolves ten read-only skills
 /// (<c>AssistantSkillRegistrationTests</c>).
@@ -28,13 +33,16 @@ namespace Klacks.Distill.Tests.Architecture;
 [TestFixture]
 public class AssistantCatalogueReadOnlyGuardTests
 {
-    private const int ReadSkillCount = 10;
+    private const int ReadSkillCount = 11;
+    private const int ActionSkillCount = 7;
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     private static readonly string[] ReaderPrefixes = ["List", "Search", "Find", "Count", "Get"];
 
     private static readonly Type[] AllowedInterfaces =
-        [typeof(IAssistantReadRepository), typeof(ILlmUsageReader), typeof(IDistillSettingsProvider), typeof(IDistillClock)];
+        [typeof(IAssistantReadRepository), typeof(ILlmUsageReader), typeof(IDistillSettingsProvider), typeof(IDistillClock), typeof(ISpeechSettingsReader)];
+
+    private static readonly Type[] AllowedActionInterfaces = [typeof(IAssistantActionProposer)];
 
     private static readonly Type[] AllowedClasses = [typeof(DistillKnowledgeCatalogue)];
 
@@ -51,6 +59,35 @@ public class AssistantCatalogueReadOnlyGuardTests
     public void Every_skill_type_takes_only_allowed_read_dependencies()
     {
         SkillTypes().SelectMany(type => ForbiddenDependencies(type).Select(used => $"{type.Name}: {used}")).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Every_action_skill_says_it_is_not_read_only_and_takes_the_proposer_only()
+    {
+        var skills = ActionSkillTypes().ToList();
+
+        skills.Count.ShouldBe(ActionSkillCount);
+        skills.Where(DeclaresReadOnly).Select(type => type.Name).ShouldBeEmpty();
+        skills.SelectMany(type => ForbiddenActionDependencies(type).Select(used => $"{type.Name}: {used}")).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void A_skill_that_injects_a_write_command_handler_is_refused() =>
+        ForbiddenActionDependencies(typeof(ActionSkillWithCommandHandler)).Count.ShouldBe(1);
+
+    [Test]
+    public void A_skill_that_injects_the_executor_is_refused() =>
+        ForbiddenActionDependencies(typeof(ActionSkillWithExecutor)).ShouldBe([nameof(AssistantActionExecutor)]);
+
+    [Test]
+    public void A_skill_that_injects_a_write_repository_or_the_mediator_is_refused() =>
+        ForbiddenActionDependencies(typeof(ActionSkillWithWriters)).ShouldBe([nameof(IDistillSettingsRepository), nameof(IMediator)], ignoreOrder: true);
+
+    [Test]
+    public void Only_action_skills_may_inject_the_proposer()
+    {
+        ForbiddenDependencies(typeof(ReadSkillWithProposer)).ShouldBe([nameof(IAssistantActionProposer)]);
+        ForbiddenActionDependencies(typeof(ActionSkillWithProposer)).ShouldBeEmpty();
     }
 
     [Test]
@@ -97,18 +134,26 @@ public class AssistantCatalogueReadOnlyGuardTests
     }
 
     private static IEnumerable<Type> SkillTypes() =>
-        typeof(IAssistantSkill).Assembly.GetTypes().Where(type => type.IsClass && !type.IsAbstract && typeof(IAssistantSkill).IsAssignableFrom(type));
+        typeof(IAssistantSkill).Assembly.GetTypes().Where(type =>
+            type.IsClass && !type.IsAbstract && typeof(IAssistantSkill).IsAssignableFrom(type) && !typeof(IAssistantActionSkill).IsAssignableFrom(type));
+
+    private static IEnumerable<Type> ActionSkillTypes() =>
+        typeof(IAssistantSkill).Assembly.GetTypes().Where(type => type.IsClass && !type.IsAbstract && typeof(IAssistantActionSkill).IsAssignableFrom(type));
+
+    private static List<string> ForbiddenActionDependencies(Type type) =>
+        Dependencies(type).Where(dependency => !AllowedActionInterfaces.Contains(dependency) && !IsValueOrFramework(dependency))
+            .Select(dependency => dependency.Name).Distinct().ToList();
+
+    private static IEnumerable<Type> Dependencies(Type type) =>
+        type.GetConstructors(AllMembers).SelectMany(constructor => constructor.GetParameters().Select(parameter => parameter.ParameterType))
+            .Concat(type.GetFields(AllMembers).Select(field => field.FieldType))
+            .Concat(type.GetProperties(AllMembers).Select(property => property.PropertyType));
 
     private static bool DeclaresReadOnly(Type type) =>
         (bool)typeof(IAssistantSkill).GetProperty(nameof(IAssistantSkill.IsReadOnly))!.GetGetMethod()!.Invoke(RuntimeHelpers.GetUninitializedObject(type), null)!;
 
-    private static List<string> ForbiddenDependencies(Type type)
-    {
-        var used = type.GetConstructors(AllMembers).SelectMany(constructor => constructor.GetParameters().Select(parameter => parameter.ParameterType))
-            .Concat(type.GetFields(AllMembers).Select(field => field.FieldType))
-            .Concat(type.GetProperties(AllMembers).Select(property => property.PropertyType));
-        return used.Where(dependency => !IsAllowed(dependency)).Select(dependency => dependency.Name).Distinct().ToList();
-    }
+    private static List<string> ForbiddenDependencies(Type type) =>
+        Dependencies(type).Where(dependency => !IsAllowed(dependency)).Select(dependency => dependency.Name).Distinct().ToList();
 
     private static bool IsAllowed(Type used)
     {
@@ -175,6 +220,38 @@ public class AssistantCatalogueReadOnlyGuardTests
     private sealed class SkillWithHistoryField : SampleSkill
     {
         public IAssistantHistoryRepository? History;
+    }
+
+    private abstract class SampleActionSkill : SampleSkill, IAssistantActionSkill
+    {
+        public override bool IsReadOnly => false;
+
+        public AssistantActionKind ActionKind => AssistantActionKind.NotesDone;
+    }
+
+    private sealed class ActionSkillWithCommandHandler(IRequestHandler<SetNoteLanguageCommand, string> set) : SampleActionSkill
+    {
+        public bool Has => set is not null;
+    }
+
+    private sealed class ActionSkillWithExecutor(AssistantActionExecutor executor) : SampleActionSkill
+    {
+        public bool Has => executor is not null;
+    }
+
+    private sealed class ActionSkillWithWriters(IDistillSettingsRepository settings, IMediator mediator) : SampleActionSkill
+    {
+        public bool Has => settings is not null && mediator is not null;
+    }
+
+    private sealed class ActionSkillWithProposer(IAssistantActionProposer proposer) : SampleActionSkill
+    {
+        public bool Has => proposer is not null;
+    }
+
+    private sealed class ReadSkillWithProposer(IAssistantActionProposer proposer) : SampleSkill
+    {
+        public bool Has => proposer is not null;
     }
 
     private sealed class ReadingSkill(

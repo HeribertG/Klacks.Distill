@@ -14,4 +14,5 @@ public static class AssistantSkillErrors
     public const string PseudonymRefused = "PseudonymRefused";
     public const string SkillFailed = "SkillFailed";
     public const string TooManyCalls = "TooManyCalls";
+    public const string OneActionPerTurn = "OneActionPerTurn";
 }

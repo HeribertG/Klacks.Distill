@@ -485,23 +485,6 @@ public class NoteStateRepositoryTests
         return (await new MessageRepository(context).ListNotesAsync(filter, CancellationToken.None)).TotalCount;
     }
 
-    [TestCase(NoteFact.Done)]
-    [TestCase(NoteFact.KeptOpen)]
-    public async Task The_fact_reader_returns_only_the_given_notes_that_have_the_fact(NoteFact fact)
-    {
-        var accountId = await NoteStateSeed.AccountAsync();
-        var withFact = await NoteStateSeed.NoteAsync(accountId);
-        var without = await NoteStateSeed.NoteAsync(accountId);
-        var otherWithFact = await NoteStateSeed.NoteAsync(accountId);
-        await SetAsync(withFact, fact, Marked);
-        await SetAsync(otherWithFact, fact, Marked);
-
-        await using var context = TestDatabase.CreateContext();
-        var found = await new NoteStateRepository(context).ListWithFactAsync([withFact, without, Guid.NewGuid()], fact, CancellationToken.None);
-
-        found.ShouldBe([withFact]);
-    }
-
     private static async Task<bool> SetAsync(Guid messageRefId, NoteFact fact, DateTime? setUtc)
     {
         await using var context = TestDatabase.CreateContext();

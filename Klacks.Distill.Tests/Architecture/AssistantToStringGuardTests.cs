@@ -41,6 +41,10 @@ public class AssistantToStringGuardTests
         ["AssistantKnowledgeResult.Topic"] = "the topic name of a knowledge nugget, a Distill constant; the nugget text is never printed",
         ["SkillParameter.Name"] = "the declared parameter name, catalogue metadata written by Distill",
         ["SkillParameter.Description"] = "the declared parameter description, catalogue metadata written by Distill",
+        ["AssistantActionSkillAnswer.Status"] = "the status of an action call, a Distill constant (AssistantActionResults)",
+        ["AssistantActionSkillAnswer.Action"] = "the name of an action, a Distill constant (AssistantActionResults)",
+        ["AssistantStateResult.NoteLanguage"] = "the configured short language code, checked against the note language pattern",
+        ["AssistantStateResult.ReplyVoice"] = "one of the ten fixed voice ids",
     };
 
     [Test]

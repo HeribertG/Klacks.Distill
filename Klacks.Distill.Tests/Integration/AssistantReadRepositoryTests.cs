@@ -67,6 +67,26 @@ public class AssistantReadRepositoryTests
     }
 
     [Test]
+    public async Task The_fact_reader_returns_only_visible_given_notes_with_the_fact()
+    {
+        var done = await SeedNoteAsync(_mailId, "Done", configureNote: note => note.DoneUtc = Start);
+        var open = await SeedNoteAsync(_mailId, "Open");
+        var otherDone = await SeedNoteAsync(_mailId, "Other done", configureNote: note => note.DoneUtc = Start);
+        var excludedDone = await SeedNoteAsync(
+            _mailId, "Excluded done", reference => reference.ExcludedFromAi = true, configureNote: note => note.DoneUtc = Start);
+        var keptOpen = await SeedNoteAsync(_mailId, "Kept open", configureNote: note => note.KeptOpenUtc = Start);
+
+        var repository = NewRepository(out var context);
+        await using (context)
+        {
+            (await repository.ListNoteIdsWithFactAsync([done, open, excludedDone, keptOpen, Guid.NewGuid()], NoteFact.Done, CancellationToken.None))
+                .ShouldBe([done]);
+            (await repository.ListNoteIdsWithFactAsync([done, keptOpen], NoteFact.KeptOpen, CancellationToken.None)).ShouldBe([keptOpen]);
+            otherDone.ShouldNotBe(done);
+        }
+    }
+
+    [Test]
     public async Task An_excluded_reference_never_appears()
     {
         var kept = await SeedNoteAsync(_mailId, "Kept");

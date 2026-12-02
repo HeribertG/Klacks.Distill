@@ -36,9 +36,4 @@ public interface INoteStateRepository
     Task<MarkShownNotesDoneOutcome> MarkShownDoneAsync(
         NoteSelection selection, NoteStateFilter state, int shownCount, string shownDigest, DateTime listedAtUtc, DateTime doneUtc,
         CancellationToken cancellationToken, bool hideExpired = false);
-
-    /// <summary>
-    /// Returns those of the given message references whose note has the fact set (done or kept open), in one read.
-    /// </summary>
-    Task<IReadOnlyList<Guid>> ListWithFactAsync(IReadOnlyCollection<Guid> messageRefIds, NoteFact fact, CancellationToken cancellationToken);
 }

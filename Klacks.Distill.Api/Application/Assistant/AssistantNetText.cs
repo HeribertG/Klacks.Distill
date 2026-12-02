@@ -34,6 +34,7 @@ internal static partial class AssistantNetText
         AssistantSystemPrompt.CallListPrefix,
         AssistantSystemPrompt.UnknownSkillName,
         ..typeof(AssistantSkillNames).GetFields().Select(field => (string)field.GetRawConstantValue()!),
+        ..typeof(AssistantActionResults).GetFields().Select(field => (string)field.GetRawConstantValue()!),
     ];
 
     private static readonly Type[] ReleasedEnums =
