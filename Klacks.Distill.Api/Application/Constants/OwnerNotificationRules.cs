@@ -28,6 +28,10 @@ public static class OwnerNotificationRules
     public const string KeyDateFormat = "yyyyMMdd";
     public const string KeyGuidFormat = "N";
 
+    public const string DashboardPath = "/dashboard";
+    public const char UrlPathSeparator = '/';
+    public const string LineSeparator = "\n";
+
     public static readonly IReadOnlySet<string> FetchFailureIgnoredErrors = new HashSet<string>(StringComparer.Ordinal)
     {
         SourceAccountErrors.SignInRequired,
