@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Text.Json;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Queries;
@@ -23,13 +24,19 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// that), refused with 413 when it is over <see cref="SpeechRules.MaxAudioBytes"/> (before it is read when the length says so, and
 /// the body is never read beyond the limit), 400 unless it passes <see cref="WavHeaderRule"/>; the answer is the text, or a body that
 /// names the kind of failure (409, 429 with its Retry-After, 502) and never the service's own words. The audio is never stored or
-/// logged. The status asks the service whether it is ready.
+/// logged. The status asks the service whether it is ready. The synthesis (<c>POST synthesize</c>, JSON <c>{ text, language }</c>, at most
+/// <see cref="SpeechSynthesisRules.MaxBodyBytes"/> bytes, 415 for another content type, 413 over the limit, 400 with the field key for
+/// a broken body, a language outside the four or a text over <see cref="SpeechSynthesisRules.MaxTextChars"/> characters) answers one
+/// sentence as <c>audio/wav</c>, 204 when nothing speakable is left, or the kind of failure like the transcription (409 also for a
+/// voice that is not installed). The voice status (<c>GET voice</c>) says whether the voice is ready and what the owner chose.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
 [Route("api/speech")]
 public sealed class SpeechController(IMediator mediator) : ControllerBase
 {
+    private static readonly JsonSerializerOptions InputJson = new(JsonSerializerDefaults.Web);
+
     [HttpGet("settings")]
     public Task<SpeechSettingsSummary> GetSettings(CancellationToken cancellationToken) =>
         mediator.Send(new GetSpeechSettingsQuery(), cancellationToken);
@@ -88,6 +95,67 @@ public sealed class SpeechController(IMediator mediator) : ControllerBase
     public Task<SpeechStatus> GetStatus(CancellationToken cancellationToken) =>
         mediator.Send(new GetSpeechStatusQuery(), cancellationToken);
 
+    [HttpPost("synthesize")]
+    [RequestSizeLimit(SpeechSynthesisRules.MaxBodyBytes)]
+    [NoFormValueProviders]
+    public async Task<IActionResult> Synthesize(CancellationToken cancellationToken)
+    {
+        if (!IsJsonContentType(Request.ContentType))
+        {
+            return StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        if (Request.ContentLength > SpeechSynthesisRules.MaxBodyBytes)
+        {
+            return StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
+        var body = await BoundedBodyReader.ReadAsync(Request.Body, SpeechSynthesisRules.MaxBodyBytes, cancellationToken);
+        if (body is null)
+        {
+            return StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
+        var input = ReadInput(body);
+        if (input is null)
+        {
+            return Refused(SpeechErrorTexts.BodyKey, SpeechErrorTexts.BodyNotValid);
+        }
+
+        if (!TryValidateModel(input))
+        {
+            return ValidationProblem(ModelState);
+        }
+
+        var result = await mediator.Send(new SynthesizeSpeechCommand(input.Text, input.Language), cancellationToken);
+        if (result.Failure is { } failure)
+        {
+            return Failure(failure, result.RetryAfterSeconds);
+        }
+
+        return result.Wav is { } wav ? File(wav, SpeechRules.WavMediaType) : NoContent();
+    }
+
+    [HttpGet("voice")]
+    public Task<VoiceStatus> GetVoiceStatus(CancellationToken cancellationToken) =>
+        mediator.Send(new GetVoiceStatusQuery(), cancellationToken);
+
+    private static bool IsJsonContentType(string? contentType) =>
+        MediaTypeHeaderValue.TryParse(contentType, out var parsed)
+        && string.Equals(parsed.MediaType.Value, System.Net.Mime.MediaTypeNames.Application.Json, StringComparison.OrdinalIgnoreCase);
+
+    private static SpeechSynthesisInput? ReadInput(byte[] body)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<SpeechSynthesisInput>(body, InputJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static bool IsWavContentType(string? contentType) =>
         MediaTypeHeaderValue.TryParse(contentType, out var parsed)
         && string.Equals(parsed.MediaType.Value, SpeechRules.WavMediaType, StringComparison.OrdinalIgnoreCase);
@@ -99,13 +167,19 @@ public sealed class SpeechController(IMediator mediator) : ControllerBase
             return Ok(new SpeechTranscription(result.Text ?? string.Empty));
         }
 
+        return Failure(failure, result.RetryAfterSeconds);
+    }
+
+    private IActionResult Failure(SpeechFailureKind failure, int? retryAfterSeconds)
+    {
         var body = new SpeechFailure(failure);
         switch (failure)
         {
             case SpeechFailureKind.NotConfigured:
+            case SpeechFailureKind.VoiceNotInstalled:
                 return Conflict(body);
             case SpeechFailureKind.Busy:
-                if (result.RetryAfterSeconds is { } seconds)
+                if (retryAfterSeconds is { } seconds)
                 {
                     Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
                 }

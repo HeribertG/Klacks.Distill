@@ -20,7 +20,7 @@ public static class SpeechRules
     public const int WavBitsPerSample = 16;
     public const int MaxServiceAnswerBytes = 64 * 1024;
     public const int MaxTextLength = 4000;
-    public const int TranscribeTimeoutSeconds = 30;
+    public const int TranscribeTimeoutSeconds = 60;
     public const int HealthTimeoutSeconds = 5;
     public const int MaxRetryAfterSeconds = 3600;
     public const string LanguagePattern = "^(de|en|fr|it)$";

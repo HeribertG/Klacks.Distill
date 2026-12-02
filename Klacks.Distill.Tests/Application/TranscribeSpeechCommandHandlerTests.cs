@@ -187,6 +187,19 @@ public class TranscribeSpeechCommandHandlerTests
         result.RetryAfterSeconds.ShouldBe(RetryAfterSeconds);
     }
 
+    [TestCase("http://192.168.1.10:5095/")]
+    [TestCase("ftp://stt.example.org/")]
+    [TestCase("https://user:pw@stt.example.org/")]
+    public async Task A_stored_address_that_the_rule_refuses_is_refused_at_call_time_for_transcription_too(string address)
+    {
+        Store(SpeechEngine.LocalStt, address, null);
+
+        var result = await TranscribeAsync();
+
+        result.Failure.ShouldBe(SpeechFailureKind.NotConfigured);
+        await _client.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default, default!, default!, default);
+    }
+
     private Task<SpeechTranscriptionResult> TranscribeAsync() =>
         _handler.Handle(new TranscribeSpeechCommand(_wav, Language), CancellationToken.None);
 
