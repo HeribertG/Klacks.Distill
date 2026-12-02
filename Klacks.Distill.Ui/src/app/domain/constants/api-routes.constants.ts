@@ -23,6 +23,8 @@ export const ApiRoutes = {
   SLACK_ACCOUNTS: '/api/slack-accounts',
   MASTODON_ACCOUNTS: '/api/mastodon-accounts',
   HACKER_NEWS_ACCOUNTS: '/api/hacker-news-accounts',
+  DISCOURSE_ACCOUNTS: '/api/discourse-accounts',
+  DISCOURSE_AUTHORISATIONS: '/api/discourse-accounts/authorisations',
   SLACK_APP_MANIFEST: '/api/slack/app-manifest',
   MESSAGES_BULK: '/api/messages/bulk',
   MESSAGES_FAILED: '/api/messages/failed',
@@ -67,6 +69,9 @@ export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceA
 export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAccountUrl(id)}/display-name`;
 export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(id)}/icon`;
 export const mastodonAccountTokenUrl = (id: string): string => `${ApiRoutes.MASTODON_ACCOUNTS}/${segment(id)}/token`;
+export const discourseRenewUrl = (accountId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/${segment(accountId)}/authorisations`;
+export const discourseAuthorisationUrl = (attemptId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/authorisations/${segment(attemptId)}`;
+export const discoursePollUrl = (attemptId: string): string => `${discourseAuthorisationUrl(attemptId)}/poll`;
 export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
 export const microsoftOpenLinksUrl = (accountId: string): string => `${microsoftRenewUrl(accountId)}/open-links`;

@@ -33,6 +33,8 @@ export const WARNING_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   MastodonRateLimited: 'last-error.mastodon-rate-limited',
   MastodonTimeLimit: 'last-error.mastodon-time-limit',
   HackerNewsTimeLimit: 'last-error.hacker-news-time-limit',
+  DiscourseRateLimited: 'last-error.discourse-rate-limited',
+  DiscourseTimeLimit: 'last-error.discourse-time-limit',
   MailSkippedAfterFailedPasses: 'last-error.mail-skipped-after-failed-passes',
 };
 
@@ -58,3 +60,10 @@ export const HACKER_NEWS_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   HackerNewsUnavailable: 'last-error.hacker-news-unavailable',
   HackerNewsUserGone: 'last-error.hacker-news-user-gone',
 };
+
+export const DISCOURSE_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  SignInRequired: 'last-error.discourse-sign-in-required',
+  DiscourseUnavailable: 'last-error.discourse-unavailable',
+};
+
+export const DISCOURSE_NEEDS_SIGN_IN_KEY = 'mailboxes.state.discourse-needs-sign-in';

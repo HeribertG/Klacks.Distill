@@ -209,6 +209,47 @@ describe('ProcessingModeDialogComponent', () => {
     answerList();
   });
 
+  describe('a Discourse account', () => {
+    const DISCOURSE: ProcessingModeTarget = {
+      accountId: 's-1',
+      displayName: 'Anna im Forum',
+      kind: 'Discourse',
+      mode: 'Distill',
+      notifyPreviewEnabled: true,
+      includeBotMessages: true,
+      aiAllowed: true,
+    };
+
+    it('offers both modes with the Discourse sentence about what goes to the AI, and never the Slack or Mastodon words', async () => {
+      await open(DISCOURSE);
+
+      expect(input('processing-mode-distill').checked).toBe(true);
+      const hint = textOf(el('#processing-mode-distill-hint'));
+      expect(hint).toContain('gets only the one post, without earlier ones');
+      expect(hint).not.toContain('Slack');
+      expect(hint).not.toContain('Mastodon');
+      expect(input('processing-mode-notify-only').checked).toBe(false);
+    });
+
+    it('shows no bot switch, because a forum post has no bot flag', async () => {
+      await open(DISCOURSE);
+
+      expect(host.querySelector(`#${BOTS_ID}`)).toBeNull();
+    });
+
+    it('sends the mode and the preview switch only', async () => {
+      await open(DISCOURSE);
+      input('processing-mode-notify-only').click();
+      await settle(fixture);
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'NotifyOnly', notifyPreviewEnabled: true });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+  });
+
   describe('a Mastodon account', () => {
     const MASTODON: ProcessingModeTarget = {
       accountId: 's-1',

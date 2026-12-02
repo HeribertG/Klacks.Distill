@@ -1,0 +1,179 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="discourse-add-title">
+    @if (request(); as current) {
+      @if (current.mode === 'renew') {
+        {{ 'discourse-add.title-renew' | translate: { name: current.displayName } }}
+      } @else {
+        {{ 'discourse-add.title' | translate }}
+      }
+    }
+  </h2>
+</div>
+
+<div class="modal-body">
+  @switch (step()) {
+    @case ('form') {
+      <form id="discourse-add-form" (submit)="submit($event)" novalidate>
+        <h3 class="step-title h6" id="discourse-add-heading">{{ 'discourse-add.about.title' | translate }}</h3>
+        <p>{{ 'discourse-add.about.reads' | translate }}</p>
+        <p>{{ 'discourse-add.about.never' | translate }}</p>
+        <p class="hint">{{ 'discourse-add.about.key' | translate }}</p>
+        <p class="hint">{{ 'discourse-add.about.ai' | translate }}</p>
+        <div class="field">
+          <label class="form-label" for="discourse-add-forum">{{ 'discourse-add.forum.label' | translate }}</label>
+          <input
+            #forumInput
+            id="discourse-add-forum"
+            class="form-control"
+            type="text"
+            name="discourse-forum"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            [value]="forum()"
+            [disabled]="busy()"
+            [attr.maxlength]="forumMaxLength"
+            [attr.aria-invalid]="forumErrorKey() !== null ? 'true' : null"
+            aria-describedby="discourse-add-forum-hint discourse-add-error"
+            (input)="setForum(forumInput.value)"
+          />
+          <small id="discourse-add-forum-hint" class="hint">{{ 'discourse-add.forum.hint' | translate }}</small>
+        </div>
+        <div class="field">
+          <label class="form-label" for="discourse-add-name">{{ 'discourse-add.name.label' | translate }}</label>
+          <input
+            #nameInput
+            id="discourse-add-name"
+            class="form-control"
+            type="text"
+            name="discourse-account-name"
+            autocomplete="off"
+            [value]="displayName()"
+            [disabled]="busy()"
+            [attr.maxlength]="nameMaxLength"
+            aria-describedby="discourse-add-name-hint"
+            (input)="setDisplayName(nameInput.value)"
+          />
+          <small id="discourse-add-name-hint" class="hint">{{ 'discourse-add.name.hint' | translate }}</small>
+        </div>
+        <app-processing-mode-choice
+          idPrefix="discourse-add"
+          [distillHintKey]="distillHintKey"
+          [disabled]="busy()"
+          [(mode)]="mode"
+          [(previewEnabled)]="previewEnabled"
+        />
+      </form>
+    }
+    @case ('code') {
+      <h3 class="step-title h6" id="discourse-add-heading" tabindex="-1">{{ 'discourse-add.code.title' | translate }}</h3>
+      @if (showCode()) {
+        @if (auth.started(); as started) {
+          <ol class="steps">
+            <li>
+              {{ 'discourse-add.code.step-open' | translate: { forum: forumShown() } }}
+              @if (activationLink(); as link) {
+                <a
+                  class="activation-link icon-command"
+                  id="discourse-add-link"
+                  [href]="link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [attr.title]="'discourse-add.code.open-label' | translate"
+                  [attr.aria-label]="'discourse-add.code.open-label-new-tab' | translate: { forum: forumShown() }"
+                >
+                  <app-icon-open-external [size]="18" />
+                </a>
+              } @else {
+                <span class="uri-text">{{ started.activationUrl }}</span>
+                <p class="link-warning" role="note">{{ 'discourse-add.code.link-untrusted' | translate }}</p>
+              }
+            </li>
+            <li>
+              {{ 'discourse-add.code.step-code' | translate }}
+              <div class="code-row">
+                <code class="user-code" id="discourse-add-code" [attr.aria-label]="'discourse-add.code.code-label' | translate">{{ started.userCode }}</code>
+                <button
+                  appIconCommand
+                  type="button"
+                  id="discourse-add-copy"
+                  [tone]="copyState() === 'copied' ? 'active' : 'default'"
+                  [label]="(copyState() === 'copied' ? 'discourse-add.code.copied' : 'discourse-add.code.copy') | translate"
+                  (click)="copyCode()"
+                >
+                  <fa-icon [icon]="copyState() === 'copied' ? icons.copied : icons.copy" aria-hidden="true" />
+                </button>
+              </div>
+              @if (copyState() === 'failed') {
+                <p class="hint copy-failed" role="alert">{{ 'discourse-add.code.copy-failed' | translate }}</p>
+              }
+            </li>
+            <li>{{ 'discourse-add.code.step-allow' | translate }}</li>
+          </ol>
+          <p class="hint">{{ 'discourse-add.code.hint' | translate }}</p>
+          <p class="hint valid-for" id="discourse-add-valid-for">{{ 'discourse-add.code.valid-for' | translate: { time: countdown() } }}</p>
+        }
+      }
+    }
+    @case ('done') {
+      <h3 class="step-title h6" id="discourse-add-heading">{{ 'discourse-add.done.title' | translate }}</h3>
+      @if (renewed()) {
+        <p class="result-ok">{{ 'discourse-add.done.renewed' | translate: { forum: doneForum() } }}</p>
+      } @else {
+        <p class="result-ok">{{ 'discourse-add.done.connected' | translate: { name: doneUser(), forum: doneForum() } }}</p>
+        <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'discourse-add.done.mode-notify' : 'discourse-add.done.mode-distill') | translate }}</p>
+        <p class="hint">{{ 'discourse-add.done.first-pass' | translate }}</p>
+      }
+      <p class="hint">{{ 'discourse-add.done.revoke' | translate }}</p>
+    }
+  }
+
+  <div class="field-status" id="discourse-add-status" role="status" aria-live="polite" [class.status-failed]="auth.phase() === 'failed'">
+    @if (statusKey(); as key) {
+      {{ key | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="discourse-add-error" role="alert" aria-live="assertive">
+    @if (forumErrorKey(); as key) {
+      <p class="error-text forum-error">{{ key | translate }}</p>
+    }
+    @if (auth.refusalKey(); as key) {
+      <p class="error-text">{{ key | translate: { wait: refusalWait() } }}</p>
+    }
+  </div>
+
+  @if (!closing()) {
+    <div class="commands">
+      @if (auth.phase() === 'connection-problem') {
+        <button appIconCommand type="button" id="discourse-add-retry" tone="attention" [label]="'discourse-add.retry' | translate" (click)="auth.retryAfterConnectionProblem()">
+          <fa-icon [icon]="icons.retry" aria-hidden="true" />
+        </button>
+      }
+      @if (canRestart()) {
+        <button appIconCommand type="button" id="discourse-add-restart" tone="attention" [label]="'discourse-add.restart' | translate" (click)="restart()">
+          <fa-icon [icon]="icons.restart" aria-hidden="true" />
+        </button>
+      }
+    </div>
+  }
+</div>
+
+<div class="modal-footer">
+  @switch (step()) {
+    @case ('done') {
+      <button type="button" class="btn save-btn" id="discourse-add-finish" (click)="finish()">{{ 'discourse-add.done.finish' | translate }}</button>
+    }
+    @case ('form') {
+      <button type="button" class="btn cancel-btn" id="discourse-add-cancel" [disabled]="closing()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="submit" form="discourse-add-form" class="btn save-btn" id="discourse-add-save" [disabled]="busy()">
+        {{ 'discourse-add.submit' | translate }}
+      </button>
+    }
+    @default {
+      <button type="button" class="btn cancel-btn" id="discourse-add-close" [disabled]="closing()" (click)="cancel()">
+        {{ (auth.phase() === 'failed' || auth.phase() === 'idle' ? 'common.close' : 'common.cancel') | translate }}
+      </button>
+    }
+  }
+</div>

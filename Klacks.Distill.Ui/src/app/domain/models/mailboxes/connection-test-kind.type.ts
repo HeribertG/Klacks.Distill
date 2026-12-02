@@ -16,4 +16,5 @@ export type ConnectionTestKind =
   | 'TelegramUnreachable'
   | 'MastodonMissingScope'
   | 'MastodonRateLimited'
-  | 'HackerNewsUserNotFound';
+  | 'HackerNewsUserNotFound'
+  | 'DiscourseRateLimited';

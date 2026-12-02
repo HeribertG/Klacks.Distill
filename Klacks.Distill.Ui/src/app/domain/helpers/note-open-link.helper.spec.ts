@@ -12,6 +12,8 @@ const TELEGRAM = 'https://t.me/c/1234567890/88';
 const MASTODON = 'https://mastodon.example/web/statuses/112233';
 const INSTANCE = 'mastodon.example';
 const HACKER_NEWS = 'https://news.ycombinator.com/item?id=2921983';
+const DISCOURSE = 'https://forum.example/p/4711';
+const FORUM = 'forum.example';
 
 const note = (overrides: Partial<NoteListItem>): NoteListItem =>
   ({
@@ -52,6 +54,27 @@ describe('note open links', () => {
       expect(noteOpenAction(reply)).toBe('direct');
       expect(directOpenLink(direct('Exact', 'https://evil.example/item?id=1', { platform: 'HackerNews', chatContext: 'Reply' }))).toBeNull();
       expect(directOpenLink(direct('Exact', MASTODON, { platform: 'HackerNews', chatContext: 'Reply' }), INSTANCE)).toBeNull();
+    });
+
+    it('accepts the exact link of a Discourse note only on the host of its own forum, and needs that host', () => {
+      const post = direct('Exact', DISCOURSE, { platform: 'Discourse', chatContext: 'Mention' });
+
+      expect(directOpenLink(post, FORUM)).toBe(DISCOURSE);
+      expect(noteOpenAction(post, FORUM)).toBe('direct');
+      expect(directOpenLink(post, 'other.example')).toBeNull();
+      expect(directOpenLink(post, null)).toBeNull();
+      expect(noteOpenAction(post, null)).toBe('none');
+      expect(directOpenLink(direct('Exact', 'https://evil.example/p/1', { platform: 'Discourse', chatContext: 'Mention' }), FORUM)).toBeNull();
+    });
+
+    it('never takes a Discourse address for a Slack, Telegram, Mastodon, Hacker News or mail note, nor another address for a Discourse note', () => {
+      expect(directOpenLink(direct('Exact', DISCOURSE, { platform: 'Slack' }), FORUM)).toBeNull();
+      expect(directOpenLink(direct('Exact', DISCOURSE, { platform: 'Telegram' }), FORUM)).toBeNull();
+      expect(directOpenLink(direct('Exact', DISCOURSE, { platform: 'Mastodon' }), FORUM)).toBeNull();
+      expect(directOpenLink(direct('Exact', DISCOURSE, { platform: 'HackerNews' }), FORUM)).toBeNull();
+      expect(directOpenLink(direct('Exact', DISCOURSE, { platform: 'Mail' }), FORUM)).toBeNull();
+      expect(directOpenLink(direct('Exact', HACKER_NEWS, { platform: 'Discourse' }), FORUM)).toBeNull();
+      expect(directOpenLink(direct('Exact', MASTODON, { platform: 'Discourse' }), FORUM)).toBeNull();
     });
 
     it('never takes a Hacker News address for a Slack, Telegram, Mastodon or mail note', () => {

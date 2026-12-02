@@ -31,6 +31,9 @@ const telegram = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountS
 const mastodon = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
   account({ host: 'mastodon.example', userName: 'anna@mastodon.example', folder: '', authKind: 'MastodonToken', kind: 'Mastodon', ...overrides });
 
+const discourse = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+  account({ host: 'forum.example', userName: 'anna', folder: '', authKind: 'DiscourseUserApiKey', kind: 'Discourse', ...overrides });
+
 const hackerNews = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
   account({ host: '', userName: 'pg', folder: '', authKind: 'PublicProfile', kind: 'HackerNews', ...overrides });
 
@@ -282,5 +285,39 @@ describe('mailboxState for a Hacker News account', () => {
     expect(mailboxState(hackerNews({ lastSyncUtc: null })).key).toBe('mailboxes.state.not-read-yet');
     expect(mailboxState(hackerNews({ isEnabled: false })).key).toBe('mailboxes.state.disabled');
     expect(mailboxState(hackerNews()).key).toBe('mailboxes.state.ok');
+  });
+});
+
+describe('mailboxState for a Discourse account', () => {
+  it.each([
+    ['SignInRequired', 'last-error.discourse-sign-in-required', true],
+    ['DiscourseUnavailable', 'last-error.discourse-unavailable', true],
+    ['DiscourseRateLimited', 'last-error.discourse-rate-limited', false],
+    ['DiscourseTimeLimit', 'last-error.discourse-time-limit', false],
+  ])('says in forum words what %s means, and only the rate limit and the time limit are warnings', (lastError, key, needsAttention) => {
+    expect(mailboxState(discourse({ lastError }))).toEqual({ key, detail: null, needsAttention });
+    expect(lastAttemptFailed(discourse({ lastError }))).toBe(needsAttention);
+  });
+
+  it('asks for a new connection with its own sentence when the forum refused the key', () => {
+    expect(mailboxState(discourse({ needsSignIn: true }))).toEqual({
+      key: 'mailboxes.state.discourse-needs-sign-in',
+      detail: null,
+      needsAttention: true,
+    });
+  });
+
+  it('gives a value it does not know the general sentence with the value as detail, never a Mastodon or mail sentence', () => {
+    expect(mailboxState(discourse({ lastError: 'MastodonUnavailable' }))).toEqual({
+      key: 'last-error.other',
+      detail: 'MastodonUnavailable',
+      needsAttention: true,
+    });
+  });
+
+  it('is never read yet, switched off or fine like every other account', () => {
+    expect(mailboxState(discourse({ lastSyncUtc: null })).key).toBe('mailboxes.state.not-read-yet');
+    expect(mailboxState(discourse({ isEnabled: false })).key).toBe('mailboxes.state.disabled');
+    expect(mailboxState(discourse()).key).toBe('mailboxes.state.ok');
   });
 });

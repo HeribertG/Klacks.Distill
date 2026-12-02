@@ -20,7 +20,7 @@
  * no messages from bots and apps; it offers the connection test, the key icon (highlighted when the instance no longer accepts the
  * key; a dialog like the Slack one, and once the new key is stored the page tests the connection), "Modus ändern", "Anpassen" and
  * delete (its own text: Distill's copy and its notes go, nothing is deleted in Mastodon, and the application and its key stay in the
- * instance until the owner deletes the application there). The add button offers Mastodon as a fourth kind and Hacker News as a fifth. A Hacker News account shows its user name, its processing mode and no instance or
+ * instance until the owner deletes the application there). The add button offers Mastodon as a fourth kind and Hacker News as a fifth. A Discourse account shows the address of its forum (as text), its processing mode and no bot line; it offers the connection test, the key icon (highlighted when the forum no longer accepts the key; it opens the Discourse dialog at the code, and once the forum confirmed it the page tests the connection), the mode, the appearance and delete (its own text: Distill's copy and its notes go, and the key stays in the forum until the owner revokes it there). The add button offers Discourse as a sixth kind. A Hacker News account shows its user name, its processing mode and no instance or
  * bot line, and offers the connection test, the mode, the appearance and delete (its own text: Distill's copy and its notes go, nothing changes on Hacker News); it has no key, no sign-in and no password, so none of those icons exists for it.
  * A Slack account shows its workspace address, its processing mode ("unknown" for a mode this UI does not know) and, only
  * when that switch is off, that it reads no messages from bots and apps; it offers the connection test, "Schlüssel erneuern"
@@ -41,7 +41,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, output, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
 import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
@@ -52,7 +52,7 @@ import { SessionService } from '../../../application/session/session.service';
 import { accountDotOf } from '../../../application/shared/status-dot.helper';
 import { StatusDot } from '../../../application/shared/status-dot.type';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
-import { HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
+import { DISCOURSE_KIND, HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
@@ -84,6 +84,9 @@ import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbo
 import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-password-target.interface';
 import { ProcessingModeDialogComponent } from './processing-mode-dialog/processing-mode-dialog.component';
 import { PROCESSING_MODE_ROW_KEYS, TELEGRAM_PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
+import { DiscourseAddDialogComponent } from './discourse-add-dialog/discourse-add-dialog.component';
+import { DiscourseAddRequest } from './discourse-add-dialog/discourse-add-request.type';
+import { DiscourseAddResult } from './discourse-add-dialog/discourse-add-result.interface';
 import { MastodonAddDialogComponent } from './mastodon-add-dialog/mastodon-add-dialog.component';
 import { MastodonAddResult } from './mastodon-add-dialog/mastodon-add-result.interface';
 import { MastodonTokenDialogComponent } from './mastodon-token-dialog/mastodon-token-dialog.component';
@@ -100,6 +103,8 @@ const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
 const DELETE_MASTODON_TITLE_KEY = 'mailboxes.delete.title-mastodon';
 const DELETE_MASTODON_MESSAGE_KEY = 'mailboxes.delete.message-mastodon';
+const DELETE_DISCOURSE_TITLE_KEY = 'mailboxes.delete.title-discourse';
+const DELETE_DISCOURSE_MESSAGE_KEY = 'mailboxes.delete.message-discourse';
 const DELETE_HACKER_NEWS_TITLE_KEY = 'mailboxes.delete.title-hacker-news';
 const DELETE_HACKER_NEWS_MESSAGE_KEY = 'mailboxes.delete.message-hacker-news';
 const DELETE_TELEGRAM_TITLE_KEY = 'mailboxes.delete.title-telegram';
@@ -126,6 +131,8 @@ const SLACK_TOKEN_DIALOG_TITLE_ID = 'slack-token-title';
 const MASTODON_ADD_DIALOG_TITLE_ID = 'mastodon-add-title';
 const MASTODON_TOKEN_DIALOG_TITLE_ID = 'mastodon-token-title';
 const HACKER_NEWS_ADD_DIALOG_TITLE_ID = 'hacker-news-add-title';
+const DISCOURSE_ADD_DIALOG_TITLE_ID = 'discourse-add-title';
+const DISCOURSE_ADDED_KEY = 'discourse-add.added';
 const HACKER_NEWS_ADDED_KEY = 'hacker-news-add.added';
 const MASTODON_ADDED_KEY = 'mastodon-add.added';
 const PROCESSING_MODE_DIALOG_TITLE_ID = 'processing-mode-title';
@@ -138,6 +145,7 @@ const SLACK_CHOICE: AccountKindChoice = 'slack';
 const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
 const MASTODON_CHOICE: AccountKindChoice = 'mastodon';
 const HACKER_NEWS_CHOICE: AccountKindChoice = 'hacker-news';
+const DISCOURSE_CHOICE: AccountKindChoice = 'discourse';
 
 @Component({
   selector: 'app-accounts-card',
@@ -203,12 +211,18 @@ export class AccountsCardComponent implements OnInit {
     return account.kind === HACKER_NEWS_KIND;
   }
 
+  protected isDiscourse(account: SourceAccountSummary): boolean {
+    return account.kind === DISCOURSE_KIND;
+  }
+
   protected isChat(account: SourceAccountSummary): boolean {
-    return this.isSlack(account) || this.isTelegram(account) || this.isMastodon(account) || this.isHackerNews(account);
+    return (
+      this.isSlack(account) || this.isTelegram(account) || this.isMastodon(account) || this.isHackerNews(account) || this.isDiscourse(account)
+    );
   }
 
   protected hasKey(account: SourceAccountSummary): boolean {
-    return this.isSlack(account) || this.isMastodon(account);
+    return this.isSlack(account) || this.isMastodon(account) || this.isDiscourse(account);
   }
 
   protected modeKey(account: SourceAccountSummary): string {
@@ -269,6 +283,8 @@ export class AccountsCardComponent implements OnInit {
       this.addMastodon();
     } else if (choice === HACKER_NEWS_CHOICE) {
       this.addHackerNews();
+    } else if (choice === DISCOURSE_CHOICE) {
+      this.addDiscourse();
     } else {
       this.addMailbox();
     }
@@ -342,6 +358,34 @@ export class AccountsCardComponent implements OnInit {
     if (!this.page.gone()) this.page.load();
   }
 
+  private addDiscourse(): void {
+    this.openDiscourse({ mode: 'new' }).result.then(
+      (result: DiscourseAddResult) => this.afterDiscourseAdd(result),
+      () => this.reloadUnlessSignedOut(),
+    );
+  }
+
+  private openDiscourse(request: DiscourseAddRequest): NgbModalRef {
+    return openGuardedDialog(this.modal, DiscourseAddDialogComponent, {
+      injector: this.injector,
+      titleId: DISCOURSE_ADD_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (discourseAdd) => discourseAdd.allowDismiss(),
+      configure: (discourseAdd) => discourseAdd.configure(request),
+    });
+  }
+
+  private afterDiscourseAdd(result: DiscourseAddResult): void {
+    if (result.renewed) {
+      this.afterTokenRenewed(result.accountId);
+      return;
+    }
+    this.toast.showSuccess(this.translate.instant(DISCOURSE_ADDED_KEY, { name: shownAccountName(result.displayName, this.translate) }));
+    if (!this.page.gone()) this.page.load();
+  }
+
   private addHackerNews(): void {
     const dialog = openGuardedDialog(this.modal, HackerNewsAddDialogComponent, {
       injector: this.injector,
@@ -405,6 +449,13 @@ export class AccountsCardComponent implements OnInit {
   protected renewToken(account: SourceAccountSummary): void {
     this.page.clearActionError();
     const target = { accountId: account.id, displayName: this.shownName(account) };
+    if (this.isDiscourse(account)) {
+      this.openDiscourse({ mode: 'renew', ...target, forum: account.host }).result.then(
+        (result: DiscourseAddResult) => this.afterDiscourseAdd(result),
+        () => this.reloadUnlessSignedOut(),
+      );
+      return;
+    }
     const dialog = this.isMastodon(account)
       ? openGuardedDialog(this.modal, MastodonTokenDialogComponent, {
           injector: this.injector,
@@ -476,6 +527,7 @@ export class AccountsCardComponent implements OnInit {
   private deleteKeys(account: SourceAccountSummary): readonly [string, string] {
     if (this.isSlack(account)) return [DELETE_SLACK_TITLE_KEY, DELETE_SLACK_MESSAGE_KEY];
     if (this.isMastodon(account)) return [DELETE_MASTODON_TITLE_KEY, DELETE_MASTODON_MESSAGE_KEY];
+    if (this.isDiscourse(account)) return [DELETE_DISCOURSE_TITLE_KEY, DELETE_DISCOURSE_MESSAGE_KEY];
     if (this.isHackerNews(account)) return [DELETE_HACKER_NEWS_TITLE_KEY, DELETE_HACKER_NEWS_MESSAGE_KEY];
     if (this.isTelegram(account)) return [DELETE_TELEGRAM_TITLE_KEY, DELETE_TELEGRAM_MESSAGE_KEY];
     return this.isMail(account) ? [DELETE_TITLE_KEY, DELETE_MESSAGE_KEY] : [DELETE_CONFIRM_KEY, DELETE_UNKNOWN_MESSAGE_KEY];

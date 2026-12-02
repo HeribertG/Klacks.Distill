@@ -20,6 +20,7 @@ const GMAIL_SEARCH = 'https://mail.google.com/mail/u/?authuser=me%40gmail.com#se
 const GMX = 'https://www.gmx.net/mail/';
 const MASTODON = 'https://mastodon.example/web/statuses/112233';
 const HACKER_NEWS = 'https://news.ycombinator.com/item?id=2921983';
+const DISCOURSE = 'https://forum.example/p/4711';
 
 interface FakeTab extends OpenedTab {
   readonly replaced: string[];
@@ -163,6 +164,27 @@ describe('NoteOpenButtonComponent', () => {
       expect(link.getAttribute('title')).toBe('Open the reply on Hacker News');
       expect(link.getAttribute('aria-label')).toBe('Open "Topic" on Hacker News (new tab)');
       expect(textOf(link)).toBe('');
+    });
+
+    it('is an icon-only link to a Discourse post on the forum of the account', async () => {
+      await create(noteOf({ platform: 'Discourse', chatContext: 'Mention', openUrl: DISCOURSE, openLinkKind: 'Exact', openVia: 'Direct' }), false, 'forum.example');
+
+      const link = control() as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe(DISCOURSE);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute('title')).toBe('Open the post in the forum');
+      expect(link.getAttribute('aria-label')).toBe('Open "Topic" in the forum (new tab)');
+      expect(textOf(link)).toBe('');
+    });
+
+    it.each([
+      ['no forum host', null],
+      ['another forum host', 'other.example'],
+    ])('shows nothing for a Discourse note with %s', async (_name, forum) => {
+      await create(noteOf({ platform: 'Discourse', chatContext: 'Mention', openUrl: DISCOURSE, openLinkKind: 'Exact', openVia: 'Direct' }), false, forum);
+
+      expect(control()).toBeNull();
     });
 
     it('shows nothing for a Hacker News note whose address is not an item of news.ycombinator.com', async () => {

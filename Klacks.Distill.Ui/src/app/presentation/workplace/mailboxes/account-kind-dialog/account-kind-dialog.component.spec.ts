@@ -59,6 +59,19 @@ describe('AccountKindDialogComponent', () => {
     expect(host.querySelector('#account-kind-hacker-news')?.getAttribute('aria-describedby')).toBe('account-kind-hacker-news-hint');
   });
 
+  it('offers a Discourse forum with one plain sentence that names what is read and what is ignored', () => {
+    expect(textOf(host.querySelector('#account-kind-discourse'))).toBe('Discourse forum');
+    expect(textOf(host.querySelector('#account-kind-discourse-hint'))).toContain('Mentions, replies, quotes and private messages from a forum of your choice');
+    expect(textOf(host.querySelector('#account-kind-discourse-hint'))).toContain('Likes and everything else are ignored');
+    expect(host.querySelector('#account-kind-discourse')?.getAttribute('aria-describedby')).toBe('account-kind-discourse-hint');
+  });
+
+  it('closes with "discourse" for a Discourse forum', () => {
+    click('account-kind-discourse');
+
+    expect(activeModal.close).toHaveBeenCalledWith('discourse');
+  });
+
   it('closes with "hacker-news" for Hacker News', () => {
     click('account-kind-hacker-news');
 

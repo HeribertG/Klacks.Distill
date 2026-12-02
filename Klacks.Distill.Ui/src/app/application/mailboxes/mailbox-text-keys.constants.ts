@@ -20,6 +20,7 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   MastodonMissingScope: 'connection-test.kind.mastodon-missing-scope',
   MastodonRateLimited: 'connection-test.kind.mastodon-rate-limited',
   HackerNewsUserNotFound: 'connection-test.kind.hacker-news-user-not-found',
+  DiscourseRateLimited: 'connection-test.kind.discourse-rate-limited',
 };
 
 export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
@@ -50,6 +51,14 @@ export const HACKER_NEWS_CONNECTION_TEST_KEYS: Readonly<Partial<Record<Connectio
   Failed: 'connection-test.kind.hacker-news-failed',
 };
 
+export const DISCOURSE_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
+  Connected: 'connection-test.kind.discourse-connected',
+  Failed: 'connection-test.kind.discourse-failed',
+  SignInRequired: 'connection-test.kind.discourse-sign-in-required',
+  DiscourseRateLimited: 'connection-test.kind.discourse-rate-limited',
+};
+
+export const DISCOURSE_TEST_FALLBACK_KEY = 'connection-test.kind.discourse-failed';
 export const HACKER_NEWS_TEST_FALLBACK_KEY = 'connection-test.kind.hacker-news-failed';
 export const MASTODON_TEST_FALLBACK_KEY = 'connection-test.kind.mastodon-failed';
 export const TELEGRAM_TEST_FALLBACK_KEY = 'connection-test.kind.telegram-failed';

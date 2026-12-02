@@ -45,6 +45,18 @@
     </button>
     <p class="choice-hint" id="account-kind-hacker-news-hint">{{ 'account-kind.hacker-news-hint' | translate }}</p>
   </div>
+  <div class="choice">
+    <button
+      type="button"
+      class="btn normal-btn choice-button"
+      id="account-kind-discourse"
+      aria-describedby="account-kind-discourse-hint"
+      (click)="chooseDiscourse()"
+    >
+      {{ 'account-kind.discourse' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-discourse-hint">{{ 'account-kind.discourse-hint' | translate }}</p>
+  </div>
 </div>
 <div class="modal-footer">
   <button type="button" class="btn cancel-btn" id="account-kind-cancel" (click)="activeModal.dismiss()">{{ 'common.cancel' | translate }}</button>

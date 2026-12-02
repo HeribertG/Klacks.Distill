@@ -181,3 +181,38 @@ describe('toOutcome for a Hacker News account', () => {
     expect(toOutcome(answer('HackerNewsUserNotFound', { ok: false })).key).toBe('connection-test.kind.hacker-news-user-not-found');
   });
 });
+
+describe('toOutcome for a Discourse account', () => {
+  it('says "connected" without a count', () => {
+    expect(toOutcome(answer('Connected', { ok: true, messageCount: 3 }), 'Discourse')).toEqual({
+      key: 'connection-test.kind.discourse-connected',
+      ok: true,
+      messageCount: null,
+    });
+  });
+
+  it.each([
+    ['SignInRequired', 'connection-test.kind.discourse-sign-in-required'],
+    ['DiscourseRateLimited', 'connection-test.kind.discourse-rate-limited'],
+    ['Failed', 'connection-test.kind.discourse-failed'],
+  ])('gives %s its own sentence and never counts it as working', (kind, key) => {
+    expect(toOutcome(answer(kind, { ok: true }), 'Discourse')).toEqual({ key, ok: false, messageCount: null });
+  });
+
+  it.each(['AuthenticationFailed', 'MastodonRateLimited', 'HackerNewsUserNotFound', 'TelegramFloodWait', 'MastodonMissingScope'])(
+    'gives the kind %s the Discourse failure, never a mail or other key sentence',
+    (kind) => {
+      expect(toOutcome(answer(kind, { ok: true, messageCount: 3 }), 'Discourse')).toEqual({
+        key: 'connection-test.kind.discourse-failed',
+        ok: false,
+        messageCount: null,
+      });
+    },
+  );
+
+  it('gives the new kind a text for every other kind of account too', () => {
+    expect(toOutcome(answer('DiscourseRateLimited', { ok: false }), 'Mastodon').key).toBe('connection-test.kind.mastodon-failed');
+    expect(toOutcome(answer('DiscourseRateLimited', { ok: false }), 'HackerNews').key).toBe('connection-test.kind.hacker-news-failed');
+    expect(toOutcome(answer('DiscourseRateLimited', { ok: false })).key).toBe('connection-test.kind.discourse-rate-limited');
+  });
+});

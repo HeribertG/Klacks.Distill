@@ -23,6 +23,12 @@ describe('account icon', () => {
     expect(shownAccountIconKey(null, 'Slack')).toBe('chat-dots');
   });
 
+  it('shows the forum icon for a Discourse account when none is chosen, and the chosen one when there is one', () => {
+    expect(shownAccountIconKey(null, 'Discourse')).toBe('network-forum');
+    expect(shownAccountIconKey('rocket', 'Discourse')).toBe('network-forum');
+    expect(shownAccountIconKey('chat-smile', 'Discourse')).toBe('chat-smile');
+  });
+
   it('shows the forum icon for a Hacker News account when none is chosen, and the chosen one when there is one', () => {
     expect(shownAccountIconKey(null, 'HackerNews')).toBe('network-forum');
     expect(shownAccountIconKey('rocket', 'HackerNews')).toBe('network-forum');

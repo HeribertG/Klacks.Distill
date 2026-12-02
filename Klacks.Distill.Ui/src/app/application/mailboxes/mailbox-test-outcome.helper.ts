@@ -8,17 +8,19 @@
  * sentences for its five answers (connected without a count, failed, sign-in required, flood wait, unreachable); any other
  * known kind is the Telegram failure, and only "Connected" counts as working. An account of a kind this UI does not know gets
  * one neutral sentence, never a mail sentence, and never counts as working. A Hacker News account has three sentences (connected without a count,
- * Hacker News does not know the user name, failed); every other known kind is the Hacker News failure, and only "Connected" counts as working.
+ * Hacker News does not know the user name, failed); every other known kind is the Hacker News failure, and only "Connected" counts as working. A Discourse account has four sentences (connected without a count, the forum no longer accepts the key, the forum is slowing down requests, failed); every other known kind is the Discourse failure, and only "Connected" counts as working.
  * @param result - Answer of POST /api/source-accounts/{id}/test
  * @param kind - Kind of the tested account; mail when not given
  * @param key - i18n key of a failed test request
  */
-import { HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
+import { DISCOURSE_KIND, HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import {
   CONNECTED_WITHOUT_COUNT_KEY,
   CONNECTION_TEST_KEYS,
+  DISCOURSE_CONNECTION_TEST_KEYS,
+  DISCOURSE_TEST_FALLBACK_KEY,
   HACKER_NEWS_CONNECTION_TEST_KEYS,
   HACKER_NEWS_TEST_FALLBACK_KEY,
   MASTODON_CONNECTION_TEST_KEYS,
@@ -53,6 +55,11 @@ export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_
     const hackerNewsKey = Object.hasOwn(HACKER_NEWS_CONNECTION_TEST_KEYS, result.kind) ? HACKER_NEWS_CONNECTION_TEST_KEYS[result.kind] : undefined;
     if (hackerNewsKey === undefined) return failureOutcome(HACKER_NEWS_TEST_FALLBACK_KEY);
     return { key: hackerNewsKey, ok: result.ok && result.kind === 'Connected', messageCount: null };
+  }
+  if (kind === DISCOURSE_KIND) {
+    const discourseKey = Object.hasOwn(DISCOURSE_CONNECTION_TEST_KEYS, result.kind) ? DISCOURSE_CONNECTION_TEST_KEYS[result.kind] : undefined;
+    if (discourseKey === undefined) return failureOutcome(DISCOURSE_TEST_FALLBACK_KEY);
+    return { key: discourseKey, ok: result.ok && result.kind === 'Connected', messageCount: null };
   }
   if (kind !== MAIL_KIND) {
     return failureOutcome(UNKNOWN_ACCOUNT_KIND_KEY);
