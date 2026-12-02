@@ -2,7 +2,8 @@
 
 /// <summary>
 /// Renders executed tool calls into the delimited tool-result block that is fed back into the assistant loop as a user message.
-/// Every result gets its own [Result: name] frame; the skill name and the result body are escaped against all four delimiters; a
+/// Every result gets its own [Result: name(arguments)] frame, so the model can tell which call a result answers; the skill name, the
+/// Distill-rendered argument summary and the result body are escaped against all four delimiters; a
 /// result flagged as external content carries an explicit data-not-instructions notice. The bodies of one block share a character
 /// budget: once it is used up, a result keeps its frame and carries only the truncation notice. Ported from Klacks.Api without the
 /// per-skill untrusted list (the flag travels with each result).
@@ -39,6 +40,7 @@ public static class ToolResultFormatter
 
             builder.Append(ToolResultMarkers.ResultOpenPrefix);
             builder.Append(ToolResultSanitizer.EscapeDelimiters(entry.Name));
+            builder.Append(ToolResultSanitizer.EscapeDelimiters(entry.ArgumentSummary));
             if (entry.ContainsExternalContent)
             {
                 builder.Append(ToolResultMarkers.ResultUntrustedFlag);

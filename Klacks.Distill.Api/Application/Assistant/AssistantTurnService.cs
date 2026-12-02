@@ -4,7 +4,8 @@
 /// Runs one assistant turn. A message that is empty or too long, another turn running, or no usable model refuse the turn before the
 /// stream starts. Then, at most six times, it asks the model (the last time without skills): the budget is checked before a round and
 /// the usage stored after it; the answer is streamed as it arrives; the skill calls of a round run in order (read-only) and their masked
-/// results, framed as data, go back as the next message. Every raw input loses frame delimiters and is masked exactly once by the session of the turn as it enters
+/// results, framed as data, go back as the next message, while the assistant message of that round lists the calls it made with their
+/// Distill-rendered arguments (so the model sees its own earlier calls). The done event says how many skill calls ran in the turn. Every raw input loses frame delimiters and is masked exactly once by the session of the turn as it enters
 /// the request (the stored history oldest first, the owner's message, each skill result); what the model wrote is restored by the
 /// provider on the way back and, where it goes into the next request again (the text before a tool call), is masked once more. Every
 /// failure is an error event with a code, never a message; a cancellation by the caller sends nothing, stores nothing and ends in an
@@ -129,8 +130,10 @@ public sealed class AssistantTurnService(
         }
 
         logger.LogInformation(
-            "An assistant turn ended: {Outcome}, {Rounds} round(s)", outcome.Code?.ToString() ?? AssistantSseEvents.Done, outcome.Rounds);
-        await EmitLastAsync(outcome.Code is { } code ? AssistantStreamEvent.Error(code) : AssistantStreamEvent.Done(), sink, cancellationToken);
+            "An assistant turn ended: {Outcome}, {Rounds} round(s), {SkillsUsed} skill call(s)",
+            outcome.Code?.ToString() ?? AssistantSseEvents.Done, outcome.Rounds, outcome.SkillsUsed);
+        await EmitLastAsync(
+            outcome.Code is { } code ? AssistantStreamEvent.Error(code) : AssistantStreamEvent.Done(outcome.SkillsUsed), sink, cancellationToken);
     }
 
     private async Task<TurnOutcome> RunRoundsAsync(
@@ -141,6 +144,7 @@ public sealed class AssistantTurnService(
         var current = session.PseudonymizeText(RawText(message));
         var functionChars = JsonSerializer.Serialize(catalogue.Functions).Length;
         var shown = new StringBuilder();
+        var skillsUsed = 0;
 
         for (var round = 1; round <= AssistantDefaults.MaxRounds; round++)
         {
@@ -199,13 +203,18 @@ public sealed class AssistantTurnService(
             {
                 return string.IsNullOrWhiteSpace(shown.ToString())
                     ? TurnOutcome.Failed(calls.Count == 0 ? AssistantErrorCode.ProviderFailed : AssistantErrorCode.TooManyRounds, round)
-                    : TurnOutcome.Answered(shown.ToString(), round);
+                    : TurnOutcome.Answered(shown.ToString(), round, skillsUsed);
             }
 
-            var entries = await _tools.RunAsync(calls, session, emit, cancellationToken);
+            var ran = await _tools.RunAsync(calls, session, emit, cancellationToken);
+            skillsUsed += ran.SkillsRun;
             running.Add(new LLMMessage { Role = AssistantMessageRoles.User, Content = current });
-            running.Add(new LLMMessage { Role = AssistantMessageRoles.Assistant, Content = RoundContent(WithoutNul(reader.Accumulator.AccumulatedContent), session) });
-            current = ToolResultFormatter.Format(entries, AssistantDefaults.MaxToolResultChars, AssistantDefaults.MaxToolResultCharsPerRound);
+            running.Add(new LLMMessage
+            {
+                Role = AssistantMessageRoles.Assistant,
+                Content = RoundContent(WithoutNul(reader.Accumulator.AccumulatedContent), ran.Entries, session),
+            });
+            current = ToolResultFormatter.Format(ran.Entries, AssistantDefaults.MaxToolResultChars, AssistantDefaults.MaxToolResultCharsPerRound);
         }
 
         return TurnOutcome.Failed(AssistantErrorCode.TooManyRounds, AssistantDefaults.MaxRounds);
@@ -237,8 +246,17 @@ public sealed class AssistantTurnService(
 
     private static string RawText(string text) => ToolResultSanitizer.EscapeDelimiters(PromptFields.Neutralise(text));
 
-    private static string RoundContent(string restored, IPseudonymSession session) =>
-        string.IsNullOrWhiteSpace(restored) ? AssistantSystemPrompt.ToolRoundPlaceholder : session.PseudonymizeRestored(RawText(restored));
+    private static string RoundContent(string restored, IReadOnlyList<ToolResultEntry> entries, IPseudonymSession session)
+    {
+        var calls = AssistantSystemPrompt.CallListPrefix
+            + string.Join(
+                AssistantSystemPrompt.CallListSeparator,
+                entries.Select(entry => ToolResultSanitizer.EscapeDelimiters(entry.Name + entry.ArgumentSummary)))
+            + AssistantSystemPrompt.CallListSuffix;
+        return string.IsNullOrWhiteSpace(restored)
+            ? calls
+            : session.PseudonymizeRestored(RawText(restored)) + AssistantSystemPrompt.RoundSeparator + calls;
+    }
 
     private async Task RecordUsageAsync(LLMUsage? reported, int requestChars, StreamAccumulator accumulator)
     {
@@ -297,11 +315,12 @@ public sealed class AssistantTurnService(
 
     private sealed class TurnOutcome
     {
-        private TurnOutcome(AssistantErrorCode? code, string? answer, int rounds)
+        private TurnOutcome(AssistantErrorCode? code, string? answer, int rounds, int skillsUsed)
         {
             Code = code;
             Answer = answer;
             Rounds = rounds;
+            SkillsUsed = skillsUsed;
         }
 
         internal AssistantErrorCode? Code { get; }
@@ -310,9 +329,11 @@ public sealed class AssistantTurnService(
 
         internal int Rounds { get; }
 
-        internal static TurnOutcome Answered(string answer, int rounds) => new(null, answer, rounds);
+        internal int SkillsUsed { get; }
 
-        internal static TurnOutcome Failed(AssistantErrorCode code, int rounds = 0) => new(code, null, rounds);
+        internal static TurnOutcome Answered(string answer, int rounds, int skillsUsed) => new(null, answer, rounds, skillsUsed);
+
+        internal static TurnOutcome Failed(AssistantErrorCode code, int rounds = 0) => new(code, null, rounds, 0);
     }
 
     private static AssistantErrorCode MapFailure(Exception? cause) => cause switch

@@ -3,11 +3,12 @@
 namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
-/// The names of the nine read skills, as the model calls them.
+/// The names of the ten read skills, as the model calls them.
 /// </summary>
 public static class AssistantSkillNames
 {
     public const string ListNotes = "list_notes";
+    public const string CountNotes = "count_notes";
     public const string SearchNotes = "search_notes";
     public const string GetNote = "get_note";
     public const string GetPipelineStatus = "get_pipeline_status";

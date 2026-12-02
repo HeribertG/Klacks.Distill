@@ -46,11 +46,11 @@ public class SseWriterTests
         await _writer.BeginAsync(CancellationToken.None);
 
         await _writer.WriteAsync(AssistantStreamEvent.FunctionResult("list_notes", true), CancellationToken.None);
-        await _writer.WriteAsync(AssistantStreamEvent.Done(), CancellationToken.None);
+        await _writer.WriteAsync(AssistantStreamEvent.Done(0), CancellationToken.None);
 
         Text().ShouldBe(
             "event: function_result\ndata: {\"skill\":\"list_notes\",\"success\":true}\n\n"
-            + "event: done\ndata: {}\n\n");
+            + "event: done\ndata: {\"skillsUsed\":0}\n\n");
     }
 
     [Test]

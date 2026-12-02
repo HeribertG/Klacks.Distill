@@ -49,7 +49,7 @@ public class ListAccountsSkillTests
         Json(result).ShouldNotContain(UserMarker);
         MemberNames(result).Intersect(ForbiddenMemberNames).ShouldBeEmpty();
         MemberNames(result).ShouldBe(
-            ["Count", "Items", "Id", "DisplayName", "Kind", "IsEnabled", "LastSyncUtc", "LastError", "NeedsSignIn", "EffectiveMode"],
+            ["Count", "Total", "Truncated", "Items", "Id", "DisplayName", "Kind", "IsEnabled", "LastSyncUtc", "LastError", "NeedsSignIn", "EffectiveMode"],
             ignoreOrder: true);
     }
 

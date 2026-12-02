@@ -27,7 +27,8 @@ public sealed record AssistantStreamEvent(string Name, IReadOnlyDictionary<strin
             AssistantSseEvents.FunctionResult,
             new Dictionary<string, object> { [AssistantSseEvents.SkillField] = skill, [AssistantSseEvents.SuccessField] = success });
 
-    public static AssistantStreamEvent Done() => new(AssistantSseEvents.Done, new Dictionary<string, object>());
+    public static AssistantStreamEvent Done(int skillsUsed) =>
+        new(AssistantSseEvents.Done, new Dictionary<string, object> { [AssistantSseEvents.SkillsUsedField] = skillsUsed });
 
     public static AssistantStreamEvent Error(AssistantErrorCode code) =>
         new(AssistantSseEvents.Error, new Dictionary<string, object> { [AssistantSseEvents.CodeField] = code.ToString() });

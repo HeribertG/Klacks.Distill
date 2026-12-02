@@ -20,15 +20,15 @@ namespace Klacks.Distill.Tests.Architecture;
 /// facing read repository, the usage reader, the settings provider, the clock, the knowledge catalogue and the handler of a query
 /// (a request type of <c>Application.Queries</c>, never of <c>Application.Commands</c>). Each allowed interface has reader-named
 /// methods only (List, Search, Find, Count, Get), so a write method added later to one of them fails here. The count of skill types
-/// is pinned to the nine of delivery 1; a tenth read skill is a conscious change of this test. Proven by bad samples (a skill that
+/// is pinned to the nine of delivery 1 plus count_notes (delivery 3, T1); another read skill is a conscious change of this test. Proven by bad samples (a skill that
 /// declares itself writable, one that takes the usage repository, one that takes the handler of a command). The catalogue itself
-/// refuses a writable skill (<c>AssistantSkillCatalogueTests</c>) and the application resolves nine read-only skills
+/// refuses a writable skill (<c>AssistantSkillCatalogueTests</c>) and the application resolves ten read-only skills
 /// (<c>AssistantSkillRegistrationTests</c>).
 /// </summary>
 [TestFixture]
 public class AssistantCatalogueReadOnlyGuardTests
 {
-    private const int ReadSkillCount = 9;
+    private const int ReadSkillCount = 10;
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     private static readonly string[] ReaderPrefixes = ["List", "Search", "Find", "Count", "Get"];

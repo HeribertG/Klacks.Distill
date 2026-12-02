@@ -32,6 +32,7 @@ public sealed class ListFailedMessagesSkill(IAssistantReadRepository repository)
     public async Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
         var items = await repository.ListFailedAsync(AssistantNoteQueryReader.ReadTake(parameters), cancellationToken);
-        return SkillResult.Ok(AssistantListResult<AssistantFailedItem>.Of(items), containsExternalContent: true);
+        var total = await repository.CountFailedAsync(cancellationToken);
+        return SkillResult.Ok(AssistantListResult<AssistantFailedItem>.Of(items, total), containsExternalContent: true);
     }
 }

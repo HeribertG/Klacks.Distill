@@ -4,7 +4,7 @@
 /// Prepares a message of the final request for the detection net of the provider decorator: it takes away what Distill wrote itself and
 /// what looks like a value but is none, so only text that went through the masking is looked at, and a sender who happens to be named
 /// like one of Distill's own words cannot make every request fail. Removed are the knowledge frame (its text is Distill's own and is
-/// never masked), the fixed words of the result frames and of the stand-in message, the names of the skills, the keys of the JSON
+/// never masked; its header may carry the summary of the call's arguments), the fixed words of the result frames and of the stand-in message, the names of the skills, the keys of the JSON
 /// objects of a result, the words of the released enums when they stand as a quoted value (a platform, a kind, a state: Distill's own
 /// words, which a sender may be named like), the empty-result word and the truncation notice, and ids (a random id can contain a run of digits that looks
 /// like a number). Foreign text cannot forge the knowledge frame or a key: the formatter escapes its markers wherever they occur
@@ -31,7 +31,7 @@ internal static partial class AssistantNetText
         ToolResultMarkers.ResultOpenPrefix,
         ToolResultMarkers.ResultClose,
         ToolResultMarkers.EscapedMarkerReplacement,
-        AssistantSystemPrompt.ToolRoundPlaceholder,
+        AssistantSystemPrompt.CallListPrefix,
         AssistantSystemPrompt.UnknownSkillName,
         ..typeof(AssistantSkillNames).GetFields().Select(field => (string)field.GetRawConstantValue()!),
     ];
@@ -47,8 +47,8 @@ internal static partial class AssistantNetText
         RegexOptions.CultureInvariant);
 
     private static readonly Regex KnowledgeFrame = new(
-        Regex.Escape(ToolResultMarkers.ResultOpenPrefix + AssistantSkillNames.ExplainDistill + ToolResultMarkers.ResultOpenSuffix)
-        + ".*?" + Regex.Escape(ToolResultMarkers.ResultClose),
+        Regex.Escape(ToolResultMarkers.ResultOpenPrefix + AssistantSkillNames.ExplainDistill) + @"(?:\([^\]\r\n]*\))?"
+        + Regex.Escape(ToolResultMarkers.ResultOpenSuffix) + ".*?" + Regex.Escape(ToolResultMarkers.ResultClose),
         RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
     private static readonly Regex TruncationNotice = new(

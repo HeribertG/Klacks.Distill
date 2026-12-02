@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Tests.Integration;
 using NSubstitute;
 using Shouldly;
 using static Klacks.Distill.Tests.Application.AssistantSkillTestSupport;
@@ -25,7 +26,7 @@ public class SearchNotesSkillTests
     public void SetUp()
     {
         _repository = Substitute.For<IAssistantReadRepository>();
-        _skill = new SearchNotesSkill(_repository);
+        _skill = new SearchNotesSkill(_repository, new FixedClock(new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc)));
     }
 
     [Test]

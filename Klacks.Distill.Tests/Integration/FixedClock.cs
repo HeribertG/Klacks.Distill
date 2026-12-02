@@ -9,4 +9,6 @@ internal sealed class FixedClock(DateTime utcNow) : IDistillClock
     public DateTime UtcNow => utcNow;
 
     public DateOnly Today => DateOnly.FromDateTime(utcNow);
+
+    public DateTime GetStartOfDayUtc(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 }

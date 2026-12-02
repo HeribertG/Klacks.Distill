@@ -32,7 +32,7 @@ public class ListFailedAndBulkSkillTests
         result.ContainsExternalContent.ShouldBeTrue();
         MemberNames(result).ShouldBe(
             [
-                "Count", "Items", "Id", "ReceivedUtc", "Platform", "AccountName", "SenderName", "SenderAddress", "Subject", "FailureReason",
+                "Count", "Total", "Truncated", "Items", "Id", "ReceivedUtc", "Platform", "AccountName", "SenderName", "SenderAddress", "Subject", "FailureReason",
                 "Attempts",
             ],
             ignoreOrder: true);
@@ -49,7 +49,7 @@ public class ListFailedAndBulkSkillTests
         result.Success.ShouldBeTrue();
         result.ContainsExternalContent.ShouldBeTrue();
         MemberNames(result).ShouldBe(
-            ["Count", "Items", "Id", "ReceivedUtc", "Platform", "AccountName", "SenderName", "SenderAddress", "Subject", "PreChecked", "Promoted"],
+            ["Count", "Total", "Truncated", "Items", "Id", "ReceivedUtc", "Platform", "AccountName", "SenderName", "SenderAddress", "Subject", "PreChecked", "Promoted"],
             ignoreOrder: true);
         MemberNames(result).Intersect(ForbiddenMemberNames).ShouldBeEmpty();
     }

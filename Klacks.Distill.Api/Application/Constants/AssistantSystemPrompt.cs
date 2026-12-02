@@ -2,8 +2,9 @@
 
 /// <summary>
 /// The fixed texts Distill itself writes into an assistant request: the system prompt (role, read-only limit, answer language, data
-/// rule for result frames, the pseudonym rule, the pointer to the knowledge skill), the line with today's date, the stand-in for an
-/// assistant message that only called skills, the separator between the content of two rounds, and the wording around a round of
+/// rule for result frames, the pseudonym rule, the pointer to the knowledge skill, the rules for counting and for calling each skill
+/// once, the grounding rule), the line with today's date, the wording of the list of calls a round made (the assistant message of that
+/// round), the separator between the content of two rounds, and the wording around a round of
 /// results. None of it passes the pseudonym dictionary, and none of it is built from model or note text.
 /// </summary>
 
@@ -21,11 +22,23 @@ public static class AssistantSystemPrompt
         + "Identifiers such as NAME-0003, MAIL-0001, TEL-0002, URL-0004, IBAN-0001, AHV-0001 or REF-0005 stand for real names, "
         + "addresses and numbers: copy them exactly as written, never guess the real value and never invent a new identifier. "
         + "For every question about Distill itself (what it does, what goes to the model, history, retention, budget) call the "
-        + "skill explain_distill instead of answering from memory. If a skill returns nothing, say so and do not invent notes.";
+        + "skill explain_distill instead of answering from memory. If a skill returns nothing, say so and do not invent notes. "
+        + "For every \"how many\" question call count_notes once and answer with its numbers; day filters are the owner's local days, "
+        + "so \"today\" is received_on with today's date. Call each skill at most once per question and use the results you already "
+        + "have: each result frame names the call it answers, and the calls you made earlier in this turn are listed as [I called: ...]. "
+        + GroundingRule;
+
+    public const string GroundingRule =
+        "Every number, count, date, name or state you state must come from a skill result of this turn. If you have none, call the "
+        + "skill, or say you have not looked it up. Earlier answers in the history may be out of date.";
 
     public const string TodayFormat = "Today's date: {0}.";
 
-    public const string ToolRoundPlaceholder = "[I called skills and am waiting for their results.]";
+    public const string CallListPrefix = "[I called: ";
+
+    public const string CallListSeparator = "; ";
+
+    public const string CallListSuffix = "]";
 
     public const string RoundSeparator = "\n\n";
 

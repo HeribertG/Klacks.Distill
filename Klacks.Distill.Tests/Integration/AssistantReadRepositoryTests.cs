@@ -404,6 +404,69 @@ public class AssistantReadRepositoryTests
     }
 
     [Test]
+    public async Task Count_notes_counts_by_state_kind_importance_and_day_and_excludes_ineligible_notes()
+    {
+        await SeedNoteAsync(_mailId, "Open request", receivedUtc: Start, configureNote: note =>
+        {
+            note.Kind = NoteKind.Request;
+            note.Importance = HighImportance;
+        });
+        await SeedNoteAsync(_mailId, "Open low", receivedUtc: Start.AddHours(1), configureNote: note => note.Importance = LowImportance);
+        await SeedNoteAsync(_mailId, "Done request", receivedUtc: Start.AddHours(2), configureNote: note =>
+        {
+            note.Kind = NoteKind.Request;
+            note.DoneUtc = Start;
+        });
+        await SeedNoteAsync(_mailId, "Yesterday", receivedUtc: Start.AddDays(-1));
+        await SeedNoteAsync(_mailId, "Excluded", reference => reference.ExcludedFromAi = true, receivedUtc: Start);
+        await SeedNoteAsync(_slackNotifyOnlyId, "Quiet", receivedUtc: Start);
+
+        var repository = NewRepository(out var context);
+        await using (context)
+        {
+            var today = new AssistantNoteQuery { ReceivedSinceUtc = Start.Date, ReceivedBeforeUtc = Start.Date.AddDays(1) };
+
+            (await repository.CountNotesByStateAsync(today, CancellationToken.None)).ShouldBe(new AssistantNoteCounts(2, 0, 1));
+            (await repository.CountNotesByStateAsync(today with { State = NoteStateFilter.Done }, CancellationToken.None))
+                .ShouldBe(new AssistantNoteCounts(2, 0, 1));
+            (await repository.CountNotesByStateAsync(today with { Kind = NoteKind.Request }, CancellationToken.None))
+                .ShouldBe(new AssistantNoteCounts(1, 0, 1));
+            (await repository.CountNotesByStateAsync(today with { MinImportance = HighImportance }, CancellationToken.None))
+                .ShouldBe(new AssistantNoteCounts(1, 0, 0));
+            (await repository.CountNotesByStateAsync(CancellationToken.None)).ShouldBe(new AssistantNoteCounts(3, 0, 1));
+        }
+    }
+
+    [Test]
+    public async Task A_list_total_counts_every_match_beyond_the_cap_under_the_same_filters()
+    {
+        for (var index = 0; index < ListedNotes; index++)
+        {
+            await SeedNoteAsync(_mailId, $"Note {index}", receivedUtc: Start.AddMinutes(index));
+        }
+
+        await SeedNoteAsync(_mailId, "Excluded", reference => reference.ExcludedFromAi = true);
+        await SeedNoteAsync(_mailId, "Done", configureNote: note => note.DoneUtc = Start);
+        await SeedStateAsync(_mailId, ProcessingState.Failed, "Failed one");
+        await SeedStateAsync(_mailId, ProcessingState.Failed, "Failed excluded", excludedFromAi: true);
+        await SeedStateAsync(_mailId, ProcessingState.Bulk, "Bulk one");
+        await SeedStateAsync(_slackNotifyOnlyId, ProcessingState.Bulk, "Bulk quiet");
+
+        var repository = NewRepository(out var context);
+        await using (context)
+        {
+            (await repository.CountNotesAsync(new AssistantNoteQuery(), CancellationToken.None)).ShouldBe(ListedNotes);
+            (await repository.CountNotesAsync(new AssistantNoteQuery { State = NoteStateFilter.All }, CancellationToken.None))
+                .ShouldBe(ListedNotes + 1);
+            (await repository.CountSearchMatchesAsync("Note", new AssistantNoteQuery(), CancellationToken.None)).ShouldBe(ListedNotes);
+            (await repository.CountSearchMatchesAsync("Excluded", new AssistantNoteQuery(), CancellationToken.None)).ShouldBe(0);
+            (await repository.CountSearchMatchesAsync(" ", new AssistantNoteQuery(), CancellationToken.None)).ShouldBe(0);
+            (await repository.CountFailedAsync(CancellationToken.None)).ShouldBe(1);
+            (await repository.CountBulkAsync(CancellationToken.None)).ShouldBe(1);
+        }
+    }
+
+    [Test]
     public async Task Every_state_tab_holds_exactly_the_notes_the_domain_rule_assigns_to_it()
     {
         var expected = new Dictionary<Guid, NoteState>();

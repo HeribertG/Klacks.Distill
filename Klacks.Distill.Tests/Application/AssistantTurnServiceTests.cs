@@ -84,7 +84,7 @@ public class AssistantTurnServiceTests
             AssistantSseEvents.Done,
         ]);
         var second = provider.Requests[1];
-        second.History.ShouldBe([("user", Question), ("assistant", AssistantSystemPrompt.ToolRoundPlaceholder)]);
+        second.History.ShouldBe([("user", Question), ("assistant", "[I called: list_notes; get_pipeline_status]")]);
         second.Message.ShouldStartWith(ToolResultMarkers.BlockHeader);
         second.Message.ShouldContain(ToolResultMarkers.ResultOpenPrefix + ListNotes + ToolResultMarkers.ResultUntrustedFlag + ToolResultMarkers.ResultOpenSuffix);
         second.Message.ShouldContain(ToolResultMarkers.ResultOpenPrefix + AssistantSkillNames.GetPipelineStatus + ToolResultMarkers.ResultOpenSuffix);
@@ -584,7 +584,7 @@ public class AssistantTurnServiceTests
         var first = script.Requests[0];
         var second = script.Requests[1];
         first.Message.ShouldBe("Did NAME-0001 or only NAME-0001-2 write?");
-        second.History.ShouldBe([("user", first.Message), ("assistant", "Checking what NAME-0001-2 wrote.")]);
+        second.History.ShouldBe([("user", first.Message), ("assistant", "Checking what NAME-0001-2 wrote." + AssistantSystemPrompt.RoundSeparator + "[I called: list_notes]")]);
         second.Message.ShouldContain("NAME-0001");
         second.Message.ShouldContain("MAIL-0001");
         foreach (var plain in new[] { "Anna", "Meier", "meier@example.org" })
@@ -655,13 +655,13 @@ public class AssistantTurnServiceTests
 
         await harness.RunAsync(Question);
 
-        provider.Requests[1].History[1].ShouldBe(("assistant", "Looking."));
+        provider.Requests[1].History[1].ShouldBe(("assistant", "Looking." + AssistantSystemPrompt.RoundSeparator + "[I called: list_notes]"));
         harness.Sink.Text.ShouldBe("Looking." + AssistantSystemPrompt.RoundSeparator + "Answer");
         harness.History.Stored[1].Content.ShouldBe(harness.Sink.Text);
     }
 
     [Test]
-    public async Task The_arguments_of_a_call_never_enter_the_next_request_restored_or_otherwise()
+    public async Task The_free_text_argument_of_a_call_never_enters_the_next_request_only_its_word_count()
     {
         var session = Session("Anna Meier");
         var search = Skill(SearchNotes, _ => SkillResult.Ok(new { Count = 0 }), [new SkillParameter("words", "Words.", SkillParameterType.String, true)]);
@@ -672,8 +672,9 @@ public class AssistantTurnServiceTests
 
         var second = provider.Requests[1];
         second.AllText.ShouldNotContain("Anna");
-        second.AllText.ShouldNotContain("words");
-        second.History[1].ShouldBe(("assistant", AssistantSystemPrompt.ToolRoundPlaceholder));
+        second.Message.ShouldNotContain("NAME-0001");
+        second.Message.ShouldContain("[Result: search_notes(words=<1 words>)]");
+        second.History[1].ShouldBe(("assistant", "[I called: search_notes(words=<1 words>)]"));
     }
 
     [Test]
@@ -734,7 +735,7 @@ public class AssistantTurnServiceTests
         script.Requests[2].AllText.ShouldNotContain("Peter");
         script.Requests[2].AllText.ShouldNotContain("Zufall");
         script.Requests[2].AllText.ShouldNotContain("peter@example.org");
-        script.Requests[2].History[3].ShouldBe(("assistant", "NAME-0001 wrote to MAIL-0001 and NAME-0001s note is old."));
+        script.Requests[2].History[3].ShouldBe(("assistant", "NAME-0001 wrote to MAIL-0001 and NAME-0001s note is old." + AssistantSystemPrompt.RoundSeparator + "[I called: list_notes]"));
         harness.Sink.Text.ShouldContain("Peter Zufall wrote to peter@example.org and Peter Zufalls note is old.");
     }
 

@@ -3,6 +3,7 @@
 using System.Globalization;
 using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Assistant.Skills;
@@ -10,7 +11,9 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 /// <summary>
 /// Reads the filters of a note list from the arguments of a skill call and declares them for the model. A value that does not fit
 /// (an unknown state, kind or sort, an id that is none, an importance outside the range, a date that is not an ISO date) is refused
-/// with a code and never defaulted. A date means the start of that day in UTC; "received before" is exclusive.
+/// with a code and never defaulted. A date is a day of the installation time zone (<see cref="IDistillClock"/>): "received on" is that
+/// whole day, "received since" starts at its beginning, "received before" is exclusive; filters given together narrow each other.
+/// The list filters default to open notes, the count filters to all states.
 /// </summary>
 internal static class AssistantNoteQueryReader
 {
@@ -25,20 +28,60 @@ internal static class AssistantNoteQueryReader
     private static readonly string TakeDescription =
         $"How many notes at most, 1 to {AssistantDefaults.MaxListItems} (default {AssistantDefaults.MaxListItems}).";
 
+    private static readonly SkillParameter MinImportanceParameter =
+        new(AssistantSkillParameterNames.MinImportance, "Only notes with at least this importance, 1 to 5.", SkillParameterType.Integer, false);
+
+    private static readonly SkillParameter KindParameter =
+        new(AssistantSkillParameterNames.Kind, "Only notes of this kind.", SkillParameterType.Enum, false, Kinds);
+
+    private static readonly SkillParameter AccountParameter =
+        new(AssistantSkillParameterNames.AccountId, "Only notes of this account (an id from list_accounts).", SkillParameterType.String, false);
+
+    private static readonly SkillParameter HasDeadlineParameter =
+        new(AssistantSkillParameterNames.HasDeadline, "true: only notes with a deadline; false: only notes without one.", SkillParameterType.Boolean, false);
+
+    private static readonly SkillParameter ReceivedOnParameter =
+        new(AssistantSkillParameterNames.ReceivedOn, "Only messages received on this day (yyyy-MM-dd, the owner's local day; use today's date for \"today\").", SkillParameterType.Date, false);
+
+    private static readonly SkillParameter ReceivedSinceParameter =
+        new(AssistantSkillParameterNames.ReceivedSince, "Only messages received on or after this day (yyyy-MM-dd, the owner's local day).", SkillParameterType.Date, false);
+
+    private static readonly SkillParameter ReceivedBeforeParameter =
+        new(AssistantSkillParameterNames.ReceivedBefore, "Only messages received before this day (yyyy-MM-dd, the owner's local day).", SkillParameterType.Date, false);
+
     internal static IReadOnlyList<SkillParameter> FilterParameters { get; } =
     [
         new(AssistantSkillParameterNames.State, "Which notes: open (default), stepped_back (read in their source), done, or all.", SkillParameterType.Enum, false, States),
-        new(AssistantSkillParameterNames.MinImportance, "Only notes with at least this importance, 1 to 5.", SkillParameterType.Integer, false),
-        new(AssistantSkillParameterNames.Kind, "Only notes of this kind.", SkillParameterType.Enum, false, Kinds),
-        new(AssistantSkillParameterNames.AccountId, "Only notes of this account (an id from list_accounts).", SkillParameterType.String, false),
-        new(AssistantSkillParameterNames.HasDeadline, "true: only notes with a deadline; false: only notes without one.", SkillParameterType.Boolean, false),
-        new(AssistantSkillParameterNames.ReceivedSince, "Only messages received on or after this day (yyyy-MM-dd, UTC).", SkillParameterType.Date, false),
-        new(AssistantSkillParameterNames.ReceivedBefore, "Only messages received before this day (yyyy-MM-dd, UTC).", SkillParameterType.Date, false),
+        MinImportanceParameter,
+        KindParameter,
+        AccountParameter,
+        HasDeadlineParameter,
+        ReceivedOnParameter,
+        ReceivedSinceParameter,
+        ReceivedBeforeParameter,
         new(AssistantSkillParameterNames.Sort, "importance (default): most important first; received: newest first.", SkillParameterType.Enum, false, Sorts),
         new(AssistantSkillParameterNames.Take, TakeDescription, SkillParameterType.Integer, false),
     ];
 
-    internal static bool TryRead(IReadOnlyDictionary<string, object?> parameters, out AssistantNoteQuery query, out string errorCode)
+    internal static IReadOnlyList<SkillParameter> CountParameters { get; } =
+    [
+        new(AssistantSkillParameterNames.State, "Which notes the total counts: all (default), open, stepped_back (read in their source) or done.", SkillParameterType.Enum, false, States),
+        MinImportanceParameter,
+        KindParameter,
+        AccountParameter,
+        HasDeadlineParameter,
+        ReceivedOnParameter,
+        ReceivedSinceParameter,
+        ReceivedBeforeParameter,
+    ];
+
+    internal static bool TryRead(
+        IReadOnlyDictionary<string, object?> parameters, IDistillClock clock, out AssistantNoteQuery query, out string errorCode) =>
+        TryRead(parameters, clock, NoteStateFilter.Open, out query, out errorCode);
+
+    internal static bool TryRead(
+        IReadOnlyDictionary<string, object?> parameters, IDistillClock clock, NoteStateFilter defaultState, out AssistantNoteQuery query,
+        out string errorCode)
     {
         query = new AssistantNoteQuery();
         errorCode = string.Empty;
@@ -48,8 +91,9 @@ internal static class AssistantNoteQueryReader
             || !TryName(parameters, AssistantSkillParameterNames.Sort, Sorts, out var sort)
             || !TryImportance(parameters, out var minImportance)
             || !TryHasDeadline(parameters, out var hasDeadline)
-            || !TryDate(parameters, AssistantSkillParameterNames.ReceivedSince, out var since)
-            || !TryDate(parameters, AssistantSkillParameterNames.ReceivedBefore, out var before))
+            || !TryDate(parameters, AssistantSkillParameterNames.ReceivedOn, out var on)
+            || !TryDate(parameters, AssistantSkillParameterNames.ReceivedSince, out var sinceDay)
+            || !TryDate(parameters, AssistantSkillParameterNames.ReceivedBefore, out var beforeDay))
         {
             errorCode = AssistantSkillErrors.InvalidParameter;
             return false;
@@ -61,6 +105,8 @@ internal static class AssistantNoteQueryReader
             return false;
         }
 
+        var since = Later(Start(clock, sinceDay), Start(clock, on));
+        var before = Earlier(Start(clock, beforeDay), Start(clock, on?.AddDays(1)));
         query = new AssistantNoteQuery
         {
             State = state switch
@@ -68,7 +114,8 @@ internal static class AssistantNoteQueryReader
                 AssistantSkillParameterNames.StateSteppedBack => NoteStateFilter.SteppedBack,
                 AssistantSkillParameterNames.StateDone => NoteStateFilter.Done,
                 AssistantSkillParameterNames.StateAll => NoteStateFilter.All,
-                _ => NoteStateFilter.Open,
+                AssistantSkillParameterNames.StateOpen => NoteStateFilter.Open,
+                _ => defaultState,
             },
             MinImportance = minImportance,
             Kind = kind switch
@@ -144,9 +191,9 @@ internal static class AssistantNoteQueryReader
         return true;
     }
 
-    private static bool TryDate(IReadOnlyDictionary<string, object?> parameters, string name, out DateTime? utc)
+    private static bool TryDate(IReadOnlyDictionary<string, object?> parameters, string name, out DateOnly? day)
     {
-        utc = null;
+        day = null;
         if (!Present(parameters, name))
         {
             return true;
@@ -158,9 +205,17 @@ internal static class AssistantNoteQueryReader
             return false;
         }
 
-        utc = DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        day = date;
         return true;
     }
+
+    private static DateTime? Start(IDistillClock clock, DateOnly? day) => day is { } value ? clock.GetStartOfDayUtc(value) : null;
+
+    private static DateTime? Later(DateTime? first, DateTime? second) =>
+        first is null ? second : second is null ? first : first > second ? first : second;
+
+    private static DateTime? Earlier(DateTime? first, DateTime? second) =>
+        first is null ? second : second is null ? first : first < second ? first : second;
 
     private static bool TryAccount(IReadOnlyDictionary<string, object?> parameters, out Guid? accountId)
     {

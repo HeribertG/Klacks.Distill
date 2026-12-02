@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Tests.Integration;
 using NSubstitute;
 using Shouldly;
 using static Klacks.Distill.Tests.Application.AssistantSkillTestSupport;
@@ -20,7 +21,7 @@ public class ListNotesSkillTests
 {
     private static readonly string[] ReleasedMembers =
     [
-        "Count", "Items", "Id", "ReceivedUtc", "Platform", "AccountName", "SenderName", "SenderAddress", "Subject", "Topic", "Gist",
+        "Count", "Total", "Truncated", "Items", "Id", "ReceivedUtc", "Platform", "AccountName", "SenderName", "SenderAddress", "Subject", "Topic", "Gist",
         "GistWithheld", "ExpectedAction", "Deadline", "Importance", "Kind", "Reason", "State", "ServiceKey",
     ];
 
@@ -31,7 +32,7 @@ public class ListNotesSkillTests
     public void SetUp()
     {
         _repository = Substitute.For<IAssistantReadRepository>();
-        _skill = new ListNotesSkill(_repository);
+        _skill = new ListNotesSkill(_repository, new FixedClock(new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc)));
     }
 
     [Test]
@@ -101,12 +102,38 @@ public class ListNotesSkillTests
     }
 
     [Test]
+    public async Task A_list_result_carries_the_total_and_whether_it_was_cut()
+    {
+        _repository.ListNotesAsync(Arg.Any<AssistantNoteQuery>(), Arg.Any<CancellationToken>()).Returns([Note(), Note()]);
+        _repository.CountNotesAsync(Arg.Any<AssistantNoteQuery>(), Arg.Any<CancellationToken>()).Returns(37);
+
+        var result = await _skill.ExecuteAsync(Call(("take", 2L)), CancellationToken.None);
+
+        var list = result.Data.ShouldBeOfType<AssistantListResult<AssistantNoteItem>>();
+        list.Count.ShouldBe(2);
+        list.Total.ShouldBe(37);
+        list.Truncated.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_list_that_holds_every_match_is_not_cut()
+    {
+        _repository.ListNotesAsync(Arg.Any<AssistantNoteQuery>(), Arg.Any<CancellationToken>()).Returns([Note()]);
+        _repository.CountNotesAsync(Arg.Any<AssistantNoteQuery>(), Arg.Any<CancellationToken>()).Returns(1);
+
+        var list = (await _skill.ExecuteAsync(Call(), CancellationToken.None)).Data.ShouldBeOfType<AssistantListResult<AssistantNoteItem>>();
+
+        list.Total.ShouldBe(1);
+        list.Truncated.ShouldBeFalse();
+    }
+
+    [Test]
     public void It_is_read_only_and_names_its_parameters()
     {
         _skill.IsReadOnly.ShouldBeTrue();
         _skill.Name.ShouldBe("list_notes");
         _skill.Parameters.Select(parameter => parameter.Name).ShouldBe(
-            ["state", "min_importance", "kind", "account_id", "has_deadline", "received_since", "received_before", "sort", "take"]);
+            ["state", "min_importance", "kind", "account_id", "has_deadline", "received_on", "received_since", "received_before", "sort", "take"]);
         _skill.Parameters.ShouldAllBe(parameter => !parameter.Required);
         _skill.Parameters.Single(parameter => parameter.Name == "state").EnumValues.ShouldBe(["open", "stepped_back", "done", "all"]);
         _skill.Parameters.Single(parameter => parameter.Name == "take").Description.ShouldContain(AssistantDefaults.MaxListItems.ToString());

@@ -11,13 +11,13 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The assistant's read skills and its catalogue are registered in the real application: a scope resolves the catalogue with the nine
+/// The assistant's read skills and its catalogue are registered in the real application: a scope resolves the catalogue with the ten
 /// skills, all read-only, and the read side of the usage is the same repository the pipeline writes through.
 /// </summary>
 [TestFixture]
 public class AssistantSkillRegistrationTests
 {
-    private const int ReadSkillCount = 9;
+    private const int ReadSkillCount = 10;
 
     private DistillApiFactory _factory = null!;
 
@@ -32,7 +32,7 @@ public class AssistantSkillRegistrationTests
     public void OneTimeTearDown() => _factory.Dispose();
 
     [Test]
-    public async Task A_scope_resolves_the_catalogue_with_the_nine_read_skills()
+    public async Task A_scope_resolves_the_catalogue_with_the_ten_read_skills()
     {
         await using var scope = _factory.Services.CreateAsyncScope();
 

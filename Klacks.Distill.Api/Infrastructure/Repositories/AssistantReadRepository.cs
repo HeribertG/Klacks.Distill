@@ -34,30 +34,14 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
         await ReadNotesAsync(Filtered(EligibleNotes(), query), query, cancellationToken);
 
     public async Task<IReadOnlyList<AssistantNoteItem>> SearchNotesAsync(
-        string words, AssistantNoteQuery query, CancellationToken cancellationToken)
-    {
-        var terms = SearchTerms.Split(words).Take(SearchLimits.MaxTerms).Select(Shorten).ToList();
-        if (terms.Count == 0)
-        {
-            return [];
-        }
+        string words, AssistantNoteQuery query, CancellationToken cancellationToken) =>
+        Matching(words, query) is { } rows ? await ReadNotesAsync(rows, query, cancellationToken) : [];
 
-        var rows = Filtered(EligibleNotes(), query);
-        foreach (var term in terms)
-        {
-            var pattern = LikePattern.Contains(term);
-            rows = rows.Where(row =>
-                EF.Functions.ILike(row.Note.Topic, pattern, LikePattern.EscapeCharacter)
-                || (AssistantGistRule.ReleasedKinds.Contains(row.Note.GistKind)
-                    && EF.Functions.ILike(row.Note.Gist, pattern, LikePattern.EscapeCharacter))
-                || EF.Functions.ILike(row.Note.ExpectedAction!, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.Message.SenderName, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.Message.Subject, pattern, LikePattern.EscapeCharacter)
-                || EF.Functions.ILike(row.Account.DisplayName, pattern, LikePattern.EscapeCharacter));
-        }
+    public async Task<int> CountNotesAsync(AssistantNoteQuery query, CancellationToken cancellationToken) =>
+        await Filtered(EligibleNotes(), query).CountAsync(cancellationToken);
 
-        return await ReadNotesAsync(rows, query, cancellationToken);
-    }
+    public async Task<int> CountSearchMatchesAsync(string words, AssistantNoteQuery query, CancellationToken cancellationToken) =>
+        Matching(words, query) is { } rows ? await rows.CountAsync(cancellationToken) : 0;
 
     public async Task<AssistantNoteItem?> FindNoteAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -105,9 +89,26 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
             .ToList();
     }
 
-    public async Task<AssistantNoteCounts> CountNotesByStateAsync(CancellationToken cancellationToken)
+    public async Task<int> CountFailedAsync(CancellationToken cancellationToken) =>
+        await (from message in EligibleMessages()
+               join account in EligibleAccounts() on message.SourceAccountId equals account.Id
+               where message.State == ProcessingState.Failed
+               select message.Id)
+            .CountAsync(cancellationToken);
+
+    public async Task<int> CountBulkAsync(CancellationToken cancellationToken) =>
+        await (from message in EligibleMessages()
+               join account in EligibleAccounts() on message.SourceAccountId equals account.Id
+               where message.State == ProcessingState.Bulk
+               select message.Id)
+            .CountAsync(cancellationToken);
+
+    public Task<AssistantNoteCounts> CountNotesByStateAsync(CancellationToken cancellationToken) =>
+        CountNotesByStateAsync(new AssistantNoteQuery { State = NoteStateFilter.All }, cancellationToken);
+
+    public async Task<AssistantNoteCounts> CountNotesByStateAsync(AssistantNoteQuery filters, CancellationToken cancellationToken)
     {
-        var rows = EligibleNotes();
+        var rows = Filtered(EligibleNotes(), filters with { State = NoteStateFilter.All });
         var open = await AssistantNoteStatePredicates.InState(rows, NoteStateFilter.Open).CountAsync(cancellationToken);
         var steppedBack = await AssistantNoteStatePredicates.InState(rows, NoteStateFilter.SteppedBack).CountAsync(cancellationToken);
         var done = await AssistantNoteStatePredicates.InState(rows, NoteStateFilter.Done).CountAsync(cancellationToken);
@@ -129,6 +130,31 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
         join message in EligibleMessages() on note.MessageRefId equals message.Id
         join account in EligibleAccounts() on message.SourceAccountId equals account.Id
         select new AssistantNoteRow { Note = note, Message = message, Account = account };
+
+    private IQueryable<AssistantNoteRow>? Matching(string words, AssistantNoteQuery query)
+    {
+        var terms = SearchTerms.Split(words).Take(SearchLimits.MaxTerms).Select(Shorten).ToList();
+        if (terms.Count == 0)
+        {
+            return null;
+        }
+
+        var rows = Filtered(EligibleNotes(), query);
+        foreach (var term in terms)
+        {
+            var pattern = LikePattern.Contains(term);
+            rows = rows.Where(row =>
+                EF.Functions.ILike(row.Note.Topic, pattern, LikePattern.EscapeCharacter)
+                || (AssistantGistRule.ReleasedKinds.Contains(row.Note.GistKind)
+                    && EF.Functions.ILike(row.Note.Gist, pattern, LikePattern.EscapeCharacter))
+                || EF.Functions.ILike(row.Note.ExpectedAction!, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Message.SenderName, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Message.Subject, pattern, LikePattern.EscapeCharacter)
+                || EF.Functions.ILike(row.Account.DisplayName, pattern, LikePattern.EscapeCharacter));
+        }
+
+        return rows;
+    }
 
     private static IQueryable<AssistantNoteRow> Filtered(IQueryable<AssistantNoteRow> rows, AssistantNoteQuery query)
     {

@@ -32,6 +32,7 @@ public sealed class ListBulkMessagesSkill(IAssistantReadRepository repository) :
     public async Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
         var items = await repository.ListBulkAsync(AssistantNoteQueryReader.ReadTake(parameters), cancellationToken);
-        return SkillResult.Ok(AssistantListResult<AssistantBulkItem>.Of(items), containsExternalContent: true);
+        var total = await repository.CountBulkAsync(cancellationToken);
+        return SkillResult.Ok(AssistantListResult<AssistantBulkItem>.Of(items, total), containsExternalContent: true);
     }
 }

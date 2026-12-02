@@ -400,7 +400,7 @@ public class AssistantInjectionTests
         rig.Fake.Requests.Count.ShouldBe(3);
         rig.Fake.Requests[2].AllText.ShouldNotContain("Brien");
         rig.Fake.Requests[2].AllText.ShouldNotContain("Hans-Peter");
-        rig.Fake.Requests[2].History.ShouldContain(entry => entry.Role == "assistant" && entry.Content == "NAME-0001 wrote.");
+        rig.Fake.Requests[2].History.ShouldContain(entry => entry.Role == "assistant" && entry.Content == "NAME-0001 wrote." + AssistantSystemPrompt.RoundSeparator + "[I called: list_accounts]");
     }
 
     [Test]
