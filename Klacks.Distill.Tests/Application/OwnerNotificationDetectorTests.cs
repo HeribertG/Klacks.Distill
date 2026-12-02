@@ -1,0 +1,427 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.OwnerNotifications;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Tests.Integration;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The detector's reading of the four urgent situations from substitutes of the database reads, the usage and the pass status: the
+/// range and key of a deadline, sign-in lost against fetch failing for every error code an account can carry, the polling switch, the
+/// daily budget (stored plus unwritten tokens, 0 is no event) and a failed pass. No condition carries a name, a text or an error code.
+/// </summary>
+[TestFixture]
+public class OwnerNotificationDetectorTests
+{
+    private const int Budget = 1000;
+    private const string KeyShape = "^[a-z0-9:-]{1,64}$";
+    private const string NoteKey = "deadline:{0}:{1}";
+    private const string DateFormat = "yyyyMMdd";
+    private const string UnknownExceptionName = "SocketException";
+
+    private static readonly DateTime Now = new(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc);
+
+    private IOwnerNotificationConditionSource _source = null!;
+    private ILlmUsageReader _usage = null!;
+    private IPipelineStatusStore _status = null!;
+    private UsageRecordingBreaker _breaker = null!;
+    private DistillOptions _options = null!;
+    private int _budget;
+    private DateTime _now;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _source = Substitute.For<IOwnerNotificationConditionSource>();
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([]);
+        _source.ListEnabledAccountStatesAsync(default).ReturnsForAnyArgs([]);
+        _usage = Substitute.For<ILlmUsageReader>();
+        _usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
+        _status = Substitute.For<IPipelineStatusStore>();
+        _status.Snapshot().Returns(new PipelineStatusSnapshot(null, null));
+        _breaker = new UsageRecordingBreaker();
+        _options = new DistillOptions { PollingEnabled = true };
+        _budget = Budget;
+        _now = Now;
+    }
+
+    [Test]
+    public async Task The_deadline_range_is_today_and_tomorrow_and_each_note_is_one_condition()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs(
+            [(first, DateOnly.FromDateTime(_now)), (second, DateOnly.FromDateTime(_now).AddDays(1))]);
+
+        var found = await DetectAsync();
+
+        await _source.Received(1).ListOpenDeadlinesAsync(
+            DateOnly.FromDateTime(_now), DateOnly.FromDateTime(_now).AddDays(1), _now, Arg.Any<CancellationToken>());
+        found.Count.ShouldBe(2);
+        found.ShouldAllBe(condition => condition.Kind == OwnerNotificationKind.DeadlineSoon && condition.DueAfter == TimeSpan.Zero);
+    }
+
+    [Test]
+    public async Task The_deadline_key_holds_the_note_and_the_deadline_date_only()
+    {
+        var note = Guid.NewGuid();
+        var deadline = new DateOnly(2026, 12, 4);
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, deadline)]);
+
+        var found = await DetectAsync();
+
+        found.Single().SubjectKey.ShouldBe(string.Format(NoteKey, note.ToString("N"), deadline.ToString(DateFormat)));
+    }
+
+    [Test]
+    public async Task Tomorrow_then_today_gives_the_same_key()
+    {
+        var note = Guid.NewGuid();
+        var deadline = new DateOnly(2026, 12, 4);
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, deadline)]);
+
+        var onTheDayBefore = (await DetectAsync()).Single().SubjectKey;
+        _now = _now.AddDays(1);
+        var onTheDay = (await DetectAsync()).Single().SubjectKey;
+
+        onTheDay.ShouldBe(onTheDayBefore);
+    }
+
+    [Test]
+    public async Task A_moved_deadline_is_another_key()
+    {
+        var note = Guid.NewGuid();
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, new DateOnly(2026, 12, 4))]);
+        var before = (await DetectAsync()).Single().SubjectKey;
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, new DateOnly(2026, 12, 3))]);
+
+        var after = (await DetectAsync()).Single().SubjectKey;
+
+        after.ShouldNotBe(before);
+    }
+
+    [Test]
+    public async Task Needs_sign_in_is_sign_in_lost_and_not_fetch_failing()
+    {
+        var account = Guid.NewGuid();
+        Accounts((account, SourceKind.Imap, true, SourceAccountErrors.SignInRequired));
+
+        var found = await DetectAsync();
+
+        var condition = found.Single();
+        condition.Kind.ShouldBe(OwnerNotificationKind.SignInLost);
+        condition.SubjectKey.ShouldBe($"signin:{account:N}");
+        condition.DueAfter.ShouldBe(TimeSpan.Zero);
+    }
+
+    [Test]
+    public async Task Needs_sign_in_with_another_error_is_still_only_sign_in_lost()
+    {
+        Accounts((Guid.NewGuid(), SourceKind.Slack, true, SourceAccountErrors.SlackUnavailable));
+
+        var found = await DetectAsync();
+
+        found.Single().Kind.ShouldBe(OwnerNotificationKind.SignInLost);
+    }
+
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    [TestCase(SourceKind.Imap)]
+    public async Task The_sign_in_required_error_alone_is_sign_in_lost(SourceKind kind)
+    {
+        Accounts((Guid.NewGuid(), kind, false, SourceAccountErrors.SignInRequired));
+
+        var found = await DetectAsync();
+
+        found.Single().Kind.ShouldBe(OwnerNotificationKind.SignInLost);
+    }
+
+    [Test]
+    public async Task Sign_in_lost_is_reported_with_polling_off()
+    {
+        _options.PollingEnabled = false;
+        Accounts((Guid.NewGuid(), SourceKind.Imap, true, null));
+
+        var found = await DetectAsync();
+
+        found.Single().Kind.ShouldBe(OwnerNotificationKind.SignInLost);
+    }
+
+    [TestCase(SourceAccountErrors.TelegramListIncomplete)]
+    [TestCase(SourceAccountErrors.PrimaryDeviceIdle)]
+    public async Task Ignored_error_codes_give_nothing(string error)
+    {
+        Accounts((Guid.NewGuid(), SourceKind.Telegram, false, error));
+
+        var found = await DetectAsync();
+
+        found.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_account_without_error_gives_nothing()
+    {
+        Accounts((Guid.NewGuid(), SourceKind.Imap, false, null));
+
+        var found = await DetectAsync();
+
+        found.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_exception_type_name_in_last_error_is_fetch_failing_after_three_hours()
+    {
+        var account = Guid.NewGuid();
+        Accounts((account, SourceKind.Imap, false, UnknownExceptionName));
+
+        var found = await DetectAsync();
+
+        var condition = found.Single();
+        condition.Kind.ShouldBe(OwnerNotificationKind.FetchFailing);
+        condition.SubjectKey.ShouldBe($"fetch:{account:N}");
+        condition.DueAfter.ShouldBe(TimeSpan.FromHours(OwnerNotificationRules.FetchFailureHours));
+        condition.DueAfter.ShouldBe(TimeSpan.FromHours(3));
+    }
+
+    [Test]
+    public async Task With_polling_off_a_mail_account_error_is_no_condition_but_a_linked_device_error_is()
+    {
+        _options.PollingEnabled = false;
+        var device = Guid.NewGuid();
+        Accounts(
+            (Guid.NewGuid(), SourceKind.Imap, false, UnknownExceptionName),
+            (Guid.NewGuid(), SourceKind.Slack, false, SourceAccountErrors.SlackUnavailable),
+            (device, SourceKind.WhatsApp, false, SourceAccountErrors.HelperCrashing));
+
+        var found = await DetectAsync();
+
+        var condition = found.Single();
+        condition.Kind.ShouldBe(OwnerNotificationKind.FetchFailing);
+        condition.SubjectKey.ShouldBe($"fetch:{device:N}");
+    }
+
+    [Test]
+    public async Task A_used_up_budget_is_one_condition_per_day()
+    {
+        _usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(Budget);
+
+        var today = (await DetectAsync()).Single();
+        _now = _now.AddDays(1);
+        var tomorrow = (await DetectAsync()).Single();
+
+        today.Kind.ShouldBe(OwnerNotificationKind.BudgetUsedUp);
+        today.SubjectKey.ShouldBe("budget:20261203");
+        today.DueAfter.ShouldBe(TimeSpan.Zero);
+        tomorrow.SubjectKey.ShouldBe("budget:20261204");
+    }
+
+    [Test]
+    public async Task A_budget_not_yet_used_up_is_no_condition()
+    {
+        _usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(Budget - 1);
+
+        (await DetectAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Budget_zero_is_no_condition()
+    {
+        _budget = 0;
+        _usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(0);
+
+        (await DetectAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Unwritten_tokens_count_towards_the_budget()
+    {
+        _usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(Budget - 10);
+        _breaker.RecordFailedWrite(DateOnly.FromDateTime(_now), 6, 4);
+
+        var found = await DetectAsync();
+
+        found.Single().Kind.ShouldBe(OwnerNotificationKind.BudgetUsedUp);
+    }
+
+    [Test]
+    public async Task Unwritten_tokens_of_another_day_do_not_count()
+    {
+        _usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(Budget - 10);
+        _breaker.RecordFailedWrite(DateOnly.FromDateTime(_now).AddDays(-1), Budget, Budget);
+
+        (await DetectAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_failed_last_pass_is_fetch_failing_pass_while_polling_is_on()
+    {
+        PassEnded(PipelinePassOutcome.Failed);
+
+        var found = await DetectAsync();
+
+        var condition = found.Single();
+        condition.Kind.ShouldBe(OwnerNotificationKind.FetchFailing);
+        condition.SubjectKey.ShouldBe("fetch:pass");
+        condition.DueAfter.ShouldBe(TimeSpan.FromHours(OwnerNotificationRules.FetchFailureHours));
+    }
+
+    [Test]
+    public async Task A_failed_last_pass_is_no_condition_with_polling_off()
+    {
+        _options.PollingEnabled = false;
+        PassEnded(PipelinePassOutcome.Failed);
+
+        (await DetectAsync()).ShouldBeEmpty();
+    }
+
+    [TestCase(PipelinePassOutcome.Completed)]
+    [TestCase(PipelinePassOutcome.Cancelled)]
+    public async Task A_completed_or_cancelled_last_pass_is_no_condition(PipelinePassOutcome outcome)
+    {
+        PassEnded(outcome);
+
+        (await DetectAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task No_condition_carries_a_name_text_or_error_code()
+    {
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(Guid.NewGuid(), new DateOnly(2026, 12, 4))]);
+        Accounts(
+            (Guid.NewGuid(), SourceKind.Imap, true, null),
+            (Guid.NewGuid(), SourceKind.Slack, false, SourceAccountErrors.SlackUnavailable),
+            (Guid.NewGuid(), SourceKind.Telegram, false, UnknownExceptionName));
+        _usage.GetTotalTokensAsync(default, default).ReturnsForAnyArgs(Budget);
+        PassEnded(PipelinePassOutcome.Failed);
+
+        var found = await DetectAsync();
+
+        found.Count.ShouldBe(6);
+        found.ShouldAllBe(condition => Regex.IsMatch(condition.SubjectKey, KeyShape));
+        found.Select(condition => condition.SubjectKey).ShouldBeUnique();
+        found.ShouldNotContain(condition => condition.SubjectKey.Contains(SourceAccountErrors.SlackUnavailable, StringComparison.OrdinalIgnoreCase));
+        found.ShouldNotContain(condition => condition.SubjectKey.Contains(UnknownExceptionName, StringComparison.OrdinalIgnoreCase));
+        typeof(OwnerNotificationCondition).GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Select(property => property.Name)
+            .ShouldBe([nameof(OwnerNotificationCondition.Kind), nameof(OwnerNotificationCondition.SubjectKey), nameof(OwnerNotificationCondition.DueAfter)],
+                ignoreOrder: true);
+    }
+
+    private enum Classification
+    {
+        SignInLost,
+        FetchFailing,
+        Ignored,
+    }
+
+    private static readonly Dictionary<string, Classification> ClassificationOfAccountErrors = new()
+    {
+        [SourceAccountErrors.SignInRequired] = Classification.SignInLost,
+        [SourceAccountErrors.SignInNotConfigured] = Classification.FetchFailing,
+        [SourceAccountErrors.SignInServiceUnreachable] = Classification.FetchFailing,
+        [SourceAccountErrors.SlackRateLimited] = Classification.FetchFailing,
+        [SourceAccountErrors.SlackMissingScope] = Classification.FetchFailing,
+        [SourceAccountErrors.SlackSearchUnavailable] = Classification.FetchFailing,
+        [SourceAccountErrors.SlackUnavailable] = Classification.FetchFailing,
+        [SourceAccountErrors.TelegramFloodWait] = Classification.FetchFailing,
+        [SourceAccountErrors.TelegramUnreachable] = Classification.FetchFailing,
+        [SourceAccountErrors.TelegramTimeLimit] = Classification.FetchFailing,
+        [SourceAccountErrors.TelegramMethodRefused] = Classification.FetchFailing,
+        [SourceAccountErrors.TelegramListIncomplete] = Classification.Ignored,
+        [SourceAccountErrors.MastodonRateLimited] = Classification.FetchFailing,
+        [SourceAccountErrors.MastodonUnavailable] = Classification.FetchFailing,
+        [SourceAccountErrors.MastodonTimeLimit] = Classification.FetchFailing,
+        [SourceAccountErrors.MastodonItemTooLarge] = Classification.FetchFailing,
+        [SourceAccountErrors.HackerNewsUnavailable] = Classification.FetchFailing,
+        [SourceAccountErrors.HackerNewsTimeLimit] = Classification.FetchFailing,
+        [SourceAccountErrors.HackerNewsUserGone] = Classification.FetchFailing,
+        [SourceAccountErrors.UnsupportedSourceKind] = Classification.FetchFailing,
+        [SourceAccountErrors.MailSkippedAfterFailedPasses] = Classification.FetchFailing,
+        [SourceAccountErrors.HelperMissing] = Classification.FetchFailing,
+        [SourceAccountErrors.HelperRejected] = Classification.FetchFailing,
+        [SourceAccountErrors.HelperCrashing] = Classification.FetchFailing,
+        [SourceAccountErrors.HelperOutdated] = Classification.FetchFailing,
+        [SourceAccountErrors.NetworkTemporaryBan] = Classification.FetchFailing,
+        [SourceAccountErrors.DeviceKeysInUse] = Classification.FetchFailing,
+        [SourceAccountErrors.PrimaryDeviceIdle] = Classification.Ignored,
+        [SourceAccountErrors.NetworkUnreachable] = Classification.FetchFailing,
+    };
+
+    [Test]
+    public void Every_account_error_code_is_classified_in_this_table()
+    {
+        var codes = typeof(SourceAccountErrors)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(field => field.IsLiteral)
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToList();
+
+        codes.ShouldBe(ClassificationOfAccountErrors.Keys, ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task Every_account_error_code_is_classified_as_the_table_says()
+    {
+        foreach (var (code, expected) in ClassificationOfAccountErrors)
+        {
+            Accounts((Guid.NewGuid(), SourceKind.Imap, false, code));
+
+            var found = await DetectAsync();
+
+            Classify(found).ShouldBe(expected, code);
+        }
+    }
+
+    [Test]
+    public async Task The_credential_errors_a_pass_writes_are_classified()
+    {
+        var expected = new Dictionary<MailboxCredentialStatus, Classification>
+        {
+            [MailboxCredentialStatus.Unreadable] = Classification.FetchFailing,
+            [MailboxCredentialStatus.SignInRequired] = Classification.SignInLost,
+            [MailboxCredentialStatus.SignInNotConfigured] = Classification.FetchFailing,
+            [MailboxCredentialStatus.SignInServiceUnreachable] = Classification.FetchFailing,
+        };
+        Enum.GetValues<MailboxCredentialStatus>()
+            .Where(status => status != MailboxCredentialStatus.Resolved)
+            .ShouldAllBe(status => expected.ContainsKey(status));
+
+        foreach (var (status, classification) in expected)
+        {
+            Accounts((Guid.NewGuid(), SourceKind.Imap, false, CredentialErrors.For(status)));
+
+            Classify(await DetectAsync()).ShouldBe(classification, status.ToString());
+        }
+    }
+
+    private static Classification Classify(IReadOnlyList<OwnerNotificationCondition> found) =>
+        found.Count == 0
+            ? Classification.Ignored
+            : found.Single().Kind == OwnerNotificationKind.SignInLost ? Classification.SignInLost : Classification.FetchFailing;
+
+    private void Accounts(params (Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError)[] accounts) =>
+        _source.ListEnabledAccountStatesAsync(default).ReturnsForAnyArgs(accounts);
+
+    private void PassEnded(PipelinePassOutcome outcome) =>
+        _status.Snapshot().Returns(new PipelineStatusSnapshot(null, new PipelineLastPass(_now.AddMinutes(-5), _now.AddMinutes(-4), outcome, null)));
+
+    private async Task<IReadOnlyList<OwnerNotificationCondition>> DetectAsync()
+    {
+        var settings = new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", _budget));
+        var detector = new OwnerNotificationDetector(
+            _source, new FixedClock(_now), Options.Create(_options), _usage, settings, _breaker, _status);
+        return await detector.DetectAsync(CancellationToken.None);
+    }
+}

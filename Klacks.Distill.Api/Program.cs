@@ -211,6 +211,7 @@ builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>(
 builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
 builder.Services.AddScoped<IOwnerNotificationSettingsRepository, OwnerNotificationSettingsRepository>();
 builder.Services.AddScoped<IOwnerNotificationEventRepository, OwnerNotificationEventRepository>();
+builder.Services.AddScoped<IOwnerNotificationConditionSource, OwnerNotificationConditionSource>();
 builder.Services.AddOptions<SpeechServiceOptions>()
     .Bind(builder.Configuration.GetSection(SpeechServiceOptions.SectionName))
     .Validate(options => options.NormalizedLocalSttUrl is not null, SpeechServiceOptions.InvalidAddressMessage)

@@ -92,6 +92,8 @@ public static class SourceAccountKinds
 
     public static bool IsLinkedDevice(SourceAccount account) => IsWhatsApp(account) || IsSignal(account);
 
+    public static bool IsLinkedDeviceKind(SourceKind kind) => kind is SourceKind.WhatsApp or SourceKind.Signal;
+
     public static IReadOnlyList<SourceKind> ChatKinds { get; } =
         [SourceKind.Slack, SourceKind.Telegram, SourceKind.WhatsApp, SourceKind.Signal, SourceKind.Mastodon, SourceKind.HackerNews];
 
