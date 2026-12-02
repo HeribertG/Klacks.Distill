@@ -82,9 +82,9 @@ public sealed class TelegramChatReader(
 {
     private const long ChatUid = 0;
 
-    public SourceKind Kind => SourceKind.Telegram;
-
     private static readonly IReadOnlySet<string> NoKnownIds = new HashSet<string>(StringComparer.Ordinal);
+
+    public SourceKind Kind => SourceKind.Telegram;
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,

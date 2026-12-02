@@ -78,8 +78,6 @@ public sealed class SlackChatReader(
     SlackApiClient client, SlackUserNameCache names, IDistillClock clock, ILogger<SlackChatReader> logger) : IChatSourceKindReader
 {
     private const long ChatUid = 0;
-
-    public SourceKind Kind => SourceKind.Slack;
     private const int FirstSearchPage = 1;
     private const string ImageMimePrefix = "image/";
     private const string AudioMimePrefix = "audio/";
@@ -89,6 +87,8 @@ public sealed class SlackChatReader(
     private static readonly IReadOnlySet<string> NoKnownIds = new HashSet<string>(StringComparer.Ordinal);
 
     private readonly ConcurrentDictionary<Guid, int> _nameLookups = new();
+
+    public SourceKind Kind => SourceKind.Slack;
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,

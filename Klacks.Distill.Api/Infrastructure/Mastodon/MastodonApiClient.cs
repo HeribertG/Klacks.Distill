@@ -231,6 +231,7 @@ public sealed class MastodonApiClient(
 
         return reply;
     }
+
     private async Task<NetworkReply> SendAsync(
         string route, string host, string token, string path, IReadOnlyList<KeyValuePair<string, string>> query,
         CancellationToken cancellationToken)
