@@ -6,21 +6,31 @@
  * transcript overlay, and, while an answer is read aloud, an icon that stops the voice. When the speech recognition is ready a
  * microphone icon records the question (a second click ends the recording, Esc cancels it) and puts the recognised text into the
  * field, where the owner sends it. While the microphone listens over a spoken reply (speech interruption), the icon is in its
- * active tone and its label says so. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
+ * active tone and its label says so. The bar can be moved: a grip icon at its start is dragged with the mouse, a finger or a pen
+ * (pointer events, so the text field and the microphone never start a drag) or moved with the arrow keys; double-click or Home
+ * returns it to its default place. It always stays inside the viewport between the header and the footer, is clamped again when the
+ * window changes, and its place is remembered on this device. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
  * appears and forgotten when it goes away (sign-out), so a thread never stays in the memory of the page for the next owner.
  * @param text - What the owner has typed so far
+ * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
+import { AssistantBarPositionService } from '../../../application/assistant/assistant-bar-position.service';
 import { AssistantMicrophoneService } from '../../../application/assistant/assistant-microphone.service';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { AssistantSpeech } from '../../../domain/constants/assistant-speech.constants';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../../domain/constants/assistant.constants';
+import { AssistantBarPosition } from '../../../domain/constants/assistant-bar-position.constants';
 import { SpeechLimits } from '../../../domain/constants/speech.constants';
+import { BAR_HOME, clampBarOffset, isBarHome, moveOfKey, overlaySideOf, shiftBarRect } from '../../../domain/helpers/assistant-bar-position.helper';
 import { appendTranscript } from '../../../domain/helpers/transcript-append.helper';
+import { AssistantBarDrag } from '../../../domain/models/assistant/assistant-bar-drag.interface';
+import { AssistantBarOffset } from '../../../domain/models/assistant/assistant-bar-offset.interface';
+import { AssistantOverlaySide } from '../../../domain/models/assistant/assistant-overlay-side.type';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { AssistantTranscriptComponent } from '../assistant-transcript/assistant-transcript.component';
 import { ASSISTANT_BAR_ICONS } from './assistant-bar-icons.constants';
@@ -31,12 +41,18 @@ import { ASSISTANT_BAR_ICONS } from './assistant-bar-icons.constants';
   templateUrl: './assistant-bar.component.html',
   styleUrl: './assistant-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:resize)': 'refit()' },
 })
 export class AssistantBarComponent implements OnInit {
   protected readonly turns = inject(AssistantTurnService);
   protected readonly speech = inject(AssistantSpeechService);
   protected readonly mic = inject(AssistantMicrophoneService);
+  private readonly position = inject(AssistantBarPositionService);
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+  private readonly row = viewChild.required<ElementRef<HTMLElement>>('row');
+  private applied: AssistantBarOffset = BAR_HOME;
+  private drag: AssistantBarDrag | null = null;
 
   protected readonly icons = ASSISTANT_BAR_ICONS;
   protected readonly maxChars = ASSISTANT_MESSAGE_MAX_CHARS;
@@ -44,9 +60,11 @@ export class AssistantBarComponent implements OnInit {
   protected readonly recordingSeconds = AssistantSpeech.RECORDING_SECONDS;
   protected readonly meterMax = SpeechLimits.LEVEL_BAR_COUNT;
   protected readonly text = signal('');
+  protected readonly overlaySide = signal<AssistantOverlaySide>('above');
   protected readonly canSend = computed(() => !this.turns.running() && this.text().trim() !== '');
 
   constructor() {
+    afterNextRender(() => this.refit());
     inject(DestroyRef).onDestroy(() => {
       this.turns.reset();
       this.speech.stop();
@@ -62,6 +80,48 @@ export class AssistantBarComponent implements OnInit {
     this.turns.loadHistory();
     this.speech.refresh();
     this.mic.refresh();
+  }
+
+  protected refit(): void {
+    this.place(this.position.offset());
+  }
+
+  protected onGripDown(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== AssistantBarPosition.PRIMARY_BUTTON) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    this.drag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: this.applied };
+  }
+
+  protected onGripMove(event: PointerEvent): void {
+    const drag = this.drag;
+    if (drag === null || event.pointerId !== drag.pointerId) return;
+    this.position.moveTo(this.place({ x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }));
+  }
+
+  protected onGripEnd(event: PointerEvent): void {
+    if (this.drag === null || event.pointerId !== this.drag.pointerId) return;
+    this.drag = null;
+    this.position.commit();
+  }
+
+  protected onGripKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === AssistantBarPosition.RESET_KEY) {
+      event.preventDefault();
+      this.resetPosition();
+      return;
+    }
+    const step = moveOfKey(event.key);
+    if (step === null) return;
+    event.preventDefault();
+    this.position.moveTo(this.place({ x: this.applied.x + step.x, y: this.applied.y + step.y }));
+    this.position.commit();
+  }
+
+  protected resetPosition(): void {
+    this.position.reset();
+    this.place(BAR_HOME);
   }
 
   protected onInput(value: string): void {
@@ -113,5 +173,16 @@ export class AssistantBarComponent implements OnInit {
   protected stop(): void {
     this.turns.stop();
     this.field()?.nativeElement.focus();
+  }
+
+  private place(desired: AssistantBarOffset): AssistantBarOffset {
+    const viewport = { width: globalThis.innerWidth, height: globalThis.innerHeight };
+    const bounds = this.row().nativeElement.getBoundingClientRect();
+    const base = shiftBarRect(bounds, { x: -this.applied.x, y: -this.applied.y });
+    const next = clampBarOffset(desired, base, viewport);
+    this.applied = next;
+    this.hostElement.style.transform = isBarHome(next) ? '' : `translate(${next.x}px, ${next.y}px)`;
+    this.overlaySide.set(overlaySideOf(shiftBarRect(base, next), viewport));
+    return next;
   }
 }

@@ -17,6 +17,11 @@ import { englishTranslation, useEnglish } from '../../../testing/translation.tes
 import { AssistantBarComponent } from './assistant-bar.component';
 
 const HISTORY_URL = '/api/assistant/history';
+const GRIP_LABEL = 'Move the assistant (drag, arrow keys; double-click or Home returns it)';
+const OFFSET_KEY = 'distill.assistant-bar-offset';
+const VIEWPORT = { width: 1000, height: 800 };
+const DEFAULT_ROW = { left: 100, top: 700, right: 900, bottom: 760 };
+const TRANSLATION = /translate\((-?\d+)px, (-?\d+)px\)/;
 
 describe('AssistantBarComponent', () => {
   let fixture: ComponentFixture<AssistantBarComponent>;
@@ -95,9 +100,12 @@ describe('AssistantBarComponent', () => {
     await settle(fixture);
   };
 
+  beforeEach(() => globalThis.localStorage.clear());
+
   afterEach(() => {
     release?.();
     http.verify();
+    globalThis.localStorage.clear();
   });
 
   it('reads the thread once when it appears', async () => {
@@ -114,9 +122,9 @@ describe('AssistantBarComponent', () => {
     expect(input().placeholder).toBe('Ask about your notes, accounts or token budget');
     expect(input().maxLength).toBe(2000);
     const buttons = Array.from(host.querySelectorAll('button'));
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Send question', 'Show conversation']);
-    expect(buttons.map((button) => button.getAttribute('title'))).toEqual(['Send question', 'Show conversation']);
-    expect(buttons.map((button) => textOf(button))).toEqual(['', '']);
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([GRIP_LABEL, 'Send question', 'Show conversation']);
+    expect(buttons.map((button) => button.getAttribute('title'))).toEqual([GRIP_LABEL, 'Send question', 'Show conversation']);
+    expect(buttons.map((button) => textOf(button))).toEqual(['', '', '']);
     expect(buttons.every((button) => button.querySelector('svg') !== null)).toBe(true);
   });
 
@@ -407,5 +415,231 @@ describe('AssistantBarComponent', () => {
 
     expect(turns.messages()).toEqual([]);
     expect(turns.overlayOpen()).toBe(false);
+  });
+
+  describe('position', () => {
+    const grip = (): HTMLButtonElement => host.querySelector('#assistant-bar-grip') as HTMLButtonElement;
+    const shift = (): { x: number; y: number } => {
+      const match = TRANSLATION.exec(host.style.transform);
+      return match === null ? { x: 0, y: 0 } : { x: Number(match[1]), y: Number(match[2]) };
+    };
+    const pointer = (type: string, target: Element, clientX: number, clientY: number, init: PointerEventInit = {}): void => {
+      target.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, clientX, clientY, ...init }));
+    };
+    const drag = (target: Element, from: [number, number], to: [number, number]): void => {
+      pointer('pointerdown', target, from[0], from[1]);
+      pointer('pointermove', target, to[0], to[1]);
+      pointer('pointerup', target, to[0], to[1]);
+    };
+    const stored = (): string | null => globalThis.localStorage.getItem(OFFSET_KEY);
+    const resize = (width: number, height: number): void => {
+      Object.defineProperty(globalThis, 'innerWidth', { value: width, configurable: true, writable: true });
+      Object.defineProperty(globalThis, 'innerHeight', { value: height, configurable: true, writable: true });
+      globalThis.dispatchEvent(new Event('resize'));
+    };
+
+    beforeEach(() => {
+      resize(VIEWPORT.width, VIEWPORT.height);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const applied = this.classList.contains('bar-row') ? shift() : { x: 0, y: 0 };
+        const row = this.classList.contains('bar-row') ? DEFAULT_ROW : { left: 0, top: 0, right: 0, bottom: 0 };
+        return {
+          ...row,
+          left: row.left + applied.x,
+          right: row.right + applied.x,
+          top: row.top + applied.y,
+          bottom: row.bottom + applied.y,
+          width: row.right - row.left,
+          height: row.bottom - row.top,
+          x: row.left + applied.x,
+          y: row.top + applied.y,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      resize(1024, 768);
+    });
+
+    const createWithGrip = async (): Promise<void> => {
+      await create();
+      grip().setPointerCapture = vi.fn();
+    };
+
+    it('has a focusable grip with a label and a tooltip that is a button, not a text', async () => {
+      await createWithGrip();
+
+      expect(grip().tagName).toBe('BUTTON');
+      expect(grip().tabIndex).toBe(0);
+      expect(grip().getAttribute('aria-label')).toBe(GRIP_LABEL);
+      expect(grip().getAttribute('title')).toBe(GRIP_LABEL);
+      expect(textOf(grip())).toBe('');
+      expect(grip().querySelector('svg')).not.toBeNull();
+    });
+
+    it('starts at the default place and stores nothing', async () => {
+      await createWithGrip();
+
+      expect(host.style.transform).toBe('');
+      expect(stored()).toBeNull();
+    });
+
+    it('follows a drag of the grip, captures the pointer and stores the place when the pointer is released', async () => {
+      await createWithGrip();
+
+      pointer('pointerdown', grip(), 400, 700);
+      expect(grip().setPointerCapture).toHaveBeenCalledWith(1);
+      pointer('pointermove', grip(), 350, 600);
+      expect(shift()).toEqual({ x: -50, y: -100 });
+      expect(stored()).toBeNull();
+      pointer('pointerup', grip(), 350, 600);
+
+      expect(stored()).toBe('-50,-100');
+    });
+
+    it('works with a finger and a pen too', async () => {
+      await createWithGrip();
+
+      pointer('pointerdown', grip(), 0, 0, { pointerType: 'touch', button: -1 });
+      pointer('pointermove', grip(), 20, -30, { pointerType: 'touch', button: -1 });
+      pointer('pointerup', grip(), 20, -30, { pointerType: 'touch', button: -1 });
+      expect(shift()).toEqual({ x: 20, y: -30 });
+
+      pointer('pointerdown', grip(), 0, 0, { pointerType: 'pen' });
+      pointer('pointermove', grip(), 5, 5, { pointerType: 'pen' });
+      pointer('pointerup', grip(), 5, 5, { pointerType: 'pen' });
+      expect(shift()).toEqual({ x: 25, y: -25 });
+    });
+
+    it('never leaves the viewport while dragging', async () => {
+      await createWithGrip();
+
+      drag(grip(), [0, 0], [5000, 5000]);
+      expect(shift()).toEqual({ x: 100, y: 16 });
+
+      drag(grip(), [0, 0], [-9000, -9000]);
+      expect(shift()).toEqual({ x: -100, y: -635 });
+      expect(stored()).toBe('-100,-635');
+    });
+
+    it('ignores another pointer and a secondary mouse button', async () => {
+      await createWithGrip();
+
+      pointer('pointerdown', grip(), 0, 0, { button: 2 });
+      pointer('pointermove', grip(), 50, 50);
+      expect(shift()).toEqual({ x: 0, y: 0 });
+
+      pointer('pointerdown', grip(), 0, 0);
+      pointer('pointermove', grip(), 50, 50, { pointerId: 2 });
+      pointer('pointerup', grip(), 50, 50, { pointerId: 2 });
+      expect(shift()).toEqual({ x: 0, y: 0 });
+      expect(stored()).toBeNull();
+    });
+
+    it('moves nothing when the pointer is dragged on the text field, and the field keeps working', async () => {
+      await createWithGrip();
+      mic.available.set(true);
+      await settle(fixture);
+
+      drag(input(), [0, 0], [-80, -80]);
+      drag(host.querySelector('#assistant-microphone') as Element, [0, 0], [-80, -80]);
+      drag(host.querySelector('.bar-row') as Element, [0, 0], [-80, -80]);
+
+      expect(host.style.transform).toBe('');
+      expect(stored()).toBeNull();
+      typeInto(input(), 'still typing');
+      await settle(fixture);
+      expect(input().value).toBe('still typing');
+      expect(sendButton()?.disabled).toBe(false);
+    });
+
+    it('moves with the arrow keys in steps and stores each place', async () => {
+      await createWithGrip();
+
+      await press('ArrowUp', grip());
+      expect(shift()).toEqual({ x: 0, y: -16 });
+      await press('ArrowLeft', grip());
+      await press('ArrowLeft', grip());
+      expect(shift()).toEqual({ x: -32, y: -16 });
+      await press('ArrowRight', grip());
+      await press('ArrowDown', grip());
+      expect(shift()).toEqual({ x: -16, y: 0 });
+      expect(stored()).toBe('-16,0');
+    });
+
+    it('does not move past the edge with the arrow keys, and leaves keys with a modifier alone', async () => {
+      await createWithGrip();
+
+      for (let step = 0; step < 10; step++) await press('ArrowRight', grip());
+      expect(shift().x).toBe(100);
+
+      await press('ArrowLeft', grip(), { ctrlKey: true });
+      await press('a', grip());
+      expect(shift().x).toBe(100);
+    });
+
+    it('returns to the default place with Home and with a double click, and forgets the stored place', async () => {
+      await createWithGrip();
+      await press('ArrowUp', grip());
+      expect(stored()).toBe('0,-16');
+
+      await press('Home', grip());
+      expect(host.style.transform).toBe('');
+      expect(stored()).toBeNull();
+
+      drag(grip(), [0, 0], [30, -30]);
+      expect(stored()).toBe('30,-30');
+      grip().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      expect(host.style.transform).toBe('');
+      expect(stored()).toBeNull();
+    });
+
+    it('is placed where it was left when it appears', async () => {
+      globalThis.localStorage.setItem(OFFSET_KEY, '30,-50');
+
+      await createWithGrip();
+
+      expect(shift()).toEqual({ x: 30, y: -50 });
+    });
+
+    it('is pulled back inside when the stored place is off screen, without losing the stored place', async () => {
+      globalThis.localStorage.setItem(OFFSET_KEY, '5000,-9000');
+
+      await createWithGrip();
+
+      expect(shift()).toEqual({ x: 100, y: -635 });
+      expect(stored()).toBe('5000,-9000');
+    });
+
+    it('is clamped when the window gets smaller and returns to the chosen place when it gets larger again', async () => {
+      globalThis.localStorage.setItem(OFFSET_KEY, '0,0');
+      await createWithGrip();
+      drag(grip(), [0, 0], [0, 10]);
+      expect(shift().y).toBe(10);
+
+      resize(1000, 700);
+      expect(shift().y).toBe(-84);
+      expect(stored()).toBe('0,10');
+
+      resize(1000, 800);
+      expect(shift().y).toBe(10);
+    });
+
+    it('opens the overlay above the row at the bottom and below it near the top', async () => {
+      await createWithGrip();
+      toggle().click();
+      await settle(fixture);
+      expect(host.querySelector('app-assistant-transcript')?.classList.contains('bar-transcript-below')).toBe(false);
+
+      drag(grip(), [0, 0], [0, -9000]);
+      await settle(fixture);
+      expect(host.querySelector('app-assistant-transcript')?.classList.contains('bar-transcript-below')).toBe(true);
+
+      await press('Home', grip());
+      await settle(fixture);
+      expect(host.querySelector('app-assistant-transcript')?.classList.contains('bar-transcript-below')).toBe(false);
+    });
   });
 });

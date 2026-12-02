@@ -1,11 +1,26 @@
 <div class="bar" role="group" [attr.aria-label]="'assistant.title' | translate" (keydown.escape)="onEscape()">
   @if (turns.overlayOpen()) {
-    <app-assistant-transcript class="bar-transcript" />
+    <app-assistant-transcript class="bar-transcript" [class.bar-transcript-below]="overlaySide() === 'below'" />
   }
   @if (mic.messageKey(); as key) {
     <p class="bar-hint" id="assistant-microphone-hint" role="status">{{ key | translate }}</p>
   }
-  <div class="bar-row">
+  <div class="bar-row" #row>
+    <button
+      appIconCommand
+      type="button"
+      class="bar-grip"
+      id="assistant-bar-grip"
+      [label]="'assistant.bar.move' | translate"
+      (pointerdown)="onGripDown($event)"
+      (pointermove)="onGripMove($event)"
+      (pointerup)="onGripEnd($event)"
+      (pointercancel)="onGripEnd($event)"
+      (keydown)="onGripKey($event)"
+      (dblclick)="resetPosition()"
+    >
+      <fa-icon [icon]="icons.grip" aria-hidden="true" />
+    </button>
     <input
       class="form-control bar-input"
       type="text"

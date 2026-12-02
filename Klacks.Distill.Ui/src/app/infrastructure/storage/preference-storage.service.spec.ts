@@ -73,6 +73,15 @@ describe('PreferenceStorageService', () => {
     expect(storage.read(StorageKeys.NOTES_SEEN_UNTIL)).toBeNull();
   });
 
+  it('writes, reads and removes the offset of the assistant bar', () => {
+    storage.write(StorageKeys.ASSISTANT_BAR_OFFSET, '-40,-120');
+    expect(storage.read(StorageKeys.ASSISTANT_BAR_OFFSET)).toBe('-40,-120');
+
+    storage.remove(StorageKeys.ASSISTANT_BAR_OFFSET);
+
+    expect(storage.read(StorageKeys.ASSISTANT_BAR_OFFSET)).toBeNull();
+  });
+
   it('does not accept a key outside the allowed preference keys (compile-level proof)', () => {
     const writeForeignKey = (): void => {
       // @ts-expect-error -- only the language and the theme may be stored

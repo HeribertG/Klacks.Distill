@@ -205,6 +205,7 @@
   "ai-settings.sync.summary": "New models switched on: {{added}}. New but switched off: {{failed}}. Switched off: {{removed}}.",
   "ai-settings.sync.time": "Update of {{time}}",
   "app.name": "Klacks Distill",
+  "assistant.bar.move": "Move the assistant (drag, arrow keys; double-click or Home returns it)",
   "assistant.clear.confirm": "Delete",
   "assistant.clear.label": "Delete conversation",
   "assistant.clear.message": "The whole conversation with the assistant (kept for 30 days) is deleted. This cannot be undone. Your notes are not touched.",

@@ -24,6 +24,11 @@
   bottom: calc(100% + 8px);
 }
 
+.bar-transcript-below {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+
 .bar-row {
   pointer-events: auto;
   display: flex;
@@ -78,6 +83,16 @@
 
 .icon-command {
   @include page.icon-command;
+}
+
+.bar-grip {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
 }
 
 @media (max-width: layout.$narrow-breakpoint) {

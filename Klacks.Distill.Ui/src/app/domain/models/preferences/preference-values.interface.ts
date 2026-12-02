@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { StorageKeys } from '../../constants/storage-keys.constants';
+import { AssistantBarOffsetValue } from '../assistant/assistant-bar-offset-value.type';
 import { AudioDeviceId } from '../speech/audio-device-id.type';
 import { BargeInValue } from '../speech/barge-in-value.type';
 import { SeenUntilTimestamp } from './seen-until-timestamp.type';
@@ -14,4 +15,5 @@ export interface PreferenceValues {
   readonly [StorageKeys.AUDIO_INPUT_DEVICE]: AudioDeviceId;
   readonly [StorageKeys.SPEECH_PAUSE_MS]: `${number}`;
   readonly [StorageKeys.BARGE_IN]: BargeInValue;
+  readonly [StorageKeys.ASSISTANT_BAR_OFFSET]: AssistantBarOffsetValue;
 }

@@ -205,6 +205,7 @@
   "ai-settings.sync.summary": "Nuovi modelli abilitati: {{added}}. Nuovi ma disabilitati: {{failed}}. Disabilitati: {{removed}}.",
   "ai-settings.sync.time": "Aggiornamento del {{time}}",
   "app.name": "Klacks Distill",
+  "assistant.bar.move": "Sposta l'assistente (trascina o tasti freccia; doppio clic o Home lo riporta al suo posto)",
   "assistant.clear.confirm": "Elimina",
   "assistant.clear.label": "Elimina la conversazione",
   "assistant.clear.message": "Tutta la conversazione con l'assistente (conservata 30 giorni) viene eliminata. L'azione non si può annullare. Le tue note non vengono toccate.",
