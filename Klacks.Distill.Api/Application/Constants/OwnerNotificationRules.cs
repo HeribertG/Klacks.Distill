@@ -37,5 +37,7 @@ public static class OwnerNotificationRules
         SourceAccountErrors.SignInRequired,
         SourceAccountErrors.TelegramListIncomplete,
         SourceAccountErrors.PrimaryDeviceIdle,
+        SourceAccountErrors.SlackMissingScope,
+        SourceAccountErrors.SlackSearchUnavailable,
     };
 }
