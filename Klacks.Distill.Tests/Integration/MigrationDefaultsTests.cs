@@ -88,7 +88,8 @@ public class MigrationDefaultsTests
     {
         var context = _context;
         await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeSpokenReplies);
-        await context.Database.ExecuteSqlRawAsync("INSERT INTO speech_setting (id, engine, updated_utc) VALUES (1, 1, now())");
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO speech_setting (id, engine, local_stt_url, updated_utc) VALUES (1, 1, 'http://127.0.0.1:5095/', now())");
 
         await context.GetService<IMigrator>().MigrateAsync();
 
@@ -106,6 +107,30 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<int>(
                 "SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE conname = 'ck_speech_setting_reply_voice'").SingleAsync())
             .ShouldBe(0);
+    }
+
+    [TestCase("http://localhost:5095/", true)]
+    [TestCase("https://localhost/", true)]
+    [TestCase("http://127.0.0.1:5095/", true)]
+    [TestCase("http://127.1.2.3/", true)]
+    [TestCase("http://[::1]:5095/", true)]
+    [TestCase("https://stt.example.org/", false)]
+    [TestCase("http://192.168.1.10:5095/", false)]
+    [TestCase("https://localhost.example.org/", false)]
+    [TestCase("https://127.0.0.1.example.org/", false)]
+    [TestCase("", false)]
+    [TestCase(null, false)]
+    public async Task A_speech_row_stored_before_the_spoken_replies_columns_gets_them_on_only_for_an_address_on_this_machine(
+        string? address, bool expectedOn)
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeSpokenReplies);
+        await context.Database.ExecuteSqlAsync(
+            $"INSERT INTO speech_setting (id, engine, local_stt_url, updated_utc) VALUES (1, 1, {address}, now())");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>("SELECT spoken_replies AS \"Value\" FROM speech_setting").SingleAsync()).ShouldBe(expectedOn);
     }
 
     [Test]

@@ -1038,7 +1038,7 @@
   "settings.speech.voice-refused": "Klacks.Stt a refusé.",
   "settings.speech.voice-reload": "Recharger",
   "settings.speech.voice-replies": "Lire les réponses à voix haute",
-  "settings.speech.voice-replies-hint": "Activé par défaut. La lecture ne commence que lorsque la voix est prête, et seulement pour les nouvelles réponses, jamais pour l'historique.",
+  "settings.speech.voice-replies-hint": "Activé par défaut. La lecture ne commence que lorsque la voix est prête, et seulement pour les nouvelles réponses, jamais pour l'historique. Le texte lu est envoyé au service vocal indiqué.",
   "settings.speech.voice-sample": "Écouter un échantillon",
   "settings.speech.voice-sample-stop": "Arrêter l'échantillon",
   "settings.speech.voice-sample-text": "Bonjour, voici à quoi ressemble la voix de synthèse de Distill.",

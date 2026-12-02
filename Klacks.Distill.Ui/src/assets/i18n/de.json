@@ -1038,7 +1038,7 @@
   "settings.speech.voice-refused": "Klacks.Stt hat abgelehnt.",
   "settings.speech.voice-reload": "Erneut laden",
   "settings.speech.voice-replies": "Antworten vorlesen",
-  "settings.speech.voice-replies-hint": "Standardmässig an. Vorgelesen wird erst, wenn die Stimme bereit ist, und nur neue Antworten, nie der Verlauf.",
+  "settings.speech.voice-replies-hint": "Standardmässig an. Vorgelesen wird erst, wenn die Stimme bereit ist, und nur neue Antworten, nie der Verlauf. Der vorgelesene Text geht an den eingetragenen Sprachdienst.",
   "settings.speech.voice-sample": "Probe anhören",
   "settings.speech.voice-sample-stop": "Probe beenden",
   "settings.speech.voice-sample-text": "Hallo, so klingt die Computerstimme von Distill.",

@@ -1038,7 +1038,7 @@
   "settings.speech.voice-refused": "Klacks.Stt refused.",
   "settings.speech.voice-reload": "Load again",
   "settings.speech.voice-replies": "Read answers aloud",
-  "settings.speech.voice-replies-hint": "On by default. Answers are read only once the voice is ready, and only new answers, never the history.",
+  "settings.speech.voice-replies-hint": "On by default. Answers are read only once the voice is ready, and only new answers, never the history. The text that is read goes to the speech service entered above.",
   "settings.speech.voice-sample": "Listen to a sample",
   "settings.speech.voice-sample-stop": "Stop the sample",
   "settings.speech.voice-sample-text": "Hello, this is what the computer voice of Distill sounds like.",

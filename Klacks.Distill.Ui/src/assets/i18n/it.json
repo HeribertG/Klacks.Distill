@@ -1038,7 +1038,7 @@
   "settings.speech.voice-refused": "Klacks.Stt ha rifiutato.",
   "settings.speech.voice-reload": "Ricarica",
   "settings.speech.voice-replies": "Leggere le risposte ad alta voce",
-  "settings.speech.voice-replies-hint": "Attivo per impostazione predefinita. La lettura parte solo quando la voce è pronta, e solo per le nuove risposte, mai per la cronologia.",
+  "settings.speech.voice-replies-hint": "Attivo per impostazione predefinita. La lettura parte solo quando la voce è pronta, e solo per le nuove risposte, mai per la cronologia. Il testo letto viene inviato al servizio vocale indicato.",
   "settings.speech.voice-sample": "Ascolta un campione",
   "settings.speech.voice-sample-stop": "Interrompi il campione",
   "settings.speech.voice-sample-text": "Ciao, ecco come suona la voce sintetica di Distill.",

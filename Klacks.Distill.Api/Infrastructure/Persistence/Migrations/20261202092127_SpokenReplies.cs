@@ -25,6 +25,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: true);
 
+            migrationBuilder.Sql(
+                "UPDATE speech_setting SET spoken_replies = FALSE WHERE local_stt_url IS NULL OR local_stt_url !~* " +
+                "'^https?://(localhost|127([.][0-9]{1,3}){3}|[[]::1[]])(:[0-9]+)?(/|$)'");
+
             migrationBuilder.AddCheckConstraint(
                 name: "ck_speech_setting_reply_voice",
                 table: "speech_setting",
