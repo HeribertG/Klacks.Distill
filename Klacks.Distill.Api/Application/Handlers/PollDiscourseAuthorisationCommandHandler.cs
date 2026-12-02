@@ -20,8 +20,10 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// unchanged (otherwise <see cref="DiscourseAuthorisationState.WrongAccount"/>, nothing written), and a new account is inserted
 /// under the application-wide creation lock (no network call under it) unless one for the same host and forum user exists
 /// (<see cref="DiscourseAuthorisationState.AlreadyExists"/>; the key stays unused on the forum). The key arrives already protected.
-/// The name defaults to the forum title, then to the host. An undefined mode is stored as NotifyOnly (fail closed). Log lines carry
-/// the account id, the attempt id and a state only; never the key, the host, a name or a user name.
+/// Once the attempt is consumed the storage runs with <see cref="CancellationToken.None"/>: the key was already collected from the
+/// forum and cannot be fetched again, so a closed dialog must not lose it. The name defaults to the forum title, then to the host.
+/// An undefined mode is stored as NotifyOnly (fail closed). Log lines carry the account id and a state only; never the key, the
+/// host, a name or a user name.
 /// </summary>
 /// <param name="repository">Stores the account or the renewed key</param>
 /// <param name="authorisation">Polls the attempt</param>
@@ -54,20 +56,20 @@ public sealed class PollDiscourseAuthorisationCommandHandler(
         }
 
         return attempt.RenewAccountId is { } renewId
-            ? await RenewAsync(attempt, renewId, cancellationToken)
-            : await CreateAsync(attempt, cancellationToken);
+            ? await RenewAsync(attempt, renewId)
+            : await CreateAsync(attempt);
     }
 
-    private async Task<DiscourseAuthorisationStatus> RenewAsync(DiscourseAuthorisedAttempt attempt, Guid accountId, CancellationToken cancellationToken)
+    private async Task<DiscourseAuthorisationStatus> RenewAsync(DiscourseAuthorisedAttempt attempt, Guid accountId)
     {
         var renewed = await repository.SaveRenewedDiscourseKeyAsync(
-            accountId, attempt.Host, attempt.Identity.UserId, attempt.ClientId, attempt.ProtectedKey, cancellationToken);
+            accountId, attempt.Host, attempt.Identity.UserId, attempt.ClientId, attempt.ProtectedKey, CancellationToken.None);
         var state = renewed ? DiscourseAuthorisationState.Renewed : DiscourseAuthorisationState.WrongAccount;
         logger.LogInformation("Discourse key of source account {AccountId} ended as {State}", accountId, state);
         return new DiscourseAuthorisationStatus(DiscourseWireWords.StateOf(state), renewed ? accountId : null);
     }
 
-    private async Task<DiscourseAuthorisationStatus> CreateAsync(DiscourseAuthorisedAttempt attempt, CancellationToken cancellationToken)
+    private async Task<DiscourseAuthorisationStatus> CreateAsync(DiscourseAuthorisedAttempt attempt)
     {
         var account = new SourceAccount
         {
@@ -94,9 +96,9 @@ public sealed class PollDiscourseAuthorisationCommandHandler(
         };
 
         bool added;
-        using (await creationLock.AcquireAsync(cancellationToken))
+        using (await creationLock.AcquireAsync(CancellationToken.None))
         {
-            added = await repository.AddDiscourseAsync(account, cancellationToken);
+            added = await repository.AddDiscourseAsync(account, CancellationToken.None);
         }
 
         if (!added)

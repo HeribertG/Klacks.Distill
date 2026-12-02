@@ -161,6 +161,19 @@ public class PollDiscourseAuthorisationCommandHandlerTests
     }
 
     [Test]
+    public async Task A_poll_with_a_cancelled_token_that_consumed_the_attempt_still_creates_the_account()
+    {
+        _authorisation.PollOutcome = Authorised(DefaultOptions());
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        var status = await _handler.Handle(new PollDiscourseAuthorisationCommand(FakeDiscourseAuthorisation.AttemptId), cancelled.Token);
+
+        status!.State.ShouldBe(DiscourseWireWords.StateCreated);
+        _repository.Read(status.AccountId!.Value).ProtectedSecret.ShouldBe(ProtectedKey);
+    }
+
+    [Test]
     public async Task A_storage_failure_still_ends_the_attempt_and_surfaces()
     {
         _authorisation.PollOutcome = Authorised(DefaultOptions());

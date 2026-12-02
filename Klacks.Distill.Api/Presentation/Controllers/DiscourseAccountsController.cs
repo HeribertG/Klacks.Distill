@@ -37,6 +37,7 @@ public sealed class DiscourseAccountsController(IMediator mediator) : Controller
         Answer(await mediator.Send(new StartDiscourseAuthorisationCommand(input), cancellationToken));
 
     /// <response code="201">Started, as for a new forum; the stored host and client id are used.</response>
+    /// <response code="400">The stored host is no longer an acceptable public host; nothing was sent.</response>
     /// <response code="404">No account has this id.</response>
     /// <response code="409">The account is not a Discourse account, or three authorisations are already pending.</response>
     /// <response code="424">Body <c>{ reason }</c>.</response>
