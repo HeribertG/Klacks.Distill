@@ -21,6 +21,18 @@
       <div class="line" [class.line-user]="line.role === 'User'">
         <span class="line-role">{{ roleKey(line) | translate }}</span>
         <p class="line-text">{{ line.content }}</p>
+        @if (line.withoutLookup) {
+          <span
+            class="without-lookup"
+            role="img"
+            tabindex="0"
+            [attr.aria-label]="'assistant.hint.without-lookup' | translate"
+            [ngbTooltip]="'assistant.hint.without-lookup' | translate"
+            placement="top-start"
+          >
+            <fa-icon [icon]="icons.withoutLookup" aria-hidden="true" />
+          </span>
+        }
       </div>
     } @empty {
       @if (!turns.running()) {

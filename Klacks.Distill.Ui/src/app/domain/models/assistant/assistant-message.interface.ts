@@ -3,6 +3,7 @@
 /**
  * One line of the transcript. content is plain text and is shown escaped, never as HTML.
  * @param key - Identifies the line in the list (the id of the history item, or a local counter for a line of this session)
+ * @param withoutLookup - The answer holds a number although no skill ran in its turn (only known for answers of this session)
  */
 import { AssistantRole } from './assistant-role.type';
 
@@ -10,4 +11,5 @@ export interface AssistantMessage {
   readonly key: string;
   readonly role: AssistantRole;
   readonly content: string;
+  readonly withoutLookup?: boolean;
 }

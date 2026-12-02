@@ -39,6 +39,27 @@ describe('parseSseText', () => {
     expect(readInPieces(whole, size)).toEqual(expected);
   });
 
+  it('reads the skill count of a done event and drops a count that is no whole number of at least 0', () => {
+    const events = parseSseText(
+      '',
+      frame('done', '{"skillsUsed":0}') +
+        frame('done', '{"skillsUsed":3}') +
+        frame('done', '{"skillsUsed":-1}') +
+        frame('done', '{"skillsUsed":1.5}') +
+        frame('done', '{"skillsUsed":"0"}') +
+        frame('done', '{"skillsUsed":null}'),
+    ).events;
+
+    expect(events).toEqual([
+      { kind: 'done', skillsUsed: 0 },
+      { kind: 'done', skillsUsed: 3 },
+      { kind: 'done' },
+      { kind: 'done' },
+      { kind: 'done' },
+      { kind: 'done' },
+    ]);
+  });
+
   it('keeps an incomplete event as the rest until the blank line arrives', () => {
     const first = parseSseText('', 'event: content\ndata: {"text":"ab"}\n');
     expect(first).toEqual({ events: [], rest: 'event: content\ndata: {"text":"ab"}\n' });

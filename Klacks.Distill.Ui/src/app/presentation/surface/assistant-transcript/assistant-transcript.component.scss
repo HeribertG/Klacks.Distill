@@ -57,6 +57,14 @@
   overflow-wrap: anywhere;
 }
 
+.without-lookup {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: var(--fontSizeSmall);
+  color: var(--colorLabel);
+  cursor: help;
+}
+
 .empty,
 .running {
   margin: 0;

@@ -5,7 +5,8 @@
  * previous piece plus the new piece and returns the complete events and the incomplete rest, which belongs in front of the next
  * piece; a piece may end anywhere, also between the two line-break characters of a CRLF. An event is the lines
  * "event: name" and "data: json" up to a blank line. Comment lines, unknown event names and events whose data is not valid JSON of the
- * expected shape are skipped, never thrown; an error event with a code the client does not know is read as Internal.
+ * expected shape are skipped, never thrown; an error event with a code the client does not know is read as Internal; a done event
+ * keeps skillsUsed only when it is a whole number of at least 0.
  * @param pending - The text left over from the previous call (empty at the start)
  * @param piece - The newly decoded text
  */
@@ -27,6 +28,8 @@ const fieldValue = (line: string, prefix: string): string => {
   return value.startsWith(PREFIX_SPACE) ? value.slice(PREFIX_SPACE.length) : value;
 };
 
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const toEvent = (name: string, data: unknown): AssistantStreamEvent | null => {
@@ -43,7 +46,7 @@ const toEvent = (name: string, data: unknown): AssistantStreamEvent | null => {
         ? { kind: 'function-result', skill: data['skill'], success: data['success'] }
         : null;
     case AssistantEventNames.DONE:
-      return { kind: 'done' };
+      return isCount(data['skillsUsed']) ? { kind: 'done', skillsUsed: data['skillsUsed'] } : { kind: 'done' };
     case AssistantEventNames.ERROR:
       return { kind: 'error', code: isServerErrorCode(data['code']) ? data['code'] : 'Internal' };
     default:

@@ -2,13 +2,14 @@
 
 /**
  * The overlay over the page that shows the thread with the assistant: every line as escaped plain text (never as HTML), a hint
- * while the assistant answers (with the skill it uses), the text of the last failure by its code, the text of a failed spoken reply, an icon to delete the whole thread
+ * while the assistant answers (with the skill it uses), a small info icon with a tooltip on an answer that holds a number although no
+ * skill ran in its turn, the text of the last failure by its code, the text of a failed spoken reply, an icon to delete the whole thread
  * (after a confirmation) and an icon to hide the overlay. It is not a chat window and takes no input; the bar below it does.
  * @param turns - The state of the assistant
  */
 import { ChangeDetectionStrategy, Component, afterRenderEffect, computed, ElementRef, inject, Injector, viewChild } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
@@ -28,7 +29,7 @@ const ROLE_ASSISTANT_KEY = 'assistant.role.assistant';
 
 @Component({
   selector: 'app-assistant-transcript',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NgbTooltip],
   templateUrl: './assistant-transcript.component.html',
   styleUrl: './assistant-transcript.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

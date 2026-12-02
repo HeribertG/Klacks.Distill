@@ -2,7 +2,7 @@
 
 /**
  * Names and limits of the assistant: the events of the stream, the longest question the API accepts, and the translation keys
- * of the nine read skills (shown while one runs) and of every error code.
+ * of the ten read skills (shown while one runs) and of every error code.
  */
 import { AssistantErrorCode } from '../models/assistant/assistant-error-code.type';
 
@@ -35,6 +35,7 @@ export const ASSISTANT_ERROR_KEYS: Readonly<Record<AssistantErrorCode, string>> 
 
 export const ASSISTANT_SKILL_KEYS: Readonly<Record<string, string>> = {
   list_notes: 'assistant.skill.list-notes',
+  count_notes: 'assistant.skill.count-notes',
   search_notes: 'assistant.skill.search-notes',
   get_note: 'assistant.skill.get-note',
   get_pipeline_status: 'assistant.skill.get-pipeline-status',

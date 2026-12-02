@@ -69,6 +69,22 @@ describe('AssistantTranscriptComponent', () => {
     expect(Array.from(host.querySelectorAll('.line-role')).map((element) => textOf(element))).toEqual(['You', 'Assistant']);
   });
 
+  it('shows the small no-lookup icon with its tooltip text only on an answer marked without lookup', async () => {
+    await open();
+    turns.messages.set([
+      { key: '1', role: 'User', content: 'How many notes?' },
+      { key: '2', role: 'Assistant', content: 'You have 12 notes.', withoutLookup: true },
+      { key: '3', role: 'Assistant', content: 'You have 3 notes.' },
+    ]);
+    await settle(fixture);
+
+    const icons = host.querySelectorAll('.without-lookup');
+    expect(icons.length).toBe(1);
+    expect(icons[0].closest('.line')?.querySelector('.line-text')?.textContent).toBe('You have 12 notes.');
+    expect(icons[0].getAttribute('aria-label')).toBe('Answered without looking anything up: the numbers in it were not checked against your data.');
+    expect(icons[0].getAttribute('tabindex')).toBe('0');
+  });
+
   it('shows a hint instead of lines while there is no thread, and not while an answer is coming', async () => {
     await open();
     expect(textOf(host.querySelector('.empty'))).toContain('No conversation yet');

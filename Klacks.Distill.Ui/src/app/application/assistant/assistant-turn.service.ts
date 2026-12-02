@@ -6,7 +6,8 @@
  * question and grows the answer with each content event; stop aborts the request and ends the turn at once; a failure is kept as
  * a code, never as text. There is one thread: loadHistory reads what the API holds (the last 30 days), clearHistory deletes all of
  * it. The question is never repeated by the client. answerEvents tells a listener (the spoken reply) when an answer begins, each
- * piece of its text as shown, and whether it ended or was cut off; history and failures of other actions say nothing.
+ * piece of its text as shown, and whether it ended or was cut off; history and failures of other actions say nothing. An answer that
+ * holds a number although no skill ran in its turn is marked withoutLookup when the turn ends.
  * @param messages - The lines of the thread, oldest first
  * @param running - A turn is running
  * @param currentSkill - The name of the skill the assistant uses at this moment, else null
@@ -24,6 +25,7 @@ import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-hi
 import { AssistantMessage } from '../../domain/models/assistant/assistant-message.interface';
 import { AssistantRole } from '../../domain/models/assistant/assistant-role.type';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
+import { answeredWithoutLookup } from '../../domain/helpers/assistant-lookup-hint.helper';
 import { DataAssistantHistoryService } from '../../infrastructure/api/data-assistant-history.service';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
 import { SessionExpiryService } from '../session/session-expiry.service';
@@ -168,6 +170,7 @@ export class AssistantTurnService {
         this.currentSkill.set(null);
         return answerKey;
       case 'done':
+        this.markWithoutLookup(answerKey, event.skillsUsed);
         this.settleOpen('end');
         return answerKey;
       case 'error':
@@ -194,6 +197,15 @@ export class AssistantTurnService {
     if (code === 'SessionEnded') {
       this.expiry.end();
     }
+  }
+
+  private markWithoutLookup(answerKey: string | null, skillsUsed: number | undefined): void {
+    if (answerKey === null) return;
+    this.messages.update((lines) =>
+      lines.map((line) =>
+        line.key === answerKey && answeredWithoutLookup(skillsUsed, line.content) ? { ...line, withoutLookup: true } : line,
+      ),
+    );
   }
 
   private appendAnswer(text: string, answerKey: string | null): string {

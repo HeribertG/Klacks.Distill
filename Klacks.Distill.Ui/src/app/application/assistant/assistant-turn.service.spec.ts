@@ -79,6 +79,28 @@ describe('AssistantTurnService', () => {
       expect(service.errorCode()).toBeNull();
     });
 
+    it('marks an answer with a number but no skill call of its turn, and only that one', async () => {
+      const first = service.send('How many notes?');
+      await fake.push({ kind: 'content', text: 'You have 12 notes.' }, { kind: 'done', skillsUsed: 0 }, null);
+      await first;
+      const second = service.send('And now?');
+      await fake.push({ kind: 'content', text: 'You have 12 notes.' }, { kind: 'done', skillsUsed: 1 }, null);
+      await second;
+      const third = service.send('Hello');
+      await fake.push({ kind: 'content', text: 'Hello, how can I help?' }, { kind: 'done', skillsUsed: 0 }, null);
+      await third;
+      const fourth = service.send('How many?');
+      await fake.push({ kind: 'content', text: 'You have 12 notes.' }, { kind: 'done' }, null);
+      await fourth;
+
+      expect(service.messages().filter((line) => line.role === 'Assistant').map((line) => line.withoutLookup === true)).toEqual([
+        true,
+        false,
+        false,
+        false,
+      ]);
+    });
+
     it('shows the skill that runs and forgets it when the skill ends and when the turn ends', async () => {
       const turn = service.send('How much budget is left?');
       await fake.push({ kind: 'function-call', skill: 'get_token_budget' });

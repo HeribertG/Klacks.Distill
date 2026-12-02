@@ -3,7 +3,7 @@
 /**
  * One event of the stream of an assistant turn, as the client reads it: the turn was accepted (start), a piece of the answer
  * (content), a skill began or ended (function-call, function-result; the name of a catalogue skill only), the answer is stored
- * (done), or the turn ended without an answer (error, with its code).
+ * (done, with how many skill calls ran in the turn when the server reported a valid count), or the turn ended without an answer (error, with its code).
  */
 import { AssistantErrorCode } from './assistant-error-code.type';
 
@@ -12,5 +12,5 @@ export type AssistantStreamEvent =
   | { readonly kind: 'content'; readonly text: string }
   | { readonly kind: 'function-call'; readonly skill: string }
   | { readonly kind: 'function-result'; readonly skill: string; readonly success: boolean }
-  | { readonly kind: 'done' }
+  | { readonly kind: 'done'; readonly skillsUsed?: number }
   | { readonly kind: 'error'; readonly code: AssistantErrorCode };
