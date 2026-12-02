@@ -6,8 +6,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// For the network-source code only (every API file in <c>Infrastructure/Mastodon</c> and <c>Infrastructure/Network</c>, every API
-/// file whose name holds <c>Mastodon</c>, and the scaffold files named below): exactly one top-level type per file, named like the
+/// For the network-source code only (every API file in <c>Infrastructure/Mastodon</c>, <c>Infrastructure/HackerNews</c> and
+/// <c>Infrastructure/Network</c>, every API file whose name holds <c>Mastodon</c> or <c>HackerNews</c>, and the scaffold files named
+/// below): exactly one top-level type per file, named like the
 /// file (<c>Name{T}.cs</c> for a generic type), and no numeric literal (decimal, hex or binary, with or without a type suffix) other
 /// than 0 and 1 outside a <c>const</c> declaration and an enum member (the code-policy rules "one type per file" and "no magic
 /// numbers", which Klacks.Distill does not check elsewhere). String literals are removed before numbers are looked for. The same
@@ -17,16 +18,21 @@ namespace Klacks.Distill.Tests.Architecture;
 [TestFixture]
 public partial class NetworkSourceCodeShapeGuardTests
 {
-    private const string MastodonFolder = "Infrastructure/Mastodon/";
-    private const string NetworkFolder = "Infrastructure/Network/";
-    private const string MastodonMarker = "Mastodon";
     private const int MinimumFiles = 20;
+
+    private static readonly string[] Folders = ["Infrastructure/Mastodon/", "Infrastructure/HackerNews/", "Infrastructure/Network/"];
+
+    private static readonly string[] Markers = ["Mastodon", "HackerNews"];
 
     private static readonly string[] ScaffoldFiles =
     [
         "NotificationMessageMapper.cs", "NotificationCursorRule.cs", "NetworkHostRule.cs", "NetworkNotificationKind.cs",
-        "NotificationReadMode.cs", "AddressedNotification.cs",
+        "NotificationReadMode.cs", "AddressedNotification.cs", "NotificationFirstReadRule.cs", "NotificationReadModeRule.cs",
+        "IChatSourceKindReader.cs", "AllowedRoute.cs",
     ];
+
+    private static readonly string[] ExpectedScaffoldFiles =
+        ["NotificationFirstReadRule.cs", "NotificationReadModeRule.cs", "IChatSourceKindReader.cs", "AllowedRoute.cs", "BoundedJsonResponse.cs"];
 
     [Test]
     public void Every_network_source_file_holds_one_top_level_type_named_like_the_file()
@@ -88,6 +94,14 @@ public partial class NetworkSourceCodeShapeGuardTests
         Files().Count().ShouldBeGreaterThan(MinimumFiles);
     }
 
+    [Test]
+    public void The_guard_sees_the_generalised_scaffold_files()
+    {
+        var names = Files().Select(path => Path.GetFileName(path)).ToList();
+
+        ExpectedScaffoldFiles.Where(name => !names.Contains(name)).ShouldBeEmpty();
+    }
+
     private static bool HoldsMagicNumber(string line)
     {
         var code = StringLiteral().Replace(line, string.Empty).Trim();
@@ -116,9 +130,8 @@ public partial class NetworkSourceCodeShapeGuardTests
         {
             var relative = RepositoryPaths.Relative(path).Replace('\\', '/');
             var name = Path.GetFileName(path);
-            return relative.StartsWith(MastodonFolder, StringComparison.Ordinal)
-                || relative.StartsWith(NetworkFolder, StringComparison.Ordinal)
-                || name.Contains(MastodonMarker, StringComparison.Ordinal)
+            return Folders.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal))
+                || Markers.Any(marker => name.Contains(marker, StringComparison.Ordinal))
                 || ScaffoldFiles.Contains(name);
         });
 
