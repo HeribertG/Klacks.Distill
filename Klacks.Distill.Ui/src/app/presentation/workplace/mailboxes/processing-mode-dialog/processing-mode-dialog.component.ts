@@ -9,7 +9,7 @@
  * NotifyOnly is always sent. A chat account (Slack, Telegram or Mastodon) also shows the switch for messages from bots and apps (in
  * both modes, never locked by the AI permission) with when a change takes effect; a Telegram account gets its own intro,
  * "summarise with AI" sentence, preview and bot texts (no threads); a Mastodon account gets its own sentence under "summarise
- * with AI" (only the one message goes to the AI) and its own bot texts. A Telegram account that is not in "summarise with AI" and is
+ * with AI" (only the one message goes to the AI) and its own bot texts; a Hacker News account gets its own sentence under "summarise with AI" (only the one reply goes to the AI) and no bot switch. A Telegram account that is not in "summarise with AI" and is
  * switched to it shows the warning about Telegram's terms and a checkbox first; without the checkbox the save button is off and
  * submit sends nothing (the choice is reset when the mode changes, and switching back to "only notify" needs no confirmation).
  * Saving sends the mode and the preview switch, and the bot switch only when it differs
@@ -33,7 +33,7 @@ import { finalize } from 'rxjs';
 import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { ProcessingModeChange } from '../../../../application/mailboxes/processing-mode-change.interface';
-import { DISTILL_MODE, MASTODON_KIND, NOTIFY_ONLY_MODE, SLACK_KIND, TELEGRAM_KIND } from '../../../../domain/constants/source-kinds.constants';
+import { DISTILL_MODE, HACKER_NEWS_KIND, MASTODON_KIND, NOTIFY_ONLY_MODE, SLACK_KIND, TELEGRAM_KIND } from '../../../../domain/constants/source-kinds.constants';
 import { SourceKind } from '../../../../domain/models/mailboxes/source-kind.type';
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
 import { UpdateProcessingModeRequest } from '../../../../domain/models/mailboxes/update-processing-mode-request.interface';
@@ -45,6 +45,7 @@ import {
   BOT_MESSAGES_HINT_KEY,
   BOT_MESSAGES_TIMING_KEY,
   DISTILL_HINT_KEY,
+  HACKER_NEWS_DISTILL_HINT_KEY,
   MASTODON_BOT_MESSAGES_HINT_KEY,
   MASTODON_BOT_MESSAGES_TIMING_KEY,
   MASTODON_DISTILL_HINT_KEY,
@@ -88,6 +89,7 @@ export class ProcessingModeDialogComponent {
   readonly errorKey = signal<string | null>(null);
   readonly telegram = computed(() => this.target()?.kind === TELEGRAM_KIND);
   readonly mastodon = computed(() => this.target()?.kind === MASTODON_KIND);
+  readonly hackerNews = computed(() => this.target()?.kind === HACKER_NEWS_KIND);
   readonly aiAllowed = computed(() => this.target()?.aiAllowed ?? true);
   readonly telegramAiWarningShown = computed(
     () => this.telegram() && this.aiAllowed() && this.mode() === DISTILL_MODE && this.target()?.mode !== DISTILL_MODE,
@@ -104,6 +106,7 @@ export class ProcessingModeDialogComponent {
   readonly previewHintKey = computed(() => (this.telegram() ? TELEGRAM_PREVIEW_HINT_KEY : PREVIEW_HINT_KEY));
   readonly distillHintKey = computed(() => {
     if (this.mastodon()) return MASTODON_DISTILL_HINT_KEY;
+    if (this.hackerNews()) return HACKER_NEWS_DISTILL_HINT_KEY;
     return this.telegram() ? TELEGRAM_DISTILL_HINT_KEY : DISTILL_HINT_KEY;
   });
   readonly botHintKey = computed(() => {

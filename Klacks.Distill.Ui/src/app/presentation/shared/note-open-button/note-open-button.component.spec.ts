@@ -19,6 +19,7 @@ const TELEGRAM = 'https://t.me/c/1234567890/88';
 const GMAIL_SEARCH = 'https://mail.google.com/mail/u/?authuser=me%40gmail.com#search/in%3Aanywhere%20rfc822msgid%3Aa%40b.example';
 const GMX = 'https://www.gmx.net/mail/';
 const MASTODON = 'https://mastodon.example/web/statuses/112233';
+const HACKER_NEWS = 'https://news.ycombinator.com/item?id=2921983';
 
 interface FakeTab extends OpenedTab {
   readonly replaced: string[];
@@ -150,6 +151,24 @@ describe('NoteOpenButtonComponent', () => {
       expect(link.getAttribute('title')).toBe('Open on your Mastodon instance (may not open the post itself)');
       expect(link.getAttribute('aria-label')).toBe('Open "Topic" on your Mastodon instance (new tab)');
       expect(textOf(link)).toBe('');
+    });
+
+    it('is an icon-only link to the reply on Hacker News, without any instance host', async () => {
+      await create(noteOf({ platform: 'HackerNews', chatContext: 'Reply', openUrl: HACKER_NEWS, openLinkKind: 'Exact', openVia: 'Direct' }));
+
+      const link = control() as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe(HACKER_NEWS);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute('title')).toBe('Open the reply on Hacker News');
+      expect(link.getAttribute('aria-label')).toBe('Open "Topic" on Hacker News (new tab)');
+      expect(textOf(link)).toBe('');
+    });
+
+    it('shows nothing for a Hacker News note whose address is not an item of news.ycombinator.com', async () => {
+      await create(noteOf({ platform: 'HackerNews', chatContext: 'Reply', openUrl: 'https://evil.example/item?id=1', openLinkKind: 'Exact', openVia: 'Direct' }));
+
+      expect(control()).toBeNull();
     });
 
     it.each([

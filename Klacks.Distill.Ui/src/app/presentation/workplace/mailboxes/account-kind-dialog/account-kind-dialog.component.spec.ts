@@ -52,6 +52,19 @@ describe('AccountKindDialogComponent', () => {
     expect(host.querySelector('#account-kind-mastodon')?.getAttribute('aria-describedby')).toBe('account-kind-mastodon-hint');
   });
 
+  it('offers Hacker News with one plain sentence about what it reads and what is ignored', () => {
+    expect(textOf(host.querySelector('#account-kind-hacker-news'))).toBe('Hacker News');
+    expect(textOf(host.querySelector('#account-kind-hacker-news-hint'))).toContain('Direct replies to your own comments and stories');
+    expect(textOf(host.querySelector('#account-kind-hacker-news-hint'))).toContain('Votes and everything else are ignored');
+    expect(host.querySelector('#account-kind-hacker-news')?.getAttribute('aria-describedby')).toBe('account-kind-hacker-news-hint');
+  });
+
+  it('closes with "hacker-news" for Hacker News', () => {
+    click('account-kind-hacker-news');
+
+    expect(activeModal.close).toHaveBeenCalledWith('hacker-news');
+  });
+
   it('closes with "mastodon" for Mastodon', () => {
     click('account-kind-mastodon');
 

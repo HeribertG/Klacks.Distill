@@ -13,6 +13,7 @@ export const DISTILL_HINT_KEY = 'processing-mode.distill-hint';
 export const TELEGRAM_DISTILL_HINT_KEY = 'processing-mode.distill-hint-telegram';
 export const TELEGRAM_AI_WARNING_KEY = 'processing-mode.telegram-ai-warning';
 export const TELEGRAM_AI_UNDERSTOOD_KEY = 'processing-mode.telegram-ai-understood';
+export const HACKER_NEWS_DISTILL_HINT_KEY = 'processing-mode.distill-hint-hacker-news';
 export const MASTODON_DISTILL_HINT_KEY = 'processing-mode.distill-hint-mastodon';
 export const MASTODON_BOT_MESSAGES_HINT_KEY = 'processing-mode.bot-messages-hint-mastodon';
 export const MASTODON_BOT_MESSAGES_TIMING_KEY = 'processing-mode.bot-messages-timing-mastodon';

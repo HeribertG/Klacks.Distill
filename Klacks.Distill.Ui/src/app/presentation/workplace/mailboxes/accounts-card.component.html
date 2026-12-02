@@ -71,7 +71,7 @@
                         <small class="server instance">{{ 'mailboxes.instance' | translate: { host: row.account.host } }}</small>
                       }
                       <small class="server mode">{{ modeKey(row.account) | translate }}</small>
-                      @if (!row.account.includeBotMessages) {
+                      @if (!row.account.includeBotMessages && !isHackerNews(row.account)) {
                         <small class="server bots-off">{{ 'mailboxes.bots-off' | translate }}</small>
                       }
                     } @else if (isMail(row.account) && !isMicrosoft(row.account)) {
@@ -161,6 +161,17 @@
                   >
                     <fa-icon [icon]="icons.signIn" aria-hidden="true" />
                   </button>
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="mode-button"
+                    [label]="'mailboxes.action.mode-label' | translate: { name: name }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="changeMode(row.account)"
+                  >
+                    <fa-icon [icon]="icons.mode" aria-hidden="true" />
+                  </button>
+                } @else if (isHackerNews(row.account)) {
                   <button
                     appIconCommand
                     type="button"

@@ -20,7 +20,8 @@
  * no messages from bots and apps; it offers the connection test, the key icon (highlighted when the instance no longer accepts the
  * key; a dialog like the Slack one, and once the new key is stored the page tests the connection), "Modus ändern", "Anpassen" and
  * delete (its own text: Distill's copy and its notes go, nothing is deleted in Mastodon, and the application and its key stay in the
- * instance until the owner deletes the application there). The add button offers Mastodon as a fourth kind.
+ * instance until the owner deletes the application there). The add button offers Mastodon as a fourth kind and Hacker News as a fifth. A Hacker News account shows its user name, its processing mode and no instance or
+ * bot line, and offers the connection test, the mode, the appearance and delete (its own text: Distill's copy and its notes go, nothing changes on Hacker News); it has no key, no sign-in and no password, so none of those icons exists for it.
  * A Slack account shows its workspace address, its processing mode ("unknown" for a mode this UI does not know) and, only
  * when that switch is off, that it reads no messages from bots and apps; it offers the connection test, "Schlüssel erneuern"
  * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
@@ -51,7 +52,7 @@ import { SessionService } from '../../../application/session/session.service';
 import { accountDotOf } from '../../../application/shared/status-dot.helper';
 import { StatusDot } from '../../../application/shared/status-dot.type';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
-import { MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
+import { HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
@@ -75,6 +76,8 @@ import { AccountKindDialogComponent } from './account-kind-dialog/account-kind-d
 import { DeviceCodeDialogRequest } from './device-code-dialog/device-code-dialog-request.type';
 import { DeviceCodeDialogResult } from './device-code-dialog/device-code-dialog-result.interface';
 import { DeviceCodeDialogComponent } from './device-code-dialog/device-code-dialog.component';
+import { HackerNewsAddDialogComponent } from './hacker-news-add-dialog/hacker-news-add-dialog.component';
+import { HackerNewsAddResult } from './hacker-news-add-dialog/hacker-news-add-result.interface';
 import { MailboxAddDialogComponent } from './mailbox-add-dialog/mailbox-add-dialog.component';
 import { MailboxAddResult } from './mailbox-add-dialog/mailbox-add-result.type';
 import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
@@ -97,6 +100,8 @@ const DELETE_SLACK_TITLE_KEY = 'mailboxes.delete.title-slack';
 const DELETE_SLACK_MESSAGE_KEY = 'mailboxes.delete.message-slack';
 const DELETE_MASTODON_TITLE_KEY = 'mailboxes.delete.title-mastodon';
 const DELETE_MASTODON_MESSAGE_KEY = 'mailboxes.delete.message-mastodon';
+const DELETE_HACKER_NEWS_TITLE_KEY = 'mailboxes.delete.title-hacker-news';
+const DELETE_HACKER_NEWS_MESSAGE_KEY = 'mailboxes.delete.message-hacker-news';
 const DELETE_TELEGRAM_TITLE_KEY = 'mailboxes.delete.title-telegram';
 const DELETE_TELEGRAM_MESSAGE_KEY = 'mailboxes.delete.message-telegram';
 const DELETE_UNKNOWN_MESSAGE_KEY = 'mailboxes.delete.message-unknown';
@@ -120,6 +125,8 @@ const SLACK_ADD_DIALOG_TITLE_ID = 'slack-add-title';
 const SLACK_TOKEN_DIALOG_TITLE_ID = 'slack-token-title';
 const MASTODON_ADD_DIALOG_TITLE_ID = 'mastodon-add-title';
 const MASTODON_TOKEN_DIALOG_TITLE_ID = 'mastodon-token-title';
+const HACKER_NEWS_ADD_DIALOG_TITLE_ID = 'hacker-news-add-title';
+const HACKER_NEWS_ADDED_KEY = 'hacker-news-add.added';
 const MASTODON_ADDED_KEY = 'mastodon-add.added';
 const PROCESSING_MODE_DIALOG_TITLE_ID = 'processing-mode-title';
 const APPEARANCE_DIALOG_TITLE_ID = 'account-appearance-title';
@@ -130,6 +137,7 @@ const TELEGRAM_RENEWED_KEY = 'telegram-sign-in.renewed';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
 const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
 const MASTODON_CHOICE: AccountKindChoice = 'mastodon';
+const HACKER_NEWS_CHOICE: AccountKindChoice = 'hacker-news';
 
 @Component({
   selector: 'app-accounts-card',
@@ -191,8 +199,12 @@ export class AccountsCardComponent implements OnInit {
     return account.kind === MASTODON_KIND;
   }
 
+  protected isHackerNews(account: SourceAccountSummary): boolean {
+    return account.kind === HACKER_NEWS_KIND;
+  }
+
   protected isChat(account: SourceAccountSummary): boolean {
-    return this.isSlack(account) || this.isTelegram(account) || this.isMastodon(account);
+    return this.isSlack(account) || this.isTelegram(account) || this.isMastodon(account) || this.isHackerNews(account);
   }
 
   protected hasKey(account: SourceAccountSummary): boolean {
@@ -255,6 +267,8 @@ export class AccountsCardComponent implements OnInit {
       this.openTelegram({ mode: 'new' });
     } else if (choice === MASTODON_CHOICE) {
       this.addMastodon();
+    } else if (choice === HACKER_NEWS_CHOICE) {
+      this.addHackerNews();
     } else {
       this.addMailbox();
     }
@@ -325,6 +339,26 @@ export class AccountsCardComponent implements OnInit {
 
   private afterMastodonAdd(result: MastodonAddResult): void {
     this.toast.showSuccess(this.translate.instant(MASTODON_ADDED_KEY, { name: result.displayName }));
+    if (!this.page.gone()) this.page.load();
+  }
+
+  private addHackerNews(): void {
+    const dialog = openGuardedDialog(this.modal, HackerNewsAddDialogComponent, {
+      injector: this.injector,
+      titleId: HACKER_NEWS_ADD_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (hackerNewsAdd) => hackerNewsAdd.allowDismiss(),
+    });
+    dialog.result.then(
+      (result: HackerNewsAddResult) => this.afterHackerNewsAdd(result),
+      () => this.reloadUnlessSignedOut(),
+    );
+  }
+
+  private afterHackerNewsAdd(result: HackerNewsAddResult): void {
+    this.toast.showSuccess(this.translate.instant(HACKER_NEWS_ADDED_KEY, { name: shownAccountName(result.displayName, this.translate) }));
     if (!this.page.gone()) this.page.load();
   }
 
@@ -442,6 +476,7 @@ export class AccountsCardComponent implements OnInit {
   private deleteKeys(account: SourceAccountSummary): readonly [string, string] {
     if (this.isSlack(account)) return [DELETE_SLACK_TITLE_KEY, DELETE_SLACK_MESSAGE_KEY];
     if (this.isMastodon(account)) return [DELETE_MASTODON_TITLE_KEY, DELETE_MASTODON_MESSAGE_KEY];
+    if (this.isHackerNews(account)) return [DELETE_HACKER_NEWS_TITLE_KEY, DELETE_HACKER_NEWS_MESSAGE_KEY];
     if (this.isTelegram(account)) return [DELETE_TELEGRAM_TITLE_KEY, DELETE_TELEGRAM_MESSAGE_KEY];
     return this.isMail(account) ? [DELETE_TITLE_KEY, DELETE_MESSAGE_KEY] : [DELETE_CONFIRM_KEY, DELETE_UNKNOWN_MESSAGE_KEY];
   }

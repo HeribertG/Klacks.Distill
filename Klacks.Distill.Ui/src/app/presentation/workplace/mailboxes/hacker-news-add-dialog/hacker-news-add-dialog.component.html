@@ -1,0 +1,90 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="hacker-news-add-title">{{ 'hacker-news-add.title' | translate }}</h2>
+</div>
+
+<div class="modal-body">
+  @if (flow.created(); as created) {
+    <h3 class="step-title h6" id="hacker-news-add-heading">{{ 'hacker-news-add.done.title' | translate }}</h3>
+    <p class="result-ok">{{ 'hacker-news-add.done.connected' | translate: { name: created.userName } }}</p>
+    <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'hacker-news-add.done.mode-notify' : 'hacker-news-add.done.mode-distill') | translate }}</p>
+    <p class="hint">{{ 'hacker-news-add.done.first-pass' | translate }}</p>
+  } @else {
+    <form id="hacker-news-add-form" (submit)="submit($event)" novalidate>
+      <h3 class="step-title h6" id="hacker-news-add-heading">{{ 'hacker-news-add.about.title' | translate }}</h3>
+      <p>{{ 'hacker-news-add.about.reads' | translate }}</p>
+      <p>{{ 'hacker-news-add.about.never' | translate }}</p>
+      <p class="hint">{{ 'hacker-news-add.about.public' | translate }}</p>
+      <p class="hint">{{ 'hacker-news-add.about.ai' | translate }}</p>
+      <div class="field">
+        <label class="form-label" for="hacker-news-add-user-name">{{ 'hacker-news-add.user-name.label' | translate }}</label>
+        <input
+          #userNameInput
+          id="hacker-news-add-user-name"
+          class="form-control"
+          type="text"
+          name="hacker-news-user-name"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          [value]="userName()"
+          [disabled]="busy()"
+          [attr.maxlength]="userNameMaxLength"
+          [attr.aria-invalid]="userNameErrorKey() !== null ? 'true' : null"
+          aria-describedby="hacker-news-add-user-name-hint hacker-news-add-error"
+          (input)="setUserName(userNameInput.value)"
+        />
+        <small id="hacker-news-add-user-name-hint" class="hint">{{ 'hacker-news-add.user-name.hint' | translate }}</small>
+      </div>
+      <div class="field">
+        <label class="form-label" for="hacker-news-add-name">{{ 'hacker-news-add.name.label' | translate }}</label>
+        <input
+          #nameInput
+          id="hacker-news-add-name"
+          class="form-control"
+          type="text"
+          name="hacker-news-account-name"
+          autocomplete="off"
+          [value]="displayName()"
+          [disabled]="busy()"
+          [attr.maxlength]="nameMaxLength"
+          aria-describedby="hacker-news-add-name-hint"
+          (input)="setDisplayName(nameInput.value)"
+        />
+        <small id="hacker-news-add-name-hint" class="hint">{{ 'hacker-news-add.name.hint' | translate }}</small>
+      </div>
+      <app-processing-mode-choice
+        idPrefix="hacker-news-add"
+        [distillHintKey]="distillHintKey"
+        [disabled]="busy()"
+        [(mode)]="mode"
+        [(previewEnabled)]="previewEnabled"
+      />
+    </form>
+  }
+
+  <div class="field-status" id="hacker-news-add-status" role="status" aria-live="polite">
+    @if (busy()) {
+      {{ 'hacker-news-add.checking' | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="hacker-news-add-error" role="alert" aria-live="assertive">
+    @if (userNameErrorKey(); as key) {
+      <p class="error-text user-name-error">{{ key | translate }}</p>
+    }
+    @if (flow.refusalKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+  </div>
+</div>
+
+<div class="modal-footer">
+  @if (flow.created() !== null) {
+    <button type="button" class="btn save-btn" id="hacker-news-add-finish" (click)="finish()">{{ 'hacker-news-add.done.finish' | translate }}</button>
+  } @else {
+    <button type="button" class="btn cancel-btn" id="hacker-news-add-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" form="hacker-news-add-form" class="btn save-btn" id="hacker-news-add-save" [disabled]="busy()">
+      {{ 'hacker-news-add.submit' | translate }}
+    </button>
+  }
+</div>

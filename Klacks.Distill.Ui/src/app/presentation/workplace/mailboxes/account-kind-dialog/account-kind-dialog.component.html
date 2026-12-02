@@ -33,6 +33,18 @@
     </button>
     <p class="choice-hint" id="account-kind-mastodon-hint">{{ 'account-kind.mastodon-hint' | translate }}</p>
   </div>
+  <div class="choice">
+    <button
+      type="button"
+      class="btn normal-btn choice-button"
+      id="account-kind-hacker-news"
+      aria-describedby="account-kind-hacker-news-hint"
+      (click)="chooseHackerNews()"
+    >
+      {{ 'account-kind.hacker-news' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-hacker-news-hint">{{ 'account-kind.hacker-news-hint' | translate }}</p>
+  </div>
 </div>
 <div class="modal-footer">
   <button type="button" class="btn cancel-btn" id="account-kind-cancel" (click)="activeModal.dismiss()">{{ 'common.cancel' | translate }}</button>
