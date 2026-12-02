@@ -6,7 +6,8 @@
  * the save icon in the header, which is switched off while nothing differs from the stored settings. The address is shown for
  * the local engine only and is checked like the API does (https, or http only to this computer); an address on another host,
  * port or protocol makes the server delete the stored key, which the card warns about before the save. The key is write-only:
- * the field is empty when the card opens, is emptied before every request and when the card ends, a stored key is only
+ * the key field is shown only for an address on another computer, or while a key is stored or typed (Klacks.Stt on this
+ * computer runs without one); the field is empty when the card opens, is emptied before every request and when the card ends, a stored key is only
  * announced, and a checkbox deletes it. A refusal is shown in words by its status and by the field the API names; a successful
  * save shows a toast and reloads the settings and the state; the save icon waits for that reload, so it is never switched on
  * for a moment with the old settings. One save runs at a time. The card provides the page service, so the data ends with it.
@@ -29,7 +30,7 @@ import { COMMON_SAVED_KEY } from '../../../domain/constants/common-keys.constant
 import { AiSettingsLimits } from '../../../domain/constants/ai-settings-limits.constants';
 import { SPEECH_ADDRESS_ERROR_KEYS } from '../../../domain/constants/speech-error-keys.constants';
 import { SPEECH_LOCAL_URL_EXAMPLE, SpeechEngine } from '../../../domain/constants/speech.constants';
-import { endpointChanged } from '../../../domain/helpers/provider-address.helper';
+import { endpointChanged, isOtherComputerAddress } from '../../../domain/helpers/provider-address.helper';
 import { speechKeyIdentity } from '../../../domain/helpers/secret-identity.helper';
 import { speechFormErrorKey, speechSettingsChanged, speechSettingsRequest } from '../../../domain/helpers/speech-settings-form.helper';
 import { speechStatusTextKey } from '../../../domain/helpers/speech-status-text.helper';
@@ -86,6 +87,9 @@ export class SpeechSettingsCardComponent implements OnInit {
     const stored = this.page.settings();
     return stored !== null && speechSettingsChanged(this.form(), stored);
   });
+  protected readonly keyShown = computed(
+    () => this.page.settings()?.hasApiKey === true || this.apiKey().trim() !== '' || isOtherComputerAddress(this.address()),
+  );
   protected readonly keyWillBeDropped = computed(() => {
     const stored = this.page.settings();
     return (

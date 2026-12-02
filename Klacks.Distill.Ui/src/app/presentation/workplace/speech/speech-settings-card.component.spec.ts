@@ -19,6 +19,7 @@ const LOCAL: SpeechSettings = {
   spokenReplies: true,
   replyVoice: 'supertonic:F1',
 };
+const REMOTE: SpeechSettings = { ...LOCAL, localSttUrl: 'https://stt.example.org/' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const READY: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null };
 
@@ -143,18 +144,36 @@ describe('SpeechSettingsCardComponent', () => {
       await chooseEngine('LocalStt');
 
       expect(field<HTMLInputElement>('speech-address').value).toBe('');
-      expect(field('speech-key')).not.toBeNull();
+      expect(field('speech-key')).toBeNull();
       expect(save().disabled).toBe(false);
+      await typeAddress('https://stt.example.org/');
+      expect(field('speech-key')).not.toBeNull();
+    });
+
+    it('shows no key field and no note on the key for Klacks.Stt on this computer without a stored key', async () => {
+      await create();
+
+      expect(field('speech-key')).toBeNull();
+      expect(field('speech-status-hint')).toBeNull();
+    });
+
+    it('keeps the key field while a key is typed, even when the address turns back to this computer', async () => {
+      await create(REMOTE);
+      await typeKey('k');
+
+      await typeAddress('http://127.0.0.1:8099/');
+
+      expect(field('speech-key')).not.toBeNull();
     });
 
     it('offers a password field that opts out of password managers, empty, with the hint when Klacks.Stt asks for a key', async () => {
-      await create();
+      await create(REMOTE);
 
       const key = field<HTMLInputElement>('speech-key');
       expect(key.type).toBe('password');
       expect(key.value).toBe('');
       expect(key.getAttribute('autocomplete')).toBe('new-password');
-      expect(textOf(field('speech-key-hint'))).toContain('only when it was started with one');
+      expect(textOf(field('speech-key-hint'))).toContain('Only needed when Klacks.Stt runs on another computer');
       expect(textOf(field('speech-key-state'))).toBe('');
     });
 
@@ -206,7 +225,7 @@ describe('SpeechSettingsCardComponent', () => {
     });
 
     it('says that the check does not test the key', async () => {
-      await create();
+      await create(REMOTE);
 
       expect(textOf(field('speech-status-hint'))).toContain('does not test the key');
     });
@@ -266,11 +285,11 @@ describe('SpeechSettingsCardComponent', () => {
     });
 
     it('is switched on by another engine, another address or a typed key', async () => {
-      await create();
+      await create(REMOTE);
 
-      await typeAddress('http://127.0.0.1:8100/');
+      await typeAddress('https://stt.example.org:8443/');
       expect(save().disabled).toBe(false);
-      await typeAddress('http://127.0.0.1:8099/');
+      await typeAddress('https://stt.example.org/');
       expect(save().disabled).toBe(true);
       await typeKey('k');
       expect(save().disabled).toBe(false);
@@ -306,7 +325,7 @@ describe('SpeechSettingsCardComponent', () => {
     });
 
     it('sends the typed key, empties the field at once and keeps nothing of the key in the page', async () => {
-      await create();
+      await create(REMOTE);
       await typeKey(SECRET_KEY);
 
       await submit();
@@ -314,7 +333,7 @@ describe('SpeechSettingsCardComponent', () => {
       expect(field<HTMLInputElement>('speech-key').value).toBe('');
       expect(put().request.body).toEqual({ engine: 'LocalStt', apiKey: SECRET_KEY });
       await answerSave(NO_CONTENT);
-      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, hasApiKey: true });
+      http.expectOne(SETTINGS_URL).flush({ ...REMOTE, hasApiKey: true });
       http.expectOne(STATUS_URL).flush(READY);
       await settle(fixture);
       expect(host.innerHTML).not.toContain(SECRET_KEY);
@@ -322,7 +341,7 @@ describe('SpeechSettingsCardComponent', () => {
     });
 
     it('empties the key field and says so when the save failed, so the key is not left lying around', async () => {
-      await create();
+      await create(REMOTE);
       await typeKey(SECRET_KEY);
 
       await submit();
@@ -335,7 +354,7 @@ describe('SpeechSettingsCardComponent', () => {
     });
 
     it('wipes the typed key when the card ends', async () => {
-      await create();
+      await create(REMOTE);
       await typeKey(SECRET_KEY);
       const component = fixture.componentInstance as unknown as { apiKey: () => string };
       expect(component.apiKey()).toBe(SECRET_KEY);

@@ -1,6 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { endpointChanged, isAbsoluteHttpUrl, isAllowedProviderAddress, isThisComputer, storedAddressLength } from './provider-address.helper';
+import {
+  endpointChanged,
+  isAbsoluteHttpUrl,
+  isAllowedProviderAddress,
+  isOtherComputerAddress,
+  isThisComputer,
+  storedAddressLength,
+} from './provider-address.helper';
 
 describe('endpointChanged', () => {
   const stored = 'https://api.deepseek.com/v1/';
@@ -59,6 +66,22 @@ describe('isThisComputer', () => {
     expect(isThisComputer('api.example.org')).toBe(false);
     expect(isThisComputer('192.168.0.5')).toBe(false);
     expect(isThisComputer('localhost.example.org')).toBe(false);
+  });
+});
+
+describe('isOtherComputerAddress', () => {
+  it('is true for an address on another host', () => {
+    expect(isOtherComputerAddress('https://stt.example.org/')).toBe(true);
+    expect(isOtherComputerAddress('http://192.168.0.5:5095/')).toBe(true);
+  });
+
+  it('is false for this computer, an empty text and a text that is no address', () => {
+    expect(isOtherComputerAddress('http://127.0.0.1:5095/')).toBe(false);
+    expect(isOtherComputerAddress('http://localhost:5095/')).toBe(false);
+    expect(isOtherComputerAddress('http://[::1]:5095/')).toBe(false);
+    expect(isOtherComputerAddress('')).toBe(false);
+    expect(isOtherComputerAddress('not an address')).toBe(false);
+    expect(isOtherComputerAddress('localhost:5095')).toBe(false);
   });
 });
 

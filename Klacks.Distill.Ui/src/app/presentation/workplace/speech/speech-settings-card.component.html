@@ -79,7 +79,7 @@
             <div class="form-text" id="speech-address-hint">{{ 'settings.speech.address-hint' | translate: example }}</div>
           </div>
 
-          @if (!clearKey()) {
+          @if (keyShown() && !clearKey()) {
             <div class="field">
               <app-username-hint [username]="secretIdentity" />
               <label class="form-label" for="speech-key">{{ 'settings.speech.key' | translate }}</label>
@@ -140,7 +140,9 @@
           <fa-icon [icon]="icons.refresh" aria-hidden="true" />
         </button>
       </div>
-      <p class="card-note" id="speech-status-hint">{{ 'settings.speech.status-hint' | translate }}</p>
+      @if (local() && keyShown()) {
+        <p class="card-note" id="speech-status-hint">{{ 'settings.speech.status-hint' | translate }}</p>
+      }
 
       <div class="field-error" id="speech-error" role="alert" aria-live="assertive">
         @if (errorKey(); as key) {
