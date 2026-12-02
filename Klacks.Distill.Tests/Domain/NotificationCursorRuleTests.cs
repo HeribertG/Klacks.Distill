@@ -17,7 +17,7 @@ public class NotificationCursorRuleTests
     [Test]
     public void A_first_advance_creates_a_row_of_the_notification_list_kind_with_empty_conversation_and_thread()
     {
-        var cursor = NotificationCursorRule.Advance(null, AccountId, "120", Created, Polled);
+        var cursor = NotificationCursorRule.Advance(null, AccountId, "120", Created, Polled, MastodonId.IsId);
 
         cursor.Id.ShouldNotBe(Guid.Empty);
         cursor.SourceAccountId.ShouldBe(AccountId);
@@ -34,7 +34,7 @@ public class NotificationCursorRuleTests
     {
         var stored = Stored("120", Created);
 
-        var cursor = NotificationCursorRule.Advance(stored, AccountId, null, null, Polled);
+        var cursor = NotificationCursorRule.Advance(stored, AccountId, null, null, Polled, MastodonId.IsId);
 
         cursor.Id.ShouldBe(stored.Id);
         cursor.LastTs.ShouldBe("120");
@@ -45,7 +45,7 @@ public class NotificationCursorRuleTests
     [Test]
     public void A_pass_that_read_nothing_on_a_first_read_leaves_the_cursor_unread()
     {
-        var cursor = NotificationCursorRule.Advance(null, AccountId, null, null, Polled);
+        var cursor = NotificationCursorRule.Advance(null, AccountId, null, null, Polled, MastodonId.IsId);
 
         cursor.LastTs.ShouldBeNull();
         cursor.LastActivityUtc.ShouldBeNull();
@@ -57,7 +57,7 @@ public class NotificationCursorRuleTests
     {
         var stored = Stored("120", Created.AddDays(-1));
 
-        var cursor = NotificationCursorRule.Advance(stored, AccountId, "121", Created, Polled);
+        var cursor = NotificationCursorRule.Advance(stored, AccountId, "121", Created, Polled, MastodonId.IsId);
 
         cursor.Id.ShouldBe(stored.Id);
         cursor.LastTs.ShouldBe("121");
@@ -71,7 +71,7 @@ public class NotificationCursorRuleTests
     {
         var stored = Stored("120", Created.AddDays(-1));
 
-        var cursor = NotificationCursorRule.Advance(stored, AccountId, older, Created, Polled);
+        var cursor = NotificationCursorRule.Advance(stored, AccountId, older, Created, Polled, MastodonId.IsId);
 
         cursor.LastTs.ShouldBe("120");
         cursor.LastActivityUtc.ShouldBe(stored.LastActivityUtc);
@@ -84,8 +84,8 @@ public class NotificationCursorRuleTests
         const string Huge = "999999999999999999999999";
         var stored = Stored("120", Created.AddDays(-1));
 
-        var jumped = NotificationCursorRule.Advance(stored, AccountId, Huge, Created, Polled);
-        var afterwards = NotificationCursorRule.Advance(jumped, AccountId, "121", Created, Polled);
+        var jumped = NotificationCursorRule.Advance(stored, AccountId, Huge, Created, Polled, MastodonId.IsId);
+        var afterwards = NotificationCursorRule.Advance(jumped, AccountId, "121", Created, Polled, MastodonId.IsId);
 
         jumped.LastTs.ShouldBe(Huge);
         afterwards.LastTs.ShouldBe(Huge);
@@ -98,10 +98,23 @@ public class NotificationCursorRuleTests
     {
         var stored = Stored(garbage, Created.AddDays(-1));
 
-        var cursor = NotificationCursorRule.Advance(stored, AccountId, "5", Created, Polled);
+        var cursor = NotificationCursorRule.Advance(stored, AccountId, "5", Created, Polled, MastodonId.IsId);
 
         cursor.LastTs.ShouldBe("5");
         cursor.LastActivityUtc.ShouldBe(Created);
+    }
+
+    [Test]
+    public void A_stored_value_the_given_rule_refuses_is_replaced()
+    {
+        var stored = Stored("120", Created.AddDays(-1));
+
+        var refused = NotificationCursorRule.Advance(stored, AccountId, "5", Created, Polled, id => id != "120");
+        var accepted = NotificationCursorRule.Advance(stored, AccountId, "5", Created, Polled, MastodonId.IsId);
+
+        refused.LastTs.ShouldBe("5");
+        refused.LastActivityUtc.ShouldBe(Created);
+        accepted.LastTs.ShouldBe("120");
     }
 
     [Test]
@@ -109,7 +122,7 @@ public class NotificationCursorRuleTests
     {
         var stored = Stored("120", Created.AddDays(-1));
 
-        NotificationCursorRule.Advance(stored, AccountId, "121", Created, Polled);
+        NotificationCursorRule.Advance(stored, AccountId, "121", Created, Polled, MastodonId.IsId);
 
         stored.LastTs.ShouldBe("120");
         stored.LastPolledUtc.ShouldBeNull();

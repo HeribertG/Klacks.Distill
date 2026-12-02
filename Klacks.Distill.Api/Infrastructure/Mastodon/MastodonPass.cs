@@ -158,7 +158,7 @@ internal sealed class MastodonPass
         _cursors
             .Where(cursor => cursor.CursorKind != ChatCursorKind.NotificationList)
             .Append(NotificationCursorRule.Advance(
-                Stored, Account.Id, selection.CursorId, selection.CursorCreatedUtc ?? Stored?.LastActivityUtc, NowUtc))
+                Stored, Account.Id, selection.CursorId, selection.CursorCreatedUtc ?? Stored?.LastActivityUtc, NowUtc, MastodonId.IsId))
             .ToList();
 
     private (List<AddressedNotification> Taken, int Skipped) FirstReadSelection(List<AddressedNotification> fresh)
