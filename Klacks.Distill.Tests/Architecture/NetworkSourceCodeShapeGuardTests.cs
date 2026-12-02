@@ -19,6 +19,7 @@ namespace Klacks.Distill.Tests.Architecture;
 public partial class NetworkSourceCodeShapeGuardTests
 {
     private const int MinimumFiles = 20;
+    private const string SharedTransportFile = "BoundedJsonResponse.cs";
 
     private static readonly string[] Folders = ["Infrastructure/Mastodon/", "Infrastructure/HackerNews/", "Infrastructure/Network/"];
 
@@ -30,9 +31,6 @@ public partial class NetworkSourceCodeShapeGuardTests
         "NotificationReadMode.cs", "AddressedNotification.cs", "NotificationFirstReadRule.cs", "NotificationReadModeRule.cs",
         "IChatSourceKindReader.cs", "AllowedRoute.cs",
     ];
-
-    private static readonly string[] ExpectedScaffoldFiles =
-        ["NotificationFirstReadRule.cs", "NotificationReadModeRule.cs", "IChatSourceKindReader.cs", "AllowedRoute.cs", "BoundedJsonResponse.cs"];
 
     [Test]
     public void Every_network_source_file_holds_one_top_level_type_named_like_the_file()
@@ -99,7 +97,7 @@ public partial class NetworkSourceCodeShapeGuardTests
     {
         var names = Files().Select(path => Path.GetFileName(path)).ToList();
 
-        ExpectedScaffoldFiles.Where(name => !names.Contains(name)).ShouldBeEmpty();
+        ScaffoldFiles.Append(SharedTransportFile).Where(name => !names.Contains(name)).ShouldBeEmpty();
     }
 
     private static bool HoldsMagicNumber(string line)

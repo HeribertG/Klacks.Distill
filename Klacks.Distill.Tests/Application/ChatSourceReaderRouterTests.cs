@@ -35,7 +35,7 @@ public class ChatSourceReaderRouterTests
     public async Task Each_kind_goes_to_its_reader(SourceKind kind, SourceAuthKind authKind)
     {
         var account = new SourceAccount { Kind = kind, AuthKind = authKind };
-        var router = Built(_mastodon, _slack, _telegram);
+        var router = new ChatSourceReaderRouter([_mastodon, _slack, _telegram]);
 
         await router.FetchNewAsync(account, MailboxCredential.AccessToken("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None);
 
@@ -58,27 +58,26 @@ public class ChatSourceReaderRouterTests
     {
         var account = new SourceAccount { Kind = kind, AuthKind = authKind };
         var own = Reader(kind);
-        var router = Built(_slack, _telegram, _mastodon, own);
-        own.ClearReceivedCalls();
+        var router = new ChatSourceReaderRouter([_slack, _telegram, _mastodon, own]);
 
         await Should.ThrowAsync<InvalidOperationException>(() => router.FetchNewAsync(
             account, MailboxCredential.Password("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None));
         await Should.ThrowAsync<InvalidOperationException>(() => router.FetchStoredAsync(
             account, MailboxCredential.Password("x"), new MessageRef(), Empty(), CancellationToken.None));
-        own.ReceivedCalls().ShouldBeEmpty();
+        await NoFetchAsync(own);
     }
 
     [Test]
     public async Task A_kind_without_a_reader_throws()
     {
         var account = new SourceAccount { Kind = SourceKind.Mastodon, AuthKind = SourceAuthKind.MastodonToken };
-        var router = Built(_slack, _telegram);
+        var router = new ChatSourceReaderRouter([_slack, _telegram]);
 
         await Should.ThrowAsync<InvalidOperationException>(() => router.FetchNewAsync(
             account, MailboxCredential.AccessToken("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None));
-        _slack.ReceivedCalls().ShouldBeEmpty();
-        _telegram.ReceivedCalls().ShouldBeEmpty();
-        _mastodon.ReceivedCalls().ShouldBeEmpty();
+        await NoFetchAsync(_slack);
+        await NoFetchAsync(_telegram);
+        await NoFetchAsync(_mastodon);
     }
 
     [Test]
@@ -93,8 +92,8 @@ public class ChatSourceReaderRouterTests
             Arg.Any<IReadOnlyList<ChatCursor>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
         await _mastodon.Received(1).FetchStoredAsync(
             account, Arg.Any<MailboxCredential>(), Arg.Any<MessageRef>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
-        _slack.ReceivedCalls().ShouldBeEmpty();
-        _telegram.ReceivedCalls().ShouldBeEmpty();
+        await NoFetchAsync(_slack);
+        await NoFetchAsync(_telegram);
     }
 
     [TestCase(SourceKind.Mastodon, SourceAuthKind.SlackUserToken)]
@@ -107,9 +106,9 @@ public class ChatSourceReaderRouterTests
 
         await Should.ThrowAsync<InvalidOperationException>(() => Router().FetchNewAsync(
             account, MailboxCredential.AccessToken("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None));
-        _slack.ReceivedCalls().ShouldBeEmpty();
-        _telegram.ReceivedCalls().ShouldBeEmpty();
-        _mastodon.ReceivedCalls().ShouldBeEmpty();
+        await NoFetchAsync(_slack);
+        await NoFetchAsync(_telegram);
+        await NoFetchAsync(_mastodon);
     }
 
     [TestCase(SourceKind.Slack, SourceAuthKind.SlackUserToken, true, false)]
@@ -143,8 +142,8 @@ public class ChatSourceReaderRouterTests
             account, MailboxCredential.AccessToken("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None));
         await Should.ThrowAsync<InvalidOperationException>(() => Router().FetchStoredAsync(
             account, MailboxCredential.AccessToken("x"), new MessageRef(), Empty(), CancellationToken.None));
-        _slack.ReceivedCalls().ShouldBeEmpty();
-        _telegram.ReceivedCalls().ShouldBeEmpty();
+        await NoFetchAsync(_slack);
+        await NoFetchAsync(_telegram);
     }
 
     [TestCase(SourceKind.WhatsApp)]
@@ -157,19 +156,16 @@ public class ChatSourceReaderRouterTests
             account, MailboxCredential.Password("x"), SourceProcessingMode.NotifyOnly, [], Empty(), Empty(), CancellationToken.None));
         await Should.ThrowAsync<InvalidOperationException>(() => Router().FetchStoredAsync(
             account, MailboxCredential.Password("x"), new MessageRef(), Empty(), CancellationToken.None));
-        _slack.ReceivedCalls().ShouldBeEmpty();
-        _telegram.ReceivedCalls().ShouldBeEmpty();
+        await NoFetchAsync(_slack);
+        await NoFetchAsync(_telegram);
     }
 
-    private ChatSourceReaderRouter Router() => _router ??= Built(_slack, _telegram, _mastodon);
+    private ChatSourceReaderRouter Router() => _router ??= new ChatSourceReaderRouter([_slack, _telegram, _mastodon]);
 
-    private ChatSourceReaderRouter Built(params IChatSourceKindReader[] readers)
+    private static async Task NoFetchAsync(IChatSourceKindReader reader)
     {
-        var router = new ChatSourceReaderRouter(readers);
-        _slack.ClearReceivedCalls();
-        _telegram.ClearReceivedCalls();
-        _mastodon.ClearReceivedCalls();
-        return router;
+        await reader.DidNotReceiveWithAnyArgs().FetchNewAsync(default!, default!, default, default!, default!, default!, default);
+        await reader.DidNotReceiveWithAnyArgs().FetchStoredAsync(default!, default!, default!, default!, default);
     }
 
     private static IChatSourceKindReader Reader(SourceKind kind)
