@@ -21,6 +21,7 @@
  * @param forumErrorKey - i18n key of a problem with the forum found before sending; null when there is none
  * @param copyState - Whether the last copy of the code worked
  * @param closing - True when closing was asked while a request was open
+ * @param codeShown - True once the owner went on to the code step, so a restart keeps showing that step while it asks again
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, signal, untracked } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -29,6 +30,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { DiscourseAuthorisationService } from '../../../../application/discourse/discourse-authorisation.service';
 import { DISCOURSE_RESTARTABLE_KEYS } from '../../../../application/discourse/discourse-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
+import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { DiscourseConstants } from '../../../../domain/constants/discourse.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
@@ -92,12 +94,14 @@ export class DiscourseAddDialogComponent {
   readonly forumErrorKey = signal<string | null>(null);
   readonly copyState = signal<CopyState>('idle');
   readonly closing = signal(false);
+  private readonly codeShown = signal(false);
 
   readonly busy = computed(() => this.auth.phase() === 'starting');
   readonly step = computed<DiscourseAddStep>(() => {
     const phase = this.auth.phase();
     if (phase === 'done') return 'done';
-    return this.request().mode === 'new' && (phase === 'idle' || phase === 'starting') ? 'form' : 'code';
+    const onForm = phase === 'idle' || (phase === 'starting' && !this.codeShown());
+    return this.request().mode === 'new' && onForm ? 'form' : 'code';
   });
   readonly forumShown = computed(() => {
     const request = this.request();
@@ -132,7 +136,8 @@ export class DiscourseAddDialogComponent {
   readonly canRestart = computed(() => {
     const key = this.auth.messageKey();
     const failed = this.auth.phase() === 'failed' && key !== null && DISCOURSE_RESTARTABLE_KEYS.includes(key);
-    return failed || (this.request().mode === 'renew' && this.auth.phase() === 'idle' && this.auth.refusalKey() !== null);
+    const refusal = this.auth.refusalKey();
+    return failed || (this.request().mode === 'renew' && this.auth.phase() === 'idle' && refusal !== null && refusal !== MAILBOX_GONE_KEY);
   });
   readonly renewed = computed(() => this.request().mode === 'renew');
   readonly doneForum = computed(() => this.auth.completion()?.forum ?? this.forumShown());
@@ -186,6 +191,7 @@ export class DiscourseAddDialogComponent {
     const name = this.displayName().trim();
     this.sentName = name;
     this.copyState.set('idle');
+    this.codeShown.set(false);
     this.auth.startNew({
       forum: this.forum().trim(),
       ...(name === '' ? {} : { displayName: name }),
@@ -196,6 +202,7 @@ export class DiscourseAddDialogComponent {
 
   restart(): void {
     this.copyState.set('idle');
+    this.codeShown.set(true);
     const request = this.request();
     if (request.mode === 'renew' && this.auth.phase() === 'idle') {
       this.auth.startRenew(request.accountId);

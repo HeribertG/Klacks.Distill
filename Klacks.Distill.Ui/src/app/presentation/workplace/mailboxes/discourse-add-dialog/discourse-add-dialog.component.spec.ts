@@ -229,7 +229,7 @@ describe('DiscourseAddDialogComponent', () => {
       expect(link.getAttribute('href')).toBe(ACTIVATION);
       expect(link.getAttribute('target')).toBe('_blank');
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-      expect(link.getAttribute('title')).toBe('Open the page of the forum');
+      expect(link.getAttribute('title')).toBe('Confirm in the forum');
       expect(link.getAttribute('aria-label')).toBe('Open the confirmation page of "forum.example" (new tab)');
       expect(textOf(link)).toBe('');
       expect(textOf(el('#discourse-add-valid-for'))).toBe('The code is still valid for 10:00 (minutes:seconds).');
@@ -374,6 +374,19 @@ describe('DiscourseAddDialogComponent', () => {
       request.flush({ ...STARTED, userCode: 'WXYZ-2345' }, { status: 201, statusText: 'Created' });
       await settle(fixture);
       expect(textOf(el('#discourse-add-code'))).toBe('WXYZ-2345');
+    });
+
+    it('keeps showing the code step while a restart asks again, never the frozen form', async () => {
+      await open();
+      await reachCode();
+      await answer({ state: 'expired' });
+
+      await click('#discourse-add-restart');
+
+      expect(el('#discourse-add-forum')).toBeNull();
+      expect(el('#discourse-add-heading')).not.toBeNull();
+      expect(statusText()).toBe('Distill is asking your forum … this can take a few seconds.');
+      startRequest().flush({ ...STARTED, userCode: 'WXYZ-2345' }, { status: 201, statusText: 'Created' });
     });
 
     it('says that the forum slows the questions down and keeps the code', async () => {
@@ -534,6 +547,16 @@ describe('DiscourseAddDialogComponent', () => {
       expect(textOf(el('#discourse-add-code'))).toBe('ABCD-EFGH');
     });
 
+    it('names the 409 of a renewal for both of its causes and offers to start it again', async () => {
+      await open(RENEW);
+
+      http.expectOne({ method: 'POST', url: RENEW_URL }).flush(null, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(alertText()).toContain('is not a Discourse account, or three connections with forums are already waiting');
+      expect(el('#discourse-add-restart')).not.toBeNull();
+    });
+
     it('says that the account is gone when the API no longer knows it', async () => {
       await open(RENEW);
 
@@ -541,6 +564,7 @@ describe('DiscourseAddDialogComponent', () => {
       await settle(fixture);
 
       expect(alertText()).toContain('This account no longer exists in Distill');
+      expect(el('#discourse-add-restart')).toBeNull();
     });
   });
 });

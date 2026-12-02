@@ -55,7 +55,7 @@ describe('discourseRefusal', () => {
 
   it('knows the 404 and the 409 of a renewal', () => {
     expect(discourseRefusal(failure(404), DISCOURSE_RENEW_ERROR_KEYS).key).toBe('mailboxes.error.gone');
-    expect(discourseRefusal(failure(409), DISCOURSE_RENEW_ERROR_KEYS).key).toBe('discourse-add.error.not-discourse-account');
+    expect(discourseRefusal(failure(409), DISCOURSE_RENEW_ERROR_KEYS).key).toBe('discourse-add.error.renew-conflict');
   });
 
   it('treats an error that is not an HTTP error as an unreachable API', () => {

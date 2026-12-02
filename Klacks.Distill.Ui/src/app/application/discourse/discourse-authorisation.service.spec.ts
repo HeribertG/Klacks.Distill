@@ -154,7 +154,7 @@ describe('DiscourseAuthorisationService', () => {
 
       service.startRenew('acc-9');
       fail(http.expectOne(RENEW_URL), 409);
-      expect(service.refusalKey()).toBe('discourse-add.error.not-discourse-account');
+      expect(service.refusalKey()).toBe('discourse-add.error.renew-conflict');
     });
 
     it('ends without a text on a 401, because the sign-in page takes over, and cancels nothing', () => {

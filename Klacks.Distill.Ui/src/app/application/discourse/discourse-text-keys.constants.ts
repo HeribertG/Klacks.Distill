@@ -21,7 +21,7 @@ export const DISCOURSE_START_ERROR_KEYS: Readonly<Partial<Record<number, string>
 export const DISCOURSE_RENEW_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   ...DISCOURSE_START_ERROR_KEYS,
   [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
-  [HttpStatus.CONFLICT]: 'discourse-add.error.not-discourse-account',
+  [HttpStatus.CONFLICT]: 'discourse-add.error.renew-conflict',
 };
 
 export const DISCOURSE_REASON_KEYS: Readonly<Record<string, string>> = {
