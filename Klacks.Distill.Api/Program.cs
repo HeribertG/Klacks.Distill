@@ -193,6 +193,7 @@ builder.Services.AddScoped<AssistantActionCurrentValues>();
 builder.Services.AddScoped<AssistantActionExecutor>();
 builder.Services.AddScoped<AssistantActionTurnState>();
 builder.Services.AddScoped<IAssistantActionProposer, AssistantActionProposer>();
+builder.Services.AddScoped<AssistantTurnActions>();
 builder.Services.AddScoped<AssistantSkillCatalogue>();
 builder.Services.AddSingleton<AssistantTurnGate>();
 builder.Services.AddScoped<IAssistantTurnService, AssistantTurnService>();

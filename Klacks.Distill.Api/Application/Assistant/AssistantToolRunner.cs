@@ -12,6 +12,7 @@
 /// logs name the skill by its catalogue name, with success and duration; arguments and results are never logged or sent to the client.
 /// @param catalogue - The skills the turn offered
 /// @param logger - Receives skill name, success and duration, and the type of an exception
+/// @param stopped - True once an action was proposed: the calls of the round after it neither run nor appear anywhere
 /// </summary>
 
 using System.Diagnostics;
@@ -28,7 +29,7 @@ using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 
 namespace Klacks.Distill.Api.Application.Assistant;
 
-internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILogger logger)
+internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILogger logger, Func<bool>? stopped = null)
 {
     private static readonly JsonSerializerOptions ResultJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -42,6 +43,11 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
         for (var position = 0; position < calls.Count; position++)
         {
             var call = calls[position];
+            if (stopped?.Invoke() == true)
+            {
+                break;
+            }
+
             if (position >= AssistantDefaults.MaxCallsPerRound)
             {
                 entries.Add(TooManyCalls(call, session));

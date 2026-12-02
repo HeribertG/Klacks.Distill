@@ -17,6 +17,13 @@ public sealed class AssistantActionTurnState
 
     public bool TryUse(AssistantActionKind kind) => _used.Add(kind);
 
+    public void Reset()
+    {
+        _used.Clear();
+        _executed.Clear();
+        Proposal = null;
+    }
+
     public void Proposed(AssistantActionProposal proposal) => Proposal = proposal;
 
     public void Ran(AssistantActionExecution execution) => _executed.Add(execution);

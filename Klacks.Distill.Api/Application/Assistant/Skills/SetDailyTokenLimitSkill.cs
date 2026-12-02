@@ -15,6 +15,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 /// <param name="proposer">Proposes the action or runs it when it is direct</param>
 public sealed class SetDailyTokenLimitSkill(IAssistantActionProposer proposer) : IAssistantActionSkill
 {
+    private const int NotGiven = -1;
+
     private const string Text =
         "Propose a new daily token limit (shared by the mail processing and this assistant); 0 switches the AI off. Nothing changes until the owner confirms on the card or answers yes.";
 
@@ -33,8 +35,7 @@ public sealed class SetDailyTokenLimitSkill(IAssistantActionProposer proposer) :
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
-        var tokens = SkillParameterReader.Read<int?>(parameters, AssistantSkillParameterNames.Tokens);
-        return proposer.ProposeAsync(
-            new AssistantActionRequest(ActionKind, [], tokens is { } value ? AssistantActionValueRules.Budget(value) : null), cancellationToken);
+        var tokens = SkillParameterReader.Read(parameters, AssistantSkillParameterNames.Tokens, NotGiven);
+        return proposer.ProposeAsync(new AssistantActionRequest(ActionKind, [], AssistantActionValueRules.Budget(tokens)), cancellationToken);
     }
 }

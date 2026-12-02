@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Assistant.Actions;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
@@ -24,6 +25,7 @@ internal sealed class AssistantTurnHarness
     internal const int DailyBudget = 1_000_000;
 
     private readonly IAssistantLlmResolver _resolver = Substitute.For<IAssistantLlmResolver>();
+    private AssistantTurnService? _service;
 
     internal AssistantTurnHarness(ILLMProvider provider, IPseudonymSession? session = null, params IAssistantSkill[] skills)
     {
@@ -32,8 +34,13 @@ internal sealed class AssistantTurnHarness
         Skills = skills;
         _resolver.ResolveAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<AssistantLlm?>(new AssistantLlm(Provider, Session, ModelId)));
         Settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(new EffectiveDistillSettings("en", Budget)));
-        Service = Create();
     }
+
+    /// <summary>
+    /// The installation the action skills and the confirmation path of the turn act on; set it before the first turn when the
+    /// skills of the test were built on another one.
+    /// </summary>
+    internal ActionTestWorld Actions { get; init; } = new();
 
     internal ILLMProvider Provider { get; }
 
@@ -61,13 +68,16 @@ internal sealed class AssistantTurnHarness
 
     internal LogCapture Logs { get; } = new();
 
-    internal AssistantTurnService Service { get; }
+    internal AssistantTurnService Service => _service ??= Create();
 
     internal void NoModel() =>
         _resolver.ResolveAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<AssistantLlm?>(null));
 
     internal Task<AssistantErrorCode?> RunAsync(string? message, CancellationToken cancellationToken = default) =>
         Service.RunAsync(new AssistantTurnRequest(message), Sink, cancellationToken);
+
+    internal Task<AssistantErrorCode?> RunAsync(string? message, Guid? confirmsPendingId, string language = "de") =>
+        Service.RunAsync(new AssistantTurnRequest(message, confirmsPendingId, language), Sink, CancellationToken.None);
 
     private AssistantTurnService Create() => new(
         _resolver,
@@ -79,5 +89,6 @@ internal sealed class AssistantTurnHarness
         Breaker,
         Clock,
         Time,
-        new CapturingLogger<AssistantTurnService>(Logs));
+        new CapturingLogger<AssistantTurnService>(Logs),
+        new AssistantTurnActions(Actions.Store, Actions.Executor(), Actions.Turn, Actions.Notes));
 }

@@ -62,7 +62,7 @@ public sealed class AssistantController(IMediator mediator, IAssistantTurnServic
 
         try
         {
-            var refusal = await turns.RunAsync(new AssistantTurnRequest(input.Message), new SseWriter(Response), cancellationToken);
+            var refusal = await turns.RunAsync(new AssistantTurnRequest(input.Message, input.ConfirmsPendingId, input.Language), new SseWriter(Response), cancellationToken);
             return refusal is { } code ? Refused(code) : new EmptyResult();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
