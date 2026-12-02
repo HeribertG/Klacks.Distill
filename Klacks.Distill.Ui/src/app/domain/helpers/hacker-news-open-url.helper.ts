@@ -21,7 +21,6 @@ export function safeHackerNewsOpenUrl(value: string | null): string | null {
   if (checked === null) return null;
   const url = new URL(checked);
   if (url.pathname !== ITEM_PATH || url.hash !== NOTHING) return null;
-  const parameters = Array.from(url.searchParams.keys());
   const id = url.searchParams.get(ID_PARAMETER);
-  return parameters.length === 1 && id !== null && ITEM_ID.test(id) ? url.href : null;
+  return id !== null && ITEM_ID.test(id) && url.search === `?${ID_PARAMETER}=${id}` ? url.href : null;
 }

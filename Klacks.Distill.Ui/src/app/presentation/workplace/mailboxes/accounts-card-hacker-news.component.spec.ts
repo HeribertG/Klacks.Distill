@@ -198,6 +198,36 @@ describe('AccountsCardComponent: Hacker News accounts', () => {
     });
   });
 
+  describe('renaming and changing the icon', () => {
+    it('opens the appearance dialog with the forum icon as the default of the kind, and sends the new name and the chosen icon to the source-account routes', async () => {
+      await open([hackerNews()]);
+      button(rows()[0], 'appearance-button')?.click();
+      await renderAll(fixture);
+
+      expect(modalAccessibleName()).toBe('Edit "Paul"');
+      expect(inModal<HTMLInputElement>('#account-appearance-name').value).toBe('Paul');
+      expect(inModal<HTMLInputElement>('#account-appearance-icon-default').checked).toBe(true);
+      typeInto(inModal<HTMLInputElement>('#account-appearance-name'), '  Mein HN  ');
+      await renderAll(fixture);
+      inModal<HTMLInputElement>('#account-appearance-icon-chat-smile').click();
+      await renderAll(fixture);
+      inModal<HTMLButtonElement>('#account-appearance-submit').click();
+      await renderAll(fixture);
+
+      const name = http.expectOne({ method: 'PUT', url: '/api/source-accounts/h-1/display-name' });
+      expect(name.request.body).toEqual({ displayName: 'Mein HN' });
+      name.flush(null, NO_CONTENT);
+      await renderAll(fixture);
+      const icon = http.expectOne({ method: 'PUT', url: '/api/source-accounts/h-1/icon' });
+      expect(icon.request.body).toEqual({ iconKey: 'chat-smile' });
+      icon.flush(null, NO_CONTENT);
+      answerList([hackerNews({ displayName: 'Mein HN', iconKey: 'chat-smile' })]);
+      await renderAll(fixture);
+
+      expect(textOf(cells(rows()[0])[0])).toBe('Mein HN');
+    });
+  });
+
   describe('deleting a Hacker News account', () => {
     it('says that the notes and the reading position go and that nothing changes on Hacker News, and deletes only after the confirmation', async () => {
       await open([hackerNews()]);
