@@ -1,7 +1,8 @@
 # Hacker News mit Distill verbinden: Schritt für Schritt
 
-**Stand: Die Schnittstelle von Distill ist gebaut und mit einer Attrappe der Hacker-News-Schnittstelle geprüft, aber noch nicht im
-Lauf gegen die echte Schnittstelle ausprobiert. Der Dialog in der Oberfläche ist noch nicht gebaut.** Technik und alle Antworten der
+**Stand: Die Schnittstelle von Distill und der Dialog in der Oberfläche (Einstellungen, Bereich «Konten», Plus, «Hacker News») sind
+gebaut und mit einer Attrappe der Hacker-News-Schnittstelle bzw. mit Tests geprüft, aber noch nicht im Lauf gegen die echte
+Schnittstelle ausprobiert.** Technik und alle Antworten der
 Schnittstelle: [`api.md`](api.md), Abschnitt «Hacker News». Was bis zum ersten gemeinsamen Lauf offen ist, steht im Abschnitt 7.
 
 Das Verbinden ist freiwillig. Distill liest bei Hacker News **nur die direkten Antworten anderer auf deine eigenen Kommentare und
@@ -30,7 +31,10 @@ alles weiter unten im Faden sind kein Thema für Distill.
 
 - Du gibst **nur deinen Benutzernamen** ein, genau wie er bei Hacker News steht. **Gross- und Kleinschreibung zählt**: `pg` und `Pg`
   sind zwei verschiedene Konten.
-- Optional ein Name in Distill (sonst der Benutzername), ein Symbol, der Modus und ob «Nur melden» eine Vorschau zeigt.
+- Optional ein Name in Distill (sonst der Benutzername), der Modus und ob «Nur melden» eine Vorschau zeigt. Das Symbol des Kontos
+  änderst du danach in der Kontenliste über «Anpassen».
+- Beim ersten Lesen holt Distill höchstens 50 Antworten aus den 7 Tagen vor dem Verbinden, die neuesten zuerst; Antworten auf
+  Einträge, die älter als 15 Tage sind, gehören nicht dazu.
 - Distill fragt einmal die Schnittstelle, ob es den Namen kennt, und legt das Konto erst dann an.
 - Ein neues Konto läuft im Modus «Mit KI verdichten»: Antworttext, Absendername, Zeit und Art gehen an den KI-Anbieter, nie eine
   Nummer. Mit «Nur melden» geht nichts an eine KI; eine Antwort, die in «Nur melden» ankam, geht auch nach einem Wechsel nie an eine KI.
