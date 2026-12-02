@@ -4,7 +4,12 @@ import { dashboardStatus } from '../../testing/dashboard.testing';
 import { aiRingOf, runRingOf } from './dashboard-rings.helper';
 
 const MINUTE = 60000;
-const settings = (tokensUsedToday: number, dailyTokenBudget: number) => ({ noteLanguage: 'de', dailyTokenBudget, tokensUsedToday });
+const settings = (tokensUsedToday: number, dailyTokenBudget: number) => ({
+  noteLanguage: 'de',
+  dailyTokenBudget,
+  tokensUsedToday,
+  assistantPseudonymize: true,
+});
 
 describe('aiRingOf', () => {
   it('shows the use in green below 80 %, amber from 80 % and red from 100 %, with the real percent', () => {

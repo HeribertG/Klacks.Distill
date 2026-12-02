@@ -9,6 +9,7 @@
  * a confirmation. Entries are checked before they are sent; a refusal of the API is shown inline. One save runs at a
  * time.
  * @param budgetText - The raw text of the budget field (kept as typed, so a half-typed number is never overwritten)
+ * @param pseudonymize - The switch "Pseudonymise assistant requests", saved together with the budget
  * @param busy - A save is running or is being confirmed
  */
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, linkedSignal, signal } from '@angular/core';
@@ -55,13 +56,17 @@ export class GeneralSettingsCardComponent {
   protected readonly budgetMax = AiSettingsLimits.DAILY_BUDGET_MAX;
 
   protected readonly budgetText = linkedSignal(() => String(this.page.settings()?.dailyTokenBudget ?? ''));
+  protected readonly pseudonymize = linkedSignal(() => this.page.settings()?.assistantPseudonymize ?? true);
   protected readonly busy = signal(false);
   protected readonly budgetErrorKey = signal<string | null>(null);
   protected readonly saveErrorKey = signal<string | null>(null);
 
   protected readonly changed = computed(() => {
     const stored = this.page.settings();
-    return stored !== null && this.budgetText().trim() !== String(stored.dailyTokenBudget);
+    return (
+      stored !== null &&
+      (this.budgetText().trim() !== String(stored.dailyTokenBudget) || this.pseudonymize() !== stored.assistantPseudonymize)
+    );
   });
   protected readonly zeroSelected = computed(() => parseBudget(this.budgetText()) === 0);
   protected readonly rangeParams = computed(() => ({
@@ -79,6 +84,10 @@ export class GeneralSettingsCardComponent {
   protected onBudgetInput(value: string): void {
     this.budgetText.set(value);
     this.budgetErrorKey.set(null);
+  }
+
+  protected onPseudonymizeChange(checked: boolean): void {
+    this.pseudonymize.set(checked);
   }
 
   protected save(event: Event): void {
@@ -102,7 +111,7 @@ export class GeneralSettingsCardComponent {
     if (stored === null || this.budgetErrorKey() !== null || budget === null) {
       return null;
     }
-    return { noteLanguage: stored.noteLanguage, dailyTokenBudget: budget };
+    return { noteLanguage: stored.noteLanguage, dailyTokenBudget: budget, assistantPseudonymize: this.pseudonymize() };
   }
 
   private confirmZero(request: UpdateDistillSettingsRequest): void {

@@ -205,6 +205,52 @@ describe('GeneralSettingsCardComponent', () => {
     });
   });
 
+  describe('the assistant switch', () => {
+    const switchBox = (): HTMLInputElement => host.querySelector('#general-pseudonymize') as HTMLInputElement;
+    const flip = async (): Promise<void> => {
+      switchBox().click();
+      await settle(fixture);
+    };
+
+    it('shows the stored state with its label and an honest hint that names the limits', async () => {
+      await open(settingsOf({ assistantPseudonymize: true }));
+
+      expect(switchBox().checked).toBe(true);
+      expect(textOf(host.querySelector('label[for="general-pseudonymize"]'))).toBe('Pseudonymise assistant requests');
+      const hint = textOf(host.querySelector('#general-pseudonymize-hint'));
+      expect(hint).toContain('Names inside note text that are not senders stay readable');
+      expect(hint).toContain('a model at a local address is never masked');
+    });
+
+    it('shows a switched-off state and turns the save icon on only after a change', async () => {
+      await open(settingsOf({ assistantPseudonymize: false }));
+      const saveButton = (): HTMLButtonElement => host.querySelector('#general-save') as HTMLButtonElement;
+
+      expect(switchBox().checked).toBe(false);
+      expect(saveButton().disabled).toBe(true);
+
+      await flip();
+      expect(saveButton().disabled).toBe(false);
+
+      await flip();
+      expect(saveButton().disabled).toBe(true);
+    });
+
+    it('sends the switch with the saved settings', async () => {
+      await open(settingsOf({ assistantPseudonymize: true }));
+      await flip();
+
+      await save();
+      const request = putRequest();
+      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 250000, assistantPseudonymize: false });
+      request.flush(null, NO_CONTENT);
+      http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ assistantPseudonymize: false }));
+      await settle(fixture);
+
+      expect(switchBox().checked).toBe(false);
+    });
+  });
+
   describe('saving', () => {
     it('sends the stored note language unchanged with the budget, shows a toast and reloads', async () => {
       await open(settingsOf({ noteLanguage: 'en-GB' }));
@@ -213,7 +259,7 @@ describe('GeneralSettingsCardComponent', () => {
 
       await save();
       const request = putRequest();
-      expect(request.request.body).toEqual({ noteLanguage: 'en-GB', dailyTokenBudget: 500000 });
+      expect(request.request.body).toEqual({ noteLanguage: 'en-GB', dailyTokenBudget: 500000, assistantPseudonymize: true });
       request.flush(null, NO_CONTENT);
       http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'en-GB', dailyTokenBudget: 500000 }));
       await settle(fixture);
@@ -301,7 +347,7 @@ describe('GeneralSettingsCardComponent', () => {
       await save();
       await answerConfirm();
       const request = putRequest();
-      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 0 });
+      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 0, assistantPseudonymize: true });
       request.flush(null, NO_CONTENT);
       http.expectOne('/api/settings').flush(settingsOf({ dailyTokenBudget: 0 }));
     });
