@@ -26,4 +26,16 @@ public interface IDistillSettingsRepository
     /// <param name="pollIntervalMinutes">Minutes between two automatic passes</param>
     /// <param name="updatedUtc">Time of the change</param>
     Task SavePollingAsync(bool autoPollingEnabled, int pollIntervalMinutes, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the daily token budget only. Without a stored row it inserts one that holds only the budget, so the note language
+    /// keeps following the configuration.
+    /// </summary>
+    Task SaveDailyTokenBudgetAsync(int dailyTokenBudget, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the note language only. Without a stored row it inserts one that holds only the language, so the budget keeps
+    /// following the configuration.
+    /// </summary>
+    Task SaveNoteLanguageAsync(string noteLanguage, DateTime updatedUtc, CancellationToken cancellationToken);
 }

@@ -44,6 +44,22 @@ public sealed class DistillSettingsRepository(DistillDbContext context) : IDisti
             },
             cancellationToken);
 
+    public Task SaveDailyTokenBudgetAsync(int dailyTokenBudget, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        UpsertAsync(
+            setters => setters
+                .SetProperty(setting => setting.DailyTokenBudget, dailyTokenBudget)
+                .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+            new DistillSetting { Id = SingleRowIds.DistillSetting, DailyTokenBudget = dailyTokenBudget, UpdatedUtc = updatedUtc },
+            cancellationToken);
+
+    public Task SaveNoteLanguageAsync(string noteLanguage, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        UpsertAsync(
+            setters => setters
+                .SetProperty(setting => setting.NoteLanguage, noteLanguage)
+                .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+            new DistillSetting { Id = SingleRowIds.DistillSetting, NoteLanguage = noteLanguage, UpdatedUtc = updatedUtc },
+            cancellationToken);
+
     private async Task UpsertAsync(
         Action<UpdateSettersBuilder<DistillSetting>> setters,
         DistillSetting row,

@@ -67,4 +67,22 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
                     setters.SetProperty(setting => setting.UpdatedUtc, updatedUtc);
                 },
                 cancellationToken) == 1;
+
+    public async Task<bool> UpdateSpokenRepliesAsync(bool spokenReplies, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        await context.SpeechSettings
+            .Where(setting => setting.Id == SingleRowIds.SpeechSetting)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(setting => setting.SpokenReplies, spokenReplies)
+                    .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+                cancellationToken) == 1;
+
+    public async Task<bool> UpdateReplyVoiceAsync(string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        await context.SpeechSettings
+            .Where(setting => setting.Id == SingleRowIds.SpeechSetting)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(setting => setting.ReplyVoice, replyVoice)
+                    .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+                cancellationToken) == 1;
 }

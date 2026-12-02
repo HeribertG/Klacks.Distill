@@ -30,4 +30,30 @@ internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
         };
         return Task.CompletedTask;
     }
+
+    public Task<bool> UpdateSpokenRepliesAsync(bool spokenReplies, DateTime updatedUtc, CancellationToken cancellationToken)
+    {
+        if (Stored is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        SaveCount++;
+        Stored.SpokenReplies = spokenReplies;
+        Stored.UpdatedUtc = updatedUtc;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> UpdateReplyVoiceAsync(string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken)
+    {
+        if (Stored is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        SaveCount++;
+        Stored.ReplyVoice = replyVoice;
+        Stored.UpdatedUtc = updatedUtc;
+        return Task.FromResult(true);
+    }
 }

@@ -21,4 +21,14 @@ public interface ISpeechSettingsRepository
     /// <param name="replyVoice">The voice that reads them, one of <see cref="Domain.Constants.SpeechVoiceIds.All"/>; null leaves it as it is</param>
     /// <param name="updatedUtc">Time of the change</param>
     Task SaveAsync(SpeechEngine engine, bool? spokenReplies, string? replyVoice, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the switch for spoken replies only, when a row is stored. Returns false when there is none (nothing is written then).
+    /// </summary>
+    Task<bool> UpdateSpokenRepliesAsync(bool spokenReplies, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the reply voice only, when a row is stored. Returns false when there is none (nothing is written then).
+    /// </summary>
+    Task<bool> UpdateReplyVoiceAsync(string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken);
 }
