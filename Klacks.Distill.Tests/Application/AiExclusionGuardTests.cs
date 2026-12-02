@@ -23,7 +23,7 @@ namespace Klacks.Distill.Tests.Application;
 [TestFixture]
 public class AiExclusionGuardTests
 {
-    private const int UndefinedKind = 7;
+    private const int UndefinedKind = 99;
 
     private ILLMProvider _provider = null!;
     private ConfiguredLlm _llm = null!;

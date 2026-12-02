@@ -33,7 +33,7 @@ public class SourceKindPairRoutingTests
     private const string DecryptedMarker = "decrypted-secret-marker";
     private const string TelegramApiHash = "0123456789abcdef0123456789abcdef";
     private const int TelegramApiId = 12345;
-    private const int UndefinedKind = 7;
+    private const int UndefinedKind = 99;
     private const int UndefinedAuthKind = 99;
 
     private static readonly SourceKind[] Kinds = [SourceKind.Imap, SourceKind.Slack, SourceKind.Telegram, (SourceKind)UndefinedKind];
