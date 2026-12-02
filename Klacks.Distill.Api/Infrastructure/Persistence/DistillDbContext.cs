@@ -63,6 +63,7 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint(
                     SourceAccountCheckConstraints.LinkedDeviceNoBacklogName, SourceAccountCheckConstraints.LinkedDeviceNoBacklog);
                 table.HasCheckConstraint(SourceAccountCheckConstraints.MastodonIdsName, SourceAccountCheckConstraints.MastodonIds);
+                table.HasCheckConstraint(SourceAccountCheckConstraints.HackerNewsIdsName, SourceAccountCheckConstraints.HackerNewsIds);
             });
             entity.HasIndex(account => new { account.Kind, account.ExternalTeamId, account.ExternalUserId })
                 .IsUnique()
@@ -79,6 +80,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 .IsUnique()
                 .HasFilter(SourceAccountCheckConstraints.MastodonUserFilter)
                 .HasDatabaseName(SourceAccountCheckConstraints.MastodonUserIndexName);
+            entity.HasIndex(account => new { account.Kind, account.ExternalUserId }, SourceAccountCheckConstraints.HackerNewsUserIndexName)
+                .IsUnique()
+                .HasFilter(SourceAccountCheckConstraints.HackerNewsUserFilter)
+                .HasDatabaseName(SourceAccountCheckConstraints.HackerNewsUserIndexName);
         });
 
         modelBuilder.Entity<ChatCursor>(entity =>

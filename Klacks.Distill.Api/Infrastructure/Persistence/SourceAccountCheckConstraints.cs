@@ -15,7 +15,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// <see cref="LinkedDeviceNoBacklog"/> allow a WhatsApp or Signal row only as NotifyOnly, with a keyed own id and without backlog
 /// values. <see cref="MastodonIds"/> requires a host, TLS, port 443 and a numeric account id on a Mastodon row (the host itself is
 /// checked by code); the filtered unique index on kind, host and account id keeps one account per instance and Mastodon account.
-/// A Mastodon row has no mode check: it may be Distill or NotifyOnly.
+/// A Mastodon row has no mode check: it may be Distill or NotifyOnly. <see cref="HackerNewsIds"/> requires an empty protected secret
+/// and host on a Hacker News row, an HN user name as its external user id and the same value as its user name; the filtered unique index
+/// on kind and external user id keeps one account per HN user (case-sensitive). A Hacker News row has no mode check either.
 /// </summary>
 public static class SourceAccountCheckConstraints
 {
@@ -30,6 +32,8 @@ public static class SourceAccountCheckConstraints
     public const string LinkedDeviceUserIndexName = "ix_source_account_linked_device_user";
     public const string MastodonIdsName = "ck_source_account_mastodon_ids";
     public const string MastodonUserIndexName = "ix_source_account_mastodon_user";
+    public const string HackerNewsIdsName = "ck_source_account_hacker_news_ids";
+    public const string HackerNewsUserIndexName = "ix_source_account_hacker_news_user";
 
     private const string PairSeparator = " OR ";
 
@@ -64,4 +68,10 @@ public static class SourceAccountCheckConstraints
         $"AND coalesce(external_user_id, '') ~ '^[0-9]{{1,{MastodonId.MaxLength}}}$')";
 
     public static string MastodonUserFilter { get; } = $"\"kind\" = {(int)SourceKind.Mastodon}";
+
+    public static string HackerNewsIds { get; } =
+        $"kind <> {(int)SourceKind.HackerNews} OR (protected_secret = '' AND host = '' " +
+        $"AND coalesce(external_user_id, '') ~ '^[A-Za-z0-9_-]{{1,{HackerNewsUserName.MaxLength}}}$' AND user_name = external_user_id)";
+
+    public static string HackerNewsUserFilter { get; } = $"\"kind\" = {(int)SourceKind.HackerNews}";
 }

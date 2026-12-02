@@ -146,6 +146,15 @@ public interface ISourceAccountRepository
     Task<bool> AddMastodonAsync(SourceAccount account, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Inserts a Hacker News account unless one with the same HN user id exists (case-sensitive). The filtered unique index decides a
+    /// race: the loser gets false and nothing is written. An account of another pair, a non-empty protected secret, a non-empty host, an
+    /// external user id that is not a <see cref="Domain.Services.HackerNewsUserName"/>, or a user name that differs from it is refused
+    /// with an <see cref="ArgumentException"/> before anything is written.
+    /// </summary>
+    /// <returns>False when such an account exists already</returns>
+    Task<bool> AddHackerNewsAsync(SourceAccount account, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores a renewed Mastodon token, and only for the Mastodon account with this id whose stored host and external user id equal the
     /// given ones; clears the "needs sign-in" flag and the last error. Cursors, references and notes stay. A protected secret over
     /// <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/> characters is refused with an <see cref="ArgumentException"/>

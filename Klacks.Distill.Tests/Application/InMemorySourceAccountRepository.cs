@@ -224,6 +224,28 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(!exists);
     }
 
+    public Task<bool> AddHackerNewsAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsHackerNews(account)
+            || account.ProtectedSecret.Length != 0
+            || account.Host.Length != 0
+            || !HackerNewsUserName.IsUserName(account.ExternalUserId)
+            || !string.Equals(account.UserName, account.ExternalUserId, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Not a valid Hacker News account.", nameof(account));
+        }
+
+        var exists = _accounts.Values.Any(stored => stored.Kind == SourceKind.HackerNews
+            && string.Equals(stored.ExternalUserId, account.ExternalUserId, StringComparison.Ordinal));
+        if (!exists)
+        {
+            _accounts[account.Id] = Copy(account);
+        }
+
+        Calls.Add($"AddHackerNews:{!exists}");
+        return Task.FromResult(!exists);
+    }
+
     public Task<bool> SaveRenewedMastodonTokenAsync(
         Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken)
     {

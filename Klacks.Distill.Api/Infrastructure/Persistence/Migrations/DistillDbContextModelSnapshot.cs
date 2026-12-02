@@ -824,6 +824,11 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_source_account_kind_external_team_id_external_user_id")
                         .HasFilter("\"kind\" = 1");
 
+                    b.HasIndex(new[] { "Kind", "ExternalUserId" }, "ix_source_account_hacker_news_user")
+                        .IsUnique()
+                        .HasDatabaseName("ix_source_account_hacker_news_user")
+                        .HasFilter("\"kind\" = 7");
+
                     b.HasIndex(new[] { "Kind", "ExternalUserId" }, "ix_source_account_linked_device_user")
                         .IsUnique()
                         .HasDatabaseName("ix_source_account_linked_device_user")
@@ -836,7 +841,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("source_account", null, t =>
                         {
-                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2) OR (kind = 2 AND auth_kind = 3) OR (kind = 3 AND auth_kind = 4) OR (kind = 4 AND auth_kind = 4) OR (kind = 5 AND auth_kind = 5)");
+                            t.HasCheckConstraint("ck_source_account_hacker_news_ids", "kind <> 7 OR (protected_secret = '' AND host = '' AND coalesce(external_user_id, '') ~ '^[A-Za-z0-9_-]{1,32}$' AND user_name = external_user_id)");
+
+                            t.HasCheckConstraint("ck_source_account_kind_auth_kind", "(kind = 0 AND auth_kind = 0) OR (kind = 0 AND auth_kind = 1) OR (kind = 1 AND auth_kind = 2) OR (kind = 2 AND auth_kind = 3) OR (kind = 3 AND auth_kind = 4) OR (kind = 4 AND auth_kind = 4) OR (kind = 5 AND auth_kind = 5) OR (kind = 7 AND auth_kind = 8)");
 
                             t.HasCheckConstraint("ck_source_account_linked_device_ids", "kind NOT IN (3, 4) OR coalesce(external_user_id, '') ~ '^[A-Z2-7]{26}$'");
 

@@ -22,7 +22,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// when it is longer than <see cref="FieldLimits.MaxProtectedSecretLength"/>. A WhatsApp or Signal account is added only once per kind
 /// and keyed own id (filtered unique index), and the narrow writes of a linked device (re-link, last error, last sync) touch linked-device
 /// rows only. A Mastodon account is added only once per instance host and Mastodon account id (filtered unique index), after the host and
-/// the account id passed their rules.
+/// the account id passed their rules. A Hacker News account is added only once per HN user id (case-sensitive, filtered unique
+/// index), with no secret and no host.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SourceAccountRepository(DistillDbContext context) : ISourceAccountRepository
@@ -33,6 +34,7 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     private const string MissingTelegramIdsMessage = "A Telegram account needs its api_id and its Telegram user id.";
     private const string NotMastodonMessage = "The account is not a Mastodon account with a Mastodon token.";
     private const string InvalidMastodonIdentityMessage = "A Mastodon account needs a normalised instance host and a numeric account id.";
+    private const string InvalidHackerNewsAccountMessage = "The account is not a valid Hacker News account.";
     private const string ProtectedSecretTooLongMessage = "The protected secret is longer than the stored column allows.";
     private const string NotLinkedDeviceMessage = "Only a WhatsApp or Signal account can be added here.";
     private const string MissingOwnKeyMessage = "A linked-device account needs its keyed own id.";
@@ -227,6 +229,23 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         return await TryInsertAsync(
             account,
             stored => stored.Kind == SourceKind.Mastodon && stored.Host == account.Host && stored.ExternalUserId == account.ExternalUserId,
+            cancellationToken);
+    }
+
+    public Task<bool> AddHackerNewsAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsHackerNews(account)
+            || account.ProtectedSecret.Length != 0
+            || account.Host.Length != 0
+            || !HackerNewsUserName.IsUserName(account.ExternalUserId)
+            || !string.Equals(account.UserName, account.ExternalUserId, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(InvalidHackerNewsAccountMessage, nameof(account));
+        }
+
+        return TryInsertAsync(
+            account,
+            stored => stored.Kind == SourceKind.HackerNews && stored.ExternalUserId == account.ExternalUserId,
             cancellationToken);
     }
 
