@@ -13,4 +13,6 @@ public interface IDistillClock
     DateOnly Today { get; }
 
     DateTime GetStartOfDayUtc(DateOnly day);
+
+    DateTime LocalNow { get; }
 }

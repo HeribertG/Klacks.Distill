@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Distill.Api.Infrastructure.Time;
 
 /// <summary>
-/// The one clock of the installation: UTC now, "today" in the configured time zone, and the UTC instant at which a day of that zone
+/// The one clock of the installation: UTC now, "today" and the wall-clock time in the configured time zone, and the UTC instant at which a day of that zone
 /// begins. A midnight the zone skips (a clock change at 00:00) starts the day at the first local time that exists; a midnight that
 /// occurs twice starts it at the earlier of the two instants.
 /// </summary>
@@ -21,7 +21,9 @@ public sealed class DistillClock(TimeProvider timeProvider, IOptions<DistillOpti
 
     public DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
-    public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), _zone).DateTime);
+    public DateOnly Today => DateOnly.FromDateTime(LocalNow);
+
+    public DateTime LocalNow => TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), _zone).DateTime;
 
     public DateTime GetStartOfDayUtc(DateOnly day)
     {

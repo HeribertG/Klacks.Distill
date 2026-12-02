@@ -29,4 +29,6 @@ internal sealed class MovableClock(DateTime utcNow) : IDistillClock
     public DateOnly Today => DateOnly.FromDateTime(_utcNow);
 
     public DateTime GetStartOfDayUtc(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
+    public DateTime LocalNow => _utcNow;
 }
