@@ -110,19 +110,23 @@ public class MessageContentToStringGuardTests
     [Test]
     public void The_hacker_news_records_print_no_name_title_or_text()
     {
+        const string itemId = "7771234567";
+        const string candidateId = "8881234567";
         var item = new HackerNewsItem(
-            IdentityId, "story", IdentityNameMarker, null, "<p>" + Marker + "</p>", IdentityAcctMarker, null, [IdentityId], false, false);
+            itemId, "story", IdentityNameMarker, null, "<p>" + Marker + "</p>", IdentityAcctMarker, null, [candidateId], false, false);
 
         var texts = new[]
         {
             item.ToString(),
             NetworkCallResult<HackerNewsItem>.Ok(item).ToString(),
             new HackerNewsUser(IdentityNameMarker, [IdentityId]).ToString(),
-            new HackerNewsReplyCandidate(IdentityId, item).ToString(),
+            new HackerNewsReplyCandidate(candidateId, item).ToString(),
         };
 
         foreach (var text in texts)
         {
+            text.ShouldNotContain(itemId);
+            text.ShouldNotContain(candidateId);
             text.ShouldNotContain(Marker);
             text.ShouldNotContain(IdentityNameMarker);
             text.ShouldNotContain(IdentityAcctMarker);

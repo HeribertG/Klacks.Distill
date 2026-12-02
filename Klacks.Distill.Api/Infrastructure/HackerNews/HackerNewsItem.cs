@@ -6,7 +6,7 @@ namespace Klacks.Distill.Api.Infrastructure.HackerNews;
 
 /// <summary>
 /// One Hacker News item as Distill reads it, every value re-validated by <see cref="HackerNewsItemMapper"/>. Its string form shows only
-/// the id and the type, never the author, the title or the text.
+/// the type, never the id, the author, the title or the text.
 /// </summary>
 /// <param name="Id">The item id</param>
 /// <param name="Type">The item type as given (story, comment, poll, job, pollopt), or null</param>
@@ -32,7 +32,7 @@ public sealed record HackerNewsItem(
 {
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append(nameof(Id)).Append(" = ").Append(Id).Append(", ").Append(nameof(Type)).Append(" = ").Append(Type);
+        builder.Append(nameof(Type)).Append(" = ").Append(Type);
         return true;
     }
 }
