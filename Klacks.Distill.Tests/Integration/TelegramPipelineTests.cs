@@ -694,7 +694,7 @@ public class TelegramPipelineTests
             new FakeTelegramConnectionFactory(_world), sessionLock ?? _sessionLock, new TelegramFloodGate(), accounts, credentials,
             new TelegramSessionKeeper(accounts, _protector, logs.CreateLogger<TelegramSessionKeeper>()), now,
             logs.CreateLogger<TelegramChatReader>());
-        var router = new ChatSourceReaderRouter(Substitute.For<IChatSourceReader>(), reader, Substitute.For<IChatSourceReader>());
+        var router = new ChatSourceReaderRouter([new KindBoundChatReader(SourceKind.Slack, Substitute.For<IChatSourceReader>()), new KindBoundChatReader(SourceKind.Telegram, reader), new KindBoundChatReader(SourceKind.Mastodon, Substitute.For<IChatSourceReader>())]);
         return new DistillPipeline(
             accounts, new MessageRepository(context), new LlmUsageRepository(context), _mailReader, router, new ChatCursorRepository(context),
             realModelComponents ? new MessageDistiller() : _distiller, realModelComponents ? new BulkRelevanceChecker() : new FakeBulkChecker(),

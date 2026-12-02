@@ -8,16 +8,29 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// The chat reader the pass sees (decision D12): a Slack account goes to the Slack reader, a Telegram account to the Telegram reader, a
-/// Mastodon account to the Mastodon reader, by <see cref="SourceAccountKinds"/>; any other account reaches no reader (the pass never
-/// hands one over, so this is a defect and throws). Scoped, because the Telegram reader is.
+/// The chat reader the pass sees (decision D12): a chat account (<see cref="SourceAccountKinds.IsChat"/>: a valid pair of a chat kind,
+/// not a linked device) goes to the one reader registered for its kind (<see cref="IChatSourceKindReader.Kind"/>); any other account,
+/// or a chat account whose kind has no reader, reaches no reader (the pass never hands one over, so this is a defect and throws). Two
+/// readers of one kind are refused at construction. Scoped, because the Telegram reader is.
 /// </summary>
-/// <param name="slack">Reads Slack accounts</param>
-/// <param name="telegram">Reads Telegram accounts</param>
-/// <param name="mastodon">Reads Mastodon accounts</param>
-public sealed class ChatSourceReaderRouter(IChatSourceReader slack, IChatSourceReader telegram, IChatSourceReader mastodon) : IChatSourceReader
+/// <param name="readers">The chat readers, one per source kind</param>
+public sealed class ChatSourceReaderRouter : IChatSourceReader
 {
     private const string NoReaderMessage = "No chat reader reads this pair of source kind and sign-in kind.";
+    private const string DuplicateKindMessage = "Two chat readers are registered for one source kind.";
+
+    private readonly Dictionary<SourceKind, IChatSourceKindReader> _readers = [];
+
+    public ChatSourceReaderRouter(IEnumerable<IChatSourceKindReader> readers)
+    {
+        foreach (var reader in readers)
+        {
+            if (!_readers.TryAdd(reader.Kind, reader))
+            {
+                throw new ArgumentException(DuplicateKindMessage, nameof(readers));
+            }
+        }
+    }
 
     public Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
@@ -30,8 +43,7 @@ public sealed class ChatSourceReaderRouter(IChatSourceReader slack, IChatSourceR
         ReaderFor(account).FetchStoredAsync(account, credential, messageRef, aiExcludedExternalIds, cancellationToken);
 
     private IChatSourceReader ReaderFor(SourceAccount account) =>
-        SourceAccountKinds.IsSlack(account) ? slack
-        : SourceAccountKinds.IsTelegram(account) ? telegram
-        : SourceAccountKinds.IsMastodon(account) ? mastodon
-        : throw new InvalidOperationException(NoReaderMessage);
+        SourceAccountKinds.IsChat(account) && _readers.TryGetValue(account.Kind, out var reader)
+            ? reader
+            : throw new InvalidOperationException(NoReaderMessage);
 }

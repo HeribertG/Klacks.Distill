@@ -75,9 +75,11 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// <param name="clock">UTC now</param>
 /// <param name="logger">Logs counts without content</param>
 public sealed class SlackChatReader(
-    SlackApiClient client, SlackUserNameCache names, IDistillClock clock, ILogger<SlackChatReader> logger) : IChatSourceReader
+    SlackApiClient client, SlackUserNameCache names, IDistillClock clock, ILogger<SlackChatReader> logger) : IChatSourceKindReader
 {
     private const long ChatUid = 0;
+
+    public SourceKind Kind => SourceKind.Slack;
     private const int FirstSearchPage = 1;
     private const string ImageMimePrefix = "image/";
     private const string AudioMimePrefix = "audio/";

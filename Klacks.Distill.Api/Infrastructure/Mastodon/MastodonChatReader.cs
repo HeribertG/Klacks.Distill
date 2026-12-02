@@ -31,8 +31,10 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// <param name="client">The read-only Mastodon client</param>
 /// <param name="clock">UTC now</param>
 /// <param name="logger">Logs counts without content</param>
-public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock clock, ILogger<MastodonChatReader> logger) : IChatSourceReader
+public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock clock, ILogger<MastodonChatReader> logger) : IChatSourceKindReader
 {
+    public SourceKind Kind => SourceKind.Mastodon;
+
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
         IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)

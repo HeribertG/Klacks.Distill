@@ -72,11 +72,12 @@ builder.Services.AddNetworkHttpClient(
 builder.Services.AddSingleton<MastodonApiClient>();
 builder.Services.AddSingleton<IMastodonTokenVerifier, MastodonTokenVerifier>();
 builder.Services.AddSingleton<SlackChatReader>();
+builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<SlackChatReader>());
 builder.Services.AddScoped<TelegramChatReader>();
+builder.Services.AddScoped<IChatSourceKindReader>(provider => provider.GetRequiredService<TelegramChatReader>());
 builder.Services.AddSingleton<MastodonChatReader>();
-builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRouter(
-    provider.GetRequiredService<SlackChatReader>(), provider.GetRequiredService<TelegramChatReader>(),
-    provider.GetRequiredService<MastodonChatReader>()));
+builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<MastodonChatReader>());
+builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRouter(provider.GetServices<IChatSourceKindReader>()));
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MastodonNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, TelegramNoteLinkBuilder>();

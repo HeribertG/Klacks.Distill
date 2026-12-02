@@ -78,9 +78,11 @@ public sealed class TelegramChatReader(
     IMailboxCredentialResolver credentials,
     TelegramSessionKeeper keeper,
     IDistillClock clock,
-    ILogger<TelegramChatReader> logger) : IChatSourceReader
+    ILogger<TelegramChatReader> logger) : IChatSourceKindReader
 {
     private const long ChatUid = 0;
+
+    public SourceKind Kind => SourceKind.Telegram;
 
     private static readonly IReadOnlySet<string> NoKnownIds = new HashSet<string>(StringComparer.Ordinal);
 
