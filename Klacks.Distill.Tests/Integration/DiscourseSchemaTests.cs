@@ -72,6 +72,14 @@ public class DiscourseSchemaTests
     }
 
     [Test]
+    public async Task A_user_id_of_exactly_18_digits_is_accepted()
+    {
+        await ExecuteAsync(Insert(Guid.NewGuid(), With(Row(), "external_user_id", "'123456789012345678'")));
+
+        (await CountAsync("SELECT count(*)::int AS \"Value\" FROM source_account")).ShouldBe(1);
+    }
+
+    [Test]
     public async Task The_same_forum_user_on_two_hosts_is_two_accounts_but_twice_on_one_host_conflicts()
     {
         await ExecuteAsync(Insert(Guid.NewGuid(), Row()));

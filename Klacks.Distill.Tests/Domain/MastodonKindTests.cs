@@ -34,7 +34,9 @@ public class MastodonKindTests
             SourceAccountKinds.IsValidPair(kind, SourceAuthKind.MastodonToken).ShouldBeFalse();
         }
 
-        SourceAccountKinds.ValidPairs.Count.ShouldBe(9);
+        SourceAccountKinds.ValidPairs.Where(pair => pair.Kind == SourceKind.Mastodon || pair.AuthKind == SourceAuthKind.MastodonToken)
+            .ShouldBe([(SourceKind.Mastodon, SourceAuthKind.MastodonToken)]);
+        SourceAccountKinds.ValidPairs.ShouldBeUnique();
     }
 
     [Test]

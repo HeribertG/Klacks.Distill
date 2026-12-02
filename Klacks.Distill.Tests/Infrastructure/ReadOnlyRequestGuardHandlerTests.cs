@@ -298,6 +298,28 @@ public class ReadOnlyRequestGuardHandlerTests
         _network.Requests.ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task A_route_query_rule_refuses_a_double_question_mark()
+    {
+        using var invoker = RuledInvoker();
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, RuledBase + RuledPath + "??" + RuledQuery[(RuledPath.Length + 1)..]), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_query_key_list_refuses_a_double_question_mark()
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, Base + ListPath + "??limit=10"), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
     [TestCase(RuledPath + "?filter_by_types=" + RuledFilter + "&limit=60&silent")]
     [TestCase(RuledQuery + "&offset")]
     [TestCase(RuledQuery + "&")]

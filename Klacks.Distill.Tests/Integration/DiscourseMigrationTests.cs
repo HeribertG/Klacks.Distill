@@ -40,6 +40,21 @@ public class DiscourseMigrationTests
     }
 
     [Test]
+    public async Task Down_restores_the_pair_constraint_exactly()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(MigrationBeforeDiscourse);
+        var before = await PairConstraintAsync(context);
+
+        await migrator.MigrateAsync();
+        (await PairConstraintAsync(context)).ShouldNotBe(before);
+        await migrator.MigrateAsync(MigrationBeforeDiscourse);
+
+        (await PairConstraintAsync(context)).ShouldBe(before);
+    }
+
+    [Test]
     public async Task Up_then_down_restores_the_old_pairs_and_removes_discourse_rows_with_references_notes_and_cursors()
     {
         await using var context = TestDatabase.CreateContext();
@@ -78,6 +93,10 @@ public class DiscourseMigrationTests
     }
 
     private static Task<int> Count(DbContext context, string sql) => context.Database.SqlQueryRaw<int>(sql).SingleAsync();
+
+    private static Task<string> PairConstraintAsync(DbContext context) =>
+        context.Database.SqlQueryRaw<string>(
+            "SELECT pg_get_constraintdef(oid) AS \"Value\" FROM pg_constraint WHERE conname = 'ck_source_account_kind_auth_kind'").SingleAsync();
 
     private static Task<int> InsertDiscourseRowAsync(DbContext context) =>
         context.Database.ExecuteSqlRawAsync(

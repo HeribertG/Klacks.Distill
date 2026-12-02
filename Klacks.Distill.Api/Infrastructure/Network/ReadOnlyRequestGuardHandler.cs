@@ -16,7 +16,7 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// <param name="allowedQueryKeys">The query keys a request may carry on a route without its own query rule</param>
 public sealed class ReadOnlyRequestGuardHandler(ReadOnlyHttpAllowList allowList, IReadOnlySet<string> allowedQueryKeys) : DelegatingHandler
 {
-    private const char QueryMark = '?';
+    private const int QueryMarkLength = 1;
     private const char QueryJoin = '&';
     private const char QueryAssign = '=';
     private const int KeyAndValue = 2;
@@ -44,12 +44,17 @@ public sealed class ReadOnlyRequestGuardHandler(ReadOnlyHttpAllowList allowList,
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (query.Length > 0)
         {
-            foreach (var part in query.TrimStart(QueryMark).Split(QueryJoin))
+            foreach (var part in PartsOf(query))
             {
                 var pair = part.Split(QueryAssign, KeyAndValue);
-                if (pair.Length != KeyAndValue
-                    || !rule.Values.TryGetValue(Uri.UnescapeDataString(pair[0]), out var isValue)
-                    || !seen.Add(Uri.UnescapeDataString(pair[0]))
+                if (pair.Length != KeyAndValue)
+                {
+                    return false;
+                }
+
+                var key = Uri.UnescapeDataString(pair[0]);
+                if (!rule.Values.TryGetValue(key, out var isValue)
+                    || !seen.Add(key)
                     || !isValue(Uri.UnescapeDataString(pair[1])))
                 {
                     return false;
@@ -60,6 +65,8 @@ public sealed class ReadOnlyRequestGuardHandler(ReadOnlyHttpAllowList allowList,
         return rule.Required.IsSubsetOf(seen);
     }
 
+    private static string[] PartsOf(string query) => query[QueryMarkLength..].Split(QueryJoin);
+
     private bool QueryIsAllowed(string query)
     {
         if (query.Length == 0)
@@ -68,7 +75,7 @@ public sealed class ReadOnlyRequestGuardHandler(ReadOnlyHttpAllowList allowList,
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var part in query.TrimStart(QueryMark).Split(QueryJoin))
+        foreach (var part in PartsOf(query))
         {
             var key = Uri.UnescapeDataString(part.Split(QueryAssign)[0]);
             if (!allowedQueryKeys.Contains(key) || !seen.Add(key))

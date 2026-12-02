@@ -71,7 +71,8 @@ public sealed class ReadOnlyHttpAllowList
     public bool IsAllowed(HttpMethod method, string path) => RouteOf(method, path) is not null;
 
     /// <summary>
-    /// The first route a GET on the path matches, with its query rule, or null when <see cref="IsAllowed"/> would be false.
+    /// The first route a GET on the path matches, with its query rule, or null when <see cref="IsAllowed"/> would be false. Routes are
+    /// tried in the order they were given, so when two templates match the same path the first one wins and only its query rule applies.
     /// </summary>
     /// <param name="method">The HTTP method</param>
     /// <param name="path">The path without query and fragment, with or without one leading slash</param>
