@@ -8,10 +8,11 @@ using System.Text.Json;
 namespace Klacks.Distill.Api.Infrastructure.Network;
 
 /// <summary>
-/// The shared bounded JSON transport of the web-source clients. It sends one request the client built (adding the JSON
-/// <c>Accept</c> header and the options' fixed user agent when the request has none) and turns the answer into a
-/// <see cref="NetworkReply"/>: ok (a 200 with a JSON body, a JSON <c>null</c> included), rate limited (429, with the numeric
-/// <c>Retry-After</c>, at most <see cref="MaxRetryAfterSeconds"/>), sign-in required (401), forbidden (403), gone (404, only when the caller asks for it), too large (a body over
+/// The shared bounded JSON transport of the web-source clients. It sends one request the client built (the user agent and
+/// the <c>Accept</c> header come only from the client defaults, <see cref="NetworkHttpClientSetup.ApplyDefaultHeaders"/>) and turns
+/// the answer into a <see cref="NetworkReply"/>: ok (a 200 with a JSON body, a JSON <c>null</c> included), rate limited (429, with
+/// the numeric <c>Retry-After</c>, at most <see cref="MaxRetryAfterSeconds"/>), sign-in required (401), forbidden (403), gone (404,
+/// only when the caller asks for it), too large (a body over
 /// <see cref="NetworkClientOptions.MaxResponseBytes"/>, declared or read, or valid JSON nested deeper than
 /// <see cref="NetworkClientOptions.MaxJsonDepth"/>), or failed (any other status, a redirect, a network failure, a timeout, a
 /// non-JSON or unreadable answer). The timeout of the client also bounds the reading of the body, so a server that stalls in the
@@ -28,22 +29,12 @@ internal static class BoundedJsonResponse
     /// <param name="client">The named client the request goes through</param>
     /// <param name="request">The request the client built; this method sends it once</param>
     /// <param name="notFoundIsGone">True when a 404 means the requested item is gone, false when it is a failure</param>
-    /// <param name="options">The limits and headers of the client</param>
+    /// <param name="options">The answer limits of the client</param>
     /// <param name="cancellationToken">Cancels the call</param>
     internal static async Task<NetworkReply> SendAsync(
         HttpClient client, HttpRequestMessage request, bool notFoundIsGone, NetworkClientOptions options,
         CancellationToken cancellationToken)
     {
-        if (request.Headers.Accept.Count == 0)
-        {
-            request.Headers.Accept.ParseAdd(MediaTypeNames.Application.Json);
-        }
-
-        if (request.Headers.UserAgent.Count == 0)
-        {
-            request.Headers.UserAgent.ParseAdd(options.UserAgent);
-        }
-
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);

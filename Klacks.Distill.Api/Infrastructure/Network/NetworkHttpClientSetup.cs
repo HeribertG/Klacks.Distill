@@ -38,8 +38,7 @@ public static class NetworkHttpClientSetup
                 {
                     client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
                     client.MaxResponseContentBufferSize = options.MaxResponseBytes;
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent);
-                    client.DefaultRequestHeaders.Accept.ParseAdd(MediaTypeNames.Application.Json);
+                    ApplyDefaultHeaders(client, options);
                 })
             .AddHttpMessageHandler(() => new ReadOnlyRequestGuardHandler(allowList, allowedQueryKeys))
             .ConfigurePrimaryHttpMessageHandler(provider =>
@@ -55,5 +54,16 @@ public static class NetworkHttpClientSetup
             })
             .RemoveAllLoggers();
         return services;
+    }
+
+    /// <summary>
+    /// Sets the only source of the fixed user agent and the JSON <c>Accept</c> header of a web-source client: its default headers.
+    /// </summary>
+    /// <param name="client">The client to configure</param>
+    /// <param name="options">The options holding the user agent</param>
+    internal static void ApplyDefaultHeaders(HttpClient client, NetworkClientOptions options)
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent);
+        client.DefaultRequestHeaders.Accept.ParseAdd(MediaTypeNames.Application.Json);
     }
 }

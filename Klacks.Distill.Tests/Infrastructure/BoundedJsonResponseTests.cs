@@ -115,17 +115,27 @@ public class BoundedJsonResponseTests
     }
 
     [Test]
-    public async Task The_request_carries_the_configured_user_agent_and_accepts_json()
+    public async Task The_transport_adds_no_header_of_its_own_the_client_defaults_are_the_one_source()
     {
         var handler = new FuncHttpMessageHandler((_, _) => Task.FromResult(Json("{}")));
-        using var client = new HttpClient(handler);
-        using var request = new HttpRequestMessage(HttpMethod.Get, Address);
+        using var bare = new HttpClient(handler);
+        using var configured = new HttpClient(handler);
+        NetworkHttpClientSetup.ApplyDefaultHeaders(configured, Defaults with { UserAgent = "Agent.Name" });
 
-        using var reply = await BoundedJsonResponse.SendAsync(client, request, false, Defaults with { UserAgent = "Agent.Name" }, CancellationToken.None);
+        using (var request = new HttpRequestMessage(HttpMethod.Get, Address))
+        using (await BoundedJsonResponse.SendAsync(bare, request, false, Defaults, CancellationToken.None))
+        {
+        }
 
-        var sent = handler.Requests.Single();
-        sent.Headers.UserAgent.ToString().ShouldBe("Agent.Name");
-        sent.Headers.Accept.ToString().ShouldBe(MediaTypeNames.Application.Json);
+        using (var request = new HttpRequestMessage(HttpMethod.Get, Address))
+        using (await BoundedJsonResponse.SendAsync(configured, request, false, Defaults, CancellationToken.None))
+        {
+        }
+
+        handler.Requests[0].Headers.UserAgent.ShouldBeEmpty();
+        handler.Requests[0].Headers.Accept.ShouldBeEmpty();
+        handler.Requests[1].Headers.UserAgent.ToString().ShouldBe("Agent.Name");
+        handler.Requests[1].Headers.Accept.ToString().ShouldBe(MediaTypeNames.Application.Json);
     }
 
     [Test]

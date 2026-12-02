@@ -651,9 +651,11 @@ public class MastodonApiClientTests
     private MastodonApiClient CreateClient(TimeSpan? timeout = null)
     {
         var factory = Substitute.For<IHttpClientFactory>();
-        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_instance, disposeHandler: false)
+        factory.CreateClient(Arg.Any<string>()).Returns(_ =>
         {
-            Timeout = timeout ?? Timeout.InfiniteTimeSpan,
+            var client = new HttpClient(_instance, disposeHandler: false) { Timeout = timeout ?? Timeout.InfiniteTimeSpan };
+            NetworkHttpClientSetup.ApplyDefaultHeaders(client, MastodonApiConstants.ClientOptions);
+            return client;
         });
         return new MastodonApiClient(factory, MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(_logs));
     }
