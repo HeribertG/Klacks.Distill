@@ -160,6 +160,51 @@ public class ReadOnlyRequestGuardHandlerTests
         _network.Requests.Count.ShouldBe(1);
     }
 
+    [TestCase("https://social.example:8443/")]
+    [TestCase("https://social.example:80/")]
+    public async Task A_request_to_a_non_default_port_is_refused(string baseAddress)
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, baseAddress + ListPath), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_request_with_user_info_in_the_address_is_refused()
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://user:secret@social.example/" + ListPath), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_request_with_a_host_header_is_refused()
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Base + ListPath);
+        request.Headers.Host = "other.example";
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () => await invoker.SendAsync(request, CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_request_on_the_explicit_default_port_still_passes()
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        (await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://social.example:443/" + ListPath), CancellationToken.None)).Dispose();
+
+        _network.Requests.Count.ShouldBe(1);
+    }
+
     [Test]
     public async Task A_plain_http_request_is_refused()
     {
