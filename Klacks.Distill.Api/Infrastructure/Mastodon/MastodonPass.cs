@@ -43,7 +43,7 @@ internal sealed class MastodonPass
         StoredId = MastodonId.IsId(Stored?.LastTs) ? Stored!.LastTs : null;
         Boundary = ChatBacklog.BoundaryOf(account, nowUtc);
         BacklogBudget = ChatBacklog.Remaining(account, nowUtc);
-        ReadMode = ReadModeOf(StricterMode(mode, account), account);
+        ReadMode = NotificationReadModeRule.ReadModeOf(NotificationReadModeRule.StricterMode(mode, account), account);
         var floorUtc = RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays);
         WindowStart = RetentionFloor.NoEarlierThan(BacklogBudget > 0 ? ChatBacklog.WindowStart(Boundary) : Boundary, floorUtc);
     }
@@ -85,17 +85,6 @@ internal sealed class MastodonPass
     internal bool WalkEnded { get; set; }
 
     internal bool BacklogWalked => IsFirstRead && WalkEnded;
-
-    internal static SourceProcessingMode StricterMode(SourceProcessingMode mode, SourceAccount account) =>
-        mode == SourceProcessingMode.Distill
-        && SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode) == SourceProcessingMode.Distill
-            ? SourceProcessingMode.Distill
-            : SourceProcessingMode.NotifyOnly;
-
-    internal static NotificationReadMode ReadModeOf(SourceProcessingMode mode, SourceAccount account) =>
-        mode == SourceProcessingMode.Distill ? NotificationReadMode.Text
-        : account.NotifyPreviewEnabled ? NotificationReadMode.Preview
-        : NotificationReadMode.None;
 
     internal static string ExternalIdOf(AddressedNotification notification) =>
         MastodonId.BuildExternalId(notification.Id, notification.ItemId);
@@ -161,17 +150,14 @@ internal sealed class MastodonPass
                 Stored, Account.Id, selection.CursorId, selection.CursorCreatedUtc ?? Stored?.LastActivityUtc, NowUtc, MastodonId.IsId))
             .ToList();
 
-    private (List<AddressedNotification> Taken, int Skipped) FirstReadSelection(List<AddressedNotification> fresh)
-    {
-        var inWindow = fresh.Where(item => item.CreatedUtc >= WindowStart).ToList();
-        var live = inWindow.Where(item => item.CreatedUtc >= Boundary).TakeLast(MastodonDefaults.MaxNewMessagesPerPass).ToList();
-        var backlog = inWindow
-            .Where(item => item.CreatedUtc < Boundary)
-            .TakeLast(Math.Min(BacklogBudget, MastodonDefaults.MaxNewMessagesPerPass - live.Count))
-            .ToList();
-        var taken = backlog.Concat(live).OrderBy(item => item.Id, IdOrder).ToList();
-        return (taken, inWindow.Count - taken.Count);
-    }
+    private (List<AddressedNotification> Taken, int Skipped) FirstReadSelection(List<AddressedNotification> fresh) =>
+        NotificationFirstReadRule.Select(
+            fresh,
+            windowStart: WindowStart,
+            boundary: Boundary,
+            backlogBudget: BacklogBudget,
+            cap: MastodonDefaults.MaxNewMessagesPerPass,
+            idOrder: IdOrder);
 
     private void Add(MastodonNotificationPage page)
     {

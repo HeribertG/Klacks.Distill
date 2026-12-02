@@ -106,8 +106,8 @@ public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock c
         switch (result.Kind)
         {
             case NetworkCallKind.Ok when result.Value is { } notification && string.Equals(notification.Id, notificationId, StringComparison.Ordinal):
-                var mode = messageRef.ExcludedFromAi ? SourceProcessingMode.NotifyOnly : MastodonPass.StricterMode(SourceProcessingMode.Distill, account);
-                var readMode = MastodonPass.ReadModeOf(mode, account);
+                var mode = messageRef.ExcludedFromAi ? SourceProcessingMode.NotifyOnly : NotificationReadModeRule.StricterMode(SourceProcessingMode.Distill, account);
+                var readMode = NotificationReadModeRule.ReadModeOf(mode, account);
                 var boundary = ChatBacklog.BoundaryOf(account, clock.UtcNow);
                 return new ChatStoredFetch(
                     ChatStoredStatus.Found,
