@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Linq.Expressions;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
@@ -185,27 +186,12 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
             throw new ArgumentException(MissingSlackIdsMessage, nameof(account));
         }
 
-        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
+        return await TryInsertAsync(
+            account,
             stored => stored.Kind == SourceKind.Slack
                 && stored.ExternalTeamId == account.ExternalTeamId
                 && stored.ExternalUserId == account.ExternalUserId,
             cancellationToken);
-        if (exists)
-        {
-            return false;
-        }
-
-        context.SourceAccounts.Add(account);
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            context.Entry(account).State = EntityState.Detached;
-            return false;
-        }
     }
 
     public async Task<bool> AddTelegramAsync(SourceAccount account, CancellationToken cancellationToken)
@@ -221,24 +207,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         }
 
         RefuseOverlongSecret(account.ProtectedSecret, nameof(account));
-        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
-            stored => stored.Kind == SourceKind.Telegram && stored.ExternalUserId == account.ExternalUserId, cancellationToken);
-        if (exists)
-        {
-            return false;
-        }
-
-        context.SourceAccounts.Add(account);
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            context.Entry(account).State = EntityState.Detached;
-            return false;
-        }
+        return await TryInsertAsync(
+            account, stored => stored.Kind == SourceKind.Telegram && stored.ExternalUserId == account.ExternalUserId, cancellationToken);
     }
 
     public async Task<bool> AddMastodonAsync(SourceAccount account, CancellationToken cancellationToken)
@@ -254,25 +224,10 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         }
 
         RefuseOverlongSecret(account.ProtectedSecret, nameof(account));
-        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
+        return await TryInsertAsync(
+            account,
             stored => stored.Kind == SourceKind.Mastodon && stored.Host == account.Host && stored.ExternalUserId == account.ExternalUserId,
             cancellationToken);
-        if (exists)
-        {
-            return false;
-        }
-
-        context.SourceAccounts.Add(account);
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            context.Entry(account).State = EntityState.Detached;
-            return false;
-        }
     }
 
     public async Task<bool> SaveRenewedMastodonTokenAsync(
@@ -392,24 +347,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         }
 
         RefuseOverlongSecret(account.ProtectedSecret, nameof(account));
-        var exists = await context.SourceAccounts.AsNoTracking().AnyAsync(
-            stored => stored.Kind == account.Kind && stored.ExternalUserId == account.ExternalUserId, cancellationToken);
-        if (exists)
-        {
-            return false;
-        }
-
-        context.SourceAccounts.Add(account);
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            context.Entry(account).State = EntityState.Detached;
-            return false;
-        }
+        return await TryInsertAsync(
+            account, stored => stored.Kind == account.Kind && stored.ExternalUserId == account.ExternalUserId, cancellationToken);
     }
 
     public async Task<bool> SaveRelinkedDeviceAsync(
@@ -447,6 +386,27 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         if (protectedSecret?.Length > FieldLimits.MaxProtectedSecretLength)
         {
             throw new ArgumentException(ProtectedSecretTooLongMessage, parameterName);
+        }
+    }
+
+    private async Task<bool> TryInsertAsync(
+        SourceAccount account, Expression<Func<SourceAccount, bool>> sameAccount, CancellationToken cancellationToken)
+    {
+        if (await context.SourceAccounts.AsNoTracking().AnyAsync(sameAccount, cancellationToken))
+        {
+            return false;
+        }
+
+        context.SourceAccounts.Add(account);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            context.Entry(account).State = EntityState.Detached;
+            return false;
         }
     }
 }
