@@ -41,7 +41,7 @@
       [tone]="turns.overlayOpen() ? 'active' : 'default'"
       [label]="(turns.overlayOpen() ? 'assistant.overlay.close' : 'assistant.overlay.open') | translate"
       [attr.aria-expanded]="turns.overlayOpen()"
-      aria-controls="assistant-log"
+      [attr.aria-controls]="turns.overlayOpen() ? 'assistant-log' : null"
       (click)="turns.toggleOverlay()"
     >
       <fa-icon [icon]="icons.overlay" aria-hidden="true" />

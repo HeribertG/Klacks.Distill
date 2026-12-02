@@ -9,7 +9,9 @@
  * a confirmation. Entries are checked before they are sent; a refusal of the API is shown inline. One save runs at a
  * time.
  * @param budgetText - The raw text of the budget field (kept as typed, so a half-typed number is never overwritten)
- * @param pseudonymize - The switch "Pseudonymise assistant requests", saved together with the budget
+ * @param pseudonymize - The switch "Pseudonymise assistant requests"; unlike the budget it is saved at once when it is flipped (with the
+ * stored budget, never the typed one), and flips back when the save fails
+ * @param switching - The save of the switch is running
  * @param busy - A save is running or is being confirmed
  */
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, linkedSignal, signal } from '@angular/core';
@@ -55,18 +57,19 @@ export class GeneralSettingsCardComponent {
   protected readonly budgetMin = AiSettingsLimits.DAILY_BUDGET_MIN;
   protected readonly budgetMax = AiSettingsLimits.DAILY_BUDGET_MAX;
 
-  protected readonly budgetText = linkedSignal(() => String(this.page.settings()?.dailyTokenBudget ?? ''));
+  protected readonly budgetText = linkedSignal<number | undefined, string>({
+    source: () => this.page.settings()?.dailyTokenBudget,
+    computation: (stored, previous) => (previous !== undefined && previous.source === stored ? previous.value : String(stored ?? '')),
+  });
   protected readonly pseudonymize = linkedSignal(() => this.page.settings()?.assistantPseudonymize ?? true);
+  protected readonly switching = signal(false);
   protected readonly busy = signal(false);
   protected readonly budgetErrorKey = signal<string | null>(null);
   protected readonly saveErrorKey = signal<string | null>(null);
 
   protected readonly changed = computed(() => {
     const stored = this.page.settings();
-    return (
-      stored !== null &&
-      (this.budgetText().trim() !== String(stored.dailyTokenBudget) || this.pseudonymize() !== stored.assistantPseudonymize)
-    );
+    return stored !== null && this.budgetText().trim() !== String(stored.dailyTokenBudget);
   });
   protected readonly zeroSelected = computed(() => parseBudget(this.budgetText()) === 0);
   protected readonly rangeParams = computed(() => ({
@@ -87,12 +90,27 @@ export class GeneralSettingsCardComponent {
   }
 
   protected onPseudonymizeChange(checked: boolean): void {
+    const stored = this.page.settings();
+    if (stored === null || this.busy() || this.switching()) return;
     this.pseudonymize.set(checked);
+    this.switching.set(true);
+    this.saveErrorKey.set(null);
+    this.page
+      .saveSettings({ noteLanguage: stored.noteLanguage, dailyTokenBudget: stored.dailyTokenBudget, assistantPseudonymize: checked })
+      .pipe(finalize(() => this.switching.set(false)))
+      .subscribe((key) => {
+        if (key === null) {
+          this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
+          return;
+        }
+        this.pseudonymize.set(stored.assistantPseudonymize);
+        this.saveErrorKey.set(key);
+      });
   }
 
   protected save(event: Event): void {
     event.preventDefault();
-    if (this.busy()) return;
+    if (this.busy() || this.switching()) return;
     const request = this.checkedRequest();
     if (request === null) return;
     this.busy.set(true);
