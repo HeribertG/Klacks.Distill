@@ -2,11 +2,10 @@
 
 export const AssistantBarPosition = {
   KEY_STEP_PX: 16,
-  TOP_INSET_PX: 65,
-  BOTTOM_INSET_PX: 24,
-  SIDE_INSET_PX: 0,
   PRIMARY_BUTTON: 0,
   RESET_KEY: 'Home',
+  BOUNDS_ELEMENT_ID: 'main-content',
+  OVERLAY_SPACE_VARIABLE: '--assistant-overlay-space',
 } as const;
 
 export const AssistantBarMoveKeys = {

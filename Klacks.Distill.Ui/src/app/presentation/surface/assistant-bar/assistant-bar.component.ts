@@ -8,7 +8,7 @@
  * field, where the owner sends it. While the microphone listens over a spoken reply (speech interruption), the icon is in its
  * active tone and its label says so. The bar can be moved: a grip icon at its start is dragged with the mouse, a finger or a pen
  * (pointer events, so the text field and the microphone never start a drag) or moved with the arrow keys; double-click or Home
- * returns it to its default place. It always stays inside the viewport between the header and the footer, is clamped again when the
+ * returns it to its default place. It always stays inside the main content area (never over the rail, header, navigation or footer), is clamped again when the
  * window changes, and its place is remembered on this device. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
  * appears and forgotten when it goes away (sign-out), so a thread never stays in the memory of the page for the next owner.
  * @param text - What the owner has typed so far
@@ -26,10 +26,11 @@ import { AssistantSpeech } from '../../../domain/constants/assistant-speech.cons
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../../domain/constants/assistant.constants';
 import { AssistantBarPosition } from '../../../domain/constants/assistant-bar-position.constants';
 import { SpeechLimits } from '../../../domain/constants/speech.constants';
-import { BAR_HOME, clampBarOffset, isBarHome, moveOfKey, overlaySideOf, shiftBarRect } from '../../../domain/helpers/assistant-bar-position.helper';
+import { BAR_HOME, clampBarOffset, isBarHome, moveOfKey, overlayPlacementOf, shiftBarRect } from '../../../domain/helpers/assistant-bar-position.helper';
 import { appendTranscript } from '../../../domain/helpers/transcript-append.helper';
 import { AssistantBarDrag } from '../../../domain/models/assistant/assistant-bar-drag.interface';
 import { AssistantBarOffset } from '../../../domain/models/assistant/assistant-bar-offset.interface';
+import { AssistantBarRect } from '../../../domain/models/assistant/assistant-bar-rect.interface';
 import { AssistantOverlaySide } from '../../../domain/models/assistant/assistant-overlay-side.type';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { AssistantTranscriptComponent } from '../assistant-transcript/assistant-transcript.component';
@@ -53,6 +54,7 @@ export class AssistantBarComponent implements OnInit {
   private readonly row = viewChild.required<ElementRef<HTMLElement>>('row');
   private applied: AssistantBarOffset = BAR_HOME;
   private drag: AssistantBarDrag | null = null;
+  private dragMoved = false;
 
   protected readonly icons = ASSISTANT_BAR_ICONS;
   protected readonly maxChars = ASSISTANT_MESSAGE_MAX_CHARS;
@@ -87,22 +89,40 @@ export class AssistantBarComponent implements OnInit {
   }
 
   protected onGripDown(event: PointerEvent): void {
+    if (this.drag !== null) return;
     if (event.pointerType === 'mouse' && event.button !== AssistantBarPosition.PRIMARY_BUTTON) return;
     event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
+    this.dragMoved = false;
     this.drag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: this.applied };
   }
 
   protected onGripMove(event: PointerEvent): void {
     const drag = this.drag;
     if (drag === null || event.pointerId !== drag.pointerId) return;
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      this.endDrag();
+      return;
+    }
+    if (event.clientX !== drag.startX || event.clientY !== drag.startY) this.dragMoved = true;
     this.position.moveTo(this.place({ x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }));
   }
 
   protected onGripEnd(event: PointerEvent): void {
     if (this.drag === null || event.pointerId !== this.drag.pointerId) return;
-    this.drag = null;
-    this.position.commit();
+    this.endDrag();
+  }
+
+  protected onGripDoubleClick(): void {
+    if (this.dragMoved) {
+      this.dragMoved = false;
+      return;
+    }
+    this.resetPosition();
   }
 
   protected onGripKey(event: KeyboardEvent): void {
@@ -175,14 +195,28 @@ export class AssistantBarComponent implements OnInit {
     this.field()?.nativeElement.focus();
   }
 
+  private endDrag(): void {
+    this.drag = null;
+    this.position.commit();
+  }
+
+  private bounds(): AssistantBarRect {
+    const area = this.hostElement.ownerDocument.getElementById(AssistantBarPosition.BOUNDS_ELEMENT_ID);
+    const rect = area === null ? null : area.getBoundingClientRect();
+    return rect === null
+      ? { left: 0, top: 0, right: globalThis.innerWidth, bottom: globalThis.innerHeight }
+      : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  }
+
   private place(desired: AssistantBarOffset): AssistantBarOffset {
-    const viewport = { width: globalThis.innerWidth, height: globalThis.innerHeight };
-    const bounds = this.row().nativeElement.getBoundingClientRect();
-    const base = shiftBarRect(bounds, { x: -this.applied.x, y: -this.applied.y });
-    const next = clampBarOffset(desired, base, viewport);
+    const bounds = this.bounds();
+    const base = shiftBarRect(this.row().nativeElement.getBoundingClientRect(), { x: -this.applied.x, y: -this.applied.y });
+    const next = clampBarOffset(desired, base, bounds);
     this.applied = next;
     this.hostElement.style.transform = isBarHome(next) ? '' : `translate(${next.x}px, ${next.y}px)`;
-    this.overlaySide.set(overlaySideOf(shiftBarRect(base, next), viewport));
+    const placement = overlayPlacementOf(shiftBarRect(base, next), bounds);
+    this.overlaySide.set(placement.side);
+    this.hostElement.style.setProperty(AssistantBarPosition.OVERLAY_SPACE_VARIABLE, `${Math.round(placement.space)}px`);
     return next;
   }
 }

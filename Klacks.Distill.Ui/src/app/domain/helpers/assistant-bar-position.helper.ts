@@ -2,15 +2,15 @@
 
 /**
  * The position of the floating assistant bar as an offset in pixels from its default place (bottom centre of the main area).
- * clampBarOffset keeps the row of the bar fully inside the viewport (between the header and the footer, within the side
- * insets) and rounds to whole pixels; a row larger than the free area keeps its top left corner visible. offsetOf reads the
+ * clampBarOffset keeps the row of the bar fully inside the bounds (the main content area, so never over the rail, the header, the
+ * navigation or the footer) and rounds to whole pixels; a row larger than the free area keeps its top left corner visible. offsetOf reads the
  * stored text "x,y" (anything else gives the default place), offsetValue is what is stored. moveOfKey turns an arrow key into a
  * step of the keyboard move (null for other keys). shiftBarRect moves a rectangle, to find the default place from the place where the
- * row is now. overlaySideOf puts the conversation overlay on the side of the row with more
- * free room.
+ * row is now. overlayPlacementOf puts the conversation overlay on the side of the row with more
+ * free room and says how much room that side has.
  * @param offset - The offset from the default place, in pixels
  * @param base - The rectangle of the row at the default place (offset zero), in viewport pixels
- * @param viewport - The size of the viewport
+ * @param bounds - The rectangle the row must stay inside, in viewport pixels
  * @param stored - What the browser store returned; null when nothing is stored
  * @param key - The `key` of a keyboard event
  * @param row - The rectangle of the row where it is now
@@ -21,8 +21,7 @@ import { AssistantBarMoveKeys, AssistantBarPosition } from '../constants/assista
 import { AssistantBarOffsetValue } from '../models/assistant/assistant-bar-offset-value.type';
 import { AssistantBarOffset } from '../models/assistant/assistant-bar-offset.interface';
 import { AssistantBarRect } from '../models/assistant/assistant-bar-rect.interface';
-import { AssistantBarViewport } from '../models/assistant/assistant-bar-viewport.interface';
-import { AssistantOverlaySide } from '../models/assistant/assistant-overlay-side.type';
+import { AssistantOverlayPlacement } from '../models/assistant/assistant-overlay-placement.interface';
 
 export const BAR_HOME: AssistantBarOffset = { x: 0, y: 0 };
 
@@ -30,12 +29,12 @@ const STORED_OFFSET = /^(-?\d+),(-?\d+)$/;
 
 const clampAxis = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), Math.max(low, high));
 
-export function clampBarOffset(offset: AssistantBarOffset, base: AssistantBarRect, viewport: AssistantBarViewport): AssistantBarOffset {
+export function clampBarOffset(offset: AssistantBarOffset, base: AssistantBarRect, bounds: AssistantBarRect): AssistantBarOffset {
   const x = Number.isFinite(offset.x) ? offset.x : 0;
   const y = Number.isFinite(offset.y) ? offset.y : 0;
   return {
-    x: Math.round(clampAxis(x, AssistantBarPosition.SIDE_INSET_PX - base.left, viewport.width - AssistantBarPosition.SIDE_INSET_PX - base.right)),
-    y: Math.round(clampAxis(y, AssistantBarPosition.TOP_INSET_PX - base.top, viewport.height - AssistantBarPosition.BOTTOM_INSET_PX - base.bottom)),
+    x: Math.round(clampAxis(x, bounds.left - base.left, bounds.right - base.right)),
+    y: Math.round(clampAxis(y, bounds.top - base.top, bounds.bottom - base.bottom)),
   };
 }
 
@@ -64,8 +63,8 @@ export function shiftBarRect(rect: AssistantBarRect, by: AssistantBarOffset): As
   return { left: rect.left + by.x, top: rect.top + by.y, right: rect.right + by.x, bottom: rect.bottom + by.y };
 }
 
-export function overlaySideOf(row: AssistantBarRect, viewport: AssistantBarViewport): AssistantOverlaySide {
-  const above = row.top - AssistantBarPosition.TOP_INSET_PX;
-  const below = viewport.height - AssistantBarPosition.BOTTOM_INSET_PX - row.bottom;
-  return below > above ? 'below' : 'above';
+export function overlayPlacementOf(row: AssistantBarRect, bounds: AssistantBarRect): AssistantOverlayPlacement {
+  const above = Math.max(0, row.top - bounds.top);
+  const below = Math.max(0, bounds.bottom - row.bottom);
+  return below > above ? { side: 'below', space: below } : { side: 'above', space: above };
 }

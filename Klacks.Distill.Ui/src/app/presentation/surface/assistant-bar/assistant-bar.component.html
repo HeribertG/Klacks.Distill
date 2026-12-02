@@ -12,15 +12,19 @@
       class="bar-grip"
       id="assistant-bar-grip"
       [label]="'assistant.bar.move' | translate"
+      aria-describedby="assistant-bar-grip-hint"
+      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"
       (pointerdown)="onGripDown($event)"
       (pointermove)="onGripMove($event)"
       (pointerup)="onGripEnd($event)"
       (pointercancel)="onGripEnd($event)"
+      (lostpointercapture)="onGripEnd($event)"
       (keydown)="onGripKey($event)"
-      (dblclick)="resetPosition()"
+      (dblclick)="onGripDoubleClick()"
     >
       <fa-icon [icon]="icons.grip" aria-hidden="true" />
     </button>
+    <span class="visually-hidden" id="assistant-bar-grip-hint">{{ 'assistant.bar.move-hint' | translate }}</span>
     <input
       class="form-control bar-input"
       type="text"

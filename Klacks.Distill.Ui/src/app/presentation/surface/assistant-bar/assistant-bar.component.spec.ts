@@ -17,9 +17,12 @@ import { englishTranslation, useEnglish } from '../../../testing/translation.tes
 import { AssistantBarComponent } from './assistant-bar.component';
 
 const HISTORY_URL = '/api/assistant/history';
-const GRIP_LABEL = 'Move the assistant (drag, arrow keys; double-click or Home returns it)';
+const GRIP_LABEL = 'Move the assistant';
 const OFFSET_KEY = 'distill.assistant-bar-offset';
 const VIEWPORT = { width: 1000, height: 800 };
+const RAIL_WIDTH = 100;
+const HEADER_HEIGHT = 65;
+const FOOTER_HEIGHT = 24;
 const DEFAULT_ROW = { left: 100, top: 700, right: 900, bottom: 760 };
 const TRANSLATION = /translate\((-?\d+)px, (-?\d+)px\)/;
 
@@ -424,7 +427,8 @@ describe('AssistantBarComponent', () => {
       return match === null ? { x: 0, y: 0 } : { x: Number(match[1]), y: Number(match[2]) };
     };
     const pointer = (type: string, target: Element, clientX: number, clientY: number, init: PointerEventInit = {}): void => {
-      target.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, clientX, clientY, ...init }));
+      const pressed = type === 'pointerdown' || type === 'pointermove' ? 1 : 0;
+      target.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button: 0, buttons: pressed, bubbles: true, cancelable: true, clientX, clientY, ...init }));
     };
     const drag = (target: Element, from: [number, number], to: [number, number]): void => {
       pointer('pointerdown', target, from[0], from[1]);
@@ -438,11 +442,23 @@ describe('AssistantBarComponent', () => {
       globalThis.dispatchEvent(new Event('resize'));
     };
 
+    let main: HTMLElement;
+    let mainTop = HEADER_HEIGHT;
+
     beforeEach(() => {
       resize(VIEWPORT.width, VIEWPORT.height);
+      mainTop = HEADER_HEIGHT;
+      main = document.createElement('main');
+      main.id = 'main-content';
+      document.body.appendChild(main);
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        const applied = this.classList.contains('bar-row') ? shift() : { x: 0, y: 0 };
-        const row = this.classList.contains('bar-row') ? DEFAULT_ROW : { left: 0, top: 0, right: 0, bottom: 0 };
+        const isRow = this.classList.contains('bar-row');
+        const applied = isRow ? shift() : { x: 0, y: 0 };
+        const row = isRow
+          ? DEFAULT_ROW
+          : this === main
+            ? { left: RAIL_WIDTH, top: mainTop, right: globalThis.innerWidth, bottom: globalThis.innerHeight - FOOTER_HEIGHT }
+            : { left: 0, top: 0, right: 0, bottom: 0 };
         return {
           ...row,
           left: row.left + applied.x,
@@ -460,6 +476,7 @@ describe('AssistantBarComponent', () => {
 
     afterEach(() => {
       vi.restoreAllMocks();
+      main.remove();
       resize(1024, 768);
     });
 
@@ -475,6 +492,8 @@ describe('AssistantBarComponent', () => {
       expect(grip().tabIndex).toBe(0);
       expect(grip().getAttribute('aria-label')).toBe(GRIP_LABEL);
       expect(grip().getAttribute('title')).toBe(GRIP_LABEL);
+      expect(grip().getAttribute('aria-keyshortcuts')).toBe('ArrowLeft ArrowRight ArrowUp ArrowDown Home');
+      expect(textOf(host.querySelector(`#${grip().getAttribute('aria-describedby')}`))).toBe('Drag, or use the arrow keys. Double-click or Home returns it to its place.');
       expect(textOf(grip())).toBe('');
       expect(grip().querySelector('svg')).not.toBeNull();
     });
@@ -491,12 +510,12 @@ describe('AssistantBarComponent', () => {
 
       pointer('pointerdown', grip(), 400, 700);
       expect(grip().setPointerCapture).toHaveBeenCalledWith(1);
-      pointer('pointermove', grip(), 350, 600);
-      expect(shift()).toEqual({ x: -50, y: -100 });
+      pointer('pointermove', grip(), 450, 600);
+      expect(shift()).toEqual({ x: 50, y: -100 });
       expect(stored()).toBeNull();
-      pointer('pointerup', grip(), 350, 600);
+      pointer('pointerup', grip(), 450, 600);
 
-      expect(stored()).toBe('-50,-100');
+      expect(stored()).toBe('50,-100');
     });
 
     it('works with a finger and a pen too', async () => {
@@ -520,8 +539,8 @@ describe('AssistantBarComponent', () => {
       expect(shift()).toEqual({ x: 100, y: 16 });
 
       drag(grip(), [0, 0], [-9000, -9000]);
-      expect(shift()).toEqual({ x: -100, y: -635 });
-      expect(stored()).toBe('-100,-635');
+      expect(shift()).toEqual({ x: 0, y: -635 });
+      expect(stored()).toBe('0,-635');
     });
 
     it('ignores another pointer and a secondary mouse button', async () => {
@@ -536,6 +555,83 @@ describe('AssistantBarComponent', () => {
       pointer('pointerup', grip(), 50, 50, { pointerId: 2 });
       expect(shift()).toEqual({ x: 0, y: 0 });
       expect(stored()).toBeNull();
+    });
+
+    it('stays inside the main area: not over the rail, and not over a header with a navigation above the main area', async () => {
+      mainTop = 200;
+      await createWithGrip();
+
+      drag(grip(), [0, 0], [-9000, -9000]);
+
+      expect(shift()).toEqual({ x: 0, y: -500 });
+    });
+
+    it('tells the overlay how much room it has on its side', async () => {
+      await createWithGrip();
+      expect(host.style.getPropertyValue('--assistant-overlay-space')).toBe(`${DEFAULT_ROW.top - HEADER_HEIGHT}px`);
+
+      drag(grip(), [0, 0], [0, -9000]);
+      expect(host.style.getPropertyValue('--assistant-overlay-space')).toBe(`${VIEWPORT.height - FOOTER_HEIGHT - (DEFAULT_ROW.bottom - 635)}px`);
+    });
+
+    it('ends the drag and stores the place on pointercancel', async () => {
+      await createWithGrip();
+
+      pointer('pointerdown', grip(), 0, 0);
+      pointer('pointermove', grip(), 20, -20);
+      pointer('pointercancel', grip(), 20, -20);
+      expect(stored()).toBe('20,-20');
+      pointer('pointermove', grip(), 60, -60);
+
+      expect(shift()).toEqual({ x: 20, y: -20 });
+    });
+
+    it('ends the drag and stores the place when the pointer capture is lost', async () => {
+      await createWithGrip();
+
+      pointer('pointerdown', grip(), 0, 0);
+      pointer('pointermove', grip(), 20, -20);
+      pointer('lostpointercapture', grip(), 20, -20);
+      expect(stored()).toBe('20,-20');
+      pointer('pointermove', grip(), 60, -60);
+
+      expect(shift()).toEqual({ x: 20, y: -20 });
+    });
+
+    it('ends the drag when the mouse moves with no button pressed, as after a release outside the window', async () => {
+      await createWithGrip();
+
+      pointer('pointerdown', grip(), 0, 0);
+      pointer('pointermove', grip(), 20, -20);
+      pointer('pointermove', grip(), 60, -60, { buttons: 0 });
+      expect(stored()).toBe('20,-20');
+      pointer('pointermove', grip(), 90, -90);
+
+      expect(shift()).toEqual({ x: 20, y: -20 });
+    });
+
+    it('does not start a second drag while one runs', async () => {
+      await createWithGrip();
+
+      pointer('pointerdown', grip(), 100, 100);
+      pointer('pointerdown', grip(), 500, 500, { pointerId: 2 });
+      pointer('pointermove', grip(), 120, 90);
+      expect(shift()).toEqual({ x: 20, y: -10 });
+      pointer('pointermove', grip(), 520, 490, { pointerId: 2 });
+
+      expect(shift()).toEqual({ x: 20, y: -10 });
+    });
+
+    it('does not drag when the pointer cannot be captured', async () => {
+      await createWithGrip();
+      grip().setPointerCapture = vi.fn(() => {
+        throw new DOMException('gone', 'InvalidStateError');
+      });
+
+      expect(() => pointer('pointerdown', grip(), 0, 0)).not.toThrow();
+      pointer('pointermove', grip(), 50, -50);
+
+      expect(host.style.transform).toBe('');
     });
 
     it('moves nothing when the pointer is dragged on the text field, and the field keeps working', async () => {
@@ -560,13 +656,13 @@ describe('AssistantBarComponent', () => {
 
       await press('ArrowUp', grip());
       expect(shift()).toEqual({ x: 0, y: -16 });
-      await press('ArrowLeft', grip());
-      await press('ArrowLeft', grip());
-      expect(shift()).toEqual({ x: -32, y: -16 });
       await press('ArrowRight', grip());
+      await press('ArrowRight', grip());
+      expect(shift()).toEqual({ x: 32, y: -16 });
+      await press('ArrowLeft', grip());
       await press('ArrowDown', grip());
-      expect(shift()).toEqual({ x: -16, y: 0 });
-      expect(stored()).toBe('-16,0');
+      expect(shift()).toEqual({ x: 16, y: 0 });
+      expect(stored()).toBe('16,0');
     });
 
     it('does not move past the edge with the arrow keys, and leaves keys with a modifier alone', async () => {
@@ -589,11 +685,26 @@ describe('AssistantBarComponent', () => {
       expect(host.style.transform).toBe('');
       expect(stored()).toBeNull();
 
-      drag(grip(), [0, 0], [30, -30]);
-      expect(stored()).toBe('30,-30');
+      await press('ArrowUp', grip());
+      expect(stored()).toBe('0,-16');
+      pointer('pointerdown', grip(), 0, 0);
+      pointer('pointerup', grip(), 0, 0);
       grip().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       expect(host.style.transform).toBe('');
       expect(stored()).toBeNull();
+    });
+
+    it('does not take two quick drags for a double click, and still resets on a real double click afterwards', async () => {
+      await createWithGrip();
+
+      drag(grip(), [0, 0], [30, -30]);
+      drag(grip(), [30, -30], [40, -40]);
+      grip().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      expect(shift()).toEqual({ x: 40, y: -40 });
+      expect(stored()).toBe('40,-40');
+
+      grip().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      expect(host.style.transform).toBe('');
     });
 
     it('is placed where it was left when it appears', async () => {

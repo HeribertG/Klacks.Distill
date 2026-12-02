@@ -21,12 +21,12 @@
   pointer-events: auto;
   position: absolute;
   inset-inline: 0;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + layout.$assistant-overlay-gap);
 }
 
 .bar-transcript-below {
   bottom: auto;
-  top: calc(100% + 8px);
+  top: calc(100% + layout.$assistant-overlay-gap);
 }
 
 .bar-row {

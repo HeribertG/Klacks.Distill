@@ -1,4 +1,5 @@
 @use "../../workplace/page";
+@use "../layout";
 
 :host {
   display: block;
@@ -7,7 +8,7 @@
 .transcript {
   display: flex;
   flex-direction: column;
-  max-height: min(60vh, 520px);
+  max-height: min(60vh, 520px, calc(var(--assistant-overlay-space, 100vh) - #{layout.$assistant-overlay-gap}));
   border: 1px solid var(--cardBorderColor);
   border-radius: 8px;
   background-color: var(--backgroundColorCard);
