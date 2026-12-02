@@ -13,7 +13,6 @@ namespace Klacks.Distill.Api.Application.Services;
 /// or a chat account whose kind has no reader, reaches no reader (the pass never hands one over, so this is a defect and throws). Two
 /// readers of one kind are refused at construction. Scoped, because the Telegram reader is.
 /// </summary>
-/// <param name="readers">The chat readers, one per source kind</param>
 public sealed class ChatSourceReaderRouter : IChatSourceReader
 {
     private const string NoReaderMessage = "No chat reader reads this pair of source kind and sign-in kind.";
@@ -21,6 +20,7 @@ public sealed class ChatSourceReaderRouter : IChatSourceReader
 
     private readonly Dictionary<SourceKind, IChatSourceKindReader> _readers = [];
 
+    /// <param name="readers">The chat readers, one per source kind</param>
     public ChatSourceReaderRouter(IEnumerable<IChatSourceKindReader> readers)
     {
         foreach (var reader in readers)

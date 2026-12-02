@@ -150,6 +150,27 @@ public class NetworkHttpClientSetupTests
         string.Join("\n", logs.AllText).ShouldNotContain(Host);
     }
 
+    [Test]
+    public async Task A_client_request_on_the_named_client_carries_one_user_agent_and_one_accept()
+    {
+        var handler = new FakeMastodonHttpHandler();
+        handler.OnJson("api/v1/apps/verify_credentials", MastodonTestJson.App("read:notifications"));
+        var services = new ServiceCollection();
+        services.AddNetworkHttpClient(
+            MastodonApiConstants.HttpClientName, MastodonApiConstants.ClientOptions, MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
+        services.AddHttpClient(MastodonApiConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+        await using var provider = services.BuildServiceProvider();
+        var client = new MastodonApiClient(
+            provider.GetRequiredService<IHttpClientFactory>(), MastodonApiConstants.ClientOptions,
+            new CapturingLogger<MastodonApiClient>(new LogCapture()));
+
+        (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Ok);
+
+        var request = handler.Requests.Single();
+        request.Headers["User-Agent"].ShouldBe("Klacks.Distill");
+        request.Headers["Accept"].ShouldBe("application/json");
+    }
+
     private static IHostAddressResolver Resolver(params IPAddress[] addresses)
     {
         var resolver = Substitute.For<IHostAddressResolver>();
