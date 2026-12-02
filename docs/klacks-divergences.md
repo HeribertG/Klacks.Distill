@@ -154,6 +154,17 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   assistant decides there whether a call is masked (always, unless the model is local). `LlmProviderFactory` and the mail pipeline are not
   changed: the pipeline still sends sender, subject and text of an AI-eligible message to the model unmasked.
 
+## Assistant (delivery 3: actions)
+
+- `RepeatedWriteCallGuard` is not ported; its meaning is reduced to one rule: each action kind runs at most once per turn
+  (`AssistantActionTurnState`, result code `OneActionPerTurn`).
+- No `ConfirmationRedemptionGuard` and no confirm skill: the model can never confirm. The server matches the owner's message against
+  a fixed word list and the id of the open card (`confirmsPendingId`) before any model is resolved; the check icon calls a route.
+- The pending store is in memory (`PendingAssistantActionStore`, one card, 5 minutes); Klacks persists its pending actions. A restart
+  drops the open card.
+- One writer (`AssistantActionExecutor`) and an audit table `assistant_action_log` with undo (Klacks has no undo for assistant
+  writes); a guard test pins who may reach the executor.
+
 ## Assistant (delivery 2: speech)
 
 - `Application/Services/TtsTextSanitizer.cs`: copied 1:1 from Klacks.Api (namespace only).
