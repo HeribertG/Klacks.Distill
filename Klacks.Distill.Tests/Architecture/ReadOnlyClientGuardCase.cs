@@ -15,6 +15,9 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <param name="HttpClientNameConstant">The constant that names the HTTP client, as <c>Class.Member</c></param>
 /// <param name="Templates">The allowed path templates</param>
 /// <param name="UserAgent">The user agent the client sends</param>
+/// <param name="ExcludedFolders">Infrastructure folders whose files are not part of the read-only client (the provider's separate
+/// authorisation flow, which has its own guard), or null for none</param>
+/// <param name="ExtraLogPlaceholders">Log placeholders this provider's files may use besides the shared ones, or null for none</param>
 public sealed record ReadOnlyClientGuardCase(
     string Name,
     string Folder,
@@ -23,7 +26,9 @@ public sealed record ReadOnlyClientGuardCase(
     string ConstantsFile,
     string HttpClientNameConstant,
     IReadOnlyList<string> Templates,
-    string UserAgent)
+    string UserAgent,
+    IReadOnlyList<string>? ExcludedFolders = null,
+    IReadOnlyList<string>? ExtraLogPlaceholders = null)
 {
     public override string ToString() => Name;
 }

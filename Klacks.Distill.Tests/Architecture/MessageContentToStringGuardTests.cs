@@ -2,8 +2,11 @@
 
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.Discourse;
 using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Network;
@@ -34,7 +37,7 @@ public class MessageContentToStringGuardTests
     private const string IdentityAcctMarker = "owner-acct-marker-3c9d";
     private const string IdentityNameMarker = "owner-name-marker-5a2e";
 
-    private static readonly string[] ContentSuffixes = ["Body", "Text", "Preview", "Context", "Gist"];
+    private static readonly string[] ContentSuffixes = ["Body", "Text", "Preview", "Context", "Gist", "Raw"];
 
     private static readonly string[] ScannedNamespaces =
     [
@@ -45,6 +48,8 @@ public class MessageContentToStringGuardTests
         "Klacks.Distill.Api.Infrastructure.LinkedDevices",
         "Klacks.Distill.Api.Infrastructure.Mastodon",
         "Klacks.Distill.Api.Infrastructure.HackerNews",
+        "Klacks.Distill.Api.Infrastructure.Discourse",
+        "Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation",
         "Klacks.Distill.Api.Application.Assistant",
         "Klacks.Distill.Api.Application.Assistant.Resources",
         "Klacks.Distill.Api.Application.Assistant.Skills",
@@ -81,6 +86,7 @@ public class MessageContentToStringGuardTests
         names.ShouldContain("TelegramMessageInfo");
         names.ShouldContain("TelegramCandidate");
         names.ShouldContain("AddressedNotification");
+        names.ShouldContain("DiscoursePost");
         names.ShouldContain("AssistantNoteItem");
         names.ShouldContain("AssistantKnowledgeResult");
         names.ShouldNotContain("LLMMessage");
@@ -133,6 +139,46 @@ public class MessageContentToStringGuardTests
         }
     }
 
+    [Test]
+    public void The_discourse_records_print_no_name_title_text_or_id()
+    {
+        const string notificationId = "7771234567";
+        const string postId = "8881234567";
+        const string title = "title-marker-4e8a";
+        var notification = new DiscourseNotification(
+            notificationId, postId, NetworkNotificationKind.Mention, title, IdentityAcctMarker, DateTime.UnixEpoch);
+        var post = new DiscoursePost(postId, IdentityNameMarker, Marker);
+
+        var texts = new[]
+        {
+            notification.ToString(),
+            post.ToString(),
+            new DiscourseNotificationPage([notification], [notificationId], 0, true).ToString(),
+            new DiscourseCandidate(postId, notification, [notificationId]).ToString(),
+            NetworkCallResult<DiscoursePost>.Ok(post).ToString(),
+            NetworkCallResult<DiscourseNotificationPage>.Ok(new DiscourseNotificationPage([notification], [notificationId], 0, true)).ToString(),
+            new DiscourseIdentity(IdentityId, IdentityNameMarker).ToString(),
+        };
+
+        foreach (var text in texts)
+        {
+            text.ShouldNotContain(notificationId);
+            text.ShouldNotContain(postId);
+            text.ShouldNotContain(title);
+            text.ShouldNotContain(Marker);
+            text.ShouldNotContain(IdentityNameMarker);
+            text.ShouldNotContain(IdentityAcctMarker);
+            text.ShouldNotContain(IdentityId);
+        }
+    }
+
+    [TestCase(typeof(PrintedRaw), true)]
+    [TestCase(typeof(HiddenRaw), false)]
+    public void The_guard_catches_a_printed_raw_text_of_a_post(Type sample, bool printed)
+    {
+        PrintsContent(sample).ShouldBe(printed);
+    }
+
     private static IEnumerable<Type> ContentRecords() =>
         typeof(RenewSlackTokenCommand).Assembly.GetTypes()
             .Where(type => IsRecord(type) && !type.ContainsGenericParameters
@@ -158,4 +204,11 @@ public class MessageContentToStringGuardTests
 
     private static bool IsRecord(Type type) =>
         type.IsClass && type.GetMethod(CloneMethodName, BindingFlags.Instance | BindingFlags.Public) is not null;
+
+    private sealed record PrintedRaw(string Raw);
+
+    private sealed record HiddenRaw(string Raw)
+    {
+        private bool PrintMembers(StringBuilder builder) => false;
+    }
 }

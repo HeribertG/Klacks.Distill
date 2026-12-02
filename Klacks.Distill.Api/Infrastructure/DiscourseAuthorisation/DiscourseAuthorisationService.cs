@@ -62,7 +62,7 @@ public sealed class DiscourseAuthorisationService(
         var probe = await client.ProbeAsync(host, cancellationToken);
         if (probe.Kind != DiscourseProbeKind.Ok)
         {
-            logger.LogInformation("A Discourse authorisation did not start: {Probe}", probe.Kind);
+            logger.LogInformation("A Discourse authorisation did not start: {Kind}", probe.Kind);
             return new DiscourseAuthorisationStart(StartResultOf(probe.Kind), RetryAfterSeconds: probe.RetryAfterSeconds);
         }
 

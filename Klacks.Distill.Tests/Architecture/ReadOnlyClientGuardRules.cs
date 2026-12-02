@@ -17,13 +17,20 @@ internal static partial class ReadOnlyClientGuardRules
 
     internal static readonly string[] AllowedLogPlaceholders = ["AccountId", "Route", "Kind", "ExceptionType", "Result", "Count"];
 
+    internal static readonly string[] ContentIdentifiers =
+    [
+        "host", "key", "nonce", "userName", "title", "raw", "text", "body", "postId", "notificationId", "deviceCode", "userCode", "clientId",
+        "address", "uri", "url", "name", "displayName", "forum", "token", "code", "payload",
+    ];
+
     internal static IEnumerable<string> FilesOf(ReadOnlyClientGuardCase guardCase) =>
         RepositoryPaths.ApiSourceFiles().Where(path =>
         {
             var relative = RepositoryPaths.Relative(path).Replace('\\', '/');
-            return relative.StartsWith(guardCase.Folder, StringComparison.Ordinal)
-                || relative.StartsWith(NetworkFolder, StringComparison.Ordinal)
-                || Path.GetFileName(path).Contains(guardCase.Marker, StringComparison.Ordinal);
+            return !(guardCase.ExcludedFolders ?? []).Any(folder => relative.StartsWith(folder, StringComparison.Ordinal))
+                && (relative.StartsWith(guardCase.Folder, StringComparison.Ordinal)
+                    || relative.StartsWith(NetworkFolder, StringComparison.Ordinal)
+                    || Path.GetFileName(path).Contains(guardCase.Marker, StringComparison.Ordinal));
         });
 
     internal static bool IsInfrastructureFile(ReadOnlyClientGuardCase guardCase, string path)
@@ -86,8 +93,9 @@ internal static partial class ReadOnlyClientGuardRules
         }
     }
 
-    internal static IReadOnlyList<string> LogViolations(string source)
+    internal static IReadOnlyList<string> LogViolations(string source, IReadOnlyList<string>? extraPlaceholders = null)
     {
+        var allowed = AllowedLogPlaceholders.Concat(extraPlaceholders ?? []).ToList();
         var violations = new List<string>();
         foreach (Match call in LogCall().Matches(StripComments(source)))
         {
@@ -100,7 +108,7 @@ internal static partial class ReadOnlyClientGuardRules
 
             violations.AddRange(Placeholder().Matches(arguments)
                 .Select(match => match.Groups["name"].Value)
-                .Where(name => !AllowedLogPlaceholders.Contains(name, StringComparer.Ordinal))
+                .Where(name => !allowed.Contains(name, StringComparer.Ordinal))
                 .Select(name => $"{{{name}}}"));
             if (ForbiddenLogArgument().IsMatch(arguments))
             {
@@ -111,8 +119,28 @@ internal static partial class ReadOnlyClientGuardRules
         return violations;
     }
 
+    internal static IReadOnlyList<string> LogArgumentsNamingContent(string source)
+    {
+        var offenders = new List<string>();
+        foreach (Match call in LogCall().Matches(StripComments(source)))
+        {
+            var arguments = TypeNameOfException().Replace(StringLiteral().Replace(call.Groups["args"].Value, string.Empty), string.Empty);
+            offenders.AddRange(Identifier().Matches(arguments)
+                .Select(match => match.Value)
+                .Where(name => ContentIdentifiers.Contains(name, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        return offenders;
+    }
+
     [GeneratedRegex("\"(?<text>(?:[^\"\\\\]|\\\\.)*)\"")]
     private static partial Regex StringLiteral();
+
+    [GeneratedRegex(@"[A-Za-z_]\w*")]
+    private static partial Regex Identifier();
+
+    [GeneratedRegex(@"\.\s*GetType\s*\(\s*\)\s*\.\s*Name\b")]
+    private static partial Regex TypeNameOfException();
 
     [GeneratedRegex(@"(?:^|/)v\d+/|oauth/", RegexOptions.IgnoreCase)]
     private static partial Regex PathMarker();

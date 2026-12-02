@@ -104,6 +104,11 @@ public partial class NoSendCodeGuardTests
         "ycombinator.com/reply",
         "ycombinator.com/login",
         "hn.algolia.com",
+        "mark_read",
+        "mark-read",
+        "user-api-key/revoke",
+        "Discourse-Present",
+        "user_api_key=",
         .. BotApiWriteTokens,
     ];
 
@@ -235,6 +240,16 @@ public partial class NoSendCodeGuardTests
     public void The_guard_detects_a_mastodon_write_endpoint(string source, string expected)
     {
         FindForbiddenTokens(source).ShouldContain(expected);
+    }
+
+    [TestCase("const string Path = \"notifications/mark_read\";", "mark_read")]
+    [TestCase("const string Path = \"notifications/mark-read\";", "mark-read")]
+    [TestCase("const string Path = \"user-api-key/revoke\";", "user-api-key/revoke")]
+    [TestCase("request.Headers.Add(\"Discourse-Present\", \"true\");", "Discourse-Present")]
+    [TestCase("var query = \"user_api_key=\" + key;", "user_api_key=")]
+    public void The_guard_detects_a_discourse_write_endpoint_or_a_key_in_an_address(string source, string expected)
+    {
+        FindForbiddenTokens(source).ShouldBe([expected]);
     }
 
     [TestCase("await client.Messages_ReadHistory(peer, 1);", "Messages_ReadHistory")]

@@ -287,7 +287,13 @@ public sealed class DiscourseAuthorisationClient(
         return NetworkCallResult<T>.Fail(NetworkCallKind.Failed);
     }
 
-    private sealed record DeviceBody(string ApplicationName, string ClientId, string Scopes, string PublicKey, string Nonce, string Padding);
+    private sealed record DeviceBody(string ApplicationName, string ClientId, string Scopes, string PublicKey, string Nonce, string Padding)
+    {
+        private bool PrintMembers(StringBuilder builder) => false;
+    }
 
-    private sealed record PollBody(string DeviceCode);
+    private sealed record PollBody(string DeviceCode)
+    {
+        private bool PrintMembers(StringBuilder builder) => false;
+    }
 }

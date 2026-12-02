@@ -170,7 +170,8 @@ public class ReadOnlyClientGuardTests
     public void No_log_call_in_the_provider_files_formats_a_host_url_id_text_or_exception_message(ReadOnlyClientGuardCase guardCase)
     {
         var offenders = FilesOf(guardCase)
-            .SelectMany(path => LogViolations(File.ReadAllText(path)).Select(violation => $"{RepositoryPaths.Relative(path)}: {violation}"))
+            .SelectMany(path => LogViolations(File.ReadAllText(path), guardCase.ExtraLogPlaceholders)
+                .Select(violation => $"{RepositoryPaths.Relative(path)}: {violation}"))
             .ToList();
 
         offenders.ShouldBeEmpty();
@@ -193,6 +194,16 @@ public class ReadOnlyClientGuardTests
     {
         LogViolations("logger.LogWarning(\"call {Route} for {AccountId} ended: {Kind} ({ExceptionType}) {Result}\", a, b, c, d, e);")
             .ShouldBeEmpty();
+    }
+
+    [Test]
+    public void An_extra_log_placeholder_is_allowed_only_where_the_provider_lists_it()
+    {
+        const string source = "logger.LogInformation(\"ended {State}\", state);";
+
+        LogViolations(source).ShouldBe(["{State}"]);
+        LogViolations(source, ["State"]).ShouldBeEmpty();
+        LogViolations("logger.LogInformation(\"ended {Host}\", host);", ["State"]).ShouldBe(["{Host}"]);
     }
 
     private static TestCaseData Case(ReadOnlyClientGuardCase guardCase) =>

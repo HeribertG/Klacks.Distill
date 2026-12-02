@@ -6,8 +6,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// For the network-source code only (every API file in <c>Infrastructure/Mastodon</c>, <c>Infrastructure/HackerNews</c> and
-/// <c>Infrastructure/Network</c>, every API file whose name holds <c>Mastodon</c> or <c>HackerNews</c>, and the scaffold files named
+/// For the network-source code only (every API file in <c>Infrastructure/Mastodon</c>, <c>Infrastructure/HackerNews</c>,
+/// <c>Infrastructure/Discourse</c>, <c>Infrastructure/DiscourseAuthorisation</c> and <c>Infrastructure/Network</c>, every API file
+/// whose name holds <c>Mastodon</c>, <c>HackerNews</c> or <c>Discourse</c>, and the scaffold files named
 /// below): exactly one top-level type per file, named like the
 /// file (<c>Name{T}.cs</c> for a generic type), and no numeric literal (decimal, hex or binary, with or without a type suffix) other
 /// than 0 and 1 outside a <c>const</c> declaration and an enum member (the code-policy rules "one type per file" and "no magic
@@ -21,15 +22,19 @@ public partial class NetworkSourceCodeShapeGuardTests
     private const int MinimumFiles = 20;
     private const string SharedTransportFile = "BoundedJsonResponse.cs";
 
-    private static readonly string[] Folders = ["Infrastructure/Mastodon/", "Infrastructure/HackerNews/", "Infrastructure/Network/"];
+    private static readonly string[] Folders =
+    [
+        "Infrastructure/Mastodon/", "Infrastructure/HackerNews/", "Infrastructure/Discourse/", "Infrastructure/DiscourseAuthorisation/",
+        "Infrastructure/Network/",
+    ];
 
-    private static readonly string[] Markers = ["Mastodon", "HackerNews"];
+    private static readonly string[] Markers = ["Mastodon", "HackerNews", "Discourse"];
 
     private static readonly string[] ScaffoldFiles =
     [
         "NotificationMessageMapper.cs", "NotificationCursorRule.cs", "NetworkHostRule.cs", "NetworkNotificationKind.cs",
         "NotificationReadMode.cs", "AddressedNotification.cs", "NotificationFirstReadRule.cs", "NotificationReadModeRule.cs",
-        "IChatSourceKindReader.cs", "AllowedRoute.cs", "NotificationReadContext.cs",
+        "IChatSourceKindReader.cs", "AllowedRoute.cs", "NotificationReadContext.cs", "QueryRule.cs", "NetworkDefaults.cs",
     ];
 
     [Test]

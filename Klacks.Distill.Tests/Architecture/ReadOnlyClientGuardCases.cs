@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Infrastructure.Discourse;
 using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
 
@@ -31,5 +32,17 @@ internal static class ReadOnlyClientGuardCases
         ["v0/user/{user}.json", "v0/item/{item}.json"],
         HackerNewsApiConstants.UserAgent);
 
-    internal static IReadOnlyList<ReadOnlyClientGuardCase> All { get; } = [Mastodon, HackerNews];
+    internal static readonly ReadOnlyClientGuardCase Discourse = new(
+        "Discourse",
+        "Infrastructure/Discourse/",
+        "Discourse",
+        "DiscourseApiClient.cs",
+        "DiscourseApiConstants.cs",
+        "DiscourseApiConstants.HttpClientName",
+        ["session/current.json", "notifications.json", "posts/{post}.json"],
+        DiscourseApiConstants.UserAgent,
+        ["Infrastructure/DiscourseAuthorisation/"],
+        ["State"]);
+
+    internal static IReadOnlyList<ReadOnlyClientGuardCase> All { get; } = [Mastodon, HackerNews, Discourse];
 }

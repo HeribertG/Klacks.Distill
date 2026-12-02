@@ -9,11 +9,11 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// No record of the application or domain layer or of the Telegram, linked-device, Mastodon, network, Hacker News or owner notification
-/// infrastructure prints a secret: for every record
+/// No record of the application or domain layer or of the Telegram, linked-device, Mastodon, network, Hacker News, owner notification
+/// or Discourse (read and authorisation) infrastructure prints a secret: for every record
 /// with a public string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name
 /// ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber, PhoneCodeHash, StoreKey, IdKey,
-/// StoreKeyBase64, LinkData, PairingCode or Phone (directly, or on a class or
+/// StoreKeyBase64, LinkData, PairingCode, Phone, ProtectedKey or Nonce (directly, or on a class or
 /// record it holds), the generated <c>ToString()</c> must not contain a string member's value, and must not print a <c>byte[]</c>
 /// member at all (a record prints an array only by its type name, so the bytes themselves can never be matched; any printed form of
 /// the member is refused). A record that carries a secret overrides <c>PrintMembers</c> and leaves the secret out.
@@ -29,7 +29,7 @@ public class SecretToStringGuardTests
     private static readonly string[] SecretSuffixes =
     [
         "Password", "Token", "Secret", "ApiKey", "Code", "ApiHash", "Session", "SessionBase64", "PhoneNumber", "PhoneCodeHash", "StoreKey",
-        "IdKey", "StoreKeyBase64", "LinkData", "PairingCode", "Phone",
+        "IdKey", "StoreKeyBase64", "LinkData", "PairingCode", "Phone", "ProtectedKey", "Nonce",
     ];
 
     private static readonly string[] ScannedNamespaces =
@@ -38,6 +38,7 @@ public class SecretToStringGuardTests
         "Klacks.Distill.Api.Infrastructure.LinkedDevices", "Klacks.Distill.Api.Infrastructure.Mastodon",
         "Klacks.Distill.Api.Infrastructure.Network", "Klacks.Distill.Api.Infrastructure.HackerNews",
         "Klacks.Distill.Api.Infrastructure.OwnerNotifications",
+        "Klacks.Distill.Api.Infrastructure.Discourse", "Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation",
     ];
 
     [Test]
@@ -74,6 +75,10 @@ public class SecretToStringGuardTests
         SecretMembers(typeof(ChangeSourceAccountPasswordCommand)).Select(member => member.Name).ShouldBe(["Password"]);
     }
 
+    [TestCase(typeof(PrintedDeviceCode), true)]
+    [TestCase(typeof(PrintedNonce), true)]
+    [TestCase(typeof(PrintedProtectedKey), true)]
+    [TestCase(typeof(HiddenDeviceCode), false)]
     [TestCase(typeof(PrintedByteSession), true)]
     [TestCase(typeof(PrintedByteSessionField), true)]
     [TestCase(typeof(PrintedGetOnlyApiHash), true)]
@@ -151,6 +156,17 @@ public class SecretToStringGuardTests
         type.IsClass && type.GetMethod(CloneMethodName, BindingFlags.Instance | BindingFlags.Public) is not null;
 
     private sealed record WritableMember(string Name, Type Type, Action<object?, object?> Set);
+
+    private sealed record PrintedDeviceCode(string DeviceCode);
+
+    private sealed record PrintedNonce(string Nonce);
+
+    private sealed record PrintedProtectedKey(string ProtectedKey);
+
+    private sealed record HiddenDeviceCode(string DeviceCode)
+    {
+        private bool PrintMembers(StringBuilder builder) => false;
+    }
 
     private sealed record PrintedByteSession(byte[] Session);
 

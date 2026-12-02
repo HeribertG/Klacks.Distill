@@ -18,6 +18,7 @@ namespace Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 public sealed class DiscourseAuthorisationGuardHandler : DelegatingHandler
 {
     private const char PathSeparator = '/';
+    private const string DoublePathSeparator = "//";
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -32,7 +33,7 @@ public sealed class DiscourseAuthorisationGuardHandler : DelegatingHandler
             || request.Headers.Contains(DiscourseAuthorisationConstants.ClientIdHeader)
             || !string.Equals(NetworkHostRule.Normalize(uri.IdnHost), uri.IdnHost, StringComparison.Ordinal)
             || !DiscourseAuthorisationRoutes.All.Contains((request.Method, uri.AbsolutePath.TrimStart(PathSeparator)))
-            || uri.AbsolutePath.StartsWith(new string(PathSeparator, 2), StringComparison.Ordinal)
+            || uri.AbsolutePath.StartsWith(DoublePathSeparator, StringComparison.Ordinal)
             || !BodyIsAllowed(request))
         {
             throw new ReadOnlyRequestRefusedException();
