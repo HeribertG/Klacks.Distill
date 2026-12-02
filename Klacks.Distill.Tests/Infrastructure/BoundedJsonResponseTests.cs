@@ -89,6 +89,21 @@ public class BoundedJsonResponseTests
         reply.Body.ShouldBeNull();
     }
 
+    [TestCase(17, 17)]
+    [TestCase(3600, 3600)]
+    [TestCase(1_000_000, 3600)]
+    public async Task The_retry_after_of_a_rate_limit_is_clamped_to_the_maximum(int askedSeconds, int expected)
+    {
+        var response = Status(HttpStatusCode.TooManyRequests);
+        response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(askedSeconds));
+
+        using var reply = await SendAsync(response, Defaults);
+
+        reply.Kind.ShouldBe(NetworkCallKind.RateLimited);
+        reply.RetryAfterSeconds.ShouldBe(expected);
+        BoundedJsonResponse.MaxRetryAfterSeconds.ShouldBe(3600);
+    }
+
     [Test]
     public async Task A_json_null_body_is_ok_with_a_null_root()
     {

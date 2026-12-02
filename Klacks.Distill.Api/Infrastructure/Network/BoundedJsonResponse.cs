@@ -11,7 +11,7 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// The shared bounded JSON transport of the web-source clients. It sends one request the client built (adding the JSON
 /// <c>Accept</c> header and the options' fixed user agent when the request has none) and turns the answer into a
 /// <see cref="NetworkReply"/>: ok (a 200 with a JSON body, a JSON <c>null</c> included), rate limited (429, with the numeric
-/// <c>Retry-After</c>), sign-in required (401), forbidden (403), gone (404, only when the caller asks for it), too large (a body over
+/// <c>Retry-After</c>, at most <see cref="MaxRetryAfterSeconds"/>), sign-in required (401), forbidden (403), gone (404, only when the caller asks for it), too large (a body over
 /// <see cref="NetworkClientOptions.MaxResponseBytes"/>, declared or read, or valid JSON nested deeper than
 /// <see cref="NetworkClientOptions.MaxJsonDepth"/>), or failed (any other status, a redirect, a network failure, a timeout, a
 /// non-JSON or unreadable answer). The timeout of the client also bounds the reading of the body, so a server that stalls in the
@@ -21,6 +21,8 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// </summary>
 internal static class BoundedJsonResponse
 {
+    internal const int MaxRetryAfterSeconds = 3600;
+
     private const int ReadChunkBytes = 8192;
 
     /// <param name="client">The named client the request goes through</param>
@@ -159,5 +161,5 @@ internal static class BoundedJsonResponse
         && remaining == 0;
 
     private static int? RetryAfterOf(HttpResponseMessage response) =>
-        response.Headers.RetryAfter?.Delta is { } delta ? (int)Math.Min(Math.Ceiling(delta.TotalSeconds), int.MaxValue) : null;
+        response.Headers.RetryAfter?.Delta is { } delta ? (int)Math.Min(Math.Ceiling(delta.TotalSeconds), MaxRetryAfterSeconds) : null;
 }
