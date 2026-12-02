@@ -103,6 +103,17 @@ public class SourceProcessingRulesTests
     }
 
     [Test]
+    public void Discourse_allows_ai_and_hands_out_text()
+    {
+        SourceProcessingRules.AllowsAi(SourceKind.Discourse).ShouldBeTrue();
+        SourceProcessingRules.HandsOutText(SourceKind.Discourse).ShouldBeTrue();
+        SourceProcessingRules.AllowsModeChoice(SourceKind.Discourse).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(SourceKind.Discourse, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
+        SourceProcessingRules.EffectiveMode(SourceKind.Discourse, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.EffectiveMode(SourceKind.Discourse, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
+    }
+
+    [Test]
     public void Only_chat_kinds_offer_a_mode_choice()
     {
         SourceProcessingRules.AllowsModeChoice(SourceKind.Imap).ShouldBeFalse();

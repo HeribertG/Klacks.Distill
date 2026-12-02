@@ -37,6 +37,9 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.HackerNewsUnavailable] = false,
         [SourceAccountErrors.HackerNewsTimeLimit] = false,
         [SourceAccountErrors.HackerNewsUserGone] = false,
+        [SourceAccountErrors.DiscourseUnavailable] = false,
+        [SourceAccountErrors.DiscourseRateLimited] = false,
+        [SourceAccountErrors.DiscourseTimeLimit] = false,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
         [SourceAccountErrors.MailSkippedAfterFailedPasses] = false,
         [SourceAccountErrors.HelperMissing] = false,
@@ -91,6 +94,16 @@ public class ChatReadErrorsTests
     [TestCase(SourceAccountErrors.HackerNewsTimeLimit)]
     [TestCase(SourceAccountErrors.HackerNewsUserGone)]
     public void No_hacker_news_error_leaves_the_source_usable(string error) =>
+        ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
+
+    [Test]
+    public void The_time_limit_of_discourse_is_its_own() =>
+        ChatReadErrors.TimeLimitFor(SourceKind.Discourse).ShouldBe(SourceAccountErrors.DiscourseTimeLimit);
+
+    [TestCase(SourceAccountErrors.DiscourseUnavailable)]
+    [TestCase(SourceAccountErrors.DiscourseRateLimited)]
+    [TestCase(SourceAccountErrors.DiscourseTimeLimit)]
+    public void No_discourse_error_leaves_the_source_usable(string error) =>
         ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
 
     [Test]

@@ -13,4 +13,5 @@ public enum MessagePlatform
     Signal = 6,
     Mastodon = 7,
     HackerNews = 9,
+    Discourse = 10,
 }

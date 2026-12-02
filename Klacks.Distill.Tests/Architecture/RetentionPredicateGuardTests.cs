@@ -14,7 +14,7 @@ public class RetentionPredicateGuardTests
 {
     private const string ExpiresProperty = "ExpiresUtc";
 
-    private static readonly string[] ChatKindLiterals = ["SourceKind.Slack", "SourceKind.Telegram", "SourceKind.WhatsApp", "SourceKind.Signal", "SourceKind.Mastodon", "SourceKind.HackerNews"];
+    private static readonly string[] ChatKindLiterals = ["SourceKind.Slack", "SourceKind.Telegram", "SourceKind.WhatsApp", "SourceKind.Signal", "SourceKind.Mastodon", "SourceKind.HackerNews", "SourceKind.Discourse"];
 
     [Test]
     public void The_note_list_hides_expired_notes_only_through_the_one_expiry_predicate() =>

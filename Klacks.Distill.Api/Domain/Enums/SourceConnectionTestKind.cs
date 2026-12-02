@@ -8,7 +8,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// <see cref="SignInServiceUnreachable"/> concern Microsoft accounts only: the Microsoft sign-in is not configured, or Microsoft's
 /// sign-in service could not be reached. The two Slack kinds: the token lacks a scope of the manifest, or Slack rate-limited the check.
 /// The two Mastodon kinds: the token lacks a scope Distill needs (<c>profile</c> or <c>read:notifications</c>), or the instance
-/// rate-limited the check.
+/// rate-limited the check. <see cref="DiscourseRateLimited"/>: the forum rate-limited the check.
 /// The two Telegram kinds: Telegram asked to wait, or could not be reached. The helper kinds concern WhatsApp and Signal: the helper
 /// is not installed or not found, refused (checksum, permissions, network or contract version), crashing, refused by the network as
 /// outdated; the network is unreachable, has banned the account for a time, or another client uses the device keys.
@@ -38,4 +38,5 @@ public enum SourceConnectionTestKind
     MastodonMissingScope = 20,
     MastodonRateLimited = 21,
     HackerNewsUserNotFound = 22,
+    DiscourseRateLimited = 23,
 }

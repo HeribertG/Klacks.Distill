@@ -7,8 +7,9 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// Signal are read only in <see cref="SourceProcessingMode.NotifyOnly"/> (no AI); Telegram is notify-only until the owner switches the account to Distill mode (his own decision, per account; its reader then hands out the capped body and the context, see SourceProcessingRules); WhatsApp and Signal are linked devices whose
 /// messages a helper process delivers (<see cref="SourceAuthKind.LinkedDevice"/>). Mastodon is a chat account whose notification
 /// list holds the mentions, replies and direct messages addressed to the owner; it may use AI like Slack. Hacker News is a chat
-/// account read without any credential through the public API: only direct replies of others to the owner's own items count. The
-/// value 6 is reserved for Misskey.
+/// account read without any credential through the public API: only direct replies of others to the owner's own items count.
+/// Discourse is a chat account per forum (the host the owner typed), read with a read-only user API key: only mentions, replies,
+/// quotes of the owner's posts and private messages count; it may use AI like Mastodon. The value 6 is reserved for Misskey.
 /// </summary>
 public enum SourceKind
 {
@@ -19,4 +20,5 @@ public enum SourceKind
     Signal = 4,
     Mastodon = 5,
     HackerNews = 7,
+    Discourse = 8,
 }

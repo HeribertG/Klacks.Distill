@@ -51,6 +51,13 @@ public class SourceKindCoverageTests
     }
 
     [Test]
+    public void Discourse_is_read_by_the_chat_pass()
+    {
+        IsReadByAPass(SourceKind.Discourse).ShouldBeTrue();
+        NotReadYet.ShouldNotContainKey(SourceKind.Discourse);
+    }
+
+    [Test]
     public void Whatsapp_and_signal_are_delivered_by_the_helper_intake()
     {
         IsReadByAPass(SourceKind.WhatsApp).ShouldBeTrue();

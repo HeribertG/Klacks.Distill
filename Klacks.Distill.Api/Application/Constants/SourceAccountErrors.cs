@@ -18,7 +18,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// a refused scope included: the scopes of a token cannot change after it passed the check, so "missing scope" is only the result of
 /// the token check and of the connection test). For Hacker News accounts a pass writes <c>HackerNewsTimeLimit</c> (a warning: the
 /// next pass tries again), <c>HackerNewsUserGone</c> (the API answers no user for the stored name: renamed, deleted or without public
-/// activity) and <c>HackerNewsUnavailable</c> (any other failure); none of them leaves the source usable. An account whose pair of source kind
+/// activity) and <c>HackerNewsUnavailable</c> (any other failure); none of them leaves the source usable. For Discourse accounts a
+/// pass writes <c>DiscourseRateLimited</c> and <c>DiscourseTimeLimit</c> (warnings: the next pass tries again) and
+/// <c>DiscourseUnavailable</c> (any other failure of the forum, a 403 that does not name a refused key included); none of them leaves
+/// the source usable, and a refused key marks the account as needing sign-in instead. An account whose pair of source kind
 /// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read. A mailbox gets
 /// <c>MailSkippedAfterFailedPasses</c> in the pass that gave up one mail because that many passes in a row failed while it was processed
 /// (<c>PipelineDefaults.MaxFailedPassesPerMail</c>): the mail is listed under the failed messages without its text and the mailbox moved
@@ -49,6 +52,9 @@ public static class SourceAccountErrors
     public const string HackerNewsUnavailable = "HackerNewsUnavailable";
     public const string HackerNewsTimeLimit = "HackerNewsTimeLimit";
     public const string HackerNewsUserGone = "HackerNewsUserGone";
+    public const string DiscourseUnavailable = "DiscourseUnavailable";
+    public const string DiscourseRateLimited = "DiscourseRateLimited";
+    public const string DiscourseTimeLimit = "DiscourseTimeLimit";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
     public const string MailSkippedAfterFailedPasses = "MailSkippedAfterFailedPasses";
     public const string HelperMissing = "HelperMissing";
