@@ -9,3 +9,7 @@ export const AssistantSpeech = {
 
 export const SENTENCE_END_CHARACTERS = '.!?\u2026\n';
 export const SENTENCE_CLOSING_CHARACTERS = '"\')]\u00bb\u201d\u2019';
+
+export const AssistantMicrophoneKeys = {
+  NOTHING_RECOGNISED: 'assistant.microphone.nothing-recognised',
+} as const;

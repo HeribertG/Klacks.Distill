@@ -67,6 +67,26 @@ describe('AudioCaptureService', () => {
     expect(Array.from(recording?.samples ?? [])).toEqual([0, 0, 0, 0, 0.25, -0.25, 0.25, -0.25]);
   });
 
+  it('keeps at most five seconds by default and later blocks are dropped', async () => {
+    await capture.start(null, onLevel, onLost);
+    const [context] = FakeAudioContext.instances;
+    const second = new Array<number>(16000).fill(0.1);
+
+    for (let index = 0; index < 6; index++) feed(context, second);
+
+    expect(capture.stop()?.samples.length).toBe(5 * 16000);
+  });
+
+  it('keeps as many seconds as the caller asks for', async () => {
+    await capture.start(null, onLevel, onLost, 30);
+    const [context] = FakeAudioContext.instances;
+    const second = new Array<number>(16000).fill(0.1);
+
+    for (let index = 0; index < 31; index++) feed(context, second);
+
+    expect(capture.stop()?.samples.length).toBe(30 * 16000);
+  });
+
   it('copies each block, because the browser reuses its buffer', async () => {
     await capture.start(null, onLevel, onLost);
     const [context] = FakeAudioContext.instances;

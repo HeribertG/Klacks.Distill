@@ -5,7 +5,7 @@
  * browser for a 16 kHz audio context and, when the microphone does not allow that rate (Firefox), opens the context at the
  * default rate instead; the blocks come from a ScriptProcessorNode (an AudioWorklet would need a separate script file, and the
  * page may load scripts from its own origin only), each block also reports its level as a number of lit meter bars. At most
- * five seconds of samples are kept; later blocks are dropped. When the microphone vanishes while recording (unplugged, or the
+ * the asked number of seconds (five when none is given) of samples are kept; later blocks are dropped. When the microphone vanishes while recording (unplugged, or the
  * permission is revoked) the track ends and onLost is called once. stop ends the recording and gives the samples resampled to
  * 16 kHz (null when nothing was recorded). release drops everything at once (tracks, nodes, context, samples), also while the
  * microphone permission is still being asked: the stream that arrives afterwards is stopped and start answers "cancelled".
@@ -13,6 +13,7 @@
  * @param deviceId - The id of the chosen microphone; null for the system default
  * @param onLevel - Called with the number of lit meter bars for every block
  * @param onLost - Called once when the microphone ends on its own while the recording runs
+ * @param maxSeconds - How many seconds of samples are kept; five for the profile test, 30 for the assistant bar
  */
 import { Injectable } from '@angular/core';
 import { AUDIO_FIRST_CHANNEL, AUDIO_MONO_CHANNELS, SPEECH_RECORDING_SECONDS, SpeechLimits } from '../../domain/constants/speech.constants';
@@ -36,7 +37,12 @@ export class AudioCaptureService {
   private collected = 0;
   private limit = 0;
 
-  async start(deviceId: string | null, onLevel: (litBars: number) => void, onLost: () => void): Promise<CaptureStart> {
+  async start(
+    deviceId: string | null,
+    onLevel: (litBars: number) => void,
+    onLost: () => void,
+    maxSeconds: number = SPEECH_RECORDING_SECONDS,
+  ): Promise<CaptureStart> {
     this.release();
     const run = this.generation;
     let stream: MediaStream;
@@ -52,7 +58,7 @@ export class AudioCaptureService {
     this.stream = stream;
     this.watch(stream, run, onLost);
     try {
-      await this.open(stream, onLevel, run);
+      await this.open(stream, onLevel, run, maxSeconds);
     } catch (error) {
       if (run !== this.generation) return 'cancelled';
       this.release();
@@ -99,13 +105,13 @@ export class AudioCaptureService {
     });
   }
 
-  private async open(stream: MediaStream, onLevel: (litBars: number) => void, run: number): Promise<void> {
+  private async open(stream: MediaStream, onLevel: (litBars: number) => void, run: number, maxSeconds: number): Promise<void> {
     const { context, source } = this.connect(stream);
     this.context = context;
     await context.resume();
     if (run !== this.generation) return;
     const processor = context.createScriptProcessor(SpeechLimits.CAPTURE_BUFFER_SAMPLES, AUDIO_MONO_CHANNELS, AUDIO_MONO_CHANNELS);
-    this.limit = Math.round(context.sampleRate * SPEECH_RECORDING_SECONDS);
+    this.limit = Math.round(context.sampleRate * maxSeconds);
     processor.onaudioprocess = (event: AudioProcessingEvent) => {
       const block = event.inputBuffer.getChannelData(AUDIO_FIRST_CHANNEL);
       this.collect(block);
