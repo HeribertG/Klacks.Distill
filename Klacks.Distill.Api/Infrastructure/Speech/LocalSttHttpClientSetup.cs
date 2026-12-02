@@ -13,7 +13,7 @@ public static class LocalSttHttpClientSetup
     public static IServiceCollection AddLocalSttHttpClient(this IServiceCollection services)
     {
         services.AddHttpClient(LocalSttContract.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false })
             .RemoveAllLoggers();
         return services;
     }

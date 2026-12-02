@@ -48,6 +48,44 @@ public class SpokenTokenFilterTests
         result.ShouldNotContain("0002");
     }
 
+    [TestCase("NA​ME-0001")]
+    [TestCase("NAME​-0001")]
+    [TestCase("NAME­0001")]
+    [TestCase("NAME‌-0001")]
+    [TestCase("NAME⁠-0001")]
+    [TestCase("ＮＡＭＥ-0001")]
+    [TestCase("NAME-０００１")]
+    [TestCase("NAME–0001")]
+    [TestCase("NAME 0001")]
+    [TestCase("NAME  0001")]
+    [TestCase("NAME - 0001")]
+    [TestCase("MAIL.0001")]
+    [TestCase("NAME:0001")]
+    [TestCase("NAME\n0001")]
+    public void Invisible_look_alike_and_loose_separator_forms_are_replaced(string token)
+    {
+        var result = SpokenTokenFilter.Replace($"Frau {token} kommt.", Word);
+
+        result.ShouldBe("Frau unbekannt kommt.");
+    }
+
+    [Test]
+    public void A_lone_surrogate_does_not_throw_and_a_token_next_to_it_is_still_replaced()
+    {
+        SpokenTokenFilter.Replace("a\ud800b NAME-0001 \udc00", Word).ShouldBe("ab unbekannt ");
+    }
+
+    [Test]
+    public void Adversarial_input_of_the_longest_sentence_is_matched_fast()
+    {
+        var text = string.Concat(Enumerable.Repeat("NAME - - ", 45));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        SpokenTokenFilter.Replace(text, Word);
+
+        clock.ElapsedMilliseconds.ShouldBeLessThan(500);
+    }
+
     [TestCase("NAMES sind wichtig")]
     [TestCase("Tel. 044 123 45 67")]
     [TestCase("URLaub ab 12.12.")]
