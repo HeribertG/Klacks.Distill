@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -244,6 +245,55 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
 
         Calls.Add($"AddHackerNews:{!exists}");
         return Task.FromResult(!exists);
+    }
+
+    public Task<bool> AddDiscourseAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsDiscourse(account)
+            || account.ProtectedSecret.Length == 0
+            || NetworkHostRule.Normalize(account.Host) != account.Host
+            || account.Port != NetworkDefaults.HttpsPort
+            || !account.UseSsl
+            || !DiscourseId.IsId(account.ExternalUserId)
+            || !DiscourseUserApiKeyRules.IsClientId(account.ExternalTeamId))
+        {
+            throw new ArgumentException("Not a valid Discourse account.", nameof(account));
+        }
+
+        var exists = _accounts.Values.Any(stored => stored.Kind == SourceKind.Discourse
+            && stored.Host == account.Host
+            && stored.ExternalUserId == account.ExternalUserId);
+        if (!exists)
+        {
+            _accounts[account.Id] = Copy(account);
+        }
+
+        Calls.Add($"AddDiscourse:{!exists}");
+        return Task.FromResult(!exists);
+    }
+
+    public Task<bool> SaveRenewedDiscourseKeyAsync(
+        Guid accountId, string host, string externalUserId, string clientId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(protectedSecret))
+        {
+            throw new ArgumentException("The protected secret is empty.", nameof(protectedSecret));
+        }
+
+        var found = _accounts.TryGetValue(accountId, out var account)
+            && account.Kind == SourceKind.Discourse
+            && account.Host == host
+            && account.ExternalUserId == externalUserId
+            && account.ExternalTeamId == clientId;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.NeedsSignIn = false;
+            account.LastError = null;
+        }
+
+        Calls.Add($"RenewDiscourse:{found}");
+        return Task.FromResult(found);
     }
 
     public Task<bool> SaveRenewedMastodonTokenAsync(

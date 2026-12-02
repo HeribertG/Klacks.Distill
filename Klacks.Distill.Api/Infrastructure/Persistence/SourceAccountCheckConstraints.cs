@@ -18,6 +18,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// A Mastodon row has no mode check: it may be Distill or NotifyOnly. <see cref="HackerNewsIds"/> requires an empty protected secret
 /// and host on a Hacker News row, an HN user name as its external user id and the same value as its user name; the filtered unique index
 /// on kind and external user id keeps one account per HN user (case-sensitive). A Hacker News row has no mode check either.
+/// <see cref="DiscourseIds"/> requires a host, TLS, port 443, a forum user id of 1 to 18 digits without a leading zero, a client id of
+/// 32 lower-case hex characters and a non-empty protected key on a Discourse row (the host itself is checked by code); the filtered
+/// unique index on kind, host and forum user id keeps one account per forum and forum user. A Discourse row has no mode check.
 /// </summary>
 public static class SourceAccountCheckConstraints
 {
@@ -34,6 +37,8 @@ public static class SourceAccountCheckConstraints
     public const string MastodonUserIndexName = "ix_source_account_mastodon_user";
     public const string HackerNewsIdsName = "ck_source_account_hacker_news_ids";
     public const string HackerNewsUserIndexName = "ix_source_account_hacker_news_user";
+    public const string DiscourseIdsName = "ck_source_account_discourse_ids";
+    public const string DiscourseUserIndexName = "ix_source_account_discourse_user";
 
     private const string PairSeparator = " OR ";
 
@@ -74,4 +79,11 @@ public static class SourceAccountCheckConstraints
         $"AND coalesce(external_user_id, '') ~ '^[A-Za-z0-9_-]{{1,{HackerNewsUserName.MaxLength}}}$' AND user_name = external_user_id)";
 
     public static string HackerNewsUserFilter { get; } = $"\"kind\" = {(int)SourceKind.HackerNews}";
+
+    public static string DiscourseIds { get; } =
+        $"kind <> {(int)SourceKind.Discourse} OR (length(btrim(host)) > 0 AND use_ssl = true AND port = {NetworkDefaults.HttpsPort} " +
+        $"AND coalesce(external_user_id, '') ~ '^[1-9][0-9]{{0,{DiscourseId.MaxLength - 1}}}$' " +
+        "AND coalesce(external_team_id, '') ~ '^[0-9a-f]{32}$' AND length(protected_secret) > 0)";
+
+    public static string DiscourseUserFilter { get; } = $"\"kind\" = {(int)SourceKind.Discourse}";
 }
