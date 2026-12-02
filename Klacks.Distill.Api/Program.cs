@@ -12,6 +12,7 @@ using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.Discourse;
+using Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 using Klacks.Distill.Api.Infrastructure.Graph;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
@@ -83,6 +84,12 @@ builder.Services.AddSingleton<IHackerNewsUserLookup, HackerNewsUserLookup>();
 builder.Services.AddNetworkHttpClient(
     DiscourseApiConstants.HttpClientName, DiscourseApiConstants.ClientOptions, DiscourseApiPaths.AllowList, DiscourseApiPaths.NoQueryKeys);
 builder.Services.AddSingleton<DiscourseApiClient>();
+builder.Services.AddSingleton<IDiscourseIdentityLookup, DiscourseIdentityLookup>();
+builder.Services.AddGuardedNetworkHttpClient(
+    DiscourseAuthorisationConstants.HttpClientName, DiscourseAuthorisationConstants.ClientOptions, () => new DiscourseAuthorisationGuardHandler());
+builder.Services.AddSingleton<DiscourseAuthorisationClient>();
+builder.Services.AddSingleton<DiscourseAuthorisationStore>();
+builder.Services.AddSingleton<IDiscourseAuthorisation, DiscourseAuthorisationService>();
 builder.Services.AddSingleton<SlackChatReader>();
 builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<SlackChatReader>());
 builder.Services.AddScoped<TelegramChatReader>();

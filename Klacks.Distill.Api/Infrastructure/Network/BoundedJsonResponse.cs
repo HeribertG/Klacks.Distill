@@ -194,6 +194,10 @@ internal static partial class BoundedJsonResponse
         && int.TryParse(values.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var remaining)
         && remaining == 0;
 
-    private static int? RetryAfterOf(HttpResponseMessage response) =>
+    /// <summary>
+    /// The numeric <c>Retry-After</c> of an answer in seconds, at most <see cref="MaxRetryAfterSeconds"/>, or null.
+    /// </summary>
+    /// <param name="response">The answer</param>
+    internal static int? RetryAfterOf(HttpResponseMessage response) =>
         response.Headers.RetryAfter?.Delta is { } delta ? (int)Math.Min(Math.Ceiling(delta.TotalSeconds), MaxRetryAfterSeconds) : null;
 }
