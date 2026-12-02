@@ -4,8 +4,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
 /// What Distill accepts for spoken replies and how it talks to the voice of the local speech service. One request speaks one
-/// sentence of at most <see cref="MaxTextChars"/> characters (the size of the service's own chunks), checked on the text as sent and
-/// never after the token filter, because a replaced token can be longer than the token; the body is at most
+/// sentence of at most <see cref="MaxTextChars"/> characters (the size of the service's own chunks), checked on the text as sent; the prepared text
+/// (folded characters can multiply, a replaced token can be longer than the token) is checked once more against
+/// <see cref="MaxPreparedChars"/>; the body is at most
 /// <see cref="MaxBodyBytes"/>. The answer is read up to <see cref="MaxAudioBytes"/>; the service gets
 /// <see cref="SynthesizeTimeoutSeconds"/> to speak and <see cref="ModelsTimeoutSeconds"/> to list its models (the answer read up to
 /// <see cref="MaxModelsAnswerBytes"/>). <see cref="WithheldWord"/> replaces a pseudonym token that is still in the text, per language.
@@ -13,6 +14,7 @@ namespace Klacks.Distill.Api.Application.Constants;
 public static class SpeechSynthesisRules
 {
     public const int MaxTextChars = 400;
+    public const int MaxPreparedChars = 800;
     public const int MaxBodyBytes = 4 * 1024;
     public const int MaxAudioBytes = 4 * 1024 * 1024;
     public const int SynthesizeTimeoutSeconds = 45;

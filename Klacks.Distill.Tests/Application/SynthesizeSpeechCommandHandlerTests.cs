@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
@@ -29,6 +30,7 @@ public class SynthesizeSpeechCommandHandlerTests
     private const string Language = "de";
     private const string Voice = "supertonic:M4";
     private const int RetryAfterSeconds = 5;
+    private const int ArabicLigatureCharacter = 0xFDFA;
 
     private static readonly byte[] Audio = TestWav.Pcm16Mono();
 
@@ -81,6 +83,19 @@ public class SynthesizeSpeechCommandHandlerTests
         var result = await SynthesizeAsync("Hallo Welt.");
 
         result.Failure.ShouldBe(SpeechFailureKind.NotConfigured);
+        await _client.DidNotReceiveWithAnyArgs().SynthesizeAsync(default!, default, default!, default!, default!, default);
+    }
+
+    [Test]
+    public async Task A_text_that_grows_far_beyond_the_limit_once_it_is_prepared_is_refused_as_too_long_and_nothing_is_sent()
+    {
+        Store(SpeechEngine.LocalStt, Address, _protector.Protect(ApiKey));
+
+        var result = await SynthesizeAsync(new string((char)ArabicLigatureCharacter, SpeechSynthesisRules.MaxTextChars));
+
+        result.TextTooLong.ShouldBeTrue();
+        result.Failure.ShouldBeNull();
+        result.Wav.ShouldBeNull();
         await _client.DidNotReceiveWithAnyArgs().SynthesizeAsync(default!, default, default!, default!, default!, default);
     }
 

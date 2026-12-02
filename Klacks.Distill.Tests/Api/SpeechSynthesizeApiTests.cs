@@ -36,6 +36,7 @@ public class SpeechSynthesizeApiTests
     private const string TextMarker = "sentence-marker-9a30";
     private const string ErrorsProperty = "errors";
     private const int OneByteOver = 1;
+    private const int ArabicLigatureCharacter = 0xFDFA;
 
     private static readonly string[] TraceCategories =
         ["Microsoft", "Microsoft.AspNetCore", "Microsoft.EntityFrameworkCore", "System.Net.Http", "Klacks"];
@@ -296,6 +297,17 @@ public class SpeechSynthesizeApiTests
         await ShouldBeRefusedWithAsync(over, "Text");
         atLimit.StatusCode.ShouldBe(HttpStatusCode.OK);
         _service.Requests.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_text_within_the_limit_that_grows_beyond_it_once_it_is_prepared_is_400_and_nothing_is_sent()
+    {
+        await ConfigureAsync();
+
+        var response = await _client.PostAsync(SynthesizePath, JsonBody(new string((char)ArabicLigatureCharacter, SpeechSynthesisRules.MaxTextChars), "de"));
+
+        await ShouldBeRefusedWithAsync(response, "Text");
+        _service.Requests.Count.ShouldBe(0);
     }
 
     [TestCase("")]

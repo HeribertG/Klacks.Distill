@@ -128,6 +128,11 @@ public sealed class SpeechController(IMediator mediator) : ControllerBase
         }
 
         var result = await mediator.Send(new SynthesizeSpeechCommand(input.Text, input.Language), cancellationToken);
+        if (result.TextTooLong)
+        {
+            return Refused(SpeechErrorTexts.TextKey, SpeechErrorTexts.TextTooLong);
+        }
+
         if (result.Failure is { } failure)
         {
             return Failure(failure, result.RetryAfterSeconds);
