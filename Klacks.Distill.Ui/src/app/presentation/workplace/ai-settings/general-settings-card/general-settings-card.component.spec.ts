@@ -45,6 +45,7 @@ describe('GeneralSettingsCardComponent', () => {
   const budget = (): HTMLInputElement => host.querySelector('#general-budget') as HTMLInputElement;
   const change = async (value = '300000'): Promise<void> => {
     typeInto(budget(), value);
+    budget().dispatchEvent(new Event('blur'));
     await settle(fixture);
   };
   const typeWithoutCommit = async (value: string): Promise<void> => {
@@ -52,8 +53,12 @@ describe('GeneralSettingsCardComponent', () => {
     budget().dispatchEvent(new Event('input', { bubbles: true }));
     await settle(fixture);
   };
-  const commit = async (): Promise<void> => {
-    budget().dispatchEvent(new Event('change', { bubbles: true }));
+  const leaveField = async (): Promise<void> => {
+    budget().dispatchEvent(new Event('blur'));
+    await settle(fixture);
+  };
+  const pressEnter = async (): Promise<void> => {
+    budget().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle(fixture);
   };
   const alertText = (): string => textOf(host.querySelector('[role="alert"]'));
@@ -143,15 +148,32 @@ describe('GeneralSettingsCardComponent', () => {
   });
 
   describe('when the entry is saved', () => {
-    it('sends nothing per keystroke: only the commit (field left or Enter) saves', async () => {
+    it('sends nothing per keystroke or arrow-key step: an input event alone does not save', async () => {
       await open();
 
       await typeWithoutCommit('3');
       await typeWithoutCommit('30');
       await typeWithoutCommit('300000');
-      http.expectNone({ method: 'PUT', url: '/api/settings' });
+      await typeWithoutCommit('0');
+      await typeWithoutCommit('1');
 
-      await commit();
+      http.expectNone({ method: 'PUT', url: '/api/settings' });
+    });
+
+    it('does not save on a change event alone (spinner or arrow step)', async () => {
+      await open();
+
+      typeInto(budget(), '300000');
+      await settle(fixture);
+
+      http.expectNone({ method: 'PUT', url: '/api/settings' });
+    });
+
+    it('saves when the field is left', async () => {
+      await open();
+      await typeWithoutCommit('300000');
+
+      await leaveField();
 
       const request = putRequest();
       expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 300000 });
@@ -159,10 +181,24 @@ describe('GeneralSettingsCardComponent', () => {
       http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ dailyTokenBudget: 300000 }));
     });
 
+    it('saves when Enter is pressed, and the blur that follows sends nothing more', async () => {
+      await open();
+      await typeWithoutCommit('300000');
+
+      await pressEnter();
+      await leaveField();
+
+      const requests = http.match({ method: 'PUT', url: '/api/settings' });
+      expect(requests.length).toBe(1);
+      expect(requests[0].request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 300000 });
+      requests[0].flush(null, NO_CONTENT);
+      http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ dailyTokenBudget: 300000 }));
+    });
+
     it('sends nothing when the committed entry equals the stored budget', async () => {
       await open();
 
-      await commit();
+      await leaveField();
       await change('250000');
 
       http.expectNone({ method: 'PUT', url: '/api/settings' });
@@ -220,7 +256,7 @@ describe('GeneralSettingsCardComponent', () => {
 
       await change();
       expect(budget().readOnly).toBe(true);
-      await commit();
+      await leaveField();
 
       const requests = http.match({ method: 'PUT', url: '/api/settings' });
       expect(requests.length).toBe(1);
@@ -252,6 +288,33 @@ describe('GeneralSettingsCardComponent', () => {
 
       expect(alertText()).toContain('Distill does not answer');
       expect(budget().value).toBe('300000');
+    });
+
+    it('removes the error of a failed save as soon as the entry is typed again, also back to the stored value', async () => {
+      await open();
+      await change();
+      putRequest().flush(null, { status: 400, statusText: 'Bad Request' });
+      await settle(fixture);
+      expect(alertText()).toContain('Distill does not accept this setting');
+
+      await typeWithoutCommit('250000');
+
+      expect(alertText()).toBe('');
+      await leaveField();
+      http.expectNone({ method: 'PUT', url: '/api/settings' });
+    });
+
+    it('marks the field as busy while the save runs', async () => {
+      await open();
+      expect(budget().getAttribute('aria-busy')).toBe('false');
+
+      await change();
+      expect(budget().getAttribute('aria-busy')).toBe('true');
+      putRequest().flush(null, NO_CONTENT);
+      http.expectOne('/api/settings').flush(settingsOf({ dailyTokenBudget: 300000 }));
+      await settle(fixture);
+
+      expect(budget().getAttribute('aria-busy')).toBe('false');
     });
 
     it('saves again after a failed save when the entry is committed anew', async () => {
@@ -344,7 +407,9 @@ describe('GeneralSettingsCardComponent with the real question', () => {
     fixture = TestBed.createComponent(GeneralSettingsCardComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
-    typeInto(host.querySelector('#general-budget') as HTMLInputElement, '0');
+    const field = host.querySelector('#general-budget') as HTMLInputElement;
+    typeInto(field, '0');
+    field.dispatchEvent(new Event('blur'));
     await renderAll(fixture);
   };
 

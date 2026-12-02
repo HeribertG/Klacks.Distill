@@ -14,7 +14,6 @@
               class="form-control budget-input"
               type="number"
               id="general-budget"
-              name="daily-budget"
               inputmode="numeric"
               step="1"
               required
@@ -28,7 +27,9 @@
               aria-describedby="general-budget-hint general-error"
               [readOnly]="busy()"
               (input)="onBudgetInput(budgetInput.value)"
-              (change)="commit()"
+              [attr.aria-busy]="busy()"
+              (keydown.enter)="commit()"
+              (blur)="commit()"
             />
             <div class="form-text" id="general-budget-hint">{{ 'ai-settings.general.budget-hint' | translate: rangeParams() }}</div>
             @if (zeroSelected()) {

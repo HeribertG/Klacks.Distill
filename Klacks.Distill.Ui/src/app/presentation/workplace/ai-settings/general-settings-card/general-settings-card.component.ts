@@ -2,8 +2,8 @@
 
 /**
  * Card "Allgemein" of the AI settings: the daily token budget with today's use. There is no save button: the budget is saved
- * when the entry is committed (the field is left or Enter is pressed), never per keystroke, so a half-typed number is never
- * sent; a successful save shows a toast. The language of the notes is not set here: it follows the language chosen in the
+ * when the entry is committed (the field is left or Enter is pressed), never per keystroke or arrow-key step, so a half-typed
+ * number is never sent; a successful save shows a toast. The language of the notes is not set here: it follows the language chosen in the
  * profile, so a save sends the stored note language unchanged. The budget field is required and takes whole numbers from 0
  * to 100000000; a cleared field is null and is refused (never read as 0), and 0 itself means that no AI call is made at
  * all, so it is only saved after a confirmation (cancelling puts the stored budget back). Entries are checked before they
@@ -76,6 +76,7 @@ export class GeneralSettingsCardComponent {
   protected onBudgetInput(value: string): void {
     this.budgetText.set(value);
     this.budgetErrorKey.set(null);
+    this.saveErrorKey.set(null);
   }
 
   protected commit(): void {
