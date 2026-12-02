@@ -130,5 +130,46 @@ public class DistillKnowledgeCatalogueTests
         _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("stays readable to the model");
     }
 
+    [TestCase(DistillKnowledgeTopic.SpokenReplies)]
+    [TestCase(DistillKnowledgeTopic.MicrophoneInput)]
+    public void The_speech_nuggets_name_the_local_only_rule(DistillKnowledgeTopic topic)
+    {
+        var text = _knowledge.Read(topic);
+
+        text.ShouldContain("Klacks.Stt");
+        text.ShouldContain("never goes to the model provider");
+        text.ShouldContain("never stored");
+        text.ShouldNotContain("cloud voice available", Case.Insensitive);
+    }
+
+    [Test]
+    public void The_spoken_replies_nugget_says_they_are_on_by_default_local_only_and_that_no_token_is_read()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SpokenReplies);
+
+        text.ShouldContain("on by default");
+        text.ShouldContain("no fallback to a cloud voice");
+        text.ShouldContain("never read out");
+        text.ShouldContain("computer-generated voice");
+    }
+
+    [Test]
+    public void The_microphone_nugget_names_the_toggle_the_limit_and_that_the_owner_sends()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.MicrophoneInput);
+
+        text.ShouldContain("click it again");
+        text.ShouldContain("30 seconds");
+        text.ShouldContain("only sent to the assistant when the owner sends it");
+    }
+
+    [Test]
+    public void The_speech_facts_are_in_the_amended_nuggets()
+    {
+        _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain("read its answers aloud");
+        _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel).ShouldContain("Speech never goes to the model provider");
+        _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("spoken as \"unknown\"");
+    }
+
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
 }

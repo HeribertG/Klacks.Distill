@@ -19,4 +19,6 @@ public enum DistillKnowledgeTopic
     TokenBudget,
     DistillNeverSends,
     Sources,
+    SpokenReplies,
+    MicrophoneInput,
 }

@@ -8,4 +8,6 @@ Local model: when the address of the default model looks local, the assistant do
 
 If the model writes a token the owner never saw, or a token that was not part of the question, Distill does not use it. Tell the owner to ask again if an answer shows a token instead of a name.
 
+Speech: spoken replies are read after the pseudonyms were put back, locally, by the owner's own speech service; a token that could not be put back is spoken as "unknown", never as letters and digits. The masking concerns what goes to the model, not what the owner's own computer reads aloud.
+
 The limit stays: a name that occurs only inside the text of a note, and is neither a sender nor the name of an account, is not recognised and stays readable to the model.
