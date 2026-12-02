@@ -2,37 +2,127 @@
 
 /// <summary>
 /// Replaces every pseudonym token in a text by one word, so the voice never reads "NAME null null null drei". It matches what the
-/// pseudonymisation itself treats as a token: the seven prefixes in any letter case, up to three separators (white space, any dash
-/// such as the neutralised hyphen U+2011, underscore, dot, colon, hash, slash), exactly four digits, an optional name part (separator
-/// and one digit) and an optional possessive s. It is deliberately wider than the neutraliser, so a token the neutraliser made
-/// unusable is not spoken either. Before matching, the text is folded: lone surrogates and every format character (zero-width space,
-/// soft hyphen, joiners) are removed and the compatibility forms (full-width letters and digits) are normalised, so invisible or
-/// look-alike characters cannot split a token; the folded text is what is spoken.
+/// pseudonymisation itself treats as a token: the seven prefixes in any letter case, up to three separators (anything that is no
+/// letter and no digit), exactly four digits, an optional name part (separator and one digit) and an optional possessive s. It is
+/// deliberately wider than the neutraliser, so a token the neutraliser made unusable is not spoken either. Two halves of a token that a
+/// sentence cut separated are caught too: a prefix in capitals standing alone at the end of the text and a text that starts with the
+/// digits of a token. The text is matched on a skeleton: lone surrogates, every format character (zero-width space, soft hyphen,
+/// joiners, tag characters, also outside the basic plane), combining marks and invisible fillers are left out, the compatibility forms
+/// (full-width letters and digits) are normalised and look-alike letters of the prefixes (Greek, Cyrillic, dotted i, small capitals)
+/// are read as the Latin letter. The spoken text keeps its own letters and accents; only the token (with what hides inside it) is
+/// replaced.
 /// </summary>
 /// <param name="text">The text a sentence is made of</param>
 /// <param name="withheldWord">The word that takes the place of each token, in the language of the voice</param>
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 
 namespace Klacks.Distill.Api.Application.Services;
 
 public static partial class SpokenTokenFilter
 {
-    private const string SeparatorClass = @"[\s\p{Pd}_.:#/]";
-    private const string Separators = SeparatorClass + "{0,3}";
+    private const string AnySeparator = @"[^\p{L}\p{N}]";
+    private const string NamePartSeparator = @"[\s\p{Pd}_.:#/]";
+    private const string Separators = AnySeparator + "{0,3}";
+    private const string Prefix = "(?:" + PseudonymTokenShape.PrefixAlternation + ")";
+
+    private const string Digits =
+        PseudonymTokenShape.DigitsPattern + @"(?!\d)(?:" + NamePartSeparator + @"\d(?!\d))?(?:s(?![\p{L}\p{N}]))?";
 
     private const string TokenPattern =
-        PseudonymTokenShape.BoundaryBefore + "(?:" + PseudonymTokenShape.PrefixAlternation + ")" + Separators
-        + PseudonymTokenShape.DigitsPattern + @"(?!\d)(?:" + SeparatorClass + @"\d(?!\d))?(?:s(?![\p{L}\p{N}]))?";
+        PseudonymTokenShape.BoundaryBefore + Prefix + Separators + Digits
+        + "|(?-i:" + PseudonymTokenShape.BoundaryBefore + Prefix + Separators + @"\z)"
+        + @"|\A" + Separators + Digits;
 
-    public static string Replace(string text, string withheldWord) => Token().Replace(Fold(text), withheldWord);
+    private static readonly IReadOnlyDictionary<char, char> Confusables = BuildConfusables();
 
-    private static string Fold(string text)
+    public static string Replace(string text, string withheldWord)
+    {
+        var clean = Clean(text);
+        var skeleton = new StringBuilder(clean.Length);
+        var starts = new List<int>(clean.Length);
+        var ends = new List<int>(clean.Length);
+        var index = 0;
+        foreach (var rune in clean.EnumerateRunes())
+        {
+            var next = index + rune.Utf16SequenceLength;
+            foreach (var letter in SkeletonOf(rune))
+            {
+                skeleton.Append(letter);
+                starts.Add(index);
+                ends.Add(next);
+            }
+
+            index = next;
+        }
+
+        var result = new StringBuilder(clean.Length);
+        var copied = 0;
+        foreach (var match in Token().EnumerateMatches(skeleton.ToString()))
+        {
+            var from = starts[match.Index];
+            result.Append(clean, copied, from - copied).Append(withheldWord);
+            copied = ends[match.Index + match.Length - 1];
+        }
+
+        return result.Append(clean, copied, clean.Length - copied).ToString();
+    }
+
+    private static string Clean(string text)
     {
         var folded = LoneSurrogate().Replace(text, string.Empty).Normalize(NormalizationForm.FormKC);
-        return string.Concat(folded.Where(character => char.GetUnicodeCategory(character) != UnicodeCategory.Format));
+        var builder = new StringBuilder(folded.Length);
+        foreach (var rune in folded.EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format)
+            {
+                builder.Append(rune.ToString());
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static IEnumerable<char> SkeletonOf(Rune rune)
+    {
+        if (rune.IsAscii)
+        {
+            return [(char)rune.Value];
+        }
+
+        var letters = new List<char>();
+        foreach (var part in rune.ToString().Normalize(NormalizationForm.FormKD).EnumerateRunes())
+        {
+            if (IsInvisible(part))
+            {
+                continue;
+            }
+
+            foreach (var character in part.ToString())
+            {
+                letters.Add(Confusables.GetValueOrDefault(character, character));
+            }
+        }
+
+        return letters;
+    }
+
+    private static bool IsInvisible(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format
+        || (rune.IsBmp && SpokenTokenConfusables.Ignorable.Contains((char)rune.Value));
+
+    private static Dictionary<char, char> BuildConfusables()
+    {
+        var map = new Dictionary<char, char>();
+        for (var index = 0; index + 1 < SpokenTokenConfusables.Pairs.Length; index += SpokenTokenConfusables.PairWidth)
+        {
+            map[SpokenTokenConfusables.Pairs[index]] = SpokenTokenConfusables.Pairs[index + 1];
+        }
+
+        return map;
     }
 
     [GeneratedRegex(@"[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]")]

@@ -3,8 +3,9 @@
 /// <summary>
 /// Makes one sentence of an answer ready for the voice: markdown out (<see cref="TtsTextSanitizer"/>), the markers a sentence cut left
 /// unpaired out, every pseudonym token replaced by the withheld word of the language (<see cref="SpokenTokenFilter"/>), format
-/// characters out (<see cref="TextSanitizer.RemoveFormatCharacters"/>), trimmed. The length is not checked here: the route checks the
-/// input before, because a replaced token can be longer than the token.
+/// characters out (<see cref="TextSanitizer.RemoveFormatCharacters"/>), trimmed, and the token filter once more as the very last step,
+/// so no cleaning step can leave or create a token. The length is not checked here: the route checks the input, the handler the
+/// prepared text.
 /// </summary>
 /// <param name="raw">One sentence as the page shows it</param>
 /// <param name="language">The language of the voice; a language without a withheld word uses the English one</param>
@@ -25,6 +26,7 @@ public static partial class SpokenTextPreparer
         text = StrayMarker().Replace(text, string.Empty);
         text = SpokenTokenFilter.Replace(text, withheld);
         text = TextSanitizer.RemoveFormatCharacters(text).Trim();
+        text = SpokenTokenFilter.Replace(text, withheld).Trim();
         return text.Length == 0 ? null : text;
     }
 

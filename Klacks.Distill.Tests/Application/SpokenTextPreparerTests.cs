@@ -32,7 +32,7 @@ public class SpokenTextPreparerTests
     [Test]
     public void Bidi_and_zero_width_characters_are_removed()
     {
-        SpokenTextPreparer.Prepare("Hal​lo ‮Welt‬.", "de").ShouldBe("Hallo Welt.");
+        SpokenTextPreparer.Prepare("Hal\u200Blo \u202EWelt\u202C.", "de").ShouldBe("Hallo Welt.");
     }
 
     [Test]
@@ -52,7 +52,7 @@ public class SpokenTextPreparerTests
     [TestCase("```csharp")]
     [TestCase("|---|---|")]
     [TestCase("   ")]
-    [TestCase("​​")]
+    [TestCase("\u200B\u200B")]
     public void Only_markup_gives_nothing(string text)
     {
         SpokenTextPreparer.Prepare(text, "de").ShouldBeNull();
@@ -62,9 +62,36 @@ public class SpokenTextPreparerTests
     public void Unpaired_emphasis_markers_from_a_sentence_cut_are_removed()
     {
         SpokenTextPreparer.Prepare("**Wichtig: die Frist", "de").ShouldBe("Wichtig: die Frist");
-        SpokenTextPreparer.Prepare("läuft heute ab.**", "de").ShouldBe("läuft heute ab.");
+        SpokenTextPreparer.Prepare("l\u00E4uft heute ab.**", "de").ShouldBe("l\u00E4uft heute ab.");
         SpokenTextPreparer.Prepare("`halber Code", "de").ShouldBe("halber Code");
         SpokenTextPreparer.Prepare("## Titel ohne Ende", "de").ShouldBe("Titel ohne Ende");
+    }
+
+    [TestCase("NAME\U000E0020-0001")]
+    [TestCase("NA\U000E0041ME-0001")]
+    [TestCase("NAME\U0001BCA00001")]
+    [TestCase("N\U0001D173AME\U0001D17A-0001")]
+    [TestCase("NAME\uFE0F-0001")]
+    [TestCase("\u039D\u0391\u039C\u0395-0001")]
+    [TestCase("NAME,0001")]
+    public void A_token_hidden_by_characters_outside_the_basic_plane_is_not_spoken(string token)
+    {
+        SpokenTextPreparer.Prepare($"Frau {token} kommt.", "de").ShouldBe("Frau unbekannt kommt.");
+    }
+
+    [Test]
+    public void The_two_halves_of_a_token_cut_at_a_sentence_end_are_not_spoken()
+    {
+        SpokenTextPreparer.Prepare("Bitte schreibe heute an NAME\n", "de").ShouldBe("Bitte schreibe heute an unbekannt");
+        SpokenTextPreparer.Prepare("Bitte schreibe heute an NAME. ", "de").ShouldBe("Bitte schreibe heute an unbekannt");
+        SpokenTextPreparer.Prepare("0001 kommt morgen vorbei. ", "de").ShouldBe("unbekannt kommt morgen vorbei.");
+        SpokenTextPreparer.Prepare("**0001** kommt morgen vorbei.", "de").ShouldBe("unbekannt kommt morgen vorbei.");
+    }
+
+    [Test]
+    public void Accents_stay_in_the_spoken_text()
+    {
+        SpokenTextPreparer.Prepare("Z\u00FCrich, caf\u00E9 und NAME-0001.", "fr").ShouldBe("Z\u00FCrich, caf\u00E9 und inconnu.");
     }
 
     [Test]
