@@ -29,7 +29,7 @@ public partial class NetworkSourceCodeShapeGuardTests
     [
         "NotificationMessageMapper.cs", "NotificationCursorRule.cs", "NetworkHostRule.cs", "NetworkNotificationKind.cs",
         "NotificationReadMode.cs", "AddressedNotification.cs", "NotificationFirstReadRule.cs", "NotificationReadModeRule.cs",
-        "IChatSourceKindReader.cs", "AllowedRoute.cs",
+        "IChatSourceKindReader.cs", "AllowedRoute.cs", "NotificationReadContext.cs",
     ];
 
     [Test]

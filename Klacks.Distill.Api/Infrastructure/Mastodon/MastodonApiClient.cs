@@ -215,20 +215,7 @@ public sealed class MastodonApiClient(
         }
 
         var reply = await SendAsync(route, host, MastodonTokenRules.Normalize(token), path, query, cancellationToken);
-        if (reply.Kind != NetworkCallKind.Ok)
-        {
-            if (reply.ExceptionType is { } exceptionType)
-            {
-                logger.LogWarning(
-                    "Mastodon call {Route} for source account {AccountId} ended: {Kind} ({ExceptionType})",
-                    route, accountId, reply.Kind, exceptionType);
-            }
-            else
-            {
-                logger.LogWarning("Mastodon call {Route} for source account {AccountId} ended: {Kind}", route, accountId, reply.Kind);
-            }
-        }
-
+        NetworkCallLog.EndedIfFailed(logger, route, accountId, reply);
         return reply;
     }
 

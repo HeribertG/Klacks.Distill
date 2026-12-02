@@ -107,20 +107,7 @@ public sealed class HackerNewsApiClient(
         using var client = httpClientFactory.CreateClient(HackerNewsApiConstants.HttpClientName);
         using var request = new HttpRequestMessage(HttpMethod.Get, BuildUri(path));
         var reply = await BoundedJsonResponse.SendAsync(client, request, notFoundIsGone: false, options, cancellationToken);
-        if (reply.Kind != NetworkCallKind.Ok)
-        {
-            if (reply.ExceptionType is { } exceptionType)
-            {
-                logger.LogWarning(
-                    "Hacker News call {Route} for source account {AccountId} ended: {Kind} ({ExceptionType})",
-                    route, accountId, reply.Kind, exceptionType);
-            }
-            else
-            {
-                logger.LogWarning("Hacker News call {Route} for source account {AccountId} ended: {Kind}", route, accountId, reply.Kind);
-            }
-        }
-
+        NetworkCallLog.EndedIfFailed(logger, route, accountId, reply);
         return reply;
     }
 

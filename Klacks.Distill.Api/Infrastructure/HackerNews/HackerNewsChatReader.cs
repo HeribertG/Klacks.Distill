@@ -137,14 +137,11 @@ public sealed class HackerNewsChatReader(HackerNewsApiClient client, IDistillClo
             return new ChatStoredFetch(ChatStoredStatus.Gone);
         }
 
-        var mode = messageRef.ExcludedFromAi
-            ? SourceProcessingMode.NotifyOnly
-            : NotificationReadModeRule.StricterMode(SourceProcessingMode.Distill, account);
         return new ChatStoredFetch(
             ChatStoredStatus.Found,
             NotificationMessageMapper.ToMessage(
                 reply, MessagePlatform.HackerNews, messageRef.ExternalId, messageRef.Subject,
-                NotificationReadModeRule.ReadModeOf(mode, account), ChatBacklog.BoundaryOf(account, now)));
+                NotificationReadModeRule.StoredModeOf(account, messageRef.ExcludedFromAi), ChatBacklog.BoundaryOf(account, now)));
     }
 
     private static HackerNewsItem ParentStub(string parentId) => new(parentId, null, null, null, null, null, null, [], false, false);

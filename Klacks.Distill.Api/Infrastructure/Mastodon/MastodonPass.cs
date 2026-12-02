@@ -39,14 +39,10 @@ internal sealed class MastodonPass
         Known = knownExternalIds;
         NowUtc = nowUtc;
         _cursors = cursors;
-        Stored = cursors.FirstOrDefault(cursor => cursor.CursorKind == ChatCursorKind.NotificationList);
-        StoredId = MastodonId.IsId(Stored?.LastTs) ? Stored!.LastTs : null;
-        Boundary = ChatBacklog.BoundaryOf(account, nowUtc);
-        BacklogBudget = ChatBacklog.Remaining(account, nowUtc);
-        ReadMode = NotificationReadModeRule.ReadModeOf(NotificationReadModeRule.StricterMode(mode, account), account);
-        var floorUtc = RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays);
-        WindowStart = RetentionFloor.NoEarlierThan(BacklogBudget > 0 ? ChatBacklog.WindowStart(Boundary) : Boundary, floorUtc);
+        Context = NotificationReadContext.Create(account, mode, cursors, nowUtc, MastodonId.IsId);
     }
+
+    internal NotificationReadContext Context { get; }
 
     internal SourceAccount Account { get; }
 
@@ -56,19 +52,19 @@ internal sealed class MastodonPass
 
     internal DateTime NowUtc { get; }
 
-    internal ChatCursor? Stored { get; }
+    internal ChatCursor? Stored => Context.Stored;
 
-    internal string? StoredId { get; }
+    internal string? StoredId => Context.StoredId;
 
-    internal bool IsFirstRead => StoredId is null;
+    internal bool IsFirstRead => Context.IsFirstRead;
 
-    internal DateTime Boundary { get; }
+    internal DateTime Boundary => Context.Boundary;
 
-    internal int BacklogBudget { get; }
+    internal int BacklogBudget => Context.BacklogBudget;
 
-    internal DateTime WindowStart { get; }
+    internal DateTime WindowStart => Context.WindowStart;
 
-    internal NotificationReadMode ReadMode { get; }
+    internal NotificationReadMode ReadMode => Context.ReadMode;
 
     internal int PagesRead { get; private set; }
 

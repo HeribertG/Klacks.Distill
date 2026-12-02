@@ -64,35 +64,32 @@ internal sealed class HackerNewsPass
         _cursors = cursors;
         _known = knownExternalIds;
         _ownUserName = account.ExternalUserId ?? string.Empty;
-        Stored = cursors.FirstOrDefault(cursor => cursor.CursorKind == ChatCursorKind.NotificationList);
-        StoredId = HackerNewsId.IsItemId(Stored?.LastTs) ? Stored!.LastTs : null;
-        Boundary = ChatBacklog.BoundaryOf(account, nowUtc);
-        BacklogBudget = ChatBacklog.Remaining(account, nowUtc);
-        ReadMode = NotificationReadModeRule.ReadModeOf(NotificationReadModeRule.StricterMode(mode, account), account);
-        var floorUtc = RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays);
-        WindowStart = RetentionFloor.NoEarlierThan(BacklogBudget > 0 ? ChatBacklog.WindowStart(Boundary) : Boundary, floorUtc);
-        WatchStart = RetentionFloor.NoEarlierThan(nowUtc.AddDays(-HackerNewsDefaults.WatchDays), floorUtc);
+        Context = NotificationReadContext.Create(account, mode, cursors, nowUtc, HackerNewsId.IsItemId);
+        WatchStart = RetentionFloor.NoEarlierThan(
+            nowUtc.AddDays(-HackerNewsDefaults.WatchDays), RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays));
     }
+
+    internal NotificationReadContext Context { get; }
 
     internal SourceAccount Account { get; }
 
     internal DateTime NowUtc { get; }
 
-    internal ChatCursor? Stored { get; }
+    internal ChatCursor? Stored => Context.Stored;
 
-    internal string? StoredId { get; }
+    internal string? StoredId => Context.StoredId;
 
-    internal bool IsFirstRead => StoredId is null;
+    internal bool IsFirstRead => Context.IsFirstRead;
 
-    internal DateTime Boundary { get; }
+    internal DateTime Boundary => Context.Boundary;
 
-    internal int BacklogBudget { get; }
+    internal int BacklogBudget => Context.BacklogBudget;
 
-    internal DateTime WindowStart { get; }
+    internal DateTime WindowStart => Context.WindowStart;
 
     internal DateTime WatchStart { get; }
 
-    internal NotificationReadMode ReadMode { get; }
+    internal NotificationReadMode ReadMode => Context.ReadMode;
 
     internal bool WatchComplete { get; private set; }
 

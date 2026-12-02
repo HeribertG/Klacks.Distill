@@ -28,6 +28,15 @@ public class NotificationReadModeRuleTests
         NotificationReadModeRule.ReadModeOf(SourceProcessingMode.Distill, account).ShouldBe(NotificationReadMode.Text);
     }
 
+    [TestCase(false, SourceProcessingMode.Distill, true, NotificationReadMode.Text)]
+    [TestCase(true, SourceProcessingMode.Distill, true, NotificationReadMode.Preview)]
+    [TestCase(true, SourceProcessingMode.Distill, false, NotificationReadMode.None)]
+    [TestCase(false, SourceProcessingMode.NotifyOnly, true, NotificationReadMode.Preview)]
+    [TestCase(false, SourceProcessingMode.NotifyOnly, false, NotificationReadMode.None)]
+    public void A_stored_entry_is_read_as_text_only_when_not_excluded_and_the_account_is_distill(
+        bool excludedFromAi, SourceProcessingMode stored, bool notifyPreview, NotificationReadMode expected) =>
+        NotificationReadModeRule.StoredModeOf(Account(stored, notifyPreview), excludedFromAi).ShouldBe(expected);
+
     private static SourceAccount Account(SourceProcessingMode mode, bool notifyPreview) => new()
     {
         Kind = SourceKind.Mastodon,
