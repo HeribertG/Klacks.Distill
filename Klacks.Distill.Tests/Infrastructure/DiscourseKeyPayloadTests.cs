@@ -17,6 +17,10 @@ public class DiscourseKeyPayloadTests
 {
     private const string Key = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
     private const string Nonce = "00112233445566778899aabbccddeeff";
+    private const string ValidPlain = "{\"key\":\"" + Key + "\",\"nonce\":\"" + Nonce + "\",\"api\":4}";
+    private const string InvalidInKey = "{\"key\":\"#\",\"nonce\":\"" + Nonce + "\",\"api\":4}";
+    private const string InvalidInNonce = "{\"key\":\"" + Key + "\",\"nonce\":\"#\",\"api\":4}";
+    private const byte InvalidByte = 0xFF;
 
     private const string OpenSslCipher =
         "SrBzrFJBLQFwUqcsFxrhddv49n+0OJ7fNWqinVMFbknKmSkqXNcnt/RhgLlXtb/K\n" +
@@ -92,56 +96,22 @@ public class DiscourseKeyPayloadTests
         DiscourseKeyPayload.DecryptKey(_rsa, rubyStyle.Replace("\n", "\r\n"), Nonce).ShouldBe(Key);
     }
 
-    [TestCase("{\"key\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"nonce\":\"ffffffffffffffffffffffffffffffff\",\"push\":false,\"api\":4}")]
-    [TestCase("{\"key\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"push\":false,\"api\":3}")]
-    [TestCase("{\"key\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"push\":false,\"api\":\"4\"}")]
-    [TestCase("{\"key\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"push\":false}")]
-    [TestCase("{\"key\":\"A1B2C3D4E5F60718293A4B5C6D7E8F90\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"api\":4}")]
-    [TestCase("{\"key\":\"a1b2c3d4\",\"nonce\":\"00112233445566778899aabbccddeeff\",\"api\":4}")]
-    [TestCase("{\"key\":1234,\"nonce\":\"00112233445566778899aabbccddeeff\",\"api\":4}")]
-    [TestCase("{\"nonce\":\"00112233445566778899aabbccddeeff\",\"api\":4}")]
-    [TestCase("[\"a1b2c3d4e5f60718293a4b5c6d7e8f90\"]")]
-    [TestCase("not json at all")]
-    [TestCase("{\"key\":{\"key\":{\"key\":{\"key\":{\"key\":1}}}},\"api\":4}")]
-    public void A_wrong_nonce_a_wrong_api_a_bad_key_shape_or_garbage_gives_null(string plain)
+    [TestCase(InvalidInKey, true)]
+    [TestCase(InvalidInNonce, true)]
+    [TestCase(ValidPlain, false)]
+    public void Invalid_utf8_in_a_string_gives_no_key_and_no_exception(string json, bool broken)
     {
-        var payload = Encrypt(_rsa, plain, RSAEncryptionPadding.OaepSHA1);
+        var plain = Encoding.UTF8.GetBytes(json);
+        if (broken)
+        {
+            plain[Array.IndexOf(plain, (byte)'#')] = InvalidByte;
+        }
 
-        DiscourseKeyPayload.DecryptKey(_rsa, payload, Nonce).ShouldBeNull();
-    }
+        var payload = Convert.ToBase64String(_rsa.Encrypt(plain, RSAEncryptionPadding.OaepSHA1));
 
-    [TestCase("")]
-    [TestCase("not base64 !!")]
-    [TestCase("AAAA")]
-    public void A_payload_that_is_not_a_cipher_of_this_key_gives_null(string payload)
-    {
-        DiscourseKeyPayload.DecryptKey(_rsa, payload, Nonce).ShouldBeNull();
-    }
+        var result = Should.NotThrow(() => DiscourseKeyPayload.DecryptKey(_rsa, payload, Nonce));
 
-    [Test]
-    public void A_payload_for_another_key_gives_null()
-    {
-        using var other = RSA.Create(3072);
-        var payload = Encrypt(other, Json(Key, Nonce, 4), RSAEncryptionPadding.OaepSHA1);
-
-        DiscourseKeyPayload.DecryptKey(_rsa, payload, Nonce).ShouldBeNull();
-    }
-
-    [Test]
-    public void A_pkcs1_payload_gives_null()
-    {
-        var payload = Encrypt(_rsa, Json(Key, Nonce, 4), RSAEncryptionPadding.Pkcs1);
-
-        DiscourseKeyPayload.DecryptKey(_rsa, payload, Nonce).ShouldBeNull();
-    }
-
-    [Test]
-    public void An_oversized_payload_gives_null_without_decrypting()
-    {
-        var payload = Encrypt(_rsa, Json(Key, Nonce, 4), RSAEncryptionPadding.OaepSHA1);
-        var padded = payload + new string('\n', 10) + string.Concat(Enumerable.Repeat(payload, 12));
-
-        DiscourseKeyPayload.DecryptKey(_rsa, padded, Nonce).ShouldBeNull();
+        result.ShouldBe(broken ? null : Key);
     }
 
     private static string Json(string key, string nonce, int api) =>

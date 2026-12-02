@@ -6,7 +6,7 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 
 /// <summary>
 /// Reads members of an untrusted JSON answer without ever throwing: a member that is missing or has another JSON type reads as
-/// absent.
+/// absent; so does a string that is not valid UTF-8.
 /// </summary>
 internal static class MastodonJsonReader
 {
@@ -16,7 +16,19 @@ internal static class MastodonJsonReader
     internal static string? ReadString(JsonElement element, string name)
     {
         var child = Child(element, name);
-        return child.ValueKind == JsonValueKind.String ? child.GetString() : null;
+        if (child.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        try
+        {
+            return child.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     internal static bool ReadBool(JsonElement element, string name) => Child(element, name).ValueKind == JsonValueKind.True;

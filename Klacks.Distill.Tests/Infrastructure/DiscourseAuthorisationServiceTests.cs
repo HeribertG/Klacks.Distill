@@ -146,7 +146,7 @@ public class DiscourseAuthorisationServiceTests
         }
 
         _forum.Http.RequestsFor("user-api-key/device.json").ShouldBeEmpty();
-        _store.HasRoom(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
     }
 
     [TestCase(HttpStatusCode.Forbidden, StartDiscourseAuthorisationResult.ScopeNotAllowed)]
@@ -160,7 +160,7 @@ public class DiscourseAuthorisationServiceTests
 
         start.Result.ShouldBe(expected);
         start.AttemptId.ShouldBeNull();
-        _store.HasRoom(Now).ShouldBeTrue();
+        _store.TryReserve(Now).ShouldBeTrue();
     }
 
     [Test]
@@ -415,6 +415,44 @@ public class DiscourseAuthorisationServiceTests
         logged.ShouldNotContain(_forum.PostedNonce!);
     }
 
+    [Test]
+    public async Task Concurrent_starts_never_exceed_the_pending_limit_and_never_probe_beyond_it()
+    {
+        var gate = new GateHandler(_forum.Http, "user-api-key/new");
+        var service = CreateService(gate);
+
+        var starts = Enumerable.Range(0, 5).Select(_ => Task.Run(() => service.StartAsync(Host, Options, null, null, CancellationToken.None))).ToList();
+        await gate.WaitUntilHeldAsync(3);
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        gate.Release();
+        var results = (await Task.WhenAll(starts)).Select(start => start.Result).ToList();
+
+        results.Count(result => result == StartDiscourseAuthorisationResult.Started).ShouldBe(3);
+        results.Count(result => result == StartDiscourseAuthorisationResult.TooManyPending).ShouldBe(2);
+        _forum.Http.RequestsFor("user-api-key/new").Count.ShouldBe(3);
+        _forum.Http.RequestsFor("user-api-key/device.json").Count.ShouldBe(3);
+    }
+
+    [Test]
+    public async Task A_failed_start_gives_its_slot_back_on_every_path()
+    {
+        _forum.Http.On("user-api-key/new", _ => FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            (await StartAsync()).Result.ShouldBe(StartDiscourseAuthorisationResult.ServerUnavailable);
+        }
+
+        _forum.Http.On("user-api-key/new", _ => FakeHttpAnswer.WithStatus(HttpStatusCode.OK, _forum.ProbeHeaders));
+        _forum.DeviceAnswer = new FakeHttpAnswer(HttpStatusCode.TooManyRequests, "{}");
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            (await StartAsync()).Result.ShouldBe(StartDiscourseAuthorisationResult.RateLimited);
+        }
+
+        _forum.DeviceAnswer = null;
+        (await StartAsync()).Result.ShouldBe(StartDiscourseAuthorisationResult.Started);
+    }
+
     private async Task<PendingDiscourseAuthorisation> PendingOf(DiscourseAuthorisationStart start)
     {
         await Task.CompletedTask;
@@ -423,12 +461,12 @@ public class DiscourseAuthorisationServiceTests
 
     private Task<DiscourseAuthorisationStart> StartAsync() => _service.StartAsync(Host, Options, null, null, CancellationToken.None);
 
-    private DiscourseAuthorisationService CreateService()
+    private DiscourseAuthorisationService CreateService(HttpMessageHandler? inner = null)
     {
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ =>
         {
-            var http = new HttpClient(new DiscourseAuthorisationGuardHandler { InnerHandler = _forum.Http }, disposeHandler: false);
+            var http = new HttpClient(new DiscourseAuthorisationGuardHandler { InnerHandler = inner ?? _forum.Http }, disposeHandler: false);
             NetworkHttpClientSetup.ApplyDefaultHeaders(http, DiscourseAuthorisationConstants.ClientOptions);
             return http;
         });

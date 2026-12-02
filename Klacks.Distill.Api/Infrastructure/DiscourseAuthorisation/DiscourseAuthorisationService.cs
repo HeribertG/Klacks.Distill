@@ -54,21 +54,23 @@ public sealed class DiscourseAuthorisationService(
             return new DiscourseAuthorisationStart(StartDiscourseAuthorisationResult.InvalidForum);
         }
 
-        if (!store.HasRoom(now))
+        if (!store.TryReserve(now))
         {
             return new DiscourseAuthorisationStart(StartDiscourseAuthorisationResult.TooManyPending);
         }
 
-        var probe = await client.ProbeAsync(host, cancellationToken);
-        if (probe.Kind != DiscourseProbeKind.Ok)
-        {
-            logger.LogInformation("A Discourse authorisation did not start: {Kind}", probe.Kind);
-            return new DiscourseAuthorisationStart(StartResultOf(probe.Kind), RetryAfterSeconds: probe.RetryAfterSeconds);
-        }
-
-        var rsa = RSA.Create(DiscourseDefaults.RsaKeyBits);
+        var committed = false;
+        RSA? rsa = null;
         try
         {
+            var probe = await client.ProbeAsync(host, cancellationToken);
+            if (probe.Kind != DiscourseProbeKind.Ok)
+            {
+                logger.LogInformation("A Discourse authorisation did not start: {Kind}", probe.Kind);
+                return new DiscourseAuthorisationStart(StartResultOf(probe.Kind), RetryAfterSeconds: probe.RetryAfterSeconds);
+            }
+
+            rsa = RSA.Create(DiscourseDefaults.RsaKeyBits);
             var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(DiscourseDefaults.NonceBytes));
             var requestedClientId = clientId ?? Guid.NewGuid().ToString(ClientIdFormat, CultureInfo.InvariantCulture);
             var request = await client.RequestDeviceCodeAsync(
@@ -84,11 +86,8 @@ public sealed class DiscourseAuthorisationService(
                 Guid.NewGuid(), host, probe.Title ?? string.Empty, requestedClientId, nonce, rsa, device.DeviceCode,
                 now.AddSeconds(device.ExpiresInSeconds), now.AddSeconds(device.IntervalSeconds), device.IntervalSeconds, options,
                 renewAccountId);
-            if (!store.TryAdd(pending, now))
-            {
-                return new DiscourseAuthorisationStart(StartDiscourseAuthorisationResult.TooManyPending);
-            }
-
+            store.Commit(pending);
+            committed = true;
             rsa = null;
             logger.LogInformation("Discourse authorisation {AttemptId} started", pending.Id);
             return new DiscourseAuthorisationStart(
@@ -98,6 +97,10 @@ public sealed class DiscourseAuthorisationService(
         finally
         {
             rsa?.Dispose();
+            if (!committed)
+            {
+                store.Release();
+            }
         }
     }
 

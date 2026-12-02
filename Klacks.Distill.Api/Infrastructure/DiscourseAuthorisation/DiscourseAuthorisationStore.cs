@@ -7,34 +7,46 @@ namespace Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 /// <summary>
 /// The pending Discourse authorisations, in memory only (a restart loses them; the owner starts again). At most
 /// <see cref="DiscourseDefaults.MaxPendingAuthorisations"/> are held; every access first sweeps the attempts whose deadline has passed
-/// and disposes their RSA keys. Removing an attempt disposes its key. Counting, adding and sweeping happen under one lock.
+/// and disposes their RSA keys. Removing an attempt disposes its key. A start first reserves its slot (<see cref="TryReserve"/>), so
+/// concurrent starts can never exceed the limit or probe a forum beyond it, and then either commits the attempt into that slot
+/// (<see cref="Commit"/>) or gives the slot back (<see cref="Release"/>). Counting, reserving, adding and sweeping happen under one
+/// lock.
 /// </summary>
 public sealed class DiscourseAuthorisationStore
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, PendingDiscourseAuthorisation> _pending = [];
+    private int _reserved;
 
-    internal bool HasRoom(DateTime nowUtc)
+    internal bool TryReserve(DateTime nowUtc)
     {
         lock (_gate)
         {
             SweepLocked(nowUtc);
-            return _pending.Count < DiscourseDefaults.MaxPendingAuthorisations;
-        }
-    }
-
-    internal bool TryAdd(PendingDiscourseAuthorisation pending, DateTime nowUtc)
-    {
-        lock (_gate)
-        {
-            SweepLocked(nowUtc);
-            if (_pending.Count >= DiscourseDefaults.MaxPendingAuthorisations || _pending.ContainsKey(pending.Id))
+            if (_pending.Count + _reserved >= DiscourseDefaults.MaxPendingAuthorisations)
             {
                 return false;
             }
 
-            _pending[pending.Id] = pending;
+            _reserved++;
             return true;
+        }
+    }
+
+    internal void Release()
+    {
+        lock (_gate)
+        {
+            _reserved = Math.Max(0, _reserved - 1);
+        }
+    }
+
+    internal void Commit(PendingDiscourseAuthorisation pending)
+    {
+        lock (_gate)
+        {
+            _reserved = Math.Max(0, _reserved - 1);
+            _pending[pending.Id] = pending;
         }
     }
 

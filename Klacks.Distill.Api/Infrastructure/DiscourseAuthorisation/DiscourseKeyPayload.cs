@@ -78,7 +78,7 @@ internal static class DiscourseKeyPayload
                     ? key.GetString()
                     : null;
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             return null;
         }

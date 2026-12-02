@@ -28,10 +28,51 @@ public class DiscourseAuthorisationStoreTests
         var store = new DiscourseAuthorisationStore();
         var attempts = Enumerable.Range(0, 4).Select(_ => Pending(Now.AddMinutes(10))).ToList();
 
-        attempts.Take(3).ShouldAllBe(attempt => store.TryAdd(attempt, Now));
-        store.HasRoom(Now).ShouldBeFalse();
-        store.TryAdd(attempts[3], Now).ShouldBeFalse();
+        attempts.Take(3).ShouldAllBe(attempt => Add(store, attempt));
+        store.TryReserve(Now).ShouldBeFalse();
+        Add(store, attempts[3]).ShouldBeFalse();
         attempts[3].IsDisposed.ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_reserved_slot_counts_until_it_is_committed_or_released()
+    {
+        var store = new DiscourseAuthorisationStore();
+
+        Enumerable.Range(0, 3).ShouldAllBe(_ => store.TryReserve(Now));
+        store.TryReserve(Now).ShouldBeFalse();
+
+        store.Release();
+        store.TryReserve(Now).ShouldBeTrue();
+        store.TryReserve(Now).ShouldBeFalse();
+
+        var committed = Pending(Now.AddMinutes(10));
+        store.Commit(committed);
+        store.Get(committed.Id, Now).ShouldBe(committed);
+        store.TryReserve(Now).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Concurrent_reservations_never_exceed_the_limit()
+    {
+        var store = new DiscourseAuthorisationStore();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ => Task.Run(() => store.TryReserve(Now))));
+
+        results.Count(reserved => reserved).ShouldBe(3);
+    }
+
+    [Test]
+    public void A_swept_attempt_frees_its_slot_but_a_reservation_survives_the_sweep()
+    {
+        var store = new DiscourseAuthorisationStore();
+        Add(store, Pending(Now.AddMinutes(1)));
+        store.TryReserve(Now).ShouldBeTrue();
+        store.TryReserve(Now).ShouldBeTrue();
+        store.TryReserve(Now).ShouldBeFalse();
+
+        store.TryReserve(Now.AddMinutes(2)).ShouldBeTrue();
+        store.TryReserve(Now.AddMinutes(2)).ShouldBeFalse();
     }
 
     [Test]
@@ -40,15 +81,15 @@ public class DiscourseAuthorisationStoreTests
         var store = new DiscourseAuthorisationStore();
         var expiring = Pending(Now.AddMinutes(1));
         var lasting = Pending(Now.AddMinutes(10));
-        store.TryAdd(expiring, Now);
-        store.TryAdd(lasting, Now);
+        Add(store, expiring);
+        Add(store, lasting);
 
         store.Get(lasting.Id, Now.AddMinutes(2)).ShouldBe(lasting);
 
         store.Get(expiring.Id, Now.AddMinutes(2)).ShouldBeNull();
         expiring.IsDisposed.ShouldBeTrue();
         lasting.IsDisposed.ShouldBeFalse();
-        store.HasRoom(Now.AddMinutes(2)).ShouldBeTrue();
+        store.TryReserve(Now.AddMinutes(2)).ShouldBeTrue();
     }
 
     [Test]
@@ -56,7 +97,7 @@ public class DiscourseAuthorisationStoreTests
     {
         var store = new DiscourseAuthorisationStore();
         var attempt = Pending(Now.AddMinutes(10));
-        store.TryAdd(attempt, Now);
+        Add(store, attempt);
 
         store.Get(attempt.Id, Now).ShouldBe(attempt);
         store.Get(attempt.Id, Now).ShouldBe(attempt);
@@ -68,6 +109,34 @@ public class DiscourseAuthorisationStoreTests
         store.Get(attempt.Id, Now).ShouldBeNull();
         store.Remove(attempt.Id);
         store.Remove(Guid.NewGuid());
+    }
+
+    [Test]
+    public void The_private_key_is_disposed_right_after_it_decrypted_the_key()
+    {
+        using var rsa = RSA.Create(2048);
+        var attempt = PendingWith(rsa);
+        var payload = Convert.ToBase64String(rsa.Encrypt(
+            System.Text.Encoding.UTF8.GetBytes("{\"key\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"nonce\":\"" + Nonce + "\",\"api\":4}"),
+            RSAEncryptionPadding.OaepSHA1));
+
+        attempt.DecryptKey(payload).ShouldBe("a1b2c3d4e5f60718293a4b5c6d7e8f90");
+
+        Should.Throw<ObjectDisposedException>(() => rsa.ExportParameters(true));
+        attempt.DecryptKey(payload).ShouldBeNull();
+        attempt.IsDisposed.ShouldBeFalse();
+        Should.NotThrow(attempt.Dispose);
+    }
+
+    [Test]
+    public void A_payload_that_fails_to_decrypt_keeps_the_private_key()
+    {
+        using var rsa = RSA.Create(2048);
+        var attempt = PendingWith(rsa);
+
+        attempt.DecryptKey("AAAA").ShouldBeNull();
+
+        Should.NotThrow(() => rsa.ExportParameters(true));
     }
 
     [Test]
@@ -96,8 +165,21 @@ public class DiscourseAuthorisationStoreTests
         text.ShouldNotContain("Forum Title");
     }
 
-    private static PendingDiscourseAuthorisation Pending(DateTime expiresUtc) =>
+    private static bool Add(DiscourseAuthorisationStore store, PendingDiscourseAuthorisation attempt)
+    {
+        if (!store.TryReserve(Now))
+        {
+            return false;
+        }
+
+        store.Commit(attempt);
+        return true;
+    }
+
+    private static PendingDiscourseAuthorisation Pending(DateTime expiresUtc) => PendingWith(RSA.Create(2048), expiresUtc);
+
+    private static PendingDiscourseAuthorisation PendingWith(RSA rsa, DateTime? expiresUtc = null) =>
         new(
-            Guid.NewGuid(), Host, "Forum Title", ClientId, Nonce, RSA.Create(2048), DeviceCode, expiresUtc, Now, 5,
+            Guid.NewGuid(), Host, "Forum Title", ClientId, Nonce, rsa, DeviceCode, expiresUtc ?? Now.AddMinutes(10), Now, 5,
             new DiscourseAuthorisationOptions(null, SourceProcessingMode.Distill, true, null), null);
 }

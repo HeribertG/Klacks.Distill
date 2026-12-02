@@ -9,7 +9,8 @@ namespace Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 /// One pending Discourse authorisation, in memory only: the forum host and title, the client id, the nonce, the RSA private key, the
 /// device code, the deadline, when the forum may be asked next, the owner's options, the account a renewal is for, and, once the key
 /// was collected, the key in protected form. At most one poll runs at a time (<see cref="TryBeginPoll"/>); the private key is used
-/// and disposed under one lock, so a sweep never disposes it in the middle of a decryption. Its string form shows the attempt id and
+/// and disposed under one lock, so a sweep never disposes it in the middle of a decryption; it is also disposed right after the first
+/// successful decryption, as it has no further use. Its string form shows the attempt id and
 /// the renewed account id only.
 /// </summary>
 internal sealed class PendingDiscourseAuthorisation : IDisposable
@@ -18,6 +19,7 @@ internal sealed class PendingDiscourseAuthorisation : IDisposable
     private readonly RSA _privateKey;
     private int _polling;
     private bool _disposed;
+    private bool _keyReleased;
 
     /// <param name="id">The opaque attempt id</param>
     /// <param name="host">The normalised forum host</param>
@@ -99,7 +101,19 @@ internal sealed class PendingDiscourseAuthorisation : IDisposable
     {
         lock (_keyGate)
         {
-            return _disposed ? null : DiscourseKeyPayload.DecryptKey(_privateKey, payload, Nonce);
+            if (_disposed || _keyReleased)
+            {
+                return null;
+            }
+
+            var key = DiscourseKeyPayload.DecryptKey(_privateKey, payload, Nonce);
+            if (key is not null)
+            {
+                _keyReleased = true;
+                _privateKey.Dispose();
+            }
+
+            return key;
         }
     }
 
