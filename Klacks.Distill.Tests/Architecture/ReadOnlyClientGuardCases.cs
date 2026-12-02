@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
 
 namespace Klacks.Distill.Tests.Architecture;
@@ -20,5 +21,15 @@ internal static class ReadOnlyClientGuardCases
         ["api/v1/apps/verify_credentials", "api/v1/accounts/verify_credentials", "api/v1/notifications", "api/v1/notifications/{id}"],
         MastodonApiConstants.UserAgent);
 
-    internal static IReadOnlyList<ReadOnlyClientGuardCase> All { get; } = [Mastodon];
+    internal static readonly ReadOnlyClientGuardCase HackerNews = new(
+        "HackerNews",
+        "Infrastructure/HackerNews/",
+        "HackerNews",
+        "HackerNewsApiClient.cs",
+        "HackerNewsApiConstants.cs",
+        "HackerNewsApiConstants.HttpClientName",
+        ["v0/user/{user}.json", "v0/item/{item}.json"],
+        HackerNewsApiConstants.UserAgent);
+
+    internal static IReadOnlyList<ReadOnlyClientGuardCase> All { get; } = [Mastodon, HackerNews];
 }

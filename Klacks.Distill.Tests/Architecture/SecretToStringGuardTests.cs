@@ -35,7 +35,7 @@ public class SecretToStringGuardTests
     [
         "Klacks.Distill.Api.Application", "Klacks.Distill.Api.Domain", "Klacks.Distill.Api.Infrastructure.Telegram",
         "Klacks.Distill.Api.Infrastructure.LinkedDevices", "Klacks.Distill.Api.Infrastructure.Mastodon",
-        "Klacks.Distill.Api.Infrastructure.Network",
+        "Klacks.Distill.Api.Infrastructure.Network", "Klacks.Distill.Api.Infrastructure.HackerNews",
     ];
 
     [Test]

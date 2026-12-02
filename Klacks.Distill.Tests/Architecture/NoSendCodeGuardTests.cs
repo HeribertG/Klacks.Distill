@@ -83,6 +83,11 @@ public partial class NoSendCodeGuardTests
         "oauth/token",
         "api/v1/statuses",
         "api/v1/follow",
+        "ycombinator.com/vote",
+        "ycombinator.com/comment",
+        "ycombinator.com/reply",
+        "ycombinator.com/login",
+        "hn.algolia.com",
     ];
 
     private static readonly string[] MastodonWriteFragmentsOfTheDocumentation =

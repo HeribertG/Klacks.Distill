@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Network;
 using Shouldly;
@@ -43,6 +44,7 @@ public class MessageContentToStringGuardTests
         "Klacks.Distill.Api.Application.Services",
         "Klacks.Distill.Api.Infrastructure.LinkedDevices",
         "Klacks.Distill.Api.Infrastructure.Mastodon",
+        "Klacks.Distill.Api.Infrastructure.HackerNews",
         "Klacks.Distill.Api.Application.Assistant",
         "Klacks.Distill.Api.Application.Assistant.Resources",
         "Klacks.Distill.Api.Application.Assistant.Skills",
@@ -103,6 +105,28 @@ public class MessageContentToStringGuardTests
         }
 
         texts[0].ShouldContain(IdentityId);
+    }
+
+    [Test]
+    public void The_hacker_news_records_print_no_name_title_or_text()
+    {
+        var item = new HackerNewsItem(
+            IdentityId, "story", IdentityNameMarker, null, "<p>" + Marker + "</p>", IdentityAcctMarker, null, [IdentityId], false, false);
+
+        var texts = new[]
+        {
+            item.ToString(),
+            NetworkCallResult<HackerNewsItem>.Ok(item).ToString(),
+            new HackerNewsUser(IdentityNameMarker, [IdentityId]).ToString(),
+            new HackerNewsReplyCandidate(IdentityId, item).ToString(),
+        };
+
+        foreach (var text in texts)
+        {
+            text.ShouldNotContain(Marker);
+            text.ShouldNotContain(IdentityNameMarker);
+            text.ShouldNotContain(IdentityAcctMarker);
+        }
     }
 
     private static IEnumerable<Type> ContentRecords() =>
