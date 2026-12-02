@@ -19,6 +19,7 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   TelegramUnreachable: 'connection-test.kind.telegram-unreachable',
   MastodonMissingScope: 'connection-test.kind.mastodon-missing-scope',
   MastodonRateLimited: 'connection-test.kind.mastodon-rate-limited',
+  HackerNewsUserNotFound: 'connection-test.kind.hacker-news-user-not-found',
 };
 
 export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
@@ -43,6 +44,13 @@ export const MASTODON_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTe
   MastodonRateLimited: 'connection-test.kind.mastodon-rate-limited',
 };
 
+export const HACKER_NEWS_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
+  Connected: 'connection-test.kind.hacker-news-connected',
+  HackerNewsUserNotFound: 'connection-test.kind.hacker-news-user-not-found',
+  Failed: 'connection-test.kind.hacker-news-failed',
+};
+
+export const HACKER_NEWS_TEST_FALLBACK_KEY = 'connection-test.kind.hacker-news-failed';
 export const MASTODON_TEST_FALLBACK_KEY = 'connection-test.kind.mastodon-failed';
 export const TELEGRAM_TEST_FALLBACK_KEY = 'connection-test.kind.telegram-failed';
 export const REMOTE_LOGOUT_FAILED_KEY = 'mailboxes.delete.remote-logout-failed';

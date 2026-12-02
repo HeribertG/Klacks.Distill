@@ -3,6 +3,7 @@
 export const SLACK_KIND_KEY = 'mailboxes.kind.slack';
 export const TELEGRAM_KIND_KEY = 'mailboxes.kind.telegram';
 export const MASTODON_KIND_KEY = 'mailboxes.kind.mastodon';
+export const HACKER_NEWS_KIND_KEY = 'mailboxes.kind.hacker-news';
 export const MICROSOFT_SIGN_IN_KEY = 'mailboxes.sign-in.microsoft';
 export const PASSWORD_SIGN_IN_KEY = 'mailboxes.sign-in.password';
 export const UNKNOWN_KIND_KEY = 'mailboxes.kind.unknown';

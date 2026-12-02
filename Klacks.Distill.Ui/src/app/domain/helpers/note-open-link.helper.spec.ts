@@ -11,6 +11,7 @@ const SLACK = 'https://team.slack.com/archives/D1/p1';
 const TELEGRAM = 'https://t.me/c/1234567890/88';
 const MASTODON = 'https://mastodon.example/web/statuses/112233';
 const INSTANCE = 'mastodon.example';
+const HACKER_NEWS = 'https://news.ycombinator.com/item?id=2921983';
 
 const note = (overrides: Partial<NoteListItem>): NoteListItem =>
   ({
@@ -42,6 +43,22 @@ describe('note open links', () => {
       expect(directOpenLink(post)).toBeNull();
       expect(noteOpenAction(post, INSTANCE)).toBe('direct');
       expect(noteOpenAction(post, null)).toBe('none');
+    });
+
+    it('accepts the exact link of a Hacker News note on news.ycombinator.com only, and needs no instance host', () => {
+      const reply = direct('Exact', HACKER_NEWS, { platform: 'HackerNews', chatContext: 'Reply' });
+
+      expect(directOpenLink(reply)).toBe(HACKER_NEWS);
+      expect(noteOpenAction(reply)).toBe('direct');
+      expect(directOpenLink(direct('Exact', 'https://evil.example/item?id=1', { platform: 'HackerNews', chatContext: 'Reply' }))).toBeNull();
+      expect(directOpenLink(direct('Exact', MASTODON, { platform: 'HackerNews', chatContext: 'Reply' }), INSTANCE)).toBeNull();
+    });
+
+    it('never takes a Hacker News address for a Slack, Telegram, Mastodon or mail note', () => {
+      expect(directOpenLink(direct('Exact', HACKER_NEWS, { platform: 'Slack' }))).toBeNull();
+      expect(directOpenLink(direct('Exact', HACKER_NEWS, { platform: 'Telegram' }))).toBeNull();
+      expect(directOpenLink(direct('Exact', HACKER_NEWS, { platform: 'Mastodon' }), INSTANCE)).toBeNull();
+      expect(directOpenLink(direct('Exact', HACKER_NEWS, { platform: 'Mail' }))).toBeNull();
     });
 
     it('never takes a Mastodon address for a Slack, Telegram or mail note, nor a chat address for a Mastodon note', () => {

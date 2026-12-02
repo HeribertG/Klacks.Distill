@@ -158,3 +158,26 @@ describe('toOutcome for a Mastodon account', () => {
     expect(toOutcome(answer('MastodonRateLimited', { ok: true }), 'Mastodon').ok).toBe(false);
   });
 });
+
+describe('toOutcome for a Hacker News account', () => {
+  it('says "connected" without a count', () => {
+    expect(toOutcome(answer('Connected', { ok: true, messageCount: 3 }), 'HackerNews')).toEqual({ key: 'connection-test.kind.hacker-news-connected', ok: true, messageCount: null });
+  });
+
+  it('says that Hacker News does not know the user name, and never counts it as working', () => {
+    expect(toOutcome(answer('HackerNewsUserNotFound', { ok: false }), 'HackerNews')).toEqual({
+      key: 'connection-test.kind.hacker-news-user-not-found',
+      ok: false,
+      messageCount: null,
+    });
+  });
+
+  it.each(['Failed', 'SignInRequired', 'AuthenticationFailed', 'MastodonRateLimited', 'TelegramFloodWait'])('gives the kind %s the Hacker News failure, never a mail or key sentence', (kind) => {
+    expect(toOutcome(answer(kind, { ok: true, messageCount: 3 }), 'HackerNews')).toEqual({ key: 'connection-test.kind.hacker-news-failed', ok: false, messageCount: null });
+  });
+
+  it('gives the new kind a text for every other kind of account too, as the general failure', () => {
+    expect(toOutcome(answer('HackerNewsUserNotFound', { ok: false }), 'Mastodon').key).toBe('connection-test.kind.mastodon-failed');
+    expect(toOutcome(answer('HackerNewsUserNotFound', { ok: false })).key).toBe('connection-test.kind.hacker-news-user-not-found');
+  });
+});

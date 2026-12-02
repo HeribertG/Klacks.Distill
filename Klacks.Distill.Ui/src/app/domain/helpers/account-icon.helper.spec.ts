@@ -22,4 +22,10 @@ describe('account icon', () => {
     expect(shownAccountIconKey('rocket', 'Imap')).toBe('mail-envelope');
     expect(shownAccountIconKey(null, 'Slack')).toBe('chat-dots');
   });
+
+  it('shows the forum icon for a Hacker News account when none is chosen, and the chosen one when there is one', () => {
+    expect(shownAccountIconKey(null, 'HackerNews')).toBe('network-forum');
+    expect(shownAccountIconKey('rocket', 'HackerNews')).toBe('network-forum');
+    expect(shownAccountIconKey('chat-smile', 'HackerNews')).toBe('chat-smile');
+  });
 });

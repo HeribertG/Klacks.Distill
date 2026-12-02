@@ -6,6 +6,7 @@ describe('noteSourceKind', () => {
   it.each([
     ['Mastodon', 'Mention', 'Mastodon'],
     ['Mastodon', 'DirectMessage', 'Mastodon'],
+    ['HackerNews', 'Reply', 'HackerNews'],
     ['Slack', 'DirectMessage', 'Slack'],
     ['Telegram', 'Reply', 'Slack'],
     ['Mail', null, 'Imap'],

@@ -22,6 +22,7 @@ export const ApiRoutes = {
   TELEGRAM_SIGN_INS: '/api/telegram-sign-ins',
   SLACK_ACCOUNTS: '/api/slack-accounts',
   MASTODON_ACCOUNTS: '/api/mastodon-accounts',
+  HACKER_NEWS_ACCOUNTS: '/api/hacker-news-accounts',
   SLACK_APP_MANIFEST: '/api/slack/app-manifest',
   MESSAGES_BULK: '/api/messages/bulk',
   MESSAGES_FAILED: '/api/messages/failed',

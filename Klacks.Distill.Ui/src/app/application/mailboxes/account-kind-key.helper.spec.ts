@@ -38,6 +38,11 @@ describe('accountKindKey', () => {
     expect(accountKindKey(account({ kind: 'Mastodon', authKind: 'Password' }))).toBe('mailboxes.kind.mastodon');
   });
 
+  it('names a Hacker News account, whatever its sign-in kind says', () => {
+    expect(accountKindKey(account({ kind: 'HackerNews', authKind: 'PublicProfile' }))).toBe('mailboxes.kind.hacker-news');
+    expect(accountKindKey(account({ kind: 'HackerNews', authKind: 'Password' }))).toBe('mailboxes.kind.hacker-news');
+  });
+
   it.each(['Teams', 'toString', ''])('names a kind it does not know (%j) neutrally, whatever its sign-in', (kind) => {
     expect(accountKindKey(account({ kind: kind as SourceAccountSummary['kind'], authKind: 'MicrosoftOAuth' }))).toBe('mailboxes.kind.unknown');
     expect(accountKindKey(account({ kind: kind as SourceAccountSummary['kind'] }))).toBe('mailboxes.kind.unknown');

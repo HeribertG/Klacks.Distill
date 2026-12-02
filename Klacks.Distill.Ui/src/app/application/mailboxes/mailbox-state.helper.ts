@@ -8,13 +8,15 @@
  * pass, from its own table for Slack, so a Slack account never reads a Microsoft or mail-server sentence; any other value,
  * also one a newer API sends, gets the one general sentence and only travels as small-print detail for support. A Telegram
  * account has its own table and its own sentence for a new sign-in; its flood wait, its time limit and an incomplete chat
- * list are warnings. Then switched off, then never read, else fine.
+ * list are warnings. A Hacker News account is a public profile: it never needs a new sign-in (the flag is ignored), has its own table for the
+ * pass that could not read Hacker News or whose user name Hacker News no longer knows, and its time limit is a warning. Then switched off, then never read, else fine.
  * @param account - The account as the API reports it
  */
-import { MASTODON_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
+import { HACKER_NEWS_KIND, MASTODON_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import {
   DISABLED_KEY,
+  HACKER_NEWS_LAST_ERROR_KEYS,
   KNOWN_LAST_ERROR_KEYS,
   MASTODON_LAST_ERROR_KEYS,
   MASTODON_NEEDS_TOKEN_KEY,
@@ -35,6 +37,7 @@ const knownKey = (keys: Readonly<Record<string, string>>, value: string): string
 const lastErrorKeysOf = (account: SourceAccountSummary): Readonly<Record<string, string>> => {
   if (account.kind === SLACK_KIND) return SLACK_LAST_ERROR_KEYS;
   if (account.kind === MASTODON_KIND) return MASTODON_LAST_ERROR_KEYS;
+  if (account.kind === HACKER_NEWS_KIND) return HACKER_NEWS_LAST_ERROR_KEYS;
   return account.kind === TELEGRAM_KIND ? TELEGRAM_LAST_ERROR_KEYS : KNOWN_LAST_ERROR_KEYS;
 };
 
@@ -45,7 +48,7 @@ const needsSignInKeyOf = (account: SourceAccountSummary): string => {
 };
 
 export function mailboxState(account: SourceAccountSummary): MailboxState {
-  if (account.needsSignIn) return { key: needsSignInKeyOf(account), detail: null, needsAttention: true };
+  if (account.needsSignIn && account.kind !== HACKER_NEWS_KIND) return { key: needsSignInKeyOf(account), detail: null, needsAttention: true };
   if (account.lastError) {
     const warning = knownKey(WARNING_LAST_ERROR_KEYS, account.lastError);
     if (warning !== null) return { key: warning, detail: null, needsAttention: false };

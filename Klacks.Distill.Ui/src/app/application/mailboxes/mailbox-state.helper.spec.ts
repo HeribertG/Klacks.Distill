@@ -31,6 +31,9 @@ const telegram = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountS
 const mastodon = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
   account({ host: 'mastodon.example', userName: 'anna@mastodon.example', folder: '', authKind: 'MastodonToken', kind: 'Mastodon', ...overrides });
 
+const hackerNews = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+  account({ host: '', userName: 'pg', folder: '', authKind: 'PublicProfile', kind: 'HackerNews', ...overrides });
+
 describe('mailboxState', () => {
   it('is fine for a mailbox that was read without an error', () => {
     expect(mailboxState(account())).toEqual({ key: 'mailboxes.state.ok', detail: null, needsAttention: false });
@@ -253,5 +256,31 @@ describe('mailboxState of a Mastodon account', () => {
 
   it.each(['SlackMissingScope', 'TelegramUnreachable', 'AuthenticationException', 'SomethingNew'])('gives the foreign value %s the general sentence with the type as small print', (lastError) => {
     expect(mailboxState(mastodon({ lastError }))).toEqual({ key: 'last-error.other', detail: lastError, needsAttention: true });
+  });
+});
+
+describe('mailboxState for a Hacker News account', () => {
+  it.each([
+    ['HackerNewsUnavailable', 'last-error.hacker-news-unavailable', true],
+    ['HackerNewsUserGone', 'last-error.hacker-news-user-gone', true],
+    ['HackerNewsTimeLimit', 'last-error.hacker-news-time-limit', false],
+  ])('says in Hacker News words what %s means, and only the time limit is a warning', (lastError, key, needsAttention) => {
+    expect(mailboxState(hackerNews({ lastError }))).toEqual({ key, detail: null, needsAttention });
+    expect(lastAttemptFailed(hackerNews({ lastError }))).toBe(needsAttention);
+  });
+
+  it('never asks for a new sign-in, because a public profile has none', () => {
+    expect(mailboxState(hackerNews({ needsSignIn: true }))).toEqual({ key: 'mailboxes.state.ok', detail: null, needsAttention: false });
+    expect(mailboxState(hackerNews({ needsSignIn: true, lastError: 'HackerNewsUnavailable' })).key).toBe('last-error.hacker-news-unavailable');
+  });
+
+  it('gives a value it does not know the general sentence with the value as detail, never a Slack or mail sentence', () => {
+    expect(mailboxState(hackerNews({ lastError: 'SignInRequired' }))).toEqual({ key: 'last-error.other', detail: 'SignInRequired', needsAttention: true });
+  });
+
+  it('is never read yet, switched off or fine like every other account', () => {
+    expect(mailboxState(hackerNews({ lastSyncUtc: null })).key).toBe('mailboxes.state.not-read-yet');
+    expect(mailboxState(hackerNews({ isEnabled: false })).key).toBe('mailboxes.state.disabled');
+    expect(mailboxState(hackerNews()).key).toBe('mailboxes.state.ok');
   });
 });

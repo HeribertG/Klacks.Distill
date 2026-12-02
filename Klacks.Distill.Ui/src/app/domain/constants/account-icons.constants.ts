@@ -17,3 +17,4 @@ export const ACCOUNT_ICON_KEYS = [
 
 export const DEFAULT_MAIL_ICON_KEY = 'mail-envelope';
 export const DEFAULT_CHAT_ICON_KEY = 'chat-dots';
+export const DEFAULT_FORUM_ICON_KEY = 'network-forum';

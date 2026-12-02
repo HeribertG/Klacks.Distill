@@ -32,6 +32,7 @@ export const WARNING_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   TelegramListIncomplete: 'last-error.telegram-list-incomplete',
   MastodonRateLimited: 'last-error.mastodon-rate-limited',
   MastodonTimeLimit: 'last-error.mastodon-time-limit',
+  HackerNewsTimeLimit: 'last-error.hacker-news-time-limit',
   MailSkippedAfterFailedPasses: 'last-error.mail-skipped-after-failed-passes',
 };
 
@@ -52,3 +53,8 @@ export const MASTODON_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
 };
 
 export const MASTODON_NEEDS_TOKEN_KEY = 'mailboxes.state.mastodon-needs-token';
+
+export const HACKER_NEWS_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  HackerNewsUnavailable: 'last-error.hacker-news-unavailable',
+  HackerNewsUserGone: 'last-error.hacker-news-user-gone',
+};
