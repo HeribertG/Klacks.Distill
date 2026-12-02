@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Network;
 
 namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 
@@ -99,11 +100,11 @@ internal sealed class MastodonPass
     internal static string ExternalIdOf(AddressedNotification notification) =>
         MastodonId.BuildExternalId(notification.Id, notification.ItemId);
 
-    internal bool Accept(MastodonCallResult<MastodonNotificationPage> result)
+    internal bool Accept(NetworkCallResult<MastodonNotificationPage> result)
     {
         switch (result.Kind)
         {
-            case MastodonCallKind.Ok when result.Value is { } page:
+            case NetworkCallKind.Ok when result.Value is { } page:
                 Add(page);
                 if (result.LimitReached)
                 {
@@ -111,14 +112,14 @@ internal sealed class MastodonPass
                 }
 
                 return true;
-            case MastodonCallKind.SignInRequired:
+            case NetworkCallKind.SignInRequired:
                 SignInRequired = true;
                 Stop(SourceAccountErrors.SignInRequired);
                 return false;
-            case MastodonCallKind.RateLimited:
+            case NetworkCallKind.RateLimited:
                 Stop(SourceAccountErrors.MastodonRateLimited);
                 return false;
-            case MastodonCallKind.TooLarge:
+            case NetworkCallKind.TooLarge:
                 Stop(SourceAccountErrors.MastodonItemTooLarge);
                 return false;
             default:

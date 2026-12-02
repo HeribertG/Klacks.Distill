@@ -233,9 +233,9 @@ public partial class MastodonReadOnlyGuardTests
     [Test]
     public void The_guard_detects_a_send_that_does_not_start_with_the_allow_list()
     {
-        SendStartsWithTheAllowList("private async Task<Reply> SendAsync(string a)\n    {\n        var x = 1;\n        MastodonApiPaths.AllowList.EnsureAllowed(HttpMethod.Get, a);\n    }")
+        SendStartsWithTheAllowList("private async Task<NetworkReply> SendAsync(string a)\n    {\n        var x = 1;\n        MastodonApiPaths.AllowList.EnsureAllowed(HttpMethod.Get, a);\n    }")
             .ShouldBeFalse();
-        SendStartsWithTheAllowList("private async Task<Reply> SendAsync(string a)\n    {\n        MastodonApiPaths.AllowList.EnsureAllowed(HttpMethod.Get, a);\n    }")
+        SendStartsWithTheAllowList("private async Task<NetworkReply> SendAsync(string a)\n    {\n        MastodonApiPaths.AllowList.EnsureAllowed(HttpMethod.Get, a);\n    }")
             .ShouldBeTrue();
     }
 
@@ -435,7 +435,7 @@ public partial class MastodonReadOnlyGuardTests
     [GeneratedRegex(@"\bSlackWorkspaceUrl\b|\bnew\s+Uri\s*\(|\bUriBuilder\b|\bUri\.TryCreate\b")]
     private static partial Regex OtherUrlSource();
 
-    [GeneratedRegex(@"Task<Reply>\s+SendAsync\([^)]*\)\s*\{\s*MastodonApiPaths\.AllowList\.EnsureAllowed\(HttpMethod\.Get,")]
+    [GeneratedRegex(@"Task<NetworkReply>\s+SendAsync\([^)]*\)\s*\{\s*MastodonApiPaths\.AllowList\.EnsureAllowed\(HttpMethod\.Get,")]
     private static partial Regex SendStart();
 
     [GeneratedRegex("\"[^\"\\r\\n]*mastodon\\.[a-z]{2,}[^\"\\r\\n]*\"", RegexOptions.IgnoreCase)]

@@ -4,6 +4,7 @@ using System.Net;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
+using Klacks.Distill.Api.Infrastructure.Network;
 using NSubstitute;
 using Shouldly;
 
@@ -126,11 +127,11 @@ public class MastodonApiClientTests
         var client = CreateClient();
 
         (await client.ListMentionsAsync(AccountId, Host, Token, badId, null, OwnId, PageLimit, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
         (await client.ListMentionsAsync(AccountId, Host, Token, null, badId, OwnId, PageLimit, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
         (await client.GetNotificationAsync(AccountId, Host, Token, badId, OwnId, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
 
         _instance.Requests.ShouldBeEmpty();
     }
@@ -147,12 +148,12 @@ public class MastodonApiClientTests
         ScriptAll();
         var client = CreateClient();
 
-        (await client.AppScopesAsync(AccountId, host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
-        (await client.VerifyAccountAsync(AccountId, host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
+        (await client.AppScopesAsync(AccountId, host, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
+        (await client.VerifyAccountAsync(AccountId, host, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
         (await client.ListMentionsAsync(AccountId, host, Token, null, null, OwnId, PageLimit, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
         (await client.GetNotificationAsync(AccountId, host, Token, "77", OwnId, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
 
         _instance.Requests.ShouldBeEmpty();
         _logs.Messages.ShouldContain(message => message.Contains("invalid-host", StringComparison.Ordinal));
@@ -165,12 +166,12 @@ public class MastodonApiClientTests
         ScriptAll();
         var client = CreateClient();
 
-        (await client.AppScopesAsync(AccountId, null!, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
-        (await client.VerifyAccountAsync(AccountId, null!, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
+        (await client.AppScopesAsync(AccountId, null!, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
+        (await client.VerifyAccountAsync(AccountId, null!, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
         (await client.ListMentionsAsync(AccountId, null!, Token, null, null, OwnId, PageLimit, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
         (await client.GetNotificationAsync(AccountId, null!, Token, "77", OwnId, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
 
         _instance.Requests.ShouldBeEmpty();
     }
@@ -186,9 +187,9 @@ public class MastodonApiClientTests
         ScriptAll();
         var client = CreateClient();
 
-        (await client.AppScopesAsync(AccountId, Host, token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.SignInRequired);
+        (await client.AppScopesAsync(AccountId, Host, token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.SignInRequired);
         (await client.ListMentionsAsync(AccountId, Host, token, null, null, OwnId, PageLimit, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.SignInRequired);
+            .ShouldBe(NetworkCallKind.SignInRequired);
 
         _instance.Requests.ShouldBeEmpty();
     }
@@ -228,7 +229,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.SignInRequired);
+        result.Kind.ShouldBe(NetworkCallKind.SignInRequired);
         LogShowsNoSecret();
     }
 
@@ -239,7 +240,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Forbidden);
+        result.Kind.ShouldBe(NetworkCallKind.Forbidden);
     }
 
     [Test]
@@ -253,7 +254,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Forbidden);
+        result.Kind.ShouldBe(NetworkCallKind.Forbidden);
     }
 
     [Test]
@@ -261,10 +262,10 @@ public class MastodonApiClientTests
     {
         var client = CreateClient();
 
-        (await client.GetNotificationAsync(AccountId, Host, Token, "77", OwnId, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Gone);
+        (await client.GetNotificationAsync(AccountId, Host, Token, "77", OwnId, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Gone);
         (await client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
-        (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
+        (await client.AppScopesAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
     }
 
     [Test]
@@ -278,9 +279,9 @@ public class MastodonApiClientTests
         var first = await client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
         var second = await client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        first.Kind.ShouldBe(MastodonCallKind.RateLimited);
+        first.Kind.ShouldBe(NetworkCallKind.RateLimited);
         first.RetryAfterSeconds.ShouldBe(RetryAfterSeconds);
-        second.Kind.ShouldBe(MastodonCallKind.RateLimited);
+        second.Kind.ShouldBe(NetworkCallKind.RateLimited);
         second.RetryAfterSeconds.ShouldBeNull();
     }
 
@@ -297,7 +298,7 @@ public class MastodonApiClientTests
         var limited = await client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
         var open = await client.ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        limited.Kind.ShouldBe(MastodonCallKind.Ok);
+        limited.Kind.ShouldBe(NetworkCallKind.Ok);
         limited.LimitReached.ShouldBeTrue();
         limited.Value!.Items.Single().Id.ShouldBe("77");
         open.LimitReached.ShouldBeFalse();
@@ -311,7 +312,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        result.Kind.ShouldBe(NetworkCallKind.Failed);
         _instance.Requests.Count.ShouldBe(1);
     }
 
@@ -323,8 +324,8 @@ public class MastodonApiClientTests
 
         var client = CreateClient();
 
-        (await client.VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
-        (await client.VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
+        (await client.VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
+        (await client.VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
     }
 
     [Test]
@@ -334,7 +335,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+        result.Kind.ShouldBe(NetworkCallKind.TooLarge);
     }
 
     [Test]
@@ -344,7 +345,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+        result.Kind.ShouldBe(NetworkCallKind.TooLarge);
     }
 
     [Test]
@@ -354,7 +355,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+        result.Kind.ShouldBe(NetworkCallKind.TooLarge);
     }
 
     [Test]
@@ -364,7 +365,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Kind.ShouldBe(NetworkCallKind.Ok);
         result.Value!.RawCount.ShouldBe(0);
     }
 
@@ -376,7 +377,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+        result.Kind.ShouldBe(NetworkCallKind.TooLarge);
         read.ShouldBeFalse();
     }
 
@@ -387,7 +388,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.TooLarge);
+        result.Kind.ShouldBe(NetworkCallKind.TooLarge);
     }
 
     [Test]
@@ -397,7 +398,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Kind.ShouldBe(NetworkCallKind.Ok);
     }
 
     [Test]
@@ -407,7 +408,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        result.Kind.ShouldBe(NetworkCallKind.Failed);
     }
 
     [Test]
@@ -417,7 +418,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        result.Kind.ShouldBe(NetworkCallKind.Failed);
     }
 
     [Test]
@@ -431,7 +432,7 @@ public class MastodonApiClientTests
 
         finished.ShouldBe(call, "the read of a stalled body must end by itself after the client timeout");
         var result = await call;
-        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        result.Kind.ShouldBe(NetworkCallKind.Failed);
         _instance.Requests.Count.ShouldBe(1);
         _logs.Messages.ShouldNotContain(message => message.Contains(Token, StringComparison.Ordinal));
     }
@@ -456,7 +457,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        result.Kind.ShouldBe(NetworkCallKind.Failed);
         _logs.Messages.ShouldContain(message => message.Contains(nameof(HttpRequestException), StringComparison.Ordinal));
         LogShowsNoSecret();
     }
@@ -481,7 +482,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Kind.ShouldBe(NetworkCallKind.Ok);
         _instance.Requests.Count.ShouldBe(1);
     }
 
@@ -492,7 +493,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Kind.ShouldBe(NetworkCallKind.Ok);
         result.Value!.Names.ShouldBeEmpty();
         result.Value.Complete.ShouldBeFalse();
     }
@@ -507,7 +508,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().AppScopesAsync(AccountId, Host, Token, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Kind.ShouldBe(NetworkCallKind.Ok);
         result.Value!.Names.ShouldBeEmpty();
         result.Value.Complete.ShouldBeFalse();
     }
@@ -557,7 +558,7 @@ public class MastodonApiClientTests
 
         var result = await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Ok);
+        result.Kind.ShouldBe(NetworkCallKind.Ok);
         result.Value!.AccountId.ShouldBe("1001");
         result.Value.Acct.ShouldBe("owner");
         result.Value.DisplayName.ShouldBe("Owner Name");
@@ -570,7 +571,7 @@ public class MastodonApiClientTests
     {
         _instance.OnJson(MePath, MastodonTestJson.Account(id, acct));
 
-        (await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(MastodonCallKind.Failed);
+        (await CreateClient().VerifyAccountAsync(AccountId, Host, Token, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
     }
 
     [Test]
@@ -600,7 +601,7 @@ public class MastodonApiClientTests
         _instance.OnJson(ListPath, "{\"error\":\"x\"}");
 
         (await CreateClient().ListMentionsAsync(AccountId, Host, Token, null, null, OwnId, PageLimit, CancellationToken.None)).Kind
-            .ShouldBe(MastodonCallKind.Failed);
+            .ShouldBe(NetworkCallKind.Failed);
     }
 
     [Test]
@@ -626,9 +627,9 @@ public class MastodonApiClientTests
         var found = await client.GetNotificationAsync(AccountId, Host, Token, "77", OwnId, CancellationToken.None);
         var noise = await client.GetNotificationAsync(AccountId, Host, Token, "77", OwnId, CancellationToken.None);
 
-        found.Kind.ShouldBe(MastodonCallKind.Ok);
+        found.Kind.ShouldBe(NetworkCallKind.Ok);
         found.Value!.Text.ShouldBe(TextMarker);
-        noise.Kind.ShouldBe(MastodonCallKind.Gone);
+        noise.Kind.ShouldBe(NetworkCallKind.Gone);
     }
 
     [Test]
@@ -643,7 +644,7 @@ public class MastodonApiClientTests
 
         _logs.Messages.Single().ShouldContain("list");
         _logs.Messages.Single().ShouldContain(AccountId.ToString());
-        _logs.Messages.Single().ShouldContain(nameof(MastodonCallKind.SignInRequired));
+        _logs.Messages.Single().ShouldContain(nameof(NetworkCallKind.SignInRequired));
         LogShowsNoSecret();
     }
 
@@ -654,7 +655,7 @@ public class MastodonApiClientTests
         {
             Timeout = timeout ?? Timeout.InfiniteTimeSpan,
         });
-        return new MastodonApiClient(factory, new CapturingLogger<MastodonApiClient>(_logs));
+        return new MastodonApiClient(factory, MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(_logs));
     }
 
     private void ScriptAll()

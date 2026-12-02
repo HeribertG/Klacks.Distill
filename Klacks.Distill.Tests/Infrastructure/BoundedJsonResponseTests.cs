@@ -1,0 +1,165 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Mime;
+using System.Text;
+using System.Text.Json;
+using Klacks.Distill.Api.Infrastructure.Network;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Infrastructure;
+
+/// <summary>
+/// The shared bounded JSON transport of the web-source clients: every limit comes from the client's options, nothing leaves the
+/// process (the answers come from a fake handler).
+/// </summary>
+[TestFixture]
+public class BoundedJsonResponseTests
+{
+    private const string Address = "https://api.example/v0/item/1.json";
+    private const string RemainingHeader = "X-RateLimit-Remaining";
+    private const int SmallCap = 100;
+    private const int ShallowDepth = 2;
+    private const int ReadChunk = 7;
+
+    private static readonly NetworkClientOptions Defaults = new(30, 2L * 1024 * 1024, 16, "Klacks.Distill", RemainingHeader);
+
+    [Test]
+    public async Task The_body_cap_comes_from_the_options_not_a_constant()
+    {
+        var options = Defaults with { MaxResponseBytes = SmallCap };
+        var fits = "\"" + new string('a', SmallCap - 2) + "\"";
+        var tooLong = "\"" + new string('a', SmallCap - 1) + "\"";
+
+        using var ok = await SendAsync(Json(fits), options);
+        using var tooLarge = await SendAsync(Json(tooLong), options);
+        using var tooLargeUndeclared = await SendAsync(UndeclaredLength(tooLong), options);
+
+        ok.Kind.ShouldBe(NetworkCallKind.Ok);
+        tooLarge.Kind.ShouldBe(NetworkCallKind.TooLarge);
+        tooLargeUndeclared.Kind.ShouldBe(NetworkCallKind.TooLarge);
+    }
+
+    [Test]
+    public async Task The_depth_cap_comes_from_the_options()
+    {
+        using var shallow = await SendAsync(Json("[[1]]"), Defaults with { MaxJsonDepth = ShallowDepth });
+        using var deep = await SendAsync(Json("[[[1]]]"), Defaults with { MaxJsonDepth = ShallowDepth });
+        using var deepWithDefaults = await SendAsync(Json("[[[1]]]"), Defaults);
+
+        shallow.Kind.ShouldBe(NetworkCallKind.Ok);
+        deep.Kind.ShouldBe(NetworkCallKind.TooLarge);
+        deepWithDefaults.Kind.ShouldBe(NetworkCallKind.Ok);
+    }
+
+    [Test]
+    public async Task A_missing_remaining_header_option_never_marks_the_limit()
+    {
+        using var marked = await SendAsync(WithRemaining(Json("{}"), "0"), Defaults);
+        using var unmarked = await SendAsync(WithRemaining(Json("{}"), "0"), Defaults with { RateLimitRemainingHeader = null });
+        using var notZero = await SendAsync(WithRemaining(Json("{}"), "3"), Defaults);
+
+        marked.LimitReached.ShouldBeTrue();
+        unmarked.Kind.ShouldBe(NetworkCallKind.Ok);
+        unmarked.LimitReached.ShouldBeFalse();
+        notZero.LimitReached.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Not_found_is_gone_only_when_asked()
+    {
+        using var gone = await SendAsync(Status(HttpStatusCode.NotFound), Defaults, notFoundIsGone: true);
+        using var failed = await SendAsync(Status(HttpStatusCode.NotFound), Defaults, notFoundIsGone: false);
+
+        gone.Kind.ShouldBe(NetworkCallKind.Gone);
+        failed.Kind.ShouldBe(NetworkCallKind.Failed);
+    }
+
+    [TestCase(HttpStatusCode.MovedPermanently)]
+    [TestCase(HttpStatusCode.Found)]
+    [TestCase(HttpStatusCode.TemporaryRedirect)]
+    public async Task A_redirect_is_failed(HttpStatusCode status)
+    {
+        var response = Status(status);
+        response.Headers.Location = new Uri("https://other.example/");
+
+        using var reply = await SendAsync(response, Defaults);
+
+        reply.Kind.ShouldBe(NetworkCallKind.Failed);
+        reply.Body.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_json_null_body_is_ok_with_a_null_root()
+    {
+        using var reply = await SendAsync(Json("null"), Defaults);
+
+        reply.Kind.ShouldBe(NetworkCallKind.Ok);
+        reply.Body.ShouldNotBeNull();
+        reply.Body.RootElement.ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task The_request_carries_the_configured_user_agent_and_accepts_json()
+    {
+        var handler = new FuncHttpMessageHandler((_, _) => Task.FromResult(Json("{}")));
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Address);
+
+        using var reply = await BoundedJsonResponse.SendAsync(client, request, false, Defaults with { UserAgent = "Agent.Name" }, CancellationToken.None);
+
+        var sent = handler.Requests.Single();
+        sent.Headers.UserAgent.ToString().ShouldBe("Agent.Name");
+        sent.Headers.Accept.ToString().ShouldBe(MediaTypeNames.Application.Json);
+    }
+
+    [Test]
+    public async Task A_failure_of_the_network_is_a_failed_reply_that_names_only_the_exception_type()
+    {
+        var handler = new FuncHttpMessageHandler((_, _) => throw new HttpRequestException("secret-marker"));
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Address);
+
+        using var reply = await BoundedJsonResponse.SendAsync(client, request, false, Defaults, CancellationToken.None);
+
+        reply.Kind.ShouldBe(NetworkCallKind.Failed);
+        reply.ExceptionType.ShouldBe(nameof(HttpRequestException));
+    }
+
+    [Test]
+    public async Task A_non_json_answer_is_failed()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html></html>", Encoding.UTF8, "text/html") };
+
+        using var reply = await SendAsync(response, Defaults);
+
+        reply.Kind.ShouldBe(NetworkCallKind.Failed);
+    }
+
+    private static async Task<NetworkReply> SendAsync(HttpResponseMessage response, NetworkClientOptions options, bool notFoundIsGone = false)
+    {
+        var handler = new FuncHttpMessageHandler((_, _) => Task.FromResult(response));
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Address);
+        return await BoundedJsonResponse.SendAsync(client, request, notFoundIsGone, options, CancellationToken.None);
+    }
+
+    private static HttpResponseMessage Json(string body) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, MediaTypeNames.Application.Json) };
+
+    private static HttpResponseMessage UndeclaredLength(string body)
+    {
+        var content = new StreamContent(new ChunkedReadStream(body, ReadChunk));
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(MediaTypeNames.Application.Json);
+        content.Headers.ContentLength = null;
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+    }
+
+    private static HttpResponseMessage WithRemaining(HttpResponseMessage response, string remaining)
+    {
+        response.Headers.Add(RemainingHeader, remaining);
+        return response;
+    }
+
+    private static HttpResponseMessage Status(HttpStatusCode status) => new(status);
+}

@@ -120,7 +120,7 @@ internal sealed class MastodonPipelineRig : IDisposable
     {
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(Server.Handler, disposeHandler: false));
-        var client = new MastodonApiClient(factory, new CapturingLogger<MastodonApiClient>(Logs));
+        var client = new MastodonApiClient(factory, MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(Logs));
         var reader = new MastodonChatReader(client, Clock, new CapturingLogger<MastodonChatReader>(Logs));
         var accounts = new SourceAccountRepository(context);
         IMessageRepository messages = new MessageRepository(context);

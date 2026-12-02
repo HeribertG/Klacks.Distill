@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
+using Klacks.Distill.Api.Infrastructure.Network;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Architecture;
@@ -92,7 +93,7 @@ public class MessageContentToStringGuardTests
         {
             identity.ToString(),
             MastodonTokenCheck.Valid(identity).ToString(),
-            MastodonCallResult<MastodonIdentity>.Ok(identity).ToString(),
+            NetworkCallResult<MastodonIdentity>.Ok(identity).ToString(),
         };
 
         foreach (var text in texts)

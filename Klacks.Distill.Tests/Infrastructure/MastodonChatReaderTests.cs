@@ -894,7 +894,7 @@ public class MastodonChatReaderTests
     {
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(server.Handler, disposeHandler: false));
-        var client = new MastodonApiClient(factory, new CapturingLogger<MastodonApiClient>(_logs));
+        var client = new MastodonApiClient(factory, MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(_logs));
         return new MastodonChatReader(client, new FixedClock(Now), new CapturingLogger<MastodonChatReader>(_logs));
     }
 }

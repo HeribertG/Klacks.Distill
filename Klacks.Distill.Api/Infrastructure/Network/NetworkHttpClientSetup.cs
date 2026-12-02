@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net.Mime;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,29 +12,32 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// proxy is used (with a proxy the connect callback would check the proxy's address and not the instance's, so a setup that needs a
 /// proxy is refused by design). Every connection to a private, loopback, link-local or reserved address is refused at connect time
 /// (<see cref="PrivateNetworkBlockingConnectCallback"/>, which also catches a name that resolves differently later). A request gives
-/// up after the timeout, the buffered answer is capped, and the client's own log lines are removed, because the request address
-/// carries ids. Every request through the client also passes <see cref="ReadOnlyRequestGuardHandler"/>, so no other code that asks for
-/// the named client can send a write or reach a path outside the allow-list.
+/// up after the timeout and sends the options' fixed user agent and a JSON <c>Accept</c> header by default; the answer body is capped
+/// by <see cref="BoundedJsonResponse"/> (the client reads with <c>ResponseHeadersRead</c>, where a buffer limit has no effect). The
+/// options are registered as a keyed singleton under the client's name. The client's own log lines are removed, because the request
+/// address carries ids. Every request through the client also passes <see cref="ReadOnlyRequestGuardHandler"/>, so no other code that
+/// asks for the named client can send a write, reach a path outside the allow-list or a host its host predicate refuses.
 /// </summary>
 public static class NetworkHttpClientSetup
 {
     /// <param name="services">The service collection</param>
     /// <param name="name">The name of the client</param>
-    /// <param name="timeoutSeconds">Seconds after which a request gives up</param>
-    /// <param name="maxResponseBytes">The most an answer may buffer</param>
-    /// <param name="allowList">The method and paths every request through this client must match</param>
+    /// <param name="options">The timeout, answer limits and user agent of the client</param>
+    /// <param name="allowList">The method, paths and hosts every request through this client must match</param>
     /// <param name="allowedQueryKeys">The query keys a request through this client may carry</param>
     public static IServiceCollection AddNetworkHttpClient(
-        this IServiceCollection services, string name, int timeoutSeconds, long maxResponseBytes, ReadOnlyHttpAllowList allowList,
+        this IServiceCollection services, string name, NetworkClientOptions options, ReadOnlyHttpAllowList allowList,
         IReadOnlySet<string> allowedQueryKeys)
     {
         services.TryAddSingleton<IHostAddressResolver, DnsHostAddressResolver>();
+        services.AddKeyedSingleton(name, options);
         services.AddHttpClient(
                 name,
                 client =>
                 {
-                    client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
-                    client.MaxResponseContentBufferSize = maxResponseBytes;
+                    client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent);
+                    client.DefaultRequestHeaders.Accept.ParseAdd(MediaTypeNames.Application.Json);
                 })
             .AddHttpMessageHandler(() => new ReadOnlyRequestGuardHandler(allowList, allowedQueryKeys))
             .ConfigurePrimaryHttpMessageHandler(provider =>

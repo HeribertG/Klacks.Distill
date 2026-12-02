@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Network;
 
 namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 
@@ -91,7 +92,7 @@ public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock c
             return new ChatStoredFetch(ChatStoredStatus.Failed);
         }
 
-        MastodonCallResult<AddressedNotification> result;
+        NetworkCallResult<AddressedNotification> result;
         try
         {
             result = await client.GetNotificationAsync(
@@ -104,7 +105,7 @@ public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock c
 
         switch (result.Kind)
         {
-            case MastodonCallKind.Ok when result.Value is { } notification && string.Equals(notification.Id, notificationId, StringComparison.Ordinal):
+            case NetworkCallKind.Ok when result.Value is { } notification && string.Equals(notification.Id, notificationId, StringComparison.Ordinal):
                 var mode = messageRef.ExcludedFromAi ? SourceProcessingMode.NotifyOnly : MastodonPass.StricterMode(SourceProcessingMode.Distill, account);
                 var readMode = MastodonPass.ReadModeOf(mode, account);
                 var boundary = ChatBacklog.BoundaryOf(account, clock.UtcNow);
@@ -112,11 +113,11 @@ public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock c
                     ChatStoredStatus.Found,
                     NotificationMessageMapper.ToMessage(
                         notification, MessagePlatform.Mastodon, messageRef.ExternalId, messageRef.Subject, readMode, boundary));
-            case MastodonCallKind.Ok or MastodonCallKind.Gone:
+            case NetworkCallKind.Ok or NetworkCallKind.Gone:
                 return new ChatStoredFetch(ChatStoredStatus.Gone);
-            case MastodonCallKind.SignInRequired:
+            case NetworkCallKind.SignInRequired:
                 return new ChatStoredFetch(ChatStoredStatus.SignInRequired);
-            case MastodonCallKind.RateLimited:
+            case NetworkCallKind.RateLimited:
                 return new ChatStoredFetch(ChatStoredStatus.Unavailable);
             default:
                 return new ChatStoredFetch(ChatStoredStatus.Failed);
@@ -186,13 +187,13 @@ public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock c
         }
     }
 
-    private async Task<MastodonCallResult<MastodonNotificationPage>> ListAsync(
+    private async Task<NetworkCallResult<MastodonNotificationPage>> ListAsync(
         MastodonPass pass, string? minId, string? maxId, CancellationToken cancellationToken)
     {
         var result = await AskAsync(pass, minId, maxId, MastodonDefaults.PageLimit, cancellationToken);
         foreach (var limit in MastodonDefaults.TooLargeRetryLimits)
         {
-            if (result.Kind != MastodonCallKind.TooLarge)
+            if (result.Kind != NetworkCallKind.TooLarge)
             {
                 break;
             }
@@ -203,7 +204,7 @@ public sealed class MastodonChatReader(MastodonApiClient client, IDistillClock c
         return result;
     }
 
-    private Task<MastodonCallResult<MastodonNotificationPage>> AskAsync(
+    private Task<NetworkCallResult<MastodonNotificationPage>> AskAsync(
         MastodonPass pass, string? minId, string? maxId, int limit, CancellationToken cancellationToken) =>
         client.ListMentionsAsync(
             pass.Account.Id, pass.Account.Host, pass.Token, minId, maxId, pass.Account.ExternalUserId!, limit, cancellationToken);

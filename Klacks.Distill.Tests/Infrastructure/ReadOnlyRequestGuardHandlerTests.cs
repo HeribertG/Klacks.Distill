@@ -19,8 +19,6 @@ public class ReadOnlyRequestGuardHandlerTests
     private const string AppPath = "api/v1/apps/verify_credentials";
     private const string Token = "mastodon-token-marker-0123456789abcdef";
     private const string OwnId = "1001";
-    private const int TimeoutSeconds = 30;
-    private const long MaxResponseBytes = 2L * 1024 * 1024;
 
     private static readonly Guid AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
@@ -132,11 +130,11 @@ public class ReadOnlyRequestGuardHandlerTests
         var narrower = new ReadOnlyHttpAllowList([ListPath], _ => false);
         await using var provider = NamedClientProvider(narrower);
         var client = new MastodonApiClient(
-            provider.GetRequiredService<IHttpClientFactory>(), new CapturingLogger<MastodonApiClient>(logs));
+            provider.GetRequiredService<IHttpClientFactory>(), MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(logs));
 
         var result = await client.AppScopesAsync(AccountId, "social.example", Token, CancellationToken.None);
 
-        result.Kind.ShouldBe(MastodonCallKind.Failed);
+        result.Kind.ShouldBe(NetworkCallKind.Failed);
         _network.Requests.ShouldBeEmpty();
         var logged = string.Join("\n", logs.AllText);
         logged.ShouldContain(nameof(ReadOnlyRequestRefusedException));
@@ -204,7 +202,7 @@ public class ReadOnlyRequestGuardHandlerTests
     {
         var services = new ServiceCollection();
         services.AddNetworkHttpClient(
-            MastodonApiConstants.HttpClientName, TimeoutSeconds, MaxResponseBytes, allowList, MastodonApiPaths.QueryKeys);
+            MastodonApiConstants.HttpClientName, MastodonApiConstants.ClientOptions, allowList, MastodonApiPaths.QueryKeys);
         services.AddHttpClient(MastodonApiConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _network);
         return services.BuildServiceProvider();
     }

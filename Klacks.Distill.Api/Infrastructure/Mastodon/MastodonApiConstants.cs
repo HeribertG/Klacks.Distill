@@ -1,9 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Infrastructure.Network;
+
 namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 
 /// <summary>
-/// Fixed values of the Mastodon API as Distill uses it: the HTTP limits, the fixed generic user agent, the header and query field
+/// Fixed values of the Mastodon API as Distill uses it: the HTTP limits (also as <see cref="ClientOptions"/>), the fixed generic user agent, the header and query field
 /// names, the JSON property names, the route labels of the log lines and the one notification type that is ever kept. The instance
 /// host is never a constant: it is the owner's own and always comes from the stored account.
 /// </summary>
@@ -12,7 +15,6 @@ internal static class MastodonApiConstants
     internal const string HttpClientName = "Mastodon";
     internal const int HttpTimeoutSeconds = 30;
     internal const long MaxResponseBytes = 2L * 1024 * 1024;
-    internal const int ReadChunkBytes = 8192;
     internal const int DefaultRetryAfterSeconds = 300;
     internal const string BearerScheme = "Bearer";
     internal const string UserAgent = "Klacks.Distill";
@@ -49,4 +51,7 @@ internal static class MastodonApiConstants
     internal const string SpoilerTextProperty = "spoiler_text";
     internal const string InReplyToAccountIdProperty = "in_reply_to_account_id";
     internal const string ScopesProperty = "scopes";
+
+    internal static readonly NetworkClientOptions ClientOptions =
+        new(HttpTimeoutSeconds, MaxResponseBytes, MastodonDefaults.MaxJsonDepth, UserAgent, RemainingHeader);
 }

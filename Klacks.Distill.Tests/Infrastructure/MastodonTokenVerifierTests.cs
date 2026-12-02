@@ -323,7 +323,7 @@ public class MastodonTokenVerifierTests
     {
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_instance, disposeHandler: false));
-        var client = new MastodonApiClient(factory, new CapturingLogger<MastodonApiClient>(_logs));
+        var client = new MastodonApiClient(factory, MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(_logs));
         return new MastodonTokenVerifier(client, new CapturingLogger<MastodonTokenVerifier>(_logs));
     }
 }

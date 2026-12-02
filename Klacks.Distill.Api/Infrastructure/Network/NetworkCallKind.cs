@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-namespace Klacks.Distill.Api.Infrastructure.Mastodon;
+namespace Klacks.Distill.Api.Infrastructure.Network;
 
-public enum MastodonCallKind
+public enum NetworkCallKind
 {
     Ok = 0,
     RateLimited = 1,

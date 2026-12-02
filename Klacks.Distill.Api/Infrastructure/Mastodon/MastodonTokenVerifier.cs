@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Network;
 
 namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 
@@ -33,13 +34,13 @@ public sealed class MastodonTokenVerifier(MastodonApiClient client, ILogger<Mast
         }
 
         var app = await client.AppScopesAsync(accountId, host, token, cancellationToken);
-        var appProven = app.Kind == MastodonCallKind.Ok;
+        var appProven = app.Kind == NetworkCallKind.Ok;
         if (app.IsOk && MastodonScopeRule.WritableScopes(app.Value.Names) is { Count: > 0 } writable)
         {
             return MastodonTokenCheck.Writable(writable);
         }
 
-        if (!appProven && app.Kind != MastodonCallKind.Forbidden)
+        if (!appProven && app.Kind != NetworkCallKind.Forbidden)
         {
             return FromFailure(app.Kind, app.RetryAfterSeconds);
         }
@@ -52,25 +53,25 @@ public sealed class MastodonTokenVerifier(MastodonApiClient client, ILogger<Mast
         }
 
         var identity = await client.VerifyAccountAsync(accountId, host, token, cancellationToken);
-        if (identity.Kind != MastodonCallKind.Ok && identity.Kind != MastodonCallKind.Forbidden)
+        if (identity.Kind != NetworkCallKind.Ok && identity.Kind != NetworkCallKind.Forbidden)
         {
             return FromFailure(identity.Kind, identity.RetryAfterSeconds);
         }
 
         var ownId = identity.Value?.AccountId ?? string.Empty;
         var list = await client.ListMentionsAsync(accountId, host, token, null, null, ownId, MastodonDefaults.ProbeLimit, cancellationToken);
-        if (list.Kind != MastodonCallKind.Ok && list.Kind != MastodonCallKind.Forbidden)
+        if (list.Kind != NetworkCallKind.Ok && list.Kind != NetworkCallKind.Forbidden)
         {
             return FromFailure(list.Kind, list.RetryAfterSeconds);
         }
 
         var missing = new List<string>();
-        if (identity.Kind == MastodonCallKind.Forbidden)
+        if (identity.Kind == NetworkCallKind.Forbidden)
         {
             missing.Add(MastodonScopeRule.IdentityScope);
         }
 
-        if (list.Kind == MastodonCallKind.Forbidden)
+        if (list.Kind == NetworkCallKind.Forbidden)
         {
             missing.Add(MastodonScopeRule.NotificationsScope);
         }
@@ -83,10 +84,10 @@ public sealed class MastodonTokenVerifier(MastodonApiClient client, ILogger<Mast
         return identity.IsOk ? MastodonTokenCheck.Valid(identity.Value, scopesProven) : MastodonTokenCheck.Unavailable();
     }
 
-    private static MastodonTokenCheck FromFailure(MastodonCallKind kind, int? retryAfterSeconds) => kind switch
+    private static MastodonTokenCheck FromFailure(NetworkCallKind kind, int? retryAfterSeconds) => kind switch
     {
-        MastodonCallKind.SignInRequired => MastodonTokenCheck.Refused(),
-        MastodonCallKind.RateLimited => MastodonTokenCheck.Limited(retryAfterSeconds ?? MastodonApiConstants.DefaultRetryAfterSeconds),
+        NetworkCallKind.SignInRequired => MastodonTokenCheck.Refused(),
+        NetworkCallKind.RateLimited => MastodonTokenCheck.Limited(retryAfterSeconds ?? MastodonApiConstants.DefaultRetryAfterSeconds),
         _ => MastodonTokenCheck.Unavailable(),
     };
 }
