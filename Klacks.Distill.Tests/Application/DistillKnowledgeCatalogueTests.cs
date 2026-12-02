@@ -80,13 +80,15 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
-    public void The_switch_nugget_says_that_a_local_model_is_not_pseudonymised_and_the_assistant_only_is_covered()
+    public void The_pseudonymisation_nugget_says_it_is_always_on_for_a_cloud_model_cannot_be_switched_off_and_covers_the_assistant_only()
     {
-        var text = _knowledge.Read(DistillKnowledgeTopic.PseudonymisationSwitch);
+        var text = _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation);
 
         text.ShouldContain("local");
         text.ShouldContain("not");
         text.ShouldContain("assistant");
+        text.ShouldContain("nobody can switch that off");
+        text.ShouldContain("no setting");
         text.ShouldNotContain("including local models");
     }
 
@@ -110,7 +112,7 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [TestCase(DistillKnowledgeTopic.WhatGoesToTheModel)]
-    [TestCase(DistillKnowledgeTopic.PseudonymisationSwitch)]
+    [TestCase(DistillKnowledgeTopic.Pseudonymisation)]
     public void The_local_rule_is_described_as_a_judgement_by_the_address_only_and_does_not_promise_a_closed_house(DistillKnowledgeTopic topic)
     {
         var text = _knowledge.Read(topic);
@@ -125,7 +127,7 @@ public class DistillKnowledgeCatalogueTests
     public void The_text_limit_stays_named_in_both_nuggets()
     {
         _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel).ShouldContain("stay readable to the model");
-        _knowledge.Read(DistillKnowledgeTopic.PseudonymisationSwitch).ShouldContain("stays readable to the model");
+        _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("stays readable to the model");
     }
 
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();

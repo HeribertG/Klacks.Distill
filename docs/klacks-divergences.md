@@ -98,9 +98,10 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   decorator. Klacks hands the base URL only to the generic OpenAI-compatible client; Distill does the same through the new member
   `ConfiguredLlm.LocalCandidateBaseUrl`, set by `LlmProviderFactory` (null for every named cloud client).
   Same rule as in Klacks, including its limit: a host name without a dot (a container proxy such as `litellm`) counts as local, and a
-  proxy behind such an address that forwards to a cloud service sends everything unmasked whatever the switch says (the local
-  judgement comes first, owner decision Q3); only a host name with a dot that does not end in `.local` is masked while the switch is
-  on. The knowledge nuggets `WhatGoesToTheModel` and `PseudonymisationSwitch` say so in plain words. The pseudonymising
+  proxy behind such an address that forwards to a cloud service sends everything unmasked (the local
+  judgement comes first, owner decision Q3); a host name with a dot that does not end in `.local` is masked. There is no switch: the
+  masking is always on for a model that is not local (owner decision 2026-12-02; Klacks has a switch, Distill has none). The knowledge
+  nuggets `WhatGoesToTheModel` and `Pseudonymisation` say so in plain words. The pseudonymising
   decorator (`Application/Assistant/PseudonymizingLlmProvider.cs`) only restores: the request is pseudonymised once by the turn
   service through `IPseudonymSession` (Klacks pseudonymises inside its decorator), because a second pass over a request that already
   carries the tokens of the turn would neutralise them.
@@ -150,5 +151,5 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   `DistillKnowledgeTopic`, which the skill `explain_distill` returns by enum value only (no free text path). A feature that changes
   what the assistant may say changes its nugget in the same change.
 - `Application/Assistant/AssistantLlmResolver.cs` (new): the one place that asks the provider factory for the default model; the
-  assistant decides there whether a call is masked (switch on, model not local). `LlmProviderFactory` and the mail pipeline are not
+  assistant decides there whether a call is masked (always, unless the model is local). `LlmProviderFactory` and the mail pipeline are not
   changed: the pipeline still sends sender, subject and text of an AI-eligible message to the model unmasked.

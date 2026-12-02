@@ -11,7 +11,7 @@ public enum DistillKnowledgeTopic
 {
     WhatTheAssistantCanDo,
     WhatGoesToTheModel,
-    PseudonymisationSwitch,
+    Pseudonymisation,
     AssistantHistory,
     NotesAndStates,
     NoteRetention,

@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 
 /// <summary>
-/// The session that masks nothing, used when the owner turned the switch off or the model runs inside the installation. Text and
+/// The session that masks nothing, used when the model runs inside the installation. Text and
 /// arguments pass as they are; a structure is given as the same JSON tree the masking session builds, so the caller treats both alike.
 /// </summary>
 public sealed class PassThroughPseudonymSession : IPseudonymSession

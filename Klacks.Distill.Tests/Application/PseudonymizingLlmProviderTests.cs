@@ -75,7 +75,7 @@ public class PseudonymizingLlmProviderTests
     }
 
     [Test]
-    public async Task An_image_request_is_refused_while_the_switch_is_on()
+    public async Task An_image_request_is_refused_by_the_masking_decorator()
     {
         var request = new LLMProviderRequest { Message = "x", ImagePng = [1, 2, 3] };
 

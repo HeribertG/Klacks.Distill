@@ -16,10 +16,4 @@ public sealed class DistillSettingsInput
     [Required]
     [Range(DistillSettingLimits.MinDailyTokenBudget, DistillSettingLimits.MaxDailyTokenBudget)]
     public int? DailyTokenBudget { get; set; }
-
-    /// <summary>
-    /// The switch for masking in the assistant's model requests. Null (not sent) keeps the stored value, so a client that does not know
-    /// the switch never turns it off by saving the other settings.
-    /// </summary>
-    public bool? AssistantPseudonymize { get; set; }
 }

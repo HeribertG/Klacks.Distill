@@ -17,7 +17,7 @@ public sealed class UpdateDistillSettingsCommandHandler(IDistillSettingsReposito
     public async Task<Unit> Handle(UpdateDistillSettingsCommand request, CancellationToken cancellationToken)
     {
         var input = request.Input;
-        await repository.SaveAsync(input.NoteLanguage, input.DailyTokenBudget!.Value, input.AssistantPseudonymize, clock.UtcNow, cancellationToken);
+        await repository.SaveAsync(input.NoteLanguage, input.DailyTokenBudget!.Value, clock.UtcNow, cancellationToken);
         return Unit.Value;
     }
 }

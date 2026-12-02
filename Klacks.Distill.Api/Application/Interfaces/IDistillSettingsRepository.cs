@@ -16,7 +16,6 @@ public interface IDistillSettingsRepository
     /// </summary>
     /// <param name="noteLanguage">Validated note language code</param>
     /// <param name="dailyTokenBudget">Daily token budget</param>
-    /// <param name="assistantPseudonymize">The assistant's masking switch; null keeps the stored value (on for a first save)</param>
     /// <param name="updatedUtc">Time of the change</param>
-    Task SaveAsync(string noteLanguage, int dailyTokenBudget, bool? assistantPseudonymize, DateTime updatedUtc, CancellationToken cancellationToken);
+    Task SaveAsync(string noteLanguage, int dailyTokenBudget, DateTime updatedUtc, CancellationToken cancellationToken);
 }

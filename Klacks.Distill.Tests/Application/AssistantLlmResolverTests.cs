@@ -2,7 +2,6 @@
 
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
@@ -13,8 +12,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The one place the assistant asks for the default model and decides how it is masked (owner decision Q3): no model gives null; a model
-/// that is not local, with the switch on, is wrapped and gets a pseudonymising session; with the switch off, or when the base URL of
-/// the model is local, the plain provider and the pass-through session are used and the dictionary is not even read. A model named
+/// that is not local is always wrapped and gets a pseudonymising session (nobody can switch that off, owner decision 2026-12-02); only
+/// when the base URL of the model is local the plain provider and the pass-through session are used and the dictionary is not even read. A model named
 /// like a cloud model is never local, and a failing dictionary stops the turn before any provider is touched.
 /// </summary>
 [TestFixture]
@@ -22,10 +21,8 @@ public class AssistantLlmResolverTests
 {
     private const string ModelId = "test-model";
     private const string CloudUrl = "https://llm.example.com/v1/";
-    private const int Budget = 1000;
 
     private ILlmProviderFactory _factory = null!;
-    private IDistillSettingsProvider _settings = null!;
     private IPseudonymDictionarySource _dictionary = null!;
     private ILLMProvider _provider = null!;
     private AssistantLlmResolver _resolver = null!;
@@ -34,12 +31,10 @@ public class AssistantLlmResolverTests
     public void SetUp()
     {
         _factory = Substitute.For<ILlmProviderFactory>();
-        _settings = Substitute.For<IDistillSettingsProvider>();
         _dictionary = Substitute.For<IPseudonymDictionarySource>();
         _provider = Substitute.For<ILLMProvider>();
         _dictionary.BuildAsync(Arg.Any<CancellationToken>()).Returns(PseudonymDictionary.Empty);
-        UseSwitch(true);
-        _resolver = new AssistantLlmResolver(_factory, _settings, _dictionary);
+        _resolver = new AssistantLlmResolver(_factory, _dictionary);
     }
 
     [Test]
@@ -52,7 +47,7 @@ public class AssistantLlmResolverTests
     }
 
     [Test]
-    public async Task A_cloud_model_with_the_switch_on_is_wrapped_and_masked()
+    public async Task A_cloud_model_is_always_wrapped_and_masked()
     {
         UseModel(CloudUrl, ModelId);
 
@@ -110,20 +105,6 @@ public class AssistantLlmResolverTests
         llm.Session.IsActive.ShouldBeTrue();
     }
 
-    [TestCase(CloudUrl)]
-    [TestCase("http://localhost:11434/v1")]
-    public async Task With_the_switch_off_nothing_is_masked_and_the_dictionary_is_not_read(string baseUrl)
-    {
-        UseSwitch(false);
-        UseModel(baseUrl, ModelId);
-
-        var llm = await _resolver.ResolveAsync(CancellationToken.None);
-
-        llm!.Provider.ShouldBeSameAs(_provider);
-        llm.Session.IsActive.ShouldBeFalse();
-        await _dictionary.DidNotReceiveWithAnyArgs().BuildAsync(default);
-    }
-
     [Test]
     public async Task A_failing_dictionary_stops_the_resolution()
     {
@@ -132,9 +113,6 @@ public class AssistantLlmResolverTests
 
         await Should.ThrowAsync<InvalidOperationException>(() => _resolver.ResolveAsync(CancellationToken.None));
     }
-
-    private void UseSwitch(bool on) =>
-        _settings.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveDistillSettings("en", Budget, on));
 
     private void UseModel(string? candidateBaseUrl, string modelId) =>
         _factory.ResolveDefaultAsync(Arg.Any<CancellationToken>()).Returns(new ConfiguredLlm(_provider, modelId, candidateBaseUrl));

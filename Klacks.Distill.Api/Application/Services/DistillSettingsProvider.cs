@@ -27,8 +27,7 @@ public sealed class DistillSettingsProvider(IDistillSettingsRepository repositor
         var stored = await repository.FindAsync(cancellationToken);
         _settings = new EffectiveDistillSettings(
             NoteLanguageRule.Resolve(stored?.NoteLanguage ?? options.Value.NoteLanguage),
-            stored?.DailyTokenBudget ?? options.Value.DailyTokenBudget,
-            stored?.AssistantPseudonymize ?? true);
+            stored?.DailyTokenBudget ?? options.Value.DailyTokenBudget);
         return _settings;
     }
 }

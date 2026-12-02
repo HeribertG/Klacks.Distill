@@ -46,7 +46,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeProviderPriority = "20261128225432_NoteExpiredReference";
     private const string MigrationBeforeModelProviderForeignKey = "20261129001128_LlmModelSyncLog";
     private const string MigrationBeforeWebSearches = "20261129211717_SpeechSetting";
-    private const string MigrationBeforeAssistantHistory = "20261201083658_MastodonSource";
+    private const string MigrationBeforeSwitchRemoval = "20261201192010_TelegramHandsOutText";
     private const string MigrationBeforeTelegramText = "20261201162512_TelegramModeChoice";
     private const string TelegramTextReferenceId = "99999999-9999-9999-9999-999999999999";
     private const string TelegramTextAccountId = "88888888-8888-8888-8888-888888888888";
@@ -150,13 +150,19 @@ public class MigrationDefaultsTests
     }
 
     [Test]
-    public async Task A_settings_row_stored_before_the_assistant_switch_existed_has_pseudonymisation_on()
+    public async Task The_removal_of_the_assistant_switch_drops_its_column_and_going_back_restores_it_with_the_old_default_on()
     {
         var context = _context;
-        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeAssistantHistory);
-        await context.Database.ExecuteSqlRawAsync("INSERT INTO distill_setting (id, updated_utc) VALUES (1, now())");
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeSwitchRemoval);
+        await context.Database.ExecuteSqlRawAsync("INSERT INTO distill_setting (id, updated_utc, assistant_pseudonymize) VALUES (1, now(), false)");
 
         await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'distill_setting' AND column_name = 'assistant_pseudonymize'")
+            .SingleAsync()).ShouldBe(0);
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeSwitchRemoval);
 
         (await context.Database.SqlQueryRaw<bool>("SELECT assistant_pseudonymize AS \"Value\" FROM distill_setting").SingleAsync()).ShouldBeTrue();
     }

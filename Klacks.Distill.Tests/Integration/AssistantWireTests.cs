@@ -5,6 +5,7 @@ using System.Text.Json;
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Models.Assistant;
@@ -17,6 +18,7 @@ using Klacks.Distill.Tests.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -24,17 +26,19 @@ namespace Klacks.Distill.Tests.Integration;
 /// <summary>
 /// The proof on the wire at the level of the turn: a whole turn (an old thread with real names, a question with names and a phone
 /// number, a skill result with a sender the dictionary does not know, a mail address, a phone number, a link and an IBAN) runs through
-/// the turn service, the decorator and a real provider class (the generic OpenAI-compatible one and the Anthropic one) into a
+/// the turn service, the decorator the resolver makes for a cloud model and a real provider class (the generic OpenAI-compatible one and the Anthropic one) into a
 /// recording HTTP handler. The body of every request of every round, read raw and decoded from JSON, holds none of the listed plain
 /// values; the model's answers carry tokens and the owner's events and the stored thread carry the real values. The same requests sent
-/// through the non-streaming path of the decorator are clean too. With the switch off, the same turn shows the values on the wire,
-/// so the check is sharp.
+/// through the non-streaming path of the decorator are clean too. For a model at a local address the resolver
+/// gives the plain provider and the pass-through session, and the same turn shows the values on the wire, so the check is sharp.
 /// </summary>
 [TestFixture]
 public class AssistantWireTests
 {
     private const string ApiKey = "test-key";
     private const string ModelId = "test-model";
+    private const string CloudBaseUrl = "https://llm.example.com/v1/";
+    private const string LocalBaseUrl = "http://localhost:11434/v1";
     private const string Question = "What did Anna Meier ask? Her number is 079 123 45 67.";
     private const string OldQuestion = "Show Hans Müller";
     private const string OldAnswer = "Hans Müller (hans.mueller@example.ch) wrote about an invoice.";
@@ -111,7 +115,7 @@ public class AssistantWireTests
 
     [TestCase(typeof(GenericOpenAICompatibleProvider), "ollama", false)]
     [TestCase(typeof(AnthropicProvider), "anthropic", true)]
-    public async Task With_the_switch_off_the_values_are_on_the_wire(Type providerType, string providerId, bool anthropic)
+    public async Task For_a_local_model_the_values_are_on_the_wire(Type providerType, string providerId, bool anthropic)
     {
         var (harness, _, handler) = Build(providerType, providerId, anthropic, masked: false);
 
@@ -147,8 +151,13 @@ public class AssistantWireTests
         var handler = new SequenceSseHttpMessageHandler(
             [ToolRound(anthropic), AnswerRound(anthropic, masked)], ChunkSizeBytes);
         var real = CreateProvider(providerType, providerId, handler);
-        IPseudonymSession session = masked ? new PseudonymSession(People) : new PassThroughPseudonymSession();
-        var tap = new RequestTapProvider(masked ? new PseudonymizingLlmProvider(real, session) : real);
+        var factory = Substitute.For<ILlmProviderFactory>();
+        factory.ResolveDefaultAsync(Arg.Any<CancellationToken>()).Returns(new ConfiguredLlm(real, ModelId, masked ? CloudBaseUrl : LocalBaseUrl));
+        var dictionary = Substitute.For<IPseudonymDictionarySource>();
+        dictionary.BuildAsync(Arg.Any<CancellationToken>()).Returns(People);
+        var resolved = new AssistantLlmResolver(factory, dictionary).ResolveAsync(CancellationToken.None).GetAwaiter().GetResult()!;
+        var session = resolved.Session;
+        var tap = new RequestTapProvider(resolved.Provider);
         var notes = new FakeAssistantSkill(
             AssistantSkillNames.ListNotes,
             _ => SkillResult.Ok(

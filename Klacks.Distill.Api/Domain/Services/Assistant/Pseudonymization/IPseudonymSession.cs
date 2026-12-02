@@ -8,7 +8,7 @@ namespace Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 /// The one owner of the pseudonymisation of a turn. The turn service applies it exactly once to every raw input as it enters the
 /// request (the owner's message, each stored history message, each skill result) and never to text that already carries this turn's
 /// tokens; the provider decorator only restores. Text that Distill wrote itself (the system prompt, knowledge, frame notices) never
-/// passes it. The pass-through form is used when the switch is off or the model runs locally; it leaves everything as it is.
+/// passes it. The pass-through form is used only when the model runs locally; it leaves everything as it is.
 /// </summary>
 public interface IPseudonymSession
 {

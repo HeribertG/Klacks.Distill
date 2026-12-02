@@ -120,10 +120,6 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
-                    b.Property<bool>("AssistantPseudonymize")
-                        .HasColumnType("boolean")
-                        .HasColumnName("assistant_pseudonymize");
-
                     b.Property<int?>("DailyTokenBudget")
                         .HasColumnType("integer")
                         .HasColumnName("daily_token_budget");
