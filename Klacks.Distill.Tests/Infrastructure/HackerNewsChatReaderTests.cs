@@ -158,6 +158,25 @@ public class HackerNewsChatReaderTests
     }
 
     [Test]
+    public async Task A_reply_dropped_for_its_author_name_is_counted_in_a_log_line_without_content()
+    {
+        const string badName = "bad name marker!";
+        OwnStory(Story, Now.AddDays(-1), Range(1, 3));
+        Replies(1, 3, n => Now.AddHours(-5).AddMinutes(n));
+        _api.SetItem(Id(2), HackerNewsTestJson.Comment(ReplyBase + 2, badName, Story, Now.AddHours(-5), TextMarker));
+        User(Story);
+
+        var result = await FetchAsync(Account(), [Cursor(Id(0))]);
+
+        result.Messages.Select(message => message.ExternalId).ShouldBe([ExternalId(1), ExternalId(3)]);
+        var line = _logs.Entries.Single(entry => entry.Message.Contains("author name", StringComparison.Ordinal));
+        line.Message.ShouldContain(AccountId.ToString());
+        line.Message.ShouldContain(" 1 ");
+        string.Join(" ", _logs.AllText).ShouldNotContain(badName);
+        LogShowsNoContent();
+    }
+
+    [Test]
     public async Task A_first_read_of_a_user_without_any_item_writes_no_cursor()
     {
         User();

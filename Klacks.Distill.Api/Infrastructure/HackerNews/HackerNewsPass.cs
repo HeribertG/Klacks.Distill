@@ -25,7 +25,8 @@ namespace Klacks.Distill.Api.Infrastructure.HackerNews;
 /// watermark the highest id of a reply it handled or an own item it fetched (never an id it only saw in the user record), so later
 /// replies (larger ids) are still above it. A first read that ended with an error (a failure or the time limit) hands out its
 /// selection but writes no cursor, so the next pass is again a first read. A reply the API dates after the pass is taken with the
-/// time of the pass. Its string form shows no id, name or text.
+/// time of the pass. A live reply dropped because its author name has no valid shape is counted in <see cref="NameDropped"/>. Its
+/// string form shows no id, name or text.
 /// </summary>
 internal sealed class HackerNewsPass
 {
@@ -96,6 +97,8 @@ internal sealed class HackerNewsPass
     internal bool WatchComplete { get; private set; }
 
     internal string? LastError { get; private set; }
+
+    internal int NameDropped { get; private set; }
 
     internal bool Full =>
         _replyFetches >= HackerNewsDefaults.MaxReplyFetchesPerPass
@@ -210,6 +213,10 @@ internal sealed class HackerNewsPass
         if (HackerNewsItemMapper.ToReply(item, candidate.Parent, _ownUserName, NowUtc) is { } reply)
         {
             _fresh.Add((reply, candidate.Parent));
+        }
+        else if (item.By is null && !item.Deleted && !item.Dead)
+        {
+            NameDropped++;
         }
 
         return true;

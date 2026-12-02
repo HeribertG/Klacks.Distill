@@ -91,6 +91,13 @@ public sealed class HackerNewsChatReader(HackerNewsApiClient client, IDistillClo
 
         var result = pass.Result((reply, subject) => NotificationMessageMapper.ToMessage(
             reply, MessagePlatform.HackerNews, HackerNewsId.BuildExternalId(reply.Id, reply.ItemId), subject, pass.ReadMode, pass.Boundary));
+        if (pass.NameDropped > 0)
+        {
+            logger.LogWarning(
+                "The Hacker News pass of source account {AccountId} dropped {Count} replies whose author name has no valid shape",
+                account.Id, pass.NameDropped);
+        }
+
         if (result.SkippedFirstRun > 0)
         {
             logger.LogInformation(
