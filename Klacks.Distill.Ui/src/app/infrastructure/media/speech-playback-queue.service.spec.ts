@@ -142,6 +142,17 @@ describe('SpeechPlaybackQueueService', () => {
     expect(context().sources).toHaveLength(2);
   });
 
+  it('counts a piece that is still being decoded as pending', async () => {
+    queue.prime();
+    const decoding = queue.enqueue(wav());
+    expect(queue.pending()).toBe(1);
+
+    await decoding;
+
+    expect(queue.pending()).toBe(0);
+    expect(queue.playing()).toBe(true);
+  });
+
   it('does not log anything', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

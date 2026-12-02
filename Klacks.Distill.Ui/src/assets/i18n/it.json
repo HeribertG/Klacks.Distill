@@ -238,6 +238,7 @@
   "assistant.skill.list-notes": "Legge le tue note",
   "assistant.skill.other": "Ci sta lavorando",
   "assistant.skill.search-notes": "Cerca nelle tue note",
+  "assistant.speech.stop": "Voce generata dal computer: interrompi la lettura ad alta voce",
   "assistant.stop": "Interrompi la risposta",
   "assistant.title": "Assistente",
   "change-password.current": "Password attuale",

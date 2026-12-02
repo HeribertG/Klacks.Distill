@@ -39,5 +39,8 @@
     @if (errorKey(); as key) {
       <p class="error-text" id="assistant-error" role="alert">{{ key | translate }}</p>
     }
+    @if (speech.failureKey(); as key) {
+      <p class="error-text" id="assistant-speech-error" role="alert">{{ key | translate }}</p>
+    }
   </div>
 </section>

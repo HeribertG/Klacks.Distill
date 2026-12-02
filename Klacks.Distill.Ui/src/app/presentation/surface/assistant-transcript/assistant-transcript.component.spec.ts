@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
+import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { AssistantErrorCode } from '../../../domain/models/assistant/assistant-error-code.type';
 import { settle, textOf } from '../../../testing/dom.testing';
@@ -98,6 +99,16 @@ describe('AssistantTranscriptComponent', () => {
     await settle(fixture);
 
     expect(textOf(host.querySelector('#assistant-error'))).toBe(text);
+  });
+
+  it('shows a failed spoken reply in words, and nothing while there is none', async () => {
+    await open();
+    expect(host.querySelector('#assistant-speech-error')).toBeNull();
+
+    TestBed.inject(AssistantSpeechService).failureKey.set('speech.voice-error.busy');
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('#assistant-speech-error'))).toBe('Speech output is busy right now. Ask again if you want to hear the answer.');
   });
 
   it('has icon commands with a label and no text, the delete one in the danger tone', async () => {

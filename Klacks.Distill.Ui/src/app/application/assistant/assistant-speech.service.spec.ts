@@ -1,0 +1,290 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal, WritableSignal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
+import { AssistantSpeech } from '../../domain/constants/assistant-speech.constants';
+import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
+import { VoiceStatus } from '../../domain/models/speech/voice-status.interface';
+import { DataSpeechService } from '../../infrastructure/api/data-speech.service';
+import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-audio.testing';
+import { LanguageService } from '../preferences/language.service';
+import { AssistantSpeechService } from './assistant-speech.service';
+import { AssistantTurnService } from './assistant-turn.service';
+
+const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' };
+const SENTENCE_ONE = 'Das ist der erste ganze Satz. ';
+const SENTENCE_TWO = 'Das ist der zweite ganze Satz. ';
+const AUDIO = (): ArrayBuffer => new Uint8Array([1, 2, 3, 4]).buffer;
+
+interface Call {
+  readonly text: string;
+  readonly language: UiLanguage;
+  readonly answer: Subject<ArrayBuffer | null>;
+}
+
+describe('AssistantSpeechService', () => {
+  let speech: AssistantSpeechService;
+  let turns: AssistantTurnService;
+  let language: WritableSignal<UiLanguage>;
+  let calls: Call[];
+  let statusAnswer: Subject<VoiceStatus>;
+  let synthesize: ReturnType<typeof vi.fn>;
+
+  const settle = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(0);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  const enable = (status: VoiceStatus = READY): void => {
+    speech.refresh();
+    statusAnswer.next(status);
+  };
+  const say = async (...texts: string[]): Promise<void> => {
+    turns.answerEvents.next({ kind: 'begin' });
+    for (const text of texts) turns.answerEvents.next({ kind: 'text', text });
+    await settle();
+  };
+  const play = async (call: Call): Promise<void> => {
+    call.answer.next(AUDIO());
+    await settle();
+  };
+  const context = (): FakeAudioContext => FakeAudioContext.instances[0];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    installAudio();
+    calls = [];
+    language = signal<UiLanguage>('de');
+    statusAnswer = new Subject<VoiceStatus>();
+    synthesize = vi.fn((text: string, lang: UiLanguage) => {
+      const answer = new Subject<ArrayBuffer | null>();
+      calls.push({ text, language: lang, answer });
+      return answer.asObservable();
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DataSpeechService, useValue: { voiceStatus: () => statusAnswer.asObservable(), synthesize } },
+        { provide: LanguageService, useValue: { language } },
+      ],
+    });
+    speech = TestBed.inject(AssistantSpeechService);
+    turns = TestBed.inject(AssistantTurnService);
+  });
+
+  afterEach(() => {
+    speech.stop();
+    removeAudio();
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  describe('when it is switched off or the voice is not ready', () => {
+    it('opens no audio and asks for no speech', async () => {
+      enable({ ...READY, spokenReplies: false });
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Rest');
+
+      expect(speech.enabled()).toBe(false);
+      expect(FakeAudioContext.instances).toEqual([]);
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it.each([[{ ...READY, ready: false, reason: 'VoiceNotInstalled' }], [null]])('stays silent for the status %j', async (status) => {
+      speech.refresh();
+      if (status === null) statusAnswer.error(new Error('no answer'));
+      else statusAnswer.next(status);
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Rest');
+
+      expect(speech.enabled()).toBe(false);
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('speaks nothing before the first question: events without prepare are ignored', async () => {
+      enable();
+      await say(SENTENCE_ONE + 'Rest');
+
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when it speaks', () => {
+    beforeEach(() => enable());
+
+    it('opens the audio in prepare, before any text', () => {
+      speech.prepare();
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(context().resume).toHaveBeenCalled();
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('sends the sentences in order with the page language and plays them in that order', async () => {
+      language.set('fr');
+      speech.prepare();
+      await say(SENTENCE_ONE + SENTENCE_TWO + 'Und ein Rest');
+
+      expect(calls.map((call) => [call.text, call.language])).toEqual([[SENTENCE_ONE.trim(), 'fr']]);
+
+      await play(calls[0]);
+      expect(context().sources).toHaveLength(1);
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim(), SENTENCE_TWO.trim()]);
+
+      await play(calls[1]);
+      context().sources[0].onended?.();
+      await vi.advanceTimersByTimeAsync(AssistantSpeech.SENTENCE_GAP_MS);
+      expect(context().sources).toHaveLength(2);
+    });
+
+    it('asks for the next sentence only after the decoded one started, never two at once', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + SENTENCE_TWO + 'x');
+      await play(calls[0]);
+
+      expect(calls).toHaveLength(2);
+      expect(speech.speaking()).toBe(true);
+
+      await play(calls[1]);
+      expect(context().sources).toHaveLength(1);
+      expect(speech.speaking()).toBe(true);
+    });
+
+    it('skips a piece the route answered with nothing to speak and goes on', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + SENTENCE_TWO + 'x');
+      calls[0].answer.next(null);
+      await settle();
+
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim(), SENTENCE_TWO.trim()]);
+      expect(context().sources).toHaveLength(0);
+      expect(speech.failureKey()).toBeNull();
+    });
+
+    it('speaks the rest at the end and releases the audio when everything was played', async () => {
+      speech.prepare();
+      await say('Ein kurzes Wort');
+      expect(calls).toHaveLength(0);
+
+      turns.answerEvents.next({ kind: 'end' });
+      await settle();
+      expect(calls.map((call) => call.text)).toEqual(['Ein kurzes Wort']);
+
+      await play(calls[0]);
+      expect(context().closed).toBe(false);
+      context().sources[0].onended?.();
+      await settle();
+
+      expect(context().closed).toBe(true);
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('releases the audio at the end when the last sentence had nothing to speak', async () => {
+      speech.prepare();
+      await say('Nur ein Satz');
+      turns.answerEvents.next({ kind: 'end' });
+      await settle();
+      calls[0].answer.next(null);
+      await settle();
+
+      expect(context().closed).toBe(true);
+    });
+
+    it('stops at once on cancel: no request goes on, the audio is closed, a late answer plays nothing', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + SENTENCE_TWO + 'x');
+      await play(calls[0]);
+      const [source] = context().sources;
+
+      turns.answerEvents.next({ kind: 'cancel' });
+      await settle();
+      calls[0].answer.next(AUDIO());
+      await settle();
+
+      expect(source.stop).toHaveBeenCalled();
+      expect(context().closed).toBe(true);
+      expect(calls).toHaveLength(2);
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('stops the speech of an earlier answer when the next question is prepared', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + 'x');
+      await play(calls[0]);
+
+      speech.prepare();
+
+      expect(FakeAudioContext.instances).toHaveLength(2);
+      expect(FakeAudioContext.instances[0].closed).toBe(true);
+      expect(FakeAudioContext.instances[1].closed).toBe(false);
+    });
+
+    it('stops when the page language changes, and speaks again for the next question', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + 'x');
+      language.set('en');
+      await settle();
+
+      expect(context().closed).toBe(true);
+
+      speech.prepare();
+      await say(SENTENCE_TWO + 'x');
+      expect(calls.at(-1)).toMatchObject({ text: SENTENCE_TWO.trim(), language: 'en' });
+    });
+
+    it('stops on the stop command', async () => {
+      speech.prepare();
+      await say(SENTENCE_ONE + 'x');
+
+      speech.stop();
+
+      expect(speech.speaking()).toBe(false);
+      expect(context().closed).toBe(true);
+    });
+  });
+
+  describe('when a synthesis fails', () => {
+    beforeEach(() => enable());
+
+    const failWith = async (status: number, kind: string | null): Promise<void> => {
+      speech.prepare();
+      await say(SENTENCE_ONE + SENTENCE_TWO + 'x');
+      const body = kind === null ? null : Uint8Array.from([...`{"kind":"${kind}"}`].map((character) => character.charCodeAt(0))).buffer;
+      calls[0].answer.error(new HttpErrorResponse({ status, error: body }));
+      await settle();
+    };
+
+    it.each([
+      [429, 'Busy', 'speech.voice-error.busy'],
+      [409, 'VoiceNotInstalled', 'speech.voice-error.voice-not-installed'],
+      [409, 'NotConfigured', 'speech.voice-error.not-configured'],
+      [502, 'Unreachable', 'speech.voice-error.unreachable'],
+      [0, null, 'errors.unreachable'],
+    ])('stops, asks for no more, and shows the translated text of %s %s', async (status, kind, key) => {
+      await failWith(status, kind);
+
+      expect(speech.failureKey()).toBe(key);
+      expect(calls).toHaveLength(1);
+      expect(context().closed).toBe(true);
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('does not repeat the request and shows nothing for a 401 (the sign-in page takes over)', async () => {
+      await failWith(401, null);
+
+      expect(speech.failureKey()).toBeNull();
+      expect(calls).toHaveLength(1);
+    });
+
+    it('clears the failure when the next question is prepared', async () => {
+      await failWith(429, 'Busy');
+      speech.prepare();
+
+      expect(speech.failureKey()).toBeNull();
+    });
+  });
+});

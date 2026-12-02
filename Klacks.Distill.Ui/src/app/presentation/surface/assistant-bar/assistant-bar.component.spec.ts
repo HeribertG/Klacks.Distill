@@ -2,7 +2,9 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { AssistantHistoryItem } from '../../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
@@ -20,6 +22,13 @@ describe('AssistantBarComponent', () => {
   let turns: AssistantTurnService;
   let release: () => void;
   let open: ReturnType<typeof vi.fn>;
+  let speech: {
+    refresh: ReturnType<typeof vi.fn>;
+    prepare: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    speaking: ReturnType<typeof signal<boolean>>;
+    failureKey: ReturnType<typeof signal<string | null>>;
+  };
 
   const create = async (history: AssistantHistoryItem[] = []): Promise<void> => {
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -29,9 +38,16 @@ describe('AssistantBarComponent', () => {
       await gate;
       yield { kind: 'done' };
     });
+    speech = { refresh: vi.fn(), prepare: vi.fn(), stop: vi.fn(), speaking: signal(false), failureKey: signal<string | null>(null) };
     TestBed.configureTestingModule({
       imports: [AssistantBarComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation(), { provide: DataAssistantStreamService, useValue: { open } }],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        englishTranslation(),
+        { provide: DataAssistantStreamService, useValue: { open } },
+        { provide: AssistantSpeechService, useValue: speech },
+      ],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -163,6 +179,59 @@ describe('AssistantBarComponent', () => {
     await settle(fixture);
     await press('Escape', host.querySelector('#assistant-close') as Element);
     expect(host.querySelector('app-assistant-transcript')).toBeNull();
+  });
+
+  it('reads the state of the voice once when it appears', async () => {
+    await create();
+
+    expect(speech.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('prepares the speech in the click handler itself, before the question goes out', async () => {
+    await create();
+    typeInto(input(), 'Question');
+    await settle(fixture);
+
+    sendButton()?.click();
+
+    expect(speech.prepare).toHaveBeenCalledTimes(1);
+    await settle(fixture);
+    expect(speech.prepare.mock.invocationCallOrder[0]).toBeLessThan(open.mock.invocationCallOrder[0]);
+  });
+
+  it('prepares the speech on Enter too, and not when nothing is sent', async () => {
+    await create();
+    await press('Enter');
+    expect(speech.prepare).not.toHaveBeenCalled();
+
+    typeInto(input(), 'Question');
+    await settle(fixture);
+    await press('Enter');
+    expect(speech.prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a stop icon with the label of the computer-generated voice only while the answer is spoken, and it ends the speech', async () => {
+    await create();
+    expect(host.querySelector('#assistant-speech-stop')).toBeNull();
+
+    speech.speaking.set(true);
+    await settle(fixture);
+    const stopSpeaking = host.querySelector('#assistant-speech-stop') as HTMLButtonElement;
+
+    expect(stopSpeaking.getAttribute('aria-label')).toBe('Computer-generated voice: stop reading aloud');
+    expect(textOf(stopSpeaking)).toBe('');
+    expect(stopSpeaking.querySelector('svg')).not.toBeNull();
+
+    stopSpeaking.click();
+    expect(speech.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the speech when it goes away', async () => {
+    await create();
+
+    fixture.destroy();
+
+    expect(speech.stop).toHaveBeenCalled();
   });
 
   it('forgets the thread when it goes away', async () => {

@@ -9,7 +9,7 @@
  * that is still being decoded; enqueue without a primed context does nothing. onIdle sets the one function that is called each
  * time the queue ran empty on its own (not after stop). Nothing is kept after stop.
  * @param playing - A piece is playing or the gap before the next one runs
- * @param pending - Number of decoded pieces that wait for their turn
+ * @param pending - Number of pieces that wait for their turn or are being decoded
  * @param dropped - Number of pieces that could not be decoded since the last prime
  * @param wav - The bytes of one WAV file
  * @param handler - Called when the last piece ended and nothing else is waiting or being decoded
@@ -54,12 +54,14 @@ export class SpeechPlaybackQueueService {
     if (context === null) return;
     const run = this.generation;
     this.decoding++;
+    this.syncPending();
     let buffer: AudioBuffer;
     try {
       buffer = await context.decodeAudioData(wav);
     } catch {
       if (run !== this.generation) return;
       this.decoding--;
+      this.syncPending();
       this.dropped.update((count) => count + 1);
       this.finishIfIdle();
       return;
@@ -67,7 +69,7 @@ export class SpeechPlaybackQueueService {
     if (run !== this.generation) return;
     this.decoding--;
     this.queue.push(buffer);
-    this.pending.set(this.queue.length);
+    this.syncPending();
     if (this.source === null && this.gapTimer === null) this.playNext(context);
   }
 
@@ -77,7 +79,7 @@ export class SpeechPlaybackQueueService {
     this.endSource();
     this.queue = [];
     this.decoding = 0;
-    this.pending.set(0);
+    this.syncPending();
     this.playing.set(false);
     if (this.context !== null) void this.context.close().catch(() => undefined);
     this.context = null;
@@ -85,7 +87,7 @@ export class SpeechPlaybackQueueService {
 
   private playNext(context: AudioContext): void {
     const buffer = this.queue.shift();
-    this.pending.set(this.queue.length);
+    this.syncPending();
     if (buffer === undefined) {
       this.playing.set(false);
       this.finishIfIdle();
@@ -118,6 +120,10 @@ export class SpeechPlaybackQueueService {
       this.gapTimer = null;
       this.playNext(context);
     }, AssistantSpeech.SENTENCE_GAP_MS);
+  }
+
+  private syncPending(): void {
+    this.pending.set(this.queue.length + this.decoding);
   }
 
   private finishIfIdle(): void {

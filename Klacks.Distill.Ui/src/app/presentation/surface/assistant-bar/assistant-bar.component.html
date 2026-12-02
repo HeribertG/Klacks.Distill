@@ -17,6 +17,18 @@
       (input)="text.set(field.value)"
       (keydown.enter)="onEnter($event)"
     />
+    @if (speech.speaking()) {
+      <button
+        appIconCommand
+        type="button"
+        id="assistant-speech-stop"
+        tone="attention"
+        [label]="'assistant.speech.stop' | translate"
+        (click)="stopSpeaking()"
+      >
+        <fa-icon [icon]="icons.stopSpeaking" aria-hidden="true" />
+      </button>
+    }
     @if (turns.running()) {
       <button appIconCommand type="button" id="assistant-stop" tone="attention" [label]="'assistant.stop' | translate" (click)="stop()">
         <fa-icon [icon]="icons.stop" aria-hidden="true" />

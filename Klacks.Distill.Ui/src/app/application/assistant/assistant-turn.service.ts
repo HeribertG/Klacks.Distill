@@ -5,7 +5,8 @@
  * code of the last failure and whether the transcript overlay is open. A turn is one question and one streamed answer: send adds the
  * question and grows the answer with each content event; stop aborts the request and ends the turn at once; a failure is kept as
  * a code, never as text. There is one thread: loadHistory reads what the API holds (the last 30 days), clearHistory deletes all of
- * it. The question is never repeated by the client.
+ * it. The question is never repeated by the client. answerEvents tells a listener (the spoken reply) when an answer begins, each
+ * piece of its text as shown, and whether it ended or was cut off; history and failures of other actions say nothing.
  * @param messages - The lines of the thread, oldest first
  * @param running - A turn is running
  * @param currentSkill - The name of the skill the assistant uses at this moment, else null
@@ -14,9 +15,10 @@
  * @param clearing - The deletion of the thread is running
  */
 import { inject, Injectable, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../domain/constants/assistant.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
 import { AssistantErrorCode } from '../../domain/models/assistant/assistant-error-code.type';
 import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantMessage } from '../../domain/models/assistant/assistant-message.interface';
@@ -49,7 +51,10 @@ export class AssistantTurnService {
   readonly errorCode = signal<AssistantErrorCode | null>(null);
   readonly overlayOpen = signal(false);
   readonly clearing = signal(false);
+  readonly answerEvents = new Subject<AssistantAnswerEvent>();
 
+  private openTurn: number | null = null;
+  private turnCounter = 0;
   private controller: AbortController | null = null;
   private localCounter = 0;
   private loading: Subscription | null = null;
@@ -65,6 +70,9 @@ export class AssistantTurnService {
     this.running.set(true);
     this.overlayOpen.set(true);
     this.addMessage('User', message);
+    const turn = ++this.turnCounter;
+    this.openTurn = turn;
+    this.answerEvents.next({ kind: 'begin' });
     let answerKey: string | null = null;
     let ended = false;
     try {
@@ -78,6 +86,7 @@ export class AssistantTurnService {
       }
       if (!ended && !controller.signal.aborted) this.fail('Unreachable');
     } finally {
+      this.settle(turn, 'cancel');
       if (this.controller === controller) {
         this.controller = null;
         this.running.set(false);
@@ -91,6 +100,7 @@ export class AssistantTurnService {
     if (this.controller === null) return;
     this.controller.abort();
     this.controller = null;
+    this.settleOpen('cancel');
     this.running.set(false);
     this.currentSkill.set(null);
   }
@@ -149,12 +159,16 @@ export class AssistantTurnService {
   private apply(event: AssistantStreamEvent, answerKey: string | null): string | null {
     switch (event.kind) {
       case 'content':
+        this.answerEvents.next({ kind: 'text', text: event.text });
         return this.appendAnswer(event.text, answerKey);
       case 'function-call':
         this.currentSkill.set(event.skill);
         return answerKey;
       case 'function-result':
         this.currentSkill.set(null);
+        return answerKey;
+      case 'done':
+        this.settleOpen('end');
         return answerKey;
       case 'error':
         this.fail(event.code);
@@ -164,7 +178,18 @@ export class AssistantTurnService {
     }
   }
 
+  private settle(turn: number, kind: 'end' | 'cancel'): void {
+    if (this.openTurn !== turn) return;
+    this.openTurn = null;
+    this.answerEvents.next({ kind });
+  }
+
+  private settleOpen(kind: 'end' | 'cancel'): void {
+    if (this.openTurn !== null) this.settle(this.openTurn, kind);
+  }
+
   private fail(code: AssistantErrorCode): void {
+    this.settleOpen('cancel');
     this.errorCode.set(code);
     if (code === 'SessionEnded') {
       this.expiry.end();

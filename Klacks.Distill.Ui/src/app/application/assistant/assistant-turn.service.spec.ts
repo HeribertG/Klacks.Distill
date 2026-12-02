@@ -3,6 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
 import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
@@ -180,6 +181,66 @@ describe('AssistantTurnService', () => {
       await fake.push({ kind: 'done' }, null);
       expect(await next).toBe(true);
       expect(fake.open).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('answer events', () => {
+    let events: AssistantAnswerEvent[];
+
+    beforeEach(() => {
+      events = [];
+      service.answerEvents.subscribe((event) => events.push(event));
+    });
+
+    it('tells begin, each piece of text as shown and end for a turn that ended with done', async () => {
+      const turn = service.send('Question');
+      await fake.push({ kind: 'content', text: 'Three ' }, { kind: 'function-call', skill: 'list_notes' }, { kind: 'content', text: 'notes.' }, { kind: 'done' }, null);
+      await turn;
+
+      expect(events).toEqual([{ kind: 'begin' }, { kind: 'text', text: 'Three ' }, { kind: 'text', text: 'notes.' }, { kind: 'end' }]);
+    });
+
+    it('tells nothing for a question that is refused', async () => {
+      await service.send('   ');
+
+      expect(events).toEqual([]);
+    });
+
+    it('cancels on an error event, once', async () => {
+      const turn = service.send('Hi');
+      await fake.push({ kind: 'content', text: 'Part' }, { kind: 'error', code: 'Internal' }, null);
+      await turn;
+
+      expect(events).toEqual([{ kind: 'begin' }, { kind: 'text', text: 'Part' }, { kind: 'cancel' }]);
+    });
+
+    it('cancels when the stream ends without done', async () => {
+      const turn = service.send('Hi');
+      await fake.push({ kind: 'content', text: 'Part' }, null);
+      await turn;
+
+      expect(events.map((event) => event.kind)).toEqual(['begin', 'text', 'cancel']);
+    });
+
+    it('cancels at once on stop and on reset, and a later event of the old stream says nothing', async () => {
+      const turn = service.send('Long');
+      await fake.push({ kind: 'content', text: 'Half' });
+      service.stop();
+      await turn;
+      expect(events.map((event) => event.kind)).toEqual(['begin', 'text', 'cancel']);
+
+      const next = service.send('Again');
+      await fake.push({ kind: 'content', text: 'New' });
+      service.reset();
+      await next;
+      expect(events.map((event) => event.kind)).toEqual(['begin', 'text', 'cancel', 'begin', 'text', 'cancel']);
+    });
+
+    it('says nothing for the history', () => {
+      service.loadHistory();
+      http.expectOne({ method: 'GET', url: HISTORY_URL }).flush([{ id: 'a', role: 'Assistant', content: 'Old', createdUtc: '2026-12-02T08:00:01Z' }]);
+
+      expect(events).toEqual([]);
     });
   });
 

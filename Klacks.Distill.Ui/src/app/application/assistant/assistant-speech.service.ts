@@ -1,0 +1,158 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Reads the answers of the assistant aloud, sentence by sentence while they stream in. It follows the answer events of the turn
+ * service: each piece of text is cut into sentences, each sentence goes to the speech route once (one request in flight, no retry,
+ * and only while no decoded piece waits, so the voice service is never flooded) and the audio goes to the playback queue.
+ * It speaks only when the voice is ready and the switch for spoken replies is on, only for answers of questions asked in this page
+ * view, never for the history. prepare must be called synchronously in the click or key handler that sends a question: it ends
+ * old speech and opens the audio (the autoplay policy of the browser); stop ends everything at once. A failed synthesis stops the
+ * speech and leaves a translated failure text, never a text from the server. Starting a question, the language change, the end of
+ * the answer and any failure release the audio.
+ * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
+ * @param enabled - The voice is ready and the switch for spoken replies is on
+ * @param speaking - A sentence is being synthesised, decoded or played
+ * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
+ */
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { splitSentences } from '../../domain/helpers/speech-sentence-splitter.helper';
+import { synthesisErrorKey, synthesisFailureOf } from '../../domain/helpers/synthesis-failure.helper';
+import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
+import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
+import { VoiceStatus } from '../../domain/models/speech/voice-status.interface';
+import { DataSpeechService } from '../../infrastructure/api/data-speech.service';
+import { SpeechPlaybackQueueService } from '../../infrastructure/media/speech-playback-queue.service';
+import { LanguageService } from '../preferences/language.service';
+import { statusOf } from '../shared/http-status.helper';
+import { AssistantTurnService } from './assistant-turn.service';
+
+@Injectable({ providedIn: 'root' })
+export class AssistantSpeechService {
+  private readonly api = inject(DataSpeechService);
+  private readonly queue = inject(SpeechPlaybackQueueService);
+  private readonly turns = inject(AssistantTurnService);
+  private readonly language = inject(LanguageService);
+
+  readonly status = signal<VoiceStatus | null>(null);
+  readonly failureKey = signal<string | null>(null);
+  readonly enabled = computed(() => this.status()?.ready === true && this.status()?.spokenReplies === true);
+  readonly speaking = computed(() => this.fetching() || this.queue.playing() || this.queue.pending() > 0);
+
+  private readonly fetching = signal(false);
+  private armed = false;
+  private ended = false;
+  private buffer = '';
+  private waiting: string[] = [];
+  private request: Subscription | null = null;
+  private inFlightId = 0;
+  private requestCounter = 0;
+  private lastLanguage: UiLanguage | null = null;
+  private statusRequest: Subscription | null = null;
+
+  constructor() {
+    this.turns.answerEvents.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((event) => this.onAnswer(event));
+    this.queue.onIdle(() => this.releaseWhenDone());
+    effect(() => {
+      const language = this.language.language();
+      untracked(() => {
+        if (this.lastLanguage !== null && this.lastLanguage !== language) this.stop();
+        this.lastLanguage = language;
+      });
+    });
+    effect(() => {
+      this.queue.pending();
+      untracked(() => this.pump());
+    });
+  }
+
+  refresh(): void {
+    this.statusRequest?.unsubscribe();
+    this.statusRequest = this.api.voiceStatus().subscribe({
+      next: (status) => this.status.set(status),
+      error: () => this.status.set(null),
+    });
+  }
+
+  prepare(): void {
+    this.stop();
+    this.failureKey.set(null);
+    if (this.enabled()) this.armed = this.queue.prime();
+  }
+
+  stop(): void {
+    this.request?.unsubscribe();
+    this.request = null;
+    this.inFlightId = 0;
+    this.fetching.set(false);
+    this.waiting = [];
+    this.buffer = '';
+    this.ended = false;
+    this.armed = false;
+    this.queue.stop();
+  }
+
+  private onAnswer(event: AssistantAnswerEvent): void {
+    if (event.kind === 'cancel') {
+      this.stop();
+      return;
+    }
+    if (!this.armed) return;
+    if (event.kind === 'begin') {
+      this.buffer = '';
+      this.waiting = [];
+      this.ended = false;
+      return;
+    }
+    if (event.kind === 'text') this.buffer += event.text;
+    this.takeSentences(event.kind === 'end');
+    if (event.kind === 'end') this.ended = true;
+    this.pump();
+    this.releaseWhenDone();
+  }
+
+  private takeSentences(final: boolean): void {
+    const split = splitSentences(this.buffer, final);
+    this.buffer = split.rest;
+    this.waiting.push(...split.sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence !== ''));
+  }
+
+  private pump(): void {
+    if (!this.armed || this.inFlightId !== 0 || this.queue.pending() > 0) return;
+    const sentence = this.waiting.shift();
+    if (sentence === undefined) return;
+    const id = ++this.requestCounter;
+    this.inFlightId = id;
+    this.fetching.set(true);
+    const request = this.api.synthesize(sentence, this.language.language()).subscribe({
+      next: (wav) => this.onAudio(id, wav),
+      error: (error: unknown) => this.onError(id, error),
+    });
+    if (this.inFlightId === id) this.request = request;
+  }
+
+  private onAudio(id: number, wav: ArrayBuffer | null): void {
+    if (id !== this.inFlightId) return;
+    this.inFlightId = 0;
+    this.request = null;
+    this.fetching.set(false);
+    if (wav !== null) void this.queue.enqueue(wav);
+    this.pump();
+    this.releaseWhenDone();
+  }
+
+  private onError(id: number, error: unknown): void {
+    if (id !== this.inFlightId) return;
+    const failure = synthesisFailureOf(statusOf(error), error instanceof HttpErrorResponse ? error.error : null);
+    this.stop();
+    if (failure !== null) this.failureKey.set(synthesisErrorKey(failure));
+  }
+
+  private releaseWhenDone(): void {
+    if (!this.armed || !this.ended) return;
+    if (this.waiting.length > 0 || this.inFlightId !== 0 || this.queue.playing() || this.queue.pending() > 0) return;
+    this.stop();
+  }
+}
