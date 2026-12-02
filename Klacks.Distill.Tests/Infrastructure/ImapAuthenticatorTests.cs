@@ -66,6 +66,34 @@ public class ImapAuthenticatorTests
     }
 
     [Test]
+    public void Only_the_empty_credential_of_an_account_without_a_secret_is_none()
+    {
+        MailboxCredential.None().IsNone.ShouldBeTrue();
+        MailboxCredential.None().Secret.ShouldBeEmpty();
+        MailboxCredential.Password(Password).IsNone.ShouldBeFalse();
+        MailboxCredential.AccessToken(AccessToken).IsNone.ShouldBeFalse();
+    }
+
+    [TestCase("none")]
+    [TestCase("empty-password")]
+    [TestCase("empty-token")]
+    public async Task A_credential_without_a_secret_is_refused_before_any_login(string shape)
+    {
+        var credential = shape switch
+        {
+            "none" => MailboxCredential.None(),
+            "empty-password" => MailboxCredential.Password(string.Empty),
+            _ => MailboxCredential.AccessToken(string.Empty),
+        };
+        var loginCalls = 0;
+
+        await Should.ThrowAsync<AuthenticationException>(() => ImapAuthenticator.LoginAsync(
+            credential, () => { loginCalls++; return Task.CompletedTask; }));
+
+        loginCalls.ShouldBe(0);
+    }
+
+    [Test]
     public async Task Any_other_failure_of_a_token_login_is_not_a_rejection()
     {
         await Should.ThrowAsync<IOException>(() => ImapAuthenticator.LoginAsync(
