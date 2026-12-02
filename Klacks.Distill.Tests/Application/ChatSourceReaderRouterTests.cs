@@ -160,6 +160,25 @@ public class ChatSourceReaderRouterTests
         await NoFetchAsync(_telegram);
     }
 
+    [Test]
+    public async Task A_hacker_news_account_goes_to_the_hacker_news_reader()
+    {
+        var hackerNews = Reader(SourceKind.HackerNews);
+        var account = new SourceAccount { Kind = SourceKind.HackerNews, AuthKind = SourceAuthKind.PublicProfile };
+        var router = new ChatSourceReaderRouter([_slack, _telegram, _mastodon, hackerNews]);
+
+        await router.FetchNewAsync(account, MailboxCredential.None(), SourceProcessingMode.Distill, [], Empty(), Empty(), CancellationToken.None);
+        await router.FetchStoredAsync(account, MailboxCredential.None(), new MessageRef(), Empty(), CancellationToken.None);
+
+        await hackerNews.Received(1).FetchNewAsync(account, Arg.Any<MailboxCredential>(), Arg.Any<SourceProcessingMode>(),
+            Arg.Any<IReadOnlyList<ChatCursor>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
+        await hackerNews.Received(1).FetchStoredAsync(
+            account, Arg.Any<MailboxCredential>(), Arg.Any<MessageRef>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
+        await NoFetchAsync(_slack);
+        await NoFetchAsync(_telegram);
+        await NoFetchAsync(_mastodon);
+    }
+
     private ChatSourceReaderRouter Router() => _router ??= new ChatSourceReaderRouter([_slack, _telegram, _mastodon]);
 
     private static async Task NoFetchAsync(IChatSourceKindReader reader)
