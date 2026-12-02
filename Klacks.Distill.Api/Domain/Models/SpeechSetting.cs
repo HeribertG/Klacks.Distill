@@ -7,10 +7,11 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
-/// The single row of <c>speech_setting</c>: the engine for speech input, the address of the local speech service (normalised, with a
-/// trailing slash) and its access key, which is stored only encrypted, whether answers are read aloud (on until the owner switches it
-/// off) and the voice that reads them (one of <see cref="SpeechVoiceIds.All"/>). No row means <see cref="SpeechEngine.None"/>. One row at most
-/// (<see cref="SingleRowIds.SpeechSetting"/>).
+/// The single row of <c>speech_setting</c>: the engine for speech input, whether answers are read aloud and the voice that reads them
+/// (one of <see cref="SpeechVoiceIds.All"/>). No row means the defaults (Application <c>LocalSpeechTarget</c>). One row at most
+/// (<see cref="SingleRowIds.SpeechSetting"/>). <see cref="LocalSttUrl"/> and <see cref="ProtectedApiKey"/> map two old columns that
+/// are no longer read or written (the address is configured, the local service needs no key); they stay only until the migration
+/// that drops the columns.
 /// </summary>
 public class SpeechSetting
 {

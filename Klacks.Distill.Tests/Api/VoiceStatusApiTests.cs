@@ -13,17 +13,17 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The voice status route with a fake local speech service behind the client: ready when the service lists the voice model (also with
-/// the switch for spoken replies off, which is part of the answer), voice not installed, unreachable, refused, not configured; the
-/// key is sent to the models route and never returned; the route needs the session and no guard header (a GET).
+/// The voice status route with a fake local speech service (configured on this machine) behind the client: with nothing stored the
+/// service is asked with the defaults (spoken replies on); ready when the service lists the voice model (also with the switch for
+/// spoken replies off, which is part of the answer), voice not installed, unreachable, refused, not configured with speech off; no key
+/// is ever sent; the route needs the session and no guard header (a GET).
 /// </summary>
 [TestFixture]
 public class VoiceStatusApiTests
 {
     private const string VoicePath = "/api/speech/voice";
     private const string SettingsPath = "/api/speech/settings";
-    private const string ServiceAddress = "https://stt.example.org:8443/base/";
-    private const string ApiKey = "voice-status-key-77e1-marker";
+    private const string ServiceAddress = "http://127.0.0.1:5297/base/";
     private const string EngineWords = "engine-words-never-shown-4d6e";
 
     private Func<CapturedSttRequest, Task<HttpResponseMessage>> _answer = null!;
@@ -36,8 +36,9 @@ public class VoiceStatusApiTests
     {
         await TestDatabase.ResetAsync();
         _service = new FakeLocalSttService((request, _) => _answer(request));
-        _factory = DistillApiFactory.StartOnKestrel(services =>
-            services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _service));
+        _factory = new DistillApiFactory(
+            services => services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _service),
+            speechServiceUrl: ServiceAddress);
         _client = await _factory.CreateSignedInClientAsync();
     }
 
@@ -58,18 +59,29 @@ public class VoiceStatusApiTests
     }
 
     [Test]
-    public async Task Nothing_stored_is_not_configured_with_the_defaults_and_the_service_is_not_asked()
+    public async Task Nothing_stored_asks_the_configured_service_with_the_defaults_and_without_a_key()
     {
         var status = await GetAsync();
 
-        AssertStatus(status, false, "NotConfigured", true, "supertonic:F1");
+        AssertStatus(status, true, null, true, "supertonic:F1");
+        var request = _service.Requests.Single();
+        request.Uri.ShouldBe(new Uri(ServiceAddress + "v1/models"));
+        request.Authorization.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task With_speech_off_it_is_not_configured_and_the_service_is_not_asked()
+    {
+        await ConfigureAsync(new { engine = "None" });
+
+        AssertStatus(await GetAsync(), false, "NotConfigured", true, "supertonic:F1");
         _service.Requests.ShouldBeEmpty();
     }
 
     [Test]
     public async Task A_service_that_lists_the_voice_is_ready_also_with_the_switch_off()
     {
-        await ConfigureAsync(new { engine = "LocalStt", localSttUrl = ServiceAddress, spokenReplies = false, replyVoice = "supertonic:F5" });
+        await ConfigureAsync(new { engine = "LocalStt", spokenReplies = false, replyVoice = "supertonic:F5" });
 
         var status = await GetAsync();
 
@@ -80,7 +92,7 @@ public class VoiceStatusApiTests
     [Test]
     public async Task A_service_without_the_voice_is_not_ready_voice_not_installed()
     {
-        await ConfigureAsync(new { engine = "LocalStt", localSttUrl = ServiceAddress });
+        await ConfigureAsync(new { engine = "LocalStt" });
         _answer = _ => Task.FromResult(Json(HttpStatusCode.OK, ModelsWith("parakeet")));
 
         AssertStatus(await GetAsync(), false, "VoiceNotInstalled", true, "supertonic:F1");
@@ -89,7 +101,7 @@ public class VoiceStatusApiTests
     [Test]
     public async Task A_service_that_does_not_answer_is_unreachable_and_its_words_never_come_back()
     {
-        await ConfigureAsync(new { engine = "LocalStt", localSttUrl = ServiceAddress });
+        await ConfigureAsync(new { engine = "LocalStt" });
         _answer = _ => throw new HttpRequestException(EngineWords);
 
         var response = await _client.GetAsync(VoicePath);
@@ -102,24 +114,13 @@ public class VoiceStatusApiTests
     [Test]
     public async Task A_service_that_answers_an_error_is_refused()
     {
-        await ConfigureAsync(new { engine = "LocalStt", localSttUrl = ServiceAddress });
+        await ConfigureAsync(new { engine = "LocalStt" });
         _answer = _ => Task.FromResult(Json(HttpStatusCode.Unauthorized, "{\"error\":\"" + EngineWords + "\"}"));
 
         var response = await _client.GetAsync(VoicePath);
 
         (await response.Content.ReadAsStringAsync()).ShouldNotContain(EngineWords);
         AssertStatus(JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement, false, "Refused", true, "supertonic:F1");
-    }
-
-    [Test]
-    public async Task The_key_goes_to_the_models_route_and_is_never_returned()
-    {
-        await ConfigureAsync(new { engine = "LocalStt", localSttUrl = ServiceAddress, apiKey = ApiKey });
-
-        var response = await _client.GetAsync(VoicePath);
-
-        (await response.Content.ReadAsStringAsync()).ShouldNotContain(ApiKey);
-        _service.Requests.Single().Authorization.ShouldBe($"Bearer {ApiKey}");
     }
 
     [Test]

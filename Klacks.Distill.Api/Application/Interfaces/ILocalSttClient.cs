@@ -15,14 +15,13 @@ public interface ILocalSttClient
     /// Sends the audio to <c>v1/audio/transcriptions</c> below the service address and reads the text of the answer.
     /// </summary>
     /// <param name="serviceUrl">Normalised address of the service, with a trailing slash</param>
-    /// <param name="apiKey">The access key sent as a bearer token; null sends none</param>
     /// <param name="wav">The audio, a checked WAV file</param>
     /// <param name="language">The language of the speech, a two-letter code</param>
     Task<SpeechTranscriptionResult> TranscribeAsync(
-        string serviceUrl, string? apiKey, byte[] wav, string language, CancellationToken cancellationToken);
+        string serviceUrl, byte[] wav, string language, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Asks the <c>health</c> route below the service address, without any key.
+    /// Asks the <c>health</c> route below the service address.
     /// </summary>
     /// <param name="serviceUrl">Normalised address of the service, with a trailing slash</param>
     /// <returns>Null when the service answered success; otherwise <see cref="SpeechFailureKind.Unreachable"/> (no answer) or

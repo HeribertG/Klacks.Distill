@@ -12,9 +12,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The speech status: not configured without the local engine and an address; otherwise the answer of the service's health route
-/// (success is ready, an error status is refused, no answer is unreachable); the health request carries no key and no browser header;
-/// the words of the service never come back; the route needs the session.
+/// The speech status: not configured with speech switched off; otherwise (the local engine stored, or by default with nothing stored)
+/// the answer of the health route of the configured service (success is ready, an error status is refused, no answer is unreachable);
+/// the health request carries no key and no browser header; the words of the service never come back; the route needs the session.
 /// </summary>
 [TestFixture]
 public class SpeechStatusApiTests
@@ -22,7 +22,6 @@ public class SpeechStatusApiTests
     private const string StatusPath = "/api/speech/status";
     private const string SettingsPath = "/api/speech/settings";
     private const string ServiceAddress = "https://stt.example.org:8443/base/";
-    private const string ApiKey = "stt-status-key-1a2b-marker";
     private const string EngineWords = "engine-words-never-shown-5c0d";
 
     private Func<CapturedSttRequest, Task<HttpResponseMessage>> _answer = null!;
@@ -35,8 +34,9 @@ public class SpeechStatusApiTests
     {
         await TestDatabase.ResetAsync();
         _service = new FakeLocalSttService((request, _) => _answer(request));
-        _factory = new DistillApiFactory(services =>
-            services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _service));
+        _factory = new DistillApiFactory(
+            services => services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _service),
+            speechServiceUrl: ServiceAddress);
         _client = await _factory.CreateSignedInClientAsync();
     }
 
@@ -58,16 +58,16 @@ public class SpeechStatusApiTests
     }
 
     [Test]
-    public async Task Nothing_stored_is_engine_none_not_ready_not_configured_and_the_service_is_not_asked()
+    public async Task Nothing_stored_asks_the_configured_service_with_the_local_engine()
     {
         var status = await GetAsync();
 
-        AssertStatus(status, "None", false, "NotConfigured");
-        _service.Requests.ShouldBeEmpty();
+        AssertStatus(status, "LocalStt", true, null);
+        _service.Requests.Single().Uri.ShouldBe(new Uri(ServiceAddress + "health"));
     }
 
     [Test]
-    public async Task With_the_engine_off_it_is_not_configured_although_an_address_is_stored()
+    public async Task With_the_engine_off_it_is_not_configured_and_the_service_is_not_asked()
     {
         await ConfigureAsync("None");
 
@@ -124,18 +124,6 @@ public class SpeechStatusApiTests
     }
 
     [Test]
-    public async Task The_status_never_shows_the_key_and_does_not_check_it()
-    {
-        await _client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt", localSttUrl = ServiceAddress, apiKey = ApiKey });
-
-        var response = await _client.GetAsync(StatusPath);
-
-        (await response.Content.ReadAsStringAsync()).ShouldNotContain(ApiKey);
-        string.Join("\n", _factory.Logs.AllText).ShouldNotContain(ApiKey);
-        _service.Requests.Single().Authorization.ShouldBeNull();
-    }
-
-    [Test]
     public async Task Without_a_session_the_route_is_401()
     {
         using var anonymous = _factory.CreateGuardedClient();
@@ -152,7 +140,7 @@ public class SpeechStatusApiTests
     }
 
     private async Task ConfigureAsync(string engine) =>
-        (await _client.PutAsJsonAsync(SettingsPath, new { engine, localSttUrl = ServiceAddress })).StatusCode
+        (await _client.PutAsJsonAsync(SettingsPath, new { engine })).StatusCode
             .ShouldBe(HttpStatusCode.NoContent);
 
     private async Task<JsonElement> GetAsync()

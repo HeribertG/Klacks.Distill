@@ -17,9 +17,9 @@ using Microsoft.Net.Http.Headers;
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// Speech input. The settings (engine, address and key of the local speech service): the key is accepted and never returned, a
-/// settings body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read, and a refusal the handler
-/// decides (address not allowed or missing) is a 400 with the problem-details key of the field. The transcription: the recording is
+/// Speech input. The settings (engine, spoken replies, voice; the address of the local speech service is configured, never sent): a
+/// settings body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read, and a voice the handler
+/// refuses is a 400 with the problem-details key of the field. The transcription: the recording is
 /// the raw request body (<c>audio/wav</c> only, otherwise 415; a language outside <see cref="SpeechRules.Languages"/> is a 400 before
 /// that), refused with 413 when it is over <see cref="SpeechRules.MaxAudioBytes"/> (before it is read when the length says so, and
 /// the body is never read beyond the limit), 400 unless it passes <see cref="WavHeaderRule"/>; the answer is the text, or a body that
@@ -49,9 +49,7 @@ public sealed class SpeechController(IMediator mediator) : ControllerBase
         return result switch
         {
             UpdateSpeechSettingsResult.Updated => NoContent(),
-            UpdateSpeechSettingsResult.AddressRequired => Refused(nameof(SpeechSettingsInput.LocalSttUrl), SpeechErrorTexts.AddressRequired),
-            UpdateSpeechSettingsResult.ReplyVoiceNotAllowed => Refused(nameof(SpeechSettingsInput.ReplyVoice), SpeechErrorTexts.ReplyVoiceNotAllowed),
-            _ => Refused(nameof(SpeechSettingsInput.LocalSttUrl), SpeechErrorTexts.AddressNotAllowed),
+            _ => Refused(nameof(SpeechSettingsInput.ReplyVoice), SpeechErrorTexts.ReplyVoiceNotAllowed),
         };
     }
 

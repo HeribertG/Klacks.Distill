@@ -12,7 +12,5 @@ public static class SpeechErrorTexts
     public const string TextKey = "Text";
     public const string TextTooLong = "The field Text is too long once it is prepared for the voice.";
     public const string BodyNotValid = "The body is not a valid synthesis request.";
-    public const string AddressNotAllowed = "The field LocalSttUrl is not an allowed address.";
     public const string ReplyVoiceNotAllowed = "The field ReplyVoice is not an allowed voice.";
-    public const string AddressRequired = "The field LocalSttUrl is required for this engine.";
 }

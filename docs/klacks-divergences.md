@@ -164,7 +164,8 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   `LocalSttClient`) returns a `SpeechSynthesisResult` (audio or a failure kind) and never throws for a service or network failure.
 - `LocalTtsService` is rewritten, not copied: no `LogError(ex)`, no address in a log line, no `ex.Message`, failure kinds instead of
   exceptions, the error body of the service is read up to 1 KiB and only for its `error.code`, the answer must be a mono 16-bit
-  PCM WAV of at most 4 MiB, the call-time address rule of `LocalSpeechTarget` runs before every request.
+  PCM WAV of at most 4 MiB, no key is sent; the address is the configured one (`Distill:Speech:LocalSttUrl`, checked by the
+  endpoint rule when the API starts), never one from the database.
 - `TtsController` is not copied: no provider choice, no test route that returns the text of an exception, busy is **429** (Klacks
   answers 503), the voice model is never installed by a Distill route (an owner step with the recorded licence consent).
 - `SpokenTokenFilter` is new (Klacks has no pseudonyms): every pseudonym token and every form of it that the neutraliser makes
@@ -175,4 +176,5 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
   Audio API (`SpeechPlaybackQueueService`), because blob addresses for an audio element would be blocked by the
   Content-Security-Policy of Distill (no `media-src`).
 - The transcription timeout of `POST /api/speech/transcribe` is 60 seconds (was 30) because the assistant bar records up to 30
-  seconds; the transcription handler now also checks the stored address at call time (`LocalSpeechTarget`).
+  seconds. Like Klacks (whose installer registers the address), the owner never enters the address of Klacks.Stt or a key: the
+  start script hands the address to the API (`LocalSpeechTarget`), and without a stored row speech is on.

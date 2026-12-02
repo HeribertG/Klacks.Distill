@@ -5,7 +5,5 @@ namespace Klacks.Distill.Api.Domain.Enums;
 public enum UpdateSpeechSettingsResult
 {
     Updated = 0,
-    InvalidAddress = 1,
-    AddressRequired = 2,
-    ReplyVoiceNotAllowed = 3,
+    ReplyVoiceNotAllowed = 1,
 }

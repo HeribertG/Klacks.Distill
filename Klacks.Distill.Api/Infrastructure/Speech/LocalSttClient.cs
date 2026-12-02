@@ -7,20 +7,19 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Klacks.Distill.Api.Infrastructure.Speech;
 
 /// <summary>
 /// Talks to the local speech service (Klacks.Stt) through its named client (no redirects, no log lines of its own). A transcription is
-/// one multipart POST (the audio as <c>file</c>, the <c>language</c>) with the access key as a bearer token when there is one, and
+/// one multipart POST (the audio as <c>file</c>, the <c>language</c>) without any key (the service on this machine needs none) and
 /// never any browser header (the service refuses a request that carries an <c>Origin</c>), limited to
 /// <see cref="SpeechRules.TranscribeTimeoutSeconds"/> seconds. The answer is read only up to <see cref="SpeechRules.MaxServiceAnswerBytes"/>:
 /// 429 is busy (with its Retry-After in seconds, at most <see cref="SpeechRules.MaxRetryAfterSeconds"/>), any other error status
 /// (a redirect included, it is not followed) is refused, a success whose body is no JSON object with a text is a bad answer, and no
-/// answer (connection failure, break while reading, time out) is unreachable. The health check is one GET of <c>health</c> without a key
-/// and without reading the body, limited to <see cref="SpeechRules.HealthTimeoutSeconds"/> seconds. A caller that cancels gets the
-/// cancellation, not a failure. Only the kind of a failure is logged: never the audio, the key, the address, the answer or an exception text.
+/// answer (connection failure, break while reading, time out) is unreachable. The health check is one GET of <c>health</c> without reading
+/// the body, limited to <see cref="SpeechRules.HealthTimeoutSeconds"/> seconds. A caller that cancels gets the
+/// cancellation, not a failure. Only the kind of a failure is logged: never the audio, the address, the answer or an exception text.
 /// </summary>
 /// <param name="httpClientFactory">Supplies the client of the speech service</param>
 /// <param name="logger">Receives the kind of a failure</param>
@@ -33,7 +32,7 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
     private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
 
     public async Task<SpeechTranscriptionResult> TranscribeAsync(
-        string serviceUrl, string? apiKey, byte[] wav, string language, CancellationToken cancellationToken)
+        string serviceUrl, byte[] wav, string language, CancellationToken cancellationToken)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(SpeechRules.TranscribeTimeoutSeconds), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
@@ -49,11 +48,6 @@ public sealed class LocalSttClient(IHttpClientFactory httpClientFactory, ILogger
             {
                 Content = content,
             };
-            if (!string.IsNullOrEmpty(apiKey))
-            {
-                request.Headers.Authorization = new AuthenticationHeaderValue(JwtBearerDefaults.AuthenticationScheme, apiKey);
-            }
-
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             return await ReadAnswerAsync(response, linked.Token);
         }

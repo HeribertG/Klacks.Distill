@@ -15,20 +15,18 @@ public interface ILocalTtsClient
     /// Sends one sentence to <c>v1/audio/speech</c> below the service address and reads the audio of the answer.
     /// </summary>
     /// <param name="serviceUrl">Normalised address of the service, with a trailing slash</param>
-    /// <param name="apiKey">The access key sent as a bearer token; null sends none</param>
     /// <param name="text">The prepared sentence to speak</param>
     /// <param name="voice">One of the voice ids the service knows</param>
     /// <param name="language">The language of the text, a two-letter code</param>
     Task<SpeechSynthesisResult> SynthesizeAsync(
-        string serviceUrl, string? apiKey, string text, string voice, string language, CancellationToken cancellationToken);
+        string serviceUrl, string text, string voice, string language, CancellationToken cancellationToken);
 
     /// <summary>
     /// Asks <c>v1/models</c> below the service address whether the voice model is installed.
     /// </summary>
     /// <param name="serviceUrl">Normalised address of the service, with a trailing slash</param>
-    /// <param name="apiKey">The access key sent as a bearer token; null sends none</param>
     /// <returns>Null when the voice is installed; <see cref="SpeechFailureKind.VoiceNotInstalled"/> when the service lists no voice;
     /// otherwise <see cref="SpeechFailureKind.Unreachable"/>, <see cref="SpeechFailureKind.Refused"/> or
     /// <see cref="SpeechFailureKind.BadAnswer"/></returns>
-    Task<SpeechFailureKind?> CheckVoiceInstalledAsync(string serviceUrl, string? apiKey, CancellationToken cancellationToken);
+    Task<SpeechFailureKind?> CheckVoiceInstalledAsync(string serviceUrl, CancellationToken cancellationToken);
 }

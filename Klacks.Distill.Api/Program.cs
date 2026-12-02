@@ -186,6 +186,11 @@ builder.Services.AddScoped<IDistillSettingsRepository, DistillSettingsRepository
 builder.Services.AddScoped<IDistillSettingsProvider, DistillSettingsProvider>();
 builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>();
 builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
+builder.Services.AddOptions<SpeechServiceOptions>()
+    .Bind(builder.Configuration.GetSection(SpeechServiceOptions.SectionName))
+    .Validate(options => options.NormalizedLocalSttUrl is not null, SpeechServiceOptions.InvalidAddressMessage)
+    .ValidateOnStart();
+builder.Services.AddSingleton<LocalSpeechTarget>();
 builder.Services.AddLocalSttHttpClient();
 builder.Services.AddSingleton<ILocalSttClient, LocalSttClient>();
 builder.Services.AddSingleton<ILocalTtsClient, LocalTtsClient>();

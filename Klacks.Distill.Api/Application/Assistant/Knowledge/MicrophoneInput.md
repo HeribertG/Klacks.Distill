@@ -1,6 +1,6 @@
 # Microphone input
 
-The microphone icon in the assistant bar lets the owner speak a question. It appears only when speech recognition is ready: the local speech service (Klacks.Stt, with its recognition model) is set up in the speech settings and answers.
+The microphone icon in the assistant bar lets the owner speak a question. It appears only when speech recognition is ready: speech is not switched off in the speech settings and the local speech service (Klacks.Stt, with its recognition model) answers. Speech is on without any setup; the Distill start script starts Klacks.Stt on this computer, and the owner never enters its address or a key.
 
 Click the icon to start recording, click it again to stop; the recording also stops by itself after 30 seconds, and Esc cancels without sending anything. Once speech was heard, a pause also ends the recording by itself (auto-stop): after 1000 ms of silence by default, adjustable from 500 to 3000 ms with the slider "Pause that ends the recording" in the speech recognition settings. The auto-stop only ends the recording; it never sends the question. With a very quiet microphone the pause may not be recognised; the recording then ends with the click or after 30 seconds. While recording, the icon shows a level meter. The recording goes only to the owner's local speech service (the recognition model Parakeet runs there), is never stored and never goes to the model provider.
 

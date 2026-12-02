@@ -4,36 +4,28 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The speech settings routes on the real server (which enforces the body limit): the default is the engine <c>None</c>; a stored
-/// change comes back as it was normalised; the key is stored encrypted and never returned or logged; every refusal names the field
-/// that broke a rule and repeats nothing of the body; the routes need the session and a write the guard header.
+/// The speech settings routes on the real server (which enforces the body limit): with nothing stored the local engine and spoken
+/// replies are on; the answer never carries an address or a key, and a body that still sends them stores neither; every refusal
+/// names the field that broke a rule and repeats nothing of the body; the routes need the session and a write the guard header.
 /// </summary>
 [TestFixture]
 public class SpeechSettingsApiTests
 {
     private const string SettingsPath = "/api/speech/settings";
-    private const string Address = "https://stt.example.org/";
-    private const string ApiKey = "stt-api-test-key-7c41-marker";
     private const string ErrorsProperty = "errors";
     private const string JsonMediaType = "application/json";
     private const string TextMediaType = "text/plain";
-    private const int FragmentOfKey = 10;
-    private const int TooLongKeyLength = 801;
-    private const int TooLongAddressLength = 501;
-
-    private static readonly string[] TraceCategories = ["Microsoft", "Microsoft.AspNetCore", "Microsoft.EntityFrameworkCore", "Klacks"];
+    private const string Marker = "old-field-marker";
+    private const int TooLongVoiceLength = 40;
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -42,14 +34,7 @@ public class SpeechSettingsApiTests
     public async Task OneTimeSetUp()
     {
         await TestDatabase.ResetAsync();
-        _factory = DistillApiFactory.StartOnKestrel(services => services.AddLogging(logging =>
-        {
-            logging.SetMinimumLevel(LogLevel.Trace);
-            foreach (var category in TraceCategories)
-            {
-                logging.AddFilter(category, LogLevel.Trace);
-            }
-        }));
+        _factory = DistillApiFactory.StartOnKestrel();
         _client = await _factory.CreateSignedInClientAsync();
     }
 
@@ -68,142 +53,41 @@ public class SpeechSettingsApiTests
     }
 
     [Test]
-    public async Task Nothing_stored_answers_the_engine_none_without_an_address_and_without_a_key()
+    public async Task Nothing_stored_answers_the_local_engine_with_spoken_replies_on_and_without_an_address_or_a_key()
     {
         var response = await _client.GetAsync(SettingsPath);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var settings = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        settings.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "localSttUrl", "hasApiKey", "spokenReplies", "replyVoice"], ignoreOrder: true);
-        settings.GetProperty("engine").GetString().ShouldBe("None");
-        settings.GetProperty("localSttUrl").ValueKind.ShouldBe(JsonValueKind.Null);
-        settings.GetProperty("hasApiKey").GetBoolean().ShouldBeFalse();
+        settings.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "spokenReplies", "replyVoice"], ignoreOrder: true);
+        settings.GetProperty("engine").GetString().ShouldBe("LocalStt");
         settings.GetProperty("spokenReplies").GetBoolean().ShouldBeTrue();
         settings.GetProperty("replyVoice").GetString().ShouldBe("supertonic:F1");
     }
 
     [Test]
-    public async Task A_stored_change_comes_back_with_the_normalised_address_and_the_presence_of_the_key_never_the_key()
+    public async Task Switching_speech_off_and_on_again_is_stored_without_any_address()
     {
-        var response = await PutAsync(new { engine = "LocalStt", localSttUrl = "  https://stt.example.org:8443/base  ", apiKey = ApiKey });
+        (await PutAsync(new { engine = "None" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var off = await EngineAsync();
+        (await PutAsync(new { engine = "LocalStt" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var body = await _client.GetStringAsync(SettingsPath);
-        body.ShouldNotContain(ApiKey);
-        var settings = JsonDocument.Parse(body).RootElement;
-        settings.GetProperty("engine").GetString().ShouldBe("LocalStt");
-        settings.GetProperty("localSttUrl").GetString().ShouldBe("https://stt.example.org:8443/base/");
-        settings.GetProperty("hasApiKey").GetBoolean().ShouldBeTrue();
+        off.ShouldBe("None");
+        (await EngineAsync()).ShouldBe("LocalStt");
     }
 
     [Test]
-    public async Task The_key_is_stored_only_encrypted_and_never_reaches_a_log_or_an_answer()
+    public async Task An_old_body_with_address_and_key_is_accepted_and_stores_neither()
     {
-        var put = await PutAsync(new { engine = "LocalStt", localSttUrl = Address, apiKey = ApiKey });
-        var get = await _client.GetAsync(SettingsPath);
+        var response = await PutAsync(new { engine = "LocalStt", localSttUrl = $"https://{Marker}.example.org/", apiKey = Marker });
 
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.GetStringAsync(SettingsPath)).ShouldNotContain(Marker);
         await using var context = TestDatabase.CreateContext();
         var row = await context.SpeechSettings.AsNoTracking().SingleAsync();
-        row.ProtectedApiKey.ShouldNotBeNullOrEmpty();
-        row.ProtectedApiKey.ShouldNotContain(ApiKey);
-        _factory.Services.GetRequiredService<ISecretProtector>().Unprotect(row.ProtectedApiKey).ShouldBe(ApiKey);
-        var responses = new[] { await put.Content.ReadAsStringAsync(), await get.Content.ReadAsStringAsync() };
-        SecretLeakScan.FindLeak([("speech key", ApiKey)], [], responses, _factory.Logs.Entries).ShouldBeNull();
-    }
-
-    [Test]
-    public async Task Switching_the_engine_off_keeps_the_address_and_the_key_and_switching_it_on_again_needs_no_retyping()
-    {
-        await PutAsync(new { engine = "LocalStt", localSttUrl = Address, apiKey = ApiKey });
-
-        (await PutAsync(new { engine = "None" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var off = JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement;
-        (await PutAsync(new { engine = "LocalStt" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var on = JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement;
-
-        off.GetProperty("engine").GetString().ShouldBe("None");
-        off.GetProperty("localSttUrl").GetString().ShouldBe(Address);
-        off.GetProperty("hasApiKey").GetBoolean().ShouldBeTrue();
-        on.GetProperty("engine").GetString().ShouldBe("LocalStt");
-        on.GetProperty("hasApiKey").GetBoolean().ShouldBeTrue();
-    }
-
-    [Test]
-    public async Task Clearing_removes_the_key_only()
-    {
-        await PutAsync(new { engine = "LocalStt", localSttUrl = Address, apiKey = ApiKey });
-
-        (await PutAsync(new { engine = "LocalStt", clearApiKey = true })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-
-        var settings = JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement;
-        settings.GetProperty("hasApiKey").GetBoolean().ShouldBeFalse();
-        settings.GetProperty("localSttUrl").GetString().ShouldBe(Address);
-    }
-
-    [Test]
-    public async Task A_new_address_on_another_host_drops_the_stored_key()
-    {
-        await PutAsync(new { engine = "LocalStt", localSttUrl = Address, apiKey = ApiKey });
-
-        await PutAsync(new { engine = "LocalStt", localSttUrl = "https://elsewhere.example.org/" });
-
-        JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement.GetProperty("hasApiKey").GetBoolean().ShouldBeFalse();
-    }
-
-    [Test]
-    public async Task The_local_engine_without_an_address_is_refused_with_the_address_key()
-    {
-        var response = await PutAsync(new { engine = "LocalStt" });
-
-        await ShouldBeRefusedWithAsync(response, "LocalSttUrl");
-        (await _client.GetStringAsync(SettingsPath)).ShouldContain("\"None\"");
-    }
-
-    [TestCase("http://stt.example.org/")]
-    [TestCase("http://192.168.1.20:5200/")]
-    [TestCase("https://user:pass@stt.example.org/")]
-    [TestCase("https://stt.example.org/?token=abc-marker")]
-    [TestCase("https://stt.example.org/#frag-marker")]
-    [TestCase("ftp://stt.example.org/")]
-    [TestCase("not a url marker")]
-    public async Task An_address_that_is_not_allowed_is_refused_with_the_address_key_and_never_echoed(string address)
-    {
-        var response = await PutAsync(new { engine = "LocalStt", localSttUrl = address, apiKey = ApiKey });
-
-        await ShouldBeRefusedWithAsync(response, "LocalSttUrl");
-        var text = await response.Content.ReadAsStringAsync();
-        text.ShouldNotContain("marker");
-        text.ShouldNotContain(ApiKey);
-        (await _client.GetStringAsync(SettingsPath)).ShouldContain("\"hasApiKey\":false");
-    }
-
-    [TestCase("http://localhost:5200/")]
-    [TestCase("http://127.0.0.1:5200/")]
-    [TestCase("http://[::1]:5200/")]
-    public async Task Plain_http_to_this_machine_is_accepted_also_with_a_key(string address)
-    {
-        var response = await PutAsync(new { engine = "LocalStt", localSttUrl = address, apiKey = ApiKey });
-
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-    }
-
-    [Test]
-    public async Task An_address_over_the_limit_is_refused_with_the_address_key()
-    {
-        var response = await PutAsync(new { engine = "LocalStt", localSttUrl = "https://a.example.org/" + new string('p', TooLongAddressLength) });
-
-        await ShouldBeRefusedWithAsync(response, "LocalSttUrl");
-    }
-
-    [Test]
-    public async Task A_key_over_the_limit_is_refused_with_the_key_key_and_never_echoed()
-    {
-        var tooLong = new string('k', TooLongKeyLength);
-
-        var response = await PutAsync(new { engine = "LocalStt", localSttUrl = Address, apiKey = tooLong });
-
-        await ShouldBeRefusedWithAsync(response, "ApiKey");
-        (await response.Content.ReadAsStringAsync()).ShouldNotContain(tooLong[..FragmentOfKey]);
+        row.LocalSttUrl.ShouldBeNull();
+        row.ProtectedApiKey.ShouldBeNull();
+        string.Join("\n", _factory.Logs.AllText).ShouldNotContain(Marker);
     }
 
     [TestCase("{}")]
@@ -220,12 +104,12 @@ public class SpeechSettingsApiTests
     [TestCase("{\"engine\":\"Cloud\"}")]
     [TestCase("{\"engine\":}")]
     [TestCase("[]")]
-    public async Task An_engine_name_that_does_not_exist_or_a_broken_body_is_refused_with_400(string body)
+    public async Task An_engine_name_that_does_not_exist_or_a_broken_body_is_refused_with_400_and_stores_nothing(string body)
     {
         var response = await _client.PutAsync(SettingsPath, new StringContent(body, Encoding.UTF8, JsonMediaType));
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await _client.GetStringAsync(SettingsPath)).ShouldContain("\"None\"");
+        await ShouldBeNothingStoredAsync();
     }
 
     [Test]
@@ -243,6 +127,7 @@ public class SpeechSettingsApiTests
         var response = await _client.PutAsync(SettingsPath, new StringContent("{\"engine\":0}", Encoding.UTF8, JsonMediaType));
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await EngineAsync()).ShouldBe("None");
     }
 
     [Test]
@@ -256,15 +141,14 @@ public class SpeechSettingsApiTests
     [Test]
     public async Task A_body_over_the_limit_by_its_content_length_is_413_and_stores_nothing()
     {
-        var body = $"{{\"engine\":\"LocalStt\",\"localSttUrl\":\"{Address}\",\"apiKey\":\"{ApiKey}{new string('a', SecretRequestLimits.MaxBodyBytes)}\"}}";
+        var body = $"{{\"engine\":\"None\",\"replyVoice\":\"{Marker}{new string('a', SecretRequestLimits.MaxBodyBytes)}\"}}";
 
         var response = await _client.PutAsync(SettingsPath, new StringContent(body, Encoding.UTF8, JsonMediaType));
 
         response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
-        (await response.Content.ReadAsStringAsync()).ShouldNotContain(ApiKey);
-        (await _client.GetStringAsync(SettingsPath)).ShouldContain("\"None\"");
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain(Marker);
+        await ShouldBeNothingStoredAsync();
         _factory.Logs.ErrorCount.ShouldBe(0);
-        string.Join("\n", _factory.Logs.AllText).ShouldNotContain(ApiKey);
     }
 
     [Test]
@@ -281,16 +165,15 @@ public class SpeechSettingsApiTests
     {
         using var unguarded = await _factory.CreateSignedInClientAsync(guarded: false);
 
-        (await unguarded.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt", localSttUrl = Address })).StatusCode
-            .ShouldBe(HttpStatusCode.Forbidden);
+        (await unguarded.PutAsJsonAsync(SettingsPath, new { engine = "None" })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
-        (await unguarded.GetStringAsync(SettingsPath)).ShouldContain("\"None\"");
+        await ShouldBeNothingStoredAsync();
     }
 
     [Test]
     public async Task The_engine_is_stored_as_the_defined_value_and_the_settings_row_is_single()
     {
-        await PutAsync(new { engine = "LocalStt", localSttUrl = Address });
+        await PutAsync(new { engine = "LocalStt" });
         await PutAsync(new { engine = "None" });
 
         await using var context = TestDatabase.CreateContext();
@@ -317,18 +200,27 @@ public class SpeechSettingsApiTests
 
         await ShouldBeRefusedWithAsync(response, "ReplyVoice");
         (await response.Content.ReadAsStringAsync()).ShouldNotContain("marker-voice");
-        (await _client.GetStringAsync(SettingsPath)).ShouldContain("supertonic:F1");
+        await ShouldBeNothingStoredAsync();
     }
 
     [Test]
     public async Task A_voice_over_the_length_limit_is_refused_with_the_field_key()
     {
-        var response = await PutAsync(new { engine = "None", replyVoice = new string('v', 40) });
+        var response = await PutAsync(new { engine = "None", replyVoice = new string('v', TooLongVoiceLength) });
 
         await ShouldBeRefusedWithAsync(response, "ReplyVoice");
     }
 
     private Task<HttpResponseMessage> PutAsync(object body) => _client.PutAsJsonAsync(SettingsPath, body);
+
+    private async Task<string?> EngineAsync() =>
+        JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement.GetProperty("engine").GetString();
+
+    private static async Task ShouldBeNothingStoredAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        (await context.SpeechSettings.AsNoTracking().AnyAsync()).ShouldBeFalse();
+    }
 
     private static async Task ShouldBeRefusedWithAsync(HttpResponseMessage response, string key)
     {

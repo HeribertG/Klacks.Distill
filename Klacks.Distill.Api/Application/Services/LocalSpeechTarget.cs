@@ -1,45 +1,34 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Security.Cryptography;
-using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// Decides at call time whether the stored speech settings may be used to reach the local speech service, so a row written around the
-/// save handler (a database edit, the restore of an old backup) can never send audio or spoken text to an address the endpoint rule
-/// would refuse: the engine must be the local one, an address must be stored and pass <see cref="LlmProviderEndpointRule"/> with a key
-/// required (https anywhere; plain http to this machine only). The key is decrypted only for the call.
+/// The one place that knows where the local speech service is and which speech settings apply. The address is the configured one
+/// (<see cref="SpeechServiceOptions"/>, checked when the API starts), never one from the database or the owner. Without a stored row
+/// the defaults apply: speech input with the local service on, answers read aloud when the service runs on this machine, the default
+/// voice; so speech works on a fresh installation without the owner choosing anything.
 /// </summary>
-internal static class LocalSpeechTarget
+/// <param name="options">The configured address of the local speech service</param>
+public sealed class LocalSpeechTarget(IOptions<SpeechServiceOptions> options)
 {
-    /// <param name="settings">The stored row; null when nothing is stored</param>
-    internal static bool IsUsable(SpeechSetting? settings) =>
-        settings is { Engine: SpeechEngine.LocalStt, LocalSttUrl: { Length: > 0 } address }
-        && LlmProviderEndpointRule.IsAllowed(address, requiresApiKey: true, hasApiKey: !string.IsNullOrEmpty(settings.ProtectedApiKey));
+    /// <summary>
+    /// The normalised configured address, with a trailing slash.
+    /// </summary>
+    public string Address { get; } = options.Value.NormalizedLocalSttUrl
+        ?? throw new InvalidOperationException(SpeechServiceOptions.InvalidAddressMessage);
 
-    /// <param name="settings">The stored row</param>
-    /// <param name="protector">Decrypts the key</param>
-    /// <param name="apiKey">The decrypted key; null when none is stored</param>
-    /// <returns>False when a stored key cannot be decrypted (the owner enters it again)</returns>
-    internal static bool TryReadKey(SpeechSetting settings, ISecretProtector protector, out string? apiKey)
-    {
-        apiKey = null;
-        if (string.IsNullOrEmpty(settings.ProtectedApiKey))
-        {
-            return true;
-        }
+    /// <param name="stored">The stored row; null when nothing is stored</param>
+    public EffectiveSpeechSettings Resolve(SpeechSetting? stored) =>
+        stored is null
+            ? new EffectiveSpeechSettings(SpeechEngine.LocalStt, IsOnThisMachine(), SpeechVoiceIds.Default)
+            : new EffectiveSpeechSettings(stored.Engine, stored.SpokenReplies, stored.ReplyVoice);
 
-        try
-        {
-            apiKey = protector.Unprotect(settings.ProtectedApiKey);
-            return true;
-        }
-        catch (CryptographicException)
-        {
-            return false;
-        }
-    }
+    private bool IsOnThisMachine() => LlmProviderEndpointRule.IsThisMachine(new Uri(Address).DnsSafeHost);
 }

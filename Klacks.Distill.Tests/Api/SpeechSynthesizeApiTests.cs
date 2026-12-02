@@ -19,11 +19,11 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// Speech synthesis on the real server (which enforces the body limit) with a fake local speech service behind the client: one
-/// sentence comes back as audio; what is forwarded (the prepared text, the stored voice, the stored key as a bearer token, no Origin
+/// sentence comes back as audio; what is forwarded to the configured address (the prepared text, the stored voice, no key, no Origin
 /// although the browser sent one); every refusal in its order (401, 403 without the guard header, 403 cross-site, 415, 413 by length
 /// and chunked, 400 for language, length and a broken body); 204 for markup only; 409, 429 (Retry-After) and 502 with the kind of
-/// failure and never the service's words; the route works with the switch off; a stored address the rule refuses is not used; and that
-/// neither the text nor the key reaches a log.
+/// failure and never the service's words; the route works with the switch off and with nothing stored (the defaults apply); and that the text
+/// never reaches a log.
 /// </summary>
 [TestFixture]
 public class SpeechSynthesizeApiTests
@@ -31,7 +31,6 @@ public class SpeechSynthesizeApiTests
     private const string SynthesizePath = "/api/speech/synthesize";
     private const string SettingsPath = "/api/speech/settings";
     private const string ServiceAddress = "https://stt.example.org:8443/base/";
-    private const string ApiKey = "tts-synth-key-5c1d-marker";
     private const string EngineWords = "engine-words-never-shown-2b9c";
     private const string TextMarker = "sentence-marker-9a30";
     private const string ErrorsProperty = "errors";
@@ -66,7 +65,8 @@ public class SpeechSynthesizeApiTests
                 }
             });
             services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _service);
-        });
+        },
+        speechServiceUrl: ServiceAddress);
         _client = await _factory.CreateSignedInClientAsync();
     }
 
@@ -141,9 +141,9 @@ public class SpeechSynthesizeApiTests
     [TestCase("en")]
     [TestCase("fr")]
     [TestCase("it")]
-    public async Task The_prepared_text_the_voice_and_the_language_are_forwarded_with_the_stored_key_and_no_origin(string language)
+    public async Task The_prepared_text_the_voice_and_the_language_are_forwarded_without_a_key_and_without_origin(string language)
     {
-        await ConfigureAsync(withKey: true);
+        await ConfigureAsync();
         using var request = new HttpRequestMessage(HttpMethod.Post, SynthesizePath) { Content = JsonBody("**Hallo** NAME-0003.", language) };
         request.Headers.Add("Origin", "http://127.0.0.1:5080");
         request.Headers.Add("Referer", "http://127.0.0.1:5080/notes");
@@ -154,7 +154,7 @@ public class SpeechSynthesizeApiTests
         var forwarded = _service.Requests.Single();
         forwarded.Method.ShouldBe(HttpMethod.Post);
         forwarded.Uri.ShouldBe(new Uri(ServiceAddress + "v1/audio/speech"));
-        forwarded.Authorization.ShouldBe($"Bearer {ApiKey}");
+        forwarded.Authorization.ShouldBeNull();
         foreach (var name in new[] { "Origin", "Cookie", "Referer", "X-Distill-Request" })
         {
             forwarded.HeaderNames.ShouldNotContain(name, StringComparer.OrdinalIgnoreCase);
@@ -192,18 +192,15 @@ public class SpeechSynthesizeApiTests
     }
 
     [Test]
-    public async Task A_stored_http_lan_address_is_refused_at_call_time_and_nothing_is_sent()
+    public async Task Nothing_stored_speaks_with_the_default_voice_at_the_configured_address()
     {
-        await using (var context = TestDatabase.CreateContext())
-        {
-            await context.Database.ExecuteSqlAsync(
-                $"INSERT INTO speech_setting (id, engine, local_stt_url, updated_utc) VALUES (1, 1, 'http://192.168.1.10:5095/', now())");
-        }
-
         var response = await _client.PostAsync(SynthesizePath, JsonBody("Hallo Welt.", "de"));
 
-        await ShouldBeFailureAsync(response, HttpStatusCode.Conflict, "NotConfigured");
-        _service.Requests.ShouldBeEmpty();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var forwarded = _service.Requests.Single();
+        forwarded.Uri.ShouldBe(new Uri(ServiceAddress + "v1/audio/speech"));
+        using var body = JsonDocument.Parse(forwarded.Body!);
+        body.RootElement.GetProperty("voice").GetString().ShouldBe("supertonic:F1");
     }
 
     [Test]
@@ -262,15 +259,14 @@ public class SpeechSynthesizeApiTests
     [Test]
     public async Task No_answer_is_502_unreachable_and_no_answer_body_contains_the_text_or_the_stt_message()
     {
-        await ConfigureAsync(withKey: true);
-        _answer = _ => throw new HttpRequestException(EngineWords + ApiKey + TextMarker);
+        await ConfigureAsync();
+        _answer = _ => throw new HttpRequestException(EngineWords + TextMarker);
 
         var response = await _client.PostAsync(SynthesizePath, JsonBody(TextMarker + " bleibt hier.", "de"));
 
         await ShouldBeFailureAsync(response, HttpStatusCode.BadGateway, "Unreachable");
         var text = await response.Content.ReadAsStringAsync();
         text.ShouldNotContain(TextMarker);
-        text.ShouldNotContain(ApiKey);
     }
 
     [TestCase("xx")]
@@ -359,12 +355,12 @@ public class SpeechSynthesizeApiTests
     }
 
     [Test]
-    public async Task The_text_the_marker_and_the_key_never_reach_a_log_or_an_answer_also_with_every_category_at_trace()
+    public async Task The_text_and_the_marker_never_reach_a_log_or_an_answer_also_with_every_category_at_trace()
     {
-        await ConfigureAsync(withKey: true);
+        await ConfigureAsync();
 
         var ok = await _client.PostAsync(SynthesizePath, JsonBody(TextMarker + " bleibt hier.", "de"));
-        _answer = _ => throw new HttpRequestException(EngineWords + ApiKey + TextMarker);
+        _answer = _ => throw new HttpRequestException(EngineWords + TextMarker);
         var failed = await _client.PostAsync(SynthesizePath, JsonBody(TextMarker + " bleibt hier.", "de"));
         await _client.PostAsync(SynthesizePath, JsonBody(new string('x', SpeechSynthesisRules.MaxTextChars) + TextMarker, "de"));
 
@@ -373,7 +369,7 @@ public class SpeechSynthesizeApiTests
         var responses = new[] { await failed.Content.ReadAsStringAsync() };
         ok.StatusCode.ShouldBe(HttpStatusCode.OK);
         SecretLeakScan.FindLeak(
-            [("speech key", ApiKey), ("sentence marker", TextMarker)],
+            [("sentence marker", TextMarker)],
             [],
             responses,
             entries).ShouldBeNull();
@@ -387,13 +383,8 @@ public class SpeechSynthesizeApiTests
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    private async Task ConfigureAsync(bool withKey = false)
-    {
-        var settings = withKey
-            ? (object)new { engine = "LocalStt", localSttUrl = ServiceAddress, apiKey = ApiKey }
-            : new { engine = "LocalStt", localSttUrl = ServiceAddress };
-        (await _client.PutAsJsonAsync(SettingsPath, settings)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-    }
+    private async Task ConfigureAsync() =>
+        (await _client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
     private static async Task ShouldBeFailureAsync(HttpResponseMessage response, HttpStatusCode status, string kind)
     {

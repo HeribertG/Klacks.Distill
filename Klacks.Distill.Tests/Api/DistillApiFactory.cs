@@ -41,15 +41,20 @@ namespace Klacks.Distill.Tests.Api;
 /// way no helper process can be started: the launcher is the in-process fake <see cref="HelperLauncher"/></param>
 /// <param name="realWebSearchClient">Keeps the application's own web search HTTP client instead of the throwing stand-in, so a test can
 /// inspect its handler; such a test must never send a request</param>
+/// <param name="speechServiceUrl">The configured address of the local speech service; by default <see cref="TestSpeechServiceUrl"/>,
+/// never the address of the owner's running Klacks.Stt. Its client is the throwing stand-in unless a test replaces it</param>
 internal sealed class DistillApiFactory(
     Action<IServiceCollection>? overrides = null,
     string? keyRingPath = null,
     string? uiRootPath = null,
     bool helperSupervisorRuns = false,
-    bool realWebSearchClient = false)
+    bool realWebSearchClient = false,
+    string speechServiceUrl = DistillApiFactory.TestSpeechServiceUrl)
     : WebApplicationFactory<Program>
 {
     internal const string TestOwnerPassword = "integration-owner-password-7e3d";
+    internal const string TestSpeechServiceUrl = "http://127.0.0.1:9/";
+    internal const string SpeechServiceUrlKey = "Distill:Speech:LocalSttUrl";
 
     private const string LoopbackAnyPortUrl = "http://127.0.0.1:0";
     private const string SessionPath = "/api/session";
@@ -82,9 +87,10 @@ internal sealed class DistillApiFactory(
     /// </summary>
     internal IReadOnlyList<ServiceDescriptor> ApplicationDatabaseConfigurations { get; private set; } = [];
 
-    internal static DistillApiFactory StartOnKestrel(Action<IServiceCollection>? overrides = null, string? uiRootPath = null)
+    internal static DistillApiFactory StartOnKestrel(
+        Action<IServiceCollection>? overrides = null, string? uiRootPath = null, string speechServiceUrl = TestSpeechServiceUrl)
     {
-        var factory = new DistillApiFactory(overrides, uiRootPath: uiRootPath);
+        var factory = new DistillApiFactory(overrides, uiRootPath: uiRootPath, speechServiceUrl: speechServiceUrl);
         factory.UseKestrel(0);
         factory.StartServer();
         return factory;
@@ -145,6 +151,7 @@ internal sealed class DistillApiFactory(
         builder.UseSetting("Security:KeyRingPath", _keyRingPath);
         builder.UseSetting(UiHosting.RootPathKey, uiRootPath ?? Path.Combine(Path.GetTempPath(), $"distill-no-ui-{Guid.NewGuid():N}"));
         builder.UseSetting(HelperDataPathKey, HelperDataPath);
+        builder.UseSetting(SpeechServiceUrlKey, speechServiceUrl);
         if (!helperSupervisorRuns)
         {
             builder.UseSetting(HelperSupervisorEnabledKey, bool.FalseString);

@@ -21,10 +21,10 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// Speech transcription on the real server (which enforces the body limit) with a fake local speech service behind the client: the
-/// text comes back; what is forwarded (the audio byte for byte as multipart, the language, the stored key as a bearer token, no Origin
-/// although the browser sent one); every refusal in its order (401, 403, 400 language, 415, 413 by length and chunked, 400 not PCM
+/// text comes back; what is forwarded to the configured address (the audio byte for byte as multipart, the language, no key, no Origin
+/// although the browser sent one; with nothing stored the local engine applies); every refusal in its order (401, 403, 400 language, 415, 413 by length and chunked, 400 not PCM
 /// mono 16-bit WAV); 409, 429 (Retry-After capped) and 502 with the kind of failure and never the service's words; and that neither the
-/// audio nor its length nor the key reaches a log.
+/// audio nor its length reaches a log.
 /// </summary>
 [TestFixture]
 public class SpeechTranscribeApiTests
@@ -32,7 +32,6 @@ public class SpeechTranscribeApiTests
     private const string TranscribePath = "/api/speech/transcribe";
     private const string SettingsPath = "/api/speech/settings";
     private const string ServiceAddress = "https://stt.example.org:8443/base/";
-    private const string ApiKey = "stt-transcribe-key-3b8e-marker";
     private const string Heard = "Guten Tag zusammen";
     private const string EngineWords = "engine-words-never-shown-8f2a";
     private const string AudioMarker = "audio-marker-6e51";
@@ -66,7 +65,8 @@ public class SpeechTranscribeApiTests
                 }
             });
             services.AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _service);
-        });
+        },
+        speechServiceUrl: ServiceAddress);
         _client = await _factory.CreateSignedInClientAsync();
     }
 
@@ -104,9 +104,9 @@ public class SpeechTranscribeApiTests
     [TestCase("en")]
     [TestCase("fr")]
     [TestCase("it")]
-    public async Task The_audio_and_the_language_are_forwarded_as_multipart_with_the_stored_key_and_no_origin(string language)
+    public async Task The_audio_and_the_language_are_forwarded_as_multipart_without_a_key_and_without_origin(string language)
     {
-        await ConfigureAsync(withKey: true);
+        await ConfigureAsync();
         var wav = TestWav.Pcm16Mono(marker: AudioMarker);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{TranscribePath}?language={language}") { Content = WavContent(wav) };
         request.Headers.Add("Origin", "http://127.0.0.1:5080");
@@ -118,7 +118,7 @@ public class SpeechTranscribeApiTests
         var forwarded = _service.Requests.Single();
         forwarded.Method.ShouldBe(HttpMethod.Post);
         forwarded.Uri.ShouldBe(new Uri(ServiceAddress + "v1/audio/transcriptions"));
-        forwarded.Authorization.ShouldBe($"Bearer {ApiKey}");
+        forwarded.Authorization.ShouldBeNull();
         foreach (var name in new[] { "Origin", "Cookie", "Referer", "X-Distill-Request" })
         {
             forwarded.HeaderNames.ShouldNotContain(name, StringComparer.OrdinalIgnoreCase);
@@ -128,16 +128,6 @@ public class SpeechTranscribeApiTests
         forwarded.Parts[0].Bytes.ShouldBe(wav);
         forwarded.Parts[0].ContentType.ShouldBe("audio/wav");
         Encoding.UTF8.GetString(forwarded.Parts[1].Bytes).ShouldBe(language);
-    }
-
-    [Test]
-    public async Task Without_a_stored_key_no_authorization_is_sent()
-    {
-        await ConfigureAsync(withKey: false);
-
-        await PostAsync(TestWav.Pcm16Mono());
-
-        _service.Requests.Single().Authorization.ShouldBeNull();
     }
 
     [Test]
@@ -338,16 +328,16 @@ public class SpeechTranscribeApiTests
     }
 
     [Test]
-    public async Task Nothing_stored_is_409_with_the_kind_not_configured_and_nothing_is_forwarded()
+    public async Task Nothing_stored_forwards_to_the_configured_service()
     {
         var response = await PostAsync(TestWav.Pcm16Mono());
 
-        await ShouldBeFailureAsync(response, HttpStatusCode.Conflict, "NotConfigured");
-        _service.Requests.ShouldBeEmpty();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _service.Requests.Single().Uri.ShouldBe(new Uri(ServiceAddress + "v1/audio/transcriptions"));
     }
 
     [Test]
-    public async Task With_the_engine_switched_off_it_is_409_not_configured_although_an_address_is_stored()
+    public async Task With_the_engine_switched_off_it_is_409_not_configured_and_nothing_is_forwarded()
     {
         await ConfigureAsync();
         await _client.PutAsJsonAsync(SettingsPath, new { engine = "None" });
@@ -462,13 +452,13 @@ public class SpeechTranscribeApiTests
     }
 
     [Test]
-    public async Task The_audio_its_length_and_the_key_never_reach_a_log_or_an_answer_also_with_every_category_at_trace()
+    public async Task The_audio_and_its_length_never_reach_a_log_or_an_answer_also_with_every_category_at_trace()
     {
-        await ConfigureAsync(withKey: true);
+        await ConfigureAsync();
         var wav = TestWav.Pcm16Mono(DistinctiveDataBytes, AudioMarker);
 
         var ok = await PostAsync(wav);
-        _answer = _ => throw new HttpRequestException(EngineWords + ApiKey);
+        _answer = _ => throw new HttpRequestException(EngineWords);
         var failed = await PostAsync(wav);
         await PostAsync(Encoding.UTF8.GetBytes(AudioMarker + new string('x', 100)));
 
@@ -476,19 +466,14 @@ public class SpeechTranscribeApiTests
         entries.ShouldNotBeEmpty();
         var responses = new[] { await ok.Content.ReadAsStringAsync(), await failed.Content.ReadAsStringAsync() };
         SecretLeakScan.FindLeak(
-            [("speech key", ApiKey), ("audio marker", AudioMarker), ("audio bytes", Convert.ToBase64String(wav[..64]))],
+            [("audio marker", AudioMarker), ("audio bytes", Convert.ToBase64String(wav[..64]))],
             [("audio length", wav.Length.ToString()), ("audio data length", DistinctiveDataBytes.ToString())],
             responses,
             entries).ShouldBeNull();
     }
 
-    private async Task ConfigureAsync(bool withKey = false)
-    {
-        var settings = withKey
-            ? (object)new { engine = "LocalStt", localSttUrl = ServiceAddress, apiKey = ApiKey }
-            : new { engine = "LocalStt", localSttUrl = ServiceAddress };
-        (await _client.PutAsJsonAsync(SettingsPath, settings)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-    }
+    private async Task ConfigureAsync() =>
+        (await _client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
     private Task<HttpResponseMessage> PostAsync(byte[] body, string language = "de") =>
         _client.PostAsync($"{TranscribePath}?language={language}", WavContent(body));

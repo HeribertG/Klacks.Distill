@@ -1,7 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
@@ -9,14 +8,13 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Klacks.Distill.Api.Infrastructure.Speech;
 
 /// <summary>
 /// Talks to the voice of the local speech service (Klacks.Stt) through the same named client as speech input (no redirects, no log
-/// lines of its own). A sentence is one JSON POST (<c>input</c>, <c>voice</c>, <c>language</c>) with the access key as a bearer token
-/// when there is one, and never any browser header (the service refuses a request that carries an <c>Origin</c>), limited to
+/// lines of its own). A sentence is one JSON POST (<c>input</c>, <c>voice</c>, <c>language</c>) without any key (the service on this
+/// machine needs none) and never any browser header (the service refuses a request that carries an <c>Origin</c>), limited to
 /// <see cref="SpeechSynthesisRules.SynthesizeTimeoutSeconds"/> seconds. The answer is read only up to
 /// <see cref="SpeechSynthesisRules.MaxAudioBytes"/>: 429 is busy (with its Retry-After in seconds, at most
 /// <see cref="SpeechRules.MaxRetryAfterSeconds"/>), 503 with the code of a missing model is voice not installed, any other error
@@ -25,7 +23,7 @@ namespace Klacks.Distill.Api.Infrastructure.Speech;
 /// <see cref="LocalTtsContract.MaxErrorBodyBytes"/> bytes and only for its error code. The models check is one GET of
 /// <c>v1/models</c> limited to <see cref="SpeechSynthesisRules.ModelsTimeoutSeconds"/> seconds, answer read up to
 /// <see cref="SpeechSynthesisRules.MaxModelsAnswerBytes"/>. A caller that cancels gets the cancellation, not a failure. Only the kind
-/// or the exception type is logged: never the text, the audio, the key, the address, the answer or an exception text.
+/// or the exception type is logged: never the text, the audio, the address, the answer or an exception text.
 /// </summary>
 /// <param name="httpClientFactory">Supplies the client of the speech service</param>
 /// <param name="logger">Receives the kind of a failure</param>
@@ -37,7 +35,7 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
     private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
 
     public async Task<SpeechSynthesisResult> SynthesizeAsync(
-        string serviceUrl, string? apiKey, string text, string voice, string language, CancellationToken cancellationToken)
+        string serviceUrl, string text, string voice, string language, CancellationToken cancellationToken)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(SpeechSynthesisRules.SynthesizeTimeoutSeconds), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
@@ -53,7 +51,6 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
                     [LocalTtsContract.LanguageField] = language,
                 }),
             };
-            AddKey(request, apiKey);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             var result = await ReadAnswerAsync(response, linked.Token);
             if (result.Failure is { } kind)
@@ -70,7 +67,7 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
         }
     }
 
-    public async Task<SpeechFailureKind?> CheckVoiceInstalledAsync(string serviceUrl, string? apiKey, CancellationToken cancellationToken)
+    public async Task<SpeechFailureKind?> CheckVoiceInstalledAsync(string serviceUrl, CancellationToken cancellationToken)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(SpeechSynthesisRules.ModelsTimeoutSeconds), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
@@ -78,7 +75,6 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
         {
             using var client = httpClientFactory.CreateClient(LocalSttContract.HttpClientName);
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(serviceUrl), LocalTtsContract.ModelsRoute));
-            AddKey(request, apiKey);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             if (!response.IsSuccessStatusCode)
             {
@@ -94,14 +90,6 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
         {
             logger.LogInformation("The local voice did not answer the models check ({ExceptionType})", exception.GetType().Name);
             return SpeechFailureKind.Unreachable;
-        }
-    }
-
-    private static void AddKey(HttpRequestMessage request, string? apiKey)
-    {
-        if (!string.IsNullOrEmpty(apiKey))
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue(JwtBearerDefaults.AuthenticationScheme, apiKey);
         }
     }
 

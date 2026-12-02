@@ -13,7 +13,7 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
-/// The client of the local speech service: what it sends (route, multipart fields, bearer only with a key, no Origin and no other
+/// The client of the local speech service: what it sends (route, multipart fields, no key, no Origin and no other
 /// browser header), how it reads the answer (text of a success within the size cap; busy with a capped Retry-After; refused for any
 /// error status; bad answer for a success without a usable text; unreachable for no answer and for a call that takes too long), that a
 /// cancelled caller is not reported as a failure of the service, and that a failure is logged by its kind only.
@@ -22,7 +22,6 @@ namespace Klacks.Distill.Tests.Infrastructure;
 public class LocalSttClientTests
 {
     private const string BaseUrl = "https://stt.example.org:8443/base/";
-    private const string ApiKey = "stt-client-test-key-9d2f";
     private const string Language = "fr";
     private const string Heard = "bonjour tout le monde";
     private const string EngineWords = "engine-words-never-shown";
@@ -50,7 +49,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.OK, $"{{\"text\":\"{Heard}\"}}"));
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Text.ShouldBe(Heard);
         result.Failure.ShouldBeNull();
@@ -68,21 +67,11 @@ public class LocalSttClientTests
     }
 
     [Test]
-    public async Task A_key_is_sent_as_a_bearer_token()
+    public async Task No_authorization_header_is_ever_sent()
     {
         var service = Service(_ => Json(HttpStatusCode.OK, "{\"text\":\"a\"}"));
 
-        await ClientFor(service).TranscribeAsync(BaseUrl, ApiKey, _wav, Language, CancellationToken.None);
-
-        service.Requests.Single().Authorization.ShouldBe($"Bearer {ApiKey}");
-    }
-
-    [Test]
-    public async Task Without_a_key_no_authorization_header_is_sent()
-    {
-        var service = Service(_ => Json(HttpStatusCode.OK, "{\"text\":\"a\"}"));
-
-        await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         service.Requests.Single().Authorization.ShouldBeNull();
         service.Requests.Single().HeaderNames.ShouldNotContain("Authorization", StringComparer.OrdinalIgnoreCase);
@@ -93,7 +82,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.OK, "{\"text\":\"a\"}"));
 
-        await ClientFor(service).TranscribeAsync(BaseUrl, ApiKey, _wav, Language, CancellationToken.None);
+        await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         foreach (var name in BrowserHeaders)
         {
@@ -108,7 +97,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.OK, body));
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Text.ShouldBe("a");
     }
@@ -118,7 +107,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.OK, "{\"text\":\"\"}"));
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBeNull();
         result.Text.ShouldBe(string.Empty);
@@ -139,7 +128,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.OK, body));
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.BadAnswer);
         result.Text.ShouldBeNull();
@@ -151,8 +140,8 @@ public class LocalSttClientTests
         var atCap = Service(_ => Json(HttpStatusCode.OK, PaddedAnswer(SpeechRules.MaxServiceAnswerBytes)));
         var overCap = Service(_ => Json(HttpStatusCode.OK, PaddedAnswer(SpeechRules.MaxServiceAnswerBytes + 1)));
 
-        var accepted = await ClientFor(atCap).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
-        var refused = await ClientFor(overCap).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var accepted = await ClientFor(atCap).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
+        var refused = await ClientFor(overCap).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         accepted.Text.ShouldBe("a");
         refused.Failure.ShouldBe(SpeechFailureKind.BadAnswer);
@@ -164,7 +153,7 @@ public class LocalSttClientTests
         var read = new CountingEndlessStream();
         var service = Service(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(read) });
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.BadAnswer);
         read.BytesRead.ShouldBeLessThan(SpeechRules.MaxServiceAnswerBytes + CountingEndlessStream.ReadAheadAllowanceBytes);
@@ -178,7 +167,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Busy(header));
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Busy);
         result.RetryAfterSeconds.ShouldBe(expected);
@@ -192,7 +181,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Busy(header));
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Busy);
         result.RetryAfterSeconds.ShouldBeNull();
@@ -212,7 +201,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Json(status, $"{{\"error\":{{\"code\":\"x\",\"message\":\"{EngineWords}\"}}}}"));
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Refused);
         result.Text.ShouldBeNull();
@@ -227,7 +216,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => throw (Exception)Activator.CreateInstance(exceptionType, EngineWords)!);
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, ApiKey, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Unreachable);
     }
@@ -237,7 +226,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BreakingStream()) });
 
-        var result = await ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var result = await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Unreachable);
     }
@@ -253,7 +242,7 @@ public class LocalSttClientTests
         var client = ClientFor(service);
         var timerCreated = _time.NextTimerCreated();
 
-        var call = client.TranscribeAsync(BaseUrl, null, _wav, Language, CancellationToken.None);
+        var call = client.TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
         await timerCreated.WaitAsync(TimeSpan.FromSeconds(10));
         _time.Advance(TimeSpan.FromSeconds(SpeechRules.TranscribeTimeoutSeconds - 1));
         call.IsCompleted.ShouldBeFalse();
@@ -275,20 +264,19 @@ public class LocalSttClientTests
         });
 
         await Should.ThrowAsync<OperationCanceledException>(
-            () => ClientFor(service).TranscribeAsync(BaseUrl, null, _wav, Language, cancel.Token));
+            () => ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, cancel.Token));
     }
 
     [Test]
-    public async Task A_failure_is_logged_by_its_kind_only_never_the_key_the_address_the_audio_or_the_exception_text()
+    public async Task A_failure_is_logged_by_its_kind_only_never_the_address_the_audio_or_the_exception_text()
     {
-        var service = Service(_ => throw new HttpRequestException(EngineWords + BaseUrl + ApiKey));
+        var service = Service(_ => throw new HttpRequestException(EngineWords + BaseUrl));
 
-        await ClientFor(service).TranscribeAsync(BaseUrl, ApiKey, _wav, Language, CancellationToken.None);
+        await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         var text = string.Join("\n", _logs.AllText);
         text.ShouldNotBeEmpty();
         text.ShouldNotContain(EngineWords);
-        text.ShouldNotContain(ApiKey);
         text.ShouldNotContain("stt.example.org");
         text.ShouldNotContain("wav-marker-5d");
         _logs.Exceptions.ShouldBeEmpty();
@@ -299,7 +287,7 @@ public class LocalSttClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.OK, $"{{\"text\":\"{Heard}\"}}"));
 
-        await ClientFor(service).TranscribeAsync(BaseUrl, ApiKey, _wav, Language, CancellationToken.None);
+        await ClientFor(service).TranscribeAsync(BaseUrl, _wav, Language, CancellationToken.None);
 
         _logs.Entries.ShouldBeEmpty();
     }

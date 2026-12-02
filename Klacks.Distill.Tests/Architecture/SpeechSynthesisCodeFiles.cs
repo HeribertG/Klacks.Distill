@@ -11,11 +11,13 @@ internal static class SpeechSynthesisCodeFiles
     private static readonly string[] RelativePaths =
     [
         "Application/Commands/SynthesizeSpeechCommand.cs",
+        "Application/Options/SpeechServiceOptions.cs",
         "Application/Constants/SpeechSynthesisRules.cs",
         "Application/Handlers/GetVoiceStatusQueryHandler.cs",
         "Application/Handlers/SynthesizeSpeechCommandHandler.cs",
         "Application/Interfaces/ILocalTtsClient.cs",
         "Application/Queries/GetVoiceStatusQuery.cs",
+        "Application/Resources/EffectiveSpeechSettings.cs",
         "Application/Resources/SpeechSynthesisInput.cs",
         "Application/Resources/SpeechSynthesisResult.cs",
         "Application/Resources/VoiceStatus.cs",

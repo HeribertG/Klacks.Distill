@@ -14,7 +14,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
 /// The client of the voice of the local speech service: what it sends (JSON with input, voice and language to the speech route, a
-/// bearer only with a key, no Origin, no cookie), how it reads the answer (a WAV within the size cap; busy with a capped Retry-After;
+/// no key, no Origin, no cookie), how it reads the answer (a WAV within the size cap; busy with a capped Retry-After;
 /// voice not installed on 503 with that code; refused for any other error status and for a redirect; bad answer for a success that is
 /// no WAV or too big; unreachable for no answer and for a call that takes too long), that a cancelled caller is not reported as a
 /// failure of the service, that nothing of the text or of the service's own words reaches a log, and the models check.
@@ -23,7 +23,6 @@ namespace Klacks.Distill.Tests.Infrastructure;
 public class LocalTtsClientTests
 {
     private const string BaseUrl = "https://stt.example.org:8443/base/";
-    private const string ApiKey = "tts-client-test-key-4e8a";
     private const string Voice = "supertonic:F1";
     private const string Language = "de";
     private const string SpokenText = "Der Marker spoken-marker-77 wird nie geloggt.";
@@ -53,7 +52,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => Wav(_wav));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, ApiKey, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Wav.ShouldBe(_wav);
         var request = service.Requests.Single();
@@ -70,15 +69,15 @@ public class LocalTtsClientTests
             request.HeaderNames.ShouldNotContain(name, StringComparer.OrdinalIgnoreCase);
         }
 
-        request.Authorization.ShouldBe($"Bearer {ApiKey}");
+        request.Authorization.ShouldBeNull();
     }
 
     [Test]
-    public async Task Without_a_key_no_authorization_header()
+    public async Task No_authorization_header_is_ever_sent()
     {
         var service = Service(_ => Wav(_wav));
 
-        await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         service.Requests.Single().Authorization.ShouldBeNull();
         service.Requests.Single().HeaderNames.ShouldNotContain("Authorization", StringComparer.OrdinalIgnoreCase);
@@ -89,7 +88,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => Wav(_wav));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBeNull();
         result.Wav.ShouldBe(_wav);
@@ -102,7 +101,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => Busy(header));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Busy);
         result.RetryAfterSeconds.ShouldBe(expected);
@@ -115,7 +114,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.ServiceUnavailable, "{\"error\":{\"code\":\"model_not_installed\",\"message\":\"x\"}}"));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.VoiceNotInstalled);
     }
@@ -130,7 +129,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => Json(status, body));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Refused);
         result.ToString().ShouldNotContain(EngineWords);
@@ -142,7 +141,7 @@ public class LocalTtsClientTests
         var padded = "{\"pad\":\"" + new string('a', 2000) + "\",\"error\":{\"code\":\"model_not_installed\"}}";
         var service = Service(_ => Json(HttpStatusCode.ServiceUnavailable, padded));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Refused);
     }
@@ -157,7 +156,7 @@ public class LocalTtsClientTests
             return response;
         });
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, ApiKey, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Refused);
         service.Requests.Count.ShouldBe(1);
@@ -169,7 +168,7 @@ public class LocalTtsClientTests
         var read = new CountingEndlessStream();
         var service = Service(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(read) });
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.BadAnswer);
         read.BytesRead.ShouldBeLessThan(SpeechSynthesisRules.MaxAudioBytes + CountingEndlessStream.ReadAheadAllowanceBytes);
@@ -182,7 +181,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body)) });
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.BadAnswer);
     }
@@ -193,7 +192,7 @@ public class LocalTtsClientTests
         var stereo = TestWav.Build(TestWav.PcmFormat, 2, CdSampleRate, 16, WavDataBytes);
         var service = Service(_ => Wav(stereo));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.BadAnswer);
     }
@@ -203,7 +202,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => throw new HttpRequestException(EngineWords));
 
-        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var result = await ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         result.Failure.ShouldBe(SpeechFailureKind.Unreachable);
     }
@@ -219,7 +218,7 @@ public class LocalTtsClientTests
         var client = ClientFor(service);
         var timerCreated = _time.NextTimerCreated();
 
-        var call = client.SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, CancellationToken.None);
+        var call = client.SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
         await timerCreated.WaitAsync(TimeSpan.FromSeconds(10));
         _time.Advance(TimeSpan.FromSeconds(SpeechSynthesisRules.SynthesizeTimeoutSeconds - 1));
         call.IsCompleted.ShouldBeFalse();
@@ -241,24 +240,24 @@ public class LocalTtsClientTests
         });
 
         await Should.ThrowAsync<OperationCanceledException>(
-            () => ClientFor(service).SynthesizeAsync(BaseUrl, null, SpokenText, Voice, Language, cancel.Token));
+            () => ClientFor(service).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, cancel.Token));
     }
 
     [Test]
     public async Task Nothing_is_logged_but_the_kind_or_type()
     {
-        var failing = Service(_ => throw new HttpRequestException(EngineWords + BaseUrl + ApiKey + SpokenText));
+        var failing = Service(_ => throw new HttpRequestException(EngineWords + BaseUrl + SpokenText));
         var refusing = Service(_ => Json(HttpStatusCode.InternalServerError, "{\"error\":{\"message\":\"" + EngineWords + SpokenText + "\"}}"));
         var badAnswer = Service(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(EngineWords + SpokenText) });
 
-        await ClientFor(failing).SynthesizeAsync(BaseUrl, ApiKey, SpokenText, Voice, Language, CancellationToken.None);
-        await ClientFor(refusing).SynthesizeAsync(BaseUrl, ApiKey, SpokenText, Voice, Language, CancellationToken.None);
-        await ClientFor(badAnswer).SynthesizeAsync(BaseUrl, ApiKey, SpokenText, Voice, Language, CancellationToken.None);
-        await ClientFor(Service(_ => Wav(_wav))).SynthesizeAsync(BaseUrl, ApiKey, SpokenText, Voice, Language, CancellationToken.None);
+        await ClientFor(failing).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
+        await ClientFor(refusing).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
+        await ClientFor(badAnswer).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
+        await ClientFor(Service(_ => Wav(_wav))).SynthesizeAsync(BaseUrl, SpokenText, Voice, Language, CancellationToken.None);
 
         var text = string.Join("\n", _logs.AllText);
         text.ShouldNotBeEmpty();
-        foreach (var forbidden in new[] { EngineWords, ApiKey, "stt.example.org", "spoken-marker-77", "Marker" })
+        foreach (var forbidden in new[] { EngineWords, "stt.example.org", "spoken-marker-77", "Marker" })
         {
             text.ShouldNotContain(forbidden);
         }
@@ -273,12 +272,12 @@ public class LocalTtsClientTests
         var without = Service(_ => Json(HttpStatusCode.OK, "{\"data\":[{\"id\":\"parakeet\"}]}"));
         var empty = Service(_ => Json(HttpStatusCode.OK, "{\"data\":[]}"));
 
-        (await ClientFor(with).CheckVoiceInstalledAsync(BaseUrl, ApiKey, CancellationToken.None)).ShouldBeNull();
-        (await ClientFor(without).CheckVoiceInstalledAsync(BaseUrl, null, CancellationToken.None)).ShouldBe(SpeechFailureKind.VoiceNotInstalled);
-        (await ClientFor(empty).CheckVoiceInstalledAsync(BaseUrl, null, CancellationToken.None)).ShouldBe(SpeechFailureKind.VoiceNotInstalled);
+        (await ClientFor(with).CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None)).ShouldBeNull();
+        (await ClientFor(without).CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None)).ShouldBe(SpeechFailureKind.VoiceNotInstalled);
+        (await ClientFor(empty).CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None)).ShouldBe(SpeechFailureKind.VoiceNotInstalled);
         with.Requests.Single().Method.ShouldBe(HttpMethod.Get);
         with.Requests.Single().Uri.ShouldBe(new Uri("https://stt.example.org:8443/base/v1/models"));
-        with.Requests.Single().Authorization.ShouldBe($"Bearer {ApiKey}");
+        with.Requests.Single().Authorization.ShouldBeNull();
         without.Requests.Single().Authorization.ShouldBeNull();
     }
 
@@ -289,7 +288,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => new HttpResponseMessage(status));
 
-        (await ClientFor(service).CheckVoiceInstalledAsync(BaseUrl, null, CancellationToken.None)).ShouldBe(expected);
+        (await ClientFor(service).CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None)).ShouldBe(expected);
     }
 
     [TestCase("")]
@@ -302,7 +301,7 @@ public class LocalTtsClientTests
     {
         var service = Service(_ => Json(HttpStatusCode.OK, body));
 
-        (await ClientFor(service).CheckVoiceInstalledAsync(BaseUrl, null, CancellationToken.None)).ShouldBe(SpeechFailureKind.BadAnswer);
+        (await ClientFor(service).CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None)).ShouldBe(SpeechFailureKind.BadAnswer);
     }
 
     [Test]
@@ -311,7 +310,7 @@ public class LocalTtsClientTests
         var padded = "{\"data\":[{\"id\":\"supertonic-3-int8\"}]}" + new string(' ', SpeechSynthesisRules.MaxModelsAnswerBytes);
         var service = Service(_ => Json(HttpStatusCode.OK, padded));
 
-        (await ClientFor(service).CheckVoiceInstalledAsync(BaseUrl, null, CancellationToken.None)).ShouldBe(SpeechFailureKind.BadAnswer);
+        (await ClientFor(service).CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None)).ShouldBe(SpeechFailureKind.BadAnswer);
     }
 
     [Test]
@@ -319,7 +318,7 @@ public class LocalTtsClientTests
     {
         var failing = Service(_ => throw new HttpRequestException(EngineWords));
 
-        (await ClientFor(failing).CheckVoiceInstalledAsync(BaseUrl, null, CancellationToken.None)).ShouldBe(SpeechFailureKind.Unreachable);
+        (await ClientFor(failing).CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None)).ShouldBe(SpeechFailureKind.Unreachable);
 
         string.Join(Environment.NewLine, _logs.AllText).ShouldNotContain(EngineWords);
     }
@@ -335,7 +334,7 @@ public class LocalTtsClientTests
         var client = ClientFor(hanging);
         var timerCreated = _time.NextTimerCreated();
 
-        var call = client.CheckVoiceInstalledAsync(BaseUrl, null, CancellationToken.None);
+        var call = client.CheckVoiceInstalledAsync(BaseUrl, CancellationToken.None);
         await timerCreated.WaitAsync(TimeSpan.FromSeconds(10));
         _time.Advance(TimeSpan.FromSeconds(SpeechSynthesisRules.ModelsTimeoutSeconds - 1));
         call.IsCompleted.ShouldBeFalse();

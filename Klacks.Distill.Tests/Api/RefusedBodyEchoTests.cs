@@ -69,8 +69,7 @@ public class RefusedBodyEchoTests
         yield return new TestCaseData("PUT", "/api/source-accounts/{id}/password", "password");
         yield return new TestCaseData("PUT", "/api/llm/providers/deepseek", "apiKey");
         yield return new TestCaseData("POST", "/api/llm/providers", "apiKey");
-        yield return new TestCaseData("PUT", "/api/speech/settings", "apiKey");
-        yield return new TestCaseData("PUT", "/api/speech/settings", "localSttUrl");
+        yield return new TestCaseData("PUT", "/api/speech/settings", "replyVoice");
         yield return new TestCaseData("POST", "/api/slack-accounts", "userToken");
         yield return new TestCaseData("PUT", "/api/slack-accounts/{id}/token", "userToken");
         yield return new TestCaseData("POST", "/api/telegram-sign-ins", "apiHash");

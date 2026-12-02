@@ -17,16 +17,10 @@ internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
 
     public Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Stored);
 
-    public Task SaveAsync(
-        SpeechEngine engine, string? localSttUrl, string? protectedApiKey, bool spokenReplies, string replyVoice, DateTime updatedUtc,
-        CancellationToken cancellationToken)
+    public Task SaveAsync(SpeechEngine engine, bool spokenReplies, string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken)
     {
         SaveCount++;
-        Stored = new SpeechSetting
-        {
-            Id = 1, Engine = engine, LocalSttUrl = localSttUrl, ProtectedApiKey = protectedApiKey, SpokenReplies = spokenReplies, ReplyVoice = replyVoice,
-            UpdatedUtc = updatedUtc,
-        };
+        Stored = new SpeechSetting { Id = 1, Engine = engine, SpokenReplies = spokenReplies, ReplyVoice = replyVoice, UpdatedUtc = updatedUtc };
         return Task.CompletedTask;
     }
 }

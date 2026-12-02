@@ -8,10 +8,8 @@ using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
-using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Infrastructure.Speech;
 using Klacks.Distill.Tests.Application;
-using Microsoft.AspNetCore.DataProtection;
 using NSubstitute;
 using Shouldly;
 
@@ -20,7 +18,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 /// <summary>
 /// The runtime counterpart of the code guards for spoken replies: the real handler and the real client run every outcome (success,
 /// busy, refused with a message, a success that is no audio, no answer, a throwing service) with markers in the spoken text, in the
-/// service's error message, in its answer body and in the key, and no marker may appear in any log line, any exception text, the
+/// service's error message and in its answer body, and no marker may appear in any log line, any exception text, the
 /// answer body that the failure kind becomes, or the string form of the input, the command and the result.
 /// </summary>
 [TestFixture]
@@ -30,7 +28,6 @@ public class SpeechLogLeakTests
     private const string TextMarker = "spoken-text-marker-3d71";
     private const string ErrorMarker = "service-error-marker-8e05";
     private const string BodyMarker = "service-body-marker-61ab";
-    private const string KeyMarker = "key-marker-c94f";
     private const string Language = "de";
 
     private static readonly DateTimeOffset Now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
@@ -42,7 +39,7 @@ public class SpeechLogLeakTests
     public void SetUp() => _logs = new LogCapture();
 
     [Test]
-    public async Task No_outcome_leaks_the_text_the_service_words_or_the_key()
+    public async Task No_outcome_leaks_the_text_the_service_words_or_the_address()
     {
         var outcomes = new List<Func<CapturedSttRequest, HttpResponseMessage>>
         {
@@ -51,8 +48,8 @@ public class SpeechLogLeakTests
             _ => Json(HttpStatusCode.InternalServerError, "{\"error\":{\"message\":\"" + ErrorMarker + TextMarker + "\"}}"),
             _ => Json(HttpStatusCode.ServiceUnavailable, "{\"error\":{\"code\":\"model_not_installed\",\"message\":\"" + ErrorMarker + "\"}}"),
             _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(BodyMarker + TextMarker) },
-            _ => throw new HttpRequestException(ErrorMarker + TextMarker + KeyMarker + BaseUrl),
-            _ => throw new InvalidOperationException(ErrorMarker + TextMarker + KeyMarker),
+            _ => throw new HttpRequestException(ErrorMarker + TextMarker + BaseUrl),
+            _ => throw new InvalidOperationException(ErrorMarker + TextMarker),
         };
         var answerBodies = new List<string>();
 
@@ -66,7 +63,7 @@ public class SpeechLogLeakTests
 
         var everything = string.Join("\n", _logs.AllText.Concat(answerBodies));
         everything.ShouldNotBeEmpty();
-        foreach (var marker in new[] { TextMarker, ErrorMarker, BodyMarker, KeyMarker, "stt.example.org" })
+        foreach (var marker in new[] { TextMarker, ErrorMarker, BodyMarker, "stt.example.org" })
         {
             everything.ShouldNotContain(marker);
         }
@@ -93,16 +90,9 @@ public class SpeechLogLeakTests
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(LocalSttContract.HttpClientName)
             .Returns(_ => new HttpClient(service, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan });
-        var protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
-        var repository = new FakeSpeechSettingsRepository
-        {
-            Stored = new SpeechSetting
-            {
-                Id = 1, Engine = SpeechEngine.LocalStt, LocalSttUrl = BaseUrl, ProtectedApiKey = protector.Protect(KeyMarker),
-            },
-        };
+        var repository = new FakeSpeechSettingsRepository { Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt } };
         var client = new LocalTtsClient(factory, new CapturingLogger<LocalTtsClient>(_logs), new ManualTimeProvider(Now));
-        var handler = new SynthesizeSpeechCommandHandler(repository, protector, client);
+        var handler = new SynthesizeSpeechCommandHandler(repository, TestSpeechTarget.Create(BaseUrl), client);
 
         try
         {
