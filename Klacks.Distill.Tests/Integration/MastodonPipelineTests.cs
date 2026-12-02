@@ -241,7 +241,7 @@ public class MastodonPipelineTests
     }
 
     [Test]
-    public async Task A_429_writes_mastodon_rate_limited_and_keeps_what_was_read()
+    public async Task A_429_in_a_first_read_writes_mastodon_rate_limited_keeps_what_was_read_and_no_cursor_id()
     {
         _rig.AddMentions(1, PageSize);
         _rig.Server.Handler.Enqueue(
@@ -253,7 +253,7 @@ public class MastodonPipelineTests
 
         (await ReadAccountAsync()).LastError.ShouldBe(SourceAccountErrors.MastodonRateLimited);
         (await RefsAsync()).Count.ShouldBe(PageSize);
-        (await CursorsAsync()).Single().LastTs.ShouldBe(Id(PageSize));
+        (await CursorsAsync()).ShouldBeEmpty();
     }
 
     [Test]

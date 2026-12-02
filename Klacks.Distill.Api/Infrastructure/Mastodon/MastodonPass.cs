@@ -16,7 +16,8 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 /// page that reported no calls left, a failure, a page too large even for one notification, a refused token or the time limit; the 50-message cap is applied by
 /// <see cref="Select"/>. <see cref="Select"/> decides what is handed on and where the cursor moves: after a pass that ended normally the
 /// cursor moves to the newest valid id seen (noise needs no second look); after a pass that ended early, or that was cut by the
-/// message cap, it moves only to the newest notification actually handled, so nothing unread is passed over. A notification the
+/// message cap, it moves only to the newest notification actually handled, so nothing unread is passed over. A first read that ended with an error (a limit, a failure, a page too large or the time limit)
+/// hands out its selection but writes no cursor, so the next pass is again a first read. A notification the
 /// instance dates after the time of the pass is taken with the time of the pass, so the retention rule can purge it. A first read keeps the
 /// newest notifications of the account's window, at most the pass cap, of which at most the account's backlog budget are from before
 /// its boundary; the rest is counted as skipped. The window starts at the boundary less the backlog days while backlog budget remains,
@@ -140,11 +141,13 @@ internal sealed class MastodonPass
     }
 
     internal IReadOnlyList<ChatCursor> CursorSet(MastodonSelection selection) =>
-        _cursors
-            .Where(cursor => cursor.CursorKind != ChatCursorKind.NotificationList)
-            .Append(NotificationCursorRule.Advance(
-                Stored, Account.Id, selection.CursorId, selection.CursorCreatedUtc ?? Stored?.LastActivityUtc, NowUtc, MastodonId.IsId))
-            .ToList();
+        IsFirstRead && LastError is not null
+            ? _cursors
+            : _cursors
+                .Where(cursor => cursor.CursorKind != ChatCursorKind.NotificationList)
+                .Append(NotificationCursorRule.Advance(
+                    Stored, Account.Id, selection.CursorId, selection.CursorCreatedUtc ?? Stored?.LastActivityUtc, NowUtc, MastodonId.IsId))
+                .ToList();
 
     private (List<AddressedNotification> Taken, int Skipped) FirstReadSelection(List<AddressedNotification> fresh) =>
         NotificationFirstReadRule.Select(

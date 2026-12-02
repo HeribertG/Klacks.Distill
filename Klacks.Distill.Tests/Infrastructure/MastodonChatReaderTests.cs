@@ -613,6 +613,37 @@ public class MastodonChatReaderTests
     }
 
     [Test]
+    public async Task A_first_read_hit_by_the_time_limit_writes_no_cursor_and_the_next_pass_is_again_a_first_read()
+    {
+        using var cancellation = new CancellationTokenSource();
+        AddRange(1, PageSize + 5, n => Now.AddHours(-1).AddSeconds(n));
+        _server.Handler.On(ListPath, request =>
+        {
+            if (request.Query.ContainsKey("max_id"))
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            }
+
+            return _server.Answer(request);
+        });
+
+        var first = await FetchAsync(Account(), cancellationToken: cancellation.Token);
+
+        first.Messages.Count.ShouldBe(PageSize);
+        first.LastError.ShouldBe(SourceAccountErrors.MastodonTimeLimit);
+        first.Cursors.ShouldBeEmpty();
+
+        _server.Handler.On(ListPath, _server.Answer);
+        var known = first.Messages.Select(message => message.ExternalId).ToHashSet(StringComparer.Ordinal);
+        var second = await FetchAsync(Account(), first.Cursors, known: known);
+
+        second.Messages.Count.ShouldBe(5);
+        second.LastError.ShouldBeNull();
+        second.Cursors.Single().LastTs.ShouldBe(Id(PageSize + 5));
+    }
+
+    [Test]
     public async Task A_cancellation_before_anything_was_read_returns_the_old_cursors_and_the_time_limit()
     {
         using var cancellation = new CancellationTokenSource();
