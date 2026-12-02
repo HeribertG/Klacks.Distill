@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// proxy is refused by design). Every connection to a private, loopback, link-local or reserved address is refused at connect time
 /// (<see cref="PrivateNetworkBlockingConnectCallback"/>, which also catches a name that resolves differently later). A request gives
 /// up after the timeout and sends the options' fixed user agent and a JSON <c>Accept</c> header by default; the answer body is capped
-/// by <see cref="BoundedJsonResponse"/> (the client reads with <c>ResponseHeadersRead</c>, where a buffer limit has no effect). The
+/// by <see cref="BoundedJsonResponse"/> (it reads with <c>ResponseHeadersRead</c>, where the client's buffer limit has no effect; the
+/// buffer limit is still set for any read that waits for the whole answer). The
 /// options are registered as a keyed singleton under the client's name. The client's own log lines are removed, because the request
 /// address carries ids. Every request through the client also passes <see cref="ReadOnlyRequestGuardHandler"/>, so no other code that
 /// asks for the named client can send a write, reach a path outside the allow-list or a host its host predicate refuses.
@@ -36,6 +37,7 @@ public static class NetworkHttpClientSetup
                 client =>
                 {
                     client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+                    client.MaxResponseContentBufferSize = options.MaxResponseBytes;
                     client.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent);
                     client.DefaultRequestHeaders.Accept.ParseAdd(MediaTypeNames.Application.Json);
                 })

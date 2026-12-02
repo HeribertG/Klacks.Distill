@@ -25,7 +25,7 @@ public class NetworkHttpClientSetupTests
 
     private static readonly Guid AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
-    private static readonly NetworkClientOptions Options = new(TimeoutSeconds, MaxResponseBytes, MaxJsonDepth,ConfiguredUserAgent, null);
+    private static readonly NetworkClientOptions Options = new(TimeoutSeconds, MaxResponseBytes, MaxJsonDepth, ConfiguredUserAgent, null);
 
     [Test]
     public async Task The_client_sends_the_configured_user_agent_and_accept_by_default()
@@ -59,7 +59,7 @@ public class NetworkHttpClientSetupTests
     [Test]
     public void The_named_client_does_not_follow_redirects_has_no_cookie_jar_and_no_proxy()
     {
-        using var provider = new ServiceCollection().AddNetworkHttpClient(ClientName, Options,MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys)
+        using var provider = new ServiceCollection().AddNetworkHttpClient(ClientName, Options, MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys)
             .BuildServiceProvider();
 
         var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(ClientName);
@@ -76,6 +76,7 @@ public class NetworkHttpClientSetupTests
         sockets.UseProxy.ShouldBeFalse();
         sockets.ConnectCallback.ShouldNotBeNull();
         client.Timeout.ShouldBe(TimeSpan.FromSeconds(TimeoutSeconds));
+        client.MaxResponseContentBufferSize.ShouldBe(MaxResponseBytes);
     }
 
     [TestCase("10.0.0.5")]
@@ -136,7 +137,7 @@ public class NetworkHttpClientSetupTests
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
         services.AddNetworkHttpClient(
-            MastodonApiConstants.HttpClientName, Options,MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
+            MastodonApiConstants.HttpClientName, Options, MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
         services.AddHttpClient(MastodonApiConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
         await using var provider = services.BuildServiceProvider();
         var client = new MastodonApiClient(
@@ -183,7 +184,7 @@ public class NetworkHttpClientSetupTests
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
         services.AddSingleton(resolver);
-        services.AddNetworkHttpClient(name, Options,MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
+        services.AddNetworkHttpClient(name, Options, MastodonApiPaths.AllowList, MastodonApiPaths.QueryKeys);
         return services.BuildServiceProvider();
     }
 
