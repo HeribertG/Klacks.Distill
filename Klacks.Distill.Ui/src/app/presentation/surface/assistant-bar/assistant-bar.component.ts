@@ -5,7 +5,8 @@
  * overlay) and the icon commands send (a paper plane; while a turn runs it is replaced by stop, a square) and show or hide the
  * transcript overlay, and, while an answer is read aloud, an icon that stops the voice. When the speech recognition is ready a
  * microphone icon records the question (a second click ends the recording, Esc cancels it) and puts the recognised text into the
- * field, where the owner sends it. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
+ * field, where the owner sends it. While the microphone listens over a spoken reply (speech interruption), the icon is in its
+ * active tone and its label says so. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
  * appears and forgotten when it goes away (sign-out), so a thread never stays in the memory of the page for the next owner.
  * @param text - What the owner has typed so far
  */
@@ -85,7 +86,7 @@ export class AssistantBarComponent implements OnInit {
       case 'sending':
         return 'assistant.microphone.sending';
       default:
-        return 'assistant.microphone.start';
+        return this.mic.listening() ? 'assistant.microphone.listening' : 'assistant.microphone.start';
     }
   }
 

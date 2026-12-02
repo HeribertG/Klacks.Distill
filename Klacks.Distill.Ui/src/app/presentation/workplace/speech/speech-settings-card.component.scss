@@ -34,6 +34,18 @@
   max-width: 320px;
 }
 
+.pause-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 320px;
+}
+
+.pause-value {
+  min-width: 5em;
+  color: var(--colorLabel);
+}
+
 .load-state {
   min-height: 1.5em;
   color: var(--colorInactive);

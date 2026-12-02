@@ -126,6 +126,28 @@
         }
       }
 
+      <div class="field">
+        <label class="form-label" for="speech-pause">{{ 'settings.speech.pause' | translate }}</label>
+        <div class="pause-row">
+          <input
+            #pauseInput
+            type="range"
+            class="form-range pause-range"
+            id="speech-pause"
+            [min]="pauseLimits.MIN_MS"
+            [max]="pauseLimits.MAX_MS"
+            [step]="pauseLimits.STEP_MS"
+            [value]="pauseMs()"
+            [attr.aria-valuetext]="'settings.speech.pause-value' | translate: pauseParams()"
+            aria-describedby="speech-pause-hint"
+            (input)="previewPause(pauseInput.value)"
+            (change)="savePause(pauseInput.value)"
+          />
+          <output class="pause-value" id="speech-pause-value" for="speech-pause">{{ 'settings.speech.pause-value' | translate: pauseParams() }}</output>
+        </div>
+        <div class="form-text" id="speech-pause-hint">{{ 'settings.speech.pause-hint' | translate }}</div>
+      </div>
+
       <div class="status-row">
         <p class="status-line" id="speech-status" role="status" aria-live="polite">
           @if (page.statusLoading()) {

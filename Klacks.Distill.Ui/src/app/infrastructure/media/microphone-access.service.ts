@@ -5,6 +5,8 @@
  * a secure context, whether getUserMedia exists, the list of microphones (names stay empty until the owner allowed the
  * microphone once; the entry "default" and entries without an id are left out, the page offers the system default itself),
  * and a probe that asks for the microphone and stops the stream at once. A failure of the probe is sorted by its name.
+ * microphoneGranted says, without ever showing the permission dialog, whether the microphone is already allowed: by the
+ * permission state where the browser offers it, else by the names of the microphones (they appear only once it is allowed).
  * @param deviceId - The id of the microphone to probe; null for the system default
  */
 import { Injectable } from '@angular/core';
@@ -15,6 +17,8 @@ import { MicrophoneProbe } from '../../domain/models/speech/microphone-probe.typ
 import { audioConstraints, stopTracks } from './audio-constraints.helper';
 
 const AUDIO_INPUT_KIND = 'audioinput';
+const MICROPHONE_PERMISSION: PermissionName = 'microphone';
+const GRANTED: PermissionState = 'granted';
 
 @Injectable({ providedIn: 'root' })
 export class MicrophoneAccessService {
@@ -34,6 +38,14 @@ export class MicrophoneAccessService {
         .map((device) => ({ deviceId: device.deviceId, label: device.label }));
     } catch {
       return [];
+    }
+  }
+
+  async microphoneGranted(): Promise<boolean> {
+    try {
+      return (await globalThis.navigator.permissions.query({ name: MICROPHONE_PERMISSION })).state === GRANTED;
+    } catch {
+      return (await this.listInputs()).some((device) => device.label !== '');
     }
   }
 

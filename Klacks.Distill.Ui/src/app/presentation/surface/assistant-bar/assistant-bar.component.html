@@ -25,9 +25,9 @@
         appIconCommand
         type="button"
         id="assistant-microphone"
-        [tone]="mic.phase() === 'recording' ? 'attention' : 'default'"
+        [tone]="mic.phase() === 'recording' ? 'attention' : mic.listening() ? 'active' : 'default'"
         [label]="micLabelKey() | translate: { seconds: recordingSeconds }"
-        [disabled]="turns.running() || mic.phase() === 'starting' || mic.phase() === 'sending'"
+        [disabled]="(turns.running() && mic.phase() !== 'recording') || mic.phase() === 'starting' || mic.phase() === 'sending'"
         (click)="mic.toggle()"
       >
         <fa-icon

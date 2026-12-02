@@ -32,6 +32,7 @@ describe('AssistantBarComponent', () => {
     clearMessage: ReturnType<typeof vi.fn>;
     available: ReturnType<typeof signal<boolean>>;
     phase: ReturnType<typeof signal<TestPhase>>;
+    listening: ReturnType<typeof signal<boolean>>;
     level: ReturnType<typeof signal<number>>;
     messageKey: ReturnType<typeof signal<string | null>>;
     transcripts: Subject<string>;
@@ -60,6 +61,7 @@ describe('AssistantBarComponent', () => {
       clearMessage: vi.fn(),
       available: signal(false),
       phase: signal<TestPhase>('idle'),
+      listening: signal(false),
       level: signal(0),
       messageKey: signal<string | null>(null),
       transcripts: new Subject<string>(),
@@ -275,6 +277,21 @@ describe('AssistantBarComponent', () => {
       expect(mic.toggle).toHaveBeenCalledTimes(1);
     });
 
+    it('shows the listening of speech interruption as the active tone of the icon with its own label, no text and no meter', async () => {
+      await create();
+      mic.available.set(true);
+      await settle(fixture);
+      expect(micButton()?.classList.contains('tone-active')).toBe(false);
+
+      mic.listening.set(true);
+      await settle(fixture);
+
+      expect(micButton()?.classList.contains('tone-active')).toBe(true);
+      expect(micButton()?.getAttribute('aria-label')).toBe('Listening: speak to stop the voice');
+      expect(textOf(micButton())).toBe('');
+      expect(host.querySelector('#assistant-microphone-meter')).toBeNull();
+    });
+
     it('shows the recording state with its own label, the attention tone and a level meter', async () => {
       await create();
       mic.available.set(true);
@@ -306,6 +323,19 @@ describe('AssistantBarComponent', () => {
       turns.running.set(true);
       await settle(fixture);
       expect(micButton()?.disabled).toBe(true);
+      turns.running.set(false);
+    });
+
+    it('stays clickable for a recording that an interruption started while the answer still runs, so a click ends it', async () => {
+      await create();
+      mic.available.set(true);
+      turns.running.set(true);
+      mic.phase.set('recording');
+      await settle(fixture);
+
+      expect(micButton()?.disabled).toBe(false);
+      micButton()?.click();
+      expect(mic.toggle).toHaveBeenCalledTimes(1);
       turns.running.set(false);
     });
 

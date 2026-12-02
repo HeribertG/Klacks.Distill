@@ -59,6 +59,25 @@
       </div>
     }
 
+    <div class="form-check form-switch field">
+      <input
+        #bargeIn
+        class="form-check-input"
+        type="checkbox"
+        role="switch"
+        id="voice-barge-in"
+        name="voice-barge-in"
+        [checked]="preferences.bargeIn()"
+        aria-describedby="voice-barge-in-hint voice-barge-in-denied"
+        (change)="onBargeIn(bargeIn)"
+      />
+      <label class="form-check-label" for="voice-barge-in">{{ 'settings.speech.barge-in' | translate }}</label>
+      <div class="form-text" id="voice-barge-in-hint">{{ 'settings.speech.barge-in-hint' | translate }}</div>
+      @if (bargeInDenied()) {
+        <p class="barge-in-denied" id="voice-barge-in-denied" role="alert">{{ 'settings.speech.barge-in-denied' | translate }}</p>
+      }
+    </div>
+
     <div class="status-row">
       <p class="status-line" id="voice-status" role="status" aria-live="polite">
         @if (page.voiceLoading()) {

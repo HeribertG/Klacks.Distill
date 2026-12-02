@@ -538,4 +538,45 @@ describe('SpeechSettingsCardComponent', () => {
       http.expectNone(STATUS_URL);
     });
   });
+
+  describe('speech pause', () => {
+    beforeEach(() => globalThis.localStorage.clear());
+    afterEach(() => globalThis.localStorage.clear());
+
+    it('shows the slider at 1000 ms by default, from 500 to 3000 in steps of 100, with the hint', async () => {
+      await create();
+
+      const slider = field<HTMLInputElement>('speech-pause');
+      expect(slider.type).toBe('range');
+      expect([slider.min, slider.max, slider.step, slider.value]).toEqual(['500', '3000', '100', '1000']);
+      expect(textOf(field('speech-pause-value'))).toBe('1000 ms');
+      expect(textOf(field('speech-pause-hint'))).toContain('this browser only');
+    });
+
+    it('stores the pause in this browser when the slider is let go, without the save icon or a request', async () => {
+      await create();
+      const slider = field<HTMLInputElement>('speech-pause');
+
+      slider.value = '1800';
+      slider.dispatchEvent(new Event('input'));
+      await settle(fixture);
+      expect(textOf(field('speech-pause-value'))).toBe('1800 ms');
+      expect(globalThis.localStorage.getItem('distill.speech-pause-ms')).toBeNull();
+
+      slider.dispatchEvent(new Event('change'));
+      await settle(fixture);
+
+      expect(globalThis.localStorage.getItem('distill.speech-pause-ms')).toBe('1800');
+      expect(save().disabled).toBe(true);
+      http.expectNone((request) => request.method === 'PUT');
+    });
+
+    it('starts from the pause stored in this browser', async () => {
+      globalThis.localStorage.setItem('distill.speech-pause-ms', '2500');
+
+      await create();
+
+      expect(field<HTMLInputElement>('speech-pause').value).toBe('2500');
+    });
+  });
 });

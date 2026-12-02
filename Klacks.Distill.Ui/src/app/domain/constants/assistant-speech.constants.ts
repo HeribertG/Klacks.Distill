@@ -5,6 +5,28 @@ export const AssistantSpeech = {
   MAX_SENTENCE_CHARS: 400,
   SENTENCE_GAP_MS: 120,
   RECORDING_SECONDS: 30,
+  LISTEN_LINGER_MS: 500,
+} as const;
+
+export const SpeechPause = {
+  DEFAULT_MS: 1000,
+  MIN_MS: 500,
+  MAX_MS: 3000,
+  STEP_MS: 100,
+} as const;
+
+export const VoiceActivity = {
+  ONSET_RMS: 0.01,
+  RELEASE_FACTOR: 0.35,
+  PRE_ROLL_MS: 400,
+  BARGE_IN_THRESHOLD_FACTOR: 2.5,
+  BARGE_IN_RELEASE_FACTOR: 1,
+  BARGE_IN_MIN_SPEECH_MS: 400,
+} as const;
+
+export const BargeInSetting = {
+  ON: 'on',
+  OFF: 'off',
 } as const;
 
 export const PSEUDONYM_TOKEN_PREFIXES = ['NAME', 'MAIL', 'TEL', 'URL', 'IBAN', 'AHV', 'REF'] as const;

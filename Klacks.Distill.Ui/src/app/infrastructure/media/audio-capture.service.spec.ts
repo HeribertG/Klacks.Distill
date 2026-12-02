@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { FakeAudioContext, FakeMediaDevices, fakeStream, FakeStream, installAudio, removeAudio } from '../../testing/fake-audio.testing';
 import { AudioCaptureService } from './audio-capture.service';
 
+const VOICE = { echoCancellation: true, noiseSuppression: true, autoGainControl: false, advanced: [{ voiceIsolation: true }] };
+
 const feed = (context: FakeAudioContext, values: number[]): void => {
   context.processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => Float32Array.from(values) } });
 };
@@ -39,7 +41,7 @@ describe('AudioCaptureService', () => {
     expect(await capture.start(null, onLevel, onLost)).toBe('started');
 
     const [context] = FakeAudioContext.instances;
-    expect(devices.getUserMedia).toHaveBeenCalledWith({ audio: true });
+    expect(devices.getUserMedia).toHaveBeenCalledWith({ audio: VOICE });
     expect(context.sampleRate).toBe(16000);
     expect(context.resume).toHaveBeenCalled();
     expect(context.gainNode.gain?.value).toBe(0);
@@ -51,7 +53,60 @@ describe('AudioCaptureService', () => {
   it('uses exactly the chosen microphone', async () => {
     await capture.start('usb', onLevel, onLost);
 
-    expect(devices.getUserMedia).toHaveBeenCalledWith({ audio: { deviceId: { exact: 'usb' } } });
+    expect(devices.getUserMedia).toHaveBeenCalledWith({ audio: { ...VOICE, deviceId: { exact: 'usb' } } });
+  });
+
+  it('hands each block to onBlock with its level and its length in milliseconds', async () => {
+    const blocks: [number, number][] = [];
+    await capture.start(null, onLevel, onLost, 30, (rms, blockMs) => blocks.push([rms, blockMs]));
+    const [context] = FakeAudioContext.instances;
+
+    feed(context, new Array<number>(1600).fill(0.5));
+
+    expect(blocks).toEqual([[0.5, 100]]);
+  });
+
+  it('keeps only the newest blocks while rolling, and keepAll turns that into a normal recording that keeps them', async () => {
+    await capture.start(null, onLevel, onLost, 0.2, null, true);
+    const [context] = FakeAudioContext.instances;
+    const tenth = (value: number): number[] => new Array<number>(1600).fill(value);
+
+    feed(context, tenth(0.1));
+    feed(context, tenth(0.2));
+    feed(context, tenth(0.3));
+    feed(context, tenth(0.4));
+    capture.keepAll(1);
+    feed(context, tenth(0.5));
+
+    const samples = capture.stop()?.samples ?? new Float32Array();
+    expect(samples.length).toBe(3 * 1600);
+    expect(samples[0]).toBeCloseTo(0.3, 5);
+    expect(samples[samples.length - 1]).toBeCloseTo(0.5, 5);
+  });
+
+  it('is busy while a start still waits for the microphone, and no longer once it is released', async () => {
+    let answer: (stream: MediaStream) => void = () => undefined;
+    devices.getUserMedia.mockImplementationOnce(() => new Promise<MediaStream>((resolve) => (answer = resolve)));
+
+    const pending = capture.start(null, onLevel, onLost);
+    expect(capture.busy()).toBe(true);
+    expect(capture.session()).toBeNull();
+
+    answer(microphone.stream);
+    expect(await pending).toBe('started');
+    expect(capture.busy()).toBe(true);
+    capture.release();
+    expect(capture.busy()).toBe(false);
+  });
+
+  it('names the open recording by its session, and none once it is released', async () => {
+    expect(capture.session()).toBeNull();
+    await capture.start(null, onLevel, onLost);
+    const session = capture.session();
+
+    expect(session).not.toBeNull();
+    capture.release();
+    expect(capture.session()).toBeNull();
   });
 
   it('collects the blocks, reports the level of each, and gives the samples at 16 kHz when stopped', async () => {

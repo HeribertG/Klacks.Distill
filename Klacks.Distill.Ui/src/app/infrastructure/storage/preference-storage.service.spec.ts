@@ -45,6 +45,14 @@ describe('PreferenceStorageService', () => {
     expect(storage.read(StorageKeys.AUDIO_INPUT_DEVICE)).toBeNull();
   });
 
+  it('writes and reads the speech pause and the switch for speech interruption', () => {
+    storage.write(StorageKeys.SPEECH_PAUSE_MS, '1500');
+    storage.write(StorageKeys.BARGE_IN, 'on');
+
+    expect(storage.read(StorageKeys.SPEECH_PAUSE_MS)).toBe('1500');
+    expect(storage.read(StorageKeys.BARGE_IN)).toBe('on');
+  });
+
   it('removes nothing, without throwing, when the browser storage throws', () => {
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
       throw new Error('blocked');
@@ -112,7 +120,16 @@ describe('PreferenceStorageService', () => {
       storage.write(StorageKeys.AUDIO_INPUT_DEVICE, JSON.stringify(notes));
     };
 
-    for (const attempt of [writeFreeTextAsDevice, writeNotesAsTheme, writeNotesAsLanguage, writeThemeAsLanguage, writeLanguageAsTheme, writeNotesAsSeenMark]) {
+    const writeFreeTextAsPause = (): void => {
+      // @ts-expect-error -- the speech pause is a number of milliseconds, never free text
+      storage.write(StorageKeys.SPEECH_PAUSE_MS, 'a note');
+    };
+    const writeFreeTextAsBargeIn = (): void => {
+      // @ts-expect-error -- speech interruption is "on" or "off", never free text
+      storage.write(StorageKeys.BARGE_IN, 'a note');
+    };
+
+    for (const attempt of [writeFreeTextAsPause, writeFreeTextAsBargeIn, writeFreeTextAsDevice, writeNotesAsTheme, writeNotesAsLanguage, writeThemeAsLanguage, writeLanguageAsTheme, writeNotesAsSeenMark]) {
       expect(attempt).toBeTypeOf('function');
     }
     expect(writeAnyString).toBeTypeOf('function');

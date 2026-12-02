@@ -11,6 +11,8 @@
  * announced, and a checkbox deletes it. A refusal is shown in words by its status and by the field the API names; a successful
  * save shows a toast and reloads the settings and the state; the save icon waits for that reload, so it is never switched on
  * for a moment with the old settings. One save runs at a time. The card provides the page service, so the data ends with it.
+ * The slider of the speech pause (the silence that ends a recording of the assistant microphone) is a preference of this
+ * browser, not of the server: it is outside the form and the save icon and is stored as soon as the slider is let go.
  * @param engine - The engine as chosen in the form
  * @param address - The text of the address field (kept as typed)
  * @param apiKey - The text of the key field; never kept after a save
@@ -19,19 +21,23 @@
  * @param errorKey - i18n key of the refusal of the last save or of the entries; null when there is none
  * @param addressInvalid - The last refusal is about the address (empty, too long or not allowed)
  * @param keyEmptied - The key field was emptied by a failed save that carried a typed key
+ * @param pauseMs - The speech pause shown by the slider, in milliseconds
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, linkedSignal, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
+import { SpeechInputPreferencesService } from '../../../application/speech/speech-input-preferences.service';
 import { SpeechSettingsPageService } from '../../../application/speech/speech-settings-page.service';
+import { SpeechPause } from '../../../domain/constants/assistant-speech.constants';
 import { COMMON_SAVED_KEY } from '../../../domain/constants/common-keys.constants';
 import { AiSettingsLimits } from '../../../domain/constants/ai-settings-limits.constants';
 import { SPEECH_ADDRESS_ERROR_KEYS } from '../../../domain/constants/speech-error-keys.constants';
 import { SPEECH_LOCAL_URL_EXAMPLE, SpeechEngine } from '../../../domain/constants/speech.constants';
 import { endpointChanged, isOtherComputerAddress } from '../../../domain/helpers/provider-address.helper';
 import { speechKeyIdentity } from '../../../domain/helpers/secret-identity.helper';
+import { clampPauseMs } from '../../../domain/helpers/speech-input-preferences.helper';
 import { speechFormErrorKey, speechSettingsChanged, speechSettingsRequest } from '../../../domain/helpers/speech-settings-form.helper';
 import { speechStatusTextKey } from '../../../domain/helpers/speech-status-text.helper';
 import { SpeechEngineName } from '../../../domain/models/speech/speech-engine.type';
@@ -52,6 +58,7 @@ import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 })
 export class SpeechSettingsCardComponent implements OnInit {
   protected readonly page = inject(SpeechSettingsPageService);
+  private readonly preferences = inject(SpeechInputPreferencesService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
@@ -63,6 +70,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected readonly secretIdentity = speechKeyIdentity();
   protected readonly addressMaxLength = AiSettingsLimits.BASE_URL_MAX_LENGTH;
   protected readonly keyMaxLength = AiSettingsLimits.API_KEY_MAX_LENGTH;
+  protected readonly pauseLimits = SpeechPause;
 
   protected readonly engine = linkedSignal<SpeechEngineName>(() => this.page.settings()?.engine ?? SpeechEngine.NONE);
   protected readonly address = linkedSignal(() => this.page.settings()?.localSttUrl ?? '');
@@ -71,6 +79,8 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly keyEmptied = signal(false);
+  protected readonly pauseMs = linkedSignal(() => this.preferences.pauseMs());
+  protected readonly pauseParams = computed(() => ({ ms: this.pauseMs() }));
 
   protected readonly addressInvalid = computed(() => {
     const key = this.errorKey();
@@ -122,6 +132,14 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected onAddress(value: string): void {
     this.address.set(value);
     this.errorKey.set(null);
+  }
+
+  protected previewPause(value: string): void {
+    this.pauseMs.set(clampPauseMs(Number(value)));
+  }
+
+  protected savePause(value: string): void {
+    this.preferences.setPauseMs(Number(value));
   }
 
   protected onClearKey(checked: boolean): void {

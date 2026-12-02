@@ -2,6 +2,7 @@
 
 import { StorageKeys } from '../../constants/storage-keys.constants';
 import { AudioDeviceId } from '../speech/audio-device-id.type';
+import { BargeInValue } from '../speech/barge-in-value.type';
 import { SeenUntilTimestamp } from './seen-until-timestamp.type';
 import { ThemeMode } from './theme-mode.type';
 import { UiLanguage } from './ui-language.type';
@@ -11,4 +12,6 @@ export interface PreferenceValues {
   readonly [StorageKeys.THEME]: ThemeMode;
   readonly [StorageKeys.NOTES_SEEN_UNTIL]: SeenUntilTimestamp;
   readonly [StorageKeys.AUDIO_INPUT_DEVICE]: AudioDeviceId;
+  readonly [StorageKeys.SPEECH_PAUSE_MS]: `${number}`;
+  readonly [StorageKeys.BARGE_IN]: BargeInValue;
 }

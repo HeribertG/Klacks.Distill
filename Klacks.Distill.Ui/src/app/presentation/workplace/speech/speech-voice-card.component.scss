@@ -51,6 +51,11 @@
   color: var(--colorLabel);
 }
 
+.barge-in-denied {
+  margin: 4px 0 0;
+  color: var(--bs-danger);
+}
+
 .field-error {
   min-height: 1.5em;
   color: var(--bs-danger);

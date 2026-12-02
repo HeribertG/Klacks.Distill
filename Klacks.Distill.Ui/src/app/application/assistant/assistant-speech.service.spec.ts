@@ -152,6 +152,7 @@ describe('AssistantSpeechService', () => {
       await play(calls[1]);
       expect(context().sources).toHaveLength(1);
       expect(speech.speaking()).toBe(true);
+      expect(speech.answering()).toBe(true);
     });
 
     it('skips a piece the route answered with nothing to speak and goes on', async () => {
@@ -258,6 +259,7 @@ describe('AssistantSpeechService', () => {
       expect(calls.map((call) => [call.text, call.language])).toEqual([['Ciao, questa è la prova.', 'it']]);
       await play(calls[0]);
       expect(speech.speaking()).toBe(true);
+      expect(speech.answering()).toBe(false);
       context().sources[0].onended?.();
       await settle();
       expect(context().closed).toBe(true);

@@ -14,6 +14,7 @@
  * @param enabled - The voice is ready and the switch for spoken replies is on
  * @param refreshing - The state of the voice is being asked
  * @param speaking - A sentence is being synthesised, decoded or played
+ * @param answering - Speaking an answer of the assistant, not the sample sentence
  * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
  */
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
@@ -43,8 +44,10 @@ export class AssistantSpeechService {
   readonly refreshing = signal(false);
   readonly enabled = computed(() => this.status()?.ready === true && this.status()?.spokenReplies === true);
   readonly speaking = computed(() => this.fetching() || this.queue.playing() || this.queue.pending() > 0);
+  readonly answering = computed(() => this.speaking() && !this.sampling());
 
   private readonly fetching = signal(false);
+  private readonly sampling = signal(false);
   private armed = false;
   private ended = false;
   private buffer = '';
@@ -90,6 +93,7 @@ export class AssistantSpeechService {
     this.stop();
     this.failureKey.set(null);
     if (this.status()?.ready !== true || !this.queue.prime()) return;
+    this.sampling.set(true);
     this.armed = true;
     this.ended = true;
     this.waiting = [text.trim()];
@@ -111,6 +115,7 @@ export class AssistantSpeechService {
     this.buffer = '';
     this.ended = false;
     this.armed = false;
+    this.sampling.set(false);
     this.queue.stop();
   }
 
