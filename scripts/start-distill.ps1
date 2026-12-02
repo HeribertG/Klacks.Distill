@@ -17,6 +17,8 @@
 # Optional local speech recognition: if <SttOrdner>\app\Klacks.Stt.exe exists (default folder: .klacks\stt in the user profile) and
 # nothing answers yet at http://127.0.0.1:5095/health, the script starts it hidden, waits up to 30 seconds for the health answer and
 # stops it again when Distill ends. A missing installation prints nothing; a failed start only prints a hint (see DistillStt.ps1).
+# The API gets that same address in the environment variable Distill__Speech__LocalSttUrl, so it always talks to the Klacks.Stt this
+# script starts and the owner never enters an address.
 # -SttOrdner: another folder that holds app\ and models\ of Klacks.Stt.
 
 param([switch]$MicrosoftEinrichten, [switch]$OhneBrowser, [switch]$NeuBauen, [string]$SttOrdner)
@@ -153,6 +155,7 @@ Write-Host ''
 $sttProcess = $null
 $browserJob = $null
 $previousEnvironment = $env:ASPNETCORE_ENVIRONMENT
+$previousSttUrl = $env:Distill__Speech__LocalSttUrl
 try {
     $sttProcess = Start-DistillStt -SttFolder $SttOrdner
 
@@ -179,10 +182,12 @@ try {
     }
 
     $env:ASPNETCORE_ENVIRONMENT = 'Development'
+    $env:Distill__Speech__LocalSttUrl = "$($script:DistillSttAddress.TrimEnd('/'))/"
     & dotnet run --project $projectPath --launch-profile $launchProfile
 }
 finally {
     $env:ASPNETCORE_ENVIRONMENT = $previousEnvironment
+    $env:Distill__Speech__LocalSttUrl = $previousSttUrl
     Stop-DistillStt -Process $sttProcess -AppFolder (Join-Path $SttOrdner $script:DistillSttAppSubfolder)
     Stop-DistillBrowserJob -Job $browserJob
 }
