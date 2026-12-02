@@ -80,12 +80,14 @@ public class SpokenTextPreparerTests
     }
 
     [Test]
-    public void The_two_halves_of_a_token_cut_at_a_sentence_end_are_not_spoken()
+    public void The_number_half_of_a_token_cut_at_a_sentence_end_is_not_spoken_but_a_lone_prefix_word_and_years_are()
     {
-        SpokenTextPreparer.Prepare("Bitte schreibe heute an NAME\n", "de").ShouldBe("Bitte schreibe heute an unbekannt");
-        SpokenTextPreparer.Prepare("Bitte schreibe heute an NAME. ", "de").ShouldBe("Bitte schreibe heute an unbekannt");
         SpokenTextPreparer.Prepare("0001 kommt morgen vorbei. ", "de").ShouldBe("unbekannt kommt morgen vorbei.");
         SpokenTextPreparer.Prepare("**0001** kommt morgen vorbei.", "de").ShouldBe("unbekannt kommt morgen vorbei.");
+        SpokenTextPreparer.Prepare("Das ist meine IBAN.", "de").ShouldBe("Das ist meine IBAN.");
+        SpokenTextPreparer.Prepare("Bitte schreibe heute an NAME. ", "de").ShouldBe("Bitte schreibe heute an NAME.");
+        SpokenTextPreparer.Prepare("2026 beginnt gut", "de").ShouldBe("2026 beginnt gut");
+        SpokenTextPreparer.Prepare("Ruf 0800 an", "de").ShouldBe("Ruf 0800 an");
     }
 
     [Test]

@@ -113,24 +113,30 @@ public class SpokenTokenFilterTests
         SpokenTokenFilter.Replace("Z\u00FCrich und caf\u00E9 mit NAME-0001.", Word).ShouldBe("Z\u00FCrich und caf\u00E9 mit unbekannt.");
     }
 
-    [Test]
-    public void A_prefix_standing_alone_at_the_end_is_replaced_but_only_in_capitals()
+    [TestCase("Das ist meine IBAN.")]
+    [TestCase("Schick mir die URL")]
+    [TestCase("Bitte schreibe heute an NAME")]
+    [TestCase("Schick mir bitte die NAMES")]
+    [TestCase("Schick mir bitte eine Mail.")]
+    [TestCase("2026 beginnt gut")]
+    [TestCase("1234 Zürich ist die Postleitzahl")]
+    [TestCase("12 Monate sind ein Jahr")]
+    [TestCase("Ruf 0800 an")]
+    [TestCase("Heute 0001 Dinge.")]
+    [TestCase("00012 kommt.")]
+    public void Normal_text_stays_when_a_prefix_word_or_a_number_stands_at_an_edge(string text)
     {
-        SpokenTokenFilter.Replace("Bitte schreibe heute an NAME", Word).ShouldBe("Bitte schreibe heute an unbekannt");
-        SpokenTokenFilter.Replace("Bitte schreibe heute an NAME.", Word).ShouldBe("Bitte schreibe heute an unbekannt");
-        SpokenTokenFilter.Replace("Bitte schreibe heute an NAME \n", Word).ShouldBe("Bitte schreibe heute an unbekannt");
-        SpokenTokenFilter.Replace("Schick mir bitte eine Mail.", Word).ShouldBe("Schick mir bitte eine Mail.");
-        SpokenTokenFilter.Replace("Schick mir bitte die NAMES", Word).ShouldBe("Schick mir bitte die NAMES");
+        SpokenTokenFilter.Replace(text, Word).ShouldBe(text);
     }
 
-    [Test]
-    public void A_text_starting_with_the_digits_of_a_token_is_replaced()
+    [TestCase("0001 kommt morgen vorbei.", "unbekannt kommt morgen vorbei.")]
+    [TestCase("0001-2 kommt morgen vorbei.", "unbekannt kommt morgen vorbei.")]
+    [TestCase("0001s Chef kommt.", "unbekannt Chef kommt.")]
+    [TestCase(". 0042 kommt.", "unbekannt kommt.")]
+    [TestCase("0800 123 456 ist die Nummer.", "unbekannt 123 456 ist die Nummer.")]
+    public void A_text_starting_with_the_zero_padded_number_of_a_token_is_replaced(string text, string expected)
     {
-        SpokenTokenFilter.Replace("0001 kommt morgen vorbei.", Word).ShouldBe("unbekannt kommt morgen vorbei.");
-        SpokenTokenFilter.Replace("0001-2 kommt morgen vorbei.", Word).ShouldBe("unbekannt kommt morgen vorbei.");
-        SpokenTokenFilter.Replace("0001s Chef kommt.", Word).ShouldBe("unbekannt Chef kommt.");
-        SpokenTokenFilter.Replace("Heute 0001 Dinge.", Word).ShouldBe("Heute 0001 Dinge.");
-        SpokenTokenFilter.Replace("00012 kommt.", Word).ShouldBe("00012 kommt.");
+        SpokenTokenFilter.Replace(text, Word).ShouldBe(expected);
     }
 
     [Test]

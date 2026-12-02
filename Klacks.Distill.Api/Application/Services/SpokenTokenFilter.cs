@@ -4,9 +4,9 @@
 /// Replaces every pseudonym token in a text by one word, so the voice never reads "NAME null null null drei". It matches what the
 /// pseudonymisation itself treats as a token: the seven prefixes in any letter case, up to three separators (anything that is no
 /// letter and no digit), exactly four digits, an optional name part (separator and one digit) and an optional possessive s. It is
-/// deliberately wider than the neutraliser, so a token the neutraliser made unusable is not spoken either. Two halves of a token that a
-/// sentence cut separated are caught too: a prefix in capitals standing alone at the end of the text and a text that starts with the
-/// digits of a token. The text is matched on a skeleton: lone surrogates, every format character (zero-width space, soft hyphen,
+/// deliberately wider than the neutraliser, so a token the neutraliser made unusable is not spoken either. As defence in depth for a
+/// token that a sentence cut separated, a text that starts with the zero-padded number of a token (a zero and three digits, like
+/// 0001, with the optional name part) is replaced too; a prefix word alone ("IBAN") and years or ordinary numbers are never touched. The text is matched on a skeleton: lone surrogates, every format character (zero-width space, soft hyphen,
 /// joiners, tag characters, also outside the basic plane), combining marks and invisible fillers are left out, the compatibility forms
 /// (full-width letters and digits) are normalised and look-alike letters of the prefixes (Greek, Cyrillic, dotted i, small capitals)
 /// are read as the Latin letter. The spoken text keeps its own letters and accents; only the token (with what hides inside it) is
@@ -29,13 +29,13 @@ public static partial class SpokenTokenFilter
     private const string Separators = AnySeparator + "{0,3}";
     private const string Prefix = "(?:" + PseudonymTokenShape.PrefixAlternation + ")";
 
-    private const string Digits =
-        PseudonymTokenShape.DigitsPattern + @"(?!\d)(?:" + NamePartSeparator + @"\d(?!\d))?(?:s(?![\p{L}\p{N}]))?";
+    private const string DigitsEnd = @"(?!\d)(?:" + NamePartSeparator + @"\d(?!\d))?(?:s(?![\p{L}\p{N}]))?";
+    private const string Digits = PseudonymTokenShape.DigitsPattern + DigitsEnd;
+    private const string PaddedDigits = @"0\d{3}" + DigitsEnd;
 
     private const string TokenPattern =
         PseudonymTokenShape.BoundaryBefore + Prefix + Separators + Digits
-        + "|(?-i:" + PseudonymTokenShape.BoundaryBefore + Prefix + Separators + @"\z)"
-        + @"|\A" + Separators + Digits;
+        + @"|\A" + Separators + PaddedDigits;
 
     private static readonly IReadOnlyDictionary<char, char> Confusables = BuildConfusables();
 
