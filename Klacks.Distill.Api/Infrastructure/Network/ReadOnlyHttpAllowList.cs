@@ -8,17 +8,17 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// followed by a literal suffix: the request segment must end with that suffix and the part before it must pass the placeholder's own
 /// predicate. A request passes only when its method is GET (every route must be GET, a route with another method is refused at
 /// construction) and its path equals a template segment by segment; a query, a fragment, an empty or extra segment and any other
-/// method are refused before anything is sent. A template that names a placeholder without a predicate is refused at construction.
-/// The optional host predicate says which hosts a request may go to; it is applied by <see cref="ReadOnlyRequestGuardHandler"/>.
+/// method are refused before anything is sent. Whatever the placeholder predicates say, a segment holding <c>%</c> or <c>\</c> and the
+/// segments <c>.</c> and <c>..</c> are refused. A template that names a placeholder without a predicate is refused at construction.
+/// The host predicate (required) says which hosts a request may go to; it is applied by <see cref="ReadOnlyRequestGuardHandler"/>.
 /// </summary>
 public sealed class ReadOnlyHttpAllowList
 {
-    /// <summary>
-    /// The path-template segment that stands for one id.
-    /// </summary>
-    public const string IdPlaceholder = "{id}";
-
     private const char SegmentSeparator = '/';
+    private const char EscapeMark = '%';
+    private const char Backslash = '\\';
+    private const string CurrentSegment = ".";
+    private const string ParentSegment = "..";
     private const char QueryMark = '?';
     private const char FragmentMark = '#';
     private const char PlaceholderStart = '{';
@@ -28,29 +28,16 @@ public sealed class ReadOnlyHttpAllowList
     private readonly AllowedRoute[] _routes;
     private readonly string[][] _templates;
     private readonly IReadOnlyDictionary<string, Func<string, bool>> _placeholders;
-    private readonly Func<string, bool>? _isAllowedHost;
-
-    /// <summary>
-    /// Creates a GET-only list whose templates mark whole id segments with <c>{id}</c>, for any host.
-    /// </summary>
-    /// <param name="templates">The allowed paths; <c>{id}</c> marks one id segment</param>
-    /// <param name="isIdSegment">Says whether a path segment is an acceptable id</param>
-    public ReadOnlyHttpAllowList(IEnumerable<string> templates, Func<string, bool> isIdSegment)
-        : this(
-            templates.Select(template => new AllowedRoute(HttpMethod.Get, template)),
-            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { [IdPlaceholder] = isIdSegment },
-            null)
-    {
-    }
+    private readonly Func<string, bool> _isAllowedHost;
 
     /// <summary>
     /// Creates the list.
     /// </summary>
     /// <param name="routes">The allowed routes; only GET is accepted in this stage</param>
     /// <param name="placeholders">Each placeholder (such as <c>{item}</c>) with the predicate its segment part must pass</param>
-    /// <param name="isAllowedHost">The hosts a request may go to; null allows any host (the client checks it itself)</param>
+    /// <param name="isAllowedHost">The hosts a request may go to</param>
     public ReadOnlyHttpAllowList(
-        IEnumerable<AllowedRoute> routes, IReadOnlyDictionary<string, Func<string, bool>> placeholders, Func<string, bool>? isAllowedHost)
+        IEnumerable<AllowedRoute> routes, IReadOnlyDictionary<string, Func<string, bool>> placeholders, Func<string, bool> isAllowedHost)
     {
         _routes = routes.ToArray();
         if (_routes.Any(route => route.Method != HttpMethod.Get))
@@ -87,10 +74,10 @@ public sealed class ReadOnlyHttpAllowList
     }
 
     /// <summary>
-    /// True when a request may go to the host; always true when the list has no host predicate.
+    /// True when a request may go to the host.
     /// </summary>
     /// <param name="host">The host of the request address</param>
-    public bool IsAllowedHost(string host) => _isAllowedHost?.Invoke(host) ?? true;
+    public bool IsAllowedHost(string host) => _isAllowedHost(host);
 
     /// <summary>
     /// Throws <see cref="ReadOnlyRequestRefusedException"/> unless <see cref="IsAllowed"/>.
@@ -113,6 +100,11 @@ public sealed class ReadOnlyHttpAllowList
 
     private bool SegmentMatches(string template, string segment)
     {
+        if (segment.Contains(EscapeMark) || segment.Contains(Backslash) || segment is CurrentSegment or ParentSegment)
+        {
+            return false;
+        }
+
         if (PlaceholderOf(template) is not { } placeholder)
         {
             return string.Equals(template, segment, StringComparison.Ordinal);

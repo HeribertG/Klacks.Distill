@@ -7,10 +7,12 @@ namespace Klacks.Distill.Api.Infrastructure.Mastodon;
 
 /// <summary>
 /// The complete list of Mastodon paths Distill may call, four GET requests, all read-only. <see cref="AllowList"/> refuses any other
-/// method or path before anything is sent; the guard tests keep every other path out of the Mastodon source.
+/// method, path or a host that is not in its normalised form before anything is sent; the guard tests keep every other path out of the
+/// Mastodon source.
 /// </summary>
 internal static class MastodonApiPaths
 {
+    internal const string IdPlaceholder = "{id}";
     internal const string AppVerify = "api/v1/apps/verify_credentials";
     internal const string AccountVerify = "api/v1/accounts/verify_credentials";
     internal const string Notifications = "api/v1/notifications";
@@ -20,11 +22,8 @@ internal static class MastodonApiPaths
 
     internal static readonly ReadOnlyHttpAllowList AllowList = new(
         Templates.Select(template => new AllowedRoute(HttpMethod.Get, template)),
-        new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { [ReadOnlyHttpAllowList.IdPlaceholder] = MastodonId.IsId },
+        new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { [IdPlaceholder] = MastodonId.IsId },
         IsNormalisedHost);
-
-    internal static bool IsNormalisedHost(string host) =>
-        string.Equals(NetworkHostRule.Normalize(host), host, StringComparison.Ordinal);
 
     internal static readonly IReadOnlySet<string> QueryKeys = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -34,6 +33,9 @@ internal static class MastodonApiPaths
         MastodonApiConstants.LimitField,
     };
 
+    internal static bool IsNormalisedHost(string host) =>
+        string.Equals(NetworkHostRule.Normalize(host), host, StringComparison.Ordinal);
+
     internal static string NotificationPath(string notificationId) =>
-        NotificationTemplate.Replace(ReadOnlyHttpAllowList.IdPlaceholder, notificationId, StringComparison.Ordinal);
+        NotificationTemplate.Replace(IdPlaceholder, notificationId, StringComparison.Ordinal);
 }

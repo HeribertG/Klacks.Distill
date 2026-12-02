@@ -16,8 +16,18 @@ public class ReadOnlyHttpAllowListTests
     private const string ItemTemplate = "v0/item/{item}.json";
     private const string PinnedHost = "pinned.example";
 
+    private const string IdPlaceholder = "{id}";
+
+    private static readonly Func<string, bool> AnyHost = _ => true;
+
     private static ReadOnlyHttpAllowList Create(Func<string, bool>? isIdSegment = null) =>
-        new([ListPath, MeTemplate, OneTemplate], isIdSegment ?? (segment => segment.All(char.IsAsciiDigit)));
+        new(
+            new[] { ListPath, MeTemplate, OneTemplate }.Select(template => new AllowedRoute(HttpMethod.Get, template)),
+            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal)
+            {
+                [IdPlaceholder] = isIdSegment ?? (segment => segment.All(char.IsAsciiDigit)),
+            },
+            AnyHost);
 
     [TestCase(ListPath)]
     [TestCase(MeTemplate)]
@@ -122,29 +132,53 @@ public class ReadOnlyHttpAllowListTests
     [Test]
     public void A_route_with_another_method_than_get_is_refused_at_construction() =>
         Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
-            [new AllowedRoute(HttpMethod.Get, UserTemplate), new AllowedRoute(HttpMethod.Post, ItemTemplate)], Placeholders(), null));
+            [new AllowedRoute(HttpMethod.Get, UserTemplate), new AllowedRoute(HttpMethod.Post, ItemTemplate)], Placeholders(), AnyHost));
 
     [TestCase("v0/item/{x}.json")]
     [TestCase("v0/{item}/{x}")]
     [TestCase("v0/item/{item}{user}")]
     public void An_unknown_placeholder_in_a_template_is_refused_at_construction(string template) =>
-        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, template)], Placeholders(), null));
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, template)], Placeholders(), AnyHost));
 
     [Test]
-    public void The_host_predicate_is_applied_and_null_allows_any_host()
+    public void The_host_predicate_is_applied()
     {
         var pinned = new ReadOnlyHttpAllowList(
             [new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), host => host == PinnedHost);
-        var open = new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), null);
+        var open = new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), AnyHost);
 
         pinned.IsAllowedHost(PinnedHost).ShouldBeTrue();
         pinned.IsAllowedHost("other.example").ShouldBeFalse();
         open.IsAllowedHost("other.example").ShouldBeTrue();
-        Create().IsAllowedHost("any.example").ShouldBeTrue();
     }
 
+    [TestCase("api/v1/notifications/12%2F34")]
+    [TestCase("api/v1/notifications/%2E%2E")]
+    [TestCase("api/v1/notifications/12%00")]
+    [TestCase("v0/item/88%2F63.json")]
+    public void A_segment_with_a_percent_sign_is_refused_even_by_an_accept_all_predicate(string path)
+    {
+        Create(_ => true).IsAllowed(HttpMethod.Get, path).ShouldBeFalse();
+        AcceptAllRoutes().IsAllowed(HttpMethod.Get, path).ShouldBeFalse();
+    }
+
+    [TestCase("api/v1/notifications/..")]
+    [TestCase("api/v1/notifications/.")]
+    [TestCase("api/v1/../notifications")]
+    [TestCase("./api/v1/notifications")]
+    public void A_dot_or_dot_dot_segment_is_refused(string path)
+    {
+        Create(_ => true).IsAllowed(HttpMethod.Get, path).ShouldBeFalse();
+        AcceptAllRoutes().IsAllowed(HttpMethod.Get, path).ShouldBeFalse();
+    }
+
+    [TestCase("api/v1/notifications/12\\34")]
+    [TestCase("api/v1/notifications/\\")]
+    public void A_segment_with_a_backslash_is_refused(string path) =>
+        Create(_ => true).IsAllowed(HttpMethod.Get, path).ShouldBeFalse();
+
     [Test]
-    public void The_old_constructor_still_means_get_and_whole_segment_ids()
+    public void A_whole_segment_placeholder_means_get_and_takes_no_suffix()
     {
         var list = Create();
 
@@ -155,6 +189,12 @@ public class ReadOnlyHttpAllowListTests
         Create(_ => true).IsAllowed(HttpMethod.Get, "api/v1/notifications/").ShouldBeFalse();
     }
 
+    private static ReadOnlyHttpAllowList AcceptAllRoutes() =>
+        new(
+            [new AllowedRoute(HttpMethod.Get, ItemTemplate), new AllowedRoute(HttpMethod.Get, "v0/{item}/{user}")],
+            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { ["{item}"] = _ => true, ["{user}"] = _ => true },
+            AnyHost);
+
     private static Dictionary<string, Func<string, bool>> Placeholders() =>
         new(StringComparer.Ordinal)
         {
@@ -163,5 +203,5 @@ public class ReadOnlyHttpAllowListTests
         };
 
     private static ReadOnlyHttpAllowList CreateRoutes() =>
-        new([new AllowedRoute(HttpMethod.Get, UserTemplate), new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), null);
+        new([new AllowedRoute(HttpMethod.Get, UserTemplate), new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), AnyHost);
 }

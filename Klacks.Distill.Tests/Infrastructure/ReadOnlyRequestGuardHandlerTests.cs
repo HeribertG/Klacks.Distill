@@ -127,7 +127,8 @@ public class ReadOnlyRequestGuardHandlerTests
     public async Task A_refusal_by_the_named_client_is_a_failed_call_that_names_only_the_exception_type()
     {
         var logs = new LogCapture();
-        var narrower = new ReadOnlyHttpAllowList([ListPath], _ => false);
+        var narrower = new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Get, ListPath)], new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal), _ => true);
         await using var provider = NamedClientProvider(narrower);
         var client = new MastodonApiClient(
             provider.GetRequiredService<IHttpClientFactory>(), MastodonApiConstants.ClientOptions, new CapturingLogger<MastodonApiClient>(logs));
