@@ -43,9 +43,10 @@ import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source
 import { IconOpenExternalComponent } from '../../../icons/icon-open-external.component';
 import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
 import { CopyState } from '../device-code-dialog/copy-state.type';
+import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { DISCOURSE_DISTILL_HINT_KEY } from '../processing-mode-text-keys.constants';
-import { DISCOURSE_ADD_ICONS } from './discourse-add-icons.constants';
+import { DISCOURSE_ADD_ICONS, DISCOURSE_ADD_LINK_ICON_SIZE } from './discourse-add-icons.constants';
 import { DiscourseAddRequest } from './discourse-add-request.type';
 import { DiscourseAddResult } from './discourse-add-result.interface';
 
@@ -74,6 +75,7 @@ export class DiscourseAddDialogComponent {
   readonly auth = inject(DiscourseAuthorisationService);
   readonly language = inject(LanguageService).language;
   readonly icons = DISCOURSE_ADD_ICONS;
+  readonly linkIconSize = DISCOURSE_ADD_LINK_ICON_SIZE;
   private readonly page = inject(MailboxesPageService);
   private readonly activeModal = inject(NgbActiveModal);
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -214,19 +216,7 @@ export class DiscourseAddDialogComponent {
   copyCode(): void {
     const code = this.auth.started()?.userCode;
     this.copyState.set('idle');
-    try {
-      const clipboard = globalThis.navigator?.clipboard;
-      if (!code || !clipboard) {
-        this.copyState.set('failed');
-        return;
-      }
-      clipboard.writeText(code).then(
-        () => this.copyState.set('copied'),
-        () => this.copyState.set('failed'),
-      );
-    } catch {
-      this.copyState.set('failed');
-    }
+    void copyTextToClipboard(code).then((copied) => this.copyState.set(copied ? 'copied' : 'failed'));
   }
 
   allowDismiss(): boolean {

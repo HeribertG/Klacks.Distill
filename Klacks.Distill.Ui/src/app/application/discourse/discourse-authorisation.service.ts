@@ -7,14 +7,21 @@
  * and the asking never drift apart. pending keeps asking; rateLimited waits as long as the forum asked (at most 600 seconds, never
  * beyond the end of the attempt) and keeps asking; created and renewed end it as done and read the account list again; denied,
  * expired, alreadyExists, wrongAccount, scopeNotAllowed, failed and any word it does not know end it as failed with their own text
- * key; a 404 is expired; a 401 ends it without a text (the sign-in page takes over). Passing failures are counted: after three in a
+ * key; a 404 is expired; a 401 ends it without a text (the sign-in page takes over). Every other end that leaves the attempt
+ * possibly open at the API (a refusal that is no passing disturbance, an answer with a state word it does not know or a created or
+ * renewed answer without an account) also sends the DELETE, errors swallowed, so the attempt does not keep one of the three
+ * places the server allows; a final word of the forum, a 404 and a 401 send none. Passing failures are counted: after three in a
  * row it stops asking and says that Distill is not reachable (status 0) or reported an error, until retryAfterConnectionProblem();
  * the countdown goes on. It stops locally one interval after the end of the time, when no question is open. A start that is
  * refused goes back to idle with refusalKey (and refusalSeconds for a 429); a start answer that cannot be used (no id, code or link,
  * or a time of zero or over 30 minutes) is refused the same way and its id, if there is one, is cancelled. Every request carries a
  * generation number, so the answer of an earlier attempt is dropped. cancel() sends the DELETE for an attempt that is still
- * pending, outside every lifetime (the data service is provided in root and its subscription is not tied to this service), so it
+ * pending (a start that is still in flight when the service ends cannot be cancelled: its id is not known yet, so such an
+ * attempt keeps its place until the server's own time limit runs out; only a limit on the server could close that gap), outside every lifetime (the data service is provided in root and its subscription is not tied to this service), so it
  * reaches the API also when the dialog ends (clearRefusal() wipes a shown start refusal while nothing runs); it is sent once, never after a final state, and also when this service is destroyed.
+ * When the browser tab becomes visible again while the service waits and no question is open and the forum has not asked to
+ * slow down, it asks at once instead of at the next interval, because background tabs run their timers late and the forum
+ * keeps the confirmed answer only about a minute; the listener is removed when the service is destroyed.
  * @param phase - Where the authorisation stands
  * @param started - Code, link and timing from the API; null before the start answered
  * @param completion - The answer that created or renewed the account; null before
@@ -26,6 +33,7 @@
  * @param remainingSeconds - Seconds until the code runs out, never below zero
  * @param slowedDown - True while the forum has asked to ask less often
  */
+import { DOCUMENT } from '@angular/common';
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DiscourseConstants } from '../../domain/constants/discourse.constants';
@@ -73,6 +81,7 @@ export class DiscourseAuthorisationService {
   private readonly page = inject(MailboxesPageService);
   private readonly wait = inject(WAIT);
   private readonly now = inject(CLOCK);
+  private readonly document = inject(DOCUMENT);
   private generation = 0;
   private running = new Subscription();
   private attemptId = NO_ATTEMPT;
@@ -93,7 +102,12 @@ export class DiscourseAuthorisationService {
   readonly slowedDown = signal(false);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.cancel());
+    const onVisibilityChange = (): void => this.pollWhenVisible();
+    this.document.addEventListener('visibilitychange', onVisibilityChange);
+    inject(DestroyRef).onDestroy(() => {
+      this.document.removeEventListener('visibilitychange', onVisibilityChange);
+      this.cancel();
+    });
   }
 
   startNew(request: StartDiscourseAuthorisationRequest): void {
@@ -195,6 +209,12 @@ export class DiscourseAuthorisationService {
     this.refusalKey.set(DISCOURSE_START_INVALID_KEY);
   }
 
+  private pollWhenVisible(): void {
+    if (this.document.visibilityState !== 'visible') return;
+    if (this.phase() !== 'waiting' || this.requestOpen() || this.slowedDown()) return;
+    this.poll(this.generation);
+  }
+
   private scheduleTick(generation: number): void {
     this.running.add(this.wait(MILLISECONDS_PER_SECOND).subscribe(() => this.onTick(generation)));
   }
@@ -231,13 +251,16 @@ export class DiscourseAuthorisationService {
       this.nextPollAtMs = this.now() + this.intervalMs;
     } else if (state === 'rateLimited') {
       this.slowedDown.set(true);
-      this.nextPollAtMs = Math.min(this.now() + this.waitOf(status) * MILLISECONDS_PER_SECOND, this.deadlineMs);
+      const waitMs = this.waitOf(status) * MILLISECONDS_PER_SECOND;
+      this.nextPollAtMs = this.now() + Math.min(waitMs, Math.max(this.deadlineMs - this.now(), this.intervalMs));
     } else if ((state === 'created' || state === 'renewed') && typeof status?.accountId === 'string' && status.accountId !== '') {
       this.completion.set(status);
       this.finish('done', null);
       this.page.load();
+    } else if (Object.hasOwn(DISCOURSE_STATE_KEYS, state)) {
+      this.finish('failed', DISCOURSE_STATE_KEYS[state]);
     } else {
-      this.finish('failed', Object.hasOwn(DISCOURSE_STATE_KEYS, state) ? DISCOURSE_STATE_KEYS[state] : DISCOURSE_FAILED_KEY);
+      this.finishAndRelease(DISCOURSE_FAILED_KEY);
     }
   }
 
@@ -254,7 +277,7 @@ export class DiscourseAuthorisationService {
       return;
     }
     if (!isTransientStatus(status)) {
-      this.finish('failed', errorKeyFor(status, {}));
+      this.finishAndRelease(errorKeyFor(status, {}));
       return;
     }
     const failures = this.failures() + 1;
@@ -265,6 +288,12 @@ export class DiscourseAuthorisationService {
       return;
     }
     this.nextPollAtMs = this.now() + this.intervalMs;
+  }
+
+  private finishAndRelease(key: string): void {
+    const id = this.attemptId;
+    this.finish('failed', key);
+    if (id !== NO_ATTEMPT) this.api.cancel(id).subscribe({ error: () => undefined });
   }
 
   private finish(phase: DiscourseAuthorisationPhase, key: string | null): void {

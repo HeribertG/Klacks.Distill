@@ -225,6 +225,8 @@ describe('DiscourseAddDialogComponent', () => {
       await reachCode();
 
       expect(textOf(el('#discourse-add-code'))).toBe('ABCD-EFGH');
+      expect(el('#discourse-add-code').hasAttribute('aria-label')).toBe(false);
+      expect(textOf(el('#discourse-add-code').previousElementSibling as HTMLElement)).toBe('Code:');
       const link = el<HTMLAnchorElement>('#discourse-add-link');
       expect(link.getAttribute('href')).toBe(ACTIVATION);
       expect(link.getAttribute('target')).toBe('_blank');

@@ -82,7 +82,7 @@
                   [attr.title]="'discourse-add.code.open-label' | translate"
                   [attr.aria-label]="'discourse-add.code.open-label-new-tab' | translate: { forum: forumShown() }"
                 >
-                  <app-icon-open-external [size]="18" />
+                  <app-icon-open-external [size]="linkIconSize" />
                 </a>
               } @else {
                 <span class="uri-text">{{ started.activationUrl }}</span>
@@ -92,7 +92,8 @@
             <li>
               {{ 'discourse-add.code.step-code' | translate }}
               <div class="code-row">
-                <code class="user-code" id="discourse-add-code" [attr.aria-label]="'discourse-add.code.code-label' | translate">{{ started.userCode }}</code>
+                <span class="visually-hidden">{{ 'discourse-add.code.code-label' | translate }}: </span>
+                <code class="user-code" id="discourse-add-code">{{ started.userCode }}</code>
                 <button
                   appIconCommand
                   type="button"

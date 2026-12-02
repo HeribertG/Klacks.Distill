@@ -59,6 +59,7 @@ import { ShownAccountNamePipe } from '../../../shared/pipes/shown-account-name.p
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { BotMessagesSwitchComponent } from '../bot-messages-switch/bot-messages-switch.component';
 import { CopyState } from '../device-code-dialog/copy-state.type';
+import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { SlackRefusalComponent } from '../slack-refusal/slack-refusal.component';
 import { SlackAddResult } from './slack-add-result.interface';
@@ -177,19 +178,7 @@ export class SlackAddDialogComponent {
   copyManifest(): void {
     const text = this.flow.manifest();
     this.copyState.set('idle');
-    try {
-      const clipboard = globalThis.navigator?.clipboard;
-      if (!text || !clipboard) {
-        this.copyFailed();
-        return;
-      }
-      clipboard.writeText(text).then(
-        () => this.copyState.set('copied'),
-        () => this.copyFailed(),
-      );
-    } catch {
-      this.copyFailed();
-    }
+    void copyTextToClipboard(text).then((copied) => (copied ? this.copyState.set('copied') : this.copyFailed()));
   }
 
   private copyFailed(): void {

@@ -306,11 +306,22 @@ describe('DiscourseAuthorisationService', () => {
 
         answer(pollAfter(5), body);
 
+        http.expectOne({ method: 'DELETE', url: CANCEL_URL }).flush(null, { status: 204, statusText: 'No Content' });
         expect(service.phase()).toBe('failed');
         expect(service.messageKey()).toBe('discourse-add.state.failed');
         expect(page.load).not.toHaveBeenCalled();
       },
     );
+
+    it('does not mind a failing cancel after an answer it does not know', () => {
+      start();
+
+      answer(pollAfter(5), { state: 'somethingNew' });
+
+      http.expectOne({ method: 'DELETE', url: CANCEL_URL }).error(new ProgressEvent('error'));
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).toBe('discourse-add.state.failed');
+    });
 
     it('treats a 404 as expired and cancels nothing', () => {
       start();
@@ -334,12 +345,24 @@ describe('DiscourseAuthorisationService', () => {
       http.expectNone({ method: 'DELETE', url: CANCEL_URL });
     });
 
-    it('ends as failed on a refusal that is no passing disturbance', () => {
+    it.each([400, 403, 409, 502])('ends as failed on the refusal %s and gives the slot back with a cancel, sent once', (status) => {
+      start();
+
+      fail(pollAfter(5), status);
+
+      http.expectOne({ method: 'DELETE', url: CANCEL_URL }).flush(null, { status: 204, statusText: 'No Content' });
+      expect(service.phase()).toBe('failed');
+      expect(service.messageKey()).not.toBeNull();
+      service.cancel();
+      http.expectNone({ method: 'DELETE', url: CANCEL_URL });
+    });
+
+    it('says errors.generic for a 400 and does not mind a failing cancel', () => {
       start();
 
       fail(pollAfter(5), 400);
 
-      expect(service.phase()).toBe('failed');
+      http.expectOne({ method: 'DELETE', url: CANCEL_URL }).error(new ProgressEvent('error'));
       expect(service.messageKey()).toBe('errors.generic');
     });
   });
@@ -382,6 +405,17 @@ describe('DiscourseAuthorisationService', () => {
       noPollNow();
       answer(pollAfter(1), { state: 'expired' });
       expect(service.messageKey()).toBe('discourse-add.state.expired');
+    });
+
+    it('waits one interval, not one second, when the forum slows down after the end of the code', () => {
+      start({ ...STARTED, expiresInSeconds: 6, pollIntervalSeconds: 5 });
+      const open = pollAfter(5);
+      seconds(3);
+
+      answer(open, { state: 'rateLimited', retryAfterSeconds: 20 });
+
+      seconds(2);
+      noPollNow();
     });
   });
 
@@ -545,6 +579,87 @@ describe('DiscourseAuthorisationService', () => {
       child.destroy();
 
       http.expectNone({ method: 'DELETE', url: CANCEL_URL });
+    });
+  });
+
+  describe('the tab comes back to the front', () => {
+    const visibility = (state: DocumentVisibilityState): void => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('asks at once, before the interval is over, because the forum keeps the answer only about a minute', () => {
+      start();
+      seconds(2);
+      noPollNow();
+
+      visibility('visible');
+
+      answer(http.expectOne({ method: 'POST', url: POLL_URL }), CREATED);
+      expect(service.phase()).toBe('done');
+    });
+
+    it('does not ask when the tab goes to the background', () => {
+      start();
+
+      visibility('hidden');
+
+      noPollNow();
+    });
+
+    it('never opens a second question while one is open', () => {
+      start();
+      const open = pollAfter(5);
+
+      visibility('visible');
+
+      noPollNow();
+      answer(open, { state: 'pending' });
+    });
+
+    it('does not ask before a start and after the end', () => {
+      visibility('visible');
+      noPollNow();
+
+      start();
+      answer(pollAfter(5), { state: 'denied' });
+      visibility('visible');
+      noPollNow();
+    });
+
+    it('does not ask while the forum asked to wait', () => {
+      start();
+      answer(pollAfter(5), { state: 'rateLimited', retryAfterSeconds: 20 });
+
+      visibility('visible');
+
+      noPollNow();
+    });
+
+    it('does not ask during a connection problem', () => {
+      start();
+      fail(pollAfter(5), 0);
+      fail(pollAfter(5), 0);
+      fail(pollAfter(5), 0);
+
+      visibility('visible');
+
+      noPollNow();
+    });
+
+    it('takes its listener away when the service ends', () => {
+      const child = createEnvironmentInjector([DiscourseAuthorisationService], TestBed.inject(EnvironmentInjector));
+      const own = child.get(DiscourseAuthorisationService);
+      own.startNew(REQUEST);
+      http.expectOne(START_URL).flush(STARTED, { status: 201, statusText: 'Created' });
+      child.destroy();
+      http.expectOne({ method: 'DELETE', url: CANCEL_URL }).flush(null, { status: 204, statusText: 'No Content' });
+
+      visibility('visible');
+
+      noPollNow();
     });
   });
 

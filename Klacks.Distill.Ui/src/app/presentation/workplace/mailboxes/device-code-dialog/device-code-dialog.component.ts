@@ -26,6 +26,7 @@ import { MICROSOFT_SIGN_IN_HOSTS } from '../../../../domain/constants/microsoft-
 import { safeHttpsUrl } from '../../../../domain/helpers/safe-https-url.helper';
 import { TimeOfDayPipe } from '../../../shared/pipes/time-of-day.pipe';
 import { CopyState } from './copy-state.type';
+import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { DeviceCodeDialogRequest } from './device-code-dialog-request.type';
 import { DeviceCodeDialogResult } from './device-code-dialog-result.interface';
 
@@ -108,19 +109,7 @@ export class DeviceCodeDialogComponent {
   copyCode(): void {
     const code = this.signIn.started()?.userCode;
     this.copyState.set('idle');
-    try {
-      const clipboard = globalThis.navigator?.clipboard;
-      if (!code || !clipboard) {
-        this.copyState.set('failed');
-        return;
-      }
-      clipboard.writeText(code).then(
-        () => this.copyState.set('copied'),
-        () => this.copyState.set('failed'),
-      );
-    } catch {
-      this.copyState.set('failed');
-    }
+    void copyTextToClipboard(code).then((copied) => this.copyState.set(copied ? 'copied' : 'failed'));
   }
 
   allowDismiss(): boolean {

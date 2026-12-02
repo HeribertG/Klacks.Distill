@@ -57,6 +57,7 @@ import { PasswordInputComponent } from '../../../shared/password-input/password-
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { BotMessagesSwitchComponent } from '../bot-messages-switch/bot-messages-switch.component';
 import { CopyState } from '../device-code-dialog/copy-state.type';
+import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { MastodonRefusalComponent } from '../mastodon-refusal/mastodon-refusal.component';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { MASTODON_BOT_MESSAGES_HINT_KEY, MASTODON_DISTILL_HINT_KEY } from '../processing-mode-text-keys.constants';
@@ -182,19 +183,7 @@ export class MastodonAddDialogComponent {
 
   copyScopes(): void {
     this.copyState.set('idle');
-    try {
-      const clipboard = globalThis.navigator?.clipboard;
-      if (!clipboard) {
-        this.copyState.set('failed');
-        return;
-      }
-      clipboard.writeText(MastodonConstants.SCOPES_TEXT).then(
-        () => this.copyState.set('copied'),
-        () => this.copyState.set('failed'),
-      );
-    } catch {
-      this.copyState.set('failed');
-    }
+    void copyTextToClipboard(MastodonConstants.SCOPES_TEXT).then((copied) => this.copyState.set(copied ? 'copied' : 'failed'));
   }
 
   submit(event: Event): void {
