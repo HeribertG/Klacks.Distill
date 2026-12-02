@@ -205,77 +205,6 @@ describe('GeneralSettingsCardComponent', () => {
     });
   });
 
-  describe('the assistant switch', () => {
-    const switchBox = (): HTMLInputElement => host.querySelector('#general-pseudonymize') as HTMLInputElement;
-    const flip = async (): Promise<void> => {
-      switchBox().click();
-      await settle(fixture);
-    };
-
-    it('shows the stored state with its label and an honest hint that names the limits', async () => {
-      await open(settingsOf({ assistantPseudonymize: true }));
-
-      expect(switchBox().checked).toBe(true);
-      expect(textOf(host.querySelector('label[for="general-pseudonymize"]'))).toBe('Pseudonymise assistant requests');
-      const hint = textOf(host.querySelector('#general-pseudonymize-hint'));
-      expect(hint).toContain('Names inside note text that are not senders stay readable');
-      expect(hint).toContain('a model whose address looks local is never masked');
-    });
-
-    it('shows a switched-off state, and flipping it leaves the save icon of the budget off', async () => {
-      await open(settingsOf({ assistantPseudonymize: false }));
-      const saveButton = (): HTMLButtonElement => host.querySelector('#general-save') as HTMLButtonElement;
-
-      expect(switchBox().checked).toBe(false);
-      expect(saveButton().disabled).toBe(true);
-
-      await flip();
-      expect(saveButton().disabled).toBe(true);
-      http.expectOne({ method: 'PUT', url: '/api/settings' });
-    });
-
-    it('saves at once when flipped, with the stored budget and language and never the typed budget', async () => {
-      await open(settingsOf({ assistantPseudonymize: true }));
-      typeInto(budget(), '999');
-      await settle(fixture);
-
-      await flip();
-      const request = putRequest();
-      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 250000, assistantPseudonymize: false });
-      expect(switchBox().disabled).toBe(true);
-      request.flush(null, NO_CONTENT);
-      http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ assistantPseudonymize: false, tokensUsedToday: 1300 }));
-      await settle(fixture);
-
-      expect(switchBox().checked).toBe(false);
-      expect(switchBox().disabled).toBe(false);
-      expect(budget().value).toBe('999');
-      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl)).toEqual(['Saved.']);
-    });
-
-    it('flips back and shows the refusal when the save fails', async () => {
-      await open(settingsOf({ assistantPseudonymize: true }));
-
-      await flip();
-      putRequest().flush(null, { status: 500, statusText: 'Server Error' });
-      await settle(fixture);
-
-      expect(switchBox().checked).toBe(true);
-      expect(switchBox().disabled).toBe(false);
-      expect(alertText()).not.toBe('');
-      expect(TestBed.inject(ToastService).toasts()).toEqual([]);
-    });
-
-    it('carries the stored switch along when the budget is saved', async () => {
-      await open(settingsOf({ assistantPseudonymize: false }));
-      await change('300000');
-
-      await save();
-
-      expect(putRequest().request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 300000, assistantPseudonymize: false });
-    });
-  });
-
   describe('saving', () => {
     it('sends the stored note language unchanged with the budget, shows a toast and reloads', async () => {
       await open(settingsOf({ noteLanguage: 'en-GB' }));
@@ -284,7 +213,7 @@ describe('GeneralSettingsCardComponent', () => {
 
       await save();
       const request = putRequest();
-      expect(request.request.body).toEqual({ noteLanguage: 'en-GB', dailyTokenBudget: 500000, assistantPseudonymize: true });
+      expect(request.request.body).toEqual({ noteLanguage: 'en-GB', dailyTokenBudget: 500000 });
       request.flush(null, NO_CONTENT);
       http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'en-GB', dailyTokenBudget: 500000 }));
       await settle(fixture);
@@ -372,7 +301,7 @@ describe('GeneralSettingsCardComponent', () => {
       await save();
       await answerConfirm();
       const request = putRequest();
-      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 0, assistantPseudonymize: true });
+      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 0 });
       request.flush(null, NO_CONTENT);
       http.expectOne('/api/settings').flush(settingsOf({ dailyTokenBudget: 0 }));
     });

@@ -33,6 +33,5 @@ export const settingsOf = (overrides: Partial<DistillSettings> = {}): DistillSet
   noteLanguage: 'de',
   dailyTokenBudget: 250000,
   tokensUsedToday: 1200,
-  assistantPseudonymize: true,
   ...overrides,
 });

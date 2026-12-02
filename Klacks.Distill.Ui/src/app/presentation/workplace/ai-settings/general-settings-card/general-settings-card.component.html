@@ -46,24 +46,6 @@
               <div class="alert alert-warning zero-warning" role="status">{{ 'ai-settings.general.budget-zero-warning' | translate }}</div>
             }
           </div>
-          <div class="field">
-            <div class="form-check form-switch">
-              <input
-                class="form-check-input"
-                type="checkbox"
-                role="switch"
-                id="general-pseudonymize"
-                name="assistant-pseudonymize"
-                aria-describedby="general-pseudonymize-hint"
-                #pseudonymizeSwitch
-                [disabled]="busy() || switching()"
-                [checked]="pseudonymize()"
-                (change)="onPseudonymizeChange(pseudonymizeSwitch.checked)"
-              />
-              <label class="form-check-label" for="general-pseudonymize">{{ 'ai-settings.general.pseudonymize' | translate }}</label>
-            </div>
-            <div class="form-text" id="general-pseudonymize-hint">{{ 'ai-settings.general.pseudonymize-hint' | translate }}</div>
-          </div>
         </div>
 
         <p class="used-today">{{ 'ai-settings.general.used-today' | translate: usedParams() }}</p>
