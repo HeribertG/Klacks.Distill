@@ -18,7 +18,13 @@ internal static class MastodonApiPaths
 
     internal static readonly IReadOnlyList<string> Templates = [AppVerify, AccountVerify, Notifications, NotificationTemplate];
 
-    internal static readonly ReadOnlyHttpAllowList AllowList = new(Templates, MastodonId.IsId);
+    internal static readonly ReadOnlyHttpAllowList AllowList = new(
+        Templates.Select(template => new AllowedRoute(HttpMethod.Get, template)),
+        new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { [ReadOnlyHttpAllowList.IdPlaceholder] = MastodonId.IsId },
+        IsNormalisedHost);
+
+    internal static bool IsNormalisedHost(string host) =>
+        string.Equals(NetworkHostRule.Normalize(host), host, StringComparison.Ordinal);
 
     internal static readonly IReadOnlySet<string> QueryKeys = new HashSet<string>(StringComparer.Ordinal)
     {

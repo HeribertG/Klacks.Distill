@@ -144,6 +144,59 @@ public class ReadOnlyRequestGuardHandlerTests
         logged.ShouldNotContain(OwnId);
     }
 
+    [Test]
+    public async Task A_request_to_another_host_is_refused_before_sending()
+    {
+        var pinned = new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Get, ListPath)],
+            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal),
+            host => host == "social.example");
+        using var invoker = Invoker(pinned);
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://other.example/" + ListPath), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+        (await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, Base + ListPath), CancellationToken.None)).Dispose();
+        _network.Requests.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_plain_http_request_is_refused()
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "http://social.example/" + ListPath), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [TestCase("https://social.example/")]
+    [TestCase("https://Social.Example/")]
+    [TestCase("https://bücher.example/")]
+    public async Task A_mastodon_request_to_a_normalised_host_still_passes(string baseAddress)
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        (await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, baseAddress + ListPath), CancellationToken.None)).Dispose();
+
+        _network.Requests.Count.ShouldBe(1);
+    }
+
+    [TestCase("https://localhost/")]
+    [TestCase("https://10.0.0.5/")]
+    [TestCase("https://social.local/")]
+    public async Task A_mastodon_request_to_a_host_the_host_rule_refuses_is_refused(string baseAddress)
+    {
+        using var invoker = Invoker(MastodonApiPaths.AllowList);
+
+        await Should.ThrowAsync<ReadOnlyRequestRefusedException>(async () =>
+            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, baseAddress + ListPath), CancellationToken.None));
+
+        _network.Requests.ShouldBeEmpty();
+    }
+
     private HttpMessageInvoker Invoker(ReadOnlyHttpAllowList allowList) =>
         new(new ReadOnlyRequestGuardHandler(allowList, MastodonApiPaths.QueryKeys) { InnerHandler = _network }, disposeHandler: false);
 

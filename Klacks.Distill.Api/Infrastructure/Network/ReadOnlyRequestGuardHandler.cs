@@ -4,7 +4,8 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 
 /// <summary>
 /// The second layer of the read-only rule, on the named HTTP client itself: every request that leaves through the client is checked
-/// here, whoever built it. The method and the path of the request that is actually sent must pass the allow-list, the query may only
+/// here, whoever built it. The address must be absolute and HTTPS, its host must pass the allow-list's host predicate
+/// (<see cref="ReadOnlyHttpAllowList.IsAllowedHost"/>), the method and the path of the request that is actually sent must pass the allow-list, the query may only
 /// hold the allowed keys (each at most once), and a body is never sent; anything else throws
 /// <see cref="ReadOnlyRequestRefusedException"/> before a connection is opened.
 /// </summary>
@@ -19,7 +20,9 @@ public sealed class ReadOnlyRequestGuardHandler(ReadOnlyHttpAllowList allowList,
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Content is not null
-            || request.RequestUri is not { } uri
+            || request.RequestUri is not { IsAbsoluteUri: true } uri
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
+            || !allowList.IsAllowedHost(uri.IdnHost)
             || !allowList.IsAllowed(request.Method, uri.AbsolutePath)
             || !QueryIsAllowed(uri.Query))
         {

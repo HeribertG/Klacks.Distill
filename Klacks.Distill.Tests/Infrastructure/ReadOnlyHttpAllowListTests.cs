@@ -12,6 +12,9 @@ public class ReadOnlyHttpAllowListTests
     private const string OnePath = "api/v1/notifications/123";
     private const string MeTemplate = "api/v1/accounts/verify_credentials";
     private const string OneTemplate = "api/v1/notifications/{id}";
+    private const string UserTemplate = "v0/user/{user}.json";
+    private const string ItemTemplate = "v0/item/{item}.json";
+    private const string PinnedHost = "pinned.example";
 
     private static ReadOnlyHttpAllowList Create(Func<string, bool>? isIdSegment = null) =>
         new([ListPath, MeTemplate, OneTemplate], isIdSegment ?? (segment => segment.All(char.IsAsciiDigit)));
@@ -95,4 +98,70 @@ public class ReadOnlyHttpAllowListTests
     [Test]
     public void A_path_is_matched_exactly_not_by_case_folding() =>
         Create().IsAllowed(HttpMethod.Get, "API/V1/notifications").ShouldBeFalse();
+
+    [TestCase("v0/item/8863.json", true)]
+    [TestCase("v0/item/8863", false)]
+    [TestCase("v0/item/8863.json.json", false)]
+    [TestCase("v0/item/.json", false)]
+    [TestCase("v0/item/abc.json", false)]
+    [TestCase("v0/item/8863.JSON", false)]
+    public void A_placeholder_with_a_literal_suffix_matches_only_with_that_suffix(string path, bool allowed) =>
+        CreateRoutes().IsAllowed(HttpMethod.Get, path).ShouldBe(allowed);
+
+    [Test]
+    public void Each_placeholder_uses_its_own_predicate()
+    {
+        var list = CreateRoutes();
+
+        list.IsAllowed(HttpMethod.Get, "v0/user/pg.json").ShouldBeTrue();
+        list.IsAllowed(HttpMethod.Get, "v0/item/pg.json").ShouldBeFalse();
+        list.IsAllowed(HttpMethod.Get, "v0/user/8863.json").ShouldBeTrue();
+        list.IsAllowed(HttpMethod.Get, "v0/user/p.g.json").ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_route_with_another_method_than_get_is_refused_at_construction() =>
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Get, UserTemplate), new AllowedRoute(HttpMethod.Post, ItemTemplate)], Placeholders(), null));
+
+    [TestCase("v0/item/{x}.json")]
+    [TestCase("v0/{item}/{x}")]
+    [TestCase("v0/item/{item}{user}")]
+    public void An_unknown_placeholder_in_a_template_is_refused_at_construction(string template) =>
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, template)], Placeholders(), null));
+
+    [Test]
+    public void The_host_predicate_is_applied_and_null_allows_any_host()
+    {
+        var pinned = new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), host => host == PinnedHost);
+        var open = new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), null);
+
+        pinned.IsAllowedHost(PinnedHost).ShouldBeTrue();
+        pinned.IsAllowedHost("other.example").ShouldBeFalse();
+        open.IsAllowedHost("other.example").ShouldBeTrue();
+        Create().IsAllowedHost("any.example").ShouldBeTrue();
+    }
+
+    [Test]
+    public void The_old_constructor_still_means_get_and_whole_segment_ids()
+    {
+        var list = Create();
+
+        list.IsAllowed(HttpMethod.Get, OnePath).ShouldBeTrue();
+        list.IsAllowed(HttpMethod.Get, "api/v1/notifications/123.json").ShouldBeFalse();
+        list.IsAllowed(HttpMethod.Post, OnePath).ShouldBeFalse();
+        Create(_ => true).IsAllowed(HttpMethod.Get, "api/v1/notifications/anything.json").ShouldBeTrue();
+        Create(_ => true).IsAllowed(HttpMethod.Get, "api/v1/notifications/").ShouldBeFalse();
+    }
+
+    private static Dictionary<string, Func<string, bool>> Placeholders() =>
+        new(StringComparer.Ordinal)
+        {
+            ["{user}"] = segment => segment.Length > 0 && segment.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_'),
+            ["{item}"] = segment => segment.Length > 0 && segment.All(char.IsAsciiDigit),
+        };
+
+    private static ReadOnlyHttpAllowList CreateRoutes() =>
+        new([new AllowedRoute(HttpMethod.Get, UserTemplate), new AllowedRoute(HttpMethod.Get, ItemTemplate)], Placeholders(), null);
 }
