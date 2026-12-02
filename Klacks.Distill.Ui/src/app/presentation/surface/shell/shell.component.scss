@@ -1,11 +1,10 @@
 @use "../../workplace/page";
-
-$assistant-bar-clearance: 64px;
+@use "../layout";
 
 .shell {
   display: grid;
-  grid-template-columns: 100px 1fr;
-  grid-template-rows: 65px 1fr 24px;
+  grid-template-columns: layout.$rail-width 1fr;
+  grid-template-rows: layout.$header-height 1fr layout.$footer-height;
   grid-template-areas:
     "header header"
     "nav main"
@@ -31,7 +30,7 @@ $assistant-bar-clearance: 64px;
   overflow: auto;
   background-color: var(--backgroundColorWorkplace);
   padding: page.$main-padding-block page.$main-padding-inline;
-  padding-bottom: page.$main-padding-block + $assistant-bar-clearance;
+  padding-bottom: page.$main-padding-block + layout.$assistant-bar-height;
 }
 
 .shell-footer {
@@ -40,10 +39,10 @@ $assistant-bar-clearance: 64px;
   background-color: var(--backgroundColorWorkplace);
 }
 
-@media (max-width: 639px) {
+@media (max-width: layout.$narrow-breakpoint) {
   .shell {
     grid-template-columns: 1fr;
-    grid-template-rows: auto auto 1fr 24px;
+    grid-template-rows: auto auto 1fr layout.$footer-height;
     grid-template-areas:
       "header"
       "nav"

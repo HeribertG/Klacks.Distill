@@ -219,7 +219,7 @@
   "assistant.error.pseudonym-refused": "Nothing was sent: a name or number that should have been masked was found in the request.",
   "assistant.error.session-ended": "Your session has ended. Sign in again.",
   "assistant.error.too-many-rounds": "The assistant would have needed too many steps. Ask a more specific question.",
-  "assistant.error.turn-running": "Another question is still being answered. Wait a moment or stop it.",
+  "assistant.error.turn-running": "Another question is still being answered. Wait a moment and try again.",
   "assistant.error.unreachable": "Distill cannot be reached, or the connection broke. Try again.",
   "assistant.input.label": "Question to the assistant",
   "assistant.input.placeholder": "Ask about your notes, accounts or token budget",

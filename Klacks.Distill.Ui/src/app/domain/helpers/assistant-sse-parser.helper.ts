@@ -5,7 +5,7 @@
  * previous piece plus the new piece and returns the complete events and the incomplete rest, which belongs in front of the next
  * piece; a piece may end anywhere, also between the two line-break characters of a CRLF. An event is the lines
  * "event: name" and "data: json" up to a blank line. Comment lines, unknown event names and events whose data is not valid JSON of the
- * expected shape are skipped, never thrown.
+ * expected shape are skipped, never thrown; an error event with a code the client does not know is read as Internal.
  * @param pending - The text left over from the previous call (empty at the start)
  * @param piece - The newly decoded text
  */
@@ -45,7 +45,7 @@ const toEvent = (name: string, data: unknown): AssistantStreamEvent | null => {
     case AssistantEventNames.DONE:
       return { kind: 'done' };
     case AssistantEventNames.ERROR:
-      return isServerErrorCode(data['code']) ? { kind: 'error', code: data['code'] } : null;
+      return { kind: 'error', code: isServerErrorCode(data['code']) ? data['code'] : 'Internal' };
     default:
       return null;
   }

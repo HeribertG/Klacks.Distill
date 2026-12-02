@@ -219,7 +219,7 @@
   "assistant.error.pseudonym-refused": "Non è stato inviato nulla: nella richiesta è stato trovato un nome o un numero che avrebbe dovuto essere mascherato.",
   "assistant.error.session-ended": "La tua sessione è scaduta. Accedi di nuovo.",
   "assistant.error.too-many-rounds": "L'assistente avrebbe avuto bisogno di troppi passaggi. Fai una domanda più precisa.",
-  "assistant.error.turn-running": "Si sta ancora rispondendo a un'altra domanda. Aspetta un attimo o interrompila.",
+  "assistant.error.turn-running": "Si sta ancora rispondendo a un'altra domanda. Aspetta un attimo e riprova.",
   "assistant.error.unreachable": "Distill non è raggiungibile o la connessione è caduta. Riprova.",
   "assistant.input.label": "Domanda all'assistente",
   "assistant.input.placeholder": "Chiedi delle tue note, dei tuoi account o del budget di token",

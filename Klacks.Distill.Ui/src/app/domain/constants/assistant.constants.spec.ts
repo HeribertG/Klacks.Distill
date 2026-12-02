@@ -1,11 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import {
-  ASSISTANT_ERROR_KEYS,
-  ASSISTANT_SERVER_ERROR_CODES,
-  ASSISTANT_SKILL_KEYS,
-  AssistantEventNames,
-} from './assistant.constants';
+import { ASSISTANT_CLIENT_ERROR_CODES, ASSISTANT_SERVER_ERROR_CODES } from './assistant-error-codes.constants';
+import { ASSISTANT_ERROR_KEYS, ASSISTANT_SKILL_KEYS, AssistantEventNames } from './assistant.constants';
 
 describe('assistant constants', () => {
   it('names the nine read skills of the API, each with its own label key', () => {
@@ -25,7 +21,7 @@ describe('assistant constants', () => {
 
   it('has a text key for each of the nine codes of the API and the two of the client, all different', () => {
     expect(ASSISTANT_SERVER_ERROR_CODES.length).toBe(9);
-    expect(Object.keys(ASSISTANT_ERROR_KEYS).sort()).toEqual([...ASSISTANT_SERVER_ERROR_CODES, 'SessionEnded', 'Unreachable'].sort());
+    expect(Object.keys(ASSISTANT_ERROR_KEYS).sort()).toEqual([...ASSISTANT_SERVER_ERROR_CODES, ...ASSISTANT_CLIENT_ERROR_CODES].sort());
     expect(new Set(Object.values(ASSISTANT_ERROR_KEYS)).size).toBe(11);
   });
 

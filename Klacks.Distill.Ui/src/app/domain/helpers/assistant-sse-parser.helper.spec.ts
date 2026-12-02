@@ -63,7 +63,6 @@ describe('parseSseText', () => {
       frame('content', '{"text":5}') +
       frame('content', '"plain"') +
       frame('function_result', '{"skill":"a"}') +
-      frame('error', '{"code":"Nonsense"}') +
       frame('unknown_event', '{}') +
       ': keep-alive\n\n' +
       'event: content\n\n' +
@@ -71,6 +70,11 @@ describe('parseSseText', () => {
       frame('content', '{"text":"ok"}');
 
     expect(parseSseText('', text).events).toEqual([{ kind: 'content', text: 'ok' }]);
+  });
+
+  it('reads an error event with an unknown code as Internal, and does not drop it', () => {
+    expect(parseSseText('', frame('error', '{"code":"Nonsense"}')).events).toEqual([{ kind: 'error', code: 'Internal' }]);
+    expect(parseSseText('', frame('error', '{}')).events).toEqual([{ kind: 'error', code: 'Internal' }]);
   });
 
   it('reads an error event with a known code and joins several data lines', () => {

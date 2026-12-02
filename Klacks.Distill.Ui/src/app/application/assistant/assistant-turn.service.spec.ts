@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
+import { SessionExpiryService } from '../session/session-expiry.service';
 import { AssistantTurnService } from './assistant-turn.service';
 
 const HISTORY_URL = '/api/assistant/history';
@@ -16,6 +17,7 @@ const controlledStream = () => {
   const state: { signal: AbortSignal | null } = { signal: null };
   const open = vi.fn(async function* (_message: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
     state.signal = signal;
+    queue.length = 0;
     signal.addEventListener('abort', () => wake?.());
     for (;;) {
       while (queue.length === 0 && !signal.aborted) await new Promise<void>((resolve) => (wake = resolve));
@@ -36,11 +38,18 @@ describe('AssistantTurnService', () => {
   let service: AssistantTurnService;
   let http: HttpTestingController;
   let fake: ReturnType<typeof controlledStream>;
+  let endSession: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     fake = controlledStream();
+    endSession = vi.fn();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DataAssistantStreamService, useValue: { open: fake.open } }],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DataAssistantStreamService, useValue: { open: fake.open } },
+        { provide: SessionExpiryService, useValue: { end: endSession } },
+      ],
     });
     service = TestBed.inject(AssistantTurnService);
     http = TestBed.inject(HttpTestingController);
@@ -105,6 +114,23 @@ describe('AssistantTurnService', () => {
       expect(service.errorCode()).toBeNull();
     });
 
+    it('stops reading after done and after an error, lets a later event change nothing and releases the stream', async () => {
+      const turn = service.send('Hi');
+      await fake.push({ kind: 'content', text: 'A' }, { kind: 'done' }, { kind: 'error', code: 'Internal' }, { kind: 'content', text: 'late' });
+      await turn;
+
+      expect(service.errorCode()).toBeNull();
+      expect(service.messages().map((line) => line.content)).toEqual(['Hi', 'A']);
+      expect(service.running()).toBe(false);
+
+      const second = service.send('Again');
+      await fake.push({ kind: 'error', code: 'BudgetUsedUp' }, { kind: 'done' }, { kind: 'content', text: 'late' });
+      await second;
+
+      expect(service.errorCode()).toBe('BudgetUsedUp');
+      expect(service.messages().map((line) => line.content)).toEqual(['Hi', 'A', 'Again']);
+    });
+
     it('refuses an empty question, one over 2000 characters and a second question while one runs', async () => {
       expect(await service.send('   ')).toBe(false);
       expect(await service.send('x'.repeat(2001))).toBe(false);
@@ -117,12 +143,13 @@ describe('AssistantTurnService', () => {
       await turn;
     });
 
-    it('asks for the history when the session has ended, so the interceptor signs the owner out', async () => {
+    it('ends the session in the UI when the stream says the session has ended, without another request', async () => {
       const turn = service.send('Hi');
       await fake.push({ kind: 'error', code: 'SessionEnded' }, null);
       await turn;
 
-      http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(null, { status: 401, statusText: 'Unauthorized' });
+      expect(endSession).toHaveBeenCalledTimes(1);
+      http.expectNone(HISTORY_URL);
       expect(service.errorCode()).toBe('SessionEnded');
     });
   });
@@ -216,6 +243,29 @@ describe('AssistantTurnService', () => {
       await fake.push({ kind: 'done' }, null);
       await turn;
     });
+  });
+
+  it('reset cancels a history read that is still pending, so a late answer writes nothing back', () => {
+    service.loadHistory();
+    const read = http.expectOne({ method: 'GET', url: HISTORY_URL });
+
+    service.reset();
+
+    expect(read.cancelled).toBe(true);
+    expect(service.messages()).toEqual([]);
+    service.loadHistory();
+    http.expectOne({ method: 'GET', url: HISTORY_URL }).flush([{ id: 'a', role: 'User', content: 'Fresh', createdUtc: '2026-12-02T08:00:00Z' }]);
+    expect(service.messages().map((line) => line.content)).toEqual(['Fresh']);
+  });
+
+  it('reset cancels a deletion that is still pending', () => {
+    service.clearHistory();
+    const deletion = http.expectOne({ method: 'DELETE', url: HISTORY_URL });
+
+    service.reset();
+
+    expect(deletion.cancelled).toBe(true);
+    expect(service.clearing()).toBe(false);
   });
 
   it('reset stops the turn and forgets everything of the session', async () => {

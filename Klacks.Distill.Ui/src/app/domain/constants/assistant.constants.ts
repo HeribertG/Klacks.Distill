@@ -8,6 +8,8 @@ import { AssistantErrorCode } from '../models/assistant/assistant-error-code.typ
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 2000;
 
+export const ASSISTANT_STREAM_MAX_PENDING_CHARS = 256 * 1024;
+
 export const AssistantEventNames = {
   STREAM_START: 'stream_start',
   CONTENT: 'content',
@@ -16,18 +18,6 @@ export const AssistantEventNames = {
   DONE: 'done',
   ERROR: 'error',
 } as const;
-
-export const ASSISTANT_SERVER_ERROR_CODES: readonly AssistantErrorCode[] = [
-  'NoModel',
-  'BudgetUsedUp',
-  'TurnRunning',
-  'ProviderFailed',
-  'ProviderRateLimited',
-  'TooManyRounds',
-  'InvalidRequest',
-  'PseudonymRefused',
-  'Internal',
-];
 
 export const ASSISTANT_ERROR_KEYS: Readonly<Record<AssistantErrorCode, string>> = {
   NoModel: 'assistant.error.no-model',

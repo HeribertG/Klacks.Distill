@@ -219,7 +219,7 @@
   "assistant.error.pseudonym-refused": "Rien n'a été envoyé : un nom ou un numéro qui aurait dû être masqué a été trouvé dans la requête.",
   "assistant.error.session-ended": "Ta session est terminée. Reconnecte-toi.",
   "assistant.error.too-many-rounds": "L'assistant aurait eu besoin de trop d'étapes. Pose une question plus précise.",
-  "assistant.error.turn-running": "Une autre question est encore en cours de réponse. Attends un instant ou arrête-la.",
+  "assistant.error.turn-running": "Une autre question est encore en cours de réponse. Attends un instant et réessaie.",
   "assistant.error.unreachable": "Distill est injoignable ou la connexion a été coupée. Réessaie.",
   "assistant.input.label": "Question à l'assistant",
   "assistant.input.placeholder": "Pose une question sur tes notes, tes comptes ou le budget de tokens",

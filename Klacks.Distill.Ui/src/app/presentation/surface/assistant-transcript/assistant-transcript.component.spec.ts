@@ -14,7 +14,7 @@ const HISTORY_URL = '/api/assistant/history';
 const ERROR_TEXTS: Readonly<Record<AssistantErrorCode, string>> = {
   NoModel: 'No AI model is set as the default. Choose one in the AI settings.',
   BudgetUsedUp: 'The daily token limit would be exceeded. Raise it in the AI settings or try again tomorrow.',
-  TurnRunning: 'Another question is still being answered. Wait a moment or stop it.',
+  TurnRunning: 'Another question is still being answered. Wait a moment and try again.',
   ProviderFailed: 'The AI provider did not answer (error or time limit). Try again.',
   ProviderRateLimited: 'The AI provider is busy right now. Try again in a moment.',
   TooManyRounds: 'The assistant would have needed too many steps. Ask a more specific question.',

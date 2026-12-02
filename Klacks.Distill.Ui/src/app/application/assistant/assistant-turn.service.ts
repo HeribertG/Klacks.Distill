@@ -14,6 +14,7 @@
  * @param clearing - The deletion of the thread is running
  */
 import { inject, Injectable, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../domain/constants/assistant.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { AssistantErrorCode } from '../../domain/models/assistant/assistant-error-code.type';
@@ -23,6 +24,7 @@ import { AssistantRole } from '../../domain/models/assistant/assistant-role.type
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantHistoryService } from '../../infrastructure/api/data-assistant-history.service';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
+import { SessionExpiryService } from '../session/session-expiry.service';
 import { statusOf } from '../shared/http-status.helper';
 
 const LOCAL_KEY_PREFIX = 'local-';
@@ -39,6 +41,7 @@ const failureOf = (error: unknown): AssistantErrorCode => {
 export class AssistantTurnService {
   private readonly stream = inject(DataAssistantStreamService);
   private readonly history = inject(DataAssistantHistoryService);
+  private readonly expiry = inject(SessionExpiryService);
 
   readonly messages = signal<readonly AssistantMessage[]>([]);
   readonly running = signal(false);
@@ -49,6 +52,8 @@ export class AssistantTurnService {
 
   private controller: AbortController | null = null;
   private localCounter = 0;
+  private loading: Subscription | null = null;
+  private clearingRequest: Subscription | null = null;
 
   async send(text: string): Promise<boolean> {
     const message = text.trim();
@@ -65,8 +70,11 @@ export class AssistantTurnService {
     try {
       for await (const event of this.stream.open(message, controller.signal)) {
         if (controller.signal.aborted) break;
-        ended = this.isEnd(event);
         answerKey = this.apply(event, answerKey);
+        if (this.isEnd(event)) {
+          ended = true;
+          break;
+        }
       }
       if (!ended && !controller.signal.aborted) this.fail('Unreachable');
     } finally {
@@ -88,7 +96,8 @@ export class AssistantTurnService {
   }
 
   loadHistory(): void {
-    this.history.list().subscribe({
+    this.loading?.unsubscribe();
+    this.loading = this.history.list().subscribe({
       next: (items) => {
         if (this.running() || this.messages().length > 0) return;
         this.messages.set(items.map(fromHistory));
@@ -101,7 +110,7 @@ export class AssistantTurnService {
     if (this.running() || this.clearing()) return;
     this.clearing.set(true);
     this.errorCode.set(null);
-    this.history.clear().subscribe({
+    this.clearingRequest = this.history.clear().subscribe({
       next: () => {
         this.messages.set([]);
         this.clearing.set(false);
@@ -123,6 +132,10 @@ export class AssistantTurnService {
 
   reset(): void {
     this.stop();
+    this.loading?.unsubscribe();
+    this.loading = null;
+    this.clearingRequest?.unsubscribe();
+    this.clearingRequest = null;
     this.messages.set([]);
     this.errorCode.set(null);
     this.overlayOpen.set(false);
@@ -154,8 +167,7 @@ export class AssistantTurnService {
   private fail(code: AssistantErrorCode): void {
     this.errorCode.set(code);
     if (code === 'SessionEnded') {
-      // A read through HttpClient makes the session interceptor sign the owner out and open the sign-in page.
-      this.loadHistory();
+      this.expiry.end();
     }
   }
 

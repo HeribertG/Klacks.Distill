@@ -1,0 +1,12 @@
+$rail-width: 100px;
+$header-height: 65px;
+$footer-height: 24px;
+$narrow-breakpoint: 639px;
+
+$assistant-bar-max-width: 880px;
+$assistant-bar-padding-block: 8px;
+$assistant-bar-row-padding-block: 6px;
+$assistant-bar-row-border: 1px;
+$assistant-bar-input-height: 38px;
+$assistant-bar-row-height: $assistant-bar-input-height + 2 * ($assistant-bar-row-padding-block + $assistant-bar-row-border);
+$assistant-bar-height: $assistant-bar-row-height + 2 * $assistant-bar-padding-block;

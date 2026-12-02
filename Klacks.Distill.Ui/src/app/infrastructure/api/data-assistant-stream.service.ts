@@ -5,20 +5,25 @@
  * server-sent event stream that HttpClient cannot hand out piece by piece; so it sets the request guard header itself (the interceptor
  * covers HttpClient only) and sends the cookie of the same origin. The request is sent once and never repeated. A refusal before the
  * stream, a failed connection and a stream that breaks each end the sequence with one error event (the text of a body or of an
- * exception is never used); an abort ends it silently.
+ * exception is never used); an abort ends it silently. An event that is still incomplete after ASSISTANT_STREAM_MAX_PENDING_CHARS
+ * ends the sequence with the same error, so a stream that never ends an event cannot fill the memory.
  * @param message - The question of the owner, at most 2000 characters
  * @param signal - Aborts the request and the reading of the stream
  */
 import { Injectable } from '@angular/core';
 import { ApiRoutes } from '../../domain/constants/api-routes.constants';
-import { REQUEST_GUARD_HEADER_NAME, REQUEST_GUARD_HEADER_VALUE } from '../../domain/constants/request-header.constants';
+import { ASSISTANT_STREAM_MAX_PENDING_CHARS } from '../../domain/constants/assistant.constants';
+import {
+  CONTENT_TYPE_HEADER_NAME,
+  JSON_MEDIA_TYPE,
+  REQUEST_GUARD_HEADER_NAME,
+  REQUEST_GUARD_HEADER_VALUE,
+  SAME_ORIGIN_CREDENTIALS,
+} from '../../domain/constants/request-header.constants';
 import { assistantErrorCodeOf } from '../../domain/helpers/assistant-error-code.helper';
 import { parseSseText } from '../../domain/helpers/assistant-sse-parser.helper';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
 
-const CONTENT_TYPE_HEADER = 'Content-Type';
-const JSON_MEDIA_TYPE = 'application/json';
-const SAME_ORIGIN = 'same-origin';
 const UNREACHABLE: AssistantStreamEvent = { kind: 'error', code: 'Unreachable' };
 
 const readJson = async (response: Response): Promise<unknown> => {
@@ -36,8 +41,8 @@ export class DataAssistantStreamService {
     try {
       response = await fetch(ApiRoutes.ASSISTANT_TURNS, {
         method: 'POST',
-        credentials: SAME_ORIGIN,
-        headers: { [CONTENT_TYPE_HEADER]: JSON_MEDIA_TYPE, [REQUEST_GUARD_HEADER_NAME]: REQUEST_GUARD_HEADER_VALUE },
+        credentials: SAME_ORIGIN_CREDENTIALS,
+        headers: { [CONTENT_TYPE_HEADER_NAME]: JSON_MEDIA_TYPE, [REQUEST_GUARD_HEADER_NAME]: REQUEST_GUARD_HEADER_VALUE },
         body: JSON.stringify({ message }),
         signal,
       });
@@ -69,6 +74,10 @@ export class DataAssistantStreamService {
         const parsed = parseSseText(pending, decoder.decode(chunk.value, { stream: true }));
         pending = parsed.rest;
         yield* parsed.events;
+        if (pending.length > ASSISTANT_STREAM_MAX_PENDING_CHARS) {
+          yield UNREACHABLE;
+          return;
+        }
       }
     } catch {
       if (!signal.aborted) yield UNREACHABLE;

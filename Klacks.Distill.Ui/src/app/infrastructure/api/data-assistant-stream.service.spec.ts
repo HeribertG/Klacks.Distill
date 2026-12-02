@@ -1,10 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { TestBed } from '@angular/core/testing';
+import { ASSISTANT_STREAM_MAX_PENDING_CHARS } from '../../domain/constants/assistant.constants';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantStreamService } from './data-assistant-stream.service';
 
 const encoder = new TextEncoder();
+const NEWLINE = String.fromCharCode(10);
 
 const streamOf = (chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> =>
   new ReadableStream<Uint8Array>({
@@ -124,5 +126,28 @@ describe('DataAssistantStreamService', () => {
     fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
 
     expect(await collect(service.open('hi', new AbortController().signal))).toEqual([{ kind: 'error', code: 'Unreachable' }]);
+  });
+
+  it('keeps the events that came before and says Unreachable when one event never ends and grows past the limit', async () => {
+    const cancelled = vi.fn();
+    const piece = encoder.encode('x'.repeat(64 * 1024));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(encoder.encode(['event: content', 'data: {"text":"a"}', '', 'event: content', 'data: '].join(NEWLINE)));
+      },
+      pull(stream) {
+        sent += 1;
+        stream.enqueue(piece);
+      },
+      cancel: cancelled,
+    });
+    fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+
+    const events = await collect(service.open('hi', new AbortController().signal));
+
+    expect(events).toEqual([{ kind: 'content', text: 'a' }, { kind: 'error', code: 'Unreachable' }]);
+    expect(sent * piece.length).toBeLessThanOrEqual(ASSISTANT_STREAM_MAX_PENDING_CHARS + 2 * piece.length);
+    expect(cancelled).toHaveBeenCalled();
   });
 });
