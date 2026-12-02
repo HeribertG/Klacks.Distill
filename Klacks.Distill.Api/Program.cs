@@ -19,6 +19,7 @@ using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Infrastructure.Network;
+using Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -212,6 +213,10 @@ builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>(
 builder.Services.AddScoped<IOwnerNotificationSettingsRepository, OwnerNotificationSettingsRepository>();
 builder.Services.AddScoped<IOwnerNotificationEventRepository, OwnerNotificationEventRepository>();
 builder.Services.AddScoped<IOwnerNotificationConditionSource, OwnerNotificationConditionSource>();
+builder.Services.AddTelegramBotHttpClient();
+builder.Services.AddScoped<TelegramBotNotificationChannel>();
+builder.Services.AddScoped<IOwnerNotificationChannel>(provider => provider.GetRequiredService<TelegramBotNotificationChannel>());
+builder.Services.AddScoped<IBotPairingReader>(provider => provider.GetRequiredService<TelegramBotNotificationChannel>());
 builder.Services.AddOptions<SpeechServiceOptions>()
     .Bind(builder.Configuration.GetSection(SpeechServiceOptions.SectionName))
     .Validate(options => options.NormalizedLocalSttUrl is not null, SpeechServiceOptions.InvalidAddressMessage)
