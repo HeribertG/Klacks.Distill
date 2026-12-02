@@ -2,7 +2,7 @@
 
 /// <summary>
 /// Runs the skill calls of one round in the order the model made them and turns every outcome into a result entry for the next
-/// round, together with how many skills ran. Every entry carries the Distill-rendered summary of its arguments
+/// round, together with the calls within the per-round limit (for the round's call list) and how many of them succeeded. Every entry carries the Distill-rendered summary of its arguments
 /// (<see cref="AssistantCallSummary"/>), so a frame names the call it answers. Only the first <see cref="AssistantDefaults.MaxCallsPerRound"/> calls of a round run; every further one gets a fixed
 /// TooManyCalls result and is neither announced nor looked at. Per call: a name outside the catalogue is refused (no event, and the
 /// name the model chose is not repeated anywhere); the arguments are restored through the session (a structure nested too deeply for
@@ -37,7 +37,8 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
     {
         var executable = ToolsetMembershipGuard.Apply(calls, [.. catalogue.Skills.Select(skill => skill.Name)], logger);
         var entries = new List<ToolResultEntry>(calls.Count);
-        var skillsRun = 0;
+        var listed = new List<ToolResultEntry>(Math.Min(calls.Count, AssistantDefaults.MaxCallsPerRound));
+        var succeeded = 0;
         for (var position = 0; position < calls.Count; position++)
         {
             var call = calls[position];
@@ -47,17 +48,18 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
                 continue;
             }
 
-            if (!executable.Contains(call))
+            var entry = executable.Contains(call)
+                ? await RunOneAsync(call, session, emit, cancellationToken)
+                : (Entry: new ToolResultEntry(AssistantSystemPrompt.UnknownSkillName, ToolsetMembershipConstants.RejectedResult), Success: false);
+            entries.Add(entry.Entry);
+            listed.Add(entry.Entry);
+            if (entry.Success)
             {
-                entries.Add(new ToolResultEntry(AssistantSystemPrompt.UnknownSkillName, ToolsetMembershipConstants.RejectedResult));
-                continue;
+                succeeded++;
             }
-
-            entries.Add(await RunOneAsync(call, session, emit, cancellationToken));
-            skillsRun++;
         }
 
-        return new AssistantRoundResult(entries, skillsRun);
+        return new AssistantRoundResult(entries, listed, succeeded);
     }
 
     private ToolResultEntry TooManyCalls(LLMFunctionCall call, IPseudonymSession session)
@@ -69,7 +71,7 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
             ArgumentSummary: skill is null ? string.Empty : AssistantCallSummary.Arguments(skill.Parameters, call.Parameters));
     }
 
-    private async Task<ToolResultEntry> RunOneAsync(
+    private async Task<(ToolResultEntry Entry, bool Success)> RunOneAsync(
         LLMFunctionCall call, IPseudonymSession session, Func<AssistantStreamEvent, Task> emit, CancellationToken cancellationToken)
     {
         var skill = catalogue.Find(call.FunctionName)!;
@@ -80,9 +82,10 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
             "Assistant skill {Skill} finished: success {Success}, {DurationMs} ms",
             skill.Name, result.Success, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         await emit(AssistantStreamEvent.FunctionResult(skill.Name, result.Success));
-        return new ToolResultEntry(
+        var entry = new ToolResultEntry(
             skill.Name, Render(result, details, session), result.Success && result.ContainsExternalContent,
             AssistantCallSummary.Arguments(skill.Parameters, call.Parameters));
+        return (entry, result.Success);
     }
 
     private async Task<(SkillResult Result, IReadOnlyList<string> Details)> ExecuteAsync(

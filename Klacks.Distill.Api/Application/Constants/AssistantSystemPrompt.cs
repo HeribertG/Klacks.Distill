@@ -23,9 +23,10 @@ public static class AssistantSystemPrompt
         + "addresses and numbers: copy them exactly as written, never guess the real value and never invent a new identifier. "
         + "For every question about Distill itself (what it does, what goes to the model, history, retention, budget) call the "
         + "skill explain_distill instead of answering from memory. If a skill returns nothing, say so and do not invent notes. "
-        + "For every \"how many\" question call count_notes once and answer with its numbers; day filters are the owner's local days, "
-        + "so \"today\" is received_on with today's date. Call each skill at most once per question and use the results you already "
-        + "have: each result frame names the call it answers, and the calls you made earlier in this turn are listed as [I called: ...]. "
+        + "For every \"how many\" question call " + AssistantSkillNames.CountNotes + " once and answer with its numbers; day filters "
+        + "are the owner's local days, so \"today\" is " + AssistantSkillParameterNames.ReceivedOn + " with today's date. "
+        + "Never repeat a call with the same arguments and use the results you already have: each result frame names the call it "
+        + "answers, and the calls you made earlier in this turn are listed as " + CallListPrefix + "..." + CallListSuffix + ". "
         + GroundingRule;
 
     public const string GroundingRule =

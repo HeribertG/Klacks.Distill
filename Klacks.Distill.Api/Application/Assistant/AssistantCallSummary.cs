@@ -5,7 +5,8 @@
 /// calls of its round, for example <c>list_notes(state=open, received_on=2026-12-02)</c>. Only declared parameters appear, in declared
 /// order, and only values Distill re-renders from a checked shape: a listed enum value, an integer, a boolean, an ISO date or an id.
 /// Any other string (free text such as the words of a search) appears as its word count, a value of the wrong shape as a fixed
-/// marker, and an integer of more than six digits as a fixed marker too (so the masking net never mistakes it for a number to hide);
+/// marker, and an integer of more than six digits as a fixed marker too (a margin below the run of eight digits the masking net
+/// treats as a number to hide, so a rendered value can never trip it);
 /// a name the model chose that the skill does not declare never appears. So no text of the owner, a note or the model lands
 /// in a header. A call without arguments has no summary (the empty string).
 /// @param parameters - The parameters the skill declares

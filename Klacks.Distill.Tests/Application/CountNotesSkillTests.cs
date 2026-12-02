@@ -137,6 +137,9 @@ public class CountNotesSkillTests
     }
 
     [TestCase("received_on", "02.12.2026", AssistantSkillErrors.InvalidParameter)]
+    [TestCase("received_on", "9999-12-31", AssistantSkillErrors.InvalidParameter)]
+    [TestCase("received_since", "9999-12-31", AssistantSkillErrors.InvalidParameter)]
+    [TestCase("received_before", "0001-01-01", AssistantSkillErrors.InvalidParameter)]
     [TestCase("state", "everything", AssistantSkillErrors.InvalidParameter)]
     [TestCase("account_id", "not-a-guid", AssistantSkillErrors.InvalidId)]
     public async Task A_value_that_does_not_fit_gives_a_code_and_never_reaches_the_repository(string name, string value, string code)

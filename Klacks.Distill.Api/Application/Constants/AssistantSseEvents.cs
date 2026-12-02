@@ -2,7 +2,7 @@
 
 /// <summary>
 /// The names of the server-sent events of an assistant turn and of the fields their data carries. The events hold nothing but the
-/// restored answer text, the name of a catalogue skill, a flag, a code or the number of skill calls of the turn: never a parameter, a
+/// restored answer text, the name of a catalogue skill, a flag, a code or the number of successful skill calls of the turn: never a parameter, a
 /// result or a pseudonym.
 /// </summary>
 

@@ -4,8 +4,9 @@
 /// Runs one assistant turn. A message that is empty or too long, another turn running, or no usable model refuse the turn before the
 /// stream starts. Then, at most six times, it asks the model (the last time without skills): the budget is checked before a round and
 /// the usage stored after it; the answer is streamed as it arrives; the skill calls of a round run in order (read-only) and their masked
-/// results, framed as data, go back as the next message, while the assistant message of that round lists the calls it made with their
-/// Distill-rendered arguments (so the model sees its own earlier calls). The done event says how many skill calls ran in the turn. Every raw input loses frame delimiters and is masked exactly once by the session of the turn as it enters
+/// results, framed as data, go back as the next message, while the assistant message of that round lists the calls within the
+/// per-round limit with their Distill-rendered arguments (so the model sees its own earlier calls; a call over the limit is neither
+/// run nor listed). The done event says how many skill calls of the turn succeeded. Every raw input loses frame delimiters and is masked exactly once by the session of the turn as it enters
 /// the request (the stored history oldest first, the owner's message, each skill result); what the model wrote is restored by the
 /// provider on the way back and, where it goes into the next request again (the text before a tool call), is masked once more. Every
 /// failure is an error event with a code, never a message; a cancellation by the caller sends nothing, stores nothing and ends in an
@@ -130,7 +131,7 @@ public sealed class AssistantTurnService(
         }
 
         logger.LogInformation(
-            "An assistant turn ended: {Outcome}, {Rounds} round(s), {SkillsUsed} skill call(s)",
+            "An assistant turn ended: {Outcome}, {Rounds} round(s), {SkillsUsed} successful skill call(s)",
             outcome.Code?.ToString() ?? AssistantSseEvents.Done, outcome.Rounds, outcome.SkillsUsed);
         await EmitLastAsync(
             outcome.Code is { } code ? AssistantStreamEvent.Error(code) : AssistantStreamEvent.Done(outcome.SkillsUsed), sink, cancellationToken);
@@ -207,12 +208,12 @@ public sealed class AssistantTurnService(
             }
 
             var ran = await _tools.RunAsync(calls, session, emit, cancellationToken);
-            skillsUsed += ran.SkillsRun;
+            skillsUsed += ran.SkillsSucceeded;
             running.Add(new LLMMessage { Role = AssistantMessageRoles.User, Content = current });
             running.Add(new LLMMessage
             {
                 Role = AssistantMessageRoles.Assistant,
-                Content = RoundContent(WithoutNul(reader.Accumulator.AccumulatedContent), ran.Entries, session),
+                Content = RoundContent(WithoutNul(reader.Accumulator.AccumulatedContent), ran.Listed, session),
             });
             current = ToolResultFormatter.Format(ran.Entries, AssistantDefaults.MaxToolResultChars, AssistantDefaults.MaxToolResultCharsPerRound);
         }

@@ -11,8 +11,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 /// <summary>
 /// Reads the filters of a note list from the arguments of a skill call and declares them for the model. A value that does not fit
 /// (an unknown state, kind or sort, an id that is none, an importance outside the range, a date that is not an ISO date) is refused
-/// with a code and never defaulted. A date is a day of the installation time zone (<see cref="IDistillClock"/>): "received on" is that
-/// whole day, "received since" starts at its beginning, "received before" is exclusive; filters given together narrow each other.
+/// with a code and never defaulted; so is the first or the last day a date can hold (their day range cannot be computed). A date
+/// is a day of the installation time zone (<see cref="IDistillClock"/>): "received on" is that whole day, "received since" starts at its beginning, "received before" is exclusive; filters given together narrow each other.
 /// The list filters default to open notes, the count filters to all states.
 /// </summary>
 internal static class AssistantNoteQueryReader
@@ -200,7 +200,8 @@ internal static class AssistantNoteQueryReader
         }
 
         var raw = SkillParameterReader.Read<string>(parameters, name)?.Trim();
-        if (!DateOnly.TryParseExact(raw, AssistantSkillConstants.IsoDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        if (!DateOnly.TryParseExact(raw, AssistantSkillConstants.IsoDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            || date == DateOnly.MinValue || date == DateOnly.MaxValue)
         {
             return false;
         }

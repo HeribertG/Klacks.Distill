@@ -13,8 +13,9 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// What the model learns about its own calls (delivery 3, T1) and what the owner's client learns about the turn: every result frame
 /// names the call it answers, the assistant message of a round lists the calls made (so round three still sees the calls of round
-/// one), a call with free text shows only a word count, the done event carries how many skill calls ran (refused and capped calls do
-/// not count), and the system prompt holds the count and grounding rules.
+/// one) but leaves out a call over the per-round limit, a call with free text shows only a word count, the done event carries how
+/// many skill calls of the turn succeeded (refused, capped, invalid and failed calls do not count), and the system prompt holds the
+/// count, no-repeat and grounding rules built from the constants.
 /// </summary>
 [TestFixture]
 public class AssistantTurnCallListTests
@@ -76,7 +77,7 @@ public class AssistantTurnCallListTests
     }
 
     [Test]
-    public async Task Done_reports_how_many_skills_ran_this_turn_and_refused_or_capped_calls_do_not_count()
+    public async Task Done_reports_how_many_skills_succeeded_this_turn_and_refused_or_capped_calls_do_not_count()
     {
         var names = Enumerable.Repeat(ListNotes, AssistantDefaults.MaxCallsPerRound + 2).ToList();
         names.Insert(1, "delete_everything");
@@ -90,10 +91,43 @@ public class AssistantTurnCallListTests
     }
 
     [Test]
-    public void The_system_prompt_asks_for_count_notes_one_call_per_skill_and_numbers_from_this_turns_results()
+    public async Task A_call_with_an_invalid_argument_or_a_failing_skill_does_not_count_as_used()
     {
-        AssistantSystemPrompt.Text.ShouldContain("count_notes once");
-        AssistantSystemPrompt.Text.ShouldContain("Call each skill at most once per question");
+        var notes = Skill(ListNotes, _ => SkillResult.Ok(new { Count = 0 }), NoteFilters);
+        var failing = Skill(Status, _ => SkillResult.Failure(AssistantSkillErrors.SkillFailed));
+        var provider = new RoundScriptProvider(
+            [ToolCall(ListNotes, "{\"take\":\"many\"}", 0), ToolCall(Status, "{}", 1), ToolCall(ListNotes, "{}", 2)],
+            ["You have 3 notes."]);
+        var harness = new AssistantTurnHarness(provider, null, notes, failing);
+
+        await harness.RunAsync(Question);
+
+        SkillsUsed(harness).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_call_over_the_per_round_limit_is_not_in_the_call_list()
+    {
+        var calls = Enumerable.Range(0, AssistantDefaults.MaxCallsPerRound + 1)
+            .Select(index => (object)ToolCall(index < AssistantDefaults.MaxCallsPerRound ? ListNotes : Status, "{}", index)).ToList();
+        var provider = new RoundScriptProvider(calls, ["Done."]);
+        var harness = new AssistantTurnHarness(provider, null, Skill(ListNotes), Skill(Status));
+
+        await harness.RunAsync(Question);
+
+        var listed = string.Join(AssistantSystemPrompt.CallListSeparator, Enumerable.Repeat(ListNotes, AssistantDefaults.MaxCallsPerRound));
+        provider.Requests[1].History[1].ShouldBe(("assistant", AssistantSystemPrompt.CallListPrefix + listed + AssistantSystemPrompt.CallListSuffix));
+        provider.Requests[1].Message.ShouldContain(AssistantSkillErrors.TooManyCalls);
+    }
+
+    [Test]
+    public void The_system_prompt_asks_for_count_notes_no_repeated_call_and_numbers_from_this_turns_results()
+    {
+        AssistantSystemPrompt.Text.ShouldContain(AssistantSkillNames.CountNotes + " once");
+        AssistantSystemPrompt.Text.ShouldContain(AssistantSkillParameterNames.ReceivedOn + " with today's date");
+        AssistantSystemPrompt.Text.ShouldContain("Never repeat a call with the same arguments");
+        AssistantSystemPrompt.Text.ShouldContain(AssistantSystemPrompt.CallListPrefix + "..." + AssistantSystemPrompt.CallListSuffix);
+        AssistantSystemPrompt.Text.ShouldNotContain("at most once per question");
         AssistantSystemPrompt.Text.ShouldContain(AssistantSystemPrompt.GroundingRule);
         AssistantSystemPrompt.GroundingRule.ShouldContain("must come from a skill result of this turn");
     }
