@@ -117,6 +117,22 @@ public class NotificationCursorRuleTests
         accepted.LastTs.ShouldBe("120");
     }
 
+    [TestCase("abc")]
+    [TestCase("0123")]
+    [TestCase("")]
+    public void A_new_value_the_given_rule_refuses_never_moves_the_cursor(string notAnId)
+    {
+        var stored = Stored("120", Created.AddDays(-1));
+
+        var kept = NotificationCursorRule.Advance(stored, AccountId, notAnId, Created, Polled, MastodonId.IsId);
+        var first = NotificationCursorRule.Advance(null, AccountId, notAnId, Created, Polled, MastodonId.IsId);
+
+        kept.LastTs.ShouldBe("120");
+        kept.LastActivityUtc.ShouldBe(stored.LastActivityUtc);
+        first.LastTs.ShouldBeNull();
+        first.LastActivityUtc.ShouldBeNull();
+    }
+
     [Test]
     public void The_stored_row_is_not_changed_by_an_advance()
     {
