@@ -2,7 +2,8 @@
 
 /**
  * Where a card of an assistant action stands: waiting for the owner, carried out, nothing to change, cancelled (by the owner or by his
- * next message), replaced by a newer card, expired (5 minutes), not carried out (the card says why: changed meanwhile, gone, failed),
+ * next message), replaced by a newer card, expired (5 minutes), not carried out (the card says why: changed meanwhile, a note no
+ * longer visible, refused, failed),
  * or undone.
  */
 export type AssistantActionCardState =
@@ -13,5 +14,7 @@ export type AssistantActionCardState =
   | 'replaced'
   | 'expired'
   | 'changed-meanwhile'
+  | 'target-gone'
+  | 'refused'
   | 'failed'
   | 'undone';

@@ -30,6 +30,8 @@ const OUTCOME_STATES: Readonly<Record<string, AssistantActionCardState>> = {
   NothingToChange: 'unchanged',
   Cancelled: 'cancelled',
   ChangedMeanwhile: 'changed-meanwhile',
+  TargetGone: 'target-gone',
+  Refused: 'refused',
 };
 
 const TRUE_VALUE = 'true';

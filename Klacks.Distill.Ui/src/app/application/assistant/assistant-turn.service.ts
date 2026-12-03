@@ -10,7 +10,9 @@
  * holds a number although no skill ran in its turn is marked withoutLookup when the turn ends. Actions: a proposed action becomes a
  * card line (a newer one replaces an older open card); its question is read aloud after the answer. Every question carries the id of
  * the open card, so a plain "yes" confirms it on the server, and the page language. A result updates the card with the same id (or
- * adds one for a direct action); confirmCard, cancelCard and undoCard act on a card by its line key, one at a time (actionBusy).
+ * adds one for a direct action); confirmCard, cancelCard and undoCard act on a card by its line key, one at a time (actionBusy). An
+ * undo that the server refuses for good (changed meanwhile, not undoable, gone) ends the undo offer; any other failure keeps it and
+ * shows the failure code.
  * Cards are not part of the stored thread: after a reload only their fixed lines remain.
  * @param messages - The lines of the thread, oldest first
  * @param running - A turn is running
@@ -27,7 +29,6 @@ import { ASSISTANT_ACTION_QUESTION_KEY, ASSISTANT_ACTION_SPOKEN_PAUSE, Assistant
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../domain/constants/assistant.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { AssistantActionCard } from '../../domain/models/assistant/assistant-action-card.interface';
-import { AssistantActionCardState } from '../../domain/models/assistant/assistant-action-card-state.type';
 import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
 import { AssistantErrorCode } from '../../domain/models/assistant/assistant-error-code.type';
 import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
@@ -184,8 +185,14 @@ export class AssistantTurnService {
         this.actionBusy.set(false);
       },
       error: (error: unknown) => {
-        const state: AssistantActionCardState = routeErrorCodeOf(error) === AssistantActionErrorCodes.CHANGED_MEANWHILE ? 'changed-meanwhile' : card.state;
-        this.updateCard(key, (old) => ({ ...old, state, canUndo: false }));
+        const code = routeErrorCodeOf(error);
+        if (code === AssistantActionErrorCodes.CHANGED_MEANWHILE) {
+          this.updateCard(key, (old) => ({ ...old, state: 'changed-meanwhile', canUndo: false }));
+        } else if (code === AssistantActionErrorCodes.NOT_UNDOABLE || code === AssistantActionErrorCodes.ACTION_NOT_FOUND) {
+          this.updateCard(key, (old) => ({ ...old, canUndo: false }));
+        } else {
+          this.fail(failureOf(error));
+        }
         this.actionBusy.set(false);
       },
     });

@@ -458,5 +458,26 @@ describe('AssistantTurnService', () => {
       expect(cards()[0].card.state).toBe('changed-meanwhile');
       expect(cards()[0].card.canUndo).toBe(false);
     });
+
+    it('keeps the undo offer after a network failure or a failed undo and shows the failure; not undoable ends the offer', async () => {
+      await propose('p-1');
+      service.confirmCard(cards()[0].key);
+      http
+        .expectOne(`${ACTIONS_URL}/p-1/confirm`)
+        .flush({ logId: 'l-1', kind: 'DailyTokenLimit', outcome: 'Executed', count: 0, value: '0', before: '40000', canUndo: true, notes: [] });
+
+      service.undoCard(cards()[0].key);
+      http.expectOne(`${ACTIONS_URL}/log/l-1/undo`).error(new ProgressEvent('error'));
+      expect(cards()[0].card).toEqual(expect.objectContaining({ state: 'executed', canUndo: true }));
+      expect(service.errorCode()).toBe('Unreachable');
+
+      service.undoCard(cards()[0].key);
+      http.expectOne(`${ACTIONS_URL}/log/l-1/undo`).flush({ code: 'Failed' }, { status: 500, statusText: 'Server Error' });
+      expect(cards()[0].card.canUndo).toBe(true);
+
+      service.undoCard(cards()[0].key);
+      http.expectOne(`${ACTIONS_URL}/log/l-1/undo`).flush({ code: 'NotUndoable' }, { status: 409, statusText: 'Conflict' });
+      expect(cards()[0].card).toEqual(expect.objectContaining({ state: 'executed', canUndo: false }));
+    });
   });
 });
