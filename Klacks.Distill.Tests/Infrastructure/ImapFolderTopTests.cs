@@ -22,6 +22,12 @@ public class ImapFolderTopTests
     }
 
     [Test]
+    public void The_largest_next_uid_gives_a_top_one_below_it_without_overflow()
+    {
+        ImapFolderTop.Of(new UniqueId(uint.MaxValue)).ShouldBe((long)uint.MaxValue - 1);
+    }
+
+    [Test]
     public void A_folder_without_a_next_uid_has_no_top()
     {
         ImapFolderTop.Of(null).ShouldBeNull();

@@ -29,6 +29,8 @@ namespace Klacks.Distill.Tests.Integration;
 [TestFixture]
 public class NotePurgeMailReplayTests
 {
+    private const long FolderTop = 41;
+
     private static readonly DateTime First = new(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
     private static readonly Guid Account = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
@@ -91,6 +93,29 @@ public class NotePurgeMailReplayTests
         }
 
         (await PurgeAsync()).ShouldBe(new NotePurgeResult(0, 2, 0));
+        (await PurgeSeed.RefsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_waiting_first_mail_that_left_the_first_read_window_is_removed_once_an_empty_pass_moved_the_position_to_the_top()
+    {
+        _reader.MessagesByAccount[Account] = [Message(10)];
+        _reader.FolderTopUid = FolderTop;
+        _distiller.UidsWithoutNote.Add(10);
+        await RunPassAsync();
+        _clock.UtcNow = First.AddDays(PipelineDefaults.NoteRetentionDays + 1);
+
+        (await PurgeAsync()).ShouldBe(new NotePurgeResult(0, 0, 1));
+        _reader.OutsideFirstReadWindowUids.Add(10);
+        var second = await RunPassAsync();
+
+        second.Fetched.ShouldBe(0);
+        await using (var check = TestDatabase.CreateContext())
+        {
+            (await check.SourceAccounts.AsNoTracking().SingleAsync()).LastSeenUid.ShouldBe(FolderTop);
+        }
+
+        (await PurgeAsync()).ShouldBe(new NotePurgeResult(0, 1, 0));
         (await PurgeSeed.RefsAsync()).ShouldBeEmpty();
     }
 
