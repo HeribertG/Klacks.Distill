@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(DistillDbContext))]
-    [Migration("20261203105536_MisskeySource")]
+    [Migration("20261203122506_MisskeySource")]
     partial class MisskeySource
     {
         /// <inheritdoc />
@@ -195,6 +195,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.Property<int?>("PollIntervalMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("poll_interval_minutes");
+
+                    b.Property<short?>("StartGreeting")
+                        .HasColumnType("smallint")
+                        .HasColumnName("start_greeting");
 
                     b.Property<DateTime>("UpdatedUtc")
                         .HasColumnType("timestamp with time zone")

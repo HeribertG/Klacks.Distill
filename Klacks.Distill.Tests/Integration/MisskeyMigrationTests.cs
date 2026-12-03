@@ -19,7 +19,7 @@ namespace Klacks.Distill.Tests.Integration;
 [TestFixture]
 public class MisskeyMigrationTests
 {
-    private const string MigrationBeforeMisskey = "20261203075835_DiscourseSource";
+    private const string MigrationBeforeMisskey = "20261203101236_StartGreetingSetting";
     private const string CheckViolation = "23514";
     private const string MailAccountId = "c1c1c1c1-c1c1-c1c1-c1c1-c1c1c1c1c1c1";
     private const string MailRefId = "c2c2c2c2-c2c2-c2c2-c2c2-c2c2c2c2c2c2";
