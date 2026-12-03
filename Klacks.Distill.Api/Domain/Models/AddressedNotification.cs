@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
 /// One notification of a network source that is addressed to the owner (a mention, a reply or a direct message), already reduced by
-/// the provider adapter to plain, cleaned and cut text. The string form shows <see cref="Kind"/> and <see cref="Id"/> only, never a
+/// the provider adapter to plain, cleaned and cut text. The string form shows <see cref="Kind"/> only, never an id, a
 /// text, a name or an address.
 /// </summary>
 /// <param name="Id">The provider's notification id</param>
@@ -32,8 +32,7 @@ public sealed record AddressedNotification(
 {
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append(nameof(Kind)).Append(" = ").Append(Kind)
-            .Append(", ").Append(nameof(Id)).Append(" = ").Append(Id);
+        builder.Append(nameof(Kind)).Append(" = ").Append(Kind);
         return true;
     }
 }

@@ -14,7 +14,7 @@ public class AddressedNotificationTests
     private const string MarkerAddress = "marker@secret.example";
 
     [Test]
-    public void Its_string_form_shows_kind_and_id_but_never_text_or_names()
+    public void Its_string_form_shows_the_kind_but_never_an_id_a_text_or_names()
     {
         var notification = new AddressedNotification(
             "4711", "9000", NetworkNotificationKind.Reply, MarkerName, MarkerAddress, MarkerText,
@@ -23,7 +23,7 @@ public class AddressedNotificationTests
         var text = notification.ToString();
 
         text.ShouldContain("Reply");
-        text.ShouldContain("4711");
+        text.ShouldNotContain("4711");
         text.ShouldNotContain(MarkerText);
         text.ShouldNotContain(MarkerName);
         text.ShouldNotContain(MarkerAddress);

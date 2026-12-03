@@ -186,6 +186,7 @@ public class MessageContentToStringGuardTests
 
         var texts = new[]
         {
+            item.ToString(),
             page.ToString(),
             new MisskeyChatPage([item], [noteId], 0, 1).ToString(),
             new MisskeyCandidate("note:" + noteId, item, [noteId]).ToString(),
