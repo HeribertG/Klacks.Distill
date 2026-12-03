@@ -90,9 +90,11 @@ public class PollingScheduleProviderTests
         schedule.Enabled.ShouldBeFalse();
     }
 
-    [TestCase(0, DistillOptions.MinPollIntervalMinutes)]
-    [TestCase(-5, DistillOptions.MinPollIntervalMinutes)]
-    [TestCase(1, 1)]
+    [TestCase(0, DistillSettingLimits.MinPollIntervalMinutes)]
+    [TestCase(-5, DistillSettingLimits.MinPollIntervalMinutes)]
+    [TestCase(1, DistillSettingLimits.MinPollIntervalMinutes)]
+    [TestCase(4, DistillSettingLimits.MinPollIntervalMinutes)]
+    [TestCase(DistillSettingLimits.MinPollIntervalMinutes, DistillSettingLimits.MinPollIntervalMinutes)]
     [TestCase(DistillSettingLimits.MaxPollIntervalMinutes + 1, DistillSettingLimits.MaxPollIntervalMinutes)]
     public async Task A_configured_interval_outside_the_range_is_pulled_into_it(int configured, int expected)
     {

@@ -20,7 +20,7 @@ public sealed class PollingScheduleProvider(IDistillSettingsRepository repositor
         var stored = await repository.FindAsync(cancellationToken);
         var interval = Math.Clamp(
             stored?.PollIntervalMinutes ?? options.Value.PollIntervalMinutes,
-            DistillOptions.MinPollIntervalMinutes,
+            DistillSettingLimits.MinPollIntervalMinutes,
             DistillSettingLimits.MaxPollIntervalMinutes);
         return new EffectivePollingSchedule(stored?.AutoPollingEnabled ?? true, interval, !options.Value.PollingEnabled);
     }

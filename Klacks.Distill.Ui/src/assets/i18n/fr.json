@@ -85,7 +85,7 @@
   "ai-settings.polling.error.interval": "L’intervalle est un nombre entier de {{min}} à {{max}} minutes. Le champ ne doit pas rester vide.",
   "ai-settings.polling.error.invalid": "Distill n’accepte pas ce réglage. Vérifiez l’intervalle.",
   "ai-settings.polling.interval": "Toutes les … minutes",
-  "ai-settings.polling.interval-hint": "L’intervalle compte à partir de la fin de la dernière relève, y compris une relève lancée à la main. Nombres entiers de {{min}} à {{max}} (1440 minutes font un jour) ; la valeur par défaut est 15. La saisie est enregistrée quand vous quittez le champ ou appuyez sur Entrée ; le champ ne doit pas rester vide.",
+  "ai-settings.polling.interval-hint": "L’intervalle compte à partir de la fin de la dernière relève, y compris une relève lancée à la main. Nombres entiers de {{min}} à {{max}} (1440 minutes font un jour) ; la valeur par défaut est {{default}}. La saisie est enregistrée quand vous quittez le champ ou appuyez sur Entrée ; le champ ne doit pas rester vide.",
   "ai-settings.polling.last-next": "Dernière relève : {{last}}, prochaine vers {{next}}.",
   "ai-settings.polling.last-next-soon": "Dernière relève : {{last}}, la prochaine suit sous peu.",
   "ai-settings.polling.no-pass": "Aucune relève n’est terminée depuis le démarrage ; la suivante suit sous peu.",

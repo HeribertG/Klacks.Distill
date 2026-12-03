@@ -8,8 +8,6 @@ public sealed class DistillOptions
 {
     public const string SectionName = "Distill";
 
-    public const int MinPollIntervalMinutes = 1;
-
     private const int DefaultPollIntervalMinutes = 15;
     private const int DefaultDailyTokenBudget = 2_000_000;
 

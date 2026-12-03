@@ -85,7 +85,7 @@
   "ai-settings.polling.error.interval": "The interval is a whole number from {{min}} to {{max}} minutes. The field must not be empty.",
   "ai-settings.polling.error.invalid": "Distill does not accept this setting. Check the interval.",
   "ai-settings.polling.interval": "Every … minutes",
-  "ai-settings.polling.interval-hint": "The interval counts from the end of the last pass, also one started by hand. Whole numbers from {{min}} to {{max}} are allowed (1440 minutes are one day); the default is 15. The entry is saved when you leave the field or press Enter; the field must not be empty.",
+  "ai-settings.polling.interval-hint": "The interval counts from the end of the last pass, also one started by hand. Whole numbers from {{min}} to {{max}} are allowed (1440 minutes are one day); the default is {{default}}. The entry is saved when you leave the field or press Enter; the field must not be empty.",
   "ai-settings.polling.last-next": "Last pass: {{last}}, next about {{next}}.",
   "ai-settings.polling.last-next-soon": "Last pass: {{last}}, the next one follows shortly.",
   "ai-settings.polling.no-pass": "No pass has ended since the start; the next one follows shortly.",

@@ -85,7 +85,7 @@
   "ai-settings.polling.error.interval": "L’intervallo è un numero intero da {{min}} a {{max}} minuti. Il campo non deve essere vuoto.",
   "ai-settings.polling.error.invalid": "Distill non accetta questa impostazione. Controlla l’intervallo.",
   "ai-settings.polling.interval": "Ogni … minuti",
-  "ai-settings.polling.interval-hint": "L’intervallo conta dalla fine dell’ultimo recupero, anche di uno avviato a mano. Sono ammessi numeri interi da {{min}} a {{max}} (1440 minuti sono un giorno); il valore predefinito è 15. Il valore viene salvato quando lasci il campo o premi Invio; il campo non deve essere vuoto.",
+  "ai-settings.polling.interval-hint": "L’intervallo conta dalla fine dell’ultimo recupero, anche di uno avviato a mano. Sono ammessi numeri interi da {{min}} a {{max}} (1440 minuti sono un giorno); il valore predefinito è {{default}}. Il valore viene salvato quando lasci il campo o premi Invio; il campo non deve essere vuoto.",
   "ai-settings.polling.last-next": "Ultimo recupero: {{last}}, prossimo verso {{next}}.",
   "ai-settings.polling.last-next-soon": "Ultimo recupero: {{last}}, il prossimo segue a breve.",
   "ai-settings.polling.no-pass": "Dall’avvio non è ancora terminato nessun recupero; il prossimo segue a breve.",

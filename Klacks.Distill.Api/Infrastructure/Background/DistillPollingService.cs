@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 /// A pass is due when the last pass of any kind (this timer's or a manual one) ended at least one interval ago, or when none has ended
 /// since the process started; with the owner's switch off no pass starts, also not at the start. The configuration key
 /// <c>Distill:PollingEnabled</c> = false is an operator kill switch: the service then does nothing at all. No exception leaves a
-/// pass or a schedule read, because an exception escaping a background service stops the host. The result line of a pass names its
+/// pass or a schedule read, because an exception escaping a background service stops the host; an unreadable schedule is logged as a
+/// warning at most once every <see cref="ScheduleReadWarningMinutes"/> minutes. The result line of a pass names its
 /// counters (with those of the retention purge that ran after it) and the cause of a closed model gate (<c>open</c> when there is none).
 /// </summary>
 /// <param name="scopeFactory">Creates the scope of one pass and of one schedule read</param>
@@ -33,8 +34,11 @@ public sealed class DistillPollingService(
     ILogger<DistillPollingService> logger) : BackgroundService
 {
     public const int RecheckSeconds = 30;
+    public const int ScheduleReadWarningMinutes = 5;
 
     private const string ModelGateOpen = "open";
+
+    private DateTime? _lastScheduleWarningUtc;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -123,9 +127,21 @@ public sealed class DistillPollingService(
         }
         catch (Exception exception)
         {
-            logger.LogError("Polling schedule could not be read ({ExceptionType}); no pass is started at this check", exception.GetType().Name);
+            WarnScheduleUnreadable(exception);
             return null;
         }
+    }
+
+    private void WarnScheduleUnreadable(Exception exception)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (_lastScheduleWarningUtc is { } last && now - last < TimeSpan.FromMinutes(ScheduleReadWarningMinutes))
+        {
+            return;
+        }
+
+        _lastScheduleWarningUtc = now;
+        logger.LogWarning("Polling schedule could not be read ({ExceptionType}); no pass is started at this check", exception.GetType().Name);
     }
 
     private async Task<bool> WaitAsync(CancellationToken stoppingToken)

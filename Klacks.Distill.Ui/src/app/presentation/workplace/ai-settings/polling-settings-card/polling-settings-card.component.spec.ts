@@ -149,14 +149,14 @@ describe('PollingSettingsCardComponent', () => {
 
       const request = putRequest();
       expect(request.request.body).toEqual({ autoPollingEnabled: false, pollIntervalMinutes: 15 });
-      expect(toggle().disabled).toBe(true);
+      expect(toggle().getAttribute('aria-disabled')).toBe('true');
       expect(toggle().getAttribute('aria-busy')).toBe('true');
       request.flush(null, NO_CONTENT);
       finishSave(pollingSettingsOf({ autoPollingEnabled: false }), dashboardStatus({ pollingEnabled: false }));
       await settle(fixture);
 
       expect(toggle().checked).toBe(false);
-      expect(toggle().disabled).toBe(false);
+      expect(toggle().getAttribute('aria-disabled')).toBe('false');
       expect(TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl)).toEqual(['Saved.']);
     });
 

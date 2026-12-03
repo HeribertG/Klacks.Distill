@@ -1,12 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Card "Automatisch abrufen" of the AI settings: the switch for the automatic reading and its interval in minutes, with a line
+ * Card "Read automatically" of the AI settings: the switch for the automatic reading and its interval in minutes, with a line
  * about the last pass and the next one. There is no save button: the switch is saved as soon as it is changed, the interval when
  * the entry is committed (the field is left or Enter is pressed), never per keystroke or arrow-key step, so a half-typed number is
  * never sent; a successful save shows a toast and reloads. The interval is a whole number from 5 to 1440; a cleared field is null
  * and is refused (never read as 0). Entries are checked before they are sent; a refusal of the entry or of the API is shown inline
- * and the typed value stays (a refused switch goes back). The controls are disabled or read-only while a save runs, so one save runs at a time.
+ * and the typed value stays (a refused switch goes back). The switch is marked aria-disabled and the field read-only while a save runs, so one save runs at a time.
  * When the server configuration switches the automatic reading off, the card says so in words. The card provides the page service,
  * so the data ends with it.
  * @param intervalText - The raw text of the interval field (kept as typed, so a half-typed number is never overwritten)
@@ -60,6 +60,7 @@ export class PollingSettingsCardComponent implements OnInit {
   protected readonly rangeParams = computed(() => ({
     min: formatCount(this.intervalMin, this.uiLanguage()),
     max: formatCount(this.intervalMax, this.uiLanguage()),
+    default: formatCount(PollingLimits.INTERVAL_DEFAULT_MINUTES, this.uiLanguage()),
   }));
   protected readonly passParams = computed(() => {
     const last = this.page.status()?.lastPass?.finishedUtc ?? null;

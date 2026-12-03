@@ -29,7 +29,7 @@
           id="polling-enabled"
           name="polling-enabled"
           [checked]="stored.autoPollingEnabled"
-          [disabled]="busy()"
+          [attr.aria-disabled]="busy()"
           [attr.aria-busy]="busy()"
           aria-describedby="polling-enabled-hint polling-error"
           (change)="onSwitch(enabled)"

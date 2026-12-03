@@ -85,7 +85,7 @@
   "ai-settings.polling.error.interval": "Der Takt ist eine ganze Zahl von {{min}} bis {{max}} Minuten. Das Feld darf nicht leer sein.",
   "ai-settings.polling.error.invalid": "Distill nimmt diese Einstellung nicht an. Prüfe den Takt.",
   "ai-settings.polling.interval": "Alle … Minuten",
-  "ai-settings.polling.interval-hint": "Der Takt zählt ab dem Ende des letzten Abrufs, auch eines von Hand gestarteten. Erlaubt sind ganze Zahlen von {{min}} bis {{max}} (1440 Minuten sind ein Tag); standardmässig sind es 15. Gespeichert wird, wenn du das Feld verlässt oder Enter drückst; das Feld darf nicht leer sein.",
+  "ai-settings.polling.interval-hint": "Der Takt zählt ab dem Ende des letzten Abrufs, auch eines von Hand gestarteten. Erlaubt sind ganze Zahlen von {{min}} bis {{max}} (1440 Minuten sind ein Tag); standardmässig sind es {{default}}. Gespeichert wird, wenn du das Feld verlässt oder Enter drückst; das Feld darf nicht leer sein.",
   "ai-settings.polling.last-next": "Letzter Abruf: {{last}}, nächster etwa {{next}}.",
   "ai-settings.polling.last-next-soon": "Letzter Abruf: {{last}}, der nächste folgt in Kürze.",
   "ai-settings.polling.no-pass": "Seit dem Start ist noch kein Abruf zu Ende gegangen; der nächste folgt in Kürze.",

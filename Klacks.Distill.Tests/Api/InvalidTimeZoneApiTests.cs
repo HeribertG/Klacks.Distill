@@ -104,6 +104,9 @@ public class InvalidTimeZoneApiTests
 
         (await client.PutAsJsonAsync($"/api/slack-accounts/{Guid.NewGuid()}/token", new { userToken = "xoxp-1111-2222-time-zone-test" }))
             .StatusCode.ShouldNotBe(HttpStatusCode.InternalServerError);
+        (await client.GetAsync("/api/settings/polling")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PutAsJsonAsync("/api/settings/polling", new { autoPollingEnabled = true, pollIntervalMinutes = 30 }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await client.PutAsJsonAsync($"{SourceAccountsPath}/{Guid.NewGuid()}/processing-mode", new { mode = "NotifyOnly" }))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.PutAsJsonAsync($"{SourceAccountsPath}/{Guid.NewGuid()}/display-name", new { displayName = "Renamed" }))

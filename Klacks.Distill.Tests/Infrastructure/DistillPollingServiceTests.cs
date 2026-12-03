@@ -295,6 +295,27 @@ public class DistillPollingServiceTests
         await _pipeline.Received(1).RunOnceAsync(Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public async Task An_unreadable_schedule_is_a_warning_and_is_logged_at_most_once_every_five_minutes()
+    {
+        _schedule.GetAsync(Arg.Any<CancellationToken>()).Returns<Task<EffectivePollingSchedule>>(_ => throw new InvalidOperationException());
+
+        await using var run = await StartAsync(expectedPasses: 0);
+        for (var check = 0; check < 8; check++)
+        {
+            await StepAsync(Check);
+        }
+
+        _logs.ErrorCount.ShouldBe(0);
+        UnreadableWarnings().ShouldBe(1);
+
+        await StepAsync(TimeSpan.FromMinutes(DistillPollingService.ScheduleReadWarningMinutes));
+
+        UnreadableWarnings().ShouldBe(2);
+    }
+
+    private int UnreadableWarnings() => _logs.Messages.Count(message => message.Contains("Polling schedule could not be read"));
+
     private static PipelineLastPass LastPassFinished(DateTime finishedUtc) =>
         new(finishedUtc.AddMinutes(-1), finishedUtc, PipelinePassOutcome.Completed, null);
 
