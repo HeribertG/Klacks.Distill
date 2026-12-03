@@ -189,3 +189,36 @@ the provider's text; callers decide what to do with it. Guarded by `Klacks.Disti
 - The transcription timeout of `POST /api/speech/transcribe` is 60 seconds (was 30) because the assistant bar records up to 30
   seconds. Like Klacks (whose installer registers the address), the owner never enters the address of Klacks.Stt or a key: the
   start script hands the address to the API (`LocalSpeechTarget`), and without a stored row speech is on.
+
+## Owner notifications (delivery 5)
+
+Distill tells its owner about four urgent situations over a Telegram bot the owner creates himself. Klacks has a Telegram messaging
+plugin (`Klacks.Plugin.Messaging`, `TelegramMessagingProvider`); it was **not copied**, because it does the opposite of what Distill
+needs in several places:
+
+- Klacks logs the failure with `_logger.LogError(ex, "Failed to send Telegram message")` and the Bot API error body with
+  `LogWarning("Telegram API error: {StatusCode} - {Body}", ...)`, and it returns `ex.Message` as the error text. Distill logs nothing
+  of the service's answer, never an exception object and never an exception message (the type name and the outcome name only); the
+  address of every call carries the bot token, so the named HTTP client has no logger at all (`RemoveAllLoggers`) and a failed call
+  carries no text of the service into a result, a log or an error body (fixed words only: `BotUnreachable`, `NoBot`, `PairingBusy`,
+  `NothingReceived`, `NotReady`, `Cooldown`).
+- Klacks reaches Telegram through webhooks (`IWebhookRegistrar`, webhook validation and inspection, a `getWebhookInfo` call).
+  Distill listens on `127.0.0.1` only, so it has no webhook: it calls `getUpdates` **only during pairing** (to read the one-time
+  code a `/start <code>` message carries) and never otherwise. Exactly three Bot API calls exist (`getMe`, `getUpdates`,
+  `sendMessage`), and a guard on the one named client refuses any other path, method, host, query key or body before a connection
+  opens (`TelegramBotRequestGuardHandler`); the client follows no redirect, keeps no cookie, uses no proxy and refuses private
+  addresses at connect time.
+- Klacks's `SendMessageAsync` takes a recipient and a free text from its caller. Distill's channel takes **no recipient parameter
+  and no free text**: the recipient is the chat the owner confirmed (the server read it itself from the bot; no chat id is typed or
+  sent by the client), and the text is rendered from fixed per-language templates and counts (`OwnerNotificationTemplateTexts`).
+  Link previews are switched off.
+- Klacks stores the bot token in the provider configuration JSON; Distill stores it encrypted (`ISecretProtector`) in one settings
+  row and never returns it (the summary has `hasBotToken` and the bot's public name only; the chat is shown by its last four digits).
+- Klacks pairs by a recipient the user enters; Distill pairs by a one-time code in a deep link (`https://t.me/<bot>?start=<code>`,
+  10 minutes) and an owner confirmation of the chat the server found.
+- New in Distill (Klacks has no counterpart): the event ledger with at-most-once reservation, the quiet hours 22:00-07:00, the
+  two-hour cap, the bundle after the quiet hours, the fetch-failure rule (3 hours, or twice the polling interval when that is longer,
+  with an evidence window) and the rule `OwnerNotificationKindRules.FollowsSchedule`, which keeps a later security kind with an
+  immediate path out of the schedule without a rebuild.
+- The product sentence that goes with it: Distill never sends anything through your accounts; its only sending path is its own
+  notification channel to you (`docs/api.md`, "Owner notifications").
