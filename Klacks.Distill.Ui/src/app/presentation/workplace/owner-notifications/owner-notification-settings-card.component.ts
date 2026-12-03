@@ -6,7 +6,7 @@
  * message, the quiet hours (read-only), where the channel stands and the test message. A change of the switch or the language is
  * saved at once; the address when the field is left or Enter is pressed and only when it was edited; the token with its own icon
  * command, because it is sent once: the field is cleared as soon as the save is sent and the token is never kept in a signal. Before
- * a bot is stored the form proposes the language of the page and the address the page is opened at; they are saved with the token.
+ * a bot is stored the form proposes the language of the page (unless the owner chose another one before) and the address the page is opened at; a proposal the owner changed or cleared stays that way while no bot is stored, and the shown values are saved with the token.
  * A save sends the stored values of the fields it does not change. The card provides the page services, so the data ends with it.
  * @param busy - A save is running
  * @param testing - A test message is on its way
@@ -26,7 +26,7 @@ import { OwnerNotificationPairingService } from '../../../application/owner-noti
 import { OwnerNotificationSettingsPageService } from '../../../application/owner-notifications/owner-notification-settings-page.service';
 import { WriteResult } from '../../../application/shared/write-result.interface';
 import { COMMON_SAVED_KEY } from '../../../domain/constants/common-keys.constants';
-import { OwnerNotificationChannelState } from '../../../domain/constants/owner-notifications.constants';
+import { DEFAULT_NOTIFICATION_LANGUAGE, OwnerNotificationChannelState } from '../../../domain/constants/owner-notifications.constants';
 import { CORE_LANGUAGES, LANGUAGE_DISPLAY_NAMES } from '../../../domain/constants/ui-languages.constants';
 import { formatShortTimestamp } from '../../../domain/helpers/date-format.helper';
 import { ownerNotificationChannelStatusKey } from '../../../domain/helpers/owner-notification-channel-status.helper';
@@ -63,13 +63,22 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   protected readonly testSeconds = signal<number | null>(null);
   private readonly linkEdited = signal(false);
 
-  protected readonly languageText = linkedSignal(() => {
-    const stored = this.page.settings();
-    return stored === null ? '' : stored.hasBotToken ? stored.language : this.uiLanguage();
+  protected readonly languageText = linkedSignal<{ stored: OwnerNotificationSettings | null; page: string }, string>({
+    source: () => ({ stored: this.page.settings(), page: this.uiLanguage() }),
+    computation: ({ stored, page }, previous) => {
+      if (stored === null) return '';
+      if (stored.hasBotToken || stored.language !== DEFAULT_NOTIFICATION_LANGUAGE) return stored.language;
+      return previous === undefined || previous.source.stored === null ? page : previous.value;
+    },
   });
-  protected readonly linkText = linkedSignal(() => {
-    const stored = this.page.settings();
-    return stored === null ? '' : (stored.linkBaseUrl ?? (stored.hasBotToken ? '' : this.origin));
+  protected readonly linkText = linkedSignal<OwnerNotificationSettings | null, string>({
+    source: () => this.page.settings(),
+    computation: (stored, previous) => {
+      if (stored === null) return '';
+      if (stored.linkBaseUrl !== null) return stored.linkBaseUrl;
+      if (stored.hasBotToken) return '';
+      return previous === undefined || previous.source === null ? this.origin : previous.value;
+    },
   });
 
   protected readonly statusKey = computed(() => {

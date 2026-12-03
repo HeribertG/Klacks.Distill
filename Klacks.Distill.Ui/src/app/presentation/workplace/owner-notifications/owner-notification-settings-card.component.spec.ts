@@ -139,11 +139,41 @@ describe('OwnerNotificationSettingsCardComponent', () => {
     });
 
     it('proposes the address the page is opened at and the language of the page before a bot is stored', async () => {
-      await create(noBotSettings({ language: 'it' }));
+      await create(noBotSettings());
 
       expect(field<HTMLInputElement>('notifications-link').value).toBe(window.location.origin);
       expect(field<HTMLSelectElement>('notifications-language').value).toBe(TestBed.inject(LanguageService).language());
-      expect(TestBed.inject(LanguageService).language()).not.toBe('it');
+      expect(TestBed.inject(LanguageService).language()).not.toBe('de');
+    });
+
+    it('shows a language the owner chose before instead of the proposal', async () => {
+      await create(noBotSettings({ language: 'it' }));
+
+      expect(field<HTMLSelectElement>('notifications-language').value).toBe('it');
+    });
+
+    it('keeps a language chosen before a bot is stored through the reload, and saves it with the token', async () => {
+      await create(noBotSettings());
+
+      typeInto(field<HTMLSelectElement>('notifications-language'), 'fr');
+      await answerSave(put(), noBotSettings({ language: 'fr' }));
+      expect(field<HTMLSelectElement>('notifications-language').value).toBe('fr');
+
+      field<HTMLInputElement>('notifications-token').value = TOKEN;
+      field('notifications-token-save').click();
+      expect(put().request.body.language).toBe('fr');
+    });
+
+    it('keeps an address cleared before a bot is stored through the reload', async () => {
+      await create(noBotSettings());
+      const link = field<HTMLInputElement>('notifications-link');
+
+      link.value = '';
+      link.dispatchEvent(new Event('input', { bubbles: true }));
+      link.dispatchEvent(new Event('blur'));
+      await answerSave(put(), noBotSettings());
+
+      expect(field<HTMLInputElement>('notifications-link').value).toBe('');
     });
 
     it('sends nothing for an empty field', async () => {
