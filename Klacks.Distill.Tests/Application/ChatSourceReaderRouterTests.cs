@@ -66,6 +66,25 @@ public class ChatSourceReaderRouterTests
     }
 
     [Test]
+    public async Task A_misskey_account_goes_to_the_misskey_reader()
+    {
+        var account = new SourceAccount { Kind = SourceKind.Misskey, AuthKind = SourceAuthKind.MisskeyToken };
+        var misskey = Reader(SourceKind.Misskey);
+        var router = new ChatSourceReaderRouter([_mastodon, _slack, _telegram, Reader(SourceKind.Discourse), misskey]);
+
+        await router.FetchNewAsync(account, MailboxCredential.AccessToken("x"), SourceProcessingMode.Distill, [], Empty(), Empty(), CancellationToken.None);
+        await router.FetchStoredAsync(account, MailboxCredential.AccessToken("x"), new MessageRef(), Empty(), CancellationToken.None);
+
+        await misskey.Received(1).FetchNewAsync(account, Arg.Any<MailboxCredential>(), Arg.Any<SourceProcessingMode>(),
+            Arg.Any<IReadOnlyList<ChatCursor>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
+        await misskey.Received(1).FetchStoredAsync(account, Arg.Any<MailboxCredential>(), Arg.Any<MessageRef>(),
+            Arg.Any<IReadOnlySet<string>>(), Arg.Any<CancellationToken>());
+        await NoFetchAsync(_mastodon);
+        await NoFetchAsync(_slack);
+        await NoFetchAsync(_telegram);
+    }
+
+    [Test]
     public void Two_readers_of_one_kind_throw_at_construction() =>
         Should.Throw<ArgumentException>(() => new ChatSourceReaderRouter([_slack, _telegram, Reader(SourceKind.Slack)]));
 

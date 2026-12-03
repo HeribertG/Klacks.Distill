@@ -108,6 +108,8 @@ builder.Services.AddSingleton<HackerNewsChatReader>();
 builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<HackerNewsChatReader>());
 builder.Services.AddSingleton<DiscourseChatReader>();
 builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<DiscourseChatReader>());
+builder.Services.AddSingleton<MisskeyChatReader>();
+builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<MisskeyChatReader>());
 builder.Services.AddScoped<IChatSourceReader>(provider => new ChatSourceReaderRouter(provider.GetServices<IChatSourceKindReader>()));
 builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MastodonNoteLinkBuilder>();

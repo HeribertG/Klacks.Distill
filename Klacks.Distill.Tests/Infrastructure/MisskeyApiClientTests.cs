@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Mime;
 using System.Text;
 using System.Text.Json;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Misskey;
 using Klacks.Distill.Api.Infrastructure.Network;
 using NSubstitute;
@@ -213,6 +214,20 @@ public class MisskeyApiClientTests
         _server.On(ListPath, _ => FakeHttpAnswer.WithStatus(status));
 
         (await CreateClient().ListAsync(AccountId, Host, Token, null, null, 50, Own, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
+        LogShowsNoContent();
+    }
+
+    [Test]
+    public async Task A_404_on_meta_is_not_misskey_and_a_500_is_unavailable()
+    {
+        _server.Enqueue(MetaPath, FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound));
+        _server.Enqueue(MetaPath, FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        _server.Enqueue(MetaPath, FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound));
+        var client = CreateClient();
+
+        (await client.ProbeAsync(Host, CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.NotMisskey);
+        (await client.ProbeAsync(Host, CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.Unavailable);
+        (await client.MetaAsync(Host, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
         LogShowsNoContent();
     }
 

@@ -115,7 +115,7 @@ public class MisskeyAuthorisationServiceTests
     [TestCase("too-old", StartMisskeyAuthorisationResult.TooOld)]
     [TestCase("rate-limited", StartMisskeyAuthorisationResult.RateLimited)]
     [TestCase("server-error", StartMisskeyAuthorisationResult.ServerUnavailable)]
-    [TestCase("not-found", StartMisskeyAuthorisationResult.ServerUnavailable)]
+    [TestCase("not-found", StartMisskeyAuthorisationResult.NotMisskey)]
     [TestCase("redirect", StartMisskeyAuthorisationResult.ServerUnavailable)]
     public async Task A_failed_or_too_old_probe_stores_nothing(string scenario, StartMisskeyAuthorisationResult expected)
     {

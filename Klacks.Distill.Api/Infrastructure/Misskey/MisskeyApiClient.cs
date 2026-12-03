@@ -27,7 +27,8 @@ namespace Klacks.Distill.Api.Infrastructure.Misskey;
 /// are validated, so a malformed value is a failed result and never an exception. No URL from an answer is ever requested: a
 /// redirect is a failure, and the <c>uri</c> of the meta answer is only compared with the host. The answer is bounded by
 /// <see cref="BoundedJsonResponse"/> with <see cref="MisskeyApiConstants.ClientOptions"/>: 401 is sign-in required, 403 forbidden,
-/// 429 rate limited with the numeric <c>Retry-After</c>, any other status (400 for an unknown note included), a redirect, a network
+/// 429 rate limited with the numeric <c>Retry-After</c> (only the meta probe reads a 404 as "not Misskey"); any other status (400 for an
+/// unknown note and a 404 on every other route included), a redirect, a network
 /// failure, a timeout and a non-JSON answer are failed. A failure is a result, never an exception; only a cancellation by the
 /// caller propagates. The check answers Ok with a null value while the owner has not approved yet (<c>ok: false</c>, which Misskey
 /// also answers after a refusal); <see cref="NetworkCallResult{T}.IsOk"/> is false for that result, so the caller tests
@@ -56,7 +57,8 @@ public sealed class MisskeyApiClient(
         var (reply, info) = await ReadMetaAsync(host, cancellationToken);
         if (reply.Kind != NetworkCallKind.Ok)
         {
-            return NetworkCallResult<MisskeyServerInfo>.Fail(reply.Kind, reply.RetryAfterSeconds);
+            return NetworkCallResult<MisskeyServerInfo>.Fail(
+                reply.Kind == NetworkCallKind.Gone ? NetworkCallKind.Failed : reply.Kind, reply.RetryAfterSeconds);
         }
 
         return info is not null
@@ -66,8 +68,9 @@ public sealed class MisskeyApiClient(
 
     /// <summary>
     /// Probes whether the host is a Misskey server that accepts a bearer token, with the tokenless meta route. No answer (a network
-    /// failure, a server error, a 404, a redirect, a non-JSON answer) is unavailable and a 429 is rate limited with its seconds; a
-    /// JSON answer without a version or without a <c>uri</c> on the same host is not Misskey; a version that parses and is below
+    /// failure, a server error, a redirect, a non-JSON answer) is unavailable and a 429 is rate limited with its seconds; a 404 (the
+    /// host has no meta route), a JSON answer without a version or without a <c>uri</c> on the same host is not Misskey; a version
+    /// that parses and is below
     /// <see cref="MisskeyVersionRule.MinimumBearerVersion"/> is too old (an unparsable version of a fork is accepted).
     /// </summary>
     /// <param name="host">The normalised server host</param>
@@ -81,6 +84,9 @@ public sealed class MisskeyApiClient(
                 break;
             case NetworkCallKind.RateLimited:
                 return new MisskeyProbe(MisskeyProbeKind.RateLimited, RetryAfterSeconds: reply.RetryAfterSeconds);
+            case NetworkCallKind.Gone:
+                logger.LogInformation("Misskey call {Route} found no Misskey server", MisskeyApiConstants.MetaRoute);
+                return new MisskeyProbe(MisskeyProbeKind.NotMisskey);
             default:
                 return new MisskeyProbe(MisskeyProbeKind.Unavailable);
         }
@@ -264,7 +270,8 @@ public sealed class MisskeyApiClient(
     private async Task<(MetaReply Reply, MisskeyServerInfo? Info)> ReadMetaAsync(string host, CancellationToken cancellationToken)
     {
         using var reply = await PostAsync(
-            Guid.Empty, MisskeyApiConstants.MetaRoute, host, MisskeyApiPaths.Meta, Serialize(new MetaBody()), null, cancellationToken);
+            Guid.Empty, MisskeyApiConstants.MetaRoute, host, MisskeyApiPaths.Meta, Serialize(new MetaBody()), null, cancellationToken,
+            notFoundIsGone: true);
         if (reply.Body is null)
         {
             return (new MetaReply(reply.Kind == NetworkCallKind.Ok ? NetworkCallKind.Failed : reply.Kind, reply.RetryAfterSeconds), null);
@@ -318,7 +325,8 @@ public sealed class MisskeyApiClient(
     }
 
     private async Task<NetworkReply> PostAsync(
-        Guid accountId, string route, string host, string path, string? json, string? token, CancellationToken cancellationToken)
+        Guid accountId, string route, string host, string path, string? json, string? token, CancellationToken cancellationToken,
+        bool notFoundIsGone = false)
     {
         if (NetworkHostRule.Normalize(host) is not { } normalised || !string.Equals(normalised, host, StringComparison.Ordinal))
         {
@@ -343,7 +351,7 @@ public sealed class MisskeyApiClient(
             request.Headers.Authorization = new AuthenticationHeaderValue(MisskeyApiConstants.BearerScheme, token);
         }
 
-        var reply = await BoundedJsonResponse.SendAsync(client, request, false, options, cancellationToken);
+        var reply = await BoundedJsonResponse.SendAsync(client, request, notFoundIsGone, options, cancellationToken);
         NetworkCallLog.EndedIfFailed(logger, route, accountId, reply);
         return reply;
     }
