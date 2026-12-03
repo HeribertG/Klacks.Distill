@@ -47,6 +47,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeModelProviderForeignKey = "20261129001128_LlmModelSyncLog";
     private const string MigrationBeforeWebSearches = "20261129211717_SpeechSetting";
     private const string MigrationBeforeSwitchRemoval = "20261201192010_TelegramHandsOutText";
+    private const string MigrationBeforePollingSchedule = "20261202144654_HackerNewsSource";
     private const string MigrationBeforeSpokenReplies = "20261202090504_RemoveAssistantPseudonymizeSetting";
     private const string MigrationBeforeTelegramText = "20261201162512_TelegramModeChoice";
     private const string TelegramTextReferenceId = "99999999-9999-9999-9999-999999999999";
@@ -107,6 +108,28 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<int>(
                 "SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE conname = 'ck_speech_setting_reply_voice'").SingleAsync())
             .ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_settings_row_stored_before_the_polling_columns_is_on_with_no_interval_and_going_back_drops_the_columns()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforePollingSchedule);
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO distill_setting (id, note_language, daily_token_budget, updated_utc) VALUES (1, 'de', 1000, now())");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<bool>("SELECT auto_polling_enabled AS \"Value\" FROM distill_setting").SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM distill_setting WHERE poll_interval_minutes IS NULL")
+            .SingleAsync()).ShouldBe(1);
+        (await context.Database.SqlQueryRaw<string>("SELECT note_language AS \"Value\" FROM distill_setting").SingleAsync()).ShouldBe("de");
+
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforePollingSchedule);
+
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'distill_setting' AND column_name IN ('auto_polling_enabled', 'poll_interval_minutes')")
+            .SingleAsync()).ShouldBe(0);
     }
 
     [TestCase("http://localhost:5095/", true)]
