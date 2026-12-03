@@ -11,4 +11,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="State">Where the pairing stands</param>
 /// <param name="ReceivedUtc">When the owner's message was sent, only once it was received</param>
 /// <param name="ChatIdEnding">The last digits of the chat that wrote, only once a message was received</param>
-public sealed record BotPairingStatus(BotPairingState State, DateTime? ReceivedUtc, string? ChatIdEnding);
+public sealed record BotPairingStatus(BotPairingState State, DateTime? ReceivedUtc, string? ChatIdEnding)
+{
+    public override string ToString() => nameof(BotPairingStatus);
+}

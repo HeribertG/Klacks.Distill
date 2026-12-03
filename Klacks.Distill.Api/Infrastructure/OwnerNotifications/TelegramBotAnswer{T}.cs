@@ -14,4 +14,7 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 internal sealed record TelegramBotAnswer<T>(
     [property: JsonPropertyName("ok")] bool? Ok,
     [property: JsonPropertyName("result")] T? Result,
-    [property: JsonPropertyName("parameters")] TelegramBotErrorParameters? Parameters);
+    [property: JsonPropertyName("parameters")] TelegramBotErrorParameters? Parameters)
+{
+    public override string ToString() => nameof(TelegramBotAnswer<T>);
+}

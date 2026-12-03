@@ -32,4 +32,7 @@ public sealed record OwnerNotificationSettingsSummary(
     OwnerNotificationChannelState ChannelState,
     DateTime? LastSentUtc,
     string QuietHours,
-    string TimeZoneId);
+    string TimeZoneId)
+{
+    public override string ToString() => nameof(OwnerNotificationSettingsSummary);
+}

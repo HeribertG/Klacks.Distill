@@ -9,4 +9,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// </summary>
 /// <param name="Outcome">How the call ended; only <c>Delivered</c> carries a name</param>
 /// <param name="UserName">The bot's public name, otherwise null</param>
-public sealed record BotIdentity(OwnerNotificationDeliveryOutcome Outcome, string? UserName);
+public sealed record BotIdentity(OwnerNotificationDeliveryOutcome Outcome, string? UserName)
+{
+    public override string ToString() => nameof(BotIdentity);
+}

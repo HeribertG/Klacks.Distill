@@ -11,4 +11,7 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// <param name="Type">The kind of chat, <c>private</c> for a one-to-one chat</param>
 internal sealed record TelegramBotChat(
     [property: JsonPropertyName("id")] long Id,
-    [property: JsonPropertyName("type")] string? Type);
+    [property: JsonPropertyName("type")] string? Type)
+{
+    public override string ToString() => nameof(TelegramBotChat);
+}

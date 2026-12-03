@@ -15,4 +15,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="Test">The test message</param>
 public sealed record OwnerNotificationTemplateSet(
     string Header, string DeadlineSoon, string SignInLost, string FetchFailing, string BudgetUsedUp,
-    string OpenLink, string NoLink, string Test);
+    string OpenLink, string NoLink, string Test)
+{
+    public override string ToString() => nameof(OwnerNotificationTemplateSet);
+}

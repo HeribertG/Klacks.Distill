@@ -9,4 +9,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// part of it.
 /// </summary>
 /// <param name="Reason">The fixed word, sent as <c>code</c></param>
-public sealed record OwnerNotificationFailure([property: JsonPropertyName("code")] string Reason);
+public sealed record OwnerNotificationFailure([property: JsonPropertyName("code")] string Reason)
+{
+    public override string ToString() => nameof(OwnerNotificationFailure);
+}

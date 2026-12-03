@@ -11,4 +11,7 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// <param name="IsBot">True when the sender is a bot</param>
 internal sealed record TelegramBotUser(
     [property: JsonPropertyName("id")] long Id,
-    [property: JsonPropertyName("is_bot")] bool IsBot);
+    [property: JsonPropertyName("is_bot")] bool IsBot)
+{
+    public override string ToString() => nameof(TelegramBotUser);
+}

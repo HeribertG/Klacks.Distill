@@ -10,4 +10,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Outcome">How the call ended</param>
 /// <param name="NextOffset">The offset to ask with next time: past every message that was seen</param>
 /// <param name="Candidate">The chat that sent the pairing code, or null when none did</param>
-public sealed record BotPairingUpdatesRead(OwnerNotificationDeliveryOutcome Outcome, long NextOffset, BotPairingCandidate? Candidate);
+public sealed record BotPairingUpdatesRead(OwnerNotificationDeliveryOutcome Outcome, long NextOffset, BotPairingCandidate? Candidate)
+{
+    public override string ToString() => nameof(BotPairingUpdatesRead);
+}
