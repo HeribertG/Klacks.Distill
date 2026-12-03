@@ -35,7 +35,8 @@ namespace Klacks.Distill.Api.Infrastructure.Misskey;
 /// sign-in flag, the chat row unchanged.</para>
 /// <para>A refused token asks for a new sign-in and moves nothing; a rate limit, any other failure and the time limit stop the pass
 /// with their error. An item dated after the time of the pass is taken with the time of the pass. The backlog counts as walked only
-/// after a first read whose notification walk reached its end without any error.</para>
+/// after a first read whose notification walk reached its end without any error of the notification part (a time limit in the chat
+/// part does not matter).</para>
 /// </summary>
 internal sealed class MisskeyPass
 {
@@ -240,7 +241,7 @@ internal sealed class MisskeyPass
         }
 
         var messages = notes.Concat(chat).Select(ToMessage).ToList();
-        var walked = Context.IsFirstRead && (_endReached || _windowReached) && LastError is null;
+        var walked = Context.IsFirstRead && (_endReached || _windowReached) && _listError is null;
         return new ChatFetchResult(messages, CursorSet(NotificationRow(notes), chatRow), LastError, false, Skipped, walked);
     }
 

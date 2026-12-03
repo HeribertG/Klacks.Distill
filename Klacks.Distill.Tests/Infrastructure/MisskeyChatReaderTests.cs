@@ -493,6 +493,41 @@ public class MisskeyChatReaderTests
     }
 
     [Test]
+    public async Task A_time_limit_in_the_chat_part_still_reports_a_first_read_with_a_complete_notification_walk_as_walked()
+    {
+        AddRange(11, 13, n => Now.AddHours(-2).AddMinutes(n));
+        using var cancellation = new CancellationTokenSource();
+        _server.Handler.On(FakeMisskeyServer.ChatPath, _ =>
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        });
+
+        var result = await FetchAsync(Account(), cancellationToken: cancellation.Token);
+
+        result.LastError.ShouldBe(SourceAccountErrors.MisskeyTimeLimit);
+        result.BacklogWalked.ShouldBeTrue();
+        result.Messages.Count.ShouldBe(3);
+    }
+
+    [Test]
+    public async Task A_time_limit_in_the_notification_part_never_reports_the_backlog_as_walked()
+    {
+        AddRange(11, 13, n => Now.AddHours(-2).AddMinutes(n));
+        using var cancellation = new CancellationTokenSource();
+        _server.Handler.On(FakeMisskeyServer.ListPath, _ =>
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        });
+
+        var result = await FetchAsync(Account(), cancellationToken: cancellation.Token);
+
+        result.LastError.ShouldBe(SourceAccountErrors.MisskeyTimeLimit);
+        result.BacklogWalked.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task A_cancellation_before_anything_was_read_keeps_the_cursors_and_writes_the_time_limit()
     {
         using var cancellation = new CancellationTokenSource();
