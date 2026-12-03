@@ -163,7 +163,7 @@ public class PlatformMailPipelineTests
         var processor = new MessageProcessor(
             Substitute.For<ISourceAccountRepository>(), messages, Substitute.For<ILlmUsageRepository>(), _distiller,
             new FakeBulkChecker(), new FixedClock(Now),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
             new UsageRecordingBreaker(), NullLogger.Instance);
 
         var step = await processor.ProcessMessageAsync(
@@ -204,6 +204,6 @@ public class PlatformMailPipelineTests
             NullLogger<MailboxCredentialResolver>.Instance),
         new FixedClock(Now),
         new FakeLlmProviderFactory(),
-        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
         NullLogger<DistillPipeline>.Instance);
 }

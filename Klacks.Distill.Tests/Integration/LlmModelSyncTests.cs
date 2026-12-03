@@ -481,7 +481,7 @@ public class LlmModelSyncTests
             _endpoints,
             new LlmUsageRepository(context),
             new FixedClock(Now),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget, StartGreetingMode.Model)),
             _breaker,
             _gate,
             NullLogger<SyncLlmModelsCommandHandler>.Instance);

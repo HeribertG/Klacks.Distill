@@ -91,7 +91,7 @@ public class TelegramPipelineLeakTests
                 accounts, new MessageRepository(context), new LlmUsageRepository(context), new FakeSourceReader(),
                 new ChatSourceReaderRouter([new KindBoundChatReader(SourceKind.Slack, Substitute.For<IChatSourceReader>()), new KindBoundChatReader(SourceKind.Telegram, reader), new KindBoundChatReader(SourceKind.Mastodon, Substitute.For<IChatSourceReader>())]), new ChatCursorRepository(context), new FakeDistiller(),
                 new FakeBulkChecker(), credentials, clock, new FakeLlmProviderFactory(),
-                new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000)),
+                new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000, StartGreetingMode.Model)),
                 loggerFactory.CreateLogger<DistillPipeline>());
             await pipeline.RunOnceAsync(CancellationToken.None);
         }

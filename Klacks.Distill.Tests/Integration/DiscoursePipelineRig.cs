@@ -153,7 +153,7 @@ internal sealed class DiscoursePipelineRig : IDisposable
                 accounts, Protector, Substitute.For<IMicrosoftTokenClient>(), new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
                 Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }), new CapturingLogger<MailboxCredentialResolver>(Logs)),
             Clock, Llm,
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, TokenBudget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, TokenBudget, StartGreetingMode.Model)),
             new CapturingLogger<DistillPipeline>(Logs), Time);
     }
 

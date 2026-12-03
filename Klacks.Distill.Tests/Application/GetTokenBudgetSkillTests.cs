@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using NSubstitute;
 using Shouldly;
 using static Klacks.Distill.Tests.Application.AssistantSkillTestSupport;
@@ -40,7 +41,7 @@ public class GetTokenBudgetSkillTests
     {
         _usage.GetTotalTokensAsync(Today, Arg.Any<CancellationToken>()).Returns(used);
         _usage.GetWebSearchCountAsync(Today, Arg.Any<CancellationToken>()).Returns(3);
-        _settings.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveDistillSettings("de", budget));
+        _settings.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveDistillSettings("de", budget, StartGreetingMode.Model));
 
         var result = await new GetTokenBudgetSkill(_usage, _settings, _clock).ExecuteAsync(Call(), CancellationToken.None);
 

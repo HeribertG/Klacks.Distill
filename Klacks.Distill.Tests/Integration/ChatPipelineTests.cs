@@ -109,7 +109,7 @@ public class ChatPipelineTests
         var pipeline = new DistillPipeline(
             accounts, new MessageRepository(_context), new LlmUsageRepository(_context), _mailReader, _chatReader,
             new ChatCursorRepository(_context), _distiller, _bulkChecker, credentials, new FixedClock(Now), _llmFactory,
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
             NullLogger<DistillPipeline>.Instance);
 
         await pipeline.RunOnceAsync(CancellationToken.None);
@@ -140,7 +140,7 @@ public class ChatPipelineTests
         var pipeline = new DistillPipeline(
             accounts, new MessageRepository(_context), new LlmUsageRepository(_context), _mailReader, _chatReader,
             new ChatCursorRepository(_context), _distiller, _bulkChecker, credentials, new FixedClock(Now), _llmFactory,
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
             NullLogger<DistillPipeline>.Instance);
 
         await pipeline.RunOnceAsync(CancellationToken.None);
@@ -399,7 +399,7 @@ public class ChatPipelineTests
         _chatReader.MessagesByAccount[SlackAccount] =
             [Chat(1, ChatContext.DirectMessage, "Kommst du morgen?"), Chat(2, ChatContext.ThreadReply), Chat(3, ChatContext.Mention, isBulk: true)];
 
-        var result = await CreatePipeline(settings: new EffectiveDistillSettings("de", 0), realModelComponents: true)
+        var result = await CreatePipeline(settings: new EffectiveDistillSettings("de", 0, StartGreetingMode.Model), realModelComponents: true)
             .RunOnceAsync(CancellationToken.None);
 
         result.Notified.ShouldBe(3);
@@ -430,7 +430,7 @@ public class ChatPipelineTests
         await SetModeAsync(SourceProcessingMode.NotifyOnly, previewEnabled: false);
         _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.DirectMessage, "should never be stored")];
 
-        await CreatePipeline(settings: new EffectiveDistillSettings("de", Budget)).RunOnceAsync(CancellationToken.None);
+        await CreatePipeline(settings: new EffectiveDistillSettings("de", Budget, StartGreetingMode.Model)).RunOnceAsync(CancellationToken.None);
 
         await using var check = TestDatabase.CreateContext();
         var note = await check.MessageNotes.SingleAsync();
@@ -444,7 +444,7 @@ public class ChatPipelineTests
         await SetModeAsync(SourceProcessingMode.NotifyOnly, previewEnabled: false);
         _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.Mention) with { SenderName = string.Empty }];
 
-        await CreatePipeline(settings: new EffectiveDistillSettings("en", Budget)).RunOnceAsync(CancellationToken.None);
+        await CreatePipeline(settings: new EffectiveDistillSettings("en", Budget, StartGreetingMode.Model)).RunOnceAsync(CancellationToken.None);
 
         await using var check = TestDatabase.CreateContext();
         var note = await check.MessageNotes.SingleAsync();
@@ -491,7 +491,7 @@ public class ChatPipelineTests
         await SetModeAsync(SourceProcessingMode.NotifyOnly, previewEnabled: true);
         _chatReader.MessagesByAccount[SlackAccount] = [];
         _chatReader.StoredMessages[waiting.ExternalId] = waiting;
-        var result = await CreatePipeline(settings: new EffectiveDistillSettings("en", 0)).RunOnceAsync(CancellationToken.None);
+        var result = await CreatePipeline(settings: new EffectiveDistillSettings("en", 0, StartGreetingMode.Model)).RunOnceAsync(CancellationToken.None);
 
         result.Notified.ShouldBe(1);
         result.Distilled.ShouldBe(0);
@@ -714,7 +714,7 @@ public class ChatPipelineTests
         var logs = new LogCapture();
         var processor = new MessageProcessor(
             new SourceAccountRepository(context), new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker,
-            new FixedClock(Now), new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)), new UsageRecordingBreaker(),
+            new FixedClock(Now), new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget, StartGreetingMode.Model)), new UsageRecordingBreaker(),
             new CapturingLogger<DistillPipeline>(logs));
         var llm = await _llmFactory.ResolveDefaultAsync(CancellationToken.None);
         var counters = new PipelineCounters();
@@ -743,7 +743,7 @@ public class ChatPipelineTests
             .Returns(new AccountProcessingState(account.Kind, account.ProcessingMode, account.NotifyPreviewEnabled, IsEnabled: true));
         var processor = new MessageProcessor(
             accounts, new MessageRepository(context), new LlmUsageRepository(context), _distiller, _bulkChecker, new FixedClock(Now),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget)), new UsageRecordingBreaker(), NullLogger.Instance);
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", Budget, StartGreetingMode.Model)), new UsageRecordingBreaker(), NullLogger.Instance);
         var counters = new PipelineCounters();
         var llm = await _llmFactory.ResolveDefaultAsync(CancellationToken.None);
 
@@ -869,7 +869,7 @@ public class ChatPipelineTests
         await SetModeAsync(mode, previewEnabled: false);
         _chatReader.MessagesByAccount[SlackAccount] = [Chat(1, ChatContext.GroupMessage)];
 
-        await CreatePipeline(settings: new EffectiveDistillSettings(language, Budget)).RunOnceAsync(CancellationToken.None);
+        await CreatePipeline(settings: new EffectiveDistillSettings(language, Budget, StartGreetingMode.Model)).RunOnceAsync(CancellationToken.None);
 
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.SingleAsync()).Subject.ShouldBe(expectedSubject);
@@ -889,7 +889,7 @@ public class ChatPipelineTests
             Chat(2, ChatContext.Mention) with { Subject = string.Empty },
         ];
 
-        await CreatePipeline(settings: new EffectiveDistillSettings("de", Budget)).RunOnceAsync(CancellationToken.None);
+        await CreatePipeline(settings: new EffectiveDistillSettings("de", Budget, StartGreetingMode.Model)).RunOnceAsync(CancellationToken.None);
 
         await using var check = TestDatabase.CreateContext();
         (await check.MessageRefs.ToListAsync()).ShouldAllBe(message => message.Subject == string.Empty);
@@ -934,7 +934,7 @@ public class ChatPipelineTests
             NullLogger<MailboxCredentialResolver>.Instance),
         new FixedClock(Now),
         _llmFactory,
-        new FixedDistillSettingsProvider(settings ?? new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+        new FixedDistillSettingsProvider(settings ?? new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
         logger ?? NullLogger<DistillPipeline>.Instance);
 
     private SourceAccount NewMailAccount() => new()

@@ -636,7 +636,7 @@ public class OwnerNotificationDetectorTests
 
     private async Task<IReadOnlyList<OwnerNotificationCondition>> DetectAsync()
     {
-        var settings = new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", _budget));
+        var settings = new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", _budget, StartGreetingMode.Model));
         var detector = new OwnerNotificationDetector(
             _source, new FixedClock(_now), _schedule, _usage, settings, _breaker, _status);
         return await detector.DetectAsync(CancellationToken.None);

@@ -143,7 +143,7 @@ internal sealed class HackerNewsPipelineRig : IDisposable
                 new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
                 Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }), new CapturingLogger<MailboxCredentialResolver>(Logs)),
             Clock, Llm,
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, TokenBudget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, TokenBudget, StartGreetingMode.Model)),
             new CapturingLogger<DistillPipeline>(Logs), Time);
     }
 

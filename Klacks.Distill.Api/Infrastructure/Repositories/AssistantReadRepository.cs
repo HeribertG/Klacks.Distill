@@ -192,6 +192,16 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
             rows = hasDeadline ? rows.Where(row => row.Note.Deadline != null) : rows.Where(row => row.Note.Deadline == null);
         }
 
+        if (query.DeadlineFrom is { } deadlineFrom)
+        {
+            rows = rows.Where(row => row.Note.Deadline != null && row.Note.Deadline >= deadlineFrom);
+        }
+
+        if (query.DeadlineBefore is { } deadlineBefore)
+        {
+            rows = rows.Where(row => row.Note.Deadline != null && row.Note.Deadline < deadlineBefore);
+        }
+
         if (query.ReceivedSinceUtc is { } since)
         {
             rows = rows.Where(row => row.Message.ReceivedUtc >= since);

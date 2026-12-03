@@ -8,6 +8,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Tests.Integration;
@@ -24,6 +25,7 @@ public class SettingsApiTests
     private const string LanguageProperty = "noteLanguage";
     private const string BudgetProperty = "dailyTokenBudget";
     private const string UsedProperty = "tokensUsedToday";
+    private const string StartGreetingProperty = "startGreeting";
     private const string PollingPath = "/api/settings/polling";
     private const string PollingSwitchProperty = "autoPollingEnabled";
     private const string PollingIntervalProperty = "pollIntervalMinutes";
@@ -73,7 +75,8 @@ public class SettingsApiTests
         settings.GetProperty(LanguageProperty).GetString().ShouldBe(NoteLanguageRule.Resolve(configured.NoteLanguage));
         settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(configured.DailyTokenBudget);
         settings.GetProperty(UsedProperty).GetInt32().ShouldBe(UsedInput + UsedOutput);
-        settings.EnumerateObject().Select(property => property.Name).ShouldBe([LanguageProperty, BudgetProperty, UsedProperty], ignoreOrder: true);
+        settings.EnumerateObject().Select(property => property.Name).ShouldBe([LanguageProperty, BudgetProperty, UsedProperty, StartGreetingProperty], ignoreOrder: true);
+        settings.GetProperty(StartGreetingProperty).GetString().ShouldBe("Model");
     }
 
     [Test]
@@ -84,7 +87,7 @@ public class SettingsApiTests
 
         var settings = await GetAsync();
         settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(Budget);
-        settings.EnumerateObject().Select(property => property.Name).ShouldBe([LanguageProperty, BudgetProperty, UsedProperty], ignoreOrder: true);
+        settings.EnumerateObject().Select(property => property.Name).ShouldBe([LanguageProperty, BudgetProperty, UsedProperty, StartGreetingProperty], ignoreOrder: true);
         settings.TryGetProperty(FormerSwitchProperty, out _).ShouldBeFalse();
         await using var scope = _factory.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<DistillDbContext>();
@@ -105,7 +108,7 @@ public class SettingsApiTests
 
         settings.GetProperty(LanguageProperty).GetString().ShouldBe(Language);
         settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(Budget);
-        effective.ShouldBe(new EffectiveDistillSettings(Language, Budget));
+        effective.ShouldBe(new EffectiveDistillSettings(Language, Budget, StartGreetingMode.Model));
     }
 
     [Test]
@@ -115,6 +118,70 @@ public class SettingsApiTests
             .ShouldBe(HttpStatusCode.NoContent);
 
         (await GetAsync()).GetProperty(BudgetProperty).GetInt32().ShouldBe(0);
+    }
+
+    [TestCase("Off", StartGreetingMode.Off)]
+    [TestCase("TemplateOnly", StartGreetingMode.TemplateOnly)]
+    [TestCase("Model", StartGreetingMode.Model)]
+    public async Task The_start_greeting_mode_is_stored_shown_and_effective(string sent, StartGreetingMode expected)
+    {
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget, startGreeting = sent }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = await GetAsync();
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var effective = await scope.ServiceProvider.GetRequiredService<IDistillSettingsProvider>().GetAsync(CancellationToken.None);
+
+        settings.GetProperty(StartGreetingProperty).GetString().ShouldBe(sent);
+        effective.ShouldBe(new EffectiveDistillSettings(Language, Budget, expected));
+    }
+
+    [Test]
+    public async Task A_save_without_the_start_greeting_field_or_with_null_keeps_the_stored_mode()
+    {
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget, startGreeting = "Off" })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = "de", dailyTokenBudget = Budget + 1 })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        (await GetAsync()).GetProperty(StartGreetingProperty).GetString().ShouldBe("Off");
+
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = "de", dailyTokenBudget = Budget + 2, startGreeting = (string?)null }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var settings = await GetAsync();
+        settings.GetProperty(StartGreetingProperty).GetString().ShouldBe("Off");
+        settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(Budget + 2);
+    }
+
+    [Test]
+    public async Task A_save_of_the_start_greeting_never_overwrites_the_other_values_and_the_other_saves_never_overwrite_it()
+    {
+        (await _client.PutAsJsonAsync(SettingsPath, new { noteLanguage = Language, dailyTokenBudget = Budget, startGreeting = "TemplateOnly" }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsJsonAsync(PollingPath, new { autoPollingEnabled = false, pollIntervalMinutes = StoredInterval })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = await GetAsync();
+        var polling = await _client.GetFromJsonAsync<JsonElement>(PollingPath);
+
+        settings.GetProperty(StartGreetingProperty).GetString().ShouldBe("TemplateOnly");
+        settings.GetProperty(LanguageProperty).GetString().ShouldBe(Language);
+        settings.GetProperty(BudgetProperty).GetInt32().ShouldBe(Budget);
+        polling.GetProperty(PollingSwitchProperty).GetBoolean().ShouldBeFalse();
+    }
+
+    [TestCase("\"Nope\"")]
+    [TestCase("7")]
+    [TestCase("-1")]
+    [TestCase("true")]
+    public async Task An_undefined_start_greeting_mode_is_refused_and_nothing_is_stored(string value)
+    {
+        using var content = new StringContent(
+            $"{{\"noteLanguage\":\"{Language}\",\"dailyTokenBudget\":{Budget},\"startGreeting\":{value}}}", System.Text.Encoding.UTF8, "application/json");
+
+        (await _client.PutAsync(SettingsPath, content)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        (await GetAsync()).GetProperty(BudgetProperty).GetInt32().ShouldNotBe(Budget);
     }
 
     [TestCase("Deutsch", 10)]

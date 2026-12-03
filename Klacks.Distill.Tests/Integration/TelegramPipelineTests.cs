@@ -698,7 +698,7 @@ public class TelegramPipelineTests
         return new DistillPipeline(
             accounts, new MessageRepository(context), new LlmUsageRepository(context), _mailReader, router, new ChatCursorRepository(context),
             realModelComponents ? new MessageDistiller() : _distiller, realModelComponents ? new BulkRelevanceChecker() : new FakeBulkChecker(),
-            credentials, now, _llmFactory, new FixedDistillSettingsProvider(new EffectiveDistillSettings(noteLanguage, budget)),
+            credentials, now, _llmFactory, new FixedDistillSettingsProvider(new EffectiveDistillSettings(noteLanguage, budget, StartGreetingMode.Model)),
             logs.CreateLogger<DistillPipeline>(), timeProvider);
     }
 }

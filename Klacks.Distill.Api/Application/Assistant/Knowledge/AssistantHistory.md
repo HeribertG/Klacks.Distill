@@ -8,4 +8,6 @@ What is stored: the owner's questions and the assistant's final answers, as plai
 
 The assistant sees at most the last ten stored messages as context for a new question.
 
+The start greeting is never stored in the history.
+
 The history lives in the same database as the notes. Everything in it can be deleted with the delete command.

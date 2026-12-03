@@ -170,6 +170,40 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("stepped back");
     }
 
+    [Test]
+    public void The_start_greeting_nugget_names_the_rules_the_owner_decided_on()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.StartGreeting);
+
+        text.ShouldContain("first greeting of each installation day");
+        text.ShouldContain("short");
+        text.ShouldContain("never the model");
+        text.ShouldContain("not part of the history");
+        text.ShouldContain("Template only");
+        text.ShouldContain("Off");
+        text.ShouldContain("6 seconds");
+        text.ShouldContain("400 characters");
+        text.ShouldContain("Never a name");
+        text.ShouldContain("not even the owner's");
+        text.ShouldContain("same daily budget");
+        text.ShouldContain("about 400 tokens");
+        text.ShouldContain("excluded from AI");
+        text.ShouldContain("notify-only");
+        text.ShouldContain("play icon");
+        text.ShouldContain("browser already allowed sound");
+        text.ShouldContain("restart of Distill");
+    }
+
+    [Test]
+    public void The_other_nuggets_mention_the_start_greeting_where_it_changes_what_they_say()
+    {
+        _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel).ShouldContain("The start greeting sends only counts");
+        _knowledge.Read(DistillKnowledgeTopic.TokenBudget).ShouldContain("The start greeting is one more small model call");
+        _knowledge.Read(DistillKnowledgeTopic.SpokenReplies).ShouldContain("The start greeting is the one text that is not an answer");
+        _knowledge.Read(DistillKnowledgeTopic.AssistantHistory).ShouldContain("The start greeting is never stored");
+        _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain("start greeting");
+    }
+
     [TestCase(DistillKnowledgeTopic.WhatTheAssistantCanDo)]
     [TestCase(DistillKnowledgeTopic.DistillNeverSends)]
     public void No_nugget_still_calls_the_assistant_read_only(DistillKnowledgeTopic topic)

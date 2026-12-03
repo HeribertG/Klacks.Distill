@@ -33,7 +33,7 @@ internal sealed class AssistantTurnHarness
         Provider = provider;
         Skills = skills;
         _resolver.ResolveAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<AssistantLlm?>(new AssistantLlm(Provider, Session, ModelId)));
-        Settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(new EffectiveDistillSettings("en", Budget)));
+        Settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(new EffectiveDistillSettings("en", Budget, StartGreetingMode.Model)));
     }
 
     /// <summary>

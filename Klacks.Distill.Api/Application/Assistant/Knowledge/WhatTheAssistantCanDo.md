@@ -10,7 +10,7 @@ It can:
 - list failed messages and bulk messages;
 - report today's token use against the daily token budget;
 - list and explain Distill's own notifications to the owner (list_owner_notifications: which situations are open, whether the Telegram channel works, whether it is quiet now and when the next message may go); it cannot send them;
-- explain how Distill works (these knowledge texts);
+- explain how Distill works (these knowledge texts), also its start greeting (a short friendly greeting when Distill is opened, with a few counts: new notes, deadlines, urgent notes);
 - listen (the microphone icon turns a spoken question into text in the input field) and read its answers aloud with a local voice, when the owner set up the local speech service.
 
 It can also do a few things (see "assistant actions"): start a fetch now, mark notes done or not done, keep notes open, and set the daily token limit, the note language, spoken replies and the reply voice, and switch automatic reading on or off or change its interval. Most of them run only after the owner confirms the card Distill shows. It cannot send anything, change an importance, delete anything, or touch an account, a password, a key or what goes to the model; for those the owner uses the Distill pages.

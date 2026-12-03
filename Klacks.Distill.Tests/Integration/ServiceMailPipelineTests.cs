@@ -351,7 +351,7 @@ public class ServiceMailPipelineTests
             NullLogger<MailboxCredentialResolver>.Instance),
         new FixedClock(Now),
         _llm,
-        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget)),
+        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget, StartGreetingMode.Model)),
         NullLogger<DistillPipeline>.Instance,
         verdictProviders: rows);
 }

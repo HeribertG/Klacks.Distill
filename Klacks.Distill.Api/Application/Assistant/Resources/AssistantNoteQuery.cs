@@ -8,7 +8,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Resources;
 
 /// <summary>
 /// The filters of a model-facing note list. Every filter is optional and they combine with AND. <see cref="ReceivedSinceUtc"/> is
-/// inclusive, <see cref="ReceivedBeforeUtc"/> exclusive. <see cref="Take"/> is cut to between one and
+/// inclusive, <see cref="ReceivedBeforeUtc"/> exclusive; <see cref="DeadlineFrom"/> is inclusive and <see cref="DeadlineBefore"/>
+/// exclusive, and either one leaves out a note without a deadline. <see cref="Take"/> is cut to between one and
 /// <see cref="AssistantDefaults.MaxListItems"/>.
 /// </summary>
 public sealed record AssistantNoteQuery
@@ -26,6 +27,10 @@ public sealed record AssistantNoteQuery
     public DateTime? ReceivedSinceUtc { get; init; }
 
     public DateTime? ReceivedBeforeUtc { get; init; }
+
+    public DateOnly? DeadlineFrom { get; init; }
+
+    public DateOnly? DeadlineBefore { get; init; }
 
     public NoteSort Sort { get; init; } = NoteSort.Importance;
 

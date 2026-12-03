@@ -53,7 +53,7 @@ public class MessageProcessorForgedMailTests
         var processor = new MessageProcessor(
             Substitute.For<ISourceAccountRepository>(), messages, Substitute.For<ILlmUsageRepository>(), new FakeDistiller(),
             new FakeBulkChecker(), new FixedClock(Now),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
             new UsageRecordingBreaker(), NullLogger.Instance);
 
         var step = await processor.ProcessMessageAsync(account, Mail(), null, counters, readMode, CancellationToken.None);
@@ -79,7 +79,7 @@ public class MessageProcessorForgedMailTests
         var processor = new MessageProcessor(
             Substitute.For<ISourceAccountRepository>(), Substitute.For<IMessageRepository>(), Substitute.For<ILlmUsageRepository>(),
             new FakeDistiller(), new FakeBulkChecker(), new FixedClock(Now),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
             new UsageRecordingBreaker(), NullLogger.Instance, rows);
         var lines = block == nameof(AuthenticityFixtures.GmailForgedFor)
             ? AuthenticityFixtures.GmailForgedFor(KnownServices.LinkedInDomain)

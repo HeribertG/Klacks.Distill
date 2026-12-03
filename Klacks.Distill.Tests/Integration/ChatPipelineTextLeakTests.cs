@@ -88,7 +88,7 @@ public class ChatPipelineTextLeakTests
                 new InMemoryMicrosoftAccessTokenCache(TimeProvider.System), Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }),
                 new CapturingLogger<MailboxCredentialResolver>(logs)),
             new FixedClock(Now), new FakeLlmProviderFactory(),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000, StartGreetingMode.Model)),
             new CapturingLogger<DistillPipeline>(logs));
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
@@ -151,7 +151,7 @@ public class ChatPipelineTextLeakTests
                 new InMemoryMicrosoftAccessTokenCache(TimeProvider.System), Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }),
                 new CapturingLogger<MailboxCredentialResolver>(logs)),
             new FixedClock(Now), new FakeLlmProviderFactory(),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000, StartGreetingMode.Model)),
             new CapturingLogger<DistillPipeline>(logs));
 
         await pipeline.RunOnceAsync(CancellationToken.None);

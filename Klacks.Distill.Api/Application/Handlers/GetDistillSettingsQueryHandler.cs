@@ -20,6 +20,6 @@ public sealed class GetDistillSettingsQueryHandler(IDistillSettingsProvider sett
     {
         var effective = await settings.GetAsync(cancellationToken);
         var used = await usage.GetTotalTokensAsync(clock.Today, cancellationToken);
-        return new DistillSettingsSummary(effective.NoteLanguage, effective.DailyTokenBudget, used);
+        return new DistillSettingsSummary(effective.NoteLanguage, effective.DailyTokenBudget, used, effective.StartGreeting);
     }
 }

@@ -24,4 +24,5 @@ public enum DistillKnowledgeTopic
     AutomaticReading,
     AssistantActions,
     OwnerNotifications,
+    StartGreeting,
 }

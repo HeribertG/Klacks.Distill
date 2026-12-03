@@ -269,7 +269,7 @@ public class RetentionFloorProcessorTests
                 accounts, _protector, Substitute.For<IMicrosoftTokenClient>(), new InMemoryMicrosoftAccessTokenCache(TimeProvider.System),
                 Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }), NullLogger<MailboxCredentialResolver>.Instance),
             _clock, new FakeLlmProviderFactory(),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000, StartGreetingMode.Model)),
             NullLogger<DistillPipeline>.Instance);
         return await pipeline.RunOnceAsync(CancellationToken.None);
     }

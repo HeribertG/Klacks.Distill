@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Services;
@@ -17,5 +18,6 @@ internal static class EffectiveDistillSettingsRule
     internal static EffectiveDistillSettings Resolve(DistillSetting? stored, DistillOptions options) =>
         new(
             NoteLanguageRule.Resolve(stored?.NoteLanguage ?? options.NoteLanguage),
-            stored?.DailyTokenBudget ?? options.DailyTokenBudget);
+            stored?.DailyTokenBudget ?? options.DailyTokenBudget,
+            stored?.StartGreeting ?? StartGreetingMode.Model);
 }

@@ -66,7 +66,7 @@ internal sealed class SupervisorHarness : IAsyncDisposable
         services.AddDbContext<DistillDbContext>(options => TestDatabase.Configure(options).AddInterceptors(Outage));
         services.AddSingleton<TimeProvider>(Clock);
         services.AddSingleton<IDistillClock>(new FixedClock(Now));
-        services.AddSingleton<IDistillSettingsProvider>(new FixedDistillSettingsProvider(new EffectiveDistillSettings("de", 0)));
+        services.AddSingleton<IDistillSettingsProvider>(new FixedDistillSettingsProvider(new EffectiveDistillSettings("de", 0, StartGreetingMode.Model)));
         services.AddSingleton<ISecretProtector>(Protector);
         services.AddSingleton<IMessageDistiller>(Distiller);
         services.AddSingleton<IBulkRelevanceChecker>(new FakeBulkChecker());

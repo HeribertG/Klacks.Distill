@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -74,6 +75,14 @@ public sealed class DistillSettingsRepository(DistillDbContext context) : IDisti
                 .SetProperty(setting => setting.PollIntervalMinutes, pollIntervalMinutes)
                 .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
             new DistillSetting { Id = SingleRowIds.DistillSetting, PollIntervalMinutes = pollIntervalMinutes, UpdatedUtc = updatedUtc },
+            cancellationToken);
+
+    public Task SaveStartGreetingAsync(StartGreetingMode startGreeting, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        UpsertAsync(
+            setters => setters
+                .SetProperty(setting => setting.StartGreeting, startGreeting)
+                .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+            new DistillSetting { Id = SingleRowIds.DistillSetting, StartGreeting = startGreeting, UpdatedUtc = updatedUtc },
             cancellationToken);
 
     private async Task UpsertAsync(

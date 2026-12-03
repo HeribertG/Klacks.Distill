@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -34,7 +35,7 @@ public class DistillSettingsProviderTests
 
         var settings = await NewProvider(ConfiguredLanguage).GetAsync(CancellationToken.None);
 
-        settings.ShouldBe(new EffectiveDistillSettings(ConfiguredLanguage, ConfiguredBudget));
+        settings.ShouldBe(new EffectiveDistillSettings(ConfiguredLanguage, ConfiguredBudget, StartGreetingMode.Model));
     }
 
     [Test]
@@ -44,7 +45,7 @@ public class DistillSettingsProviderTests
 
         var settings = await NewProvider(ConfiguredLanguage).GetAsync(CancellationToken.None);
 
-        settings.ShouldBe(new EffectiveDistillSettings(StoredLanguage, ConfiguredBudget));
+        settings.ShouldBe(new EffectiveDistillSettings(StoredLanguage, ConfiguredBudget, StartGreetingMode.Model));
     }
 
     [Test]

@@ -53,7 +53,7 @@ public class ProviderWebSearchTests
         _clock = Substitute.For<IDistillClock>();
         _clock.Today.Returns(Today);
         _distillSettings = Substitute.For<IDistillSettingsProvider>();
-        _distillSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => new EffectiveDistillSettings("de", _budget));
+        _distillSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => new EffectiveDistillSettings("de", _budget, StartGreetingMode.Model));
         _breaker = new UsageRecordingBreaker();
         _client = new FakeProviderWebSearchClient { Answer = Answered(ValidAnswer) };
     }

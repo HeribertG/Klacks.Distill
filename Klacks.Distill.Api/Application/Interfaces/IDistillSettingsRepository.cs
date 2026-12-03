@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
@@ -48,4 +49,10 @@ public interface IDistillSettingsRepository
     /// Changes the polling interval only; without a stored row it inserts one that holds only the interval (the switch stays on).
     /// </summary>
     Task SavePollIntervalAsync(int pollIntervalMinutes, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the start greeting mode only; without a stored row it inserts one that holds only the mode, so every other value keeps
+    /// following the configuration.
+    /// </summary>
+    Task SaveStartGreetingAsync(StartGreetingMode startGreeting, DateTime updatedUtc, CancellationToken cancellationToken);
 }

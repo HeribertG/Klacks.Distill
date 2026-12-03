@@ -64,7 +64,7 @@ internal sealed class IntakeHarness
         var context = new DistillDbContext(builder.Options);
         var intake = new LinkedDeviceIntake(
             new SourceAccountRepository(context), new MessageRepository(context), new LlmUsageRepository(context), Distiller, BulkChecker,
-            DistillClock, new FixedDistillSettingsProvider(new EffectiveDistillSettings(NoteLanguage, 0)), new UsageRecordingBreaker(),
+            DistillClock, new FixedDistillSettingsProvider(new EffectiveDistillSettings(NoteLanguage, 0, StartGreetingMode.Model)), new UsageRecordingBreaker(),
             Lock, Clock, new CapturingLogger<LinkedDeviceIntake>(Logs));
         return (intake, context);
     }

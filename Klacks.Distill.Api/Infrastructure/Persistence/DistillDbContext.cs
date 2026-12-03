@@ -188,6 +188,7 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint("ck_distill_setting_single_row", $"id = {SingleRowIds.DistillSetting}"));
             entity.Property(setting => setting.Id).ValueGeneratedNever();
             entity.Property(setting => setting.AutoPollingEnabled).HasDefaultValue(true).HasSentinel(true);
+            entity.Property(setting => setting.StartGreeting).HasConversion<short>();
         });
 
         modelBuilder.Entity<AssistantMessage>(entity =>

@@ -814,7 +814,7 @@ public class SlackBacklogTests
                 new InMemoryMicrosoftAccessTokenCache(TimeProvider.System), Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }),
                 NullLogger<MailboxCredentialResolver>.Instance),
             _clock, new FakeLlmProviderFactory(),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000, StartGreetingMode.Model)),
             NullLogger<DistillPipeline>.Instance, _time);
     }
 

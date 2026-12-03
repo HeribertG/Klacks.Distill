@@ -222,7 +222,7 @@ public class RetentionFloorTelegramTests
         return new DistillPipeline(
             accounts, new MessageRepository(context), new LlmUsageRepository(context), new FakeSourceReader(), router,
             new ChatCursorRepository(context), new FakeDistiller(), new FakeBulkChecker(), credentials, _clock, new FakeLlmProviderFactory(),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000, StartGreetingMode.Model)),
             NullLogger<DistillPipeline>.Instance);
     }
 }

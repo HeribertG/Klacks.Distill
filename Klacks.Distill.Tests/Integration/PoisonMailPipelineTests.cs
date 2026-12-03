@@ -680,6 +680,6 @@ public class PoisonMailPipelineTests
             NullLogger<MailboxCredentialResolver>.Instance),
         new FixedClock(Now),
         new FakeLlmProviderFactory(),
-        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
         logger ?? NullLogger<DistillPipeline>.Instance);
 }

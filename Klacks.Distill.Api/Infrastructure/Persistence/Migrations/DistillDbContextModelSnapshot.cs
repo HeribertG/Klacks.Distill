@@ -193,6 +193,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("poll_interval_minutes");
 
+                    b.Property<short?>("StartGreeting")
+                        .HasColumnType("smallint")
+                        .HasColumnName("start_greeting");
+
                     b.Property<DateTime>("UpdatedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_utc");

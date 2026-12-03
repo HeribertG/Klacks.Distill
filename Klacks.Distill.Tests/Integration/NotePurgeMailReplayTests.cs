@@ -151,7 +151,7 @@ public class NotePurgeMailReplayTests
             NullLogger<MailboxCredentialResolver>.Instance),
         _clock,
         new FakeLlmProviderFactory(),
-        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000)),
+        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 1000, StartGreetingMode.Model)),
         NullLogger<DistillPipeline>.Instance);
 
     private static SourceMessage Message(long uid) => new(

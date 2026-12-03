@@ -48,7 +48,7 @@ public class LinkedDevicePipelineSkipTests
         var pipeline = new DistillPipeline(
             new SourceAccountRepository(context), new MessageRepository(context), new LlmUsageRepository(context), reader, chatReader,
             new ChatCursorRepository(context), new FakeDistiller(), new FakeBulkChecker(), credentials, new FixedClock(Now),
-            new FakeLlmProviderFactory(), new FixedDistillSettingsProvider(new EffectiveDistillSettings("de", 0)),
+            new FakeLlmProviderFactory(), new FixedDistillSettingsProvider(new EffectiveDistillSettings("de", 0, StartGreetingMode.Model)),
             NullLogger<DistillPipeline>.Instance);
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);

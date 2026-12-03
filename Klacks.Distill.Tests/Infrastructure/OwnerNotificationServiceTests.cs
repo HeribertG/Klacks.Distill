@@ -372,7 +372,7 @@ public class OwnerNotificationServiceTests
         services.AddSingleton<IDistillClock>(_ => _clockFactory());
         services.AddSingleton(PollingOff());
         services.AddSingleton(Substitute.For<ILlmUsageReader>());
-        services.AddSingleton<IDistillSettingsProvider>(new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", 0)));
+        services.AddSingleton<IDistillSettingsProvider>(new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", 0, StartGreetingMode.Model)));
         services.AddSingleton(new UsageRecordingBreaker());
         services.AddSingleton(NewStatus());
         services.AddSingleton(new OwnerNotificationTestGate(_time));

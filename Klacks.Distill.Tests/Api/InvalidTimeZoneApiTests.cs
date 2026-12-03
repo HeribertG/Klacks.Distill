@@ -76,6 +76,7 @@ public class InvalidTimeZoneApiTests
 
         (await client.GetAsync(SettingsPath)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PutAsJsonAsync(SettingsPath, settings)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsJsonAsync("/api/assistant/welcome", new { language = "en" })).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsJsonAsync(SourceAccountsPath, account)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsJsonAsync(PasswordPath, passwords)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync(RunPath, null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);

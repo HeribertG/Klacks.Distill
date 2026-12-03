@@ -119,7 +119,7 @@ public class ProviderDeletedDuringPassTests
         new LlmProviderFactory(
             _services, _services.GetRequiredService<IHttpClientFactory>(), new LlmSettingsRepository(_context), _protector,
             NullLogger<LlmProviderFactory>.Instance),
-        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000)),
+        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000, StartGreetingMode.Model)),
         NullLogger<DistillPipeline>.Instance,
         usageBreaker: new UsageRecordingBreaker());
 

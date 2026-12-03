@@ -393,7 +393,7 @@ public class UnrecordedUsagePipelineTests
             NullLogger<MailboxCredentialResolver>.Instance),
         new FixedClock(Now),
         new FakeLlmProviderFactory(),
-        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget)),
+        new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, budget, StartGreetingMode.Model)),
         logger ?? NullLogger<DistillPipeline>.Instance,
         usageBreaker: _breaker);
 }

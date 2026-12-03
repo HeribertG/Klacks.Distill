@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Assistant.Greeting;
 using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
@@ -22,14 +23,19 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// before any stream: 400 InvalidRequest (a body that is no turn, an empty message, a message over the character limit), 409 TurnRunning,
 /// 424 NoModel, 500 Internal. After the start every failure is an <c>error</c> event with a code; the text of an exception, of a provider
 /// answer or of a message never reaches the client. The guard header and the session are checked before this code runs. The history is
-/// <c>GET</c> (the thread within the retention time) and <c>DELETE</c> (all of it, 204).
+/// <c>GET</c> (the thread within the retention time) and <c>DELETE</c> (all of it, 204). The start greeting is
+/// <c>POST /api/assistant/welcome</c> with <c>{ "language": "de|en|fr|it", "sinceUtc"?: time }</c> (the same body rules as a turn): 200 with
+/// the greeting, 204 when the owner switched it off, 400 InvalidRequest (a body that is no request, a language that is none of the
+/// four, a time that is none); a missing model, the budget, a slow or wrong answer are no error but a template in the 200 answer.
 /// </summary>
 /// <param name="mediator">Dispatches the history queries and commands</param>
 /// <param name="turns">Runs the turn</param>
+/// <param name="greetings">Composes the start greeting</param>
 /// <param name="logger">Receives the type of an exception that ended a stream, never its text</param>
 [ApiController]
 [Route("api/assistant")]
-public sealed class AssistantController(IMediator mediator, IAssistantTurnService turns, ILogger<AssistantController> logger) : ControllerBase
+public sealed class AssistantController(
+    IMediator mediator, IAssistantTurnService turns, IStartGreetingService greetings, ILogger<AssistantController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions InputJson = new(JsonSerializerDefaults.Web);
 
@@ -38,23 +44,13 @@ public sealed class AssistantController(IMediator mediator, IAssistantTurnServic
     [NoFormValueProviders]
     public async Task<IActionResult> Turn(CancellationToken cancellationToken)
     {
-        if (!IsJsonContentType(Request.ContentType))
-        {
-            return StatusCode(StatusCodes.Status415UnsupportedMediaType);
-        }
-
-        if (Request.ContentLength > AssistantRequestLimits.MaxBodyBytes)
-        {
-            return StatusCode(StatusCodes.Status413PayloadTooLarge);
-        }
-
-        var body = await BoundedBodyReader.ReadAsync(Request.Body, AssistantRequestLimits.MaxBodyBytes, cancellationToken);
+        var (body, refusal) = await ReadBodyAsync(cancellationToken);
         if (body is null)
         {
-            return StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return refusal!;
         }
 
-        var input = Read(body);
+        var input = Read<AssistantTurnInput>(body);
         if (input is null)
         {
             return Refused(AssistantErrorCode.InvalidRequest);
@@ -62,8 +58,8 @@ public sealed class AssistantController(IMediator mediator, IAssistantTurnServic
 
         try
         {
-            var refusal = await turns.RunAsync(new AssistantTurnRequest(input.Message, input.ConfirmsPendingId, input.Language), new SseWriter(Response), cancellationToken);
-            return refusal is { } code ? Refused(code) : new EmptyResult();
+            var refused = await turns.RunAsync(new AssistantTurnRequest(input.Message, input.ConfirmsPendingId, input.Language), new SseWriter(Response), cancellationToken);
+            return refused is { } code ? Refused(code) : new EmptyResult();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -72,6 +68,34 @@ public sealed class AssistantController(IMediator mediator, IAssistantTurnServic
         catch (Exception exception) when (Response.HasStarted)
         {
             logger.LogWarning("An assistant stream ended early: {ExceptionType}", exception.GetType().Name);
+            return new EmptyResult();
+        }
+    }
+
+    [HttpPost("welcome")]
+    [RequestSizeLimit(AssistantRequestLimits.MaxBodyBytes)]
+    [NoFormValueProviders]
+    public async Task<IActionResult> Welcome(CancellationToken cancellationToken)
+    {
+        var (body, refusal) = await ReadBodyAsync(cancellationToken);
+        if (body is null)
+        {
+            return refusal!;
+        }
+
+        var input = Read<StartGreetingRequest>(body);
+        if (input?.Language is not { } language || !StartGreetingDefaults.LanguageNames.ContainsKey(language))
+        {
+            return Refused(AssistantErrorCode.InvalidRequest);
+        }
+
+        try
+        {
+            var greeting = await greetings.ComposeAsync(language, input.SinceUtc, cancellationToken);
+            return greeting is null ? NoContent() : Ok(greeting);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
             return new EmptyResult();
         }
     }
@@ -91,11 +115,28 @@ public sealed class AssistantController(IMediator mediator, IAssistantTurnServic
         MediaTypeHeaderValue.TryParse(contentType, out var parsed)
         && string.Equals(parsed.MediaType.Value, System.Net.Mime.MediaTypeNames.Application.Json, StringComparison.OrdinalIgnoreCase);
 
-    private static AssistantTurnInput? Read(byte[] body)
+    private async Task<(byte[]? Body, IActionResult? Refusal)> ReadBodyAsync(CancellationToken cancellationToken)
+    {
+        if (!IsJsonContentType(Request.ContentType))
+        {
+            return (null, StatusCode(StatusCodes.Status415UnsupportedMediaType));
+        }
+
+        if (Request.ContentLength > AssistantRequestLimits.MaxBodyBytes)
+        {
+            return (null, StatusCode(StatusCodes.Status413PayloadTooLarge));
+        }
+
+        var body = await BoundedBodyReader.ReadAsync(Request.Body, AssistantRequestLimits.MaxBodyBytes, cancellationToken);
+        return body is null ? (null, StatusCode(StatusCodes.Status413PayloadTooLarge)) : (body, null);
+    }
+
+    private static T? Read<T>(byte[] body)
+        where T : class
     {
         try
         {
-            return JsonSerializer.Deserialize<AssistantTurnInput>(body, InputJson);
+            return JsonSerializer.Deserialize<T>(body, InputJson);
         }
         catch (JsonException)
         {

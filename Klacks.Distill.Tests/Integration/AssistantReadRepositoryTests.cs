@@ -734,6 +734,73 @@ public class AssistantReadRepositoryTests
         }
     }
 
+    [Test]
+    public async Task The_deadline_filters_count_open_visible_notes_by_day_and_leave_out_notes_without_a_deadline()
+    {
+        var today = new DateOnly(2026, 12, 3);
+        await SeedNoteAsync(_mailId, "Overdue", configureNote: note => note.Deadline = today.AddDays(-2));
+        await SeedNoteAsync(_mailId, "Yesterday", configureNote: note => note.Deadline = today.AddDays(-1));
+        await SeedNoteAsync(_mailId, "Today", configureNote: note => note.Deadline = today);
+        await SeedNoteAsync(_mailId, "Today too", configureNote: note => note.Deadline = today);
+        await SeedNoteAsync(_mailId, "Tomorrow", configureNote: note => note.Deadline = today.AddDays(1));
+        await SeedNoteAsync(_mailId, "Later", configureNote: note => note.Deadline = today.AddDays(2));
+        await SeedNoteAsync(_mailId, "No deadline");
+        await SeedNoteAsync(_mailId, "Done today", configureNote: note => { note.Deadline = today; note.DoneUtc = Start; });
+        await SeedNoteAsync(_mailId, "Excluded today", reference => reference.ExcludedFromAi = true, configureNote: note => note.Deadline = today);
+        await SeedNoteAsync(_slackNotifyOnlyId, "Quiet today", configureNote: note => note.Deadline = today);
+
+        var repository = NewRepository(out var context);
+        await using (context)
+        {
+            var open = new AssistantNoteQuery { State = NoteStateFilter.Open };
+
+            (await repository.CountNotesAsync(open with { DeadlineBefore = today }, CancellationToken.None)).ShouldBe(2);
+            (await repository.CountNotesAsync(open with { DeadlineFrom = today, DeadlineBefore = today.AddDays(1) }, CancellationToken.None)).ShouldBe(2);
+            (await repository.CountNotesAsync(open with { DeadlineFrom = today.AddDays(1), DeadlineBefore = today.AddDays(2) }, CancellationToken.None)).ShouldBe(1);
+            (await repository.CountNotesAsync(open with { DeadlineFrom = today.AddDays(2) }, CancellationToken.None)).ShouldBe(1);
+            (await repository.CountNotesAsync(open, CancellationToken.None)).ShouldBe(7);
+        }
+    }
+
+    [Test]
+    public async Task The_greeting_facts_count_only_what_the_assistant_may_see()
+    {
+        var today = DateOnly.FromDateTime(Start);
+        var received = Start.AddHours(-2);
+        await SeedNoteAsync(_mailId, "Old and urgent", receivedUtc: Start.AddDays(-3), configureNote: note => note.Importance = HighImportance);
+        await SeedNoteAsync(_mailId, "New and urgent", receivedUtc: received, configureNote: note => note.Importance = HighImportance);
+        await SeedNoteAsync(_mailId, "New today", receivedUtc: received, configureNote: note => note.Deadline = today);
+        await SeedNoteAsync(_mailId, "New tomorrow", receivedUtc: received, configureNote: note => note.Deadline = today.AddDays(1));
+        await SeedNoteAsync(_mailId, "Overdue", receivedUtc: Start.AddDays(-5), configureNote: note => note.Deadline = today.AddDays(-1));
+        await SeedNoteAsync(_mailId, "New and done", receivedUtc: received, configureNote: note => note.DoneUtc = Start);
+        await SeedNoteAsync(_mailId, "New and excluded", reference => reference.ExcludedFromAi = true, receivedUtc: received, configureNote: note => note.Importance = HighImportance);
+        await SeedNoteAsync(_slackNotifyOnlyId, "New and quiet", receivedUtc: received, configureNote: note => note.Importance = HighImportance);
+        var events = new Klacks.Distill.Tests.Application.InMemoryOwnerNotificationDispatchStore("protected-token", 1);
+        events.Rows.AddRange(
+        [
+            new OwnerNotificationEvent { Id = Guid.NewGuid(), Kind = OwnerNotificationKind.FetchFailing, SubjectKey = "a", DueUtc = Start.AddHours(-1) },
+            new OwnerNotificationEvent { Id = Guid.NewGuid(), Kind = OwnerNotificationKind.FetchFailing, SubjectKey = "b", DueUtc = Start.AddHours(1) },
+            new OwnerNotificationEvent { Id = Guid.NewGuid(), Kind = OwnerNotificationKind.SignInLost, SubjectKey = "c", DueUtc = Start },
+        ]);
+
+        var repository = NewRepository(out var context);
+        await using (context)
+        {
+            var facts = await new Klacks.Distill.Api.Application.Assistant.Greeting.StartGreetingFactsReader(
+                    repository, new Klacks.Distill.Api.Application.Handlers.ListOpenOwnerNotificationsQueryHandler(events, events, new FixedClock(Start)), new FixedClock(Start))
+                .ReadAsync(Start.AddHours(-12), CancellationToken.None);
+
+            facts.NewNotes.ShouldBe(3);
+            facts.OpenNotes.ShouldBe(5);
+            facts.DueToday.ShouldBe(1);
+            facts.DueTomorrow.ShouldBe(1);
+            facts.Overdue.ShouldBe(1);
+            facts.Urgent.ShouldBe(2);
+            facts.FailingAccounts.ShouldBe(1);
+            facts.SignInLost.ShouldBeTrue();
+        }
+    }
+
     private static AssistantDictionarySource NewDictionarySource(
         out Klacks.Distill.Api.Infrastructure.Persistence.DistillDbContext context, DateTime? now = null, bool purgeEnabled = true)
     {

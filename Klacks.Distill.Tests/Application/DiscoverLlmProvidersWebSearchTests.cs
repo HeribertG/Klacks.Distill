@@ -172,7 +172,7 @@ public class DiscoverLlmProvidersWebSearchTests
         var clock = Substitute.For<IDistillClock>();
         clock.Today.Returns(Today);
         var distillSettings = Substitute.For<IDistillSettingsProvider>();
-        distillSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveDistillSettings("de", LargeBudget));
+        distillSettings.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveDistillSettings("de", LargeBudget, StartGreetingMode.Model));
         var webSearch = new ProviderWebSearch(
             _settings, _client, _usage, clock, distillSettings, new UsageRecordingBreaker(), NullLogger<ProviderWebSearch>.Instance);
         return new DiscoverLlmProvidersQueryHandler(_settings, _probe, new Lazy<ProviderWebSearch>(webSearch), _gate)

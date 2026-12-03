@@ -4,6 +4,8 @@ Distill counts the tokens (input and output) of every model call per day. The ow
 
 The budget is shared: the mail processing and the assistant spend from the same daily budget. A long conversation with the assistant can therefore leave less for processing mail. A budget of 0 allows no model call at all ("AI off").
 
+The start greeting is one more small model call (about 400 tokens, normally once a day) from the same budget. When the budget is used up or 0, the greeting is a fixed template without a model call.
+
 The assistant can set the daily budget (set_daily_token_limit), also to 0, but only after the owner confirms the card; see "assistant actions". The current value is shown on the card before it changes.
 
 The skill get_token_budget shows today's tokens, the budget, what is left and today's web searches. The day is the installation's day.

@@ -7,7 +7,7 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Stores the settings row; the next pass reads it.
+/// Stores the settings row; the next pass reads it. The start greeting mode is written only when the request carries it.
 /// </summary>
 /// <param name="repository">Stores the single settings row</param>
 /// <param name="clock">Names the time of the change</param>
@@ -18,6 +18,11 @@ public sealed class UpdateDistillSettingsCommandHandler(IDistillSettingsReposito
     {
         var input = request.Input;
         await repository.SaveAsync(input.NoteLanguage, input.DailyTokenBudget!.Value, clock.UtcNow, cancellationToken);
+        if (input.StartGreeting is { } startGreeting)
+        {
+            await repository.SaveStartGreetingAsync(startGreeting, clock.UtcNow, cancellationToken);
+        }
+
         return Unit.Value;
     }
 }

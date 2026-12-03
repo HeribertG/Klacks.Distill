@@ -183,7 +183,7 @@ public class ChatModeSwitchTests
                 new InMemoryMicrosoftAccessTokenCache(TimeProvider.System), Options.Create(new MicrosoftSignInOptions { ClientId = string.Empty }),
                 NullLogger<MailboxCredentialResolver>.Instance),
             new FixedClock(Now), new FakeLlmProviderFactory(),
-            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000)),
+            new FixedDistillSettingsProvider(new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 100000, StartGreetingMode.Model)),
             new CapturingLogger<DistillPipeline>(_logs));
         var result = await pipeline.RunOnceAsync(CancellationToken.None);
         interceptor.Fired.ShouldBeTrue();

@@ -3,6 +3,7 @@
 using System.Text.Json.Serialization;
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Assistant.Actions;
+using Klacks.Distill.Api.Application.Assistant.Greeting;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
@@ -218,6 +219,9 @@ builder.Services.AddScoped<AssistantTurnActionSteps>();
 builder.Services.AddScoped<AssistantSkillCatalogue>();
 builder.Services.AddSingleton<AssistantTurnGate>();
 builder.Services.AddScoped<IAssistantTurnService, AssistantTurnService>();
+builder.Services.AddSingleton<StartGreetingDayLedger>();
+builder.Services.AddScoped<StartGreetingFactsReader>();
+builder.Services.AddScoped<IStartGreetingService, StartGreetingService>();
 builder.Services.AddHostedService<AssistantHistorySweeper>();
 builder.Services.AddScoped<IChatCursorRepository, ChatCursorRepository>();
 builder.Services.AddScoped<ILlmUsageRepository, LlmUsageRepository>();

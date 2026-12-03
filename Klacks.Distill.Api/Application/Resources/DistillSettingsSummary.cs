@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
+
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
@@ -8,4 +10,5 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="NoteLanguage">Effective note language code</param>
 /// <param name="DailyTokenBudget">Effective daily token budget</param>
 /// <param name="TokensUsedToday">Input and output tokens used so far today</param>
-public sealed record DistillSettingsSummary(string NoteLanguage, int DailyTokenBudget, int TokensUsedToday);
+/// <param name="StartGreeting">Effective mode of the start greeting: Off, TemplateOnly or Model</param>
+public sealed record DistillSettingsSummary(string NoteLanguage, int DailyTokenBudget, int TokensUsedToday, StartGreetingMode StartGreeting);

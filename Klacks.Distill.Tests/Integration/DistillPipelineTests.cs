@@ -104,7 +104,7 @@ public class DistillPipelineTests
             NullLogger<MailboxCredentialResolver>.Instance),
         new FixedClock(Now),
         _llmFactory,
-        new FixedDistillSettingsProvider(settings ?? new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget)),
+        new FixedDistillSettingsProvider(settings ?? new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
         logger ?? NullLogger<DistillPipeline>.Instance);
 
     [TearDown]
@@ -595,7 +595,7 @@ public class DistillPipelineTests
     public async Task The_note_language_of_the_settings_is_handed_to_the_distiller_for_every_message()
     {
         const string language = "de";
-        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, settings: new EffectiveDistillSettings(language, Budget));
+        var pipeline = CreatePipeline(new MessageRepository(_context), _distiller, settings: new EffectiveDistillSettings(language, Budget, StartGreetingMode.Model));
         _reader.MessagesByAccount[AccountA] = [Message(10), Message(11), Message(12)];
 
         await pipeline.RunOnceAsync(CancellationToken.None);
@@ -608,7 +608,7 @@ public class DistillPipelineTests
     public async Task A_daily_budget_of_zero_allows_no_llm_call_at_all_neither_distilling_nor_the_bulk_pre_check()
     {
         var pipeline = CreatePipeline(
-            new MessageRepository(_context), _distiller, settings: new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 0));
+            new MessageRepository(_context), _distiller, settings: new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, 0, StartGreetingMode.Model));
         _reader.MessagesByAccount[AccountA] = [Message(10, isBulk: true), Message(11)];
 
         var result = await pipeline.RunOnceAsync(CancellationToken.None);

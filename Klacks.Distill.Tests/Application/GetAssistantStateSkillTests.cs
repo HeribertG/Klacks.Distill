@@ -20,7 +20,7 @@ public class GetAssistantStateSkillTests
     public async Task Get_assistant_state_returns_codes_and_flags_only()
     {
         var settings = Substitute.For<IDistillSettingsProvider>();
-        settings.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveDistillSettings("de", 1000));
+        settings.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveDistillSettings("de", 1000, StartGreetingMode.Model));
         var speech = Substitute.For<ISpeechSettingsReader>();
         speech.GetAsync(Arg.Any<CancellationToken>()).Returns(new EffectiveSpeechSettings(SpeechEngine.LocalStt, false, "supertonic:M1"));
 
