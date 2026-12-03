@@ -9,6 +9,22 @@ namespace Klacks.Distill.Tests.Architecture;
 public partial class NoSendCodeGuardTests
 {
     private const string MailKitMarker = "MailKit";
+    private const string OwnerNotificationContractFile = "Infrastructure/OwnerNotifications/TelegramBotApiContract.cs";
+    private const string BotSendMethod = "sendMessage";
+    private const string BotApiBaseAddress = "https://api.telegram.org";
+
+    private static readonly string[] BotApiWriteTokens =
+    [
+        "sendMessage", "sendPhoto", "sendDocument", "sendAudio", "sendVoice", "sendVideo", "sendSticker", "sendLocation",
+        "sendContact", "sendPoll", "sendDice", "sendChatAction", "sendMediaGroup", "forwardMessage", "copyMessage",
+        "editMessageText", "editMessageCaption", "deleteMessage", "setWebhook", "deleteWebhook", "answerCallbackQuery",
+        "setMyCommands", "pinChatMessage", "https://api.telegram.org",
+    ];
+
+    private static readonly IReadOnlyDictionary<string, string[]> AllowedSendSites = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        [OwnerNotificationContractFile] = [BotSendMethod, BotApiBaseAddress],
+    };
 
     private static readonly string[] ForbiddenTokens =
     [
@@ -88,6 +104,7 @@ public partial class NoSendCodeGuardTests
         "ycombinator.com/reply",
         "ycombinator.com/login",
         "hn.algolia.com",
+        .. BotApiWriteTokens,
     ];
 
     private static readonly string[] MastodonWriteFragmentsOfTheDocumentation =
@@ -125,7 +142,7 @@ public partial class NoSendCodeGuardTests
     public void No_api_source_file_references_mail_send_or_mailbox_write_code()
     {
         var offenders = RepositoryPaths.ApiSourceFiles()
-            .SelectMany(path => FindForbiddenTokens(File.ReadAllText(path))
+            .SelectMany(path => FindForbiddenTokens(File.ReadAllText(path), RepositoryPaths.Relative(path))
                 .Select(token => $"{RepositoryPaths.Relative(path)}: {token}"))
             .ToList();
 
@@ -136,6 +153,69 @@ public partial class NoSendCodeGuardTests
     public void The_guard_detects_a_forbidden_token()
     {
         FindForbiddenTokens("using var client = new SmtpClient();").ShouldBe(["SmtpClient"]);
+    }
+
+    [Test]
+    public void Exactly_one_file_may_name_the_bot_send_method()
+    {
+        AllowedSendSites.Keys.ShouldBe([OwnerNotificationContractFile]);
+        AllowedSendSites[OwnerNotificationContractFile].ShouldBe([BotSendMethod, BotApiBaseAddress], ignoreOrder: true);
+
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.ApiRoot(), OwnerNotificationContractFile));
+        AllowedSendSites[OwnerNotificationContractFile].Where(token => !source.Contains(token, StringComparison.Ordinal)).ShouldBeEmpty(
+            "An allowance the file no longer needs must be removed from AllowedSendSites.");
+
+        var namingFiles = RepositoryPaths.ApiSourceFiles()
+            .Where(path => File.ReadAllText(path).Contains(BotSendMethod, StringComparison.Ordinal))
+            .Select(path => RepositoryPaths.Relative(path).Replace('\\', '/'))
+            .ToList();
+        namingFiles.ShouldBe([OwnerNotificationContractFile]);
+    }
+
+    [Test]
+    public void The_allowed_file_names_send_message_exactly_once()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.ApiRoot(), OwnerNotificationContractFile));
+
+        Regex.Matches(source, Regex.Escape(BotSendMethod)).Count.ShouldBe(1);
+        Regex.Matches(source, Regex.Escape(BotApiBaseAddress)).Count.ShouldBe(1);
+        BotApiWriteTokens.Where(token => token != BotSendMethod && token != BotApiBaseAddress
+            && source.Contains(token, StringComparison.Ordinal)).ShouldBeEmpty();
+    }
+
+    [TestCase("const string M = \"sendPhoto\";", OwnerNotificationContractFile, "sendPhoto")]
+    [TestCase("const string M = \"deleteWebhook\";", OwnerNotificationContractFile, "deleteWebhook")]
+    [TestCase("const string M = \"sendMessage\";", "Infrastructure/OwnerNotifications/TelegramBotNotificationChannel.cs", "sendMessage")]
+    [TestCase("/// <summary>Calls sendMessage.</summary>", "Application/OwnerNotifications/OwnerNotificationDispatcher.cs", "sendMessage")]
+    [TestCase("const string M = \"sendMessage\";", "Infrastructure/Telegram/TelegramReader.cs", "sendMessage")]
+    [TestCase("const string U = \"https://api.telegram.org/bot\";", "Infrastructure/OwnerNotifications/Other.cs", "https://api.telegram.org")]
+    [TestCase("const string U = \"https://api.telegram.org/bot\";", "Infrastructure\\OwnerNotifications\\TelegramBotApiContract.cs.bak", "https://api.telegram.org")]
+    public void The_guard_detects_a_bot_write_method_outside_the_allowed_file(string source, string relativePath, string expected)
+    {
+        FindForbiddenTokens(source, relativePath).ShouldBe([expected]);
+    }
+
+    [Test]
+    public void The_allowed_file_may_name_only_its_two_tokens_also_with_windows_separators()
+    {
+        const string source = "const string A = \"sendMessage\"; const string B = \"https://api.telegram.org/bot\";";
+
+        FindForbiddenTokens(source, OwnerNotificationContractFile).ShouldBeEmpty();
+        FindForbiddenTokens(source, OwnerNotificationContractFile.Replace('/', '\\')).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_bot_base_url_is_not_seen_as_a_slack_method()
+    {
+        FindSlackMethodsOutsideAllowList(File.ReadAllText(Path.Combine(RepositoryPaths.ApiRoot(), OwnerNotificationContractFile)))
+            .ShouldBeEmpty();
+        FindSlackMethodsOutsideAllowList("public const string BaseUrl = \"https://api.telegram.org/bot\";").ShouldBeEmpty();
+    }
+
+    [Test]
+    public void A_bare_telegram_host_literal_is_still_reported()
+    {
+        FindSlackMethodsOutsideAllowList("const string Host = \"api.telegram.org\";").ShouldBe(["api.telegram.org"]);
     }
 
     [Test]
@@ -256,9 +336,12 @@ public partial class NoSendCodeGuardTests
     [GeneratedRegex("(?<=[\".])(?<method>" + SlackMethodFamilies + "\\.)(?=[\"{])")]
     private static partial Regex SlackMethodPrefixLiteral();
 
-    private static IReadOnlyList<string> FindForbiddenTokens(string source)
+    private static IReadOnlyList<string> FindForbiddenTokens(string source) => FindForbiddenTokens(source, string.Empty);
+
+    private static IReadOnlyList<string> FindForbiddenTokens(string source, string relativePath)
     {
-        var tokens = ForbiddenTokens.AsEnumerable();
+        var allowed = AllowedSendSites.TryGetValue(relativePath.Replace('\\', '/'), out var sites) ? sites : [];
+        var tokens = ForbiddenTokens.Where(token => !allowed.Contains(token, StringComparer.Ordinal));
         if (source.Contains(MailKitMarker, StringComparison.Ordinal))
         {
             tokens = tokens.Concat(ForbiddenImapWriteMembers);

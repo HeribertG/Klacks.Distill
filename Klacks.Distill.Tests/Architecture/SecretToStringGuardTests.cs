@@ -9,7 +9,8 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// No record of the application or domain layer or of the Telegram, linked-device, Mastodon or network infrastructure prints a secret: for every record
+/// No record of the application or domain layer or of the Telegram, linked-device, Mastodon, network, Hacker News or owner notification
+/// infrastructure prints a secret: for every record
 /// with a public string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name
 /// ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber, PhoneCodeHash, StoreKey, IdKey,
 /// StoreKeyBase64, LinkData, PairingCode or Phone (directly, or on a class or
@@ -36,6 +37,7 @@ public class SecretToStringGuardTests
         "Klacks.Distill.Api.Application", "Klacks.Distill.Api.Domain", "Klacks.Distill.Api.Infrastructure.Telegram",
         "Klacks.Distill.Api.Infrastructure.LinkedDevices", "Klacks.Distill.Api.Infrastructure.Mastodon",
         "Klacks.Distill.Api.Infrastructure.Network", "Klacks.Distill.Api.Infrastructure.HackerNews",
+        "Klacks.Distill.Api.Infrastructure.OwnerNotifications",
     ];
 
     [Test]
@@ -54,6 +56,15 @@ public class SecretToStringGuardTests
 
         records.ShouldNotBeEmpty();
         offenders.ShouldBeEmpty("Override PrintMembers in these records so that ToString() leaves the secret out.");
+    }
+
+    [Test]
+    public void The_guard_scans_the_records_of_the_owner_notification_bot()
+    {
+        typeof(RenewSlackTokenCommand).Assembly.GetTypes()
+            .Where(type => IsRecord(type) && ScannedNamespaces.Any(scanned => type.Namespace?.StartsWith(scanned, StringComparison.Ordinal) == true))
+            .Select(type => type.Name)
+            .ShouldContain("TelegramBotSendBody");
     }
 
     [Test]
