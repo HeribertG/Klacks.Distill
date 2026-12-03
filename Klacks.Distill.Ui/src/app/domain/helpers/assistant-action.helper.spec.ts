@@ -46,8 +46,6 @@ describe('assistant action helper', () => {
     expect(stateOfOutcome('AlreadyRunning')).toBe('executed');
     expect(stateOfOutcome('NothingToChange')).toBe('unchanged');
     expect(stateOfOutcome('Cancelled')).toBe('cancelled');
-    expect(stateOfOutcome('Replaced')).toBe('replaced');
-    expect(stateOfOutcome('Expired')).toBe('expired');
     expect(stateOfOutcome('ChangedMeanwhile')).toBe('changed-meanwhile');
     expect(stateOfOutcome('TargetGone')).toBe('failed');
     expect(stateOfOutcome('toString')).toBe('failed');

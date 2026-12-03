@@ -28,8 +28,6 @@ const OUTCOME_STATES: Readonly<Record<string, AssistantActionCardState>> = {
   AlreadyRunning: 'executed',
   NothingToChange: 'unchanged',
   Cancelled: 'cancelled',
-  Replaced: 'replaced',
-  Expired: 'expired',
   ChangedMeanwhile: 'changed-meanwhile',
 };
 

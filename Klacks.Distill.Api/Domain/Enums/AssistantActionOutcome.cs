@@ -3,8 +3,9 @@
 namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
-/// How an action ended. The first seven are stored in the audit table; Cancelled, Expired and Replaced describe a proposal that never
-/// ran and are only sent to the client. The numbers never change.
+/// How an action ended. The first seven are stored in the audit table; Cancelled is only sent to the client, when a turn's message
+/// drops the open card. A card that expires or is replaced by a newer one has no outcome: the client sees that itself (a confirm
+/// answers 404, a new proposal names the replaced id). The numbers never change.
 /// </summary>
 public enum AssistantActionOutcome
 {
@@ -16,6 +17,4 @@ public enum AssistantActionOutcome
     Failed = 6,
     ChangedMeanwhile = 7,
     Cancelled = 8,
-    Expired = 9,
-    Replaced = 10,
 }
