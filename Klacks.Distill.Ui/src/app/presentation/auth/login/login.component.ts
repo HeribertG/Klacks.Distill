@@ -8,12 +8,13 @@
  * @param returnUrl - Query parameter: the page to open after sign-in (accepted only inside the app)
  */
 import { ChangeDetectionStrategy, Component, inject, input, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { EMPTY_PASSWORD_KEY, LOCKED_WITH_WAIT_KEY, LOGIN_ERROR_KEYS } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
-import { SETUP_URL } from '../../../domain/constants/app-paths.constants';
+import { AppPaths, SETUP_URL } from '../../../domain/constants/app-paths.constants';
+import { LICENCE_NAME } from '../../../domain/constants/source-code.constants';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
 import { SECONDS_PER_MINUTE } from '../../../domain/constants/time.constants';
 import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
@@ -27,7 +28,7 @@ const MIN_WAIT_MINUTES = 1;
 
 @Component({
   selector: 'app-login',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
+  imports: [TranslateModule, RouterLink, PasswordInputComponent, UsernameHintComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +38,8 @@ export class LoginComponent {
   private readonly router = inject(Router);
   private readonly passwordField = viewChild.required(PasswordInputComponent);
 
+  readonly licence = LICENCE_NAME;
+  readonly licencePath = `/${AppPaths.LICENCE}`;
   readonly returnUrl = input<string | undefined>(undefined);
   readonly password = signal('');
   readonly busy = signal(false);

@@ -653,6 +653,37 @@ describe('NotesComponent: note state', () => {
     expect(toastTexts()).toEqual(['Kept open.']);
   });
 
+  it('offers the pin on every open note, also while the source read state is unknown: keeping it open leaves it in the open tab', async () => {
+    await open(pageOf([note('a'), note('b')]));
+
+    expect(cards().map((card) => action(card, 'keep-open') !== null)).toEqual([true, true]);
+    expect(action(cards()[0], 'keep-open').getAttribute('aria-label')).toContain('open');
+    action(cards()[0], 'keep-open').click();
+    await settle();
+    expect(cards().length).toBe(2);
+    const keep = only('/api/notes/ref-a/kept-open');
+    expect(keep.request.method).toBe('PUT');
+    keep.flush(null, NO_CONTENT);
+    await settle();
+    await answer(pageOf([note('a', { stateReason: 'KeptOpenByYou', keptOpenUtc: MARKED }), note('b')]));
+
+    expect(toastTexts()).toEqual(['Kept open.']);
+    expect(action(cards()[0], 'keep-open')).toBeNull();
+    expect(action(cards()[0], 'release').getAttribute('title')).toBe('Stop keeping open');
+  });
+
+  it('says in the tooltip of the pin that keeping a note open does not stop its deletion after 90 days', async () => {
+    await open(pageOf([note('a')]));
+
+    expect(action(cards()[0], 'keep-open').getAttribute('title')).toBe('Keep open (the note is still deleted 90 days after it was written)');
+  });
+
+  it('names the 90 days of the retention above the list, in every tab', async () => {
+    await open(pageOf([note('a')]));
+
+    expect(text(host.querySelector('#notes-retention-hint'))).toBe('Notes are deleted 90 days after they were written, including done and kept-open ones.');
+  });
+
   it('shows the reason badge of a held note and of a note kept open, and none on an ordinary open note', async () => {
     await open(
       pageOf([

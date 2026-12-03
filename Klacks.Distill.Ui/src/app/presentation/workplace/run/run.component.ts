@@ -18,6 +18,7 @@ import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/
 import { LanguageService } from '../../../application/preferences/language.service';
 import { RunPageService } from '../../../application/run/run-page.service';
 import { COUNTER_EXPLAIN_KEYS, COUNTER_KEYS, MODEL_GATE_CAUSE_KEYS, NO_RESULT_KEY, OUTCOME_KEYS, RESULT_KEYS } from '../../../application/run/run-text-keys.constants';
+import { NOTE_RETENTION_DAYS } from '../../../domain/constants/note-state.constants';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { groupCounters } from '../../../domain/helpers/counter-groups.helper';
@@ -49,6 +50,7 @@ export class RunComponent implements OnInit {
   protected readonly resultKeys = RESULT_KEYS;
   protected readonly counterKeys = COUNTER_KEYS;
   protected readonly explainKeys = COUNTER_EXPLAIN_KEYS;
+  protected readonly retentionParams = { days: NOTE_RETENTION_DAYS };
   protected readonly noResultKey = NO_RESULT_KEY;
 
   protected readonly lastPass = computed<PipelineLastPass | null>(() => this.run.status()?.lastPass ?? null);

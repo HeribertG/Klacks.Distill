@@ -1,0 +1,23 @@
+<div class="background">
+  <main class="container first">
+    <h1 class="auth-title">{{ 'licence.title' | translate }}</h1>
+
+    <p>{{ 'licence.text' | translate: { licence: licence } }}</p>
+    <p>
+      {{ 'licence.source' | translate }}
+      <a id="licence-source-code-link" [href]="sourceCodeUrl" target="_blank" rel="noopener noreferrer">{{ sourceCodeUrl }}</a>
+    </p>
+    <ul class="licence-links">
+      <li>
+        <a id="licence-full-text-link" [href]="fullTextUrl" target="_blank" rel="noopener noreferrer">{{ 'licence.full-text' | translate }}</a>
+      </li>
+      <li>
+        <a id="licence-third-party-link" [href]="thirdPartyPath" target="_blank" rel="noopener noreferrer">{{ 'licence.third-party' | translate }}</a>
+      </li>
+    </ul>
+
+    <p class="licence-back">
+      <a id="licence-back-link" routerLink="/">{{ 'licence.back' | translate }}</a>
+    </p>
+  </main>
+</div>

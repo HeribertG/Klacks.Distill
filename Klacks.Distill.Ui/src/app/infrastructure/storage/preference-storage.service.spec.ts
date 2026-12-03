@@ -82,6 +82,12 @@ describe('PreferenceStorageService', () => {
     expect(storage.read(StorageKeys.ASSISTANT_BAR_OFFSET)).toBeNull();
   });
 
+  it('writes and reads the marker that the note language was aligned', () => {
+    storage.write(StorageKeys.NOTE_LANGUAGE_ALIGNED, 'aligned');
+
+    expect(storage.read(StorageKeys.NOTE_LANGUAGE_ALIGNED)).toBe('aligned');
+  });
+
   it('does not accept a key outside the allowed preference keys (compile-level proof)', () => {
     const writeForeignKey = (): void => {
       // @ts-expect-error -- only the language and the theme may be stored

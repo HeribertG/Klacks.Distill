@@ -3,8 +3,9 @@
 /**
  * Guard for the cookie-only session: the session lives in the HttpOnly cookie of the API. Production code never sets an
  * Authorization header, never names a token, never touches sessionStorage, IndexedDB or document.cookie, and uses
- * localStorage only in the preference store, whose seven keys are the language, the theme, the "seen until" timestamp of the dashboard,
- * the chosen microphone, the speech pause, the switch for speech interruption and the offset of the assistant bar.
+ * localStorage only in the preference store, whose eight keys are the language, the theme, the "seen until" timestamp of the dashboard,
+ * the chosen microphone, the speech pause, the switch for speech interruption, the offset of the assistant bar and the
+ * marker that the note language was aligned with the UI language.
  */
 import { readFileSync } from 'fs';
 import { dirname, join, relative, resolve } from 'path';
@@ -16,7 +17,7 @@ const APP_ROOT = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(APP_ROOT, '..', '..');
 const KNOWN_FILE = 'src/app/app.config.ts';
 const PREFERENCE_STORE = 'src/app/infrastructure/storage/preference-storage.service.ts';
-const ALLOWED_STORAGE_KEYS: readonly string[] = ['distill.language', 'distill.theme', 'distill.notesSeenUntilUtc', 'distill.audio-input-device', 'distill.speech-pause-ms', 'distill.barge-in', 'distill.assistant-bar-offset'];
+const ALLOWED_STORAGE_KEYS: readonly string[] = ['distill.language', 'distill.theme', 'distill.notesSeenUntilUtc', 'distill.audio-input-device', 'distill.speech-pause-ms', 'distill.barge-in', 'distill.assistant-bar-offset', 'distill.noteLanguageAligned'];
 
 const FORBIDDEN: readonly { name: string; pattern: RegExp }[] = [
   { name: 'Authorization header', pattern: /['"`]Authorization['"`]\s*[:,)]|\bAuthorization\s*:/ },

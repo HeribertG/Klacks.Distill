@@ -3,6 +3,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { routes } from './app.routes';
+import { LicenceComponent } from './presentation/legal/licence/licence.component';
 import { SettingsComponent } from './presentation/workplace/settings/settings.component';
 
 describe('the routes of the settings page', () => {
@@ -35,5 +36,15 @@ describe('the routes of the settings page', () => {
       expect(route?.redirectTo).toBeDefined();
       expect(route?.loadComponent).toBeUndefined();
     }
+  });
+});
+
+describe('the licence route', () => {
+  it('is open without a session: outside the shell and without a guard', async () => {
+    const licence = routes.find((route) => route.path === 'licence');
+
+    expect(licence?.canActivate).toBeUndefined();
+    expect(licence?.children).toBeUndefined();
+    expect(await licence?.loadComponent?.()).toBe(LicenceComponent);
   });
 });

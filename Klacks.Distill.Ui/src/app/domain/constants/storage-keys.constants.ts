@@ -8,4 +8,5 @@ export const StorageKeys = {
   SPEECH_PAUSE_MS: 'distill.speech-pause-ms',
   BARGE_IN: 'distill.barge-in',
   ASSISTANT_BAR_OFFSET: 'distill.assistant-bar-offset',
+  NOTE_LANGUAGE_ALIGNED: 'distill.noteLanguageAligned',
 } as const;

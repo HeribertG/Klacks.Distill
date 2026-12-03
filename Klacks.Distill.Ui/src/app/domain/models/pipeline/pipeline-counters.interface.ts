@@ -16,4 +16,7 @@ export interface PipelineCounters {
   readonly bulkRecheckGivenUp: number;
   readonly bulkRecheckGone: number;
   readonly notified: number;
+  readonly notesPurged: number;
+  readonly referencesRemoved: number;
+  readonly referencesBared: number;
 }

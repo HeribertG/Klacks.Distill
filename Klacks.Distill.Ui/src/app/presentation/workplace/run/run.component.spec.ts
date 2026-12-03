@@ -44,6 +44,9 @@ const ZEROS: PipelinePassCounters = {
   bulkRecheckGivenUp: 0,
   bulkRecheckGone: 0,
   notified: 0,
+  notesPurged: 0,
+  referencesRemoved: 0,
+  referencesBared: 0,
   modelGateCause: null,
 };
 
@@ -407,7 +410,7 @@ describe('RunComponent', () => {
       expect(items[3]).toContain('Waiting (daily limit)');
       expect(items[3]).toContain('The daily limit of the AI is reached or set to 0.');
       const zero = host.querySelector('details.zero-counters') as HTMLElement;
-      expect(text(zero.querySelector('summary'))).toBe('No hits (11)');
+      expect(text(zero.querySelector('summary'))).toBe('No hits (14)');
       expect(Array.from(zero.querySelectorAll('li')).map((item) => text(item))).toContain('Given up');
     });
 
@@ -460,6 +463,32 @@ describe('RunComponent', () => {
       expect(items[2]).toContain('Reported without AI');
       expect(items[2]).toContain('because their account is set to "Only notify" or they arrived in that mode');
       expect(items[2]).not.toContain('fixed notice');
+    });
+
+    it('shows what the purge of notes older than 90 days did in the last pass, each counter with its sentence', async () => {
+      await open({
+        ...IDLE,
+        lastPass: lastPass({ counters: { ...ZEROS, fetched: 4, notesPurged: 7, referencesRemoved: 5, referencesBared: 2 } }),
+      });
+
+      const items = counterItems().map((item) => text(item));
+      expect(items).toHaveLength(4);
+      expect(items[1]).toContain('7');
+      expect(items[1]).toContain('Notes deleted');
+      expect(items[1]).toContain('Notes that were 90 days old and were deleted at the end of this pass. Deleted is final.');
+      expect(items[2]).toContain('5');
+      expect(items[2]).toContain('Message entries removed');
+      expect(items[3]).toContain('2');
+      expect(items[3]).toContain('Message entries emptied');
+      expect(items[3]).toContain('The empty entry stays until Distill will certainly not fetch the mail again');
+    });
+
+    it('folds the purge counters away while they are zero', async () => {
+      await open({ ...IDLE, lastPass: lastPass({ counters: { ...ZEROS, fetched: 4 } }) });
+
+      const zero = host.querySelector('details.zero-counters') as HTMLElement;
+      const names = Array.from(zero.querySelectorAll('li')).map((item) => text(item));
+      expect(names).toEqual(expect.arrayContaining(['Notes deleted', 'Message entries removed', 'Message entries emptied']));
     });
 
     it('says that a pass reads chat accounts too', async () => {

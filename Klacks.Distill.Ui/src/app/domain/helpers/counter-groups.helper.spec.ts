@@ -20,10 +20,13 @@ const ZEROS: PipelineCounters = {
   bulkRecheckGivenUp: 0,
   bulkRecheckGone: 0,
   notified: 0,
+  notesPurged: 0,
+  referencesRemoved: 0,
+  referencesBared: 0,
 };
 
 describe('groupCounters', () => {
-  it('knows all fifteen counters of the API exactly once', () => {
+  it('knows all eighteen counters of the API exactly once', () => {
     expect([...PIPELINE_COUNTER_ORDER].sort()).toEqual(Object.keys(ZEROS).sort());
   });
 
@@ -35,7 +38,7 @@ describe('groupCounters', () => {
       { name: 'distilled', value: 3 },
       { name: 'deferred', value: 2 },
     ]);
-    expect(groups.zero).toHaveLength(12);
+    expect(groups.zero).toHaveLength(15);
     expect(groups.zero.every((row) => row.value === 0)).toBe(true);
   });
 
@@ -43,7 +46,7 @@ describe('groupCounters', () => {
     const groups = groupCounters(ZEROS);
 
     expect(groups.active).toEqual([]);
-    expect(groups.zero).toHaveLength(15);
+    expect(groups.zero).toHaveLength(18);
   });
 
   it('puts the notes made without AI right after the summarised ones', () => {

@@ -1,0 +1,13 @@
+@use "../../auth/auth-card";
+
+.licence-links {
+  padding-inline-start: 1.25rem;
+}
+
+.licence-back {
+  margin: 16px 0 32px;
+}
+
+a {
+  overflow-wrap: anywhere;
+}

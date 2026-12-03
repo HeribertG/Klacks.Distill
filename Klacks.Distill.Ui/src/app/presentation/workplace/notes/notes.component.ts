@@ -76,7 +76,7 @@ import { NotesPageService } from '../../../application/notes/notes-page.service'
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
-import { BULK_DONE_STATES, NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN } from '../../../domain/constants/note-state.constants';
+import { BULK_DONE_STATES, NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN, NOTE_RETENTION_DAYS } from '../../../domain/constants/note-state.constants';
 import { FIRST_PAGE } from '../../../domain/constants/paging.constants';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
@@ -201,6 +201,7 @@ export class NotesComponent implements OnInit {
   protected readonly deadlineKeys = DEADLINE_KEYS;
   protected readonly firstPage = FIRST_PAGE;
   protected readonly panelId = NOTE_STATE_PANEL_ID;
+  protected readonly retentionParams = { days: NOTE_RETENTION_DAYS };
   protected readonly activeTabId = computed(() => noteStateTabId(this.notes.filter().state));
 
   protected readonly filtersActive = computed(() => hasActiveNoteFilter(this.notes.filter()));

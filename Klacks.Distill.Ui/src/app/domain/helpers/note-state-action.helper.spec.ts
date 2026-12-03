@@ -7,7 +7,7 @@ import { leavesStateTab, noteActionsFor } from './note-state-action.helper';
 
 describe('noteActionsFor', () => {
   it.each<[NoteState, string | null, NoteAction[]]>([
-    ['Open', null, ['done']],
+    ['Open', null, ['done', 'keep-open']],
     ['Open', '2026-11-28T09:00:00Z', ['done', 'release']],
     ['SteppedBack', null, ['done', 'keep-open']],
     ['Done', null, ['reopen']],

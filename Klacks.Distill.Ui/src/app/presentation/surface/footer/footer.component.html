@@ -1,7 +1,7 @@
 <footer class="app-footer">
-  <span>{{ 'footer.licence' | translate: { licence: licence } }}</span>
+  <a id="footer-licence-link" [routerLink]="licencePath">{{ 'footer.licence' | translate: { licence: licence } }}</a>
   <span class="separator" aria-hidden="true">|</span>
   <a id="footer-source-code-link" [href]="sourceCodeUrl" target="_blank" rel="noopener noreferrer">{{ 'footer.source-code' | translate }}</a>
   <span class="separator" aria-hidden="true">|</span>
-  <a id="footer-third-party-link" [href]="thirdPartyFile" target="_blank" rel="noopener noreferrer">{{ 'footer.third-party' | translate }}</a>
+  <a id="footer-third-party-link" [href]="thirdPartyPath" target="_blank" rel="noopener noreferrer">{{ 'footer.third-party' | translate }}</a>
 </footer>

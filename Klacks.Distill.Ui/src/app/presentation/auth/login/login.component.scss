@@ -13,6 +13,11 @@
 }
 
 .forgot-hint {
-  margin: 24px 0 32px;
+  margin: 24px 0 12px;
+  font-size: var(--fontSizeLabel);
+}
+
+.licence-hint {
+  margin: 0 0 32px;
   font-size: var(--fontSizeLabel);
 }

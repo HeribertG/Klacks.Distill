@@ -21,7 +21,12 @@ Real browser behaviour cannot be proven by the unit specs (they check the attrib
 - Settings, section "Konten", plus icon, "Mastodon" (needs the owner's own instance, no token is touched by the build or the specs): the three steps read well in all four languages; the instance field refuses `http://`, a port, a path, an IP address, a one-word name and `.local` names with a sentence before anything is sent; the access token field is a password field that the browser does not offer to save; after a refused or an accepted answer it is empty. The rights `read:notifications` and `profile` can be selected and copied. After connecting, the last screen names the account and the instance, and says that Distill cannot prove that the key only reads when `scopesProven` is false. A note of that account on the notes page and on the dashboard has the open icon on the instance of its account only; whether `/web/statuses/<id>` really opens the post is the open question U6 of the supervised run (the tooltip promises nothing).
 - Mastodon account row: instance host shown as text, key icon (highlighted after "Needs reconnecting"), mode icon with the Mastodon sentence, delete text says nothing is deleted at Mastodon and that the application stays in the instance.
 - "In Gmail suchen" opens Gmail with a search whose result is the mail; "Postfach öffnen" (GMX, WEB.DE, iCloud) opens only the provider's start page, and its tooltip says so.
+- Licence page `/licence` (open without a session; linked from the footer and from the sign-in page): names AGPL-3.0-only, links the source code (a development build links the repository, a release build the tag `v<version>`), the full licence text and `/3rdpartylicenses.txt`. The repository link points to a repository that is still private until the owner makes it public; check all three links in a built and served bundle, also from a deep route such as `/notes`.
 - The same small icon sits at the end of each row of "Wichtigste Notizen" on the dashboard (before the arrow to the notes); a row without an open action keeps the empty room of the icon, so no row is shifted against another.
+
+## Note retention hint
+
+The texts that name the 90 days of the note retention (`NOTE_RETENTION_DAYS`) always show the number; they do not know the emergency brake `Distill:NotePurgeEnabled` (the API does not expose it), so with the purge switched off they are wrong.
 
 ## Speech input: microphone test and the section "Sprache"
 

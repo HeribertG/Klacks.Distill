@@ -18,4 +18,7 @@ export const PIPELINE_COUNTER_ORDER: readonly (keyof PipelineCounters)[] = [
   'bulkRecheckPromoted',
   'bulkRecheckGivenUp',
   'bulkRecheckGone',
+  'notesPurged',
+  'referencesRemoved',
+  'referencesBared',
 ];

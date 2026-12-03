@@ -47,6 +47,7 @@ import { MailboxesPageService } from '../../../../application/mailboxes/mailboxe
 import { MastodonAddFlowService } from '../../../../application/mastodon/mastodon-add-flow.service';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
 import { MastodonConstants } from '../../../../domain/constants/mastodon.constants';
+import { NOTE_RETENTION_DAYS } from '../../../../domain/constants/note-state.constants';
 import { DISTILL_MODE, NOTIFY_ONLY_MODE } from '../../../../domain/constants/source-kinds.constants';
 import { mastodonInstanceErrorKey } from '../../../../domain/helpers/mastodon-instance.helper';
 import { mastodonTokenErrorKey } from '../../../../domain/helpers/mastodon-token.helper';
@@ -98,6 +99,7 @@ export class MastodonAddDialogComponent {
   private sentName = '';
 
   readonly nameMaxLength = MailboxLimits.NAME_MAX_LENGTH;
+  readonly retentionParams = { days: NOTE_RETENTION_DAYS };
   readonly tokenMaxLength = MastodonConstants.TOKEN_MAX_LENGTH;
   readonly instanceMaxLength = MastodonConstants.INSTANCE_MAX_LENGTH;
   readonly totalSteps = NUMBERED_STEPS.length;

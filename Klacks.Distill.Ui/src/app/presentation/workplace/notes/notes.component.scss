@@ -35,6 +35,12 @@ $head-row-gap: 8px 16px;
   margin-inline-start: auto;
 }
 
+.retention-hint {
+  margin: 0 0 8px;
+  font-size: var(--fontSizeSmall);
+  color: var(--colorLabel);
+}
+
 .status {
   @include page.status-line;
 }

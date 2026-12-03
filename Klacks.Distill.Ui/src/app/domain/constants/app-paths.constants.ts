@@ -11,6 +11,7 @@ export const AppPaths = {
   RUN: 'run',
   PROFILE: 'profile',
   SETTINGS: 'settings',
+  LICENCE: 'licence',
 } as const;
 
 export const SETTINGS_ACCOUNTS_FRAGMENT = 'accounts';

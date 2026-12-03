@@ -106,7 +106,7 @@
                 <li>
                   <span class="counter-value">{{ row.value }}</span>
                   <strong class="counter-label">{{ counterKeys[row.name] | translate }}</strong>
-                  <span class="counter-explain">{{ explainKeys[row.name] | translate }}</span>
+                  <span class="counter-explain">{{ explainKeys[row.name] | translate: retentionParams }}</span>
                 </li>
               }
             </ul>

@@ -13,7 +13,7 @@
  */
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { NOTE_ACTION_DONE } from '../../../../domain/constants/note-state.constants';
+import { NOTE_ACTION_DONE, NOTE_RETENTION_DAYS } from '../../../../domain/constants/note-state.constants';
 import { noteActionsFor } from '../../../../domain/helpers/note-state-action.helper';
 import { NoteAction } from '../../../../domain/models/notes/note-action.type';
 import { NoteListItem } from '../../../../domain/models/notes/note-list-item.interface';
@@ -42,6 +42,7 @@ export class NoteStateActionsComponent {
     return [...offered.filter((action) => PIN_ACTIONS.has(action)), ...offered.filter((action) => !PIN_ACTIONS.has(action))];
   });
   protected readonly titleKeys = NOTE_ACTION_TITLE_KEYS;
+  protected readonly retentionParams = { days: NOTE_RETENTION_DAYS };
   protected readonly labelKeys = NOTE_ACTION_LABEL_KEYS;
   protected readonly doneAction = NOTE_ACTION_DONE;
   protected readonly shortcutKey = DONE_SHORTCUT_KEY;

@@ -1,11 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Reads, writes and removes the seven non-secret preferences (language, theme, the "seen until" timestamp of the dashboard,
- * the chosen microphone, the speech pause, the switch for speech interruption and the offset of the assistant bar) in localStorage. Every access is guarded: in a private window or with blocked
+ * Reads, writes and removes the eight non-secret preferences (language, theme, the "seen until" timestamp of the dashboard,
+ * the chosen microphone, the speech pause, the switch for speech interruption, the offset of the assistant bar and the marker
+ * that the note language was aligned with the UI language) in localStorage. Every access is guarded: in a private window or with blocked
  * site data the storage throws or is missing, and the app must work without it. The key is typed to the allowed keys and the value to the allowed values of that key
  * (language codes, theme names, an ISO timestamp made by toSeenUntilTimestamp, a device id made by toAudioDeviceId, a number
- * of milliseconds, "on" or "off", two whole numbers "x,y"), so no page can store anything else (notes,
+ * of milliseconds, "on" or "off", two whole numbers "x,y", "aligned"), so no page can store anything else (notes,
  * mail) in the browser.
  * @param key - One of the allowed preference keys
  * @param value - One of the allowed values of that key

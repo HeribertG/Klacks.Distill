@@ -69,6 +69,14 @@ describe('LoginComponent', () => {
     await fixture.whenStable();
   };
 
+  it('links to the licence page, which is open without a session', async () => {
+    await create();
+
+    const link = host.querySelector('#login-licence-link') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/licence');
+    expect(link.textContent).toContain('AGPL-3.0-only');
+  });
+
   it('labels the field, asks the browser for the stored password and puts the focus into it', async () => {
     await create();
 

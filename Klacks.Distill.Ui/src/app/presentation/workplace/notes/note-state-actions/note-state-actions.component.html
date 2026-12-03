@@ -9,7 +9,7 @@
       [class.filled]="filled"
       [attr.data-action]="action"
       [attr.aria-disabled]="busy() ? true : null"
-      [attr.title]="titleKeys[action] | translate"
+      [attr.title]="titleKeys[action] | translate: retentionParams"
       [attr.aria-label]="labelKeys[action] | translate: { topic: note().topic }"
       [attr.aria-keyshortcuts]="action === doneAction ? shortcutKey : null"
       (click)="choose(action)"

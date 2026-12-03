@@ -55,14 +55,14 @@ describe('NoteStateActionsComponent', () => {
   const attribute = (name: string): (string | null)[] => buttons().map((button) => button.getAttribute(name));
 
   it.each<[Partial<NoteListItem>, NoteAction[], string[], string[]]>([
-    [{}, ['done'], ['Mark "Offerte" as done'], ['Done (E key)']],
+    [{}, ['keep-open', 'done'], ['Keep "Offerte" open', 'Mark "Offerte" as done'], ['Keep open (the note is still deleted 90 days after it was written)', 'Done (E key)']],
     [
       { keptOpenUtc: '2026-11-28T09:00:00Z', stateReason: 'KeptOpenByYou' },
       ['release', 'done'],
       ['Stop keeping "Offerte" open', 'Mark "Offerte" as done'],
       ['Stop keeping open', 'Done (E key)'],
     ],
-    [{ state: 'SteppedBack' }, ['keep-open', 'done'], ['Keep "Offerte" open', 'Mark "Offerte" as done'], ['Keep open', 'Done (E key)']],
+    [{ state: 'SteppedBack' }, ['keep-open', 'done'], ['Keep "Offerte" open', 'Mark "Offerte" as done'], ['Keep open (the note is still deleted 90 days after it was written)', 'Done (E key)']],
     [{ state: 'Done', stateReason: 'DoneByYou' }, ['reopen'], ['Reopen "Offerte"'], ['Reopen']],
   ])('offers for %o the icon commands %o, each named with the topic and with a tooltip', async (overrides, actions, labels, titles) => {
     await create(note(overrides));
