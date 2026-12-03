@@ -21,7 +21,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// activity) and <c>HackerNewsUnavailable</c> (any other failure); none of them leaves the source usable. For Discourse accounts a
 /// pass writes <c>DiscourseRateLimited</c> and <c>DiscourseTimeLimit</c> (warnings: the next pass tries again) and
 /// <c>DiscourseUnavailable</c> (any other failure of the forum, a 403 that does not name a refused key included); none of them leaves
-/// the source usable, and a refused key marks the account as needing sign-in instead. An account whose pair of source kind
+/// the source usable, and a refused key marks the account as needing sign-in instead. For Misskey accounts a pass writes
+/// <c>MisskeyRateLimited</c> and <c>MisskeyTimeLimit</c> (warnings: the next pass tries again) and <c>MisskeyUnavailable</c> (any other
+/// failure of the server, a 403 on the notification list included); none of them leaves the source usable, a refused token marks the
+/// account as needing sign-in, and a failure of the chat part alone writes nothing. An account whose pair of source kind
 /// and sign-in kind no pass reads gets <c>UnsupportedSourceKind</c> and is neither resolved nor read. A mailbox gets
 /// <c>MailSkippedAfterFailedPasses</c> in the pass that gave up one mail because that many passes in a row failed while it was processed
 /// (<c>PipelineDefaults.MaxFailedPassesPerMail</c>): the mail is listed under the failed messages without its text and the mailbox moved
@@ -55,6 +58,9 @@ public static class SourceAccountErrors
     public const string DiscourseUnavailable = "DiscourseUnavailable";
     public const string DiscourseRateLimited = "DiscourseRateLimited";
     public const string DiscourseTimeLimit = "DiscourseTimeLimit";
+    public const string MisskeyUnavailable = "MisskeyUnavailable";
+    public const string MisskeyRateLimited = "MisskeyRateLimited";
+    public const string MisskeyTimeLimit = "MisskeyTimeLimit";
     public const string UnsupportedSourceKind = "UnsupportedSourceKind";
     public const string MailSkippedAfterFailedPasses = "MailSkippedAfterFailedPasses";
     public const string HelperMissing = "HelperMissing";

@@ -17,7 +17,8 @@ public static class AiEligibleAccounts
     public static Expression<Func<SourceAccount, bool>> EffectiveModeIsDistill { get; } =
         account => account.Kind == SourceKind.Imap
             || ((account.Kind == SourceKind.Slack || account.Kind == SourceKind.Mastodon || account.Kind == SourceKind.Telegram
-                    || account.Kind == SourceKind.HackerNews || account.Kind == SourceKind.Discourse)
+                    || account.Kind == SourceKind.HackerNews || account.Kind == SourceKind.Discourse
+                    || account.Kind == SourceKind.Misskey)
                 && account.ProcessingMode == SourceProcessingMode.Distill);
 
     public static IQueryable<SourceAccount> InDistillMode(this IQueryable<SourceAccount> accounts) =>

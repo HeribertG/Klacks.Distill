@@ -9,7 +9,9 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// list holds the mentions, replies and direct messages addressed to the owner; it may use AI like Slack. Hacker News is a chat
 /// account read without any credential through the public API: only direct replies of others to the owner's own items count.
 /// Discourse is a chat account per forum (the host the owner typed), read with a read-only user API key: only mentions, replies,
-/// quotes of the owner's posts and private messages count; it may use AI like Mastodon. The value 6 is reserved for Misskey.
+/// quotes of the owner's posts and private messages count; it may use AI like Mastodon. Misskey is a chat account per server (the host
+/// the owner typed), read with a read-only access token: only mentions, replies, quotes of the owner's notes, direct notes and 1:1
+/// chat messages count; it may use AI like Mastodon.
 /// </summary>
 public enum SourceKind
 {
@@ -19,6 +21,7 @@ public enum SourceKind
     WhatsApp = 3,
     Signal = 4,
     Mastodon = 5,
+    Misskey = 6,
     HackerNews = 7,
     Discourse = 8,
 }

@@ -12,6 +12,7 @@ public enum MessagePlatform
     WhatsApp = 5,
     Signal = 6,
     Mastodon = 7,
+    Misskey = 8,
     HackerNews = 9,
     Discourse = 10,
 }

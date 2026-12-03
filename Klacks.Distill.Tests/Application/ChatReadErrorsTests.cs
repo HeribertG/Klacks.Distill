@@ -40,6 +40,9 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.DiscourseUnavailable] = false,
         [SourceAccountErrors.DiscourseRateLimited] = false,
         [SourceAccountErrors.DiscourseTimeLimit] = false,
+        [SourceAccountErrors.MisskeyUnavailable] = false,
+        [SourceAccountErrors.MisskeyRateLimited] = false,
+        [SourceAccountErrors.MisskeyTimeLimit] = false,
         [SourceAccountErrors.UnsupportedSourceKind] = false,
         [SourceAccountErrors.MailSkippedAfterFailedPasses] = false,
         [SourceAccountErrors.HelperMissing] = false,
@@ -104,6 +107,16 @@ public class ChatReadErrorsTests
     [TestCase(SourceAccountErrors.DiscourseRateLimited)]
     [TestCase(SourceAccountErrors.DiscourseTimeLimit)]
     public void No_discourse_error_leaves_the_source_usable(string error) =>
+        ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
+
+    [Test]
+    public void The_time_limit_of_misskey_is_its_own() =>
+        ChatReadErrors.TimeLimitFor(SourceKind.Misskey).ShouldBe(SourceAccountErrors.MisskeyTimeLimit);
+
+    [TestCase(SourceAccountErrors.MisskeyUnavailable)]
+    [TestCase(SourceAccountErrors.MisskeyRateLimited)]
+    [TestCase(SourceAccountErrors.MisskeyTimeLimit)]
+    public void No_misskey_error_leaves_the_source_usable(string error) =>
         ChatReadErrors.LeavesSourceUsable(error).ShouldBeFalse();
 
     [Test]

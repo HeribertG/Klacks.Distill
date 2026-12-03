@@ -114,6 +114,17 @@ public class SourceProcessingRulesTests
     }
 
     [Test]
+    public void Misskey_allows_ai_and_hands_out_text()
+    {
+        SourceProcessingRules.AllowsAi(SourceKind.Misskey).ShouldBeTrue();
+        SourceProcessingRules.HandsOutText(SourceKind.Misskey).ShouldBeTrue();
+        SourceProcessingRules.AllowsModeChoice(SourceKind.Misskey).ShouldBeTrue();
+        SourceProcessingRules.EffectiveMode(SourceKind.Misskey, SourceProcessingMode.Distill).ShouldBe(SourceProcessingMode.Distill);
+        SourceProcessingRules.EffectiveMode(SourceKind.Misskey, SourceProcessingMode.NotifyOnly).ShouldBe(SourceProcessingMode.NotifyOnly);
+        SourceProcessingRules.EffectiveMode(SourceKind.Misskey, UnknownMode).ShouldBe(SourceProcessingMode.NotifyOnly);
+    }
+
+    [Test]
     public void Only_chat_kinds_offer_a_mode_choice()
     {
         SourceProcessingRules.AllowsModeChoice(SourceKind.Imap).ShouldBeFalse();
