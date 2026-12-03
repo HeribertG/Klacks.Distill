@@ -11,20 +11,20 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 
 /// <summary>
 /// Turns a checked action request into a proposal or, for the direct kinds and directions of <see cref="AssistantActionClassTable"/>,
-/// into an action that runs at once through the executor. Each kind runs at most once per turn (a second call gets OneActionPerTurn
+/// into an action that runs at once through the action service. Each kind runs at most once per turn (a second call gets OneActionPerTurn
 /// and nothing happens). The value must fit the domain of its kind and every note must be one the assistant may see, otherwise the
 /// whole call is refused (InvalidParameter, InvalidId) and nothing is proposed. A proposal stores the value before (for the card) and
 /// the topics read by id, replaces an open proposal and ends the turn; the model is told only that the owner must confirm.
 /// </summary>
 /// <param name="store">Holds the one open proposal</param>
-/// <param name="executor">Runs a direct action</param>
+/// <param name="actions">Runs a direct action</param>
 /// <param name="notes">Tells which notes the assistant may see and gives their topics</param>
 /// <param name="current">Reads the value before of a setting</param>
 /// <param name="turn">What the action skills did in this turn</param>
 /// <param name="timeProvider">Names the expiry of a proposal</param>
 public sealed class AssistantActionProposer(
     IPendingAssistantActionStore store,
-    AssistantActionExecutor executor,
+    IAssistantActionService actions,
     IAssistantReadRepository notes,
     AssistantActionCurrentValues current,
     AssistantActionTurnState turn,
@@ -61,9 +61,9 @@ public sealed class AssistantActionProposer(
         if (AssistantActionClassTable.Of(request.Kind, request.Value) == AssistantActionClass.Direct)
         {
             var action = new PendingAssistantAction(Guid.NewGuid(), request.Kind, request.TargetIds, request.Value, null, now);
-            var result = await executor.ExecuteAsync(action, AssistantActionOrigin.Direct, cancellationToken);
-            turn.Ran(new AssistantActionExecution(result, cards, null));
-            return Answer(DirectStatus(result), request.Kind);
+            var execution = await actions.RunDirectAsync(action, cards, cancellationToken);
+            turn.Ran(execution);
+            return Answer(DirectStatus(execution.Result), request.Kind);
         }
 
         var before = isNoteKind

@@ -106,7 +106,9 @@ internal sealed class ActionTestWorld : IMediator
 
     internal AssistantActionTurnState Turn { get; set; } = new();
 
-    internal AssistantActionProposer Proposer() => new(Store, Executor(), Notes, CurrentValues(), Turn, Time);
+    internal AssistantActionService Service() => new(Store, Executor(), Notes);
+
+    internal AssistantActionProposer Proposer() => new(Store, Service(), Notes, CurrentValues(), Turn, Time);
 
     internal AssistantActionCurrentValues CurrentValues() =>
         new(Settings, Microsoft.Extensions.Options.Options.Create(new DistillOptions { NoteLanguage = "en", DailyTokenBudget = 2_000_000 }),

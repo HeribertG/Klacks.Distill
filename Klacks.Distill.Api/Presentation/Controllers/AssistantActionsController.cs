@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using Klacks.Distill.Api.Application.Assistant.Actions;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Domain.Enums;
@@ -19,32 +19,30 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// and the session are checked before this code runs.
 /// </summary>
 /// <param name="mediator">Dispatches the audit query</param>
-/// <param name="actions">The open card, the executor and the topics of notes</param>
+/// <param name="actions">Confirms, cancels and undoes actions</param>
 [ApiController]
 [Route("api/assistant/actions")]
-public sealed class AssistantActionsController(IMediator mediator, AssistantTurnActions actions) : ControllerBase
+public sealed class AssistantActionsController(IMediator mediator, IAssistantActionService actions) : ControllerBase
 {
     [HttpPost("{pendingId:guid}/confirm")]
     [NoFormValueProviders]
     public async Task<IActionResult> Confirm(Guid pendingId, CancellationToken cancellationToken)
     {
-        var pending = actions.Store.TryTake(pendingId);
-        if (pending is null)
+        var confirmed = await actions.ConfirmAsync(pendingId, AssistantActionOrigin.ConfirmIcon, cancellationToken);
+        if (confirmed is null)
         {
             return NotFound(new AssistantActionErrorAnswer(AssistantActionErrorCode.ActionNotOpen));
         }
 
-        var result = await actions.Executor.ExecuteAsync(pending, AssistantActionOrigin.ConfirmIcon, cancellationToken);
-        var notes = await actions.TopicsAsync(pending.TargetIds, cancellationToken);
-        return result.Outcome == AssistantActionOutcome.Failed
+        return confirmed.Result.Outcome == AssistantActionOutcome.Failed
             ? StatusCode(StatusCodes.Status500InternalServerError, new AssistantActionErrorAnswer(AssistantActionErrorCode.Failed))
-            : Ok(AssistantActionAnswer.From(result, notes));
+            : Ok(AssistantActionAnswer.From(confirmed.Result, confirmed.Notes));
     }
 
     [HttpDelete("{pendingId:guid}")]
     public IActionResult Cancel(Guid pendingId)
     {
-        actions.Store.Cancel(pendingId);
+        actions.Cancel(pendingId);
         return NoContent();
     }
 
@@ -52,16 +50,15 @@ public sealed class AssistantActionsController(IMediator mediator, AssistantTurn
     [NoFormValueProviders]
     public async Task<IActionResult> Undo(Guid logId, CancellationToken cancellationToken)
     {
-        var result = await actions.Executor.UndoAsync(logId, cancellationToken);
-        if (result is null)
+        var undone = await actions.UndoAsync(logId, cancellationToken);
+        if (undone is null)
         {
             return NotFound(new AssistantActionErrorAnswer(AssistantActionErrorCode.ActionNotFound));
         }
 
-        return result.Outcome switch
+        return undone.Result.Outcome switch
         {
-            AssistantActionOutcome.Executed =>
-                Ok(AssistantActionAnswer.From(result, await actions.TopicsAsync(result.ChangedIds, cancellationToken)) with { CanUndo = false }),
+            AssistantActionOutcome.Executed => Ok(AssistantActionAnswer.From(undone.Result, undone.Notes) with { CanUndo = false }),
             AssistantActionOutcome.ChangedMeanwhile => Conflict(new AssistantActionErrorAnswer(AssistantActionErrorCode.ChangedMeanwhile)),
             AssistantActionOutcome.Refused => Conflict(new AssistantActionErrorAnswer(AssistantActionErrorCode.NotUndoable)),
             _ => StatusCode(StatusCodes.Status500InternalServerError, new AssistantActionErrorAnswer(AssistantActionErrorCode.Failed)),

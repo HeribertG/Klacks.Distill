@@ -1,25 +1,16 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /// <summary>
-/// Runs one assistant turn. A message that is empty or too long, another turn running, or no usable model refuse the turn before the
-/// stream starts. Then, at most six times, it asks the model (the last time without skills): the budget is checked before a round and
-/// the usage stored after it; the answer is streamed as it arrives; the skill calls of a round run in order (read-only) and their masked
-/// results, framed as data, go back as the next message, while the assistant message of that round lists the calls within the
-/// per-round limit with their Distill-rendered arguments (so the model sees its own earlier calls; a call over the limit is neither
-/// run nor listed). The done event says how many skill calls of the turn succeeded. Every raw input loses frame delimiters and is masked exactly once by the session of the turn as it enters
-/// the request (the stored history oldest first, the owner's message, each skill result); what the model wrote is restored by the
-/// provider on the way back and, where it goes into the next request again (the text before a tool call), is masked once more. Every
-/// failure is an error event with a code, never a message; a cancellation by the caller sends nothing, stores nothing and ends in an
-/// OperationCanceledException; the turn time limit is a provider failure. Only a turn that ended in an answer is stored: the owner's
-/// message and the answer the owner saw, in plain text, never tool calls or results. Logs carry counts, names and codes only.
-/// Actions: before any model is resolved, an owner message that is a confirmation word and names the open card (ConfirmsPendingId)
-/// executes it without a model call (events stream_start, action_result, done; the history gets the message and a fixed line); any
-/// other message cancels the open card (an action_result Cancelled after stream_start) and runs a normal turn. A direct action of a
-/// skill sends its action_result after the round; a proposal stops the round, runs no further round, sends action_proposed before
-/// done, and the stored answer ends with the fixed card line whose question binds a following yes to the card.
+/// Runs one assistant turn. An invalid message, another running turn or no usable model refuse it before the stream starts. Then it
+/// asks the model at most six times (the last time without skills): budget checked before and usage stored after each round, the
+/// answer streamed as it arrives, the skill calls of a round run in order and their masked results sent back framed as data, while the
+/// round's assistant message lists the calls made. Every raw input is masked once by the turn's session and the model's text is
+/// restored on the way back. A failure is an error event with a code; a cancellation by the caller sends and stores nothing; only an
+/// answered turn is stored (the owner's message and the shown answer, in plain text). Logs carry counts, names and codes only.
+/// What happens with actions (confirmation before the model, cancel, cards, the stop at a proposal) is in AssistantTurnActionSteps.
 /// @param resolver - Gives the default model with its masking session
 /// @param history - The stored thread
-/// @param catalogue - The read-only skills offered to the model
+/// @param catalogue - The skills offered to the model
 /// @param gate - Lets one turn run at a time
 /// @param settings - The effective daily budget
 /// @param usage - Reads and stores the day's token usage
@@ -27,7 +18,7 @@
 /// @param clock - Names today and now
 /// @param timeProvider - Drives the turn time limit and the retry backoff
 /// @param logger - Receives names, counts and codes only
-/// @param actions - The open action card, the executor of a confirmation and what the action skills did in this turn
+/// @param actions - The action steps of the turn
 /// </summary>
 
 using System.Text;
@@ -59,10 +50,10 @@ public sealed class AssistantTurnService(
     IDistillClock clock,
     TimeProvider timeProvider,
     ILogger<AssistantTurnService> logger,
-    AssistantTurnActions actions) : IAssistantTurnService
+    AssistantTurnActionSteps actions) : IAssistantTurnService
 {
     private readonly AssistantUsageMeter _meter = new(usage, settings, breaker, clock, logger);
-    private readonly AssistantToolRunner _tools = new(catalogue, logger, () => actions.Turn.Proposal is not null);
+    private readonly AssistantToolRunner _tools = new(catalogue, logger, () => actions.ProposalMade);
 
     public async Task<AssistantErrorCode?> RunAsync(AssistantTurnRequest request, IAssistantEventSink sink, CancellationToken cancellationToken)
     {
@@ -80,17 +71,15 @@ public sealed class AssistantTurnService(
 
         try
         {
-            actions.Turn.Reset();
-            var open = actions.Store.Current();
-            if (open is not null && request.ConfirmsPendingId == open.Id && AssistantConfirmationMatcher.IsConfirmation(message)
-                && actions.Store.TryTake(open.Id) is { } confirmed)
+            actions.Begin();
+            if (await actions.TryConfirmAsync(request, cancellationToken) is { } confirmed)
             {
                 await sink.BeginAsync(cancellationToken);
                 await RunConfirmationAsync(message, request.Language, confirmed, sink, cancellationToken);
                 return null;
             }
 
-            var cancelled = open is not null && actions.Store.Cancel(open.Id) ? open.Id : (Guid?)null;
+            var cancelled = actions.CancelOpen();
             AssistantLlm? llm;
             try
             {
@@ -118,19 +107,13 @@ public sealed class AssistantTurnService(
     }
 
     private async Task RunConfirmationAsync(
-        string message, string? language, PendingAssistantAction confirmed, IAssistantEventSink sink, CancellationToken cancellationToken)
+        string message, string? language, AssistantActionExecution confirmed, IAssistantEventSink sink, CancellationToken cancellationToken)
     {
         await sink.WriteAsync(AssistantStreamEvent.Start(), cancellationToken);
-        var ended = await actions.Executor.ExecuteAsync(confirmed, AssistantActionOrigin.ConfirmMessage, cancellationToken);
-        var notes = await actions.TopicsAsync(confirmed.TargetIds, cancellationToken);
-        await sink.WriteAsync(AssistantStreamEvent.ActionResult(new AssistantActionExecution(ended, notes, confirmed.Id)), cancellationToken);
-        var line = AssistantActionTexts.In(
-            ended.Outcome is AssistantActionOutcome.Executed or AssistantActionOutcome.AlreadyRunning
-                ? AssistantActionTexts.Executed
-                : AssistantActionTexts.NotExecuted,
-            language);
+        await sink.WriteAsync(AssistantStreamEvent.ActionResult(confirmed), cancellationToken);
+        var line = AssistantTurnActionSteps.ConfirmationLine(confirmed.Result.Outcome, language);
         var stored = await StoreAsync(message, TurnOutcome.Answered(line, 0, 0));
-        logger.LogInformation("An assistant turn confirmed an action: {Outcome}", ended.Outcome);
+        logger.LogInformation("An assistant turn confirmed an action: {Outcome}", confirmed.Result.Outcome);
         await EmitLastAsync(
             stored.Code is { } code ? AssistantStreamEvent.Error(code) : AssistantStreamEvent.Done(0), sink, cancellationToken);
     }
@@ -160,6 +143,7 @@ public sealed class AssistantTurnService(
         catch (Exception exception) when (cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("An assistant turn was cancelled ({ExceptionType})", exception.GetType().Name);
+            actions.Abandon();
             cancellationToken.ThrowIfCancellationRequested();
             throw;
         }
@@ -174,16 +158,9 @@ public sealed class AssistantTurnService(
             outcome = await StoreAsync(message, outcome);
         }
 
-        if (actions.Turn.Proposal is { } proposal)
+        if (actions.Finish(outcome.Code is null) is { } proposed)
         {
-            if (outcome.Code is null)
-            {
-                await EmitLastAsync(AssistantStreamEvent.ActionProposed(proposal), sink, cancellationToken);
-            }
-            else
-            {
-                actions.Store.Cancel(proposal.Pending.Id);
-            }
+            await EmitLastAsync(proposed, sink, cancellationToken);
         }
 
         logger.LogInformation(
@@ -265,16 +242,14 @@ public sealed class AssistantTurnService(
 
             var ran = await _tools.RunAsync(calls, session, emit, cancellationToken);
             skillsUsed += ran.SkillsSucceeded;
-            foreach (var executed in actions.Turn.TakeExecuted())
+            foreach (var executed in actions.TakeExecutedEvents())
             {
-                await emit(AssistantStreamEvent.ActionResult(executed));
+                await emit(executed);
             }
 
-            if (actions.Turn.Proposal is not null)
+            if (actions.ProposalMade)
             {
-                var cardLine = AssistantActionTexts.In(AssistantActionTexts.Proposed, language);
-                var answer = shown.Length == 0 ? cardLine : shown.ToString() + AssistantSystemPrompt.RoundSeparator + cardLine;
-                return TurnOutcome.Answered(answer, round, skillsUsed);
+                return TurnOutcome.Answered(actions.WithCardLine(shown.ToString(), language), round, skillsUsed);
             }
 
             running.Add(new LLMMessage { Role = AssistantMessageRoles.User, Content = current });

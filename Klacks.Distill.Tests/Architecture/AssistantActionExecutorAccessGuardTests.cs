@@ -5,21 +5,18 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// The executor is the only writer of an action, so only a fixed set of files may reach it: the proposer (direct actions), the turn
-/// service (the owner's bound yes), the action routes (confirm and undo), the holder <c>AssistantTurnActions</c> that hands it to
-/// those two, and the composition root. Naming <c>AssistantActionExecutor</c> or <c>AssistantTurnActions</c> anywhere else in the
-/// API, in particular in a skill, fails. Documentation and comment lines are skipped. Proven by bad samples. Limit: a name scan; it
+/// The executor is the only writer of an action, so only the action service (which the routes, the turn and the proposer use) and the
+/// composition root may name it. Naming <c>AssistantActionExecutor</c> anywhere else in the API, in particular in a skill, fails. Documentation and comment lines are skipped. Proven by bad samples. Limit: a name scan; it
 /// does not see an executor fetched by reflection or a service locator.
 /// </summary>
 [TestFixture]
 public class AssistantActionExecutorAccessGuardTests
 {
-    private static readonly string[] GuardedNames = ["AssistantActionExecutor", "AssistantTurnActions"];
+    private static readonly string[] GuardedNames = ["AssistantActionExecutor"];
 
     private static readonly string[] AllowedFiles =
     [
-        "AssistantActionExecutor.cs", "AssistantActionProposer.cs", "AssistantTurnActions.cs", "AssistantTurnService.cs",
-        "AssistantActionsController.cs", "Program.cs",
+        "AssistantActionExecutor.cs", "AssistantActionService.cs", "Program.cs",
     ];
 
     [Test]
@@ -42,7 +39,7 @@ public class AssistantActionExecutorAccessGuardTests
     }
 
     [TestCase("public sealed class SneakySkill(AssistantActionExecutor executor) : IAssistantSkill", "AssistantActionExecutor")]
-    [TestCase("var run = services.GetRequiredService<AssistantTurnActions>().Executor;", "AssistantTurnActions")]
+    [TestCase("var run = services.GetRequiredService<AssistantActionExecutor>();", "AssistantActionExecutor")]
     public void The_guard_detects(string source, string name)
     {
         Violations(source).ShouldContain(name);
@@ -51,7 +48,7 @@ public class AssistantActionExecutorAccessGuardTests
     [Test]
     public void The_guard_leaves_documentation_and_longer_names_alone()
     {
-        Violations("/// <summary>Not the AssistantActionExecutor.</summary>\n// AssistantTurnActions\nAssistantActionExecutorTests x;")
+        Violations("/// <summary>Not the AssistantActionExecutor.</summary>\n// AssistantActionExecutor\nAssistantActionExecutorTests x;")
             .ShouldBeEmpty();
     }
 

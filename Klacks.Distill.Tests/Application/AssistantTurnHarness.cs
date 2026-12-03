@@ -90,5 +90,5 @@ internal sealed class AssistantTurnHarness
         Clock,
         Time,
         new CapturingLogger<AssistantTurnService>(Logs),
-        new AssistantTurnActions(Actions.Store, Actions.Executor(), Actions.Turn, Actions.Notes));
+        new AssistantTurnActionSteps(Actions.Store, Actions.Service(), Actions.Turn));
 }
