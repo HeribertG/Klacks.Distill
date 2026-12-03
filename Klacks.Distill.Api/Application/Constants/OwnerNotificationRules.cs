@@ -76,6 +76,7 @@ public static class OwnerNotificationRules
         SourceAccountErrors.TelegramTimeLimit,
         SourceAccountErrors.MastodonTimeLimit,
         SourceAccountErrors.HackerNewsTimeLimit,
+        SourceAccountErrors.DiscourseTimeLimit,
     }.ToFrozenSet(StringComparer.Ordinal);
 
     public static readonly IReadOnlySet<string> SignInLostErrorTypeNames = new[]
