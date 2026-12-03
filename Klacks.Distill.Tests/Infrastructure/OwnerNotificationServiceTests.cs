@@ -29,6 +29,7 @@ public class OwnerNotificationServiceTests
 {
     private const int GuardSeconds = 10;
     private const int TickSeconds = 60;
+    private const int PollingIntervalMinutes = 15;
     private const int TickLimitSeconds = 30;
     private const string FailureMarker = "service-failure-marker-9d41";
     private const string Token = "protected-token-blob";
@@ -308,7 +309,7 @@ public class OwnerNotificationServiceTests
         services.AddSingleton<IOwnerNotificationSettingsRepository>(_store);
         services.AddSingleton<IOwnerNotificationChannel>(_channel);
         services.AddSingleton<IDistillClock>(_ => _clockFactory());
-        services.AddSingleton(Options.Create(new DistillOptions { PollingEnabled = false }));
+        services.AddSingleton(PollingOff());
         services.AddSingleton(Substitute.For<ILlmUsageReader>());
         services.AddSingleton<IDistillSettingsProvider>(new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", 0)));
         services.AddSingleton(new UsageRecordingBreaker());
@@ -320,6 +321,13 @@ public class OwnerNotificationServiceTests
         services.AddScoped<OwnerNotificationLedger>();
         services.AddScoped<OwnerNotificationDispatcher>();
         return services.BuildServiceProvider();
+    }
+
+    private static IPollingScheduleProvider PollingOff()
+    {
+        var provider = Substitute.For<IPollingScheduleProvider>();
+        provider.GetAsync(default).ReturnsForAnyArgs(new EffectivePollingSchedule(false, PollingIntervalMinutes, false));
+        return provider;
     }
 
     private static IPipelineStatusStore NewStatus()

@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
@@ -14,8 +13,8 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Tests.Integration;
-using Microsoft.Extensions.Options;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -29,6 +28,8 @@ namespace Klacks.Distill.Tests.Application;
 public class OwnerNotificationDetectorTests
 {
     private const int Budget = 1000;
+    private const int DefaultInterval = 15;
+    private const int SlowInterval = 240;
     private const string KeyShape = "^[a-z0-9:-]{1,64}$";
     private const string NoteKey = "deadline:{0}:{1}";
     private const string DateFormat = "yyyyMMdd";
@@ -40,7 +41,10 @@ public class OwnerNotificationDetectorTests
     private ILlmUsageReader _usage = null!;
     private IPipelineStatusStore _status = null!;
     private UsageRecordingBreaker _breaker = null!;
-    private DistillOptions _options = null!;
+    private IPollingScheduleProvider _schedule = null!;
+    private bool _ownerPolling;
+    private bool _disabledByServer;
+    private int _interval;
     private int _budget;
     private DateTime _now;
 
@@ -55,7 +59,11 @@ public class OwnerNotificationDetectorTests
         _status = Substitute.For<IPipelineStatusStore>();
         _status.Snapshot().Returns(new PipelineStatusSnapshot(null, null));
         _breaker = new UsageRecordingBreaker();
-        _options = new DistillOptions { PollingEnabled = true };
+        _schedule = Substitute.For<IPollingScheduleProvider>();
+        _schedule.GetAsync(default).ReturnsForAnyArgs(_ => Task.FromResult(new EffectivePollingSchedule(_ownerPolling, _interval, _disabledByServer)));
+        _ownerPolling = true;
+        _disabledByServer = false;
+        _interval = DefaultInterval;
         _budget = Budget;
         _now = Now;
     }
@@ -154,7 +162,7 @@ public class OwnerNotificationDetectorTests
     [Test]
     public async Task Sign_in_lost_is_reported_with_polling_off()
     {
-        _options.PollingEnabled = false;
+        _ownerPolling = false;
         Accounts((Guid.NewGuid(), SourceKind.Imap, true, null));
 
         var found = await DetectAsync();
@@ -201,7 +209,7 @@ public class OwnerNotificationDetectorTests
     [Test]
     public async Task With_polling_off_a_mail_account_error_is_no_condition_but_a_linked_device_error_is()
     {
-        _options.PollingEnabled = false;
+        _ownerPolling = false;
         var device = Guid.NewGuid();
         Accounts(
             (Guid.NewGuid(), SourceKind.Imap, false, UnknownExceptionName),
@@ -286,6 +294,99 @@ public class OwnerNotificationDetectorTests
         (await DetectAsync()).Single().Kind.ShouldBe(OwnerNotificationKind.SignInLost);
     }
 
+    [TestCase(15, 3 * 60, 45)]
+    [TestCase(240, 8 * 60, 495)]
+    [TestCase(60, 3 * 60, 135)]
+    [TestCase(90, 3 * 60, 195)]
+    [TestCase(1440, 2880, 2895)]
+    public async Task The_due_time_and_the_evidence_window_follow_the_interval(int interval, int dueMinutes, int evidenceMinutes)
+    {
+        _interval = interval;
+        var account = Guid.NewGuid();
+        AccountsSynced(
+            (account, SourceKind.Imap, false, UnknownExceptionName, _now.AddMinutes(-evidenceMinutes)),
+            (Guid.NewGuid(), SourceKind.Telegram, false, UnknownExceptionName, _now.AddMinutes(-evidenceMinutes - 1)));
+        PassEnded(PipelinePassOutcome.Failed);
+
+        var found = await DetectAsync();
+
+        found.Count.ShouldBe(2);
+        found.ShouldAllBe(condition => condition.Kind == OwnerNotificationKind.FetchFailing);
+        found.ShouldAllBe(condition => condition.DueAfter == TimeSpan.FromMinutes(dueMinutes));
+        found.ShouldContain(condition => condition.SubjectKey == $"fetch:{account:N}");
+        found.ShouldContain(condition => condition.SubjectKey == "fetch:pass");
+    }
+
+    [Test]
+    public async Task The_floor_values_are_the_constants_at_the_default_interval()
+    {
+        var account = Guid.NewGuid();
+        AccountsSynced((account, SourceKind.Imap, false, UnknownExceptionName, _now.AddMinutes(-OwnerNotificationRules.FetchEvidenceMaxAgeMinutes)));
+
+        var found = await DetectAsync();
+
+        found.Single().DueAfter.ShouldBe(TimeSpan.FromHours(OwnerNotificationRules.FetchFailureHours));
+    }
+
+    [Test]
+    public async Task A_slow_interval_keeps_an_error_older_than_the_default_window_as_evidence()
+    {
+        _interval = SlowInterval;
+        var account = Guid.NewGuid();
+        AccountsSynced((account, SourceKind.Imap, false, UnknownExceptionName, _now.AddMinutes(-300)));
+
+        (await DetectAsync()).Single().SubjectKey.ShouldBe($"fetch:{account:N}");
+    }
+
+    [Test]
+    public async Task Polling_switched_off_by_the_server_ignores_pass_read_account_errors_but_not_linked_devices()
+    {
+        _disabledByServer = true;
+        var device = Guid.NewGuid();
+        Accounts(
+            (Guid.NewGuid(), SourceKind.Imap, false, UnknownExceptionName),
+            (device, SourceKind.Signal, false, SourceAccountErrors.HelperCrashing));
+        PassEnded(PipelinePassOutcome.Failed);
+
+        var found = await DetectAsync();
+
+        found.Single().SubjectKey.ShouldBe($"fetch:{device:N}");
+    }
+
+    [Test]
+    public async Task Polling_switched_off_by_the_owner_ignores_pass_read_account_errors_but_not_linked_devices()
+    {
+        _ownerPolling = false;
+        _interval = SlowInterval;
+        var device = Guid.NewGuid();
+        Accounts(
+            (Guid.NewGuid(), SourceKind.Slack, false, SourceAccountErrors.SlackUnavailable),
+            (device, SourceKind.WhatsApp, false, SourceAccountErrors.HelperCrashing));
+        PassEnded(PipelinePassOutcome.Failed);
+
+        var found = await DetectAsync();
+
+        var condition = found.Single();
+        condition.SubjectKey.ShouldBe($"fetch:{device:N}");
+        condition.DueAfter.ShouldBe(TimeSpan.FromHours(8));
+    }
+
+    [Test]
+    public async Task The_polling_state_is_read_once_per_detection_through_the_provider()
+    {
+        await DetectAsync();
+
+        await _schedule.Received(1).GetAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_polling_state_that_cannot_be_read_fails_the_detection()
+    {
+        _schedule.GetAsync(default).ThrowsAsyncForAnyArgs(new InvalidOperationException());
+
+        await Should.ThrowAsync<InvalidOperationException>(DetectAsync());
+    }
+
     [Test]
     public async Task A_used_up_budget_is_one_condition_per_day()
     {
@@ -354,7 +455,7 @@ public class OwnerNotificationDetectorTests
     [Test]
     public async Task A_failed_last_pass_is_no_condition_with_polling_off()
     {
-        _options.PollingEnabled = false;
+        _ownerPolling = false;
         PassEnded(PipelinePassOutcome.Failed);
 
         (await DetectAsync()).ShouldBeEmpty();
@@ -498,7 +599,7 @@ public class OwnerNotificationDetectorTests
     {
         var settings = new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", _budget));
         var detector = new OwnerNotificationDetector(
-            _source, new FixedClock(_now), Options.Create(_options), _usage, settings, _breaker, _status);
+            _source, new FixedClock(_now), _schedule, _usage, settings, _breaker, _status);
         return await detector.DetectAsync(CancellationToken.None);
     }
 }
