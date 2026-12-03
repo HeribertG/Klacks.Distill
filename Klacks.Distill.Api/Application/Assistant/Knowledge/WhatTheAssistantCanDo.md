@@ -12,7 +12,7 @@ It can:
 - explain how Distill works (these knowledge texts);
 - listen (the microphone icon turns a spoken question into text in the input field) and read its answers aloud with a local voice, when the owner set up the local speech service.
 
-It can also do a few things (see "assistant actions"): start a fetch now, mark notes done or not done, keep notes open, and set the daily token limit, the note language, spoken replies and the reply voice. Most of them run only after the owner confirms the card Distill shows. It cannot send anything, change an importance, delete anything, or touch an account, a password, a key or what goes to the model; for those the owner uses the Distill pages.
+It can also do a few things (see "assistant actions"): start a fetch now, mark notes done or not done, keep notes open, and set the daily token limit, the note language, spoken replies and the reply voice, and switch automatic reading on or off or change its interval. Most of them run only after the owner confirms the card Distill shows. It cannot send anything, change an importance, delete anything, or touch an account, a password, a key or what goes to the model; for those the owner uses the Distill pages.
 
 It never sees the original mail: Distill does not store message bodies. It sees the notes Distill wrote and the header data (sender, subject, time) of eligible messages, under the rules in "what goes to the model".
 

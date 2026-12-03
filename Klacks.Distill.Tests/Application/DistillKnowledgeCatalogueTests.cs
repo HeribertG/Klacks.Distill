@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Shouldly;
 
@@ -205,6 +206,18 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("server configuration");
         text.ShouldContain("Read automatically");
         text.ShouldContain("Read now");
+    }
+
+    [Test]
+    public void Automatic_reading_is_an_action_that_the_owner_confirms_and_the_nuggets_say_so()
+    {
+        var actions = _knowledge.Read(DistillKnowledgeTopic.AssistantActions);
+
+        actions.ShouldContain(AssistantSkillNames.SetAutomaticReading);
+        actions.ShouldContain(AssistantSkillNames.SetReadingInterval);
+        actions.ShouldContain("Both directions need the owner");
+        actions.ShouldNotContain("does not switch automatic reading");
+        _knowledge.Read(DistillKnowledgeTopic.AutomaticReading).ShouldContain("asks the assistant");
     }
 
     [Test]
