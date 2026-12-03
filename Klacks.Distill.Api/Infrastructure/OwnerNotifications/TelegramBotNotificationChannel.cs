@@ -41,7 +41,6 @@ public sealed class TelegramBotNotificationChannel(
     private const char PathSeparator = '/';
     private const int ReadChunkBytes = 8192;
     private const int SingleUpdateLimit = 1;
-    private const string ResultProperty = "result";
     private const string UpdateIdProperty = "update_id";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { MaxDepth = TelegramBotApiContract.MaxJsonDepth };
@@ -49,35 +48,18 @@ public sealed class TelegramBotNotificationChannel(
 
     public async Task<OwnerNotificationDelivery> DeliverAsync(OwnerNotificationText text, CancellationToken cancellationToken)
     {
-        var setting = await settings.GetAsync(cancellationToken);
-        if (!setting.TelegramEnabled
-            || setting.ProtectedBotToken is null
-            || setting.ChatId is null
-            || setting.ChannelState != OwnerNotificationChannelState.Ready)
+        var prepared = await PrepareSendAsync(text.Value, cancellationToken);
+        if (prepared.Early is { } early)
         {
-            return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Refused, null);
+            return early;
         }
 
-        string botToken;
-        try
+        using var request = prepared.Request!;
+        if (cancellationToken.IsCancellationRequested)
         {
-            botToken = secretProtector.Unprotect(setting.ProtectedBotToken);
-        }
-        catch (CryptographicException)
-        {
-            return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.TokenRejected, null);
+            return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.NotSent, null);
         }
 
-        if (!BotTokenRule.IsValid(botToken))
-        {
-            return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Refused, null);
-        }
-
-        var body = new TelegramBotSendBody(setting.ChatId.Value, text.Value, new TelegramBotLinkPreviewOptions(IsDisabled: true));
-        using var request = new HttpRequestMessage(HttpMethod.Post, CallAddress(botToken, TelegramBotApiContract.SendMessage))
-        {
-            Content = JsonContent.Create(body),
-        };
         var call = await CallAsync(request, isSend: true, TelegramBotApiContract.MaxResponseBytes, cancellationToken);
         var outcome = call.Outcome == OwnerNotificationDeliveryOutcome.Delivered ? SendAnswerOutcome(call.Body) : call.Outcome;
         logger.LogInformation("Owner notification delivery ended ({Outcome}, {StatusCode})", outcome, StatusOf(call));
@@ -146,6 +128,41 @@ public sealed class TelegramBotNotificationChannel(
         return new BotPairingUpdatesRead(OwnerNotificationDeliveryOutcome.Delivered, nextOffset, candidate);
     }
 
+    private async Task<PreparedSend> PrepareSendAsync(string messageText, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var setting = await settings.GetAsync(cancellationToken);
+            if (!setting.TelegramEnabled
+                || setting.ProtectedBotToken is null
+                || setting.ChatId is null
+                || setting.ChannelState != OwnerNotificationChannelState.Ready)
+            {
+                return PreparedSend.Stop(OwnerNotificationDeliveryOutcome.Refused);
+            }
+
+            var botToken = secretProtector.Unprotect(setting.ProtectedBotToken);
+            if (!BotTokenRule.IsValid(botToken))
+            {
+                return PreparedSend.Stop(OwnerNotificationDeliveryOutcome.Refused);
+            }
+
+            var body = new TelegramBotSendBody(setting.ChatId.Value, messageText, new TelegramBotLinkPreviewOptions(IsDisabled: true));
+            return new PreparedSend(
+                null,
+                new HttpRequestMessage(HttpMethod.Post, CallAddress(botToken, TelegramBotApiContract.SendMessage)) { Content = JsonContent.Create(body) });
+        }
+        catch (CryptographicException)
+        {
+            return PreparedSend.Stop(OwnerNotificationDeliveryOutcome.TokenRejected);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning("Owner notification delivery could not be prepared ({ExceptionType})", exception.GetType().Name);
+            return PreparedSend.Stop(OwnerNotificationDeliveryOutcome.NotSent);
+        }
+    }
+
     private static bool IsStartWithCode(TelegramBotMessage message, byte[] expected, long notBeforeUnix) =>
         message is { Chat: { } chat, From: { } sender, Text: { } text }
         && string.Equals(chat.Type, TelegramBotApiContract.PrivateChatType, StringComparison.Ordinal)
@@ -179,29 +196,34 @@ public sealed class TelegramBotNotificationChannel(
             ? OwnerNotificationDeliveryOutcome.Refused
             : call.Outcome;
         logger.LogInformation("Owner notification bot updates read ended ({Outcome}, {StatusCode})", outcome, StatusOf(call));
-        return new UpdatesPage(outcome, answer, call.Body, tooLargeOrUnreadable);
+        return new UpdatesPage(outcome, answer, call.Body ?? call.LeadingBytes, tooLargeOrUnreadable);
     }
 
     private static long SkipOffset(long offset, byte[]? body) =>
         Math.Max(offset == long.MaxValue ? long.MaxValue : offset + 1, FirstUpdateId(body) is { } id && id < long.MaxValue ? id + 1 : offset);
 
-    private static long? FirstUpdateId(byte[]? body)
+    private static long? FirstUpdateId(byte[]? bytes)
     {
-        if (body is null)
+        if (bytes is null)
         {
             return null;
         }
 
         try
         {
-            using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = TelegramBotApiContract.MaxJsonDepth });
-            return document.RootElement.TryGetProperty(ResultProperty, out var result)
-                && result.ValueKind == JsonValueKind.Array
-                && result.GetArrayLength() > 0
-                && result[0].TryGetProperty(UpdateIdProperty, out var id)
-                && id.TryGetInt64(out var value)
-                    ? value
-                    : null;
+            var reader = new Utf8JsonReader(
+                bytes, isFinalBlock: false, new JsonReaderState(new JsonReaderOptions { MaxDepth = TelegramBotApiContract.MaxJsonDepth }));
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.PropertyName
+                    && reader.CurrentDepth == TelegramBotApiContract.UpdateIdDepth
+                    && reader.ValueTextEquals(UpdateIdProperty))
+                {
+                    return reader.Read() && reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var value) ? value : null;
+                }
+            }
+
+            return null;
         }
         catch (JsonException)
         {
@@ -262,11 +284,11 @@ public sealed class TelegramBotNotificationChannel(
     {
         try
         {
-            var body = await ReadBoundedAsync(response, maxBodyBytes, bodyToken);
-            var outcome = body is not null
+            var read = await ReadBoundedAsync(response, maxBodyBytes, bodyToken);
+            var outcome = read.Body is not null
                 ? OwnerNotificationDeliveryOutcome.Delivered
                 : isSend ? OwnerNotificationDeliveryOutcome.Ambiguous : OwnerNotificationDeliveryOutcome.Refused;
-            return new TelegramBotCallResult(outcome, response.StatusCode, body, null);
+            return new TelegramBotCallResult(outcome, response.StatusCode, read.Body, null, read.Body is null ? read.Leading : null);
         }
         catch (Exception exception) when (IsBodyReadFailure(exception, cancellationToken))
         {
@@ -280,7 +302,7 @@ public sealed class TelegramBotNotificationChannel(
     {
         try
         {
-            return RetryAfterOf(await ReadBoundedAsync(response, TelegramBotApiContract.MaxErrorBodyBytes, bodyToken));
+            return RetryAfterOf((await ReadBoundedAsync(response, TelegramBotApiContract.MaxErrorBodyBytes, bodyToken)).Body);
         }
         catch (Exception exception) when (IsBodyReadFailure(exception, cancellationToken))
         {
@@ -302,28 +324,42 @@ public sealed class TelegramBotNotificationChannel(
         exception.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError
         || exception.InnerException is PrivateNetworkAccessBlockedException;
 
-    private static async Task<byte[]?> ReadBoundedAsync(HttpResponseMessage response, long maxBytes, CancellationToken cancellationToken)
+    private static async Task<BoundedRead> ReadBoundedAsync(HttpResponseMessage response, long maxBytes, CancellationToken cancellationToken)
     {
-        if (response.Content.Headers.ContentLength > maxBytes)
-        {
-            return null;
-        }
-
+        var tooLarge = response.Content.Headers.ContentLength > maxBytes;
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var buffer = new MemoryStream();
+        using var leading = new MemoryStream();
         var chunk = new byte[ReadChunkBytes];
         int read;
         while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
         {
-            if (buffer.Length + read > maxBytes)
+            if (leading.Length < TelegramBotApiContract.LeadingBytes)
             {
-                return null;
+                leading.Write(chunk, 0, (int)Math.Min(read, TelegramBotApiContract.LeadingBytes - leading.Length));
             }
 
-            buffer.Write(chunk, 0, read);
+            if (tooLarge && leading.Length >= TelegramBotApiContract.LeadingBytes)
+            {
+                break;
+            }
+
+            if (!tooLarge && buffer.Length + read > maxBytes)
+            {
+                tooLarge = true;
+                if (leading.Length >= TelegramBotApiContract.LeadingBytes)
+                {
+                    break;
+                }
+            }
+
+            if (!tooLarge)
+            {
+                buffer.Write(chunk, 0, read);
+            }
         }
 
-        return buffer.ToArray();
+        return tooLarge ? new BoundedRead(null, leading.ToArray()) : new BoundedRead(buffer.ToArray(), leading.ToArray());
     }
 
     private static int? RetryAfterOf(byte[]? body) =>
@@ -344,6 +380,18 @@ public sealed class TelegramBotNotificationChannel(
         {
             return null;
         }
+    }
+
+    private sealed record PreparedSend(OwnerNotificationDelivery? Early, HttpRequestMessage? Request)
+    {
+        internal static PreparedSend Stop(OwnerNotificationDeliveryOutcome outcome) => new(new OwnerNotificationDelivery(outcome, null), null);
+
+        public override string ToString() => nameof(PreparedSend);
+    }
+
+    private sealed record BoundedRead(byte[]? Body, byte[] Leading)
+    {
+        public override string ToString() => nameof(BoundedRead);
     }
 
     private sealed record UpdatesPage(

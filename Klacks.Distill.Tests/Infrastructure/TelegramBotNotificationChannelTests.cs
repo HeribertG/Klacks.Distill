@@ -42,6 +42,7 @@ public class TelegramBotNotificationChannelTests
     private List<string> _bodies = null!;
     private Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _respond = null!;
     private OwnerNotificationSetting _setting = null!;
+    private Func<OwnerNotificationSetting> _readSetting = null!;
     private ISecretProtector _protector = null!;
     private ServiceProvider _provider = null!;
 
@@ -55,6 +56,7 @@ public class TelegramBotNotificationChannelTests
         {
             Id = 1, TelegramEnabled = true, ProtectedBotToken = "protected-blob", ChatId = ChatId, ChannelState = OwnerNotificationChannelState.Ready,
         };
+        _readSetting = () => _setting;
         _protector = Substitute.For<ISecretProtector>();
         _protector.Unprotect(Arg.Any<string>()).Returns(Token);
         _network = new FuncHttpMessageHandler(async (request, cancellationToken) =>
@@ -155,8 +157,13 @@ public class TelegramBotNotificationChannelTests
     [TestCase(HttpStatusCode.BadRequest, OwnerNotificationDeliveryOutcome.RecipientUnreachable)]
     [TestCase(HttpStatusCode.TooManyRequests, OwnerNotificationDeliveryOutcome.NotSent)]
     [TestCase(HttpStatusCode.InternalServerError, OwnerNotificationDeliveryOutcome.NotSent)]
-    [TestCase(HttpStatusCode.BadGateway, OwnerNotificationDeliveryOutcome.NotSent)]
+    [TestCase(HttpStatusCode.BadGateway, OwnerNotificationDeliveryOutcome.Ambiguous)]
+    [TestCase(HttpStatusCode.GatewayTimeout, OwnerNotificationDeliveryOutcome.Ambiguous)]
     [TestCase(HttpStatusCode.ServiceUnavailable, OwnerNotificationDeliveryOutcome.NotSent)]
+    [TestCase(HttpStatusCode.Created, OwnerNotificationDeliveryOutcome.Ambiguous)]
+    [TestCase(HttpStatusCode.Accepted, OwnerNotificationDeliveryOutcome.Ambiguous)]
+    [TestCase(HttpStatusCode.NoContent, OwnerNotificationDeliveryOutcome.Ambiguous)]
+    [TestCase(HttpStatusCode.PartialContent, OwnerNotificationDeliveryOutcome.Ambiguous)]
     [TestCase(HttpStatusCode.Conflict, OwnerNotificationDeliveryOutcome.Refused)]
     [TestCase(HttpStatusCode.RequestEntityTooLarge, OwnerNotificationDeliveryOutcome.Refused)]
     [TestCase(HttpStatusCode.Redirect, OwnerNotificationDeliveryOutcome.Refused)]
@@ -169,6 +176,19 @@ public class TelegramBotNotificationChannelTests
 
         delivery.Outcome.ShouldBe(expected);
         _network.Requests.Count.ShouldBe(1);
+    }
+
+    [TestCase(HttpStatusCode.BadGateway, OwnerNotificationDeliveryOutcome.NotSent)]
+    [TestCase(HttpStatusCode.GatewayTimeout, OwnerNotificationDeliveryOutcome.NotSent)]
+    [TestCase(HttpStatusCode.Created, OwnerNotificationDeliveryOutcome.Refused)]
+    [TestCase(HttpStatusCode.NoContent, OwnerNotificationDeliveryOutcome.Refused)]
+    public async Task A_read_call_keeps_the_plain_mapping_for_gateway_errors_and_other_success_statuses(
+        HttpStatusCode status, OwnerNotificationDeliveryOutcome expected)
+    {
+        _respond = (_, _) => Task.FromResult(Json(status, """{"ok":true}"""));
+
+        (await Channel().CheckTokenAsync(Token, CancellationToken.None)).Outcome.ShouldBe(expected);
+        (await Channel().ReadStartUpdatesAsync(Token, 5, Code, NotBefore, CancellationToken.None)).Outcome.ShouldBe(expected);
     }
 
     [Test]
@@ -228,6 +248,58 @@ public class TelegramBotNotificationChannelTests
         var delivery = await Channel().DeliverAsync(Text(), CancellationToken.None);
 
         delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Ambiguous);
+    }
+
+    [Test]
+    public async Task A_failing_settings_read_is_not_sent_and_makes_no_request()
+    {
+        _readSetting = () => throw new InvalidOperationException(Marker);
+
+        var delivery = await Channel().DeliverAsync(Text(), CancellationToken.None);
+
+        delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.NotSent);
+        _network.Requests.ShouldBeEmpty();
+        string.Join("\n", _logs.AllText).ShouldNotContain(Marker);
+    }
+
+    [Test]
+    public async Task A_decryption_failure_that_is_no_cryptographic_error_is_not_sent_and_makes_no_request()
+    {
+        _protector.Unprotect(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException(Marker));
+
+        var delivery = await Channel().DeliverAsync(Text(), CancellationToken.None);
+
+        delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.NotSent);
+        _network.Requests.ShouldBeEmpty();
+        string.Join("\n", _logs.AllText).ShouldNotContain(Marker);
+    }
+
+    [Test]
+    public async Task A_cancellation_by_the_caller_before_the_hand_over_is_not_sent_and_makes_no_request()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        var delivery = await Channel().DeliverAsync(Text(), cancelled.Token);
+
+        delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.NotSent);
+        _network.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_cancellation_by_the_caller_while_the_settings_are_read_is_not_sent_and_makes_no_request()
+    {
+        using var cancelled = new CancellationTokenSource();
+        _readSetting = () =>
+        {
+            cancelled.Cancel();
+            throw new OperationCanceledException(cancelled.Token);
+        };
+
+        var delivery = await Channel().DeliverAsync(Text(), cancelled.Token);
+
+        delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.NotSent);
+        _network.Requests.ShouldBeEmpty();
     }
 
     [Test]
@@ -672,6 +744,47 @@ public class TelegramBotNotificationChannelTests
         _network.Requests.Count.ShouldBe(2);
     }
 
+    [TestCase(0L, 987654321L)]
+    [TestCase(5L, 987654321L)]
+    [TestCase(0L, 1L)]
+    public async Task A_single_update_that_is_too_large_is_skipped_by_its_own_number_read_from_the_leading_bytes(long offset, long updateId)
+    {
+        var padding = new string('x', (int)TelegramBotApiContract.MaxUpdatesResponseBytes);
+        _respond = (_, _) => Task.FromResult(Json(HttpStatusCode.OK, $$$"""{"ok":true,"result":[{"update_id":{{{updateId}}},"pad":"{{{padding}}}"}]}"""));
+
+        var read = await Channel().ReadStartUpdatesAsync(Token, offset, Code, NotBefore, CancellationToken.None);
+
+        read.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        read.Candidate.ShouldBeNull();
+        read.NextOffset.ShouldBe(Math.Max(offset + 1, updateId + 1));
+    }
+
+    [Test]
+    public async Task A_too_large_update_whose_number_is_beyond_the_leading_bytes_is_skipped_by_one()
+    {
+        var padding = new string('x', (int)TelegramBotApiContract.MaxUpdatesResponseBytes);
+        _respond = (_, _) => Task.FromResult(Json(HttpStatusCode.OK, $$$"""{"ok":true,"pad":"{{{padding}}}","result":[{"update_id":987654321}]}"""));
+
+        var read = await Channel().ReadStartUpdatesAsync(Token, 0, Code, NotBefore, CancellationToken.None);
+
+        read.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        read.NextOffset.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_too_large_update_never_reads_more_than_the_leading_bytes_for_its_number()
+    {
+        var padding = new string('x', (int)TelegramBotApiContract.MaxUpdatesResponseBytes);
+        var bytes = Encoding.UTF8.GetBytes($$$"""{"ok":true,"result":[{"update_id":42,"pad":"{{{padding}}}"}]}""");
+        var counter = new long[1];
+        _respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new CountingBodyContent(bytes, counter) });
+
+        var read = await Channel().ReadStartUpdatesAsync(Token, 0, Code, NotBefore, CancellationToken.None);
+
+        read.NextOffset.ShouldBe(43);
+        counter[0].ShouldBeLessThan(TelegramBotApiContract.MaxUpdatesResponseBytes);
+    }
+
     [Test]
     public async Task A_single_update_that_cannot_be_read_is_skipped_by_its_own_number_when_that_is_known()
     {
@@ -759,7 +872,7 @@ public class TelegramBotNotificationChannelTests
     private TelegramBotNotificationChannel Channel()
     {
         var settings = Substitute.For<IOwnerNotificationSettingsRepository>();
-        settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_setting);
+        settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_readSetting()));
         return new TelegramBotNotificationChannel(
             _provider.GetRequiredService<IHttpClientFactory>(), settings, _protector, new CapturingLogger<TelegramBotNotificationChannel>(_logs));
     }
@@ -771,6 +884,56 @@ public class TelegramBotNotificationChannelTests
 
     private static HttpResponseMessage Broken(HttpStatusCode status, Exception failure) =>
         new(status) { Content = new FailingBodyContent(_ => failure) };
+
+    private sealed class CountingBodyContent(byte[] bytes, long[] counter) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(bytes).AsTask();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = bytes.Length;
+            return true;
+        }
+
+        protected override Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<Stream>(new CountingStream(new MemoryStream(bytes), count => Interlocked.Add(ref counter[0], count)));
+
+        private sealed class CountingStream(Stream inner, Func<int, long> counted) : Stream
+        {
+            public override bool CanRead => true;
+
+            public override bool CanSeek => false;
+
+            public override bool CanWrite => false;
+
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override void Flush()
+            {
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                var read = await inner.ReadAsync(buffer, cancellationToken);
+                counted(read);
+                return read;
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+    }
 
     private static string Start(string code) => TelegramBotApiContract.StartCommandPrefix + code;
 

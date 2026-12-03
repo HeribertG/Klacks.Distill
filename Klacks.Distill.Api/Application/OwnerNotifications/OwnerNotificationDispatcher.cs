@@ -15,12 +15,13 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <see cref="OwnerNotificationKindRules.FollowsSchedule"/> inside the reservation (the store claims only those kinds). A dispatch goes on only while Telegram is on, the channel is ready and a
 /// token and a chat are stored, and only when the schedule allows a message (no quiet hours, the cap since the last message, the
 /// retry time). It then reserves the due, unreported rows (they become reported and the last-sent time moves on, in one step that
-/// re-checks the cap), renders one message from their counts and delivers it. A delivered or ambiguous message keeps the reservation
+/// re-checks the cap), renders one message from their counts and delivers it; when the message cannot be built, the reservation is
+/// reverted (nothing was handed to the channel) and tried again after an hour, and the exception goes to the caller. A delivered or ambiguous message keeps the reservation
 /// (a duplicate is worse than a missed message the Ui list still shows). A message that certainly did not leave is made due again
 /// and tried after the retry wait (ten minutes, or the flood wait of the service when it is longer, at most an hour). A refused one
 /// is made due again and tried after an hour. A rejected token or chat is made due again too and the channel state is saved against
-/// the token the delivery used, which stops all further attempts until the owner fixes it; a token the owner replaced meanwhile keeps
-/// its fresh state and waits ten minutes. A cancellation after the reservation (tick limit, shutdown) keeps the reservation like an
+/// the token and chat the delivery used, which stops all further attempts until the owner fixes it; a token or chat the owner
+/// replaced meanwhile keeps its fresh state and waits ten minutes. A cancellation after the reservation (tick limit, shutdown) keeps the reservation like an
 /// ambiguous message, and so does any other exception out of the delivery (nothing is reverted, the exception goes to the caller);
 /// every write after the reservation ignores the cancellation, so no revert is left half done. The test message
 /// goes through the same delivery but ignores the schedule, touches no row and no dispatch time, and is limited by its cooldown.
@@ -69,27 +70,39 @@ public sealed class OwnerNotificationDispatcher(
             return;
         }
 
-        var text = OwnerNotificationTemplates.Render(CountsByKind(reservation.Rows), setting.Language, setting.LinkBaseUrl);
-        var delivery = await channel.DeliverAsync(text, cancellationToken);
+        var handedOver = false;
+        OwnerNotificationDelivery delivery;
+        try
+        {
+            var text = OwnerNotificationTemplates.Render(CountsByKind(reservation.Rows), setting.Language, setting.LinkBaseUrl);
+            handedOver = true;
+            delivery = await channel.DeliverAsync(text, cancellationToken);
+        }
+        catch (Exception) when (!handedOver)
+        {
+            await events.RevertReservationAsync(reservation, clock.UtcNow + RefusedDelay, CancellationToken.None);
+            throw;
+        }
+
         logger.LogInformation(
             "Owner notification dispatch ended ({Outcome}, {Rows} rows, {Kinds} kinds)",
             delivery.Outcome,
             reservation.Rows.Count,
             reservation.Rows.Select(row => row.Kind).Distinct().Count());
-        await ApplyOutcomeAsync(reservation, delivery, setting.ProtectedBotToken!);
+        await ApplyOutcomeAsync(reservation, delivery, setting.ProtectedBotToken!, setting.ChatId!.Value);
     }
 
     public async Task<OwnerNotificationDelivery> SendTestAsync(CancellationToken cancellationToken)
     {
         var setting = await settings.GetAsync(cancellationToken);
-        if (!IsReady(setting) || !testGate.TryEnter(clock.UtcNow))
+        if (!IsReady(setting) || !testGate.TryEnter())
         {
             return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Refused, null);
         }
 
         var delivery = await channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(setting.Language, setting.LinkBaseUrl), cancellationToken);
         logger.LogInformation("Owner notification test message ended ({Outcome})", delivery.Outcome);
-        await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!);
+        await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
         return delivery;
     }
 
@@ -102,7 +115,8 @@ public sealed class OwnerNotificationDispatcher(
     private static Dictionary<OwnerNotificationKind, int> CountsByKind(IReadOnlyList<OwnerNotificationEvent> rows) =>
         rows.GroupBy(row => row.Kind).ToDictionary(group => group.Key, group => group.Count());
 
-    private async Task ApplyOutcomeAsync(OwnerNotificationReservation reservation, OwnerNotificationDelivery delivery, string usedProtectedBotToken)
+    private async Task ApplyOutcomeAsync(
+        OwnerNotificationReservation reservation, OwnerNotificationDelivery delivery, string usedProtectedBotToken, long usedChatId)
     {
         switch (delivery.Outcome)
         {
@@ -116,7 +130,7 @@ public sealed class OwnerNotificationDispatcher(
             case OwnerNotificationDeliveryOutcome.TokenRejected:
             case OwnerNotificationDeliveryOutcome.RecipientUnreachable:
                 await events.RevertReservationAsync(reservation, null, CancellationToken.None);
-                if (!await SaveStateIfRejectedAsync(delivery.Outcome, usedProtectedBotToken))
+                if (!await SaveStateIfRejectedAsync(delivery.Outcome, usedProtectedBotToken, usedChatId))
                 {
                     await events.SaveNextAttemptAsync(clock.UtcNow + RetryDelay, CancellationToken.None);
                 }
@@ -125,7 +139,7 @@ public sealed class OwnerNotificationDispatcher(
         }
     }
 
-    private async Task<bool> SaveStateIfRejectedAsync(OwnerNotificationDeliveryOutcome outcome, string usedProtectedBotToken)
+    private async Task<bool> SaveStateIfRejectedAsync(OwnerNotificationDeliveryOutcome outcome, string usedProtectedBotToken, long usedChatId)
     {
         var state = outcome switch
         {
@@ -133,6 +147,6 @@ public sealed class OwnerNotificationDispatcher(
             OwnerNotificationDeliveryOutcome.RecipientUnreachable => OwnerNotificationChannelState.RecipientUnreachable,
             _ => (OwnerNotificationChannelState?)null,
         };
-        return state is { } rejected && await settings.SaveChannelStateAsync(rejected, usedProtectedBotToken, CancellationToken.None);
+        return state is { } rejected && await settings.SaveChannelStateAsync(rejected, usedProtectedBotToken, usedChatId, CancellationToken.None);
     }
 }

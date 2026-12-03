@@ -25,6 +25,7 @@ public class OwnerNotificationDispatcherTests
     private const string ZurichZone = "Europe/Zurich";
     private const string Token = "protected-token-blob";
     private const string OtherToken = "another-protected-token-blob";
+    private const long OtherChatId = 5550001112;
     private const long ChatId = 4711004711;
     private const int ZurichOffsetHours = 1;
     private const int RetryMinutes = 10;
@@ -49,7 +50,7 @@ public class OwnerNotificationDispatcherTests
         _channel = new ScriptedOwnerNotificationChannel();
         _time = new ManualTimeProvider(StartOfDay);
         _clock = new DistillClock(_time, Options.Create(new DistillOptions { TimeZoneId = ZurichZone }));
-        _gate = new OwnerNotificationTestGate();
+        _gate = new OwnerNotificationTestGate(_time);
         _logs = new LogCapture();
         GoTo(8, 0);
     }
@@ -325,6 +326,53 @@ public class OwnerNotificationDispatcherTests
     }
 
     [Test]
+    public async Task A_chat_replaced_during_the_delivery_keeps_its_fresh_state_and_waits_ten_minutes()
+    {
+        var dispatcher = Dispatcher();
+        _store.Rows.Add(Row(OwnerNotificationKind.SignInLost, dueUtc: Utc(7, 0)));
+        _channel.Answer = _ =>
+        {
+            _store.Setting.ChatId = OtherChatId;
+            return Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.RecipientUnreachable, null));
+        };
+
+        await dispatcher.DispatchAsync(CancellationToken.None);
+
+        _store.Setting.ChannelState.ShouldBe(OwnerNotificationChannelState.Ready);
+        _store.Rows.Single().ReportedUtc.ShouldBeNull();
+        _store.Setting.NextAttemptUtc.ShouldBe(Utc(8, 0).AddMinutes(RetryMinutes));
+    }
+
+    [Test]
+    public async Task A_test_message_that_finds_a_replaced_chat_keeps_the_fresh_state()
+    {
+        _channel.Answer = _ =>
+        {
+            _store.Setting.ChatId = OtherChatId;
+            return Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.RecipientUnreachable, null));
+        };
+
+        await Dispatcher().SendTestAsync(CancellationToken.None);
+
+        _store.Setting.ChannelState.ShouldBe(OwnerNotificationChannelState.Ready);
+    }
+
+    [Test]
+    public async Task A_failure_while_the_message_is_prepared_reverts_the_reservation_and_passes_the_exception_on()
+    {
+        _store.Rows.Add(Row(OwnerNotificationKind.SignInLost, dueUtc: Utc(7, 0)));
+        _store.ReservationFilter = reservation => reservation with { Rows = new FirstReadThrowsList(reservation.Rows) };
+
+        await Should.ThrowAsync<InvalidOperationException>(async () => await Dispatcher().DispatchAsync(CancellationToken.None));
+
+        _channel.Texts.ShouldBeEmpty();
+        _store.RevertCalls.ShouldBe(1);
+        _store.Rows.Single().ReportedUtc.ShouldBeNull();
+        _store.Setting.LastSentUtc.ShouldBeNull();
+        _store.Setting.NextAttemptUtc.ShouldBe(Utc(8, 0).AddMinutes(RefusedRetryMinutes));
+    }
+
+    [Test]
     public async Task A_refused_delivery_reverts_and_waits_an_hour()
     {
         var dispatcher = Dispatcher();
@@ -542,6 +590,28 @@ public class OwnerNotificationDispatcherTests
         logged.ShouldNotContain(Token);
         logged.ShouldNotContain(ChatId.ToString());
         logged.ShouldNotContain(_store.Rows.Single().SubjectKey);
+    }
+
+    private sealed class FirstReadThrowsList(IReadOnlyList<OwnerNotificationEvent> inner) : IReadOnlyList<OwnerNotificationEvent>
+    {
+        private bool _thrown;
+
+        public int Count => inner.Count;
+
+        public OwnerNotificationEvent this[int index] => inner[index];
+
+        public IEnumerator<OwnerNotificationEvent> GetEnumerator()
+        {
+            if (!_thrown)
+            {
+                _thrown = true;
+                throw new InvalidOperationException();
+            }
+
+            return inner.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static OwnerNotificationEvent Row(OwnerNotificationKind kind, DateTime dueUtc) => new()

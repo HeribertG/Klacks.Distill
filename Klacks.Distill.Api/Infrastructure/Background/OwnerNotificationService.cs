@@ -10,7 +10,9 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 /// <see cref="OwnerNotificationRules.TickSeconds"/> seconds on the injected clock. Each tick opens a new scope and runs three steps,
 /// detect, reconcile and dispatch, each in its own try, so a failing step is logged by step name and exception type only and neither
 /// the next step nor the next tick is stopped; a failed detect skips the reconcile (a failed read must not look like "all clear").
-/// A tick is cut after <see cref="OwnerNotificationRules.TickTimeLimitSeconds"/> seconds, so a hanging call cannot hold the loop.
+/// Detect and reconcile share one time budget of <see cref="OwnerNotificationRules.TickTimeLimitSeconds"/> seconds; the dispatch step
+/// has a budget of its own of the same length (a slow detect never takes time from it), and each budget is linked to the stop of the
+/// application only, so a hanging call cannot hold the loop and a stop reaches every step.
 /// No exception leaves the loop (it would stop the host), and the service ends quietly when the application stops.
 /// </summary>
 /// <param name="scopes">Opens a scope per tick for the scoped detector, ledger and dispatcher</param>
@@ -50,38 +52,44 @@ public sealed class OwnerNotificationService(
 
     private async Task TickAsync(CancellationToken stoppingToken)
     {
-        using var timeLimit = new CancellationTokenSource(TickTimeLimit, timeProvider);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, timeLimit.Token);
-        var token = linked.Token;
         await using var scope = scopes.CreateAsyncScope();
         var services = scope.ServiceProvider;
 
-        var conditions = await StepAsync(
-            DetectStep, () => services.GetRequiredService<OwnerNotificationDetector>().DetectAsync(token), stoppingToken);
-        if (conditions is not null && !token.IsCancellationRequested)
+        using (var timeLimit = new CancellationTokenSource(TickTimeLimit, timeProvider))
+        using (var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, timeLimit.Token))
         {
-            await StepAsync(
-                ReconcileStep,
-                async () =>
-                {
-                    await services.GetRequiredService<OwnerNotificationLedger>()
-                        .ReconcileAsync(conditions, timeProvider.GetUtcNow().UtcDateTime, token);
-                    return true;
-                },
-                stoppingToken);
+            var token = linked.Token;
+            var conditions = await StepAsync(
+                DetectStep, () => services.GetRequiredService<OwnerNotificationDetector>().DetectAsync(token), stoppingToken);
+            if (conditions is not null && !token.IsCancellationRequested)
+            {
+                await StepAsync(
+                    ReconcileStep,
+                    async () =>
+                    {
+                        await services.GetRequiredService<OwnerNotificationLedger>()
+                            .ReconcileAsync(conditions, timeProvider.GetUtcNow().UtcDateTime, token);
+                        return true;
+                    },
+                    stoppingToken);
+            }
         }
 
-        if (!token.IsCancellationRequested)
+        if (stoppingToken.IsCancellationRequested)
         {
-            await StepAsync(
-                DispatchStep,
-                async () =>
-                {
-                    await services.GetRequiredService<OwnerNotificationDispatcher>().DispatchAsync(token);
-                    return true;
-                },
-                stoppingToken);
+            return;
         }
+
+        using var dispatchLimit = new CancellationTokenSource(TickTimeLimit, timeProvider);
+        using var dispatchLinked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, dispatchLimit.Token);
+        await StepAsync(
+            DispatchStep,
+            async () =>
+            {
+                await services.GetRequiredService<OwnerNotificationDispatcher>().DispatchAsync(dispatchLinked.Token);
+                return true;
+            },
+            stoppingToken);
     }
 
     private async Task<T?> StepAsync<T>(string step, Func<Task<T>> run, CancellationToken stoppingToken)

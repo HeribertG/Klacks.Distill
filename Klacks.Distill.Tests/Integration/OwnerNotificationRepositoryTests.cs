@@ -245,7 +245,7 @@ public class OwnerNotificationRepositoryTests
         {
             await Settings(context).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None);
             await Settings(context).SavePairedChatAsync(ChatId, Earlier, CancellationToken.None);
-            await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, ProtectedToken, CancellationToken.None);
+            await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, ProtectedToken, ChatId, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -262,7 +262,7 @@ public class OwnerNotificationRepositoryTests
         {
             await Settings(context).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None);
             await Settings(context).SavePairedChatAsync(ChatId, Earlier, CancellationToken.None);
-            (await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, "another-token", CancellationToken.None))
+            (await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, "another-token", ChatId, CancellationToken.None))
                 .ShouldBeFalse();
         }
 
@@ -270,7 +270,30 @@ public class OwnerNotificationRepositoryTests
         {
             (await Settings(check).GetAsync(CancellationToken.None)).ChannelState.ShouldBe(OwnerNotificationChannelState.Ready);
             await Settings(check).RemoveBotAsync(CancellationToken.None);
-            (await Settings(check).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, ProtectedToken, CancellationToken.None))
+            (await Settings(check).SaveChannelStateAsync(OwnerNotificationChannelState.TokenRejected, ProtectedToken, ChatId, CancellationToken.None))
+                .ShouldBeFalse();
+        }
+
+        await using var again = TestDatabase.CreateContext();
+        (await Settings(again).GetAsync(CancellationToken.None)).ChannelState.ShouldBe(OwnerNotificationChannelState.NotConfigured);
+    }
+
+    [Test]
+    public async Task The_channel_state_lands_only_when_the_chat_is_still_the_one_used()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Settings(context).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None);
+            await Settings(context).SavePairedChatAsync(ChatId, Earlier, CancellationToken.None);
+            (await Settings(context).SaveChannelStateAsync(OwnerNotificationChannelState.RecipientUnreachable, ProtectedToken, ChatId + 1, CancellationToken.None))
+                .ShouldBeFalse();
+        }
+
+        await using (var check = TestDatabase.CreateContext())
+        {
+            (await Settings(check).GetAsync(CancellationToken.None)).ChannelState.ShouldBe(OwnerNotificationChannelState.Ready);
+            await Settings(check).RemovePairedChatAsync(CancellationToken.None);
+            (await Settings(check).SaveChannelStateAsync(OwnerNotificationChannelState.RecipientUnreachable, ProtectedToken, ChatId, CancellationToken.None))
                 .ShouldBeFalse();
         }
 

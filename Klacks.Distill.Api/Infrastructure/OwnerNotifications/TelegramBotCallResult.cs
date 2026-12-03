@@ -13,8 +13,9 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// <param name="Status">The HTTP status, or null when no answer came</param>
 /// <param name="Body">The answer body of an accepted call, within its cap, otherwise null</param>
 /// <param name="RetryAfterSeconds">The flood wait of a refusal, otherwise null</param>
+/// <param name="LeadingBytes">The first bytes of an accepted answer that was too large to keep, otherwise null</param>
 internal sealed record TelegramBotCallResult(
-    OwnerNotificationDeliveryOutcome Outcome, HttpStatusCode? Status, byte[]? Body, int? RetryAfterSeconds)
+    OwnerNotificationDeliveryOutcome Outcome, HttpStatusCode? Status, byte[]? Body, int? RetryAfterSeconds, byte[]? LeadingBytes = null)
 {
     public override string ToString() => $"{nameof(TelegramBotCallResult)} {Outcome}";
 }

@@ -11,7 +11,7 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// The event ledger and the settings row in memory, with the dispatch semantics of the database repositories: the reservation
 /// claims the due, unreported rows of the kinds that follow the schedule while the cap allows it, the revert puts the previous
-/// last-sent time back only while the reservation's time still stands, and the channel state is saved only for the token the
+/// last-sent time back only while the reservation's time still stands, and the channel state is saved only for the token and chat the
 /// delivery used. Every write refuses a cancelled token, so a test proves that a write after the reservation does not depend on the
 /// tick's token. The settings are handed out as copies.
 /// </summary>
@@ -38,6 +38,8 @@ internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificatio
     public int RevertCalls { get; private set; }
 
     public List<OwnerNotificationChannelState> ChannelStateWrites { get; } = [];
+
+    public Func<OwnerNotificationReservation, OwnerNotificationReservation>? ReservationFilter { get; set; }
 
     public Task<OwnerNotificationSetting> GetAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new OwnerNotificationSetting
@@ -96,7 +98,8 @@ internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificatio
 
         var previous = Setting.LastSentUtc;
         Setting.LastSentUtc = nowUtc;
-        return Task.FromResult(new OwnerNotificationReservation(due, previous, nowUtc));
+        var reservation = new OwnerNotificationReservation(due, previous, nowUtc);
+        return Task.FromResult(ReservationFilter?.Invoke(reservation) ?? reservation);
     }
 
     public Task RevertReservationAsync(OwnerNotificationReservation reservation, DateTime? nextAttemptUtc, CancellationToken cancellationToken)
@@ -131,10 +134,10 @@ internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificatio
     }
 
     public Task<bool> SaveChannelStateAsync(
-        OwnerNotificationChannelState state, string usedProtectedBotToken, CancellationToken cancellationToken)
+        OwnerNotificationChannelState state, string usedProtectedBotToken, long usedChatId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!string.Equals(Setting.ProtectedBotToken, usedProtectedBotToken, StringComparison.Ordinal))
+        if (!string.Equals(Setting.ProtectedBotToken, usedProtectedBotToken, StringComparison.Ordinal) || Setting.ChatId != usedChatId)
         {
             return Task.FromResult(false);
         }

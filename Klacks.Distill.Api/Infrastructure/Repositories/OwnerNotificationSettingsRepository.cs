@@ -92,11 +92,11 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
     }
 
     public async Task<bool> SaveChannelStateAsync(
-        OwnerNotificationChannelState state, string usedProtectedBotToken, CancellationToken cancellationToken)
+        OwnerNotificationChannelState state, string usedProtectedBotToken, long usedChatId, CancellationToken cancellationToken)
     {
         var now = Now();
         var updated = await Row()
-            .Where(setting => setting.ProtectedBotToken == usedProtectedBotToken)
+            .Where(setting => setting.ProtectedBotToken == usedProtectedBotToken && setting.ChatId == usedChatId)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(setting => setting.ChannelState, state)

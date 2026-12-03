@@ -150,6 +150,7 @@ public class OwnerNotificationServiceTests
 
         await service.StartAsync(CancellationToken.None);
         await Ticked();
+        await WaitForAsync(() => _logs.Messages.Any(message => message.Contains("Dispatch", StringComparison.Ordinal)));
         _time.Advance(TimeSpan.FromSeconds(TickSeconds));
         await Ticked();
         await service.StopAsync(CancellationToken.None);
@@ -157,6 +158,66 @@ public class OwnerNotificationServiceTests
         service.ExecuteTask!.IsFaulted.ShouldBeFalse();
         _logs.Messages.ShouldContain(message => message.Contains("Dispatch", StringComparison.Ordinal) && message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
         _logs.AllText.ShouldNotContain(text => text.Contains(FailureMarker, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_detect_step_that_uses_up_the_tick_budget_does_not_cut_the_dispatch_step()
+    {
+        _store.Rows.Add(new OwnerNotificationEvent
+        {
+            Id = Guid.NewGuid(),
+            Kind = OwnerNotificationKind.BudgetUsedUp,
+            SubjectKey = "budget:20261202",
+            ConditionSinceUtc = Start.UtcDateTime.AddHours(-1),
+            DueUtc = Start.UtcDateTime.AddHours(-1),
+        });
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs(async call =>
+        {
+            _detected.Release();
+            await Task.Delay(Timeout.Infinite, call.ArgAt<CancellationToken>(3));
+            return (IReadOnlyList<(Guid NoteId, DateOnly Deadline)>)[];
+        });
+        while (await _detected.WaitAsync(0))
+        {
+        }
+
+        await using var provider = Provider();
+        using var service = Service(provider);
+
+        await service.StartAsync(CancellationToken.None);
+        await Ticked();
+        _time.Advance(TimeSpan.FromSeconds(TickLimitSeconds));
+        await WaitForAsync(() => _channel.Texts.Count == 1);
+        await service.StopAsync(CancellationToken.None);
+
+        _logs.Messages.ShouldContain(message => message.Contains("Detect", StringComparison.Ordinal) && message.Contains("CanceledException", StringComparison.Ordinal));
+        _store.Rows.Single().ReportedUtc.ShouldNotBeNull();
+        service.ExecuteTask!.IsFaulted.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task The_dispatch_step_has_its_own_budget_and_is_cut_after_it()
+    {
+        AccountNeedsSignIn();
+        var delivering = new SemaphoreSlim(0);
+        _channel.Answer = async token =>
+        {
+            delivering.Release();
+            await Task.Delay(Timeout.Infinite, token);
+            return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Delivered, null);
+        };
+        await using var provider = Provider();
+        using var service = Service(provider);
+
+        await service.StartAsync(CancellationToken.None);
+        await Ticked();
+        (await delivering.WaitAsync(TimeSpan.FromSeconds(GuardSeconds))).ShouldBeTrue();
+        _time.Advance(TimeSpan.FromSeconds(TickLimitSeconds));
+        await WaitForAsync(() => _logs.Messages.Any(message => message.Contains("Dispatch", StringComparison.Ordinal)));
+        await service.StopAsync(CancellationToken.None);
+
+        _logs.Messages.ShouldContain(message => message.Contains("Dispatch", StringComparison.Ordinal) && message.Contains("CanceledException", StringComparison.Ordinal));
+        service.ExecuteTask!.IsFaulted.ShouldBeFalse();
     }
 
     [Test]
@@ -252,7 +313,7 @@ public class OwnerNotificationServiceTests
         services.AddSingleton<IDistillSettingsProvider>(new FixedDistillSettingsProvider(new EffectiveDistillSettings("en", 0)));
         services.AddSingleton(new UsageRecordingBreaker());
         services.AddSingleton(NewStatus());
-        services.AddSingleton(new OwnerNotificationTestGate());
+        services.AddSingleton(new OwnerNotificationTestGate(_time));
         services.AddSingleton<ILogger<OwnerNotificationLedger>>(new CapturingLogger<OwnerNotificationLedger>(_logs));
         services.AddSingleton<ILogger<OwnerNotificationDispatcher>>(new CapturingLogger<OwnerNotificationDispatcher>(_logs));
         services.AddScoped<OwnerNotificationDetector>();

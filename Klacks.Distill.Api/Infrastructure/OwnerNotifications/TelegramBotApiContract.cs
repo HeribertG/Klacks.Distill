@@ -31,6 +31,8 @@ public static class TelegramBotApiContract
     public const int UpdatesTimeoutSeconds = 0;
     public const int MaxJsonDepth = 16;
     public const int MaxErrorBodyBytes = 4096;
+    public const int LeadingBytes = 512;
+    public const int UpdateIdDepth = 3;
     public const long MaxResponseBytes = 65536;
     public const long MaxUpdatesResponseBytes = 524288;
 

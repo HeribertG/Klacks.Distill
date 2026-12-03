@@ -5,8 +5,10 @@ namespace Klacks.Distill.Tests.Infrastructure;
 /// <summary>
 /// A clock that moves only when a test calls <see cref="Advance"/>; timers created through it (for example the one behind a
 /// cancellation source with a time limit) fire synchronously inside <see cref="Advance"/> once their due time is reached, and a
-/// timer with a period (the one behind a periodic timer) is armed again one period after the time it fired at, fires at most once
-/// per <see cref="Advance"/>.
+/// timer with a period (the one behind a periodic timer) keeps its cadence: it fires at most once per <see cref="Advance"/> and is
+/// armed again for the next multiple of its period after its due time that lies strictly after the new time. The timestamp
+/// (<see cref="TimeProvider.GetTimestamp"/>) is the clock's own instant in ticks, so elapsed time between two timestamps follows
+/// <see cref="Advance"/> and nothing else.
 /// </summary>
 /// <param name="start">The starting instant</param>
 internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
@@ -16,6 +18,10 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     private DateTimeOffset _now = start;
     private TaskCompletionSource? _nextTimerCreated;
     private int _timersCreated;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => GetUtcNow().UtcTicks;
 
     public override DateTimeOffset GetUtcNow()
     {
@@ -78,7 +84,9 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
             due = _timers.Where(timer => timer.DueAt is { } at && at <= _now).ToList();
             foreach (var timer in due)
             {
-                timer.DueAt = timer.Period is { } period ? _now + period : null;
+                timer.DueAt = timer.Period is { } period && timer.DueAt is { } dueAt
+                    ? dueAt + TimeSpan.FromTicks(period.Ticks * (((_now - dueAt).Ticks / period.Ticks) + 1))
+                    : null;
             }
         }
 
