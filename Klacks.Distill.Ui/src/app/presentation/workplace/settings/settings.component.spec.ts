@@ -8,6 +8,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
 import { dashboardStatus } from '../../../testing/dashboard.testing';
+import { ownerNotificationSettingsOf } from '../../../testing/owner-notifications.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { SettingsComponent } from './settings.component';
@@ -19,6 +20,7 @@ const PIPELINE_STATUS = '/api/pipeline/status';
 const SPEECH_SETTINGS = '/api/speech/settings';
 const SPEECH_STATUS = '/api/speech/status';
 const SPEECH_VOICE = '/api/speech/voice';
+const NOTIFICATION_SETTINGS = '/api/owner-notifications/settings';
 
 describe('SettingsComponent', () => {
   let harness: RouterTestingHarness;
@@ -41,6 +43,7 @@ describe('SettingsComponent', () => {
     for (const request of http.match(SPEECH_SETTINGS)) request.flush(stored);
     http.expectOne(SPEECH_STATUS).flush({ engine: 'LocalStt', ready: true, reason: null });
     http.expectOne(SPEECH_VOICE).flush({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' });
+    http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
   };
 
   const open = async (url = '/settings', answerNow = true): Promise<void> => {
@@ -86,14 +89,15 @@ describe('SettingsComponent', () => {
     }
   });
 
-  it('has the headline "Settings" and three sections in this order: the AI, the accounts and the speech', async () => {
+  it('has the headline "Settings" and four sections in this order: the AI, the accounts, the speech and the notifications', async () => {
     await open();
 
     expect(textOf(host.querySelector('h1'))).toBe('Settings');
-    expect(Array.from(host.querySelectorAll('button.section-header')).map((button) => textOf(button))).toEqual(['AI', 'Accounts', 'Speech']);
+    expect(Array.from(host.querySelectorAll('button.section-header')).map((button) => textOf(button))).toEqual(['AI', 'Accounts', 'Speech', 'Notifications']);
     expect(body('settings-section-ai').querySelector('app-ai-settings')).not.toBeNull();
     expect(body('settings-section-accounts').querySelector('app-accounts-card')).not.toBeNull();
     expect(body('settings-section-speech').querySelector('app-speech-settings-card')).not.toBeNull();
+    expect(body('settings-section-notifications').querySelector('app-owner-notification-settings-card')).not.toBeNull();
   });
 
   it('loads the AI lists and the accounts once, when the page opens, and shows the four cards', async () => {
@@ -135,10 +139,10 @@ describe('SettingsComponent', () => {
     expect(textOf(host.querySelector('app-providers-card'))).toContain('DeepSeek');
   });
 
-  it('offers neither the profile nor the theme nor the language: they stay on the profile page', async () => {
+  it('offers neither the profile nor the theme nor the page language: they stay on the profile page', async () => {
     await open();
 
-    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['speech-engine', 'voice-select']);
+    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['speech-engine', 'voice-select', 'notifications-language']);
     expect(host.querySelector('app-profile-custom-setting, app-profile-password')).toBeNull();
   });
 
@@ -199,6 +203,38 @@ describe('SettingsComponent', () => {
       expect(header(2).getAttribute('aria-expanded')).toBe('true');
       expect(body('settings-section-speech').hidden).toBe(false);
       expect(scrolled.map((element) => element.id)).toEqual(['speech']);
+    });
+  });
+
+  describe('the notifications section', () => {
+    it('sits beside nothing else, with the card in the width of the other settings cards', async () => {
+      await open();
+
+      const card = body('settings-section-notifications').querySelector('app-owner-notification-settings-card') as HTMLElement;
+      expect(card.id).toBe('notifications');
+      expect(card.classList.contains('container-setting-small')).toBe(true);
+      expect(header(3).getAttribute('aria-controls')).toBe('settings-section-notifications');
+    });
+
+    it('opens and scrolls to the card for a link with the fragment "notifications"', async () => {
+      await open();
+      header(3).click();
+      await settle(harness.fixture);
+      expect(body('settings-section-notifications').hidden).toBe(true);
+
+      await harness.navigateByUrl('/settings#notifications');
+      await settle(harness.fixture);
+
+      expect(header(3).getAttribute('aria-expanded')).toBe('true');
+      expect(body('settings-section-notifications').hidden).toBe(false);
+      expect(scrolled.map((element) => element.id)).toEqual(['notifications']);
+    });
+
+    it('scrolls to the AI section for a link with the fragment "ai", which the bell uses for a used-up budget', async () => {
+      await open('/settings#ai', false);
+
+      expect(scrolled.map((element) => element.id)).toEqual(['ai']);
+      await answerAll();
     });
   });
 

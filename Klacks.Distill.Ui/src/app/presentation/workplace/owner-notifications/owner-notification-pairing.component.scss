@@ -1,0 +1,43 @@
+@use "../page";
+
+:host {
+  display: block;
+}
+
+.pairing {
+  margin-bottom: 16px;
+}
+
+.pairing-text {
+  margin: 0 0 4px;
+  color: var(--colorLabel);
+}
+
+.pairing-hint {
+  margin: 4px 0 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.pairing-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pairing-link {
+  font-weight: 600;
+}
+
+.pairing-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}
+
+.icon-command {
+  @include page.icon-command;
+}

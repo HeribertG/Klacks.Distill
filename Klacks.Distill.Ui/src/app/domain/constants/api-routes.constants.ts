@@ -38,6 +38,13 @@ export const ApiRoutes = {
   ASSISTANT_TURNS: '/api/assistant/turns',
   ASSISTANT_HISTORY: '/api/assistant/history',
   ASSISTANT_ACTIONS: '/api/assistant/actions',
+  OWNER_NOTIFICATIONS_SETTINGS: '/api/owner-notifications/settings',
+  OWNER_NOTIFICATIONS_PAIRING: '/api/owner-notifications/pairing',
+  OWNER_NOTIFICATIONS_PAIRING_CHECK: '/api/owner-notifications/pairing/check',
+  OWNER_NOTIFICATIONS_PAIRING_CONFIRM: '/api/owner-notifications/pairing/confirm',
+  OWNER_NOTIFICATIONS_RECIPIENT: '/api/owner-notifications/recipient',
+  OWNER_NOTIFICATIONS_TEST: '/api/owner-notifications/test',
+  OWNER_NOTIFICATIONS_OPEN: '/api/owner-notifications/open',
 } as const;
 
 export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [

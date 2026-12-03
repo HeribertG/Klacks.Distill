@@ -1,0 +1,91 @@
+@use "../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.card-note {
+  @include page.settings-card-note;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.token-row,
+.stored-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.token-input,
+.link-input {
+  max-width: 320px;
+}
+
+.language-select {
+  max-width: 220px;
+}
+
+.stored-line {
+  margin: 0;
+  color: var(--colorLabel);
+}
+
+.quiet-line,
+.test-line {
+  margin: 0 0 8px;
+  color: var(--colorLabel);
+}
+
+.test-line {
+  min-height: 1.5em;
+}
+
+.load-state {
+  min-height: 1.5em;
+  color: var(--colorInactive);
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.status-line {
+  margin: 0;
+  color: var(--colorLabel);
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}
+
+.icon-command {
+  @include page.icon-command;
+}

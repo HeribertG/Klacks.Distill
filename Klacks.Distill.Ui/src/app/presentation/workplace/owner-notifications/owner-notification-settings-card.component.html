@@ -1,0 +1,176 @@
+<section class="card" aria-labelledby="notifications-title">
+  <div class="card-head">
+    <h3 class="container-header" id="notifications-title">{{ 'notifications.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p class="card-note" id="notifications-note">{{ 'notifications.note' | translate }}</p>
+    <p class="card-note" id="notifications-rule">{{ 'notifications.rule' | translate }}</p>
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.settingsLoading() && page.settings() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.settingsErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="notifications-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="notifications-reload" [label]="'notifications.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.settings(); as stored) {
+      <div class="form-check form-switch field">
+        <input
+          #enabled
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="notifications-enabled"
+          name="notifications-enabled"
+          [checked]="stored.telegramEnabled"
+          [attr.aria-disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          aria-describedby="notifications-enabled-hint notifications-error"
+          (change)="onSwitch(enabled)"
+        />
+        <label class="form-check-label" for="notifications-enabled">{{ 'notifications.switch' | translate }}</label>
+        <div class="form-text" id="notifications-enabled-hint">{{ 'notifications.switch-hint' | translate }}</div>
+      </div>
+
+      <div class="field">
+        <label class="form-label" for="notifications-token">{{ 'notifications.token.label' | translate }}</label>
+        @if (stored.hasBotToken) {
+          <div class="stored-row">
+            <p class="stored-line" id="notifications-token-stored">
+              @if (stored.botUserName; as name) {
+                {{ 'notifications.token.stored-bot' | translate: { name: name } }}
+              } @else {
+                {{ 'notifications.token.stored' | translate }}
+              }
+            </p>
+            <button
+              appIconCommand
+              type="button"
+              id="notifications-bot-remove"
+              tone="danger"
+              [label]="'notifications.token.remove' | translate"
+              [disabled]="busy()"
+              (click)="removeBot()"
+            >
+              <fa-icon [icon]="icons.remove" aria-hidden="true" />
+            </button>
+          </div>
+        }
+        <div class="token-row">
+          <input
+            #tokenInput
+            class="form-control token-input"
+            type="password"
+            id="notifications-token"
+            name="notifications-token"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-describedby="notifications-token-hint notifications-error"
+            [readOnly]="busy()"
+            (keydown.enter)="saveToken(tokenInput)"
+          />
+          <button
+            appIconCommand
+            type="button"
+            id="notifications-token-save"
+            [label]="'notifications.token.save' | translate"
+            [disabled]="busy()"
+            (click)="saveToken(tokenInput)"
+          >
+            <fa-icon [icon]="icons.save" aria-hidden="true" />
+          </button>
+        </div>
+        <div class="form-text" id="notifications-token-hint">{{ 'notifications.token.hint' | translate }}</div>
+      </div>
+
+      <app-owner-notification-pairing [settings]="stored" />
+
+      <div class="field">
+        <label class="form-label" for="notifications-language">{{ 'notifications.language.label' | translate }}</label>
+        <select
+          class="form-select language-select"
+          id="notifications-language"
+          name="notifications-language"
+          #languageSelect
+          aria-describedby="notifications-error"
+          [disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          (change)="onLanguage(languageSelect)"
+        >
+          @for (option of languages; track option.code) {
+            <option [value]="option.code" [selected]="option.code === languageText()">{{ option.name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="form-label" for="notifications-link">{{ 'notifications.link.label' | translate }}</label>
+        <input
+          #linkInput
+          class="form-control link-input"
+          type="url"
+          id="notifications-link"
+          name="notifications-link"
+          autocomplete="off"
+          spellcheck="false"
+          aria-describedby="notifications-link-hint notifications-error"
+          [value]="linkText()"
+          [readOnly]="busy()"
+          [attr.aria-busy]="busy()"
+          (input)="onLinkInput(linkInput.value)"
+          (keydown.enter)="commitLink()"
+          (blur)="commitLink()"
+        />
+        <div class="form-text" id="notifications-link-hint">{{ 'notifications.link.hint' | translate }}</div>
+      </div>
+
+      <p class="quiet-line" id="notifications-quiet">{{ 'notifications.quiet' | translate: statusParams(stored) }}</p>
+
+      <div class="status-row">
+        <p class="status-line" id="notifications-status" role="status" aria-live="polite">
+          <fa-icon [icon]="statusIsProblem() ? icons.problem : icons.ready" aria-hidden="true" />
+          @if (statusKey(); as key) {
+            {{ key | translate }}
+          }
+          @if (lastSent(); as last) {
+            {{ 'notifications.state.last-sent' | translate: last }}
+          }
+        </p>
+        <button
+          appIconCommand
+          type="button"
+          id="notifications-test"
+          [label]="'notifications.test.send' | translate"
+          [attr.aria-disabled]="!canTest()"
+          [disabled]="!canTest()"
+          (click)="sendTest()"
+        >
+          <fa-icon [icon]="testing() ? icons.loading : icons.test" [animation]="testing() ? 'spin' : undefined" aria-hidden="true" />
+        </button>
+      </div>
+
+      <p class="test-line" id="notifications-test-result" role="status" aria-live="polite">
+        @if (testKey(); as key) {
+          {{ key | translate: { seconds: testSeconds() } }}
+        }
+      </p>
+    }
+
+    <div class="field-error" id="notifications-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>

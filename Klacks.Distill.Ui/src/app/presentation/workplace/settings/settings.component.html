@@ -9,7 +9,7 @@
       (toggled)="toggle('ai')"
     />
     <div id="settings-section-ai" [hidden]="!isOpen('ai')">
-      <app-ai-settings (loaded)="onLoaded('ai')" />
+      <app-ai-settings [id]="aiFragment" (loaded)="onLoaded('ai')" />
     </div>
 
     <app-settings-section-header
@@ -38,6 +38,21 @@
       <div class="container-profilline">
         <app-speech-settings-card [id]="speechFragment" class="container-setting-small border-right-card border-bottom-card" />
         <app-speech-voice-card class="container-setting-small border-right-card border-bottom-card" />
+      </div>
+    </div>
+
+    <app-settings-section-header
+      titleKey="settings.section.notifications"
+      controls="settings-section-notifications"
+      [expanded]="isOpen('notifications')"
+      (toggled)="toggle('notifications')"
+    />
+    <div id="settings-section-notifications" [hidden]="!isOpen('notifications')">
+      <div class="container-profilline">
+        <app-owner-notification-settings-card
+          [id]="notificationsFragment"
+          class="container-setting-small border-right-card border-bottom-card"
+        />
       </div>
     </div>
   </div>
