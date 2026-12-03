@@ -226,6 +226,14 @@ describe('toOutcome for a Misskey account', () => {
     });
   });
 
+  it('never counts "connected" as working when the API says it did not work', () => {
+    expect(toOutcome(answer('Connected', { ok: false }), 'Misskey')).toEqual({
+      key: 'connection-test.kind.misskey-connected',
+      ok: false,
+      messageCount: null,
+    });
+  });
+
   it('counts "notifications ok, chat not available" as working, whatever the API flag says, because the token is valid', () => {
     expect(toOutcome(answer('MisskeyChatUnavailable', { ok: false }), 'Misskey')).toEqual({
       key: 'connection-test.kind.misskey-chat-unavailable',

@@ -8,7 +8,7 @@
  * sentences for its five answers (connected without a count, failed, sign-in required, flood wait, unreachable); any other
  * known kind is the Telegram failure, and only "Connected" counts as working. An account of a kind this UI does not know gets
  * one neutral sentence, never a mail sentence, and never counts as working. A Hacker News account has three sentences (connected without a count,
- * Hacker News does not know the user name, failed); every other known kind is the Hacker News failure, and only "Connected" counts as working. A WhatsApp or Signal account has its own sentences (connected without a count, a new link needed, the helper program missing, refused, outdated or crashing, the network not reachable, a temporary ban, its keys used elsewhere, failed); every other known kind is its failure, and only "Connected" counts as working. A Discourse account has four sentences (connected without a count, the forum no longer accepts the key, the forum is slowing down requests, failed); every other known kind is the Discourse failure, and only "Connected" counts as working. A Misskey account has five sentences (connected without a count, the notifications work and the chat does not, the server no longer accepts the token, the server is slowing down requests, failed); every other known kind is the Misskey failure, and "Connected" and "notifications work, chat does not" count as working, because the token is valid and the notifications are read either way.
+ * Hacker News does not know the user name, failed); every other known kind is the Hacker News failure, and only "Connected" counts as working. A WhatsApp or Signal account has its own sentences (connected without a count, a new link needed, the helper program missing, refused, outdated or crashing, the network not reachable, a temporary ban, its keys used elsewhere, failed); every other known kind is its failure, and only "Connected" counts as working. A Discourse account has four sentences (connected without a count, the forum no longer accepts the key, the forum is slowing down requests, failed); every other known kind is the Discourse failure, and only "Connected" counts as working. A Misskey account has five sentences (connected without a count, the notifications work and the chat does not, the server no longer accepts the token, the server is slowing down requests, failed); every other known kind is the Misskey failure, only "Connected" counts as working, and "notifications work, chat does not" also counts as working (whatever the API flag says), because the token is valid and the notifications are read either way.
  * @param result - Answer of POST /api/source-accounts/{id}/test
  * @param kind - Kind of the tested account; mail when not given
  * @param key - i18n key of a failed test request
@@ -30,7 +30,7 @@ import {
   MASTODON_TEST_FALLBACK_KEY,
   MISSKEY_CONNECTION_TEST_KEYS,
   MISSKEY_TEST_FALLBACK_KEY,
-  MISSKEY_WORKING_TEST_KINDS,
+  MISSKEY_CHAT_UNAVAILABLE_KIND,
   SLACK_CONNECTION_TEST_KEYS,
   TELEGRAM_CONNECTION_TEST_KEYS,
   TELEGRAM_TEST_FALLBACK_KEY,
@@ -70,7 +70,8 @@ export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_
   if (kind === MISSKEY_KIND) {
     const misskeyKey = Object.hasOwn(MISSKEY_CONNECTION_TEST_KEYS, result.kind) ? MISSKEY_CONNECTION_TEST_KEYS[result.kind] : undefined;
     if (misskeyKey === undefined) return failureOutcome(MISSKEY_TEST_FALLBACK_KEY);
-    return { key: misskeyKey, ok: MISSKEY_WORKING_TEST_KINDS.includes(result.kind), messageCount: null };
+    const working = (result.ok && result.kind === 'Connected') || result.kind === MISSKEY_CHAT_UNAVAILABLE_KIND;
+    return { key: misskeyKey, ok: working, messageCount: null };
   }
   if (isLinkedDeviceKind(kind)) {
     const linkedKey = Object.hasOwn(LINKED_DEVICE_CONNECTION_TEST_KEYS, result.kind) ? LINKED_DEVICE_CONNECTION_TEST_KEYS[result.kind] : undefined;

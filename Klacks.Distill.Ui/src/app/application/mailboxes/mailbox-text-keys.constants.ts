@@ -75,7 +75,7 @@ export const MISSKEY_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTes
   MisskeyChatUnavailable: 'connection-test.kind.misskey-chat-unavailable',
 };
 
-export const MISSKEY_WORKING_TEST_KINDS: readonly ConnectionTestKind[] = ['Connected', 'MisskeyChatUnavailable'];
+export const MISSKEY_CHAT_UNAVAILABLE_KIND: ConnectionTestKind = 'MisskeyChatUnavailable';
 
 export const LINKED_DEVICE_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
   Connected: 'connection-test.kind.linked-device-connected',
