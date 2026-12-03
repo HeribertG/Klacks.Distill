@@ -9,3 +9,5 @@ The assistant can set the daily budget (set_daily_token_limit), also to 0, but o
 The skill get_token_budget shows today's tokens, the budget, what is left and today's web searches. The day is the installation's day.
 
 Web searches that a provider makes are counted per day as well, separately from tokens.
+
+When the budget of the day is used up, Distill reports it once that day to the owner (the bell, and Telegram when the owner set that up; see "owner notifications"). A budget of 0 means the AI is off by the owner's choice and is never reported.

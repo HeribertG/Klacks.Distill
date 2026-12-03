@@ -113,6 +113,46 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void Owner_notification_nugget_names_the_rules()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.OwnerNotifications);
+
+        text.ShouldContain("22:00-07:00");
+        text.ShouldContain("07:00");
+        text.ShouldContain("2 hours");
+        text.ShouldContain("3 hours");
+        text.ShouldContain("the owner's own chat");
+        text.ShouldContain("never names");
+        text.ShouldContain("never reported");
+        text.ShouldContain("once until it is resolved");
+        text.ShouldContain("new token and a new pairing");
+        text.ShouldContain("cannot send");
+        text.ShouldContain("planned");
+        text.ShouldContain("not part of this version");
+    }
+
+    [Test]
+    public void The_never_sends_nugget_carries_the_owner_sentence()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.DistillNeverSends);
+
+        text.ShouldContain("Distill never sends anything through your accounts. Its only sending path is its own notification channel to you.");
+        text.ShouldContain("only ever read from");
+        text.ShouldContain("owner notifications");
+    }
+
+    [Test]
+    public void The_budget_and_assistant_nuggets_name_the_notification_facts()
+    {
+        var budget = _knowledge.Read(DistillKnowledgeTopic.TokenBudget);
+        budget.ShouldContain("once that day");
+        budget.ShouldContain("never reported");
+        var assistant = _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo);
+        assistant.ShouldContain(AssistantSkillNames.ListOwnerNotifications);
+        assistant.ShouldContain("cannot send them");
+    }
+
+    [Test]
     public void The_actions_nugget_names_confirmation_undo_and_the_excluded_list()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.AssistantActions);

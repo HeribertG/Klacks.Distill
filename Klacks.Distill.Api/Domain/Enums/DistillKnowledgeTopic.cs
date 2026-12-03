@@ -23,4 +23,5 @@ public enum DistillKnowledgeTopic
     MicrophoneInput,
     AutomaticReading,
     AssistantActions,
+    OwnerNotifications,
 }

@@ -9,6 +9,7 @@ It can:
 - list the source accounts with their kind, mode, last sync and last error code;
 - list failed messages and bulk messages;
 - report today's token use against the daily token budget;
+- list and explain Distill's own notifications to the owner (list_owner_notifications: which situations are open, whether the Telegram channel works, whether it is quiet now and when the next message may go); it cannot send them;
 - explain how Distill works (these knowledge texts);
 - listen (the microphone icon turns a spoken question into text in the input field) and read its answers aloud with a local voice, when the owner set up the local speech service.
 
