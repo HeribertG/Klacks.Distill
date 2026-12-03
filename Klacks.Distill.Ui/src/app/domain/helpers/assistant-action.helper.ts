@@ -22,6 +22,8 @@ const KINDS: readonly AssistantActionKind[] = [
   'NoteLanguage',
   'SpokenReplies',
   'ReplyVoice',
+  'AutomaticReading',
+  'ReadingInterval',
 ];
 
 const OUTCOME_STATES: Readonly<Record<string, AssistantActionCardState>> = {
@@ -84,6 +86,10 @@ export function actionTextKey(card: AssistantActionCard): string {
       return TEXT_KEY_PREFIX + (on ? 'spoken-replies-on' : 'spoken-replies-off');
     case 'ReplyVoice':
       return TEXT_KEY_PREFIX + 'reply-voice';
+    case 'AutomaticReading':
+      return TEXT_KEY_PREFIX + (on ? 'automatic-reading-on' : 'automatic-reading-off');
+    case 'ReadingInterval':
+      return TEXT_KEY_PREFIX + 'reading-interval';
   }
 }
 

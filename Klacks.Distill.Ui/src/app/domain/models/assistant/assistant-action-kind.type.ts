@@ -10,4 +10,6 @@ export type AssistantActionKind =
   | 'DailyTokenLimit'
   | 'NoteLanguage'
   | 'SpokenReplies'
-  | 'ReplyVoice';
+  | 'ReplyVoice'
+  | 'AutomaticReading'
+  | 'ReadingInterval';

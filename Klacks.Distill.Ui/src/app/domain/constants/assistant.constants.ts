@@ -54,6 +54,8 @@ export const ASSISTANT_SKILL_KEYS: Readonly<Record<string, string>> = {
   set_note_language: 'assistant.skill.set-note-language',
   set_spoken_replies: 'assistant.skill.set-spoken-replies',
   set_reply_voice: 'assistant.skill.set-reply-voice',
+  set_automatic_reading: 'assistant.skill.set-automatic-reading',
+  set_reading_interval: 'assistant.skill.set-reading-interval',
 };
 
 export const ASSISTANT_SKILL_FALLBACK_KEY = 'assistant.skill.other';

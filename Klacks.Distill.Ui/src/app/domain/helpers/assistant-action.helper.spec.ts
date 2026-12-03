@@ -60,6 +60,9 @@ describe('assistant action helper', () => {
     expect(actionTextKey(card({ kind: 'NotesDone', value: 'false' }))).toBe('assistant.action.text.notes-not-done');
     expect(actionTextKey(card({ kind: 'NotesKeptOpen', value: 'true' }))).toBe('assistant.action.text.notes-kept-open');
     expect(actionTextKey(card({ kind: 'SpokenReplies', value: 'false' }))).toBe('assistant.action.text.spoken-replies-off');
+    expect(actionTextKey(card({ kind: 'AutomaticReading', value: 'true' }))).toBe('assistant.action.text.automatic-reading-on');
+    expect(actionTextKey(card({ kind: 'AutomaticReading', value: 'false' }))).toBe('assistant.action.text.automatic-reading-off');
+    expect(actionTextKey(card({ kind: 'ReadingInterval', value: '60' }))).toBe('assistant.action.text.reading-interval');
     expect(actionStateKey(card({ state: 'changed-meanwhile' }))).toBe('assistant.action.state.changed-meanwhile');
   });
 
