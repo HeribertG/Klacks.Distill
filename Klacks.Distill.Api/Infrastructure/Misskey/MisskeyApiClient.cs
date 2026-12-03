@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
@@ -52,16 +53,47 @@ public sealed class MisskeyApiClient(
     /// <param name="cancellationToken">Cancels the call</param>
     internal async Task<NetworkCallResult<MisskeyServerInfo>> MetaAsync(string host, CancellationToken cancellationToken)
     {
-        using var reply = await PostAsync(
-            Guid.Empty, MisskeyApiConstants.MetaRoute, host, MisskeyApiPaths.Meta, Serialize(new MetaBody()), null, cancellationToken);
-        if (reply.Body is null)
+        var (reply, info) = await ReadMetaAsync(host, cancellationToken);
+        if (reply.Kind != NetworkCallKind.Ok)
         {
-            return Failed<MisskeyServerInfo>(reply);
+            return NetworkCallResult<MisskeyServerInfo>.Fail(reply.Kind, reply.RetryAfterSeconds);
         }
 
-        return ServerInfoOf(reply.Body.RootElement, host) is { } info
+        return info is not null
             ? NetworkCallResult<MisskeyServerInfo>.Ok(info)
             : Unreadable<MisskeyServerInfo>(Guid.Empty, MisskeyApiConstants.MetaRoute);
+    }
+
+    /// <summary>
+    /// Probes whether the host is a Misskey server that accepts a bearer token, with the tokenless meta route. No answer (a network
+    /// failure, a server error, a 404, a redirect, a non-JSON answer) is unavailable and a 429 is rate limited with its seconds; a
+    /// JSON answer without a version or without a <c>uri</c> on the same host is not Misskey; a version that parses and is below
+    /// <see cref="MisskeyVersionRule.MinimumBearerVersion"/> is too old (an unparsable version of a fork is accepted).
+    /// </summary>
+    /// <param name="host">The normalised server host</param>
+    /// <param name="cancellationToken">Cancels the call</param>
+    internal async Task<MisskeyProbe> ProbeAsync(string host, CancellationToken cancellationToken)
+    {
+        var (reply, info) = await ReadMetaAsync(host, cancellationToken);
+        switch (reply.Kind)
+        {
+            case NetworkCallKind.Ok:
+                break;
+            case NetworkCallKind.RateLimited:
+                return new MisskeyProbe(MisskeyProbeKind.RateLimited, RetryAfterSeconds: reply.RetryAfterSeconds);
+            default:
+                return new MisskeyProbe(MisskeyProbeKind.Unavailable);
+        }
+
+        if (info is null)
+        {
+            logger.LogInformation("Misskey call {Route} found no Misskey server", MisskeyApiConstants.MetaRoute);
+            return new MisskeyProbe(MisskeyProbeKind.NotMisskey);
+        }
+
+        return MisskeyVersionRule.IsTooOld(info.Version)
+            ? new MisskeyProbe(MisskeyProbeKind.TooOld)
+            : new MisskeyProbe(MisskeyProbeKind.Ok, info.Name);
     }
 
     /// <summary>
@@ -141,7 +173,7 @@ public sealed class MisskeyApiClient(
     /// <param name="accountId">The account the call is made for (log lines only)</param>
     /// <param name="host">The normalised server host</param>
     /// <param name="token">The plain access token</param>
-    /// <param name="limit">The number of partners, <see cref="MisskeyDefaults.ProbeLimit"/> to <see cref="MisskeyDefaults.ChatPartnerLimit"/></param>
+    /// <param name="limit">The number of partners, <see cref="MisskeyDefaults.ProbeLimit"/> or <see cref="MisskeyDefaults.ChatPartnerLimit"/></param>
     /// <param name="ownUserId">The owner's user id on the server; his own messages are noise</param>
     /// <param name="cancellationToken">Cancels the call</param>
     internal async Task<NetworkCallResult<MisskeyChatPage>> ChatHistoryAsync(
@@ -227,6 +259,18 @@ public sealed class MisskeyApiClient(
         return item is not null && string.Equals(item.Id, messageId, StringComparison.Ordinal)
             ? NetworkCallResult<AddressedNotification>.Ok(item)
             : Unreadable<AddressedNotification>(accountId, MisskeyApiConstants.MessageRoute);
+    }
+
+    private async Task<(MetaReply Reply, MisskeyServerInfo? Info)> ReadMetaAsync(string host, CancellationToken cancellationToken)
+    {
+        using var reply = await PostAsync(
+            Guid.Empty, MisskeyApiConstants.MetaRoute, host, MisskeyApiPaths.Meta, Serialize(new MetaBody()), null, cancellationToken);
+        if (reply.Body is null)
+        {
+            return (new MetaReply(reply.Kind == NetworkCallKind.Ok ? NetworkCallKind.Failed : reply.Kind, reply.RetryAfterSeconds), null);
+        }
+
+        return (new MetaReply(NetworkCallKind.Ok, null), ServerInfoOf(reply.Body.RootElement, host));
     }
 
     private static NetworkCallResult<T> Failed<T>(NetworkReply reply) =>
@@ -325,6 +369,8 @@ public sealed class MisskeyApiClient(
             "Misskey call {Route} for source account {AccountId} ended: {Kind}", route, accountId, NetworkCallKind.Failed);
         return NetworkCallResult<T>.Fail(NetworkCallKind.Failed);
     }
+
+    private sealed record MetaReply(NetworkCallKind Kind, int? RetryAfterSeconds);
 
     private sealed record MetaBody
     {

@@ -95,6 +95,9 @@ builder.Services.AddSingleton<IDiscourseAuthorisation, DiscourseAuthorisationSer
 builder.Services.AddNetworkHttpClient(
     MisskeyApiConstants.HttpClientName, MisskeyApiConstants.ClientOptions, MisskeyApiPaths.AllowList, MisskeyApiPaths.NoQueryKeys);
 builder.Services.AddSingleton<MisskeyApiClient>();
+builder.Services.AddSingleton<MisskeyAuthorisationStore>();
+builder.Services.AddSingleton<IMisskeyTokenProbe, MisskeyTokenProbe>();
+builder.Services.AddSingleton<IMisskeyAuthorisation, MisskeyAuthorisationService>();
 builder.Services.AddSingleton<SlackChatReader>();
 builder.Services.AddSingleton<IChatSourceKindReader>(provider => provider.GetRequiredService<SlackChatReader>());
 builder.Services.AddScoped<TelegramChatReader>();
