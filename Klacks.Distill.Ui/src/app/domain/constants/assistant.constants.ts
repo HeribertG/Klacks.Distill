@@ -2,7 +2,7 @@
 
 /**
  * Names and limits of the assistant: the events of the stream, the longest question the API accepts, and the translation keys
- * of the ten read skills (shown while one runs) and of every error code.
+ * of the read and action skills (shown while one runs) and of every error code.
  */
 import { AssistantErrorCode } from '../models/assistant/assistant-error-code.type';
 
@@ -17,6 +17,8 @@ export const AssistantEventNames = {
   FUNCTION_RESULT: 'function_result',
   DONE: 'done',
   ERROR: 'error',
+  ACTION_PROPOSED: 'action_proposed',
+  ACTION_RESULT: 'action_result',
 } as const;
 
 export const ASSISTANT_ERROR_KEYS: Readonly<Record<AssistantErrorCode, string>> = {
@@ -44,6 +46,14 @@ export const ASSISTANT_SKILL_KEYS: Readonly<Record<string, string>> = {
   list_bulk_messages: 'assistant.skill.list-bulk-messages',
   get_token_budget: 'assistant.skill.get-token-budget',
   explain_distill: 'assistant.skill.explain-distill',
+  get_assistant_state: 'assistant.skill.get-assistant-state',
+  start_fetch_now: 'assistant.skill.start-fetch-now',
+  set_notes_done: 'assistant.skill.set-notes-done',
+  set_notes_kept_open: 'assistant.skill.set-notes-kept-open',
+  set_daily_token_limit: 'assistant.skill.set-daily-token-limit',
+  set_note_language: 'assistant.skill.set-note-language',
+  set_spoken_replies: 'assistant.skill.set-spoken-replies',
+  set_reply_voice: 'assistant.skill.set-reply-voice',
 };
 
 export const ASSISTANT_SKILL_FALLBACK_KEY = 'assistant.skill.other';

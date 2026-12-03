@@ -4,10 +4,11 @@ import { ASSISTANT_CLIENT_ERROR_CODES, ASSISTANT_SERVER_ERROR_CODES } from './as
 import { ASSISTANT_ERROR_KEYS, ASSISTANT_SKILL_KEYS, AssistantEventNames } from './assistant.constants';
 
 describe('assistant constants', () => {
-  it('names the ten read skills of the API, each with its own label key', () => {
+  it('names the eleven read and seven action skills of the API, each with its own label key', () => {
     expect(Object.keys(ASSISTANT_SKILL_KEYS).sort()).toEqual([
       'count_notes',
       'explain_distill',
+      'get_assistant_state',
       'get_note',
       'get_pipeline_status',
       'get_token_budget',
@@ -16,8 +17,15 @@ describe('assistant constants', () => {
       'list_failed_messages',
       'list_notes',
       'search_notes',
+      'set_daily_token_limit',
+      'set_note_language',
+      'set_notes_done',
+      'set_notes_kept_open',
+      'set_reply_voice',
+      'set_spoken_replies',
+      'start_fetch_now',
     ]);
-    expect(new Set(Object.values(ASSISTANT_SKILL_KEYS)).size).toBe(10);
+    expect(new Set(Object.values(ASSISTANT_SKILL_KEYS)).size).toBe(18);
   });
 
   it('has a text key for each of the nine codes of the API and the two of the client, all different', () => {
@@ -27,6 +35,15 @@ describe('assistant constants', () => {
   });
 
   it('uses the event names of the API', () => {
-    expect(Object.values(AssistantEventNames)).toEqual(['stream_start', 'content', 'function_call', 'function_result', 'done', 'error']);
+    expect(Object.values(AssistantEventNames)).toEqual([
+      'stream_start',
+      'content',
+      'function_call',
+      'function_result',
+      'done',
+      'error',
+      'action_proposed',
+      'action_result',
+    ]);
   });
 });

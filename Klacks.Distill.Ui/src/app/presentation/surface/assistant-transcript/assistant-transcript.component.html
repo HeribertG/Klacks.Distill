@@ -20,7 +20,17 @@
     @for (line of turns.messages(); track line.key) {
       <div class="line" [class.line-user]="line.role === 'User'">
         <span class="line-role">{{ roleKey(line) | translate }}</span>
-        <p class="line-text">{{ line.content }}</p>
+        @if (line.action; as card) {
+          <app-assistant-action-card
+            [card]="card"
+            [busy]="turns.actionBusy() || turns.running()"
+            (confirmed)="turns.confirmCard(line.key)"
+            (cancelled)="turns.cancelCard(line.key)"
+            (undone)="turns.undoCard(line.key)"
+          />
+        } @else {
+          <p class="line-text">{{ line.content }}</p>
+        }
         @if (line.withoutLookup) {
           <span
             class="without-lookup"

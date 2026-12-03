@@ -9,6 +9,7 @@
  * ends the sequence with the same error, so a stream that never ends an event cannot fill the memory.
  * @param message - The question of the owner, at most 2000 characters
  * @param signal - Aborts the request and the reading of the stream
+ * @param context - The open action card this question may confirm (sent as confirmsPendingId) and the page language
  */
 import { Injectable } from '@angular/core';
 import { ApiRoutes } from '../../domain/constants/api-routes.constants';
@@ -23,6 +24,7 @@ import {
 import { assistantErrorCodeOf } from '../../domain/helpers/assistant-error-code.helper';
 import { parseSseText } from '../../domain/helpers/assistant-sse-parser.helper';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
+import { AssistantTurnContext } from '../../domain/models/assistant/assistant-turn-context.interface';
 
 const UNREACHABLE: AssistantStreamEvent = { kind: 'error', code: 'Unreachable' };
 
@@ -36,14 +38,14 @@ const readJson = async (response: Response): Promise<unknown> => {
 
 @Injectable({ providedIn: 'root' })
 export class DataAssistantStreamService {
-  async *open(message: string, signal: AbortSignal): AsyncGenerator<AssistantStreamEvent> {
+  async *open(message: string, signal: AbortSignal, context: AssistantTurnContext): AsyncGenerator<AssistantStreamEvent> {
     let response: Response;
     try {
       response = await fetch(ApiRoutes.ASSISTANT_TURNS, {
         method: 'POST',
         credentials: SAME_ORIGIN_CREDENTIALS,
         headers: { [CONTENT_TYPE_HEADER_NAME]: JSON_MEDIA_TYPE, [REQUEST_GUARD_HEADER_NAME]: REQUEST_GUARD_HEADER_VALUE },
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({ message, confirmsPendingId: context.confirmsPendingId, language: context.language }),
         signal,
       });
     } catch {

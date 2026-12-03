@@ -6,6 +6,7 @@ import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-st
 import { DataAssistantStreamService } from './data-assistant-stream.service';
 
 const encoder = new TextEncoder();
+const NO_CARD = { confirmsPendingId: null, language: 'de' } as const;
 const NEWLINE = String.fromCharCode(10);
 
 const streamOf = (chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> =>
@@ -41,7 +42,7 @@ describe('DataAssistantStreamService', () => {
     fetchMock.mockResolvedValue(okResponse([encoder.encode('event: done\ndata: {}\n\n')]));
     const controller = new AbortController();
 
-    await collect(service.open('Which notes are open?', controller.signal));
+    await collect(service.open('Which notes are open?', controller.signal, NO_CARD));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -50,7 +51,16 @@ describe('DataAssistantStreamService', () => {
     expect(init.credentials).toBe('same-origin');
     expect(init.signal).toBe(controller.signal);
     expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Distill-Request': '1' });
-    expect(JSON.parse(init.body as string)).toEqual({ message: 'Which notes are open?' });
+    expect(JSON.parse(init.body as string)).toEqual({ message: 'Which notes are open?', confirmsPendingId: null, language: 'de' });
+  });
+
+  it('sends the id of the open action card and the page language with the question', async () => {
+    fetchMock.mockResolvedValue(okResponse([encoder.encode('event: done' + NEWLINE + 'data: {}' + NEWLINE + NEWLINE)]));
+
+    await collect(service.open('ja', new AbortController().signal, { confirmsPendingId: 'card-1', language: 'fr' }));
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ message: 'ja', confirmsPendingId: 'card-1', language: 'fr' });
   });
 
   it('reads the events from pieces that split an event, a line and a multi-byte character', async () => {
@@ -61,7 +71,7 @@ describe('DataAssistantStreamService', () => {
     for (let at = 0; at < bytes.length; at += 3) pieces.push(bytes.slice(at, at + 3));
     fetchMock.mockResolvedValue(okResponse(pieces));
 
-    const events = await collect(service.open('hi', new AbortController().signal));
+    const events = await collect(service.open('hi', new AbortController().signal, NO_CARD));
 
     expect(events).toEqual([{ kind: 'start' }, { kind: 'content', text: 'Grüße ä€' }, { kind: 'done' }]);
   });
@@ -77,7 +87,7 @@ describe('DataAssistantStreamService', () => {
   ])('turns the answer %i before the stream into the error code %s and sends no second request', async (status, body, code) => {
     fetchMock.mockResolvedValue(new Response(body === null ? null : JSON.stringify(body), { status }));
 
-    const events = await collect(service.open('hi', new AbortController().signal));
+    const events = await collect(service.open('hi', new AbortController().signal, NO_CARD));
 
     expect(events).toEqual([{ kind: 'error', code }]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -86,7 +96,7 @@ describe('DataAssistantStreamService', () => {
   it('says Unreachable when there is no answer at all, and never uses the text of the failure', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch https://secret.example'));
 
-    const events = await collect(service.open('hi', new AbortController().signal));
+    const events = await collect(service.open('hi', new AbortController().signal, NO_CARD));
 
     expect(events).toEqual([{ kind: 'error', code: 'Unreachable' }]);
   });
@@ -98,7 +108,7 @@ describe('DataAssistantStreamService', () => {
       return Promise.reject(new DOMException('aborted', 'AbortError'));
     });
 
-    expect(await collect(service.open('hi', controller.signal))).toEqual([]);
+    expect(await collect(service.open('hi', controller.signal, NO_CARD))).toEqual([]);
   });
 
   it('ends silently when the stream is aborted while it is read, and keeps what came before', async () => {
@@ -114,7 +124,7 @@ describe('DataAssistantStreamService', () => {
     });
     fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
 
-    expect(await collect(service.open('hi', controller.signal))).toEqual([{ kind: 'content', text: 'a' }]);
+    expect(await collect(service.open('hi', controller.signal, NO_CARD))).toEqual([{ kind: 'content', text: 'a' }]);
   });
 
   it('says Unreachable when the stream breaks without an abort', async () => {
@@ -125,7 +135,7 @@ describe('DataAssistantStreamService', () => {
     });
     fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
 
-    expect(await collect(service.open('hi', new AbortController().signal))).toEqual([{ kind: 'error', code: 'Unreachable' }]);
+    expect(await collect(service.open('hi', new AbortController().signal, NO_CARD))).toEqual([{ kind: 'error', code: 'Unreachable' }]);
   });
 
   it('keeps the events that came before and says Unreachable when one event never ends and grows past the limit', async () => {
@@ -144,7 +154,7 @@ describe('DataAssistantStreamService', () => {
     });
     fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
 
-    const events = await collect(service.open('hi', new AbortController().signal));
+    const events = await collect(service.open('hi', new AbortController().signal, NO_CARD));
 
     expect(events).toEqual([{ kind: 'content', text: 'a' }, { kind: 'error', code: 'Unreachable' }]);
     expect(sent * piece.length).toBeLessThanOrEqual(ASSISTANT_STREAM_MAX_PENDING_CHARS + 2 * piece.length);

@@ -7,18 +7,27 @@
  * a code, never as text. There is one thread: loadHistory reads what the API holds (the last 30 days), clearHistory deletes all of
  * it. The question is never repeated by the client. answerEvents tells a listener (the spoken reply) when an answer begins, each
  * piece of its text as shown, and whether it ended or was cut off; history and failures of other actions say nothing. An answer that
- * holds a number although no skill ran in its turn is marked withoutLookup when the turn ends.
+ * holds a number although no skill ran in its turn is marked withoutLookup when the turn ends. Actions: a proposed action becomes a
+ * card line (a newer one replaces an older open card); its question is read aloud after the answer. Every question carries the id of
+ * the open card, so a plain "yes" confirms it on the server, and the page language. A result updates the card with the same id (or
+ * adds one for a direct action); confirmCard, cancelCard and undoCard act on a card by its line key, one at a time (actionBusy).
+ * Cards are not part of the stored thread: after a reload only their fixed lines remain.
  * @param messages - The lines of the thread, oldest first
  * @param running - A turn is running
  * @param currentSkill - The name of the skill the assistant uses at this moment, else null
  * @param errorCode - Why the last action failed, else null
  * @param overlayOpen - The transcript overlay is shown
  * @param clearing - The deletion of the thread is running
+ * @param actionBusy - A confirm, cancel or undo of a card is running
  */
+import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription } from 'rxjs';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../domain/constants/assistant.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { AssistantActionCard } from '../../domain/models/assistant/assistant-action-card.interface';
+import { AssistantActionCardState } from '../../domain/models/assistant/assistant-action-card-state.type';
 import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
 import { AssistantErrorCode } from '../../domain/models/assistant/assistant-error-code.type';
 import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
@@ -26,12 +35,32 @@ import { AssistantMessage } from '../../domain/models/assistant/assistant-messag
 import { AssistantRole } from '../../domain/models/assistant/assistant-role.type';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
 import { answeredWithoutLookup } from '../../domain/helpers/assistant-lookup-hint.helper';
+import { DataAssistantActionsService } from '../../infrastructure/api/data-assistant-actions.service';
 import { DataAssistantHistoryService } from '../../infrastructure/api/data-assistant-history.service';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
+import { LanguageService } from '../preferences/language.service';
 import { SessionExpiryService } from '../session/session-expiry.service';
 import { statusOf } from '../shared/http-status.helper';
 
 const LOCAL_KEY_PREFIX = 'local-';
+const ACTION_QUESTION_KEY = 'assistant.action.question';
+const SPOKEN_PAUSE = '\n\n';
+const CHANGED_MEANWHILE_CODE = 'ChangedMeanwhile';
+
+const errorCodeOf = (error: unknown): string | null => {
+  const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
+  return typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string' ? body.code : null;
+};
+
+const merged = (old: AssistantActionCard, next: AssistantActionCard): AssistantActionCard => ({
+  ...next,
+  pendingId: next.pendingId ?? old.pendingId,
+  logId: next.logId ?? old.logId,
+  notes: next.notes.length > 0 ? next.notes : old.notes,
+  count: next.count > 0 ? next.count : old.count,
+  value: next.value ?? old.value,
+  before: next.before ?? old.before,
+});
 
 const fromHistory = (item: AssistantHistoryItem): AssistantMessage => ({ key: item.id, role: item.role, content: item.content });
 
@@ -46,6 +75,9 @@ export class AssistantTurnService {
   private readonly stream = inject(DataAssistantStreamService);
   private readonly history = inject(DataAssistantHistoryService);
   private readonly expiry = inject(SessionExpiryService);
+  private readonly actions = inject(DataAssistantActionsService);
+  private readonly language = inject(LanguageService);
+  private readonly translate = inject(TranslateService);
 
   readonly messages = signal<readonly AssistantMessage[]>([]);
   readonly running = signal(false);
@@ -53,6 +85,7 @@ export class AssistantTurnService {
   readonly errorCode = signal<AssistantErrorCode | null>(null);
   readonly overlayOpen = signal(false);
   readonly clearing = signal(false);
+  readonly actionBusy = signal(false);
   readonly answerEvents = new Subject<AssistantAnswerEvent>();
 
   private openTurn: number | null = null;
@@ -78,7 +111,8 @@ export class AssistantTurnService {
     let answerKey: string | null = null;
     let ended = false;
     try {
-      for await (const event of this.stream.open(message, controller.signal)) {
+      const context = { confirmsPendingId: this.openCard()?.pendingId ?? null, language: this.language.language() };
+      for await (const event of this.stream.open(message, controller.signal, context)) {
         if (controller.signal.aborted) break;
         answerKey = this.apply(event, answerKey);
         if (this.isEnd(event)) {
@@ -134,6 +168,46 @@ export class AssistantTurnService {
     });
   }
 
+  confirmCard(key: string): void {
+    const card = this.cardOf(key);
+    if (card?.state !== 'pending' || card.pendingId === null || this.actionBusy() || this.running()) return;
+    this.actionBusy.set(true);
+    this.actions.confirm(card.pendingId).subscribe({
+      next: (answer) => {
+        this.updateCard(key, (old) => (answer === null ? { ...old, state: 'failed' } : merged(old, answer)));
+        this.actionBusy.set(false);
+      },
+      error: (error: unknown) => {
+        this.updateCard(key, (old) => ({ ...old, state: statusOf(error) === HttpStatus.NOT_FOUND ? 'expired' : 'failed' }));
+        this.actionBusy.set(false);
+      },
+    });
+  }
+
+  cancelCard(key: string): void {
+    const card = this.cardOf(key);
+    if (card?.state !== 'pending' || card.pendingId === null || this.actionBusy()) return;
+    this.updateCard(key, (old) => ({ ...old, state: 'cancelled' }));
+    this.actions.cancel(card.pendingId).subscribe({ error: () => undefined });
+  }
+
+  undoCard(key: string): void {
+    const card = this.cardOf(key);
+    if (card === null || !card.canUndo || card.logId === null || this.actionBusy() || this.running()) return;
+    this.actionBusy.set(true);
+    this.actions.undo(card.logId).subscribe({
+      next: () => {
+        this.updateCard(key, (old) => ({ ...old, state: 'undone', canUndo: false }));
+        this.actionBusy.set(false);
+      },
+      error: (error: unknown) => {
+        const state: AssistantActionCardState = errorCodeOf(error) === CHANGED_MEANWHILE_CODE ? 'changed-meanwhile' : card.state;
+        this.updateCard(key, (old) => ({ ...old, state, canUndo: false }));
+        this.actionBusy.set(false);
+      },
+    });
+  }
+
   toggleOverlay(): void {
     this.overlayOpen.update((open) => !open);
   }
@@ -152,6 +226,7 @@ export class AssistantTurnService {
     this.errorCode.set(null);
     this.overlayOpen.set(false);
     this.clearing.set(false);
+    this.actionBusy.set(false);
   }
 
   private isEnd(event: AssistantStreamEvent): boolean {
@@ -176,9 +251,47 @@ export class AssistantTurnService {
       case 'error':
         this.fail(event.code);
         return answerKey;
+      case 'action-proposed':
+        this.propose(event.card);
+        return null;
+      case 'action-result':
+        this.showResult(event.card);
+        return null;
       default:
         return answerKey;
     }
+  }
+
+  private propose(card: AssistantActionCard): void {
+    this.messages.update((lines) =>
+      lines.map((line) => (line.action?.state === 'pending' ? { ...line, action: { ...line.action, state: 'replaced' } } : line)),
+    );
+    this.addLine({ role: 'Assistant', content: '', action: card });
+    this.answerEvents.next({ kind: 'text', text: SPOKEN_PAUSE + this.translate.instant(ACTION_QUESTION_KEY) });
+  }
+
+  private showResult(card: AssistantActionCard): void {
+    const line = card.pendingId === null ? undefined : this.messages().find((entry) => entry.action?.pendingId === card.pendingId);
+    if (line === undefined) {
+      this.addLine({ role: 'Assistant', content: '', action: card });
+      return;
+    }
+    this.updateCard(line.key, (old) => merged(old, card));
+  }
+
+  private openCard(): AssistantActionCard | null {
+    const pending = this.messages().filter((line) => line.action?.state === 'pending');
+    return pending.length === 0 ? null : (pending[pending.length - 1].action ?? null);
+  }
+
+  private cardOf(key: string): AssistantActionCard | null {
+    return this.messages().find((line) => line.key === key)?.action ?? null;
+  }
+
+  private updateCard(key: string, change: (card: AssistantActionCard) => AssistantActionCard): void {
+    this.messages.update((lines) =>
+      lines.map((line) => (line.key === key && line.action !== undefined ? { ...line, action: change(line.action) } : line)),
+    );
   }
 
   private settle(turn: number, kind: 'end' | 'cancel'): void {
@@ -215,8 +328,12 @@ export class AssistantTurnService {
   }
 
   private addMessage(role: AssistantRole, content: string): string {
+    return this.addLine({ role, content });
+  }
+
+  private addLine(line: Omit<AssistantMessage, 'key'>): string {
     const key = LOCAL_KEY_PREFIX + String(++this.localCounter);
-    this.messages.update((lines) => [...lines, { key, role, content }]);
+    this.messages.update((lines) => [...lines, { key, ...line }]);
     return key;
   }
 }

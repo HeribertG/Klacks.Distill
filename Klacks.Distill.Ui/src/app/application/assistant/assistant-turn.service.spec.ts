@@ -3,6 +3,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { TranslateModule } from '@ngx-translate/core';
+import { AssistantActionCard } from '../../domain/models/assistant/assistant-action-card.interface';
 import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
 import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
@@ -11,6 +13,20 @@ import { SessionExpiryService } from '../session/session-expiry.service';
 import { AssistantTurnService } from './assistant-turn.service';
 
 const HISTORY_URL = '/api/assistant/history';
+const ACTIONS_URL = '/api/assistant/actions';
+const PAUSE = String.fromCharCode(10).repeat(2);
+
+const proposedCard = (pendingId: string): AssistantActionCard => ({
+  pendingId,
+  logId: null,
+  kind: 'DailyTokenLimit',
+  state: 'pending',
+  count: 0,
+  notes: [],
+  value: '0',
+  before: '40000',
+  canUndo: false,
+});
 
 const controlledStream = () => {
   const queue: (AssistantStreamEvent | null)[] = [];
@@ -45,6 +61,7 @@ describe('AssistantTurnService', () => {
     fake = controlledStream();
     endSession = vi.fn();
     TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -65,7 +82,7 @@ describe('AssistantTurnService', () => {
 
       expect(service.running()).toBe(true);
       expect(service.overlayOpen()).toBe(true);
-      expect(fake.open).toHaveBeenCalledWith('What is open?', expect.any(AbortSignal));
+      expect(fake.open).toHaveBeenCalledWith('What is open?', expect.any(AbortSignal), { confirmsPendingId: null, language: expect.any(String) });
 
       await fake.push({ kind: 'content', text: 'Three ' }, { kind: 'content', text: 'notes.' });
       expect(service.messages().map((line) => [line.role, line.content])).toEqual([
@@ -362,5 +379,84 @@ describe('AssistantTurnService', () => {
     expect(service.messages()).toEqual([]);
     expect(service.overlayOpen()).toBe(false);
     expect(fake.state.signal?.aborted).toBe(true);
+  });
+
+  describe('actions', () => {
+    const cards = () => service.messages().flatMap((line) => (line.action === undefined ? [] : [{ key: line.key, card: line.action }]));
+
+    const propose = async (pendingId: string): Promise<void> => {
+      const turn = service.send('KI aus');
+      await fake.push({ kind: 'start' }, { kind: 'content', text: 'Gern.' }, { kind: 'action-proposed', card: proposedCard(pendingId) });
+      await fake.push({ kind: 'done' });
+      await turn;
+    };
+
+    it('shows a proposal as a waiting card, speaks its question before the end, and the next question carries its id', async () => {
+      const heard: AssistantAnswerEvent[] = [];
+      service.answerEvents.subscribe((event) => heard.push(event));
+
+      await propose('p-1');
+
+      expect(cards()).toEqual([{ key: expect.any(String), card: proposedCard('p-1') }]);
+      expect(heard.map((event) => event.kind)).toEqual(['begin', 'text', 'text', 'end']);
+      expect(heard[2]).toEqual({ kind: 'text', text: PAUSE + 'assistant.action.question' });
+      const next = service.send('ja');
+      await fake.push({ kind: 'done' });
+      await next;
+      expect(fake.open).toHaveBeenLastCalledWith('ja', expect.any(AbortSignal), { confirmsPendingId: 'p-1', language: expect.any(String) });
+    });
+
+    it('updates the card with the same id from a result, adds a card for a direct action, and a newer proposal replaces the open one', async () => {
+      await propose('p-1');
+      await propose('p-2');
+      const turn = service.send('weiter');
+      await fake.push(
+        { kind: 'action-result', card: { ...proposedCard('p-2'), state: 'cancelled', value: null, before: null } },
+        { kind: 'action-result', card: { ...proposedCard('x'), pendingId: null, logId: 'l-1', kind: 'FetchNow', state: 'executed' } },
+        { kind: 'done' },
+      );
+      await turn;
+
+      expect(cards().map((entry) => entry.card.state)).toEqual(['replaced', 'cancelled', 'executed']);
+      expect(cards()[1].card.value).toBe('0');
+    });
+
+    it('confirms a card with POST and shows how it ended; a card that is no longer open shows expired', async () => {
+      await propose('p-1');
+      service.confirmCard(cards()[0].key);
+      http
+        .expectOne({ method: 'POST', url: `${ACTIONS_URL}/p-1/confirm` })
+        .flush({ logId: 'l-1', kind: 'DailyTokenLimit', outcome: 'Executed', count: 0, value: '0', before: '40000', canUndo: true, notes: [] });
+      expect(cards()[0].card).toEqual({ ...proposedCard('p-1'), logId: 'l-1', state: 'executed', canUndo: true });
+
+      await propose('p-2');
+      service.confirmCard(cards()[1].key);
+      http.expectOne(`${ACTIONS_URL}/p-2/confirm`).flush({ code: 'ActionNotOpen' }, { status: 404, statusText: 'Not Found' });
+      expect(cards()[1].card.state).toBe('expired');
+      expect(service.actionBusy()).toBe(false);
+    });
+
+    it('cancels a card with DELETE and shows it cancelled at once', async () => {
+      await propose('p-1');
+
+      service.cancelCard(cards()[0].key);
+
+      expect(cards()[0].card.state).toBe('cancelled');
+      http.expectOne({ method: 'DELETE', url: `${ACTIONS_URL}/p-1` }).flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('undoes an executed action, and a value changed meanwhile ends the undo offer with its own state', async () => {
+      await propose('p-1');
+      service.confirmCard(cards()[0].key);
+      http
+        .expectOne(`${ACTIONS_URL}/p-1/confirm`)
+        .flush({ logId: 'l-1', kind: 'DailyTokenLimit', outcome: 'Executed', count: 0, value: '0', before: '40000', canUndo: true, notes: [] });
+
+      service.undoCard(cards()[0].key);
+      http.expectOne({ method: 'POST', url: `${ACTIONS_URL}/log/l-1/undo` }).flush({ code: 'ChangedMeanwhile' }, { status: 409, statusText: 'Conflict' });
+
+      expect(cards()[0].card.state).toBe('changed-meanwhile');
+      expect(cards()[0].card.canUndo).toBe(false);
+    });
   });
 });

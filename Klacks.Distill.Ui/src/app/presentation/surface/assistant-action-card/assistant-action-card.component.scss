@@ -1,0 +1,38 @@
+:host {
+  display: block;
+}
+
+.action-card {
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 8px;
+  background-color: var(--backgroundColorCard);
+}
+
+.action-card-pending {
+  border-color: var(--colorLabel);
+}
+
+.action-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.action-notes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.action-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.action-state {
+  flex: 1;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}

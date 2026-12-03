@@ -4,6 +4,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslateModule } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { AssistantSpeech } from '../../domain/constants/assistant-speech.constants';
 import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
@@ -65,6 +66,7 @@ describe('AssistantSpeechService', () => {
       return answer.asObservable();
     });
     TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

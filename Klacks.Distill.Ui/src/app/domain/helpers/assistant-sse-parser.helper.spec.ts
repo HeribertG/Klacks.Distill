@@ -93,6 +93,43 @@ describe('parseSseText', () => {
     expect(parseSseText('', text).events).toEqual([{ kind: 'content', text: 'ok' }]);
   });
 
+  it('reads an action proposal as a waiting card and drops one without its id', () => {
+    const proposal = '{"pendingId":"p-1","kind":"DailyTokenLimit","count":0,"notes":[],"value":"0","before":"40000","expiresUtc":"2026-12-03T10:00:00Z"}';
+    const withoutId = '{"kind":"DailyTokenLimit","count":0,"notes":[]}';
+
+    const { events } = parseSseText('', frame('action_proposed', proposal) + frame('action_proposed', withoutId));
+
+    expect(events).toEqual([
+      {
+        kind: 'action-proposed',
+        card: {
+          pendingId: 'p-1',
+          logId: null,
+          kind: 'DailyTokenLimit',
+          state: 'pending',
+          count: 0,
+          notes: [],
+          value: '0',
+          before: '40000',
+          canUndo: false,
+        },
+      },
+    ]);
+  });
+
+  it('reads an action result with the state of its outcome', () => {
+    const result = '{"pendingId":"p-1","logId":"l-1","kind":"FetchNow","outcome":"AlreadyRunning","count":0,"notes":[],"canUndo":false}';
+
+    const { events } = parseSseText('', frame('action_result', result));
+
+    expect(events).toEqual([
+      {
+        kind: 'action-result',
+        card: { pendingId: 'p-1', logId: 'l-1', kind: 'FetchNow', state: 'executed', count: 0, notes: [], value: null, before: null, canUndo: false },
+      },
+    ]);
+  });
+
   it('reads an error event with an unknown code as Internal, and does not drop it', () => {
     expect(parseSseText('', frame('error', '{"code":"Nonsense"}')).events).toEqual([{ kind: 'error', code: 'Internal' }]);
     expect(parseSseText('', frame('error', '{}')).events).toEqual([{ kind: 'error', code: 'Internal' }]);

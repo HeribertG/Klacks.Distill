@@ -37,6 +37,7 @@ export const ApiRoutes = {
   PIPELINE_STATUS: '/api/pipeline/status',
   ASSISTANT_TURNS: '/api/assistant/turns',
   ASSISTANT_HISTORY: '/api/assistant/history',
+  ASSISTANT_ACTIONS: '/api/assistant/actions',
 } as const;
 
 export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [

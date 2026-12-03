@@ -1,0 +1,48 @@
+<div class="action-card" role="group" [attr.aria-label]="'assistant.action.label' | translate" [class.action-card-pending]="pending()">
+  <p class="action-text">{{ textKey() | translate: { count: card().count, value: card().value, before: card().before } }}</p>
+  @if (card().notes.length > 0) {
+    <ul class="action-notes">
+      @for (note of card().notes; track note.id) {
+        <li>{{ note.topic }}</li>
+      }
+    </ul>
+  }
+  <div class="action-foot">
+    <span class="action-state" role="status">{{ stateKey() | translate }}</span>
+    @if (pending()) {
+      <button
+        appIconCommand
+        type="button"
+        class="action-confirm"
+        tone="attention"
+        [label]="'assistant.action.confirm' | translate"
+        [disabled]="busy()"
+        (click)="confirmed.emit()"
+      >
+        <fa-icon [icon]="icons.confirm" aria-hidden="true" />
+      </button>
+      <button
+        appIconCommand
+        type="button"
+        class="action-cancel"
+        [label]="'assistant.action.cancel' | translate"
+        [disabled]="busy()"
+        (click)="cancelled.emit()"
+      >
+        <fa-icon [icon]="icons.cancel" aria-hidden="true" />
+      </button>
+    }
+    @if (card().canUndo) {
+      <button
+        appIconCommand
+        type="button"
+        class="action-undo"
+        [label]="'assistant.action.undo' | translate"
+        [disabled]="busy()"
+        (click)="undone.emit()"
+      >
+        <fa-icon [icon]="icons.undo" aria-hidden="true" />
+      </button>
+    }
+  </div>
+</div>

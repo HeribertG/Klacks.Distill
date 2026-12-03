@@ -6,13 +6,14 @@
  * piece; a piece may end anywhere, also between the two line-break characters of a CRLF. An event is the lines
  * "event: name" and "data: json" up to a blank line. Comment lines, unknown event names and events whose data is not valid JSON of the
  * expected shape are skipped, never thrown; an error event with a code the client does not know is read as Internal; a done event
- * keeps skillsUsed only when it is a whole number of at least 0.
+ * keeps skillsUsed only when it is a whole number of at least 0; an action event of the wrong shape (or a proposal without its id) is skipped.
  * @param pending - The text left over from the previous call (empty at the start)
  * @param piece - The newly decoded text
  */
 import { AssistantEventNames } from '../constants/assistant.constants';
 import { AssistantStreamEvent } from '../models/assistant/assistant-stream-event.type';
 import { SseParseResult } from '../models/assistant/sse-parse-result.interface';
+import { actionCardOf } from './assistant-action.helper';
 import { isServerErrorCode } from './assistant-error-code.helper';
 
 const FRAME_END = '\n\n';
@@ -49,6 +50,14 @@ const toEvent = (name: string, data: unknown): AssistantStreamEvent | null => {
       return isCount(data['skillsUsed']) ? { kind: 'done', skillsUsed: data['skillsUsed'] } : { kind: 'done' };
     case AssistantEventNames.ERROR:
       return { kind: 'error', code: isServerErrorCode(data['code']) ? data['code'] : 'Internal' };
+    case AssistantEventNames.ACTION_PROPOSED: {
+      const card = actionCardOf(data, 'pending');
+      return card === null || card.pendingId === null ? null : { kind: 'action-proposed', card };
+    }
+    case AssistantEventNames.ACTION_RESULT: {
+      const card = actionCardOf(data, null);
+      return card === null ? null : { kind: 'action-result', card };
+    }
     default:
       return null;
   }

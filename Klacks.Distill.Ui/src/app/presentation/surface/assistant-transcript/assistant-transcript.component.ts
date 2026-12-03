@@ -4,7 +4,7 @@
  * The overlay over the page that shows the thread with the assistant: every line as escaped plain text (never as HTML), a hint
  * while the assistant answers (with the skill it uses), a small info icon with a tooltip on an answer that holds a number although no
  * skill ran in its turn, the text of the last failure by its code, the text of a failed spoken reply, an icon to delete the whole thread
- * (after a confirmation) and an icon to hide the overlay. It is not a chat window and takes no input; the bar below it does.
+ * (after a confirmation), an action card for each proposed or executed action of this session, and an icon to hide the overlay. It is not a chat window and takes no input; the bar below it does.
  * @param turns - The state of the assistant
  */
 import { ChangeDetectionStrategy, Component, afterRenderEffect, computed, ElementRef, inject, Injector, viewChild } from '@angular/core';
@@ -19,6 +19,7 @@ import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dia
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { AssistantActionCardComponent } from '../assistant-action-card/assistant-action-card.component';
 import { ASSISTANT_TRANSCRIPT_ICONS } from './assistant-transcript-icons.constants';
 
 const CLEAR_TITLE_KEY = 'assistant.clear.title';
@@ -29,7 +30,7 @@ const ROLE_ASSISTANT_KEY = 'assistant.role.assistant';
 
 @Component({
   selector: 'app-assistant-transcript',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NgbTooltip],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NgbTooltip, AssistantActionCardComponent],
   templateUrl: './assistant-transcript.component.html',
   styleUrl: './assistant-transcript.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
