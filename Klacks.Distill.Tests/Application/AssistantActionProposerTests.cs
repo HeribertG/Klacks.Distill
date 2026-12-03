@@ -191,6 +191,50 @@ public class AssistantActionProposerTests
     }
 
     [Test]
+    public async Task Automatic_reading_switched_off_by_the_server_is_refused_with_its_reason_and_proposes_nothing()
+    {
+        _world.PollingEnabledByServer = false;
+
+        (await new SetAutomaticReadingSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.Enabled, true)), CancellationToken.None))
+            .ErrorCode.ShouldBe(AssistantSkillErrors.SwitchedOffByServer);
+        (await new SetReadingIntervalSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.Minutes, 30)), CancellationToken.None))
+            .ErrorCode.ShouldBe(AssistantSkillErrors.SwitchedOffByServer);
+
+        _world.Store.Current().ShouldBeNull();
+        (await new SetDailyTokenLimitSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.Tokens, 5000)), CancellationToken.None))
+            .Success.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_direct_run_of_an_action_of_the_confirmation_class_is_refused_and_writes_nothing()
+    {
+        var action = new PendingAssistantAction(Guid.NewGuid(), AssistantActionKind.DailyTokenLimit, [], "0", null, ActionTestWorld.Start.UtcDateTime);
+
+        var run = await _world.Service().RunDirectAsync(action, [], CancellationToken.None);
+
+        run.Result.Outcome.ShouldBe(AssistantActionOutcome.Refused);
+        _world.Commands.ShouldBeEmpty();
+        _world.Audit.Entries.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_confirm_whose_caller_goes_away_while_waiting_for_the_lock_ends_as_cancelled_and_runs_nothing()
+    {
+        var action = new PendingAssistantAction(
+            Guid.NewGuid(), AssistantActionKind.DailyTokenLimit, [], "0", "40000", ActionTestWorld.Start.UtcDateTime.AddMinutes(5));
+        _world.Store.Open(action);
+        using var gone = new CancellationTokenSource();
+        await gone.CancelAsync();
+
+        var confirmed = await _world.Service().ConfirmAsync(action.Id, AssistantActionOrigin.ConfirmIcon, gone.Token);
+
+        confirmed.ShouldNotBeNull().Result.Outcome.ShouldBe(AssistantActionOutcome.Cancelled);
+        _world.Store.Current().ShouldBeNull();
+        _world.Commands.ShouldBeEmpty();
+        _world.Audit.Entries.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task A_new_proposal_replaces_the_open_one_and_names_it()
     {
         await new SetSpokenRepliesSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.Enabled, false)), CancellationToken.None);

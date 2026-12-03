@@ -15,4 +15,5 @@ public static class AssistantSkillErrors
     public const string SkillFailed = "SkillFailed";
     public const string TooManyCalls = "TooManyCalls";
     public const string OneActionPerTurn = "OneActionPerTurn";
+    public const string SwitchedOffByServer = "SwitchedOffByServer";
 }

@@ -119,13 +119,16 @@ internal sealed class ActionTestWorld : IMediator
 
     internal AssistantActionTurnState Turn { get; set; } = new();
 
+    internal bool PollingEnabledByServer { get; set; } = true;
+
     internal AssistantActionService Service() => new(Store, Executor(), Notes);
 
     internal AssistantActionProposer Proposer() => new(Store, Service(), Notes, CurrentValues(), Turn, Time);
 
     internal AssistantActionCurrentValues CurrentValues()
     {
-        var options = Microsoft.Extensions.Options.Options.Create(new DistillOptions { NoteLanguage = "en", DailyTokenBudget = 2_000_000 });
+        var options = Microsoft.Extensions.Options.Options.Create(
+            new DistillOptions { NoteLanguage = "en", DailyTokenBudget = 2_000_000, PollingEnabled = PollingEnabledByServer });
         return new(Settings, options, Speech, TestSpeechTarget.Create(), new PollingScheduleProvider(Settings, options));
     }
 

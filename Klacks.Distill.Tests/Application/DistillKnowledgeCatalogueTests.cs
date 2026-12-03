@@ -216,6 +216,7 @@ public class DistillKnowledgeCatalogueTests
         actions.ShouldContain(AssistantSkillNames.SetAutomaticReading);
         actions.ShouldContain(AssistantSkillNames.SetReadingInterval);
         actions.ShouldContain("Both directions need the owner");
+        actions.ShouldContain("switched off by the server configuration");
         actions.ShouldNotContain("does not switch automatic reading");
         _knowledge.Read(DistillKnowledgeTopic.AutomaticReading).ShouldContain("asks the assistant");
     }

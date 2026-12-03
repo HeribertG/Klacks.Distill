@@ -11,7 +11,7 @@ Runs only after the owner confirms (a card with a check icon and a cancel icon):
 - set the daily token limit (0 means the AI is off; the card says so);
 - set the note language;
 - switch spoken replies on or off, and choose the reply voice;
-- switch automatic reading on or off (set_automatic_reading), and set its interval in minutes from 5 to 1440 (set_reading_interval). Both directions need the owner, also switching it on. A change applies within about half a minute. If the server configuration has switched automatic reading off, the owner's switch is stored but has no effect until the operator turns it back on.
+- switch automatic reading on or off (set_automatic_reading), and set its interval in minutes from 5 to 1440 (set_reading_interval). Both directions need the owner, also switching it on. A change applies within about half a minute. If the server configuration has switched automatic reading off, the assistant proposes neither change (no card) and says that automatic reading is switched off by the server configuration; only the operator can turn it back on.
 
 Confirming: the owner clicks the check icon on the card, or answers with a plain yes as his very next message in this page ("ja", "yes", "oui", "sì", "ok", "okay" and a few similar words, nothing more). The card is open for 5 minutes. Any other message cancels it, and so does the cancel icon; a new proposal replaces an open one. Only one card is open at a time. Each kind of action runs at most once per turn.
 

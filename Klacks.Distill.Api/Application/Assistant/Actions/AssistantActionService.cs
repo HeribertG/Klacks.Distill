@@ -8,7 +8,9 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 
 /// <summary>
 /// The only holder of the executor: the action routes, the confirmation of a turn and the proposer run actions through it. A card runs
-/// once: it is taken from the store before it runs, so a second confirm finds nothing. Topics are read by id from the notes the
+/// once: it is taken from the store before it runs, so a second confirm finds nothing. A direct run of an action that the class table
+/// puts in the confirmation class is refused and writes nothing. A confirm whose caller goes away while it waits for the one-at-a-time
+/// lock ends as Cancelled: the card is gone and nothing ran. Topics are read by id from the notes the
 /// assistant may see, never taken from the model.
 /// </summary>
 /// <param name="store">Holds the one open card</param>
@@ -25,15 +27,32 @@ public sealed class AssistantActionService(
             return null;
         }
 
-        var result = await executor.ExecuteAsync(pending, origin, cancellationToken);
+        AssistantActionResult result;
+        try
+        {
+            result = await executor.ExecuteAsync(pending, origin, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            result = new AssistantActionResult(null, pending.Kind, AssistantActionOutcome.Cancelled, [], pending.BeforeValue, pending.Value);
+        }
+
         return new AssistantActionExecution(result, await TopicsAsync(pending.TargetIds), pending.Id);
     }
 
     public bool Cancel(Guid pendingId) => store.Cancel(pendingId);
 
     public async Task<AssistantActionExecution> RunDirectAsync(
-        PendingAssistantAction action, IReadOnlyList<AssistantActionNote> notes, CancellationToken cancellationToken) =>
-        new(await executor.ExecuteAsync(action, AssistantActionOrigin.Direct, cancellationToken), notes, null);
+        PendingAssistantAction action, IReadOnlyList<AssistantActionNote> notes, CancellationToken cancellationToken)
+    {
+        if (AssistantActionClassTable.Of(action.Kind, action.Value) != AssistantActionClass.Direct)
+        {
+            var refused = new AssistantActionResult(null, action.Kind, AssistantActionOutcome.Refused, [], null, action.Value);
+            return new AssistantActionExecution(refused, notes, null);
+        }
+
+        return new(await executor.ExecuteAsync(action, AssistantActionOrigin.Direct, cancellationToken), notes, null);
+    }
 
     public async Task<AssistantActionExecution?> UndoAsync(Guid logId, CancellationToken cancellationToken)
     {

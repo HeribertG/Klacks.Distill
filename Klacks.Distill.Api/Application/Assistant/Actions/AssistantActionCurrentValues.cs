@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 
 /// <summary>
 /// Reads the effective value of a setting action straight from the stored rows merged with the configuration (never a value cached
-/// for the request), in the stored form of its kind.
+/// for the request), in the stored form of its kind; and tells whether the server configuration has switched automatic reading off, so
+/// a change of its switch or interval would have no effect.
 /// </summary>
 /// <param name="settings">Reads the settings row</param>
 /// <param name="options">The configured fallback values</param>
@@ -24,6 +25,10 @@ public sealed class AssistantActionCurrentValues(
     LocalSpeechTarget speechTarget,
     IPollingScheduleProvider schedule)
 {
+    public async Task<bool> SwitchedOffByServerAsync(AssistantActionKind kind, CancellationToken cancellationToken) =>
+        kind is AssistantActionKind.AutomaticReading or AssistantActionKind.ReadingInterval
+        && (await schedule.GetAsync(cancellationToken)).DisabledByServer;
+
     public async Task<string?> ReadAsync(AssistantActionKind kind, CancellationToken cancellationToken)
     {
         switch (kind)

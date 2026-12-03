@@ -18,7 +18,8 @@ public interface IAssistantActionService
     /// <summary>Drops the open card with this id; false when it was not open.</summary>
     bool Cancel(Guid pendingId);
 
-    /// <summary>Runs an action of the direct class at once; the topics are the ones the skill already read.</summary>
+    /// <summary>Runs an action of the direct class at once; the topics are the ones the skill already read. An action of the
+    /// confirmation class is refused (Refused) and nothing is written.</summary>
     Task<AssistantActionExecution> RunDirectAsync(
         PendingAssistantAction action, IReadOnlyList<AssistantActionNote> notes, CancellationToken cancellationToken);
 
