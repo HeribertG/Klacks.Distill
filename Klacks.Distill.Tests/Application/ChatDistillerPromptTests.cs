@@ -370,6 +370,32 @@ public class ChatDistillerPromptTests
         text.ShouldContain("Thanks, see you.");
     }
 
+    [TestCase(NetworkNotificationKind.Mention, "Where: Mention")]
+    [TestCase(NetworkNotificationKind.Reply, "Where: Reply")]
+    [TestCase(NetworkNotificationKind.DirectMessage, "Where: Direct message")]
+    public void A_misskey_message_names_only_the_kind_and_never_the_host_or_ids(NetworkNotificationKind kind, string expectedWhere)
+    {
+        const string host = "misskey.example";
+        const string noteId = "9z0aaaaaaa";
+        const string userId = "9y0bbbbbbb";
+        var notification = new AddressedNotification(
+            "9x0ccccccc", noteId, kind, "Bea", "@bea@remote.example", "Thanks, see you.", Received, false, null);
+        var message = NotificationMessageMapper.ToMessage(
+            notification, MessagePlatform.Misskey, MisskeyExternalId.ForNote(noteId), string.Empty, NotificationReadMode.Text, Received);
+
+        var text = ChatDistillerPrompt.UserText(message) + ChatDistillerPrompt.SystemText("en");
+
+        Lines(text).ShouldContain(expectedWhere);
+        Lines(text).ShouldContain("Platform: Misskey");
+        Lines(text).ShouldContain("From: Bea");
+        text.ShouldNotContain(host, Case.Insensitive);
+        text.ShouldNotContain(noteId);
+        text.ShouldNotContain(userId);
+        text.ShouldNotContain("9x0ccccccc");
+        text.ShouldNotContain("remote.example", Case.Insensitive);
+        text.ShouldContain("Thanks, see you.");
+    }
+
     private static SourceMessage MastodonMessage(NetworkNotificationKind kind, string body) => NotificationMessageMapper.ToMessage(
         new AddressedNotification("10011", "50011", kind, "Bea", "bea@remote.example", body, Received, false, null),
         MessagePlatform.Mastodon, MastodonId.BuildExternalId("10011", "50011"), kind == NetworkNotificationKind.DirectMessage ? string.Empty : "social.example",

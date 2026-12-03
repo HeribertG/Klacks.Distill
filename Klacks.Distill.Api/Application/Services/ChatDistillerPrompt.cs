@@ -24,9 +24,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// for a header line. Distill marks the sender of the message on a line of its own (<c>Sender type: person</c> or
 /// <c>app or bot</c>, never inside the name) and every context line with a leading bracket of the same kind; the system text says
 /// that the name of an app or bot is chosen by the app and proves nothing. The JSON schema of the answer is the mail one.
-/// A Mastodon message uses the same prompt with one difference: its place line names only the kind (<c>Mention</c>, <c>Reply</c> or
-/// <c>Direct message</c>), never the instance host that its note uses as a label, and no notification or status id ever reaches the
-/// prompt. It has no context block, and a post with a content warning arrives as the warning line only.
+/// A Mastodon or Misskey message uses the same prompt with one difference: its place line names only the kind (<c>Mention</c>,
+/// <c>Reply</c> or <c>Direct message</c>), never the server host that its note uses as a label, and no notification, status or note id
+/// ever reaches the prompt. It has no context block, and a post with a content warning arrives as the warning line only.
 /// A Telegram message uses the same prompt with Telegram's own limits: the body is cut to <see cref="TelegramDefaults.MaxBodyChars"/>
 /// characters, the context block holds the last <see cref="TelegramDefaults.ContextMessages"/> lines (each cut as any context line,
 /// together at most <see cref="TelegramDefaults.MaxContextChars"/> characters, oldest dropped first), and a group reply is named as such.
@@ -51,8 +51,8 @@ internal static class ChatDistillerPrompt
     private const string ThreadWhereFormat = "Thread in {0}";
     private const string MentionWhereFormat = "Mention in {0}";
     private const string ReplyWhereFormat = "Reply in {0}";
-    private const string MastodonMentionWhere = "Mention";
-    private const string MastodonReplyWhere = "Reply";
+    private const string KindOnlyMentionWhere = "Mention";
+    private const string KindOnlyReplyWhere = "Reply";
 
     private const string ChatRules =
         """
@@ -127,9 +127,9 @@ internal static class ChatDistillerPrompt
 
     private static string Where(SourceMessage message)
     {
-        if (message.Platform == MessagePlatform.Mastodon)
+        if (message.Platform is MessagePlatform.Mastodon or MessagePlatform.Misskey)
         {
-            return MastodonWhere(message.ChatContext);
+            return KindOnlyWhere(message.ChatContext);
         }
 
         var label = Field(ChatSubject.LabelOf(message.Subject), FieldLimits.SubjectLength);
@@ -148,10 +148,10 @@ internal static class ChatDistillerPrompt
         };
     }
 
-    private static string MastodonWhere(ChatContext? context) => context switch
+    private static string KindOnlyWhere(ChatContext? context) => context switch
     {
-        ChatContext.Mention => MastodonMentionWhere,
-        ChatContext.Reply => MastodonReplyWhere,
+        ChatContext.Mention => KindOnlyMentionWhere,
+        ChatContext.Reply => KindOnlyReplyWhere,
         _ => DirectWhere,
     };
 

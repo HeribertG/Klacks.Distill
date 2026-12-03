@@ -48,6 +48,11 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// TLS on port 443), <see cref="UserName"/> the owner's user name on the forum, <see cref="ExternalUserId"/> his numeric user id there
 /// and <see cref="ExternalTeamId"/> the client id of this Distill account (32 lowercase hex characters, reused when the key is
 /// renewed); such an account may be Distill or NotifyOnly.
+/// For Misskey (<see cref="SourceAuthKind.MisskeyToken"/>), <see cref="ProtectedSecret"/> holds the encrypted access token that the
+/// server's MiAuth consent page issued with exactly the permissions <c>read:notifications</c> and <c>read:chat</c>,
+/// <see cref="Host"/> the validated server host (connected to, over TLS on port 443), <see cref="UserName"/> the owner's user name on
+/// the server and <see cref="ExternalUserId"/> his user id there; <see cref="ExternalTeamId"/> is empty. Such an account may be
+/// Distill or NotifyOnly.
 /// </summary>
 public class SourceAccount
 {

@@ -28,7 +28,11 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// without a count, HackerNewsUserNotFound when the API does not know it, Failed otherwise); it never needs a new sign-in. A Discourse
 /// account is never handed to the mail tester: one identity request with its stored key at its stored forum host (Connected without a
 /// count when the forum user id is the stored one, Failed for another user, SignInRequired and the account marked as needing a new key
-/// when the forum refuses the key, DiscourseRateLimited when it rate limits). A pair
+/// when the forum refuses the key, DiscourseRateLimited when it rate limits). A Misskey account is never handed to the mail tester: its
+/// stored token is probed at its stored host with one notification request (never marking anything read), and only when that works
+/// with one chat history request (Connected without a count when both work, MisskeyChatUnavailable when only the notification part
+/// works, SignInRequired and the account marked as needing a new token when the server refuses the token, MisskeyRateLimited when it
+/// rate limits, Failed for a token without the permission or any other failure). A pair
 /// of kind and sign-in kind that <see cref="SourceAccountKinds"/> does not know answers Failed without contacting anything.
 /// </summary>
 /// <param name="repository">Finds the account</param>
@@ -40,6 +44,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="mastodonVerifier">Checks the token of a Mastodon account at its instance</param>
 /// <param name="hackerNewsLookup">Checks the user name of a Hacker News account at the public API</param>
 /// <param name="discourseLookup">Checks the key of a Discourse account at its forum</param>
+/// <param name="misskeyProbe">Probes the token of a Misskey account at its server</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
@@ -49,7 +54,8 @@ public sealed class TestSourceAccountConnectionCommandHandler(
     LinkedDeviceAccountSession linkedDevices,
     IMastodonTokenVerifier mastodonVerifier,
     IHackerNewsUserLookup hackerNewsLookup,
-    IDiscourseIdentityLookup discourseLookup)
+    IDiscourseIdentityLookup discourseLookup,
+    IMisskeyTokenProbe misskeyProbe)
     : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
@@ -79,6 +85,11 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         if (SourceAccountKinds.IsDiscourse(account))
         {
             return await TestDiscourseAsync(account, cancellationToken);
+        }
+
+        if (SourceAccountKinds.IsMisskey(account))
+        {
+            return await TestMisskeyAsync(account, cancellationToken);
         }
 
         if (SourceAccountKinds.IsTelegram(account))
@@ -203,6 +214,31 @@ public sealed class TestSourceAccountConnectionCommandHandler(
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInRequired);
             case DiscourseIdentityCheckKind.RateLimited:
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.DiscourseRateLimited);
+            default:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
+        }
+    }
+
+    private async Task<SourceConnectionTestResult> TestMisskeyAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        var resolution = await credentials.ResolveAsync(account, cancellationToken);
+        if (resolution.Credential is not { } credential)
+        {
+            return Unresolved(resolution);
+        }
+
+        var probe = await misskeyProbe.ProbeAsync(account.Id, account.Host, credential.Secret, cancellationToken);
+        switch (probe.Result)
+        {
+            case MisskeyTokenProbeResult.Ok:
+                return await misskeyProbe.ChatProbeAsync(account.Id, account.Host, credential.Secret, cancellationToken)
+                    ? SourceConnectionTestResult.ConnectedWithoutCount()
+                    : SourceConnectionTestResult.Failure(SourceConnectionTestKind.MisskeyChatUnavailable);
+            case MisskeyTokenProbeResult.Refused:
+                await repository.MarkNeedsSignInAsync(account.Id, account.ProtectedSecret, cancellationToken);
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInRequired);
+            case MisskeyTokenProbeResult.RateLimited:
+                return SourceConnectionTestResult.Failure(SourceConnectionTestKind.MisskeyRateLimited);
             default:
                 return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }

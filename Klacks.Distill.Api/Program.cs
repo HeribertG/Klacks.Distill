@@ -115,6 +115,7 @@ builder.Services.AddSingleton<INoteLinkBuilder, SlackNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MastodonNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, HackerNewsNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, DiscourseNoteLinkBuilder>();
+builder.Services.AddSingleton<INoteLinkBuilder, MisskeyNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, TelegramNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBuilder, MailNoteLinkBuilder>();
 builder.Services.AddSingleton<INoteLinkBlocker, ForgedServiceMailLinkBlocker>();

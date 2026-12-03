@@ -12,7 +12,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Resources;
 /// </summary>
 /// <param name="Id">The id of the account</param>
 /// <param name="DisplayName">The display name the owner gave the account</param>
-/// <param name="Kind">Mail, Slack, Telegram, WhatsApp, Signal, Mastodon, HackerNews or Discourse</param>
+/// <param name="Kind">Mail, Slack, Telegram, WhatsApp, Signal, Mastodon, HackerNews, Discourse or Misskey</param>
 /// <param name="IsEnabled">Whether passes read the account</param>
 /// <param name="LastSyncUtc">When the account was last read; null when never</param>
 /// <param name="LastError">A plain error code such as SlackRateLimited, or Other for any other stored text; null when there is no error</param>
