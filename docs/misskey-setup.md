@@ -32,7 +32,8 @@ Rechte hat, die Distill braucht. Der Dialog geht so:
 1. **Serveradresse eingeben.** Der Name ohne alles Weitere (`misskey.example`) oder die `https`-Adresse. Distill nimmt nur eine
    öffentliche Adresse: kein Port, kein Pfad (ein Server in einem Unterordner geht darum nicht), keine Zugangsdaten in der Adresse,
    keine Zahlenadresse (IP), keinen Namen aus einem Wort und keinen Namen auf `.local`, `.internal`, `.lan`, `.home.arpa`, `.test`
-   oder `.invalid`. Dazu optional ein Name für das Konto (ohne Angabe nimmt Distill den Namen des Servers), der Modus («Mit KI
+   oder `.invalid`. Dazu optional ein Name für das Konto (ohne Angabe nimmt Distill die Serveradresse; den Namen, den der Server von sich selbst nennt,
+   übernimmt Distill nie), der Modus («Mit KI
    verdichten» oder «Nur melden», Abschnitt 4) und ob «Nur melden» eine Vorschau zeigt.
 2. **Distill fragt deinen Server**, ob es ein Misskey-Server ist und welche Version er hat. Danach zeigt dir der Dialog das Symbol
    **«Auf deinem Server bestätigen»** (ein Pfeil aus einem Kasten; der Hinweis nennt den Befehl) und einen Zähler.
@@ -112,7 +113,9 @@ schon verdichtete Nachricht verdichtet. Mehr dazu, auch zum Tageslimit der KI: R
 - **Neu verbinden:** Nimmt dein Server den Schlüssel nicht mehr an (du hast ihn dort entfernt, oder der Server hat ihn verworfen),
   zeigt Distill beim Konto «Anmelden nötig» und in der Liste den Hinweis. Nimm beim Konto das **Schlüssel-Symbol**: Es startet dieselbe
   Bestätigung wie beim Verbinden, mit dem gespeicherten Server. Distill nimmt nur einen Schlüssel desselben Benutzers an; meldest du
-  dich auf dem Server mit einem anderen Konto an, ändert sich nichts («anderes Konto»). Lesestand, Referenzen und Notizen bleiben.
+  dich auf dem Server mit einem anderen Konto an, ändert sich nichts («anderes Konto»). **Dasselbe Ergebnis «anderes Konto» erscheint
+  auch, wenn du das Konto, das du erneuern wolltest, inzwischen in Distill gelöscht hast:** Distill findet es nicht mehr und speichert
+  nichts; entferne den neuen Schlüssel auf dem Server und verbinde das Konto neu als neues Konto. Lesestand, Referenzen und Notizen bleiben.
   **Der alte Schlüssel bleibt auf dem Server bestehen**, bis du ihn dort entfernst (siehe unten); ein neuer ersetzt ihn nicht.
 - **Verbindung prüfen:** Die Prüfung des Kontos fragt deinen Server einmal nach einer Benachrichtigung (ohne etwas als gelesen zu
   markieren) und danach einmal nach dem Chat. Sie meldet «verbunden», «bremst», «fehlgeschlagen» oder, wenn die Benachrichtigungen
@@ -189,9 +192,12 @@ Antwort war nicht in Ordnung; es wurde nichts gespeichert).
 
 **«Abgelaufen oder abgelehnt»:** Distill kann bei Misskey **nicht unterscheiden**, ob du noch nicht bestätigt hast oder ob du
 abgelehnt hast: Der Server antwortet in beiden Fällen mit demselben «noch nicht». Darum gibt es kein eigenes «abgelehnt»; nach zehn
-Minuten, oder wenn du abbrichst, meldet Distill «abgelaufen oder abgelehnt», und du startest neu. Zwei seltene Folgen: Hat der Server
+Minuten, oder wenn du abbrichst, meldet Distill «abgelaufen oder abgelehnt», und du startest neu. Drei seltene Folgen: Hat der Server
 einmal eine Antwort geschickt, die Distill nicht lesen konnte, ist der Schlüssel für diesen Versuch verbraucht (der Server gibt ihn nur
-einmal heraus); das Fenster meldet dann ebenfalls nach zehn Minuten «abgelaufen». Und ein Schlüssel, den der Server nach dem Abbruch
+einmal heraus); das Fenster meldet dann ebenfalls nach zehn Minuten «abgelaufen». Schlägt **nach dem Abschluss** das Speichern in der
+Datenbank fehl (ein Datenbankfehler), **geht der Schlüssel verloren**: Distill hat ihn schon aus dem Wartezustand genommen, und der
+Server gibt ihn nicht ein zweites Mal heraus. Dann widerrufst du die Anwendung «Klacks Distill (read-only)» auf dem Server
+(Abschnitt 5) und verbindest neu. Und ein Schlüssel, den der Server nach dem Abbruch
 oder nach Ablauf noch ausstellt, wird nicht gespeichert und bleibt auf dem Server, bis du ihn entfernst (Abschnitt 5).
 
 **Startet Distill zwischendurch neu**, sind die wartenden Verbindungen weg; beginn dann von vorn.

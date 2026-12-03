@@ -39,7 +39,14 @@ p.hint {
 }
 
 .result-ok {
+  margin-bottom: 4px;
   color: var(--alertSuccessText);
+}
+
+.done-user {
+  margin: 0 0 8px;
+  font-size: 1.15em;
+  overflow-wrap: anywhere;
 }
 
 .field-status {

@@ -230,7 +230,10 @@ describe('MisskeyAddDialogComponent', () => {
       await answer(CREATED);
 
       expect(textOf(el('#misskey-add-heading'))).toBe('Connected');
-      expect(textOf(el('.modal-body'))).toContain('Connected: anna at misskey.example.');
+      expect(textOf(el('.modal-body'))).toContain('Connected at misskey.example as:');
+      expect(el('#misskey-add-done-user')?.tagName).toBe('STRONG');
+      expect(textOf(el('#misskey-add-done-user'))).toBe('anna');
+      expect(textOf(el('.modal-body'))).toContain('Not your account? Delete it here again right away and revoke the app on your server.');
       expect(textOf(el('.modal-body'))).toContain('Distill summarises the messages of this account with AI.');
       expect(textOf(el('.modal-body'))).toContain('Klacks Distill (read-only)');
       expect(el('#misskey-add-link')).toBeNull();

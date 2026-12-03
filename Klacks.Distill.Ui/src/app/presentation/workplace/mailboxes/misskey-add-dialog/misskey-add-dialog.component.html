@@ -98,7 +98,9 @@
         <p class="result-ok">{{ 'misskey-add.done.renewed' | translate: { server: doneServer() } }}</p>
         <p class="hint">{{ 'misskey-add.done.old-token' | translate }}</p>
       } @else {
-        <p class="result-ok">{{ 'misskey-add.done.connected' | translate: { name: doneUser(), server: doneServer() } }}</p>
+        <p class="result-ok">{{ 'misskey-add.done.connected' | translate: { server: doneServer() } }}</p>
+        <p class="done-user"><strong id="misskey-add-done-user">{{ doneUser() }}</strong></p>
+        <p class="hint done-not-yours">{{ 'misskey-add.done.not-yours' | translate }}</p>
         <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'misskey-add.done.mode-notify' : 'misskey-add.done.mode-distill') | translate }}</p>
         <p class="hint">{{ 'misskey-add.done.first-pass' | translate }}</p>
       }
