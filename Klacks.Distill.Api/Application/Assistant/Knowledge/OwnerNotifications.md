@@ -8,7 +8,7 @@ Distill tells the owner about four urgent situations, and only about these:
 
 Where: the bell in the header always shows them, with a count and a link to the page; it turns red when the Telegram channel has a problem. Telegram is optional and only when the owner set it up.
 
-The Telegram channel is a separate bot the owner creates at BotFather and enters in Distill's settings; it has nothing to do with the Telegram reading account. The owner connects the bot to his own chat: Distill shows a link with a one-time code, the owner taps Start in Telegram, and Distill shows the time and the last four digits of the chat; only after the owner confirms is the chat stored. The recipient is only the owner's own chat and only the owner sets it. The token is stored encrypted and is never shown again.
+The Telegram channel is a separate bot the owner creates at BotFather and enters in Distill's settings; it has nothing to do with the Telegram reading account. The owner connects the bot to their own chat: Distill shows a link with a one-time code, the owner taps Start in Telegram, and Distill shows the time and the last four digits of the chat; only after the owner confirms is the chat stored. The recipient is only the owner's own chat and only the owner sets it. The token is stored encrypted and is never shown again.
 
 Rules of delivery:
 - quiet hours 22:00-07:00 in the installation's time zone (Distill:TimeZoneId); what happens at night comes as one message at 07:00;
