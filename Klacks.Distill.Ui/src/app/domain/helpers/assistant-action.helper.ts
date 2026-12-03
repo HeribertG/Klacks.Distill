@@ -4,7 +4,8 @@
  * Reads and describes the action cards of the assistant. actionCardOf reads the data of an action_proposed or action_result event or of
  * a route answer and gives null for anything of the wrong shape (an unknown kind, a missing count); stateOfOutcome maps the outcome the
  * API names to the state of the card; actionTextKey and actionStateKey give the translation keys of what the card does and where it
- * stands; a daily token limit of 0 is described as "AI off".
+ * stands; a daily token limit of 0 is described as "AI off"; mergedCard lays a later state of a card over the earlier one and keeps
+ * what the later one does not carry (a cancel result has no notes or values).
  * @param data - The parsed JSON of the event or the answer
  * @param state - The state of a card read from an action_proposed event or a route answer
  */
@@ -82,6 +83,18 @@ export function actionTextKey(card: AssistantActionCard): string {
     case 'ReplyVoice':
       return TEXT_KEY_PREFIX + 'reply-voice';
   }
+}
+
+export function mergedCard(old: AssistantActionCard, next: AssistantActionCard): AssistantActionCard {
+  return {
+    ...next,
+    pendingId: next.pendingId ?? old.pendingId,
+    logId: next.logId ?? old.logId,
+    notes: next.notes.length > 0 ? next.notes : old.notes,
+    count: next.count > 0 ? next.count : old.count,
+    value: next.value ?? old.value,
+    before: next.before ?? old.before,
+  };
 }
 
 export function actionStateKey(card: AssistantActionCard): string {

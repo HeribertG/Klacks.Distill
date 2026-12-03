@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { AssistantActionCard } from '../models/assistant/assistant-action-card.interface';
-import { actionCardOf, actionStateKey, actionTextKey, stateOfOutcome } from './assistant-action.helper';
+import { actionCardOf, actionStateKey, actionTextKey, mergedCard, stateOfOutcome } from './assistant-action.helper';
 
 const card = (change: Partial<AssistantActionCard>): AssistantActionCard => ({
   pendingId: null,
@@ -59,5 +59,17 @@ describe('assistant action helper', () => {
     expect(actionTextKey(card({ kind: 'NotesKeptOpen', value: 'true' }))).toBe('assistant.action.text.notes-kept-open');
     expect(actionTextKey(card({ kind: 'SpokenReplies', value: 'false' }))).toBe('assistant.action.text.spoken-replies-off');
     expect(actionStateKey(card({ state: 'changed-meanwhile' }))).toBe('assistant.action.state.changed-meanwhile');
+  });
+
+  it('lays a later state over a card and keeps what the later one does not carry', () => {
+    const waiting = card({ pendingId: 'p', kind: 'NotesDone', count: 1, value: 'true', before: 'false', notes: [{ id: 'n', topic: 'T' }] });
+
+    expect(mergedCard(waiting, card({ kind: 'NotesDone', state: 'cancelled' }))).toEqual({ ...waiting, state: 'cancelled' });
+    expect(mergedCard(waiting, card({ kind: 'NotesDone', state: 'executed', logId: 'l', canUndo: true }))).toEqual({
+      ...waiting,
+      state: 'executed',
+      logId: 'l',
+      canUndo: true,
+    });
   });
 });

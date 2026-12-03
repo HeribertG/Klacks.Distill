@@ -20,10 +20,10 @@
  * @param clearing - The deletion of the thread is running
  * @param actionBusy - A confirm, cancel or undo of a card is running
  */
-import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription } from 'rxjs';
+import { ASSISTANT_ACTION_QUESTION_KEY, ASSISTANT_ACTION_SPOKEN_PAUSE, AssistantActionErrorCodes } from '../../domain/constants/assistant-action.constants';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../domain/constants/assistant.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { AssistantActionCard } from '../../domain/models/assistant/assistant-action-card.interface';
@@ -34,7 +34,9 @@ import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-hi
 import { AssistantMessage } from '../../domain/models/assistant/assistant-message.interface';
 import { AssistantRole } from '../../domain/models/assistant/assistant-role.type';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
+import { mergedCard } from '../../domain/helpers/assistant-action.helper';
 import { answeredWithoutLookup } from '../../domain/helpers/assistant-lookup-hint.helper';
+import { routeErrorCodeOf } from '../../domain/helpers/route-error-code.helper';
 import { DataAssistantActionsService } from '../../infrastructure/api/data-assistant-actions.service';
 import { DataAssistantHistoryService } from '../../infrastructure/api/data-assistant-history.service';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
@@ -43,25 +45,6 @@ import { SessionExpiryService } from '../session/session-expiry.service';
 import { statusOf } from '../shared/http-status.helper';
 
 const LOCAL_KEY_PREFIX = 'local-';
-const ACTION_QUESTION_KEY = 'assistant.action.question';
-const SPOKEN_PAUSE = '\n\n';
-const CHANGED_MEANWHILE_CODE = 'ChangedMeanwhile';
-
-const errorCodeOf = (error: unknown): string | null => {
-  const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
-  return typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string' ? body.code : null;
-};
-
-const merged = (old: AssistantActionCard, next: AssistantActionCard): AssistantActionCard => ({
-  ...next,
-  pendingId: next.pendingId ?? old.pendingId,
-  logId: next.logId ?? old.logId,
-  notes: next.notes.length > 0 ? next.notes : old.notes,
-  count: next.count > 0 ? next.count : old.count,
-  value: next.value ?? old.value,
-  before: next.before ?? old.before,
-});
-
 const fromHistory = (item: AssistantHistoryItem): AssistantMessage => ({ key: item.id, role: item.role, content: item.content });
 
 const failureOf = (error: unknown): AssistantErrorCode => {
@@ -174,7 +157,7 @@ export class AssistantTurnService {
     this.actionBusy.set(true);
     this.actions.confirm(card.pendingId).subscribe({
       next: (answer) => {
-        this.updateCard(key, (old) => (answer === null ? { ...old, state: 'failed' } : merged(old, answer)));
+        this.updateCard(key, (old) => (answer === null ? { ...old, state: 'failed' } : mergedCard(old, answer)));
         this.actionBusy.set(false);
       },
       error: (error: unknown) => {
@@ -201,7 +184,7 @@ export class AssistantTurnService {
         this.actionBusy.set(false);
       },
       error: (error: unknown) => {
-        const state: AssistantActionCardState = errorCodeOf(error) === CHANGED_MEANWHILE_CODE ? 'changed-meanwhile' : card.state;
+        const state: AssistantActionCardState = routeErrorCodeOf(error) === AssistantActionErrorCodes.CHANGED_MEANWHILE ? 'changed-meanwhile' : card.state;
         this.updateCard(key, (old) => ({ ...old, state, canUndo: false }));
         this.actionBusy.set(false);
       },
@@ -267,7 +250,7 @@ export class AssistantTurnService {
       lines.map((line) => (line.action?.state === 'pending' ? { ...line, action: { ...line.action, state: 'replaced' } } : line)),
     );
     this.addLine({ role: 'Assistant', content: '', action: card });
-    this.answerEvents.next({ kind: 'text', text: SPOKEN_PAUSE + this.translate.instant(ACTION_QUESTION_KEY) });
+    this.answerEvents.next({ kind: 'text', text: ASSISTANT_ACTION_SPOKEN_PAUSE + this.translate.instant(ASSISTANT_ACTION_QUESTION_KEY) });
   }
 
   private showResult(card: AssistantActionCard): void {
@@ -276,7 +259,7 @@ export class AssistantTurnService {
       this.addLine({ role: 'Assistant', content: '', action: card });
       return;
     }
-    this.updateCard(line.key, (old) => merged(old, card));
+    this.updateCard(line.key, (old) => mergedCard(old, card));
   }
 
   private openCard(): AssistantActionCard | null {
