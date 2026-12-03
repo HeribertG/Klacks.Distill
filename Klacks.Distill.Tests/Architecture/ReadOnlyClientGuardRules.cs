@@ -23,6 +23,12 @@ internal static partial class ReadOnlyClientGuardRules
         "address", "uri", "url", "name", "displayName", "forum", "token", "code", "payload",
     ];
 
+    internal static readonly string[] MethodPolicingFiles =
+        [NetworkFolder + "ReadOnlyHttpAllowList.cs", NetworkFolder + "ReadOnlyRequestGuardHandler.cs"];
+
+    internal static bool IsMethodPolicingFile(string path) =>
+        MethodPolicingFiles.Contains(RepositoryPaths.Relative(path).Replace('\\', '/'), StringComparer.Ordinal);
+
     internal static IEnumerable<string> FilesOf(ReadOnlyClientGuardCase guardCase) =>
         RepositoryPaths.ApiSourceFiles().Where(path =>
         {

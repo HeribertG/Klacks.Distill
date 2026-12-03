@@ -9,7 +9,8 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// Where one read of a notification-list source starts: the account's <see cref="ChatCursorKind.NotificationList"/> row, its stored id
+/// Where one read of a notification-list source starts: the account's <see cref="ChatCursorKind.NotificationList"/> row with an empty
+/// conversation id (a row with another conversation id belongs to a second list of the account and is ignored), its stored id
 /// when the provider's id rule accepts it (none: a first read), the backlog boundary and remaining budget, the read mode of the pass
 /// (<see cref="NotificationReadModeRule"/>) and the window start: the boundary less the backlog days while budget remains, else the
 /// boundary, never before the retention floor. Its string form shows neither the cursor nor the id.
@@ -33,7 +34,8 @@ internal sealed record NotificationReadContext(
     internal static NotificationReadContext Create(
         SourceAccount account, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors, DateTime nowUtc, Func<string?, bool> isId)
     {
-        var stored = cursors.FirstOrDefault(cursor => cursor.CursorKind == ChatCursorKind.NotificationList);
+        var stored = cursors.FirstOrDefault(cursor =>
+            cursor.CursorKind == ChatCursorKind.NotificationList && cursor.ConversationId.Length == 0);
         var boundary = ChatBacklog.BoundaryOf(account, nowUtc);
         var budget = ChatBacklog.Remaining(account, nowUtc);
         var floorUtc = RetentionFloor.Of(nowUtc, PipelineDefaults.NoteRetentionDays);

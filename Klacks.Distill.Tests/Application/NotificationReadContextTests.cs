@@ -55,6 +55,23 @@ public class NotificationReadContextTests
     }
 
     [Test]
+    public void Only_the_row_with_an_empty_conversation_id_is_the_notification_cursor()
+    {
+        var chat = Cursor("9001");
+        chat.ConversationId = "chat";
+        var notifications = Cursor("5001");
+
+        var context = NotificationReadContext.Create(
+            Account(), SourceProcessingMode.Distill, [chat, notifications], Now, HackerNewsId.IsItemId);
+        var chatOnly = NotificationReadContext.Create(Account(), SourceProcessingMode.Distill, [chat], Now, HackerNewsId.IsItemId);
+
+        context.Stored.ShouldBeSameAs(notifications);
+        context.StoredId.ShouldBe("5001");
+        chatOnly.Stored.ShouldBeNull();
+        chatOnly.IsFirstRead.ShouldBeTrue();
+    }
+
+    [Test]
     public void The_boundary_budget_and_window_follow_the_backlog_and_the_floor()
     {
         var account = Account();

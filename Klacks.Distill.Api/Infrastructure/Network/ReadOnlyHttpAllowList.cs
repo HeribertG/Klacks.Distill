@@ -6,13 +6,16 @@ namespace Klacks.Distill.Api.Infrastructure.Network;
 /// The code-level allow-list of a read-only HTTP client. It is built from routes (method and path template, such as
 /// <c>api/v1/notifications/{id}</c> or <c>v0/item/{item}.json</c>). A template segment may start with a named placeholder, optionally
 /// followed by a literal suffix: the request segment must end with that suffix and the part before it must pass the placeholder's own
-/// predicate. A request passes only when its method is GET (every route must be GET, a route with another method is refused at
+/// predicate. A request passes only when its method is that of a route (GET, or POST with a body rule; any other method is refused at
 /// construction) and its path equals a template segment by segment; a query, a fragment, an empty or extra segment and any other
-/// method are refused before anything is sent. Whatever the placeholder predicates say, a segment holding <c>%</c> or <c>\</c> and the
+/// method are refused before anything is sent. A POST route must carry a <see cref="RequestBodyRule"/> and no query rule, a GET route
+/// must not carry a body rule, and a list holding a POST route needs a body limit (<see cref="MaxBodyBytes"/>, 1 to
+/// <see cref="RequestBodyRule.MaxAllowedBodyBytes"/>); a list built without one can never hold a POST route. Whatever the placeholder predicates say, a segment holding <c>%</c> or <c>\</c> and the
 /// segments <c>.</c> and <c>..</c> are refused. A template that names a placeholder without a predicate is refused at construction.
 /// The host predicate (required) says which hosts a request may go to; it is applied by <see cref="ReadOnlyRequestGuardHandler"/>.
 /// A route may carry its own <see cref="QueryRule"/> (<see cref="RouteOf"/> returns it to the guard); a rule whose required keys are
-/// not all among its allowed keys is refused at construction.
+/// not all among its allowed keys is refused at construction, and so is a body rule whose required keys are not all among its
+/// allowed properties.
 /// </summary>
 public sealed class ReadOnlyHttpAllowList
 {
@@ -24,7 +27,12 @@ public sealed class ReadOnlyHttpAllowList
     private const char QueryMark = '?';
     private const char FragmentMark = '#';
     private const char PlaceholderStart = '{';
-    private const string OnlyGetMessage = "A read-only allow-list accepts only GET routes.";
+    private const string OnlyGetOrPostMessage = "A read-only allow-list accepts only GET routes and POST routes with a body rule.";
+    private const string GetWithBodyMessage = "A GET route must not carry a body rule.";
+    private const string PostWithoutBodyMessage = "A POST route must carry a body rule.";
+    private const string PostWithQueryMessage = "A POST route must not carry a query rule.";
+    private const string BodyLimitMessage = "A list with a POST route needs a body limit between 1 and the allowed maximum.";
+    private const string UnknownRequiredBodyKeyMessage = "A body rule requires a key it does not allow.";
     private const string UnknownPlaceholderMessage = "A path template names a placeholder without a predicate.";
     private const string UnknownRequiredKeyMessage = "A query rule requires a key it does not allow.";
 
@@ -34,18 +42,26 @@ public sealed class ReadOnlyHttpAllowList
     private readonly Func<string, bool> _isAllowedHost;
 
     /// <summary>
+    /// The largest request body a POST route of this list may carry.
+    /// </summary>
+    public int MaxBodyBytes { get; }
+
+    /// <summary>
     /// Creates the list.
     /// </summary>
-    /// <param name="routes">The allowed routes; only GET is accepted in this stage</param>
+    /// <param name="routes">The allowed routes: GET, or POST with a body rule</param>
     /// <param name="placeholders">Each placeholder (such as <c>{item}</c>) with the predicate its segment part must pass</param>
     /// <param name="isAllowedHost">The hosts a request may go to</param>
+    /// <param name="maxBodyBytes">The largest request body a POST route may carry; 0 (the default) means no POST route is allowed</param>
     public ReadOnlyHttpAllowList(
-        IEnumerable<AllowedRoute> routes, IReadOnlyDictionary<string, Func<string, bool>> placeholders, Func<string, bool> isAllowedHost)
+        IEnumerable<AllowedRoute> routes, IReadOnlyDictionary<string, Func<string, bool>> placeholders, Func<string, bool> isAllowedHost,
+        int maxBodyBytes = 0)
     {
+        MaxBodyBytes = maxBodyBytes;
         _routes = routes.ToArray();
-        if (_routes.Any(route => route.Method != HttpMethod.Get))
+        if (_routes.Select(route => ShapeErrorOf(route, maxBodyBytes)).FirstOrDefault(error => error is not null) is { } shapeError)
         {
-            throw new ArgumentException(OnlyGetMessage, nameof(routes));
+            throw new ArgumentException(shapeError, nameof(routes));
         }
 
         _placeholders = placeholders;
@@ -64,21 +80,22 @@ public sealed class ReadOnlyHttpAllowList
     }
 
     /// <summary>
-    /// True when the request is a GET on an allowed path.
+    /// True when the request is a GET, or a POST on a POST route, on an allowed path.
     /// </summary>
     /// <param name="method">The HTTP method</param>
     /// <param name="path">The path without query and fragment, with or without one leading slash</param>
     public bool IsAllowed(HttpMethod method, string path) => RouteOf(method, path) is not null;
 
     /// <summary>
-    /// The first route a GET on the path matches, with its query rule, or null when <see cref="IsAllowed"/> would be false. Routes are
-    /// tried in the order they were given, so when two templates match the same path the first one wins and only its query rule applies.
+    /// The first route of the same method (GET, or POST with a body rule) the path matches, with its query or body rule, or null when
+    /// <see cref="IsAllowed"/> would be false. Routes are tried in the order they were given, so when two templates match the same path
+    /// the first one wins and only its rule applies.
     /// </summary>
     /// <param name="method">The HTTP method</param>
     /// <param name="path">The path without query and fragment, with or without one leading slash</param>
     public AllowedRoute? RouteOf(HttpMethod method, string path)
     {
-        if (method != HttpMethod.Get || path.Contains(QueryMark) || path.Contains(FragmentMark))
+        if ((method != HttpMethod.Get && method != HttpMethod.Post) || path.Contains(QueryMark) || path.Contains(FragmentMark))
         {
             return null;
         }
@@ -109,6 +126,36 @@ public sealed class ReadOnlyHttpAllowList
         {
             throw new ReadOnlyRequestRefusedException();
         }
+    }
+
+    private static string? ShapeErrorOf(AllowedRoute route, int maxBodyBytes)
+    {
+        if (route.Method == HttpMethod.Get)
+        {
+            return route.Body is null ? null : GetWithBodyMessage;
+        }
+
+        if (route.Method != HttpMethod.Post)
+        {
+            return OnlyGetOrPostMessage;
+        }
+
+        if (route.Body is not { } body)
+        {
+            return PostWithoutBodyMessage;
+        }
+
+        if (maxBodyBytes <= 0 || maxBodyBytes > RequestBodyRule.MaxAllowedBodyBytes)
+        {
+            return BodyLimitMessage;
+        }
+
+        if (route.Query is not null)
+        {
+            return PostWithQueryMessage;
+        }
+
+        return body.Required.All(key => body.Properties.Keys.Contains(key, StringComparer.Ordinal)) ? null : UnknownRequiredBodyKeyMessage;
     }
 
     private static string[] Segments(string path) =>

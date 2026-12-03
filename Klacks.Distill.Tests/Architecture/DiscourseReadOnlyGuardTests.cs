@@ -111,7 +111,7 @@ public partial class DiscourseReadOnlyGuardTests
     public void The_read_files_never_name_a_post_put_or_delete_method()
     {
         var offenders = ReadFiles()
-            .Where(path => NamesAWriteMethod(File.ReadAllText(path)))
+            .Where(path => !IsMethodPolicingFile(path) && NamesAWriteMethod(File.ReadAllText(path)))
             .Select(RepositoryPaths.Relative)
             .ToList();
 

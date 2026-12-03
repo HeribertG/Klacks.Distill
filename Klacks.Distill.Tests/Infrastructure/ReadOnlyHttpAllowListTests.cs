@@ -1,5 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
+using Klacks.Distill.Api.Infrastructure.Discourse;
+using Klacks.Distill.Api.Infrastructure.HackerNews;
+using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Network;
 using Shouldly;
 
@@ -15,6 +19,8 @@ public class ReadOnlyHttpAllowListTests
     private const string UserTemplate = "v0/user/{user}.json";
     private const string ItemTemplate = "v0/item/{item}.json";
     private const string PinnedHost = "pinned.example";
+    private const string PostTemplate = "api/i/notifications";
+    private const int BodyLimit = 1024;
 
     private const string IdPlaceholder = "{id}";
 
@@ -218,6 +224,123 @@ public class ReadOnlyHttpAllowListTests
         Should.Throw<ArgumentException>(() =>
             new ReadOnlyHttpAllowList([new AllowedRoute(HttpMethod.Get, "notifications.json", rule)], Placeholders(), AnyHost));
     }
+
+    [Test]
+    public void A_post_route_with_a_body_rule_and_a_body_limit_is_allowed_for_post_only()
+    {
+        var route = new AllowedRoute(HttpMethod.Post, PostTemplate, Body: SampleBody());
+        var list = new ReadOnlyHttpAllowList([route], Placeholders(), AnyHost, BodyLimit);
+
+        list.IsAllowed(HttpMethod.Post, PostTemplate).ShouldBeTrue();
+        list.RouteOf(HttpMethod.Post, "/" + PostTemplate).ShouldBeSameAs(route);
+        list.IsAllowed(HttpMethod.Get, PostTemplate).ShouldBeFalse();
+        list.IsAllowed(HttpMethod.Put, PostTemplate).ShouldBeFalse();
+        list.MaxBodyBytes.ShouldBe(BodyLimit);
+    }
+
+    [Test]
+    public void A_post_route_without_a_body_rule_is_refused_at_construction()
+    {
+        Should.NotThrow(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Post, PostTemplate, Body: SampleBody())], Placeholders(), AnyHost, BodyLimit));
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Post, PostTemplate)], Placeholders(), AnyHost, BodyLimit));
+    }
+
+    [Test]
+    public void A_get_route_with_a_body_rule_is_refused_at_construction()
+    {
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Get, PostTemplate, Body: SampleBody())], Placeholders(), AnyHost, BodyLimit));
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Get, PostTemplate, Body: RequestBodyRule.Empty)], Placeholders(), AnyHost, BodyLimit));
+    }
+
+    [TestCase("PUT")]
+    [TestCase("DELETE")]
+    [TestCase("PATCH")]
+    [TestCase("HEAD")]
+    [TestCase("OPTIONS")]
+    public void Put_delete_patch_and_head_routes_are_refused_at_construction(string method)
+    {
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(new HttpMethod(method), PostTemplate, Body: SampleBody())], Placeholders(), AnyHost, BodyLimit));
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(new HttpMethod(method), PostTemplate)], Placeholders(), AnyHost, BodyLimit));
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    [TestCase(RequestBodyRule.MaxAllowedBodyBytes + 1)]
+    public void A_post_route_without_a_body_limit_is_refused(int maxBodyBytes)
+    {
+        Should.NotThrow(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Post, PostTemplate, Body: SampleBody())], Placeholders(), AnyHost, RequestBodyRule.MaxAllowedBodyBytes));
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Post, PostTemplate, Body: SampleBody())], Placeholders(), AnyHost, maxBodyBytes));
+    }
+
+    [Test]
+    public void A_post_route_without_a_limit_argument_is_refused() =>
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Post, PostTemplate, Body: SampleBody())], Placeholders(), AnyHost));
+
+    [Test]
+    public void A_post_route_with_a_query_rule_is_refused()
+    {
+        var query = new QueryRule(
+            new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal) { ["limit"] = _ => true },
+            new HashSet<string>(StringComparer.Ordinal));
+
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Post, PostTemplate, query, SampleBody())], Placeholders(), AnyHost, BodyLimit));
+    }
+
+    [Test]
+    public void Required_body_keys_must_be_allowed_keys()
+    {
+        var rule = new RequestBodyRule(
+            new Dictionary<string, Func<JsonElement, bool>>(StringComparer.Ordinal) { ["limit"] = _ => true },
+            new HashSet<string>(StringComparer.Ordinal) { "limit", "markAsRead" });
+
+        Should.Throw<ArgumentException>(() => new ReadOnlyHttpAllowList(
+            [new AllowedRoute(HttpMethod.Post, PostTemplate, Body: rule)], Placeholders(), AnyHost, BodyLimit));
+    }
+
+    [Test]
+    public void Existing_lists_still_refuse_post()
+    {
+        string[] mastodon = ["api/v1/notifications", "api/v1/notifications/77", "api/v1/apps/verify_credentials"];
+        string[] hackerNews = ["v0/user/pg.json", "v0/item/8863.json"];
+        string[] discourse = ["session/current.json", "notifications.json", "posts/12.json"];
+
+        foreach (var path in mastodon)
+        {
+            MastodonApiPaths.AllowList.IsAllowed(HttpMethod.Get, path).ShouldBeTrue(path);
+            MastodonApiPaths.AllowList.IsAllowed(HttpMethod.Post, path).ShouldBeFalse(path);
+        }
+
+        foreach (var path in hackerNews)
+        {
+            HackerNewsApiPaths.AllowList.IsAllowed(HttpMethod.Get, path).ShouldBeTrue(path);
+            HackerNewsApiPaths.AllowList.IsAllowed(HttpMethod.Post, path).ShouldBeFalse(path);
+        }
+
+        foreach (var path in discourse)
+        {
+            DiscourseApiPaths.AllowList.IsAllowed(HttpMethod.Get, path).ShouldBeTrue(path);
+            DiscourseApiPaths.AllowList.IsAllowed(HttpMethod.Post, path).ShouldBeFalse(path);
+        }
+
+        MastodonApiPaths.AllowList.MaxBodyBytes.ShouldBe(0);
+        HackerNewsApiPaths.AllowList.MaxBodyBytes.ShouldBe(0);
+        DiscourseApiPaths.AllowList.MaxBodyBytes.ShouldBe(0);
+    }
+
+    private static RequestBodyRule SampleBody() =>
+        new(
+            new Dictionary<string, Func<JsonElement, bool>>(StringComparer.Ordinal) { ["markAsRead"] = JsonValueRules.IsFalse },
+            new HashSet<string>(StringComparer.Ordinal) { "markAsRead" });
 
     private static ReadOnlyHttpAllowList AcceptAllRoutes() =>
         new(

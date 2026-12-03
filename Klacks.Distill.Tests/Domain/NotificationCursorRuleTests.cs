@@ -154,6 +154,26 @@ public class NotificationCursorRuleTests
     public void CompareIds_orders_by_length_then_text(string left, string right, int expected) =>
         NotificationCursorRule.CompareIds(left, right).ShouldBe(expected);
 
+    [Test]
+    public void Advance_writes_the_given_conversation_id()
+    {
+        var stored = Stored("120", Created);
+        stored.ConversationId = "chat";
+
+        var cursor = NotificationCursorRule.Advance(stored, AccountId, "121", Created, Polled, MastodonId.IsId, "chat");
+
+        cursor.ConversationId.ShouldBe("chat");
+        cursor.Id.ShouldBe(stored.Id);
+        cursor.LastTs.ShouldBe("121");
+    }
+
+    [Test]
+    public void The_default_conversation_id_is_empty()
+    {
+        NotificationCursorRule.Advance(null, AccountId, "120", Created, Polled, MastodonId.IsId).ConversationId.ShouldBeEmpty();
+        NotificationCursorRule.Advance(null, AccountId, "120", Created, Polled, MastodonId.IsId, "chat").ConversationId.ShouldBe("chat");
+    }
+
     private static ChatCursor Stored(string lastTs, DateTime activityUtc) => new()
     {
         Id = Guid.NewGuid(),

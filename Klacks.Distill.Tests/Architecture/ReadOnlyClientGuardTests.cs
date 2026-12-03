@@ -37,11 +37,20 @@ public class ReadOnlyClientGuardTests
         names.ShouldContain(guardCase.ConstantsFile);
     }
 
+    [Test]
+    public void The_method_policing_files_exist_and_build_no_request()
+    {
+        var policing = RepositoryPaths.ApiSourceFiles().Where(IsMethodPolicingFile).ToList();
+
+        policing.Count.ShouldBe(MethodPolicingFiles.Length);
+        policing.ShouldAllBe(path => CountRequestMessages(File.ReadAllText(path)) == 0);
+    }
+
     [TestCaseSource(nameof(Cases))]
     public void The_client_uses_no_http_method_but_get_and_builds_exactly_one_request(ReadOnlyClientGuardCase guardCase)
     {
         var offenders = FilesOf(guardCase)
-            .Where(path => IsInfrastructureFile(guardCase, path) && UsesNonGetMethod(File.ReadAllText(path)))
+            .Where(path => IsInfrastructureFile(guardCase, path) && !IsMethodPolicingFile(path) && UsesNonGetMethod(File.ReadAllText(path)))
             .Select(RepositoryPaths.Relative)
             .ToList();
         var requestCounts = FilesOf(guardCase)
