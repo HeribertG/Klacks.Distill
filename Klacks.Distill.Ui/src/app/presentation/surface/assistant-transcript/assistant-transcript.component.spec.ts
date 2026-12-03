@@ -6,8 +6,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
+import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
 import { AssistantErrorCode } from '../../../domain/models/assistant/assistant-error-code.type';
 import { settle, textOf } from '../../../testing/dom.testing';
+import { startGreetingOf } from '../../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AssistantTranscriptComponent } from './assistant-transcript.component';
 
@@ -211,6 +214,51 @@ describe('AssistantTranscriptComponent', () => {
 
       http.expectNone({ method: 'DELETE', url: HISTORY_URL });
       expect(turns.messages().length).toBe(1);
+    });
+  });
+
+  describe('the start greeting', () => {
+    const greet = async (answer: StartGreetingAnswer): Promise<void> => {
+      TestBed.inject(StartGreetingService).start();
+      http.expectOne({ method: 'POST', url: '/api/assistant/welcome' }).flush(answer);
+      await settle(fixture);
+    };
+    const greetingLine = (): HTMLElement | null => host.querySelector('#assistant-greeting-line');
+
+    afterEach(() => globalThis.localStorage.clear());
+
+    it('shows no line and the empty hint while there is no greeting', async () => {
+      await open();
+
+      expect(greetingLine()).toBeNull();
+      expect(host.querySelector('.empty')).not.toBeNull();
+    });
+
+    it('shows the greeting as the first line, before the thread, and no longer the empty hint', async () => {
+      await open();
+      turns.messages.set([{ key: '1', role: 'User', content: 'Question' }]);
+      await greet(startGreetingOf({ kind: 'Short' }));
+
+      const lines = Array.from(host.querySelectorAll('.line')).map((line) => textOf(line.querySelector('.line-text')));
+      expect(lines).toEqual(['Welcome back.', 'Question']);
+      expect(host.querySelector('.empty')).toBeNull();
+    });
+
+    it('shows markup of the model as literal text: no element, no link', async () => {
+      await open();
+      const markup = '<b>x</b><a href="https://example.com">y</a><img src=x onerror=alert(1)>';
+      await greet(startGreetingOf({ source: 'Model', text: markup }));
+
+      expect(greetingLine()?.querySelector('.line-text')?.textContent).toBe(markup);
+      expect(greetingLine()?.querySelector('b, a, img, script')).toBeNull();
+    });
+
+    it('is not a line of the thread: the thread stays empty and cannot be deleted for it', async () => {
+      await open();
+      await greet(startGreetingOf({ kind: 'Short' }));
+
+      expect(turns.messages()).toEqual([]);
+      expect(clearButton().disabled).toBe(true);
     });
   });
 });

@@ -23,9 +23,9 @@ describe('DataSettingsService', () => {
     let settings: DistillSettings | undefined;
     service.get().subscribe((value) => (settings = value));
 
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush({ noteLanguage: 'de', dailyTokenBudget: 250000, tokensUsedToday: 1200 });
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush({ noteLanguage: 'de', dailyTokenBudget: 250000, tokensUsedToday: 1200, startGreeting: 'Model' });
 
-    expect(settings).toEqual({ noteLanguage: 'de', dailyTokenBudget: 250000, tokensUsedToday: 1200 });
+    expect(settings).toEqual({ noteLanguage: 'de', dailyTokenBudget: 250000, tokensUsedToday: 1200, startGreeting: 'Model' });
   });
 
   it('stores the settings with PUT /api/settings and exactly the two fields', () => {

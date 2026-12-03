@@ -2,6 +2,7 @@
   @if (turns.overlayOpen()) {
     <app-assistant-transcript class="bar-transcript" [class.bar-transcript-below]="overlaySide() === 'below'" />
   }
+  <app-assistant-greeting-bubble class="bar-greeting" [class.bar-greeting-below]="overlaySide() === 'below'" (closed)="focusField()" />
   @if (mic.messageKey(); as key) {
     <p class="bar-hint" id="assistant-microphone-hint" role="status">{{ key | translate }}</p>
   }

@@ -40,6 +40,7 @@ export const ApiRoutes = {
   ASSISTANT_TURNS: '/api/assistant/turns',
   ASSISTANT_HISTORY: '/api/assistant/history',
   ASSISTANT_ACTIONS: '/api/assistant/actions',
+  ASSISTANT_WELCOME: '/api/assistant/welcome',
   OWNER_NOTIFICATIONS_SETTINGS: '/api/owner-notifications/settings',
   OWNER_NOTIFICATIONS_PAIRING: '/api/owner-notifications/pairing',
   OWNER_NOTIFICATIONS_PAIRING_CHECK: '/api/owner-notifications/pairing/check',

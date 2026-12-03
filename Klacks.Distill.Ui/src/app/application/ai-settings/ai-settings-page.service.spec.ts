@@ -41,7 +41,7 @@ const model = (overrides: Partial<LlmModel> = {}): LlmModel => ({
   ...overrides,
 });
 
-const settings: DistillSettings = { noteLanguage: 'de', dailyTokenBudget: 250000, tokensUsedToday: 1200 };
+const settings: DistillSettings = { noteLanguage: 'de', dailyTokenBudget: 250000, tokensUsedToday: 1200, startGreeting: 'Model' };
 
 const form = (overrides: Partial<ProviderForm> = {}): ProviderForm => ({
   providerName: 'DeepSeek',

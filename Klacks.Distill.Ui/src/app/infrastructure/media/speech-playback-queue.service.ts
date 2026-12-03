@@ -3,7 +3,9 @@
 /**
  * Plays spoken pieces one after the other through the Web Audio API (an audio element with a blob address would be blocked by
  * the Content-Security-Policy of the page, which has no media-src). prime opens and resumes the audio context and must be
- * called synchronously inside the click or key handler of the owner (the autoplay policy of the browser); enqueue decodes the
+ * called synchronously inside the click or key handler of the owner (the autoplay policy of the browser); primeRunning does the same
+ * and then waits at most AUDIO_RESUME_WAIT_MS for the context to really run (false when the browser keeps it suspended or has not
+ * resumed it by then, so a late resume can never start speech minutes later; the caller then stops the queue); enqueue decodes the
  * WAV bytes of one piece and plays it when nothing plays, or after the pieces before it with a short gap; a piece that cannot
  * be decoded is dropped and counted, never printed. stop ends everything at once, closes the context and ignores any piece
  * that is still being decoded; enqueue without a primed context does nothing. onIdle sets the one function that is called each
@@ -46,6 +48,27 @@ export class SpeechPlaybackQueueService {
     } catch {
       this.context = null;
       return false;
+    }
+  }
+
+  async primeRunning(): Promise<boolean> {
+    if (!this.prime()) return false;
+    const context = this.context;
+    if (context === null) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const resumed = await Promise.race([
+        context.resume().then(
+          () => true,
+          () => false,
+        ),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), AssistantSpeech.AUDIO_RESUME_WAIT_MS);
+        }),
+      ]);
+      return resumed && this.context === context && context.state === 'running';
+    } finally {
+      clearTimeout(timer);
     }
   }
 

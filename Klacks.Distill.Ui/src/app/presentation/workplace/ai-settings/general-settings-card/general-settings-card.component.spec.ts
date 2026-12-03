@@ -132,6 +132,91 @@ describe('GeneralSettingsCardComponent', () => {
     });
   });
 
+  describe('the greeting at the start', () => {
+    const select = (): HTMLSelectElement => host.querySelector('#general-greeting') as HTMLSelectElement;
+    const choose = async (value: string): Promise<void> => {
+      select().value = value;
+      select().dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(fixture);
+    };
+
+    it('offers the three choices with a label and a hint that says what the model gets, and shows the stored one', async () => {
+      await open(settingsOf({ startGreeting: 'TemplateOnly' }));
+
+      expect(Array.from(select().options).map((option) => [option.value, option.textContent?.trim()])).toEqual([
+        ['Model', 'Written by the AI model'],
+        ['TemplateOnly', 'Fixed text only'],
+        ['Off', 'Off'],
+      ]);
+      expect(select().value).toBe('TemplateOnly');
+      expect(textOf(host.querySelector('label[for="general-greeting"]'))).toBe('Greeting at start');
+      expect(select().getAttribute('aria-describedby')).toContain('general-greeting-hint');
+      expect(textOf(host.querySelector('#general-greeting-hint'))).toContain('only numbers, the time of day and the language, never names or note texts');
+    });
+
+    it('saves the moment another option is chosen, with the stored language and the stored budget, and shows a toast', async () => {
+      await open();
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'showSuccess');
+
+      await choose('Off');
+      const request = putRequest();
+      expect(request.request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 250000, startGreeting: 'Off' });
+      request.flush(null, NO_CONTENT);
+      http.expectOne('/api/settings').flush(settingsOf({ startGreeting: 'Off' }));
+      await settle(fixture);
+
+      expect(toast).toHaveBeenCalledWith('Saved.');
+      expect(select().value).toBe('Off');
+    });
+
+    it('sends the stored budget, not a half-typed one, and asks no question for a budget of 0 that is only typed', async () => {
+      await open();
+      await typeWithoutCommit('0');
+
+      await choose('TemplateOnly');
+
+      expect(putRequest().request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 250000, startGreeting: 'TemplateOnly' });
+    });
+
+    it('does not save when the stored option is chosen again', async () => {
+      await open();
+
+      await choose('Model');
+
+      http.expectNone({ method: 'PUT', url: '/api/settings' });
+    });
+
+    it('goes back to the stored option and shows the error when the save fails', async () => {
+      await open();
+
+      await choose('Off');
+      putRequest().flush(null, { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+
+      expect(select().value).toBe('Model');
+      expect(alertText()).not.toBe('');
+      expect(select().disabled).toBe(false);
+    });
+
+    it('is switched off while a save runs, so one save runs at a time', async () => {
+      await open();
+
+      await choose('Off');
+
+      expect(select().disabled).toBe(true);
+      putRequest().flush(null, NO_CONTENT);
+      http.expectOne('/api/settings').flush(settingsOf({ startGreeting: 'Off' }));
+    });
+
+    it('does not change the greeting when the budget is saved', async () => {
+      await open(settingsOf({ startGreeting: 'Off' }));
+
+      await change('300000');
+
+      expect(putRequest().request.body).toEqual({ noteLanguage: 'de', dailyTokenBudget: 300000 });
+    });
+  });
+
   describe('warning about 0', () => {
     it('is not shown for a normal budget', async () => {
       await open();

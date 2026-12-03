@@ -29,6 +29,17 @@
   top: calc(100% + layout.$assistant-overlay-gap);
 }
 
+.bar-greeting {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + layout.$assistant-overlay-gap);
+}
+
+.bar-greeting-below {
+  bottom: auto;
+  top: calc(100% + layout.$assistant-overlay-gap);
+}
+
 .bar-row {
   pointer-events: auto;
   display: flex;

@@ -8,15 +8,19 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AssistantMicrophoneService } from '../../../application/assistant/assistant-microphone.service';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
+import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
 import { TestPhase } from '../../../domain/models/speech/test-phase.type';
 import { AssistantHistoryItem } from '../../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantStreamService } from '../../../infrastructure/api/data-assistant-stream.service';
 import { settle, textOf, typeInto } from '../../../testing/dom.testing';
+import { startGreetingOf } from '../../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AssistantBarComponent } from './assistant-bar.component';
 
 const HISTORY_URL = '/api/assistant/history';
+const WELCOME_URL = '/api/assistant/welcome';
 const GRIP_LABEL = 'Move the assistant';
 const OFFSET_KEY = 'distill.assistant-bar-offset';
 const VIEWPORT = { width: 1000, height: 800 };
@@ -32,6 +36,7 @@ describe('AssistantBarComponent', () => {
   let http: HttpTestingController;
   let turns: AssistantTurnService;
   let release: () => void;
+  let welcomeBody: unknown;
   let open: ReturnType<typeof vi.fn>;
   let mic: {
     refresh: ReturnType<typeof vi.fn>;
@@ -51,9 +56,12 @@ describe('AssistantBarComponent', () => {
     stop: ReturnType<typeof vi.fn>;
     speaking: ReturnType<typeof signal<boolean>>;
     failureKey: ReturnType<typeof signal<string | null>>;
+    enabled: ReturnType<typeof signal<boolean>>;
+    greetingSpoken: ReturnType<typeof signal<boolean>>;
+    speakGreeting: ReturnType<typeof vi.fn>;
   };
 
-  const create = async (history: AssistantHistoryItem[] = []): Promise<void> => {
+  const create = async (history: AssistantHistoryItem[] = [], welcome: StartGreetingAnswer | null = null): Promise<void> => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     open = vi.fn(async function* (): AsyncGenerator<AssistantStreamEvent> {
       yield { kind: 'start' };
@@ -61,7 +69,16 @@ describe('AssistantBarComponent', () => {
       await gate;
       yield { kind: 'done' };
     });
-    speech = { refresh: vi.fn(), prepare: vi.fn(), stop: vi.fn(), speaking: signal(false), failureKey: signal<string | null>(null) };
+    speech = {
+      refresh: vi.fn(),
+      prepare: vi.fn(),
+      stop: vi.fn(),
+      speaking: signal(false),
+      failureKey: signal<string | null>(null),
+      enabled: signal(false),
+      greetingSpoken: signal(false),
+      speakGreeting: vi.fn(),
+    };
     mic = {
       refresh: vi.fn(),
       toggle: vi.fn(),
@@ -92,6 +109,10 @@ describe('AssistantBarComponent', () => {
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(history);
+    const request = http.expectOne({ method: 'POST', url: WELCOME_URL });
+    welcomeBody = request.request.body;
+    if (welcome === null) request.flush(null, { status: 204, statusText: 'No Content' });
+    else request.flush(welcome);
     await settle(fixture);
   };
   const input = (): HTMLInputElement => host.querySelector('#assistant-input') as HTMLInputElement;
@@ -116,6 +137,94 @@ describe('AssistantBarComponent', () => {
 
     expect(turns.messages().map((line) => line.content)).toEqual(['Earlier']);
     expect(turns.overlayOpen()).toBe(false);
+  });
+
+  describe('start greeting', () => {
+    const SHORT = startGreetingOf({ kind: 'Short' });
+    const bubble = (): HTMLElement | null => host.querySelector('#assistant-greeting');
+
+    it('asks once when the bar appears, with the interface language, and shows nothing when it is switched off (204)', async () => {
+      await create();
+
+      expect(welcomeBody).toEqual({ language: 'en' });
+      expect(bubble()).toBeNull();
+    });
+
+    it('shows the bubble above the row, as a status, and keeps the buttons of the bar as they are', async () => {
+      await create([], SHORT);
+
+      expect(bubble()?.textContent).toContain('Welcome back.');
+      expect(host.querySelector('[role="status"] #assistant-greeting')).not.toBeNull();
+      expect(host.querySelector('#assistant-input')).not.toBeNull();
+    });
+
+    it('closes with the close icon and gives the focus back to the field', async () => {
+      await create([], SHORT);
+
+      (host.querySelector('#assistant-greeting-close') as HTMLButtonElement).click();
+      await settle(fixture);
+
+      expect(bubble()).toBeNull();
+      expect(document.activeElement).toBe(input());
+    });
+
+    it('closes on Esc and keeps the overlay as it was', async () => {
+      await create([], SHORT);
+
+      await press('Escape');
+
+      expect(bubble()).toBeNull();
+    });
+
+    it('closes when the owner types', async () => {
+      await create([], SHORT);
+
+      typeInto(input(), 'Q');
+      await settle(fixture);
+
+      expect(bubble()).toBeNull();
+    });
+
+    it('closes when a question is asked', async () => {
+      await create([], SHORT);
+      typeInto(input(), 'Question');
+      await settle(fixture);
+
+      await press('Enter');
+
+      expect(bubble()).toBeNull();
+    });
+
+    it('closes when the overlay is opened and then shows the greeting as the first line of the overlay', async () => {
+      await create([{ id: 'a', role: 'User', content: 'Earlier', createdUtc: '2026-12-02T08:00:00Z' }], SHORT);
+
+      toggle().click();
+      await settle(fixture);
+
+      expect(bubble()).toBeNull();
+      const lines = Array.from(host.querySelectorAll('#assistant-log .line'));
+      expect(lines.map((line) => [textOf(line.querySelector('.line-role')), textOf(line.querySelector('.line-text'))])).toEqual([
+        ['Assistant', 'Welcome back.'],
+        ['You', 'Earlier'],
+      ]);
+      expect(host.querySelector('#assistant-greeting-line')).toBe(lines[0]);
+    });
+
+    it('does not put the greeting into the thread, so it is neither stored nor deleted with it', async () => {
+      await create([], SHORT);
+
+      expect(turns.messages()).toEqual([]);
+    });
+
+    it('forgets the greeting when the bar goes away, and does not ask again for the next sign-in of this page view', async () => {
+      await create([], SHORT);
+      const greeting = TestBed.inject(StartGreetingService);
+
+      fixture.destroy();
+
+      expect(greeting.text()).toBeNull();
+      expect(greeting.bubbleOpen()).toBe(false);
+    });
   });
 
   it('has a labelled field and icon commands with a label and no text', async () => {

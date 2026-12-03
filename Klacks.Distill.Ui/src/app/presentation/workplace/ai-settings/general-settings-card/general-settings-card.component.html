@@ -36,6 +36,22 @@
               <div class="alert alert-warning zero-warning" role="status">{{ 'ai-settings.general.budget-zero-warning' | translate }}</div>
             }
           </div>
+          <div class="field">
+            <label class="form-label" for="general-greeting">{{ 'ai-settings.general.greeting.label' | translate }}</label>
+            <select
+              class="form-select greeting-select"
+              id="general-greeting"
+              #greetingSelect
+              aria-describedby="general-greeting-hint general-error"
+              [disabled]="busy()"
+              (change)="chooseGreeting(greetingSelect.value)"
+            >
+              @for (option of greetingOptions; track option.mode) {
+                <option [value]="option.mode" [selected]="option.mode === greetingChoice()">{{ option.labelKey | translate }}</option>
+              }
+            </select>
+            <div class="form-text" id="general-greeting-hint">{{ 'ai-settings.general.greeting.hint' | translate }}</div>
+          </div>
         </div>
 
         <p class="used-today">{{ 'ai-settings.general.used-today' | translate: usedParams() }}</p>

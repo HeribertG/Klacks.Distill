@@ -15,6 +15,7 @@ import { ShellComponent } from './shell.component';
 
 describe('ShellComponent', () => {
   const SETTINGS_URL = '/api/settings';
+  const WELCOME_URL = '/api/assistant/welcome';
   const NOTE_LANGUAGE_ERROR_START = 'The interface language is changed, but the language for new notes could not be saved.';
   let shown: ComponentFixture<ShellComponent> | undefined;
 
@@ -38,6 +39,7 @@ describe('ShellComponent', () => {
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/assistant/history').flush([]);
+    http.match({ method: 'POST', url: WELCOME_URL }).forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
     http.expectOne('/api/owner-notifications/open').flush({ groups: [], channelState: 'NotConfigured', telegramConfigured: false, quietNow: false, nextAllowedUtc: null });
     if (stored !== null) http.expectOne({ method: 'GET', url: SETTINGS_URL }).flush(settingsOf({ noteLanguage: stored, dailyTokenBudget: 7 }));
     return fixture.nativeElement as HTMLElement;
@@ -87,6 +89,25 @@ describe('ShellComponent', () => {
 
     expect(host.querySelector('app-assistant-bar')).not.toBeNull();
     expect(host.querySelector('main#main-content app-assistant-bar')).toBeNull();
+  });
+
+  it('asks for the start greeting once per page view: not again for a new frame in the same view (a new sign-in), but again after a reload', () => {
+    configure();
+    const http = TestBed.inject(HttpTestingController);
+    const first = TestBed.createComponent(ShellComponent);
+    first.detectChanges();
+    expect(http.match({ method: 'POST', url: WELCOME_URL })).toHaveLength(1);
+    first.destroy();
+
+    const second = TestBed.createComponent(ShellComponent);
+    second.detectChanges();
+    expect(http.match({ method: 'POST', url: WELCOME_URL })).toHaveLength(0);
+    second.destroy();
+
+    TestBed.resetTestingModule();
+    configure();
+    TestBed.createComponent(ShellComponent).detectChanges();
+    expect(TestBed.inject(HttpTestingController).match({ method: 'POST', url: WELCOME_URL })).toHaveLength(1);
   });
 
   it('puts the profile and below it the settings into the bottom group of the rail, like the sister product', () => {

@@ -8,9 +8,12 @@
  * to 100000000; a cleared field is null and is refused (never read as 0), and 0 itself means that no AI call is made at
  * all, so it is only saved after a confirmation (cancelling puts the stored budget back). Entries are checked before they
  * are sent; a refusal of the entry or of the API is shown inline and the typed value stays. The field is read-only while a
- * save runs, so one save runs at a time.
+ * save runs, so one save runs at a time. The same card holds the choice of the start greeting (switched off, fixed text only, or
+ * written by the model): it is saved the moment another option is chosen, with the stored note language and the stored budget
+ * (never a half-typed number), and the choice goes back to the stored value when the save fails.
  * @param budgetText - The raw text of the budget field (kept as typed, so a half-typed number is never overwritten)
  * @param busy - A save is running or is being confirmed
+ * @param greetingChoice - The option of the start greeting that is shown as chosen
  */
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, linkedSignal, signal } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -22,6 +25,8 @@ import { COMMON_SAVED_KEY } from '../../../../domain/constants/common-keys.const
 import { AiSettingsLimits } from '../../../../domain/constants/ai-settings-limits.constants';
 import { isValidBudget, parseBudget } from '../../../../domain/helpers/daily-budget.helper';
 import { formatCount } from '../../../../domain/helpers/number-format.helper';
+import { START_GREETING_MODE_OPTIONS } from '../../../../domain/constants/start-greeting-modes.constants';
+import { StartGreetingMode } from '../../../../domain/models/settings/start-greeting-mode.type';
 import { UpdateDistillSettingsRequest } from '../../../../domain/models/settings/update-distill-settings-request.interface';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
@@ -32,6 +37,7 @@ const BUDGET_ERROR_KEY = 'ai-settings.general.error.budget';
 const ZERO_TITLE_KEY = 'ai-settings.general.budget-confirm-title';
 const ZERO_MESSAGE_KEY = 'ai-settings.general.budget-confirm';
 const ZERO_CONFIRM_KEY = 'ai-settings.general.budget-confirm-yes';
+const DEFAULT_GREETING_MODE: StartGreetingMode = 'Model';
 
 @Component({
   selector: 'app-general-settings-card',
@@ -52,6 +58,8 @@ export class GeneralSettingsCardComponent {
   protected readonly budgetMax = AiSettingsLimits.DAILY_BUDGET_MAX;
 
   protected readonly budgetText = linkedSignal(() => String(this.page.settings()?.dailyTokenBudget ?? ''));
+  protected readonly greetingOptions = START_GREETING_MODE_OPTIONS;
+  protected readonly greetingChoice = linkedSignal<StartGreetingMode>(() => this.page.settings()?.startGreeting ?? DEFAULT_GREETING_MODE);
   protected readonly busy = signal(false);
   protected readonly budgetErrorKey = signal<string | null>(null);
   protected readonly saveErrorKey = signal<string | null>(null);
@@ -89,6 +97,16 @@ export class GeneralSettingsCardComponent {
       return;
     }
     this.send(request);
+  }
+
+  protected chooseGreeting(value: string): void {
+    const stored = this.page.settings();
+    const mode = this.greetingOptions.find((option) => option.mode === value)?.mode;
+    if (stored === null || mode === undefined || mode === stored.startGreeting || this.busy()) return;
+    this.greetingChoice.set(mode);
+    this.saveErrorKey.set(null);
+    this.busy.set(true);
+    this.send({ noteLanguage: stored.noteLanguage, dailyTokenBudget: stored.dailyTokenBudget, startGreeting: mode });
   }
 
   private checkedRequest(): UpdateDistillSettingsRequest | null {
@@ -137,6 +155,7 @@ export class GeneralSettingsCardComponent {
           return;
         }
         this.saveErrorKey.set(key);
+        this.greetingChoice.set(this.page.settings()?.startGreeting ?? DEFAULT_GREETING_MODE);
       });
   }
 }

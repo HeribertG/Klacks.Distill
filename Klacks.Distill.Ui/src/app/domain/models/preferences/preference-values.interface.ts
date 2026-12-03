@@ -4,6 +4,7 @@ import { StorageKeys } from '../../constants/storage-keys.constants';
 import { AssistantBarOffsetValue } from '../assistant/assistant-bar-offset-value.type';
 import { AudioDeviceId } from '../speech/audio-device-id.type';
 import { BargeInValue } from '../speech/barge-in-value.type';
+import { GreetingVariantValue } from './greeting-variant-value.type';
 import { NoteLanguageAlignedValue } from './note-language-aligned-value.type';
 import { SeenUntilTimestamp } from './seen-until-timestamp.type';
 import { ThemeMode } from './theme-mode.type';
@@ -18,4 +19,5 @@ export interface PreferenceValues {
   readonly [StorageKeys.BARGE_IN]: BargeInValue;
   readonly [StorageKeys.ASSISTANT_BAR_OFFSET]: AssistantBarOffsetValue;
   readonly [StorageKeys.NOTE_LANGUAGE_ALIGNED]: NoteLanguageAlignedValue;
+  readonly [StorageKeys.GREETING_VARIANT]: GreetingVariantValue;
 }

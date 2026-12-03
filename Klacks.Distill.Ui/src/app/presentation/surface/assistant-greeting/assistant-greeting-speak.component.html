@@ -1,0 +1,9 @@
+@if (greeting.speaking()) {
+  <button appIconCommand type="button" class="greeting-speak" tone="attention" [label]="'assistant.greeting.stop' | translate" (click)="greeting.stopSpeaking()">
+    <fa-icon [icon]="icons.stop" aria-hidden="true" />
+  </button>
+} @else if (greeting.canSpeak()) {
+  <button appIconCommand type="button" class="greeting-speak" [label]="'assistant.greeting.play' | translate" (click)="greeting.speak()">
+    <fa-icon [icon]="icons.play" aria-hidden="true" />
+  </button>
+}

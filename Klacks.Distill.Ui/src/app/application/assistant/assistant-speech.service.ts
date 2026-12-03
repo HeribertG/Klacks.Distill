@@ -9,12 +9,18 @@
  * old speech and opens the audio (the autoplay policy of the browser); stop ends everything at once. A failed synthesis stops the
  * speech and leaves a translated failure text, never a text from the server. Starting a question, the language change, the end of
  * the answer and any failure release the audio. sample speaks one fixed sentence the same way (the test icon of the settings
- * page); it needs the same click-handler rule as prepare.
+ * page); it needs the same click-handler rule as prepare. speakGreeting reads the start greeting the same way, but only when the voice is
+ * ready and the switch for spoken replies is on, and it shows the stop icon like an answer; it needs the
+ * click-handler rule too. speakGreetingAutomatically reads it without a click, for the case that the browser has allowed it: it needs
+ * the same voice state and then waits until the audio really runs; when the browser keeps the audio closed it gives up at once (no
+ * waiting for a later gesture) and the greeting stays text with its play icon. A greeting is not an answer for speech interruption:
+ * it does not open the microphone.
  * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
  * @param enabled - The voice is ready and the switch for spoken replies is on
  * @param refreshing - The state of the voice is being asked
  * @param speaking - A sentence is being synthesised, decoded or played
- * @param answering - Speaking an answer of the assistant, not the sample sentence
+ * @param answering - Speaking an answer of the assistant, not the sample sentence and not the start greeting
+ * @param greetingSpoken - The start greeting is being read aloud
  * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
  */
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
@@ -44,11 +50,14 @@ export class AssistantSpeechService {
   readonly refreshing = signal(false);
   readonly enabled = computed(() => this.status()?.ready === true && this.status()?.spokenReplies === true);
   readonly speaking = computed(() => this.fetching() || this.queue.playing() || this.queue.pending() > 0);
-  readonly answering = computed(() => this.speaking() && !this.sampling());
+  readonly answering = computed(() => this.speaking() && !this.sampling() && !this.greeting());
+  readonly greetingSpoken = computed(() => this.greeting() && this.speaking());
 
   private readonly fetching = signal(false);
   private readonly sampling = signal(false);
+  private readonly greeting = signal(false);
   private armed = false;
+  private generation = 0;
   private ended = false;
   private buffer = '';
   private waiting: string[] = [];
@@ -100,6 +109,27 @@ export class AssistantSpeechService {
     this.pump();
   }
 
+  speakGreeting(text: string): void {
+    this.stop();
+    this.failureKey.set(null);
+    if (!this.enabled() || !this.queue.prime()) return;
+    this.beginGreeting(text);
+  }
+
+  async speakGreetingAutomatically(text: string): Promise<boolean> {
+    this.stop();
+    this.failureKey.set(null);
+    if (!this.enabled()) return false;
+    const run = this.generation;
+    const running = await this.queue.primeRunning();
+    if (run !== this.generation) return false;
+    if (!running) {
+      this.stop();
+      return false;
+    }
+    return this.beginGreeting(text);
+  }
+
   prepare(): void {
     this.stop();
     this.failureKey.set(null);
@@ -107,6 +137,7 @@ export class AssistantSpeechService {
   }
 
   stop(): void {
+    this.generation++;
     this.request?.unsubscribe();
     this.request = null;
     this.inFlightId = 0;
@@ -116,7 +147,22 @@ export class AssistantSpeechService {
     this.ended = false;
     this.armed = false;
     this.sampling.set(false);
+    this.greeting.set(false);
     this.queue.stop();
+  }
+
+  private beginGreeting(text: string): boolean {
+    const sentences = this.sentencesOf(text);
+    if (sentences.length === 0) {
+      this.stop();
+      return false;
+    }
+    this.greeting.set(true);
+    this.armed = true;
+    this.ended = true;
+    this.waiting = sentences;
+    this.pump();
+    return true;
   }
 
   private onAnswer(event: AssistantAnswerEvent): void {
@@ -141,7 +187,15 @@ export class AssistantSpeechService {
   private takeSentences(final: boolean): void {
     const split = splitSentences(this.buffer, final);
     this.buffer = split.rest;
-    this.waiting.push(...split.sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence !== ''));
+    this.waiting.push(...this.trimmed(split.sentences));
+  }
+
+  private sentencesOf(text: string): string[] {
+    return this.trimmed(splitSentences(text, true).sentences);
+  }
+
+  private trimmed(sentences: readonly string[]): string[] {
+    return sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence !== '');
   }
 
   private pump(): void {

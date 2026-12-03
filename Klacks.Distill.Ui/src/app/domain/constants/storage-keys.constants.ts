@@ -9,4 +9,5 @@ export const StorageKeys = {
   BARGE_IN: 'distill.barge-in',
   ASSISTANT_BAR_OFFSET: 'distill.assistant-bar-offset',
   NOTE_LANGUAGE_ALIGNED: 'distill.noteLanguageAligned',
+  GREETING_VARIANT: 'distill.greetingVariant',
 } as const;

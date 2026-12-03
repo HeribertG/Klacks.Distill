@@ -6,6 +6,7 @@ export const AssistantSpeech = {
   SENTENCE_GAP_MS: 120,
   RECORDING_SECONDS: 30,
   LISTEN_LINGER_MS: 500,
+  AUDIO_RESUME_WAIT_MS: 400,
 } as const;
 
 export const SpeechPause = {

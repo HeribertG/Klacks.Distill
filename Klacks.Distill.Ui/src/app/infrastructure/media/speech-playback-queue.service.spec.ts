@@ -43,6 +43,56 @@ describe('SpeechPlaybackQueueService', () => {
     expect(queue.prime()).toBe(false);
   });
 
+  describe('primeRunning', () => {
+    it('opens the context in the call itself and answers true once it really runs', async () => {
+      const running = queue.primeRunning();
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(await running).toBe(true);
+      expect(context().state).toBe('running');
+    });
+
+    it('answers false when the browser keeps the context suspended', async () => {
+      FakeAudioContext.staySuspended = true;
+
+      expect(await queue.primeRunning()).toBe(false);
+    });
+
+    it('answers false when the browser does not resume the context within the wait, clears its timer, and plays nothing later', async () => {
+      FakeAudioContext.resumeHangs = true;
+      const running = queue.primeRunning();
+
+      await vi.advanceTimersByTimeAsync(AssistantSpeech.AUDIO_RESUME_WAIT_MS - 1);
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await running).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+      queue.stop();
+      await queue.enqueue(wav());
+      expect(context().sources).toEqual([]);
+    });
+
+    it('does not keep its timer when the context resumes at once', async () => {
+      expect(await queue.primeRunning()).toBe(true);
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('answers false when the context cannot be opened', async () => {
+      FakeAudioContext.failConstructor = true;
+
+      expect(await queue.primeRunning()).toBe(false);
+    });
+
+    it('answers false when it was stopped while it waited', async () => {
+      const running = queue.primeRunning();
+      queue.stop();
+
+      expect(await running).toBe(false);
+    });
+  });
+
   it('ignores a piece when it was never primed', async () => {
     await queue.enqueue(wav());
 

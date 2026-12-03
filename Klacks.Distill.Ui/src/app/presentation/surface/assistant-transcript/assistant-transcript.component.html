@@ -17,6 +17,13 @@
     </button>
   </header>
   <div class="transcript-body" id="assistant-log" role="log" aria-live="polite" #body>
+    @if (greeting.text(); as greetingText) {
+      <div class="line" id="assistant-greeting-line">
+        <span class="line-role">{{ 'assistant.role.assistant' | translate }}</span>
+        <p class="line-text">{{ greetingText }}</p>
+        <app-assistant-greeting-speak />
+      </div>
+    }
     @for (line of turns.messages(); track line.key) {
       <div class="line" [class.line-user]="line.role === 'User'">
         <span class="line-role">{{ roleKey(line) | translate }}</span>
@@ -45,7 +52,7 @@
         }
       </div>
     } @empty {
-      @if (!turns.running()) {
+      @if (!turns.running() && greeting.text() === null) {
         <p class="empty">{{ 'assistant.empty' | translate }}</p>
       }
     }

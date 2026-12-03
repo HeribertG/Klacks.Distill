@@ -250,6 +250,164 @@ describe('AssistantSpeechService', () => {
     });
   });
 
+  describe('speakGreeting', () => {
+    const FIRST = 'Guten Morgen, schön dass du da bist.';
+    const SECOND = 'Drei neue Notizen warten auf dich.';
+    const GREETING = FIRST + ' ' + SECOND;
+
+    it('speaks the greeting sentence by sentence in the page language when the voice is ready and the switch is on, and does not count as an answer for speech interruption', async () => {
+      enable();
+
+      speech.speakGreeting(GREETING);
+      await settle();
+
+      expect(calls.map((call) => [call.text, call.language])).toEqual([[FIRST, 'de']]);
+      await play(calls[0]);
+      await settle();
+      expect(calls.map((call) => call.text)).toEqual([FIRST, SECOND]);
+      expect(speech.speaking()).toBe(true);
+      expect(speech.greetingSpoken()).toBe(true);
+      expect(speech.answering()).toBe(false);
+    });
+
+    it('opens the audio in the call itself, so the click handler that calls it starts the sound', () => {
+      enable();
+
+      speech.speakGreeting(GREETING);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(context().resume).toHaveBeenCalled();
+    });
+
+    it('releases the audio when the last sentence was played, and no longer counts as the greeting', async () => {
+      enable();
+      speech.speakGreeting('Willkommen zurück.');
+      await settle();
+      await play(calls[0]);
+      context().sources[0].onended?.();
+      await settle();
+
+      expect(context().closed).toBe(true);
+      expect(speech.greetingSpoken()).toBe(false);
+    });
+
+    it.each([
+      ['the switch for spoken replies is off', { ...READY, spokenReplies: false }],
+      ['the voice is not ready', { ...READY, ready: false, reason: 'VoiceNotInstalled' }],
+    ])('does nothing when %s', async (_name, status) => {
+      enable(status);
+
+      speech.speakGreeting(GREETING);
+      await settle();
+
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(FakeAudioContext.instances).toEqual([]);
+      expect(speech.greetingSpoken()).toBe(false);
+    });
+
+    it('does nothing for a text of white space only', async () => {
+      enable();
+
+      speech.speakGreeting('   ');
+      await settle();
+
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(speech.greetingSpoken()).toBe(false);
+    });
+
+    it('ends on the stop command and when a question is prepared', async () => {
+      enable();
+      speech.speakGreeting(GREETING);
+      await settle();
+
+      speech.stop();
+      expect(speech.greetingSpoken()).toBe(false);
+
+      speech.speakGreeting(GREETING);
+      await settle();
+      speech.prepare();
+      expect(speech.greetingSpoken()).toBe(false);
+      expect(calls[1].answer.observed).toBe(false);
+    });
+  });
+
+  describe('speakGreetingAutomatically', () => {
+    const FIRST = 'Guten Morgen, schön dass du da bist.';
+    const SECOND = 'Drei neue Notizen warten auf dich.';
+
+    it('speaks the greeting without a click once the audio really runs, and does not count as an answer', async () => {
+      enable();
+
+      const started = speech.speakGreetingAutomatically(FIRST + ' ' + SECOND);
+      await settle();
+
+      expect(await started).toBe(true);
+      expect(calls.map((call) => call.text)).toEqual([FIRST]);
+      expect(speech.greetingSpoken()).toBe(true);
+      expect(speech.answering()).toBe(false);
+      expect(context().state).toBe('running');
+    });
+
+    it('gives up at once and closes the audio when the browser keeps it suspended, and does not wait for a later gesture', async () => {
+      enable();
+      FakeAudioContext.staySuspended = true;
+
+      const started = await speech.speakGreetingAutomatically(FIRST);
+      await settle();
+
+      expect(started).toBe(false);
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(context().closed).toBe(true);
+      expect(speech.greetingSpoken()).toBe(false);
+    });
+
+    it('gives up when the browser does not resume the audio in time, and speaks nothing later when it resumes after all', async () => {
+      enable();
+      FakeAudioContext.resumeHangs = true;
+
+      const started = speech.speakGreetingAutomatically(FIRST);
+      await vi.advanceTimersByTimeAsync(AssistantSpeech.AUDIO_RESUME_WAIT_MS);
+
+      expect(await started).toBe(false);
+      expect(context().closed).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(speech.greetingSpoken()).toBe(false);
+    });
+
+    it.each([
+      ['the switch for spoken replies is off', { ...READY, spokenReplies: false }],
+      ['the voice is not ready', { ...READY, ready: false, reason: 'VoiceNotInstalled' }],
+    ])('opens no audio when %s', async (_name, status) => {
+      enable(status);
+
+      expect(await speech.speakGreetingAutomatically(FIRST)).toBe(false);
+
+      expect(FakeAudioContext.instances).toEqual([]);
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('speaks nothing when the speech was stopped while the audio was still opening', async () => {
+      enable();
+
+      const started = speech.speakGreetingAutomatically(FIRST);
+      speech.stop();
+
+      expect(await started).toBe(false);
+      await settle();
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(speech.greetingSpoken()).toBe(false);
+    });
+
+    it('leaves nothing open for a text of white space only', async () => {
+      enable();
+
+      expect(await speech.speakGreetingAutomatically('   ')).toBe(false);
+
+      expect(context().closed).toBe(true);
+    });
+  });
+
   describe('sample', () => {
     it('speaks one fixed sentence in the page language when the voice is ready, even with the switch off, and releases the audio', async () => {
       enable({ ...READY, spokenReplies: false });

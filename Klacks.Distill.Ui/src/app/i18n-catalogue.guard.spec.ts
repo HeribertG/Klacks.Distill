@@ -3,7 +3,7 @@
 /**
  * Guard for the language files of the four core languages in src/assets/i18n: one file per core language and no other,
  * the keys of German in every file, sorted keys, no empty text, the placeholders of English in every language, German
- * without "ß" and without the formal address, and every key written in the code exists. Keys are always written out in
+ * without "ß" and without the formal address, French without the familiar address, and every key written in the code exists. Keys are always written out in
  * full in code (never built from pieces), so this scan sees all of them.
  */
 import { readdirSync, readFileSync } from 'fs';
@@ -25,6 +25,9 @@ const KEY_PREFIXES: readonly string[] = [
 ];
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;
+const FAMILIAR_FRENCH_PRONOUN = /(?:^|[^\p{L}])(?:tu|toi|ton|ta|tes|te|t['’])(?![\p{L}])|-(?:toi|tu)(?![\p{L}])/iu;
+const FAMILIAR_FRENCH_IMPERATIVE = /(?:^|[.!?:;] |« )(?:Réessaie|Choisis|Pose|Repose|Attends|Réponds|Écris|Augmente|Parle)(?![\p{L}])/u;
+const isFamiliarFrench = (text: string): boolean => FAMILIAR_FRENCH_PRONOUN.test(text) || FAMILIAR_FRENCH_IMPERATIVE.test(text);
 const FORMAL_ADDRESS = /\b(?:Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres)\b/;
 const LANGUAGES: string[] = [...CORE_LANGUAGES];
 
@@ -60,6 +63,11 @@ describe('i18n catalogue', () => {
       expect(placeholders('Noch {{seconds}} s, Code {{ code }}')).toEqual(['code', 'seconds']);
       expect(FORMAL_ADDRESS.test('Bitte geben Sie das Passwort ein')).toBe(true);
       expect(FORMAL_ADDRESS.test('Gib dein Passwort ein')).toBe(false);
+      expect(isFamiliarFrench('Pose une question sur tes notes')).toBe(true);
+      expect(isFamiliarFrench('Reconnecte-toi. Réessaie.')).toBe(true);
+      expect(isFamiliarFrench('Posez une question sur vos notes. Réessayez.')).toBe(false);
+      expect(isFamiliarFrench("La prochaine relève réessaie d'elle-même.")).toBe(false);
+      expect(isFamiliarFrench('Le menu est ici : votre compte, le voyage, la tonalité')).toBe(false);
     });
   });
 
@@ -92,6 +100,13 @@ describe('i18n catalogue', () => {
   it('writes German in Swiss spelling and with du', () => {
     const problems = Object.entries(de)
       .filter(([, text]) => typeof text === 'string' && (text.includes('ß') || FORMAL_ADDRESS.test(text)))
+      .map(([key]) => key);
+    expect(problems).toEqual([]);
+  });
+
+  it('writes French with vous: no tu, te, ton, ta, tes, toi and no familiar imperative', () => {
+    const problems = Object.entries(catalogue('fr'))
+      .filter(([, text]) => typeof text === 'string' && isFamiliarFrench(text))
       .map(([key]) => key);
     expect(problems).toEqual([]);
   });

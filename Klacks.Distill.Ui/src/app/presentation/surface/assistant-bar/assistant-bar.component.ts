@@ -9,7 +9,7 @@
  * active tone and its label says so. The bar can be moved: a grip icon at its start is dragged with the mouse, a finger or a pen
  * (pointer events, so the text field and the microphone never start a drag) or moved with the arrow keys; double-click or Home
  * returns it to its default place. It always stays inside the main content area (never over the rail, header, navigation or footer), is clamped again when the
- * window changes, and its place is remembered on this device. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
+ * window changes, and its place is remembered on this device. Above (or below) the row sits the bubble of the start greeting, which the bar asks for once when it appears and which Esc, typing and asking close. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
  * appears and forgotten when it goes away (sign-out), so a thread never stays in the memory of the page for the next owner.
  * @param text - What the owner has typed so far
  * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
@@ -21,6 +21,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { AssistantBarPositionService } from '../../../application/assistant/assistant-bar-position.service';
 import { AssistantMicrophoneService } from '../../../application/assistant/assistant-microphone.service';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
+import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { AssistantSpeech } from '../../../domain/constants/assistant-speech.constants';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../../domain/constants/assistant.constants';
@@ -33,12 +34,13 @@ import { AssistantBarOffset } from '../../../domain/models/assistant/assistant-b
 import { AssistantBarRect } from '../../../domain/models/assistant/assistant-bar-rect.interface';
 import { AssistantOverlaySide } from '../../../domain/models/assistant/assistant-overlay-side.type';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { AssistantGreetingBubbleComponent } from '../assistant-greeting/assistant-greeting-bubble.component';
 import { AssistantTranscriptComponent } from '../assistant-transcript/assistant-transcript.component';
 import { ASSISTANT_BAR_ICONS } from './assistant-bar-icons.constants';
 
 @Component({
   selector: 'app-assistant-bar',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, AssistantTranscriptComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, AssistantTranscriptComponent, AssistantGreetingBubbleComponent],
   templateUrl: './assistant-bar.component.html',
   styleUrl: './assistant-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +50,7 @@ export class AssistantBarComponent implements OnInit {
   protected readonly turns = inject(AssistantTurnService);
   protected readonly speech = inject(AssistantSpeechService);
   protected readonly mic = inject(AssistantMicrophoneService);
+  private readonly greeting = inject(StartGreetingService);
   private readonly position = inject(AssistantBarPositionService);
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -69,6 +72,7 @@ export class AssistantBarComponent implements OnInit {
     afterNextRender(() => this.refit());
     inject(DestroyRef).onDestroy(() => {
       this.turns.reset();
+      this.greeting.reset();
       this.speech.stop();
       this.mic.cancel();
     });
@@ -82,6 +86,7 @@ export class AssistantBarComponent implements OnInit {
     this.turns.loadHistory();
     this.speech.refresh();
     this.mic.refresh();
+    this.greeting.start();
   }
 
   protected refit(): void {
@@ -145,11 +150,13 @@ export class AssistantBarComponent implements OnInit {
   }
 
   protected onInput(value: string): void {
+    this.greeting.dismiss();
     this.text.set(value);
     this.mic.clearMessage();
   }
 
   protected onEscape(): void {
+    this.greeting.dismiss();
     if (this.mic.phase() === 'idle') {
       this.turns.closeOverlay();
     } else {
@@ -180,8 +187,13 @@ export class AssistantBarComponent implements OnInit {
     if (!this.canSend()) return;
     const question = this.text();
     this.text.set('');
+    this.greeting.dismiss();
     this.speech.prepare();
     void this.turns.send(question);
+    this.field()?.nativeElement.focus();
+  }
+
+  protected focusField(): void {
     this.field()?.nativeElement.focus();
   }
 

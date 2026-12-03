@@ -316,7 +316,7 @@ describe('DashboardComponent', () => {
 
   describe('the tile "AI today"', () => {
     it('shows the use of the budget as a green ring below 80 % and that the default model cannot write notes', async () => {
-      await open({ settings: { noteLanguage: 'en', dailyTokenBudget: 200000, tokensUsedToday: 1234 } });
+      await open({ settings: { noteLanguage: 'en', dailyTokenBudget: 200000, tokensUsedToday: 1234, startGreeting: 'Model' } });
 
       expect(ringOf('ai').classList.contains('tone-ok')).toBe(true);
       expect(ringOf('ai').getAttribute('aria-label')).toBe('1% of the daily token budget used today');
@@ -327,7 +327,7 @@ describe('DashboardComponent', () => {
     });
 
     it('turns amber from 80 % and red from 100 %, with the real percent', async () => {
-      await open({ settings: { noteLanguage: 'en', dailyTokenBudget: 1000, tokensUsedToday: 1500 } });
+      await open({ settings: { noteLanguage: 'en', dailyTokenBudget: 1000, tokensUsedToday: 1500, startGreeting: 'Model' } });
 
       expect(ringOf('ai').classList.contains('tone-danger')).toBe(true);
       expect(textOf(tile('ai').querySelector('.ring-value'))).toBe('150%');
@@ -344,7 +344,7 @@ describe('DashboardComponent', () => {
     });
 
     it('shows a grey ring "AI off" with a budget of 0', async () => {
-      await open({ settings: { noteLanguage: 'en', dailyTokenBudget: 0, tokensUsedToday: 0 } });
+      await open({ settings: { noteLanguage: 'en', dailyTokenBudget: 0, tokensUsedToday: 0, startGreeting: 'Model' } });
 
       expect(ringOf('ai').classList.contains('tone-off')).toBe(true);
       expect(ringOf('ai').getAttribute('aria-label')).toBe('AI off (daily budget 0)');

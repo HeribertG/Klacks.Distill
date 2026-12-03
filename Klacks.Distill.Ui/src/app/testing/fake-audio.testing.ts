@@ -34,10 +34,13 @@ export class FakeAudioContext {
   static failProcessor = false;
   static failConstructor = false;
   static failDecode = false;
+  static staySuspended = false;
+  static resumeHangs = false;
 
   readonly sampleRate: number;
   readonly destination = {};
   closed = false;
+  state: 'running' | 'suspended' | 'closed' = 'suspended';
   readonly source = node();
   readonly processor = node();
   readonly gainNode: FakeNode = { ...node(), gain: { value: 1 } };
@@ -45,9 +48,13 @@ export class FakeAudioContext {
   readonly sources: FakeNode[] = [];
   readonly decoded: unknown[] = [];
   readonly buffer = { copyToChannel: vi.fn() };
-  readonly resume = vi.fn(async () => undefined);
+  readonly resume = vi.fn(async () => {
+    if (FakeAudioContext.resumeHangs) return new Promise<void>(() => undefined);
+    if (!FakeAudioContext.staySuspended) this.state = 'running';
+  });
   readonly close = vi.fn(async () => {
     this.closed = true;
+    this.state = 'closed';
   });
   readonly decodeAudioData = vi.fn(async (data: ArrayBuffer) => {
     if (FakeAudioContext.failDecode) throw new DOMException('bad audio', 'EncodingError');
@@ -89,6 +96,8 @@ export class FakeAudioContext {
     FakeAudioContext.failProcessor = false;
     FakeAudioContext.failConstructor = false;
     FakeAudioContext.failDecode = false;
+    FakeAudioContext.staySuspended = false;
+    FakeAudioContext.resumeHangs = false;
   }
 }
 

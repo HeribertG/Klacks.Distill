@@ -1,0 +1,14 @@
+<div class="greeting-live" role="status">
+  @if (greeting.bubbleOpen() && greeting.text(); as text) {
+    <div class="greeting" id="assistant-greeting">
+      <p class="greeting-text" id="assistant-greeting-text">{{ text }}</p>
+      <app-assistant-greeting-speak />
+      <button appIconCommand type="button" id="assistant-greeting-close" [label]="'assistant.greeting.close' | translate" (click)="close()">
+        <fa-icon [icon]="icons.close" aria-hidden="true" />
+      </button>
+    </div>
+    @if (speech.failureKey(); as key) {
+      <p class="greeting-error" id="assistant-greeting-error">{{ key | translate }}</p>
+    }
+  }
+</div>
