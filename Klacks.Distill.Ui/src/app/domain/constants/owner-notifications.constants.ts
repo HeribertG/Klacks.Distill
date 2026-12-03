@@ -4,12 +4,14 @@
  * The fixed words of the owner notifications: the polling intervals, the kinds of situation with the line text and the page that
  * fixes each, the states of the channel, of a pairing and of a delivery as the API names them, and the codes of its refusals.
  */
+import { OwnerNotificationTarget } from '../models/owner-notifications/owner-notification-target.interface';
 import { AppPaths, SETTINGS_ACCOUNTS_FRAGMENT, SETTINGS_AI_FRAGMENT } from './app-paths.constants';
 
 export const OWNER_NOTIFICATIONS_POLL_INTERVAL_MS = 60000;
 export const OWNER_NOTIFICATION_PAIRING_POLL_MS = 3000;
 export const OWNER_NOTIFICATION_PAIRING_MAX_CONSECUTIVE_FAILURES = 3;
 export const OWNER_NOTIFICATION_PAIRING_MAX_MINUTES = 10;
+export const DEFAULT_NOTIFICATION_LANGUAGE = 'de';
 
 export const OwnerNotificationKind = {
   DEADLINE_SOON: 'DeadlineSoon',
@@ -63,11 +65,6 @@ export const OWNER_NOTIFICATION_KIND_KEYS: Readonly<Record<(typeof OWNER_NOTIFIC
   [OwnerNotificationKind.FETCH_FAILING]: 'notifications.kind.fetch-failing',
   [OwnerNotificationKind.BUDGET_USED_UP]: 'notifications.kind.budget-used-up',
 };
-
-export interface OwnerNotificationTarget {
-  readonly path: string;
-  readonly fragment: string | null;
-}
 
 export const OWNER_NOTIFICATION_KIND_TARGETS: Readonly<Record<(typeof OWNER_NOTIFICATION_KIND_ORDER)[number], OwnerNotificationTarget>> = {
   [OwnerNotificationKind.DEADLINE_SOON]: { path: `/${AppPaths.NOTES}`, fragment: null },

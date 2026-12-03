@@ -5,7 +5,9 @@
  * page is visible: when the page is hidden at the time of a read, the read waits and happens as soon as the page shows again
  * (the browser event visibilitychange), so a hidden tab never polls. reload reads at once (after a save of the notification settings
  * or a pairing); a newer read replaces an older one. A failed read keeps the last good overview and the polling goes on; a 401 ends it
- * (the sign-in page takes over; the next start, after a new sign-in, begins again). The polling ends with the page that started it. Read-only signals only.
+ * (the sign-in page takes over; the next start, after a new sign-in, begins again). stop (the shell calls it when it ends, for
+ * example at the sign-out) ends the polling, drops the overview and ignores an answer still on its way, so the next start begins
+ * clean. Read-only signals only.
  * @param overview - The overview of the last good read; null before the first answer
  */
 import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core';
@@ -62,6 +64,14 @@ export class OwnerNotificationOverviewService {
     this.reload();
   }
 
+  stop(): void {
+    this.started = false;
+    this.sessionEnded = false;
+    this.paused = false;
+    this.pendingWait.unsubscribe();
+    this.overviewState.set(null);
+  }
+
   reload(): void {
     if (!this.started || this.sessionEnded) return;
     this.paused = false;
@@ -70,6 +80,7 @@ export class OwnerNotificationOverviewService {
   }
 
   private accept(answer: LoadAnswer<OwnerNotificationOverview>): void {
+    if (!this.started) return;
     if (answer.ok) {
       this.overviewState.set(answer.value);
     } else if (answer.status === HttpStatus.UNAUTHORIZED) {

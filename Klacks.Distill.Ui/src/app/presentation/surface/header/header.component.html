@@ -21,6 +21,7 @@
     }
   </div>
   <div class="header-actions">
+    <app-notification-bell />
     <button type="button" class="sign-out-button" id="header-sign-out" [disabled]="signingOut()"
             [attr.aria-label]="'header.sign-out' | translate"
             [ngbTooltip]="'header.sign-out-hint' | translate" placement="bottom-end" (click)="signOut()">

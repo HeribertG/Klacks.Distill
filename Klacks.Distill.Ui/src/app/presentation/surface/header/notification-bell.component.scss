@@ -1,0 +1,99 @@
+@use "../../workplace/page";
+
+:host {
+  display: inline-flex;
+}
+
+.bell {
+  position: relative;
+  display: inline-flex;
+}
+
+.icon-command {
+  @include page.icon-command;
+}
+
+.bell-button {
+  position: relative;
+
+  &.bell-problem {
+    color: var(--standartRedColor);
+  }
+}
+
+.bell-badge {
+  position: absolute;
+  top: -2px;
+  inset-inline-end: -2px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background-color: var(--accentColor);
+  color: var(--backgroundColorCard);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.bell-problem .bell-badge {
+  background-color: var(--standartRedColor);
+}
+
+.bell-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 1050;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 12px 16px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  background-color: var(--backgroundColorCard);
+  color: var(--standartTextColor);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+
+.bell-list {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.bell-line {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cardBorderColor);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.bell-link {
+  color: var(--standartTextColor);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.bell-empty {
+  margin: 0 0 8px;
+  color: var(--colorLabel);
+}
+
+.bell-channel {
+  margin: 0 0 8px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.bell-channel-problem {
+  color: var(--standartRedColor);
+}
+
+.bell-settings {
+  font-size: var(--fontSizeLabel);
+}

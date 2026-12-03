@@ -1,0 +1,43 @@
+<div class="bell">
+  <button
+    appIconCommand
+    type="button"
+    class="bell-button"
+    id="header-notifications"
+    [tone]="tone()"
+    [class.bell-problem]="problem()"
+    [label]="labelKey() | translate: { count: count() }"
+    [attr.aria-expanded]="open()"
+    aria-controls="header-notifications-panel"
+    (click)="toggle()"
+  >
+    <fa-icon [icon]="icon" aria-hidden="true" />
+    @if (count() > 0) {
+      <span class="bell-badge" id="header-notifications-badge" aria-hidden="true">{{ badge() }}</span>
+    }
+  </button>
+
+  @if (open()) {
+    <div class="bell-panel" id="header-notifications-panel" role="region" [attr.aria-label]="'notifications.bell' | translate">
+      @if (lines().length > 0) {
+        <ul class="bell-list">
+          @for (line of lines(); track line.kind) {
+            <li class="bell-line">
+              <a class="bell-link" [routerLink]="line.target.path" [fragment]="line.target.fragment ?? undefined" (click)="close()">
+                {{ line.textKey | translate: { count: line.count } }}
+              </a>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="bell-empty" id="header-notifications-empty">{{ 'notifications.bell.empty' | translate }}</p>
+      }
+      @if (channelLine(); as channel) {
+        <p class="bell-channel" id="header-notifications-channel" [class.bell-channel-problem]="problem()">{{ channel.key | translate: channel.params }}</p>
+      }
+      <a class="bell-settings" id="header-notifications-settings" [routerLink]="settingsPath" [fragment]="settingsFragment" (click)="close()">
+        {{ 'notifications.bell.settings' | translate }}
+      </a>
+    </div>
+  }
+</div>

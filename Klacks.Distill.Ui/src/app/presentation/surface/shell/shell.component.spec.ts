@@ -23,7 +23,9 @@ describe('ShellComponent', () => {
     TestBed.inject(TranslateService).use('en');
     const fixture = TestBed.createComponent(ShellComponent);
     fixture.detectChanges();
-    TestBed.inject(HttpTestingController).expectOne('/api/assistant/history').flush([]);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/assistant/history').flush([]);
+    http.expectOne('/api/owner-notifications/open').flush({ groups: [], channelState: 'NotConfigured', telegramConfigured: false, quietNow: false, nextAllowedUtc: null });
     return fixture.nativeElement as HTMLElement;
   };
 
@@ -36,6 +38,22 @@ describe('ShellComponent', () => {
     expect(host.querySelector('app-nav')).not.toBeNull();
     expect(host.querySelector('main#main-content router-outlet')).not.toBeNull();
     expect(host.querySelector('app-footer')).not.toBeNull();
+  });
+
+  it('starts reading the open notifications once, for the bell in the header', () => {
+    const host = create();
+
+    expect(host.querySelector('app-header app-notification-bell #header-notifications')).not.toBeNull();
+  });
+
+  it('stops reading the open notifications when the frame ends, and reads again for the next sign-in', () => {
+    const host = create();
+    expect(host).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    const again = create();
+
+    expect(again.querySelector('#header-notifications')).not.toBeNull();
   });
 
   it('carries the assistant bar outside the page outlet, so it stays on every page', () => {

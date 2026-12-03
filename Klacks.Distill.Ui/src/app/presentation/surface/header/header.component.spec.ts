@@ -72,6 +72,17 @@ describe('HeaderComponent', () => {
     document.querySelectorAll('ngb-tooltip-window').forEach((element) => element.remove());
   });
 
+  it('shows the bell with the open notifications before the sign-out icon, and reads nothing itself', () => {
+    const { host } = create();
+
+    const actions = host.querySelector('.header-actions') as HTMLElement;
+    expect(Array.from(actions.children).map((child) => child.tagName.toLowerCase() + (child.id ? '#' + child.id : ''))).toEqual([
+      'app-notification-bell',
+      'button#header-sign-out',
+    ]);
+    expect(actions.querySelector('#header-notifications')).not.toBeNull();
+  });
+
   it('has no language, theme or password button: they live on the profile page; the sign-out stays', () => {
     const { host } = create();
 

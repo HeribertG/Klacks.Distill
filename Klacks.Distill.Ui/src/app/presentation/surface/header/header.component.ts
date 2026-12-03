@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Top bar with the Distill logo, a link to the dashboard (named "Distill – Übersicht" for screen readers, "Übersicht" as tooltip), the search of the shown page and the sign-out (the sister product's sign-out icon, named for screen readers); theme, language and the password change
+ * Top bar with the Distill logo, a link to the dashboard (named "Distill – Übersicht" for screen readers, "Übersicht" as tooltip), the search of the shown page, the bell with the open notifications (before the sign-out) and the sign-out (the sister product's sign-out icon, named for screen readers); theme, language and the password change
  * live on the profile page. The sign-out asks first, because the API then ends every sign-in of the owner everywhere;
  * only a confirmed sign-out (204) opens the sign-in page, a failed one says that the owner may still be signed in.
  * In the middle sits the search of the shown page, only when its route names one (route data "search"): the term lives
@@ -33,13 +33,14 @@ import { ToastService } from '../../toast/toast.service';
 import { HEADER_SEARCH_ROUTE_DATA } from './header-search.constants';
 import { HeaderSearch } from './header-search.interface';
 import { HeaderSlotService } from './header-slot.service';
+import { NotificationBellComponent } from './notification-bell.component';
 
 const SIGN_OUT_KEY = 'header.sign-out';
 const SIGN_OUT_QUESTION_KEY = 'header.sign-out-question';
 
 @Component({
   selector: 'app-header',
-  imports: [TranslateModule, NgbTooltip, RouterLink, NgTemplateOutlet, SearchInputComponent, IconLogoComponent, IconSignOutComponent],
+  imports: [TranslateModule, NgbTooltip, RouterLink, NgTemplateOutlet, SearchInputComponent, IconLogoComponent, IconSignOutComponent, NotificationBellComponent],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

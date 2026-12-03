@@ -131,6 +131,39 @@ describe('OwnerNotificationOverviewService', () => {
     expect(wait.pendingCount).toBe(1);
   });
 
+  it('stops polling, drops the overview and ignores an answer on its way, and starts clean again', () => {
+    const service = create();
+    service.start();
+    http.expectOne(URL).flush(overview(2));
+    service.reload();
+
+    service.stop();
+
+    expect(service.overview()).toBeNull();
+    expect(wait.pendingCount).toBe(0);
+    http.expectOne(URL).flush(overview(5));
+    expect(service.overview()).toBeNull();
+
+    service.start();
+    http.expectOne(URL).flush(overview(1));
+    expect(service.overview()?.groups[0].count).toBe(1);
+    expect(wait.pendingCount).toBe(1);
+  });
+
+  it('does not read on a visibility change after it was stopped', () => {
+    const service = create();
+    service.start();
+    http.expectOne(URL).flush(overview(1));
+    setVisibility('hidden');
+    wait.elapse();
+    service.stop();
+
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    http.expectNone(URL);
+  });
+
   it('stops polling when the session ended', () => {
     const service = create();
     service.start();
