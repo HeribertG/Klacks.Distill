@@ -53,20 +53,6 @@ public class GetSpeechSettingsQueryHandlerTests
         summary.ReplyVoice.ShouldBe("supertonic:M2");
     }
 
-    [Test]
-    public async Task An_old_stored_address_and_key_never_reach_the_answer()
-    {
-        _repository.Stored = new SpeechSetting
-        {
-            Engine = SpeechEngine.LocalStt, LocalSttUrl = "https://old.example.org/", ProtectedApiKey = "protected-key-marker",
-        };
-
-        var summary = await Handle(TestSpeechTarget.LocalAddress);
-
-        summary.ToString().ShouldNotContain("old.example.org");
-        summary.ToString().ShouldNotContain("protected-key-marker");
-    }
-
     private Task<SpeechSettingsSummary> Handle(string address) =>
         new GetSpeechSettingsQueryHandler(_repository, TestSpeechTarget.Create(address)).Handle(new GetSpeechSettingsQuery(), CancellationToken.None);
 }

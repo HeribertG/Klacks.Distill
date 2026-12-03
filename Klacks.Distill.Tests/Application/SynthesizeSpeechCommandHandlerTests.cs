@@ -65,17 +65,6 @@ public class SynthesizeSpeechCommandHandlerTests
     }
 
     [Test]
-    public async Task An_old_stored_address_is_never_used()
-    {
-        Store(SpeechEngine.LocalStt);
-        _repository.Stored!.LocalSttUrl = "https://old.example.org/";
-
-        await SynthesizeAsync("Hallo Welt.");
-
-        await _client.Received(1).SynthesizeAsync(Address, "Hallo Welt.", Voice, Language, Arg.Any<CancellationToken>());
-    }
-
-    [Test]
     public async Task A_text_that_grows_far_beyond_the_limit_once_it_is_prepared_is_refused_as_too_long_and_nothing_is_sent()
     {
         Store(SpeechEngine.LocalStt);

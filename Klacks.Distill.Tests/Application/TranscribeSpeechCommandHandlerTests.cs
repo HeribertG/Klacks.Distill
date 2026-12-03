@@ -64,18 +64,6 @@ public class TranscribeSpeechCommandHandlerTests
     }
 
     [Test]
-    public async Task The_stored_local_engine_calls_the_configured_address_and_never_an_old_stored_one()
-    {
-        Store(SpeechEngine.LocalStt);
-        _repository.Stored!.LocalSttUrl = "https://old.example.org/";
-
-        var result = await TranscribeAsync();
-
-        result.Text.ShouldBe(Heard);
-        await _client.Received(1).TranscribeAsync(Address, _wav, Language, Arg.Any<CancellationToken>());
-    }
-
-    [Test]
     public async Task The_text_is_cleaned_of_control_and_bidirectional_characters_and_kept_on_one_line()
     {
         _client.TranscribeAsync(default!, default!, default!, default).ReturnsForAnyArgs(

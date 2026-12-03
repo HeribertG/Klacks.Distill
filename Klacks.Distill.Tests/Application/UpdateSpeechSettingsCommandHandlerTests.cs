@@ -12,9 +12,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
-/// The speech settings change: engine, switch and voice. Choosing the local engine never needs an address (it is configured); the
-/// switch and the voice are kept when left out, and without a stored row the defaults are kept (spoken replies on for a service on
-/// this machine, off for one on another machine); an unknown voice is refused and nothing is stored then.
+/// The speech settings change: engine, switch and voice. Choosing the local engine never needs an address (it is configured); it is a
+/// partial update, so the switch and the voice are written only when the request names them and stay unset (the default applies)
+/// otherwise; an unknown voice is refused and nothing is stored then.
 /// </summary>
 [TestFixture]
 public class UpdateSpeechSettingsCommandHandlerTests
@@ -28,7 +28,7 @@ public class UpdateSpeechSettingsCommandHandlerTests
     public void SetUp()
     {
         _repository = new FakeSpeechSettingsRepository();
-        _handler = Handler(TestSpeechTarget.LocalAddress);
+        _handler = new UpdateSpeechSettingsCommandHandler(_repository, new ManualTimeProvider(Now));
     }
 
     [Test]
@@ -54,30 +54,23 @@ public class UpdateSpeechSettingsCommandHandlerTests
     }
 
     [Test]
-    public async Task A_save_never_writes_the_old_address_or_key_columns()
-    {
-        await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt });
-
-        _repository.Stored!.LocalSttUrl.ShouldBeNull();
-        _repository.Stored.ProtectedApiKey.ShouldBeNull();
-    }
-
-    [Test]
-    public async Task Without_a_stored_row_spoken_replies_are_on_and_the_voice_is_the_default_when_the_input_names_neither()
+    public async Task An_engine_only_request_without_a_stored_row_leaves_the_switch_and_the_voice_unset_so_the_default_applies()
     {
         await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.None });
 
-        _repository.Stored!.SpokenReplies.ShouldBeTrue();
-        _repository.Stored.ReplyVoice.ShouldBe(SpeechVoiceIds.Default);
+        _repository.Stored!.SpokenReplies.ShouldBeNull();
+        _repository.Stored.ReplyVoice.ShouldBeNull();
     }
 
     [Test]
-    public async Task Without_a_stored_row_and_a_service_on_another_machine_spoken_replies_stay_off()
+    public async Task An_engine_only_request_never_freezes_the_default_of_the_switch_for_a_service_on_another_machine()
     {
-        await Handler(TestSpeechTarget.RemoteAddress).Handle(
-            new UpdateSpeechSettingsCommand(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt }), CancellationToken.None);
+        await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt });
 
-        _repository.Stored!.SpokenReplies.ShouldBeFalse();
+        var effective = TestSpeechTarget.Create(TestSpeechTarget.RemoteAddress).Resolve(_repository.Stored);
+
+        effective.SpokenReplies.ShouldBe(false);
+        effective.ReplyVoice.ShouldBe(SpeechVoiceIds.Default);
     }
 
     [Test]
@@ -86,7 +79,7 @@ public class UpdateSpeechSettingsCommandHandlerTests
         var result = await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.None, SpokenReplies = false, ReplyVoice = "supertonic:M3" });
 
         result.ShouldBe(UpdateSpeechSettingsResult.Updated);
-        _repository.Stored!.SpokenReplies.ShouldBeFalse();
+        _repository.Stored!.SpokenReplies.ShouldBe(false);
         _repository.Stored.ReplyVoice.ShouldBe("supertonic:M3");
     }
 
@@ -99,7 +92,7 @@ public class UpdateSpeechSettingsCommandHandlerTests
 
         await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt });
 
-        _repository.Stored!.SpokenReplies.ShouldBeFalse();
+        _repository.Stored!.SpokenReplies.ShouldBe(false);
         _repository.Stored.ReplyVoice.ShouldBe("supertonic:F4");
     }
 
@@ -115,12 +108,9 @@ public class UpdateSpeechSettingsCommandHandlerTests
         _repository.SaveCount.ShouldBe(0);
     }
 
-    private UpdateSpeechSettingsCommandHandler Handler(string address) =>
-        new(_repository, TestSpeechTarget.Create(address), new ManualTimeProvider(Now));
-
     private Task<UpdateSpeechSettingsResult> UpdateAsync(SpeechSettingsInput input) =>
         _handler.Handle(new UpdateSpeechSettingsCommand(input), CancellationToken.None);
 
     private void Store(SpeechEngine engine) =>
-        _repository.Stored = new SpeechSetting { Id = SingleRowIds.SpeechSetting, Engine = engine, ReplyVoice = SpeechVoiceIds.Default };
+        _repository.Stored = new SpeechSetting { Id = SingleRowIds.SpeechSetting, Engine = engine, SpokenReplies = true, ReplyVoice = SpeechVoiceIds.Default };
 }

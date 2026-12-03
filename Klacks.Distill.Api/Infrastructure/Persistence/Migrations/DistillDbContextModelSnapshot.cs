@@ -881,28 +881,13 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("engine");
 
-                    b.Property<string>("LocalSttUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("local_stt_url");
-
-                    b.Property<string>("ProtectedApiKey")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)")
-                        .HasColumnName("protected_api_key");
-
                     b.Property<string>("ReplyVoice")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
-                        .HasDefaultValue("supertonic:F1")
                         .HasColumnName("reply_voice");
 
-                    b.Property<bool>("SpokenReplies")
-                        .ValueGeneratedOnAdd()
+                    b.Property<bool?>("SpokenReplies")
                         .HasColumnType("boolean")
-                        .HasDefaultValue(true)
                         .HasColumnName("spoken_replies");
 
                     b.Property<DateTime>("UpdatedUtc")

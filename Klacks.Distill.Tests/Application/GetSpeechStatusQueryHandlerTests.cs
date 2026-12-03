@@ -55,17 +55,6 @@ public class GetSpeechStatusQueryHandlerTests
         await _client.DidNotReceiveWithAnyArgs().CheckHealthAsync(default!, default);
     }
 
-    [Test]
-    public async Task The_stored_local_engine_asks_the_configured_address_and_never_an_old_stored_one()
-    {
-        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, LocalSttUrl = "https://old.example.org/" };
-
-        var status = await _handler.Handle(new GetSpeechStatusQuery(), CancellationToken.None);
-
-        status.Ready.ShouldBeTrue();
-        await _client.Received(1).CheckHealthAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
-    }
-
     [TestCase(SpeechFailureKind.Unreachable)]
     [TestCase(SpeechFailureKind.Refused)]
     public async Task A_service_that_fails_is_not_ready_for_the_reason_it_gave(SpeechFailureKind reason)

@@ -85,9 +85,29 @@ public class SpeechSettingsApiTests
         (await _client.GetStringAsync(SettingsPath)).ShouldNotContain(Marker);
         await using var context = TestDatabase.CreateContext();
         var row = await context.SpeechSettings.AsNoTracking().SingleAsync();
-        row.LocalSttUrl.ShouldBeNull();
-        row.ProtectedApiKey.ShouldBeNull();
+        row.Engine.ShouldBe(SpeechEngine.LocalStt);
         string.Join("\n", _factory.Logs.AllText).ShouldNotContain(Marker);
+    }
+
+    [Test]
+    public async Task An_engine_only_put_stores_neither_the_switch_nor_the_voice_and_a_later_choice_survives_the_next_engine_only_put()
+    {
+        (await PutAsync(new { engine = "None" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var row = await context.SpeechSettings.AsNoTracking().SingleAsync();
+            row.SpokenReplies.ShouldBeNull();
+            row.ReplyVoice.ShouldBeNull();
+        }
+
+        (await PutAsync(new { engine = "LocalStt", spokenReplies = false, replyVoice = "supertonic:M3" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PutAsync(new { engine = "None" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement;
+        settings.GetProperty("engine").GetString().ShouldBe("None");
+        settings.GetProperty("spokenReplies").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("replyVoice").GetString().ShouldBe("supertonic:M3");
     }
 
     [TestCase("{}")]

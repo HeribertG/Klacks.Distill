@@ -11,7 +11,8 @@ using Npgsql;
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// Stores the single speech settings row. An insert that loses a race against another insert is repeated once as an update.
+/// Stores the single speech settings row. A save writes only the fields it was given (the engine and the time always). An insert that
+/// loses a race against another insert is repeated once as an update.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeechSettingsRepository
@@ -19,7 +20,7 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
     public Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken) =>
         context.SpeechSettings.AsNoTracking().FirstOrDefaultAsync(setting => setting.Id == SingleRowIds.SpeechSetting, cancellationToken);
 
-    public async Task SaveAsync(SpeechEngine engine, bool spokenReplies, string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken)
+    public async Task SaveAsync(SpeechEngine engine, bool? spokenReplies, string? replyVoice, DateTime updatedUtc, CancellationToken cancellationToken)
     {
         if (await UpdateAsync(engine, spokenReplies, replyVoice, updatedUtc, cancellationToken))
         {
@@ -46,14 +47,24 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
     }
 
     private async Task<bool> UpdateAsync(
-        SpeechEngine engine, bool spokenReplies, string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        SpeechEngine engine, bool? spokenReplies, string? replyVoice, DateTime updatedUtc, CancellationToken cancellationToken) =>
         await context.SpeechSettings
             .Where(setting => setting.Id == SingleRowIds.SpeechSetting)
             .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(setting => setting.Engine, engine)
-                    .SetProperty(setting => setting.SpokenReplies, spokenReplies)
-                    .SetProperty(setting => setting.ReplyVoice, replyVoice)
-                    .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+                setters =>
+                {
+                    setters.SetProperty(setting => setting.Engine, engine);
+                    if (spokenReplies is not null)
+                    {
+                        setters.SetProperty(setting => setting.SpokenReplies, spokenReplies);
+                    }
+
+                    if (replyVoice is not null)
+                    {
+                        setters.SetProperty(setting => setting.ReplyVoice, replyVoice);
+                    }
+
+                    setters.SetProperty(setting => setting.UpdatedUtc, updatedUtc);
+                },
                 cancellationToken) == 1;
 }

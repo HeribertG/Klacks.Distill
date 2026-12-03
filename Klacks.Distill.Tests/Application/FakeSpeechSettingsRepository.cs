@@ -7,7 +7,7 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
-/// Holds the single speech settings row in memory and counts the saves, so a handler test sees what was stored without a database.
+/// Holds the single speech settings row in memory, applies a save as a partial update like the real repository and counts the saves, so a handler test sees what was stored without a database.
 /// </summary>
 internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
 {
@@ -17,10 +17,17 @@ internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
 
     public Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Stored);
 
-    public Task SaveAsync(SpeechEngine engine, bool spokenReplies, string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken)
+    public Task SaveAsync(SpeechEngine engine, bool? spokenReplies, string? replyVoice, DateTime updatedUtc, CancellationToken cancellationToken)
     {
         SaveCount++;
-        Stored = new SpeechSetting { Id = 1, Engine = engine, SpokenReplies = spokenReplies, ReplyVoice = replyVoice, UpdatedUtc = updatedUtc };
+        Stored = new SpeechSetting
+        {
+            Id = 1,
+            Engine = engine,
+            SpokenReplies = spokenReplies ?? Stored?.SpokenReplies,
+            ReplyVoice = replyVoice ?? Stored?.ReplyVoice,
+            UpdatedUtc = updatedUtc,
+        };
         return Task.CompletedTask;
     }
 }

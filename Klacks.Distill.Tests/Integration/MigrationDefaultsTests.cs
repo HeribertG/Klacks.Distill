@@ -48,6 +48,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeWebSearches = "20261129211717_SpeechSetting";
     private const string MigrationBeforeSwitchRemoval = "20261201192010_TelegramHandsOutText";
     private const string MigrationBeforePollingSchedule = "20261202144654_HackerNewsSource";
+    private const string MigrationBeforeDropSpeechAddressAndKey = "20261203000836_PollingSchedule";
     private const string MigrationBeforeSpokenReplies = "20261202090504_RemoveAssistantPseudonymizeSetting";
     private const string MigrationBeforeTelegramText = "20261201162512_TelegramModeChoice";
     private const string TelegramTextReferenceId = "99999999-9999-9999-9999-999999999999";
@@ -130,6 +131,38 @@ public class MigrationDefaultsTests
         (await context.Database.SqlQueryRaw<int>(
                 "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'distill_setting' AND column_name IN ('auto_polling_enabled', 'poll_interval_minutes')")
             .SingleAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Dropping_the_speech_address_and_key_keeps_the_choices_and_going_back_restores_the_columns_and_fills_unset_values_with_the_defaults()
+    {
+        var context = _context;
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeDropSpeechAddressAndKey);
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO speech_setting (id, engine, local_stt_url, protected_api_key, spoken_replies, reply_voice, updated_utc) " +
+            "VALUES (1, 1, 'https://stt.example.org/', 'protected-key', false, 'supertonic:M3', now())");
+
+        await context.GetService<IMigrator>().MigrateAsync();
+
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'speech_setting' AND column_name IN ('local_stt_url', 'protected_api_key')")
+            .SingleAsync()).ShouldBe(0);
+        (await context.Database.SqlQueryRaw<bool>("SELECT spoken_replies AS \"Value\" FROM speech_setting").SingleAsync()).ShouldBeFalse();
+        (await context.Database.SqlQueryRaw<string>("SELECT reply_voice AS \"Value\" FROM speech_setting").SingleAsync()).ShouldBe("supertonic:M3");
+
+        await context.Database.ExecuteSqlRawAsync("UPDATE speech_setting SET spoken_replies = NULL, reply_voice = NULL");
+        await context.GetService<IMigrator>().MigrateAsync(MigrationBeforeDropSpeechAddressAndKey);
+
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'speech_setting' AND column_name IN ('local_stt_url', 'protected_api_key')")
+            .SingleAsync()).ShouldBe(2);
+        (await context.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM speech_setting WHERE local_stt_url IS NULL AND protected_api_key IS NULL")
+            .SingleAsync()).ShouldBe(1);
+        (await context.Database.SqlQueryRaw<bool>("SELECT spoken_replies AS \"Value\" FROM speech_setting").SingleAsync()).ShouldBeTrue();
+        (await context.Database.SqlQueryRaw<string>("SELECT reply_voice AS \"Value\" FROM speech_setting").SingleAsync()).ShouldBe("supertonic:F1");
+        (await context.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_name = 'speech_setting' AND column_name IN ('spoken_replies', 'reply_voice') AND is_nullable = 'NO'")
+            .SingleAsync()).ShouldBe(2);
     }
 
     [TestCase("http://localhost:5095/", true)]

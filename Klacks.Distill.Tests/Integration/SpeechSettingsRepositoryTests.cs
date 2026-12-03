@@ -17,8 +17,6 @@ namespace Klacks.Distill.Tests.Integration;
 [TestFixture]
 public class SpeechSettingsRepositoryTests
 {
-    private const string OldUrl = "https://stt.example.org/";
-    private const string OldProtectedKey = "protected-key-one";
     private const string CheckViolation = "23514";
     private const string DefaultVoice = "supertonic:F1";
     private const string OtherVoice = "supertonic:M3";
@@ -53,8 +51,8 @@ public class SpeechSettingsRepositoryTests
         found.ShouldNotBeNull();
         found.Id.ShouldBe(SingleRowIds.SpeechSetting);
         found.Engine.ShouldBe(SpeechEngine.LocalStt);
-        found.LocalSttUrl.ShouldBeNull();
-        found.ProtectedApiKey.ShouldBeNull();
+        found.SpokenReplies.ShouldBe(true);
+        found.ReplyVoice.ShouldBe(DefaultVoice);
         found.UpdatedUtc.ShouldBe(First);
     }
 
@@ -70,7 +68,7 @@ public class SpeechSettingsRepositoryTests
         {
             var found = await new SpeechSettingsRepository(check).FindAsync(CancellationToken.None);
             found.ShouldNotBeNull();
-            found.SpokenReplies.ShouldBeFalse();
+            found.SpokenReplies.ShouldBe(false);
             found.ReplyVoice.ShouldBe(OtherVoice);
         }
 
@@ -81,7 +79,7 @@ public class SpeechSettingsRepositoryTests
 
         await using var again = TestDatabase.CreateContext();
         var second = await new SpeechSettingsRepository(again).FindAsync(CancellationToken.None);
-        second!.SpokenReplies.ShouldBeTrue();
+        second!.SpokenReplies.ShouldBe(true);
         second.ReplyVoice.ShouldBe(DefaultVoice);
     }
 
@@ -114,31 +112,67 @@ public class SpeechSettingsRepositoryTests
         var rows = await check.SpeechSettings.AsNoTracking().ToListAsync();
         rows.Count.ShouldBe(1);
         rows[0].Engine.ShouldBe(SpeechEngine.None);
-        rows[0].SpokenReplies.ShouldBeFalse();
+        rows[0].SpokenReplies.ShouldBe(false);
         rows[0].ReplyVoice.ShouldBe(OtherVoice);
         rows[0].UpdatedUtc.ShouldBe(Second);
     }
 
     [Test]
-    public async Task A_save_leaves_an_old_address_and_key_untouched_until_the_columns_are_dropped()
+    public async Task A_first_save_with_the_engine_alone_leaves_the_switch_and_the_voice_unset()
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await context.Database.ExecuteSqlAsync(
-                $"INSERT INTO speech_setting (id, engine, local_stt_url, protected_api_key, updated_utc) VALUES ({SingleRowIds.SpeechSetting}, 1, {OldUrl}, {OldProtectedKey}, {First})");
-        }
-
-        await using (var context = TestDatabase.CreateContext())
-        {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, true, DefaultVoice, Second, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, First, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
         var found = await new SpeechSettingsRepository(check).FindAsync(CancellationToken.None);
         found.ShouldNotBeNull();
         found.Engine.ShouldBe(SpeechEngine.None);
-        found.LocalSttUrl.ShouldBe(OldUrl);
-        found.ProtectedApiKey.ShouldBe(OldProtectedKey);
+        found.SpokenReplies.ShouldBeNull();
+        found.ReplyVoice.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_save_with_the_engine_alone_keeps_the_stored_switch_and_voice()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, false, OtherVoice, First, CancellationToken.None);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, Second, CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var found = await new SpeechSettingsRepository(check).FindAsync(CancellationToken.None);
+        found.ShouldNotBeNull();
+        found.Engine.ShouldBe(SpeechEngine.None);
+        found.SpokenReplies.ShouldBe(false);
+        found.ReplyVoice.ShouldBe(OtherVoice);
+        found.UpdatedUtc.ShouldBe(Second);
+    }
+
+    [Test]
+    public async Task A_save_with_only_the_voice_keeps_an_unset_switch_unset()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, null, null, First, CancellationToken.None);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, null, OtherVoice, Second, CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var found = await new SpeechSettingsRepository(check).FindAsync(CancellationToken.None);
+        found.ShouldNotBeNull();
+        found.SpokenReplies.ShouldBeNull();
+        found.ReplyVoice.ShouldBe(OtherVoice);
     }
 
     [Test]

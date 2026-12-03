@@ -211,8 +211,6 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                     $"reply_voice IN ({string.Join(", ", SpeechVoiceIds.All.Select(voice => $"'{voice}'"))})");
             });
             entity.Property(setting => setting.Id).ValueGeneratedNever();
-            entity.Property(setting => setting.SpokenReplies).HasDefaultValue(true).HasSentinel(true);
-            entity.Property(setting => setting.ReplyVoice).HasDefaultValue(SpeechVoiceIds.Default);
         });
     }
 }

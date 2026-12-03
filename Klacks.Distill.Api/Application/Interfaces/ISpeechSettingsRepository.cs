@@ -13,11 +13,12 @@ public interface ISpeechSettingsRepository
     Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Inserts or replaces the settings row.
+    /// Inserts the settings row or updates it partially: the engine and the time are always written, the switch and the voice only
+    /// when given. A field left out (null) keeps the stored value, and on a new row stays null (never chosen, so the default applies).
     /// </summary>
     /// <param name="engine">The engine that turns speech into text</param>
-    /// <param name="spokenReplies">Whether answers are read aloud</param>
-    /// <param name="replyVoice">The voice that reads them, one of <see cref="Domain.Constants.SpeechVoiceIds.All"/></param>
+    /// <param name="spokenReplies">Whether answers are read aloud; null leaves it as it is</param>
+    /// <param name="replyVoice">The voice that reads them, one of <see cref="Domain.Constants.SpeechVoiceIds.All"/>; null leaves it as it is</param>
     /// <param name="updatedUtc">Time of the change</param>
-    Task SaveAsync(SpeechEngine engine, bool spokenReplies, string replyVoice, DateTime updatedUtc, CancellationToken cancellationToken);
+    Task SaveAsync(SpeechEngine engine, bool? spokenReplies, string? replyVoice, DateTime updatedUtc, CancellationToken cancellationToken);
 }
