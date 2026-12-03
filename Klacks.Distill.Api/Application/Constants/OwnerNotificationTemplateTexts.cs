@@ -34,14 +34,14 @@ public static class OwnerNotificationTemplateTexts
                 NoLink: "Details are in Distill.",
                 Test: "Distill: test message. Your notifications arrive here."),
             [OwnerNotificationLanguages.Fr] = new(
-                Header: "Distill : quelque chose demande ton attention.",
+                Header: "Distill : quelque chose demande votre attention.",
                 DeadlineSoon: "Notes avec une échéance aujourd'hui ou demain : {0}",
                 SignInLost: "Comptes qui demandent une nouvelle connexion : {0}",
                 FetchFailing: "Relèves en échec depuis des heures : {0}",
                 BudgetUsedUp: "Le budget IA du jour est épuisé.",
                 OpenLink: "Ouvrir : {0}",
                 NoLink: "Les détails sont dans Distill.",
-                Test: "Distill : message de test. Tes notifications arrivent ici."),
+                Test: "Distill : message de test. Vos notifications arrivent ici."),
             [OwnerNotificationLanguages.It] = new(
                 Header: "Distill: c'è qualcosa che richiede la tua attenzione.",
                 DeadlineSoon: "Note con scadenza oggi o domani: {0}",

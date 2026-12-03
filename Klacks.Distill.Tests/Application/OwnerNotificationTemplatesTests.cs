@@ -107,10 +107,10 @@ public class OwnerNotificationTemplatesTests
             "Accounts that need a new sign-in: {0}", "Fetches failing for hours: {0}", "Today's AI budget is used up.", "Open: {0}",
             "Details are in Distill.", "Distill: test message. Your notifications arrive here."));
         OwnerNotificationTemplateTexts.ByLanguage["fr"].ShouldBe(new OwnerNotificationTemplateSet(
-            "Distill : quelque chose demande ton attention.", "Notes avec une échéance aujourd'hui ou demain : {0}",
+            "Distill : quelque chose demande votre attention.", "Notes avec une échéance aujourd'hui ou demain : {0}",
             "Comptes qui demandent une nouvelle connexion : {0}", "Relèves en échec depuis des heures : {0}",
             "Le budget IA du jour est épuisé.", "Ouvrir : {0}", "Les détails sont dans Distill.",
-            "Distill : message de test. Tes notifications arrivent ici."));
+            "Distill : message de test. Vos notifications arrivent ici."));
         OwnerNotificationTemplateTexts.ByLanguage["it"].ShouldBe(new OwnerNotificationTemplateSet(
             "Distill: c'è qualcosa che richiede la tua attenzione.", "Note con scadenza oggi o domani: {0}",
             "Account che richiedono un nuovo accesso: {0}", "Recuperi che falliscono da ore: {0}", "Il budget IA di oggi è esaurito.",
