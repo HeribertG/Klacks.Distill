@@ -7,9 +7,9 @@ namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
 /// For the network-source code only (every API file in <c>Infrastructure/Mastodon</c>, <c>Infrastructure/HackerNews</c>,
-/// <c>Infrastructure/Discourse</c>, <c>Infrastructure/DiscourseAuthorisation</c> and <c>Infrastructure/Network</c>, every API file
-/// whose name holds <c>Mastodon</c>, <c>HackerNews</c> or <c>Discourse</c>, and the scaffold files named
-/// below): exactly one top-level type per file, named like the
+/// <c>Infrastructure/Discourse</c>, <c>Infrastructure/DiscourseAuthorisation</c>, <c>Infrastructure/Misskey</c> and
+/// <c>Infrastructure/Network</c>, every API file whose name holds <c>Mastodon</c>, <c>HackerNews</c>, <c>Discourse</c> or
+/// <c>Misskey</c>, and the scaffold files named below): exactly one top-level type per file, named like the
 /// file (<c>Name{T}.cs</c> for a generic type), and no numeric literal (decimal, hex or binary, with or without a type suffix) other
 /// than 0 and 1 outside a <c>const</c> declaration and an enum member (the code-policy rules "one type per file" and "no magic
 /// numbers", which Klacks.Distill does not check elsewhere). String literals are removed before numbers are looked for. The same
@@ -25,16 +25,25 @@ public partial class NetworkSourceCodeShapeGuardTests
     private static readonly string[] Folders =
     [
         "Infrastructure/Mastodon/", "Infrastructure/HackerNews/", "Infrastructure/Discourse/", "Infrastructure/DiscourseAuthorisation/",
-        "Infrastructure/Network/",
+        "Infrastructure/Misskey/", "Infrastructure/Network/",
     ];
 
-    private static readonly string[] Markers = ["Mastodon", "HackerNews", "Discourse"];
+    private static readonly string[] Markers = ["Mastodon", "HackerNews", "Discourse", "Misskey"];
+
+    private static readonly string[] MisskeyFiles =
+    [
+        "MisskeyApiClient.cs", "MisskeyApiConstants.cs", "MisskeyApiPaths.cs", "MisskeyAuthorisationService.cs", "MisskeyAuthorisationStore.cs",
+        "MisskeyCandidate.cs", "MisskeyChatMapper.cs", "MisskeyChatPage.cs", "MisskeyChatReader.cs", "MisskeyCheckAnswer.cs",
+        "MisskeyMessageParts.cs", "MisskeyNotificationMapper.cs", "MisskeyNotificationPage.cs", "MisskeyPass.cs", "MisskeyProbe.cs",
+        "MisskeyServerInfo.cs", "MisskeyTokenProbe.cs", "PendingMisskeyAuthorisation.cs", "MisskeyWireWords.cs",
+    ];
 
     private static readonly string[] ScaffoldFiles =
     [
         "NotificationMessageMapper.cs", "NotificationCursorRule.cs", "NetworkHostRule.cs", "NetworkNotificationKind.cs",
         "NotificationReadMode.cs", "AddressedNotification.cs", "NotificationFirstReadRule.cs", "NotificationReadModeRule.cs",
         "IChatSourceKindReader.cs", "AllowedRoute.cs", "NotificationReadContext.cs", "QueryRule.cs", "NetworkDefaults.cs",
+        "RequestBodyRule.cs", "RequestBodyCheck.cs", "JsonValueRules.cs",
     ];
 
     [Test]
@@ -105,6 +114,23 @@ public partial class NetworkSourceCodeShapeGuardTests
         ScaffoldFiles.Append(SharedTransportFile).Where(name => !names.Contains(name)).ShouldBeEmpty();
     }
 
+    [Test]
+    public void The_guard_sees_every_misskey_file()
+    {
+        var names = Files().Select(path => Path.GetFileName(path)).ToList();
+
+        MisskeyFiles.Where(name => !names.Contains(name)).ShouldBeEmpty();
+    }
+
+    [TestCase("Infrastructure/Misskey/MisskeyFutureThing.cs", true)]
+    [TestCase("Application/Constants/MisskeyOther.cs", true)]
+    [TestCase("Infrastructure/Network/RequestBodyCheck.cs", true)]
+    [TestCase("Infrastructure/Slack/SlackThing.cs", false)]
+    public void The_file_selection_takes_a_misskey_folder_file_or_name(string relative, bool taken)
+    {
+        IsNetworkSourceFile(relative).ShouldBe(taken);
+    }
+
     private static bool HoldsMagicNumber(string line)
     {
         var code = StringLiteral().Replace(line, string.Empty).Trim();
@@ -129,14 +155,16 @@ public partial class NetworkSourceCodeShapeGuardTests
     }
 
     private static IEnumerable<string> Files() =>
-        RepositoryPaths.ApiSourceFiles().Where(path =>
-        {
-            var relative = RepositoryPaths.Relative(path).Replace('\\', '/');
-            var name = Path.GetFileName(path);
-            return Folders.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal))
-                || Markers.Any(marker => name.Contains(marker, StringComparison.Ordinal))
-                || ScaffoldFiles.Contains(name);
-        });
+        RepositoryPaths.ApiSourceFiles().Where(path => IsNetworkSourceFile(RepositoryPaths.Relative(path)));
+
+    private static bool IsNetworkSourceFile(string relativePath)
+    {
+        var relative = relativePath.Replace('\\', '/');
+        var name = Path.GetFileName(relative);
+        return Folders.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal))
+            || Markers.Any(marker => name.Contains(marker, StringComparison.Ordinal))
+            || ScaffoldFiles.Contains(name);
+    }
 
     [GeneratedRegex(@"^(?:public |internal |file )?(?:sealed |static |abstract |partial |readonly )*(?:class|interface|record|struct|enum)\s+(?<name>\w+)", RegexOptions.Multiline)]
     private static partial Regex TopLevelType();

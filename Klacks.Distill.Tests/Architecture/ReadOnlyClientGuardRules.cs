@@ -14,6 +14,7 @@ internal static partial class ReadOnlyClientGuardRules
     internal const string SetupFile = "NetworkHttpClientSetup.cs";
     internal const string ProgramFile = "Program.cs";
     internal const string BuildUriMethod = "BuildUri";
+    internal const string CustomMethodName = "CUSTOM";
 
     internal static readonly string[] AllowedLogPlaceholders = ["AccountId", "Route", "Kind", "ExceptionType", "Result", "Count"];
 
@@ -61,14 +62,25 @@ internal static partial class ReadOnlyClientGuardRules
 
     internal static bool UsesNonGetMethod(string source) => NonGetMember().IsMatch(source);
 
+    internal static IReadOnlyList<string> MethodsOutside(string source, IReadOnlyList<string> allowed)
+    {
+        var code = StripComments(source);
+        var used = NamedMethod().Matches(code).Select(match => match.Groups["method"].Value.ToUpperInvariant())
+            .Concat(MethodHelper().Matches(code).Select(match => match.Groups["method"].Value.ToUpperInvariant()))
+            .Concat(GetHelper().Matches(code).Select(_ => "GET"))
+            .Concat(CustomMethod().Matches(code).Select(_ => CustomMethodName));
+        return used.Where(method => !allowed.Contains(method, StringComparer.Ordinal)).Distinct().ToList();
+    }
+
     internal static bool UsesUrlFromAnswer(string source) => AnswerUrlUse().IsMatch(source);
 
     internal static int CountRequestMessages(string source) => RequestMessage().Matches(StripComments(source)).Count;
 
-    internal static IReadOnlyList<string> LiteralsOutsideAllowList(string source, IReadOnlyList<string> templates) =>
+    internal static IReadOnlyList<string> LiteralsOutsideAllowList(string source, IReadOnlyList<string> templates, bool inInfrastructure = true) =>
         StripComments(source).Split('\n')
             .SelectMany(line => StringLiteral().Matches(line).Select(match => match.Groups["text"].Value))
-            .Where(text => PathMarker().IsMatch(text) && !templates.Contains(text, StringComparer.Ordinal))
+            .Where(text => (PathMarker().IsMatch(text) || (inInfrastructure && ApiPathMarker().IsMatch(text)))
+                && !templates.Contains(text, StringComparer.Ordinal))
             .ToList();
 
     internal static IReadOnlyList<string> UriConstructionOutside(string source, string allowedMethod) =>
@@ -125,15 +137,16 @@ internal static partial class ReadOnlyClientGuardRules
         return violations;
     }
 
-    internal static IReadOnlyList<string> LogArgumentsNamingContent(string source)
+    internal static IReadOnlyList<string> LogArgumentsNamingContent(string source, IReadOnlyList<string>? extraIdentifiers = null)
     {
         var offenders = new List<string>();
+        var forbidden = ContentIdentifiers.Concat(extraIdentifiers ?? []).ToList();
         foreach (Match call in LogCall().Matches(StripComments(source)))
         {
             var arguments = TypeNameOfException().Replace(StringLiteral().Replace(call.Groups["args"].Value, string.Empty), string.Empty);
             offenders.AddRange(Identifier().Matches(arguments)
                 .Select(match => match.Value)
-                .Where(name => ContentIdentifiers.Contains(name, StringComparer.OrdinalIgnoreCase)));
+                .Where(name => forbidden.Contains(name, StringComparer.OrdinalIgnoreCase)));
         }
 
         return offenders;
@@ -150,6 +163,21 @@ internal static partial class ReadOnlyClientGuardRules
 
     [GeneratedRegex(@"(?:^|/)v\d+/|oauth/", RegexOptions.IgnoreCase)]
     private static partial Regex PathMarker();
+
+    [GeneratedRegex(@"^/?api/", RegexOptions.IgnoreCase)]
+    private static partial Regex ApiPathMarker();
+
+    [GeneratedRegex(@"HttpMethod\s*\.\s*(?<method>Get|Post|Put|Delete|Patch|Head|Options|Trace|Connect)\b")]
+    private static partial Regex NamedMethod();
+
+    [GeneratedRegex(@"\b(?<method>Post|Put|Patch|Delete)(?:AsJson)?Async\b")]
+    private static partial Regex MethodHelper();
+
+    [GeneratedRegex(@"\bGet(?:String|Stream|ByteArray|FromJson)Async\b")]
+    private static partial Regex GetHelper();
+
+    [GeneratedRegex(@"new\s+HttpMethod\s*\(")]
+    private static partial Regex CustomMethod();
 
     [GeneratedRegex(@"HttpMethod\s*\.\s*(?:Post|Put|Delete|Patch|Head|Options|Trace|Connect)\b|new\s+HttpMethod\s*\(|\b(?:Post|Put|Patch|Delete)(?:AsJson)?Async\b")]
     private static partial Regex NonGetMember();

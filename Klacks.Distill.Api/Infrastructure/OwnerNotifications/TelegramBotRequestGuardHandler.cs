@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// its own <c>Host</c> header. The path must be the fixed base path, a token that passes <see cref="BotTokenRule"/>, and exactly one
 /// of the three calls; each call has its one method, its body rule (the identity call and the updates call carry none, the send call
 /// carries a JSON body) and its query keys (the updates call: the four of <see cref="TelegramBotApiContract.UpdatesQueryKeys"/>, each
-/// at most once; the others none). Anything else throws <see cref="TelegramBotRequestRefusedException"/> before a connection is opened.
+/// at most once; the others none). Anything else throws <see cref="TelegramBotRequestRefusedException"/> before a connection is opened;
+/// synchronous sending is refused the same way, because it would skip this check.
 /// </summary>
 public sealed class TelegramBotRequestGuardHandler : DelegatingHandler
 {
@@ -24,6 +25,9 @@ public sealed class TelegramBotRequestGuardHandler : DelegatingHandler
         [TelegramBotApiContract.GetUpdates] = new(HttpMethod.Get, HasBody: false, TelegramBotApiContract.UpdatesQueryKeys),
         [TelegramBotApiContract.SendMessage] = new(HttpMethod.Post, HasBody: true, NoQueryKeys),
     };
+
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        throw new TelegramBotRequestRefusedException();
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

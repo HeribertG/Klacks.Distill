@@ -21,6 +21,12 @@ public partial class NoSendCodeGuardTests
         "setMyCommands", "pinChatMessage", "https://api.telegram.org",
     ];
 
+    private static readonly string[] MisskeyForbiddenTokens =
+    [
+        "user-timeline", "room-timeline", "read-all", "mark-all-as-read", "notifications/flush", "read-announcement", "revoke-token",
+        "gen-token", "excludeTypes", "\"api/i\"",
+    ];
+
     private static readonly IReadOnlyDictionary<string, string[]> AllowedSendSites = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         [OwnerNotificationContractFile] = [BotSendMethod, BotApiBaseAddress],
@@ -109,6 +115,7 @@ public partial class NoSendCodeGuardTests
         "user-api-key/revoke",
         "Discourse-Present",
         "user_api_key=",
+        .. MisskeyForbiddenTokens,
         .. BotApiWriteTokens,
     ];
 
@@ -250,6 +257,35 @@ public partial class NoSendCodeGuardTests
     public void The_guard_detects_a_discourse_write_endpoint_or_a_key_in_an_address(string source, string expected)
     {
         FindForbiddenTokens(source).ShouldBe([expected]);
+    }
+
+    [TestCase("const string Path = \"api/chat/messages/user-timeline\";", "user-timeline")]
+    [TestCase("const string Path = \"api/chat/messages/room-timeline\";", "room-timeline")]
+    [TestCase("const string Path = \"api/chat/read-all\";", "read-all")]
+    [TestCase("const string Path = \"api/notifications/mark-all-as-read\";", "mark-all-as-read")]
+    [TestCase("const string Path = \"api/notifications/flush\";", "notifications/flush")]
+    [TestCase("const string Path = \"api/i/read-announcement\";", "read-announcement")]
+    [TestCase("const string Path = \"api/i/revoke-token\";", "revoke-token")]
+    [TestCase("const string Path = \"api/miauth/gen-token\";", "gen-token")]
+    [TestCase("const string Field = \"excludeTypes\";", "excludeTypes")]
+    [TestCase("const string Path = \"api/i\";", "\"api/i\"")]
+    public void The_guard_detects_a_misskey_endpoint_that_changes_state_or_the_profile_route(string source, string expected)
+    {
+        FindForbiddenTokens(source).ShouldBe([expected]);
+    }
+
+    [Test]
+    public void The_guard_lets_the_allowed_misskey_routes_pass()
+    {
+        FindForbiddenTokens("\"api/i/notifications\" \"api/chat/history\" \"api/notes/show\" \"api/chat/messages/show\" \"api/meta\" \"includeTypes\"")
+            .ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_misskey_state_changing_routes_of_the_plan_are_all_forbidden()
+    {
+        MisskeyForbiddenTokens.Where(token => !ForbiddenTokens.Contains(token)).ShouldBeEmpty();
+        MisskeyForbiddenTokens.Length.ShouldBe(10);
     }
 
     [TestCase("await client.Messages_ReadHistory(peer, 1);", "Messages_ReadHistory")]

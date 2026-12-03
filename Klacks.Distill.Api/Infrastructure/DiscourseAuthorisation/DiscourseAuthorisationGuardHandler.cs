@@ -13,12 +13,16 @@ namespace Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 /// (<see cref="NetworkHostRule"/>); the request must not set its own <c>Host</c> header and never carries a <c>User-Api-Key</c> or
 /// <c>User-Api-Client-Id</c> header; the method and path must be one of the four <see cref="DiscourseAuthorisationRoutes.All"/>; a
 /// POST must carry a JSON body of known length between 1 and <see cref="DiscourseAuthorisationConstants.MaxBodyBytes"/> bytes, and a
-/// HEAD or GET no body at all. Anything else throws <see cref="ReadOnlyRequestRefusedException"/> before a connection is opened.
+/// HEAD or GET no body at all. Anything else throws <see cref="ReadOnlyRequestRefusedException"/> before a connection is opened;
+/// synchronous sending is refused the same way, because it would skip this check.
 /// </summary>
 public sealed class DiscourseAuthorisationGuardHandler : DelegatingHandler
 {
     private const char PathSeparator = '/';
     private const string DoublePathSeparator = "//";
+
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        throw new ReadOnlyRequestRefusedException();
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

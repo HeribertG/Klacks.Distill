@@ -47,10 +47,11 @@ public class ReadOnlyClientGuardTests
     }
 
     [TestCaseSource(nameof(Cases))]
-    public void The_client_uses_no_http_method_but_get_and_builds_exactly_one_request(ReadOnlyClientGuardCase guardCase)
+    public void The_client_uses_no_http_method_but_those_of_its_case_and_builds_exactly_one_request(ReadOnlyClientGuardCase guardCase)
     {
         var offenders = FilesOf(guardCase)
-            .Where(path => IsInfrastructureFile(guardCase, path) && !IsMethodPolicingFile(path) && UsesNonGetMethod(File.ReadAllText(path)))
+            .Where(path => IsInfrastructureFile(guardCase, path) && !IsMethodPolicingFile(path)
+                && MethodsOutside(File.ReadAllText(path), guardCase.Methods).Count > 0)
             .Select(RepositoryPaths.Relative)
             .ToList();
         var requestCounts = FilesOf(guardCase)
@@ -71,6 +72,35 @@ public class ReadOnlyClientGuardTests
     public void The_guard_detects_a_method_other_than_get(string source)
     {
         UsesNonGetMethod(source).ShouldBeTrue();
+    }
+
+    [TestCase("var r = new HttpRequestMessage(HttpMethod.Get, uri);", "GET")]
+    [TestCase("var r = new HttpRequestMessage(HttpMethod.Put, uri);", "PUT")]
+    [TestCase("var r = new HttpRequestMessage(HttpMethod.Delete, uri);", "DELETE")]
+    [TestCase("var r = new HttpRequestMessage(new HttpMethod(\"PATCH\"), uri);", "CUSTOM")]
+    [TestCase("await client.GetStringAsync(uri);", "GET")]
+    [TestCase("await client.PutAsJsonAsync(uri, body);", "PUT")]
+    [TestCase("await client.DeleteAsync(uri);", "DELETE")]
+    public void The_guard_detects_a_method_outside_a_post_only_case(string source, string expected)
+    {
+        MethodsOutside(source, ["POST"]).ShouldBe([expected]);
+    }
+
+    [TestCase("var r = new HttpRequestMessage(HttpMethod.Post, uri);")]
+    [TestCase("await client.PostAsync(uri, content);")]
+    [TestCase("await client.PostAsJsonAsync(uri, body);")]
+    [TestCase("/// <see cref=\"HttpMethod.Get\"/>\n// HttpMethod.Delete")]
+    public void The_guard_accepts_the_post_of_a_post_only_case_and_ignores_comments(string source)
+    {
+        MethodsOutside(source, ["POST"]).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void A_get_only_case_still_detects_a_post()
+    {
+        MethodsOutside("var r = new HttpRequestMessage(HttpMethod.Post, uri);", ReadOnlyClientGuardCases.Mastodon.Methods).ShouldBe(["POST"]);
+        MethodsOutside("var r = new HttpRequestMessage(HttpMethod.Get, uri);", ReadOnlyClientGuardCases.Mastodon.Methods).ShouldBeEmpty();
+        ReadOnlyClientGuardCases.Misskey.Methods.ShouldBe(["POST"]);
     }
 
     [Test]
@@ -104,7 +134,7 @@ public class ReadOnlyClientGuardTests
     public void Every_path_literal_in_the_provider_code_is_an_allowed_path(ReadOnlyClientGuardCase guardCase)
     {
         var offenders = FilesOf(guardCase)
-            .SelectMany(path => LiteralsOutsideAllowList(File.ReadAllText(path), guardCase.Templates)
+            .SelectMany(path => LiteralsOutsideAllowList(File.ReadAllText(path), guardCase.Templates, IsInfrastructureFile(guardCase, path))
                 .Select(literal => $"{RepositoryPaths.Relative(path)}: {literal}"))
             .ToList();
 
@@ -118,9 +148,21 @@ public class ReadOnlyClientGuardTests
     [TestCase("Send(\"/api/v1/notifications\");", "/api/v1/notifications")]
     [TestCase("Send($\"api/v2/notifications/{id}\");", "api/v2/notifications/{id}")]
     [TestCase("Send(\"v0/topstories.json\");", "v0/topstories.json")]
+    [TestCase("const string Path = \"api/i/read-all\";", "api/i/read-all")]
+    [TestCase("const string Path = \"api/notifications/mark-all-as-read\";", "api/notifications/mark-all-as-read")]
+    [TestCase("Send(\"/api/chat/messages/user-timeline\");", "/api/chat/messages/user-timeline")]
     public void The_guard_detects_a_literal_outside_the_allow_list(string source, string expected)
     {
         LiteralsOutsideAllowList(source, SampleTemplates).ShouldBe([expected]);
+    }
+
+    [Test]
+    public void The_api_path_marker_applies_to_infrastructure_files_only_not_to_the_apps_own_routes()
+    {
+        const string route = "[Route(\"api/misskey-accounts\")]";
+
+        LiteralsOutsideAllowList(route, SampleTemplates, inInfrastructure: true).ShouldBe(["api/misskey-accounts"]);
+        LiteralsOutsideAllowList(route, SampleTemplates, inInfrastructure: false).ShouldBeEmpty();
     }
 
     [Test]

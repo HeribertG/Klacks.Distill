@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Discourse;
 using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
+using Klacks.Distill.Api.Infrastructure.Misskey;
 using Klacks.Distill.Api.Infrastructure.Network;
 using Shouldly;
 
@@ -50,6 +51,7 @@ public class MessageContentToStringGuardTests
         "Klacks.Distill.Api.Infrastructure.HackerNews",
         "Klacks.Distill.Api.Infrastructure.Discourse",
         "Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation",
+        "Klacks.Distill.Api.Infrastructure.Misskey",
         "Klacks.Distill.Api.Application.Assistant",
         "Klacks.Distill.Api.Application.Assistant.Resources",
         "Klacks.Distill.Api.Application.Assistant.Skills",
@@ -168,6 +170,39 @@ public class MessageContentToStringGuardTests
             text.ShouldNotContain(Marker);
             text.ShouldNotContain(IdentityNameMarker);
             text.ShouldNotContain(IdentityAcctMarker);
+            text.ShouldNotContain(IdentityId);
+        }
+    }
+
+    [Test]
+    public void The_misskey_records_print_no_name_text_token_or_id()
+    {
+        const string noteId = "9abcdefghi1";
+        const string tokenMarker = "token-marker-8d2c";
+        var item = new AddressedNotification(
+            noteId, noteId, NetworkNotificationKind.Mention, IdentityNameMarker, IdentityAcctMarker, Marker, DateTime.UnixEpoch, false, null);
+        var page = new MisskeyNotificationPage([item], [noteId], 0, 1);
+        var answer = new MisskeyCheckAnswer(tokenMarker, IdentityId, IdentityNameMarker);
+
+        var texts = new[]
+        {
+            page.ToString(),
+            new MisskeyChatPage([item], [noteId], 0, 1).ToString(),
+            new MisskeyCandidate("note:" + noteId, item, [noteId]).ToString(),
+            new MisskeyServerInfo(IdentityNameMarker, "13.14.0").ToString(),
+            new MisskeyProbe(MisskeyProbeKind.Ok, IdentityNameMarker).ToString(),
+            answer.ToString(),
+            NetworkCallResult<MisskeyNotificationPage>.Ok(page).ToString(),
+            NetworkCallResult<MisskeyCheckAnswer?>.Ok(answer).ToString(),
+        };
+
+        foreach (var text in texts)
+        {
+            text.ShouldNotContain(noteId);
+            text.ShouldNotContain(Marker);
+            text.ShouldNotContain(IdentityNameMarker);
+            text.ShouldNotContain(IdentityAcctMarker);
+            text.ShouldNotContain(tokenMarker);
             text.ShouldNotContain(IdentityId);
         }
     }

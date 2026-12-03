@@ -10,7 +10,7 @@ namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
 /// No record of the application or domain layer or of the Telegram, linked-device, Mastodon, network, Hacker News, owner notification
-/// or Discourse (read and authorisation) infrastructure prints a secret: for every record
+/// Discourse (read and authorisation) or Misskey infrastructure prints a secret: for every record
 /// with a public string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name
 /// ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber, PhoneCodeHash, StoreKey, IdKey,
 /// StoreKeyBase64, LinkData, PairingCode, Phone, ProtectedKey or Nonce (directly, or on a class or
@@ -39,6 +39,7 @@ public class SecretToStringGuardTests
         "Klacks.Distill.Api.Infrastructure.Network", "Klacks.Distill.Api.Infrastructure.HackerNews",
         "Klacks.Distill.Api.Infrastructure.OwnerNotifications",
         "Klacks.Distill.Api.Infrastructure.Discourse", "Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation",
+        "Klacks.Distill.Api.Infrastructure.Misskey",
     ];
 
     [Test]
@@ -66,6 +67,20 @@ public class SecretToStringGuardTests
             .Where(type => IsRecord(type) && ScannedNamespaces.Any(scanned => type.Namespace?.StartsWith(scanned, StringComparison.Ordinal) == true))
             .Select(type => type.Name)
             .ShouldContain("TelegramBotSendBody");
+    }
+
+    [Test]
+    public void The_guard_scans_the_misskey_records_and_sees_the_token_of_the_check_answer()
+    {
+        var misskey = typeof(RenewSlackTokenCommand).Assembly.GetTypes()
+            .Where(type => IsRecord(type) && type.Namespace == "Klacks.Distill.Api.Infrastructure.Misskey")
+            .ToList();
+
+        misskey.Select(type => type.Name).ShouldContain("MisskeyCheckAnswer");
+        misskey.Select(type => type.Name).ShouldContain("MisskeyServerInfo");
+        misskey.Where(type => ScannedNamespaces.Any(scanned => type.Namespace!.StartsWith(scanned, StringComparison.Ordinal)))
+            .Count().ShouldBe(misskey.Count);
+        SecretMembers(misskey.Single(type => type.Name == "MisskeyCheckAnswer")).Select(member => member.Name).ShouldBe(["Token"]);
     }
 
     [Test]

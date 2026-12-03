@@ -155,6 +155,18 @@ public class DiscourseAuthorisationGuardHandlerTests
         await Refused(request);
     }
 
+    [Test]
+    public void A_synchronous_send_is_refused_even_on_an_allowed_route()
+    {
+        using var invoker = new HttpMessageInvoker(new DiscourseAuthorisationGuardHandler { InnerHandler = _forum }, disposeHandler: false);
+
+        Should.Throw<ReadOnlyRequestRefusedException>(() =>
+            invoker.Send(new HttpRequestMessage(HttpMethod.Get, Base + "site/basic-info.json"), CancellationToken.None));
+        Should.Throw<ReadOnlyRequestRefusedException>(() => invoker.Send(Post("user-api-key/device.json", "{\"a\":1}"), CancellationToken.None));
+
+        _forum.Requests.ShouldBeEmpty();
+    }
+
     private async Task Refused(HttpRequestMessage request) =>
         await Should.ThrowAsync<ReadOnlyRequestRefusedException>(() => _http.SendAsync(request));
 

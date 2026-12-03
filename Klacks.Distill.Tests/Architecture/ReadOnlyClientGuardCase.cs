@@ -18,6 +18,8 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <param name="ExcludedFolders">Infrastructure folders whose files are not part of the read-only client (the provider's separate
 /// authorisation flow, which has its own guard), or null for none</param>
 /// <param name="ExtraLogPlaceholders">Log placeholders this provider's files may use besides the shared ones, or null for none</param>
+/// <param name="AllowedMethods">The upper-case HTTP methods the provider's code may name (Misskey: POST only, every route with a body
+/// rule), or null for GET only</param>
 public sealed record ReadOnlyClientGuardCase(
     string Name,
     string Folder,
@@ -28,7 +30,10 @@ public sealed record ReadOnlyClientGuardCase(
     IReadOnlyList<string> Templates,
     string UserAgent,
     IReadOnlyList<string>? ExcludedFolders = null,
-    IReadOnlyList<string>? ExtraLogPlaceholders = null)
+    IReadOnlyList<string>? ExtraLogPlaceholders = null,
+    IReadOnlyList<string>? AllowedMethods = null)
 {
+    public IReadOnlyList<string> Methods => AllowedMethods ?? ["GET"];
+
     public override string ToString() => Name;
 }

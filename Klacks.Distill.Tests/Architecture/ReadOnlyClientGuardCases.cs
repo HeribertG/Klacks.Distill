@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Infrastructure.Discourse;
 using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
+using Klacks.Distill.Api.Infrastructure.Misskey;
 
 namespace Klacks.Distill.Tests.Architecture;
 
@@ -44,5 +45,18 @@ internal static class ReadOnlyClientGuardCases
         ["Infrastructure/DiscourseAuthorisation/"],
         ["State"]);
 
-    internal static IReadOnlyList<ReadOnlyClientGuardCase> All { get; } = [Mastodon, HackerNews, Discourse];
+    internal static readonly ReadOnlyClientGuardCase Misskey = new(
+        "Misskey",
+        "Infrastructure/Misskey/",
+        "Misskey",
+        "MisskeyApiClient.cs",
+        "MisskeyApiConstants.cs",
+        "MisskeyApiConstants.HttpClientName",
+        ["api/meta", "api/miauth/{session}/check", "api/i/notifications", "api/chat/history", "api/notes/show", "api/chat/messages/show"],
+        MisskeyApiConstants.UserAgent,
+        null,
+        ["AttemptId", "State"],
+        ["POST"]);
+
+    internal static IReadOnlyList<ReadOnlyClientGuardCase> All { get; } = [Mastodon, HackerNews, Discourse, Misskey];
 }

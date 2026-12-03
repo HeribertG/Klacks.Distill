@@ -15,6 +15,7 @@ public static class MisskeyVersionRule
 
     private const char Separator = '.';
     private const int PartCount = 3;
+    private const int PatchIndex = 2;
     private const int MaxPartDigits = 9;
     private static readonly char[] SuffixStarts = ['-', '+'];
 
@@ -40,7 +41,7 @@ public static class MisskeyVersionRule
             return null;
         }
 
-        return (Number(parts[0]), Number(parts[1]), Number(parts[2]));
+        return (Number(parts[0]), Number(parts[1]), Number(parts[PatchIndex]));
     }
 
     private static int Number(string digits) => int.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);

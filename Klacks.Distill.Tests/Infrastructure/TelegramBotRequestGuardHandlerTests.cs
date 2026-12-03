@@ -199,6 +199,19 @@ public class TelegramBotRequestGuardHandlerTests
         new TelegramBotRequestRefusedException().Message.ShouldNotContain(TelegramBotApiContract.BaseUri.Host);
     }
 
+    [Test]
+    public void A_synchronous_send_is_refused_even_on_an_allowed_call()
+    {
+        using var invoker = Invoker();
+        using var identity = new HttpRequestMessage(HttpMethod.Get, Url(TelegramBotApiContract.GetMe));
+        using var send = new HttpRequestMessage(HttpMethod.Post, Url(TelegramBotApiContract.SendMessage)) { Content = JsonContent.Create(new { text = "x" }) };
+
+        Should.Throw<TelegramBotRequestRefusedException>(() => invoker.Send(identity, CancellationToken.None));
+        Should.Throw<TelegramBotRequestRefusedException>(() => invoker.Send(send, CancellationToken.None));
+
+        _reached.ShouldBe(0);
+    }
+
     private static string Url(string method) => TelegramBotApiContract.BaseUrl + Token + "/" + method;
 
     private async Task ShouldRefuseAsync(HttpRequestMessage request)
