@@ -56,6 +56,8 @@ public class NotePurgeRuleTests
     [TestCase(10L, 10L, PurgeAction.Remove)]
     [TestCase(9L, 10L, PurgeAction.Remove)]
     [TestCase(11L, 10L, PurgeAction.Bare)]
+    [TestCase(1L, 0L, PurgeAction.Bare)]
+    [TestCase(42L, 41L, PurgeAction.Bare)]
     public void A_mail_reference_is_removed_only_when_the_position_has_reached_its_uid(long uid, long lastSeen, PurgeAction expected)
     {
         NotePurgeRule.ActionFor(Mail($"{StoredValidity}:{uid}", StoredValidity, lastSeen), Floor).ShouldBe(expected);

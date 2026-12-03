@@ -19,6 +19,12 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal List<long> FetchedUids { get; } = [];
 
+    internal long? FolderTopUid { get; set; }
+
+    internal HashSet<long> OutsideFirstReadWindowUids { get; } = [];
+
+    internal List<long?> ReceivedCursors { get; } = [];
+
     internal List<Guid> ReadAccountIds { get; } = [];
 
     internal List<Guid>? ReadOrder { get; set; }
@@ -40,6 +46,7 @@ internal sealed class FakeSourceReader : ISourceReader
         ReadAccountIds.Add(account.Id);
         ReadOrder?.Add(account.Id);
         ReceivedCredentials.Add(credential);
+        ReceivedCursors.Add(account.LastSeenUid);
         if (FailingAccounts.Contains(account.Id))
         {
             throw new IOException(FailureMessage);
@@ -53,7 +60,9 @@ internal sealed class FakeSourceReader : ISourceReader
 
         var all = MessagesByAccount.GetValueOrDefault(account.Id) ?? [];
         var fresh = all
-            .Where(message => account.LastSeenUid is null || message.Uid > account.LastSeenUid)
+            .Where(message => account.LastSeenUid is { } lastSeen
+                ? message.Uid > lastSeen
+                : !OutsideFirstReadWindowUids.Contains(message.Uid))
             .OrderBy(message => message.Uid)
             .ToList();
 
@@ -71,7 +80,7 @@ internal sealed class FakeSourceReader : ISourceReader
             FetchedUids.Add(message.Uid);
         }
 
-        return Task.FromResult(new SourceFetchResult(UidValidity, readable, unreadableUid));
+        return Task.FromResult(new SourceFetchResult(UidValidity, readable, unreadableUid, FolderTopUid));
     }
 
     public Task<StoredMessageFetch> FetchStoredAsync(

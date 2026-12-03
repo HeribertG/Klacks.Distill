@@ -39,6 +39,7 @@ public class DistillPipelineTests
     private const string SecondAccessToken = "second-access-marker-7d6e";
     private const int TokenLifetimeSeconds = 3600;
     private const long StoredPosition = 100;
+    private const long FolderTop = 41;
     private const string StoredSenderName = "Bulk sender";
     private const string StoredSenderAddress = "news@example.org";
     private const string KeptMessageId = "<kept-marker@example.org>";
@@ -371,6 +372,138 @@ public class DistillPipelineTests
         (await check.MessageRefs.SingleAsync()).State.ShouldBe(ProcessingState.Bulk);
         (await check.MessageNotes.CountAsync()).ShouldBe(0);
         (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(10);
+    }
+
+    [Test]
+    public async Task An_empty_first_run_stores_the_top_of_the_folder_as_the_position()
+    {
+        _reader.FolderTopUid = FolderTop;
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var account = await check.SourceAccounts.SingleAsync();
+        account.LastSeenUid.ShouldBe(FolderTop);
+        account.UidValidity.ShouldBe(FakeSourceReader.UidValidity);
+    }
+
+    [Test]
+    public async Task A_mail_that_arrived_after_an_empty_first_run_is_read_by_uid_even_when_it_left_the_first_read_window()
+    {
+        _reader.FolderTopUid = FolderTop;
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+        _reader.MessagesByAccount[AccountA] = [Message(FolderTop + 1)];
+        _reader.OutsideFirstReadWindowUids.Add(FolderTop + 1);
+        _reader.FolderTopUid = FolderTop + 1;
+
+        var second = await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        _reader.ReceivedCursors.ShouldBe([null, FolderTop]);
+        second.Distilled.ShouldBe(1);
+        _distiller.DistilledUids.ShouldBe([FolderTop + 1]);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(FolderTop + 1);
+    }
+
+    [Test]
+    public async Task An_empty_first_run_on_an_empty_folder_stores_position_zero()
+    {
+        _reader.FolderTopUid = 0;
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task An_empty_first_run_without_a_known_top_keeps_no_position()
+    {
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_new_uid_validity_with_an_empty_window_stores_the_new_validity_with_the_top()
+    {
+        await _context.SourceAccounts.Where(account => account.Id == AccountA).ExecuteUpdateAsync(setters => setters
+            .SetProperty(account => account.UidValidity, FakeSourceReader.UidValidity - 1)
+            .SetProperty(account => account.LastSeenUid, StoredPosition));
+        _reader.FolderTopUid = FolderTop;
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        var account = await check.SourceAccounts.SingleAsync();
+        account.UidValidity.ShouldBe(FakeSourceReader.UidValidity);
+        account.LastSeenUid.ShouldBe(FolderTop);
+    }
+
+    [Test]
+    public async Task A_stored_position_is_not_moved_to_the_top_by_an_empty_run()
+    {
+        await _context.SourceAccounts.Where(account => account.Id == AccountA).ExecuteUpdateAsync(setters => setters
+            .SetProperty(account => account.UidValidity, FakeSourceReader.UidValidity)
+            .SetProperty(account => account.LastSeenUid, StoredPosition));
+        _reader.FolderTopUid = StoredPosition + FolderTop;
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(StoredPosition);
+    }
+
+    [Test]
+    public async Task Read_messages_set_the_position_to_the_highest_processed_uid_never_to_the_top()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
+        _reader.FolderTopUid = FolderTop;
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBe(11);
+    }
+
+    [Test]
+    public async Task A_blocked_first_message_keeps_the_position_empty_although_the_top_is_known()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
+        _reader.FolderTopUid = FolderTop;
+        _distiller.UidsWithoutNote.Add(10);
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Messages_waiting_for_a_model_keep_the_position_empty_although_the_top_is_known()
+    {
+        _llmFactory.Configured = false;
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+        _reader.FolderTopUid = FolderTop;
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_unreadable_first_message_keeps_the_position_empty_although_the_top_is_known()
+    {
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+        _reader.UnreadableUids.Add(10);
+        _reader.FolderTopUid = FolderTop;
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SourceAccounts.SingleAsync()).LastSeenUid.ShouldBeNull();
     }
 
     [Test]

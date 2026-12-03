@@ -26,6 +26,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// (<see cref="MessageProcessor.ProbeUsageAsync"/>), which opens the gate again when the usage table accepts it, and the gate closes in
 /// the middle of a pass as soon as the breaker trips, for the new messages, the bulk pre-check, the stored-bulk re-check and the chat
 /// accounts alike. A failing account never stops the other accounts.
+/// A mailbox pass that read nothing (no message, no unreadable one) and has no position under the folder's UID validity (a first read,
+/// or a new UID validity) stores the folder's top UID (<see cref="SourceFetchResult.FolderTopUid"/>) as the position, when the reader
+/// knows it, so later passes read by UID and a quiet mailbox never loses a mail to the date window of the first read.
 /// An account whose login credential cannot be produced (stored secret unreadable, Microsoft sign-in needed, not configured or not
 /// reachable) is not read and uses no attempt; its last error names the reason and its mailbox position stays. When the mail server
 /// refuses an access token, the token is dropped and the account is read exactly once more with a new one; a second refusal is recorded
@@ -258,6 +261,11 @@ public sealed class DistillPipeline(
             && await ProcessUnreadableAsync(account, fetch.UidValidity, unreadableUid, counters, cancellationToken))
         {
             lastSeen = unreadableUid;
+        }
+
+        if (lastSeen is null && fetch.Messages.Count == 0 && fetch.UnreadableUid is null)
+        {
+            lastSeen = fetch.FolderTopUid;
         }
 
         await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, passError, clock.UtcNow, cancellationToken);
