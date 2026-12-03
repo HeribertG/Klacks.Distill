@@ -160,7 +160,10 @@ internal sealed class DistillApiFactory(
         builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(Logs)));
         builder.ConfigureTestServices(services =>
         {
-            var polling = services.Where(descriptor => descriptor.ImplementationType == typeof(DistillPollingService)).ToList();
+            var polling = services
+                .Where(descriptor => descriptor.ImplementationType == typeof(DistillPollingService)
+                    || descriptor.ImplementationType == typeof(OwnerNotificationService))
+                .ToList();
             foreach (var descriptor in polling)
             {
                 services.Remove(descriptor);

@@ -13,7 +13,11 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="DeadlineLookaheadDays"/> day(s) ahead, and the shape of the event keys (ids and dates only).
 /// <see cref="FetchFailureIgnoredErrors"/> lists the account error codes that are no fetch failure, <see cref="SignInLostErrorTypeNames"/>
 /// the exception type names a pass writes when the stored credential is refused or unreadable, and <see cref="FetchEvidenceMaxAgeMinutes"/>
-/// how old the last read of a pass-read account may be for its error to count as a current fetch failure.
+/// how old the last read of a pass-read account may be for its error to count as a current fetch failure. The service ticks every
+/// <see cref="TickSeconds"/> seconds and cuts a tick after <see cref="TickTimeLimitSeconds"/>; a failed delivery that may be tried
+/// again waits <see cref="RetryMinutes"/> minutes (a flood wait of the bot service counts instead when it is longer, up to
+/// <see cref="MaxRetryAfterSeconds"/> seconds), a refused one <see cref="RefusedRetryMinutes"/> minutes; the owner's test message
+/// may be sent once per <see cref="TestCooldownSeconds"/> seconds.
 /// </summary>
 public static class OwnerNotificationRules
 {
@@ -25,6 +29,13 @@ public static class OwnerNotificationRules
     public const int FetchEvidenceMaxAgeMinutes = 45;
     public const int DeadlineLookaheadDays = 1;
     public const int EventRetentionDays = 30;
+
+    public const int TickSeconds = 60;
+    public const int TickTimeLimitSeconds = 30;
+    public const int RetryMinutes = 10;
+    public const int RefusedRetryMinutes = 60;
+    public const int MaxRetryAfterSeconds = 3600;
+    public const int TestCooldownSeconds = 60;
 
     public const string KeyDeadline = "deadline";
     public const string KeySignIn = "signin";

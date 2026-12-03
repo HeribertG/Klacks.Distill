@@ -4,7 +4,9 @@ namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
 /// A clock that moves only when a test calls <see cref="Advance"/>; timers created through it (for example the one behind a
-/// cancellation source with a time limit) fire synchronously inside <see cref="Advance"/> once their due time is reached.
+/// cancellation source with a time limit) fire synchronously inside <see cref="Advance"/> once their due time is reached, and a
+/// timer with a period (the one behind a periodic timer) is armed again one period after the time it fired at, fires at most once
+/// per <see cref="Advance"/>.
 /// </summary>
 /// <param name="start">The starting instant</param>
 internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
@@ -76,7 +78,7 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
             due = _timers.Where(timer => timer.DueAt is { } at && at <= _now).ToList();
             foreach (var timer in due)
             {
-                timer.DueAt = null;
+                timer.DueAt = timer.Period is { } period ? _now + period : null;
             }
         }
 
@@ -90,13 +92,20 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     {
         internal DateTimeOffset? DueAt { get; set; }
 
+        internal TimeSpan? Period { get; private set; }
+
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
             DueAt = dueTime == Timeout.InfiniteTimeSpan ? null : owner.GetUtcNow() + dueTime;
+            Period = period == Timeout.InfiniteTimeSpan || period == TimeSpan.Zero ? null : period;
             return true;
         }
 
-        public void Dispose() => DueAt = null;
+        public void Dispose()
+        {
+            DueAt = null;
+            Period = null;
+        }
 
         public ValueTask DisposeAsync()
         {
