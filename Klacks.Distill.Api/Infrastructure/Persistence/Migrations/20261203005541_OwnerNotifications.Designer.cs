@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(DistillDbContext))]
-    [Migration("20261202221853_OwnerNotifications")]
+    [Migration("20261203005541_OwnerNotifications")]
     partial class OwnerNotifications
     {
         /// <inheritdoc />
@@ -123,6 +123,12 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AutoPollingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("auto_polling_enabled");
+
                     b.Property<int?>("DailyTokenBudget")
                         .HasColumnType("integer")
                         .HasColumnName("daily_token_budget");
@@ -131,6 +137,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("note_language");
+
+                    b.Property<int?>("PollIntervalMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("poll_interval_minutes");
 
                     b.Property<DateTime>("UpdatedUtc")
                         .HasColumnType("timestamp with time zone")
@@ -998,28 +1008,13 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("engine");
 
-                    b.Property<string>("LocalSttUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("local_stt_url");
-
-                    b.Property<string>("ProtectedApiKey")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)")
-                        .HasColumnName("protected_api_key");
-
                     b.Property<string>("ReplyVoice")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
-                        .HasDefaultValue("supertonic:F1")
                         .HasColumnName("reply_voice");
 
-                    b.Property<bool>("SpokenReplies")
-                        .ValueGeneratedOnAdd()
+                    b.Property<bool?>("SpokenReplies")
                         .HasColumnType("boolean")
-                        .HasDefaultValue(true)
                         .HasColumnName("spoken_replies");
 
                     b.Property<DateTime>("UpdatedUtc")
