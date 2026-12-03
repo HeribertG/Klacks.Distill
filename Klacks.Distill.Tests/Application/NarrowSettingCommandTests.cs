@@ -17,7 +17,7 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The narrow commands the assistant's actions send: each changes exactly its own field, returns the effective value before the
-/// change, refuses a value outside its domain without writing, and never touches engine, address or key.
+/// change, refuses a value outside its domain without writing, and never touches the engine; without a stored row the other speech value stays unset.
 /// </summary>
 [TestFixture]
 public class NarrowSettingCommandTests
@@ -89,23 +89,21 @@ public class NarrowSettingCommandTests
     }
 
     [Test]
-    public async Task Set_spoken_replies_never_changes_engine_address_or_key()
+    public async Task Set_spoken_replies_never_changes_engine_or_voice()
     {
         _speech.Stored = StoredSpeech();
 
         var before = await SpokenHandler().Handle(new SetSpokenRepliesCommand(false), CancellationToken.None);
 
         before.ShouldBeTrue();
-        _speech.Stored.SpokenReplies.ShouldBeFalse();
+        _speech.Stored.SpokenReplies.ShouldBe(false);
         _speech.Stored.Engine.ShouldBe(SpeechEngine.None);
-        _speech.Stored.LocalSttUrl.ShouldBe("https://stt.example.test/");
-        _speech.Stored.ProtectedApiKey.ShouldBe("protected-key");
         _speech.Stored.ReplyVoice.ShouldBe("supertonic:M2");
         _speech.Stored.UpdatedUtc.ShouldBe(Now);
     }
 
     [Test]
-    public async Task Set_voice_never_changes_engine_address_key_or_switch()
+    public async Task Set_voice_never_changes_engine_or_switch()
     {
         _speech.Stored = StoredSpeech();
 
@@ -114,19 +112,18 @@ public class NarrowSettingCommandTests
         before.ShouldBe("supertonic:M2");
         _speech.Stored.ReplyVoice.ShouldBe("supertonic:F3");
         _speech.Stored.Engine.ShouldBe(SpeechEngine.None);
-        _speech.Stored.SpokenReplies.ShouldBeTrue();
-        _speech.Stored.LocalSttUrl.ShouldBe("https://stt.example.test/");
-        _speech.Stored.ProtectedApiKey.ShouldBe("protected-key");
+        _speech.Stored.SpokenReplies.ShouldBe(true);
     }
 
     [Test]
-    public async Task Without_a_stored_row_the_defaults_are_stored_with_the_new_value()
+    public async Task Without_a_stored_row_only_the_engine_and_the_new_value_are_stored()
     {
         var before = await VoiceHandler().Handle(new SetReplyVoiceCommand("supertonic:F3"), CancellationToken.None);
 
         before.ShouldBe(SpeechVoiceIds.Default);
         _speech.Stored.ShouldNotBeNull();
         _speech.Stored.ReplyVoice.ShouldBe("supertonic:F3");
+        _speech.Stored.SpokenReplies.ShouldBeNull();
         _speech.Stored.Engine.ShouldBe(SpeechEngine.LocalStt);
     }
 
@@ -146,8 +143,6 @@ public class NarrowSettingCommandTests
     {
         Id = SingleRowIds.SpeechSetting,
         Engine = SpeechEngine.None,
-        LocalSttUrl = "https://stt.example.test/",
-        ProtectedApiKey = "protected-key",
         SpokenReplies = true,
         ReplyVoice = "supertonic:M2",
         UpdatedUtc = Now.AddDays(-1),

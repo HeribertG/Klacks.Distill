@@ -69,7 +69,7 @@ public class NarrowSettingWriteTests
         await using var check = TestDatabase.CreateContext();
         var row = await check.SpeechSettings.AsNoTracking().SingleAsync();
         row.Engine.ShouldBe(SpeechEngine.None);
-        row.SpokenReplies.ShouldBeFalse();
+        row.SpokenReplies.ShouldBe(false);
         row.ReplyVoice.ShouldBe("supertonic:F2");
         row.UpdatedUtc.ShouldBe(Second);
     }

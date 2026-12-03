@@ -8,8 +8,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Switches spoken replies on or off and changes nothing else: a stored row gets only this column; without one the defaults of
-/// <see cref="LocalSpeechTarget"/> are stored with the new switch. The time of the change is the UTC system time.
+/// Switches spoken replies on or off and changes nothing else: a stored row gets only this column; without one a row is stored with
+/// the engine of <see cref="LocalSpeechTarget"/> and the new switch, the voice left unset so its default keeps applying. The time of the change is the UTC system time.
 /// </summary>
 /// <param name="repository">Reads and writes the single speech settings row</param>
 /// <param name="target">Supplies the defaults</param>
@@ -23,7 +23,7 @@ public sealed class SetSpokenRepliesCommandHandler(ISpeechSettingsRepository rep
         var now = time.GetUtcNow().UtcDateTime;
         if (!await repository.UpdateSpokenRepliesAsync(request.SpokenReplies, now, cancellationToken))
         {
-            await repository.SaveAsync(current.Engine, request.SpokenReplies, current.ReplyVoice, now, cancellationToken);
+            await repository.SaveAsync(current.Engine, request.SpokenReplies, null, now, cancellationToken);
         }
 
         return current.SpokenReplies;

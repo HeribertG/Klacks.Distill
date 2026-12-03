@@ -9,8 +9,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Changes the voice that reads the answers and nothing else: a stored row gets only this column; without one the defaults of
-/// <see cref="LocalSpeechTarget"/> are stored with the new voice. A voice outside <see cref="SpeechVoiceIds.All"/> is refused with an
+/// Changes the voice that reads the answers and nothing else: a stored row gets only this column; without one a row is stored
+/// with the engine of <see cref="LocalSpeechTarget"/> and the new voice, the switch left unset so its default keeps applying. A voice outside <see cref="SpeechVoiceIds.All"/> is refused with an
 /// exception, nothing is written then. The time of the change is the UTC system time.
 /// </summary>
 /// <param name="repository">Reads and writes the single speech settings row</param>
@@ -30,7 +30,7 @@ public sealed class SetReplyVoiceCommandHandler(ISpeechSettingsRepository reposi
         var now = time.GetUtcNow().UtcDateTime;
         if (!await repository.UpdateReplyVoiceAsync(request.ReplyVoice, now, cancellationToken))
         {
-            await repository.SaveAsync(current.Engine, current.SpokenReplies, request.ReplyVoice, now, cancellationToken);
+            await repository.SaveAsync(current.Engine, null, request.ReplyVoice, now, cancellationToken);
         }
 
         return current.ReplyVoice;
