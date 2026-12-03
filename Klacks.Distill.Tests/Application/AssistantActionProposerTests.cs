@@ -14,7 +14,8 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// The proposer and the action skills: a proposal stores the value and the value before and tells the model only to wait for the owner;
 /// the card's topics come from the repository by id; an unknown or invisible id, a value outside its domain or more than twenty ids
-/// propose nothing; fetch, not done and kept open run at once; each kind runs at most once per turn.
+/// propose nothing; fetch, not done and kept open run at once; each kind runs at most once per turn, and a refused call does not use up
+/// that one call; a missing done or kept_open counts as the direction that needs the owner.
 /// </summary>
 [TestFixture]
 public class AssistantActionProposerTests
@@ -136,6 +137,35 @@ public class AssistantActionProposerTests
             .Success.ShouldBeTrue();
 
         _world.Commands.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_refused_call_does_not_use_up_the_turns_call_of_its_kind()
+    {
+        var proposer = _world.Proposer();
+
+        (await proposer.ProposeAsync(new AssistantActionRequest(AssistantActionKind.DailyTokenLimit, [], "-1"), CancellationToken.None))
+            .ErrorCode.ShouldBe(AssistantSkillErrors.InvalidParameter);
+        (await proposer.ProposeAsync(new AssistantActionRequest(AssistantActionKind.DailyTokenLimit, [], "5000"), CancellationToken.None))
+            .Success.ShouldBeTrue();
+
+        _world.Store.Current()!.Value.ShouldBe("5000");
+    }
+
+    [Test]
+    public async Task A_missing_flag_counts_as_the_direction_that_needs_the_owner()
+    {
+        var done = _world.AddNote();
+        var keptOpen = _world.AddNote(keptOpen: true);
+
+        await new SetNotesDoneSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.NoteIds, Ids(done))), CancellationToken.None);
+        _world.Store.Current()!.Value.ShouldBe("true");
+        _world.Turn = new();
+        await new SetNotesKeptOpenSkill(_world.Proposer())
+            .ExecuteAsync(Call((AssistantSkillParameterNames.NoteIds, Ids(keptOpen))), CancellationToken.None);
+
+        _world.Store.Current()!.Value.ShouldBe("false");
+        _world.Commands.ShouldBeEmpty();
     }
 
     [Test]

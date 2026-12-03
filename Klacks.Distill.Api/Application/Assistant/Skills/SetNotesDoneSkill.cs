@@ -9,7 +9,8 @@ using Klacks.Distill.Api.Domain.Models.Assistant;
 namespace Klacks.Distill.Api.Application.Assistant.Skills;
 
 /// <summary>
-/// Marks notes done (proposed, the owner confirms) or not done (runs at once, with an undo card).
+/// Marks notes done (proposed, the owner confirms) or not done (runs at once, with an undo card). A missing or unreadable done
+/// counts as true, the direction that needs the owner.
 /// </summary>
 /// <param name="proposer">Proposes the action or runs it when it is direct</param>
 public sealed class SetNotesDoneSkill(IAssistantActionProposer proposer) : IAssistantActionSkill
@@ -20,6 +21,8 @@ public sealed class SetNotesDoneSkill(IAssistantActionProposer proposer) : IAssi
     public string Name => AssistantSkillNames.SetNotesDone;
 
     public string Description => Text;
+
+    private const bool WhenMissing = true;
 
     public IReadOnlyList<SkillParameter> Parameters =>
     [
@@ -34,7 +37,7 @@ public sealed class SetNotesDoneSkill(IAssistantActionProposer proposer) : IAssi
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
         AssistantIdListReader.TryRead(parameters.GetValueOrDefault(AssistantSkillParameterNames.NoteIds), out var ids);
-        var done = SkillParameterReader.Read<bool>(parameters, AssistantSkillParameterNames.Done);
+        var done = SkillParameterReader.Read(parameters, AssistantSkillParameterNames.Done, WhenMissing);
         return proposer.ProposeAsync(new AssistantActionRequest(ActionKind, ids, AssistantActionFlag.Of(done)), cancellationToken);
     }
 }

@@ -10,6 +10,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 
 /// <summary>
 /// Keeps notes open (runs at once, with an undo card) or stops keeping them open (proposed, the owner confirms).
+/// A missing or unreadable kept_open counts as false, the direction that needs the owner.
 /// </summary>
 /// <param name="proposer">Proposes the action or runs it when it is direct</param>
 public sealed class SetNotesKeptOpenSkill(IAssistantActionProposer proposer) : IAssistantActionSkill
@@ -20,6 +21,8 @@ public sealed class SetNotesKeptOpenSkill(IAssistantActionProposer proposer) : I
     public string Name => AssistantSkillNames.SetNotesKeptOpen;
 
     public string Description => Text;
+
+    private const bool WhenMissing = false;
 
     public IReadOnlyList<SkillParameter> Parameters =>
     [
@@ -34,7 +37,7 @@ public sealed class SetNotesKeptOpenSkill(IAssistantActionProposer proposer) : I
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
         AssistantIdListReader.TryRead(parameters.GetValueOrDefault(AssistantSkillParameterNames.NoteIds), out var ids);
-        var keptOpen = SkillParameterReader.Read<bool>(parameters, AssistantSkillParameterNames.KeptOpen);
+        var keptOpen = SkillParameterReader.Read(parameters, AssistantSkillParameterNames.KeptOpen, WhenMissing);
         return proposer.ProposeAsync(new AssistantActionRequest(ActionKind, ids, AssistantActionFlag.Of(keptOpen)), cancellationToken);
     }
 }

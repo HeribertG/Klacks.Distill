@@ -11,8 +11,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 
 /// <summary>
 /// Turns a checked action request into a proposal or, for the direct kinds and directions of <see cref="AssistantActionClassTable"/>,
-/// into an action that runs at once through the action service. Each kind runs at most once per turn (a second call gets OneActionPerTurn
-/// and nothing happens). The value must fit the domain of its kind and every note must be one the assistant may see, otherwise the
+/// into an action that runs at once through the action service. Each kind runs at most once per turn (a second valid call gets
+/// OneActionPerTurn and nothing happens; a refused call does not use up the turn's one call of its kind). The value must fit the domain of its kind and every note must be one the assistant may see, otherwise the
 /// whole call is refused (InvalidParameter, InvalidId) and nothing is proposed. A proposal stores the value before (for the card) and
 /// the topics read by id, replaces an open proposal and ends the turn; the model is told only that the owner must confirm.
 /// </summary>
@@ -32,11 +32,6 @@ public sealed class AssistantActionProposer(
 {
     public async Task<SkillResult> ProposeAsync(AssistantActionRequest request, CancellationToken cancellationToken)
     {
-        if (!turn.TryUse(request.Kind))
-        {
-            return SkillResult.Failure(AssistantSkillErrors.OneActionPerTurn);
-        }
-
         var isNoteKind = request.Kind is AssistantActionKind.NotesDone or AssistantActionKind.NotesKeptOpen;
         if (!AssistantActionValueRules.IsValid(request.Kind, request.Value)
             || request.TargetIds.Count > AssistantActionDefaults.MaxTargets
@@ -55,6 +50,11 @@ public sealed class AssistantActionProposer(
             }
 
             cards.Add(new AssistantActionNote(note.Id, note.Topic));
+        }
+
+        if (!turn.TryUse(request.Kind))
+        {
+            return SkillResult.Failure(AssistantSkillErrors.OneActionPerTurn);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
