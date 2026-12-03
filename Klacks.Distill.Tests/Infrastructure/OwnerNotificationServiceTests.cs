@@ -54,10 +54,10 @@ public class OwnerNotificationServiceTests
         _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs(_ =>
         {
             _detected.Release();
-            return Task.FromResult<IReadOnlyList<(Guid NoteId, DateOnly Deadline)>>([]);
+            return Task.FromResult<IReadOnlyList<OpenNoteDeadline>>([]);
         });
         _source.ListEnabledAccountStatesAsync(default).ReturnsForAnyArgs(
-            Task.FromResult<IReadOnlyList<(Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError, DateTime? LastSyncUtc)>>([]));
+            Task.FromResult<IReadOnlyList<EnabledAccountState>>([]));
         _store = new InMemoryOwnerNotificationDispatchStore(Token, ChatId);
         _channel = new ScriptedOwnerNotificationChannel();
         _logs = new LogCapture();
@@ -121,7 +121,7 @@ public class OwnerNotificationServiceTests
         _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs(_ =>
         {
             _detected.Release();
-            return Task.FromException<IReadOnlyList<(Guid NoteId, DateOnly Deadline)>>(new InvalidOperationException(FailureMarker));
+            return Task.FromException<IReadOnlyList<OpenNoteDeadline>>(new InvalidOperationException(FailureMarker));
         });
         await using var provider = Provider();
         using var service = Service(provider);
@@ -176,7 +176,7 @@ public class OwnerNotificationServiceTests
         {
             _detected.Release();
             await Task.Delay(Timeout.Infinite, call.ArgAt<CancellationToken>(3));
-            return (IReadOnlyList<(Guid NoteId, DateOnly Deadline)>)[];
+            return (IReadOnlyList<OpenNoteDeadline>)[];
         });
         while (await _detected.WaitAsync(0))
         {
@@ -344,8 +344,8 @@ public class OwnerNotificationServiceTests
 
     private void AccountNeedsSignIn() =>
         _source.ListEnabledAccountStatesAsync(default).ReturnsForAnyArgs(
-            Task.FromResult<IReadOnlyList<(Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError, DateTime? LastSyncUtc)>>(
-                [(Guid.NewGuid(), SourceKind.Imap, true, null, null)]));
+            Task.FromResult<IReadOnlyList<EnabledAccountState>>(
+                [new EnabledAccountState(Guid.NewGuid(), SourceKind.Imap, true, null, null)]));
 
     private async Task Ticked() => (await _detected.WaitAsync(TimeSpan.FromSeconds(GuardSeconds))).ShouldBeTrue();
 

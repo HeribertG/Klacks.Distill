@@ -6,12 +6,14 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// Stores the single owner-notification settings row. Every write creates the row first when it does not exist, so two first writes
-/// that race both succeed. The dispatch columns (last sent, next attempt) are never written here, only by <see cref="OwnerNotificationEventRepository"/>.
+/// Stores the single owner-notification settings row. Every write is tried as an update first; when the row does not exist it is
+/// created and the update is repeated, so two first writes that race both succeed (<see cref="OwnerNotificationSettingRow"/>). The
+/// dispatch columns (last sent, next attempt) are never written here, only by <see cref="OwnerNotificationEventRepository"/>.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 /// <param name="timeProvider">Names now for the update time</param>
@@ -22,25 +24,18 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
             .FirstOrDefaultAsync(setting => setting.Id == SingleRowIds.OwnerNotificationSetting, cancellationToken)
         ?? new OwnerNotificationSetting { Id = SingleRowIds.OwnerNotificationSetting };
 
-    public async Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken)
-    {
-        var now = Now();
-        await OwnerNotificationSettingRow.EnsureAsync(context, now, cancellationToken);
-        await Row().ExecuteUpdateAsync(
-            setters => setters
+    public Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken) =>
+        WriteAsync(
+            now => setters => setters
                 .SetProperty(setting => setting.TelegramEnabled, telegramEnabled)
                 .SetProperty(setting => setting.Language, language)
                 .SetProperty(setting => setting.LinkBaseUrl, linkBaseUrl)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
-    }
 
-    public async Task SaveBotAsync(string protectedBotToken, string botUserName, CancellationToken cancellationToken)
-    {
-        var now = Now();
-        await OwnerNotificationSettingRow.EnsureAsync(context, now, cancellationToken);
-        await Row().ExecuteUpdateAsync(
-            setters => setters
+    public Task SaveBotAsync(string protectedBotToken, string botUserName, CancellationToken cancellationToken) =>
+        WriteAsync(
+            now => setters => setters
                 .SetProperty(setting => setting.ProtectedBotToken, protectedBotToken)
                 .SetProperty(setting => setting.BotUserName, botUserName)
                 .SetProperty(setting => setting.ChatId, (long?)null)
@@ -48,14 +43,10 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.NotConfigured)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
-    }
 
-    public async Task RemoveBotAsync(CancellationToken cancellationToken)
-    {
-        var now = Now();
-        await OwnerNotificationSettingRow.EnsureAsync(context, now, cancellationToken);
-        await Row().ExecuteUpdateAsync(
-            setters => setters
+    public Task RemoveBotAsync(CancellationToken cancellationToken) =>
+        WriteAsync(
+            now => setters => setters
                 .SetProperty(setting => setting.ProtectedBotToken, (string?)null)
                 .SetProperty(setting => setting.BotUserName, (string?)null)
                 .SetProperty(setting => setting.ChatId, (long?)null)
@@ -63,33 +54,24 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.NotConfigured)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
-    }
 
-    public async Task SavePairedChatAsync(long chatId, DateTime pairedUtc, CancellationToken cancellationToken)
-    {
-        var now = Now();
-        await OwnerNotificationSettingRow.EnsureAsync(context, now, cancellationToken);
-        await Row().ExecuteUpdateAsync(
-            setters => setters
+    public Task SavePairedChatAsync(long chatId, DateTime pairedUtc, CancellationToken cancellationToken) =>
+        WriteAsync(
+            now => setters => setters
                 .SetProperty(setting => setting.ChatId, (long?)chatId)
                 .SetProperty(setting => setting.PairedUtc, (DateTime?)pairedUtc)
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.Ready)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
-    }
 
-    public async Task RemovePairedChatAsync(CancellationToken cancellationToken)
-    {
-        var now = Now();
-        await OwnerNotificationSettingRow.EnsureAsync(context, now, cancellationToken);
-        await Row().ExecuteUpdateAsync(
-            setters => setters
+    public Task RemovePairedChatAsync(CancellationToken cancellationToken) =>
+        WriteAsync(
+            now => setters => setters
                 .SetProperty(setting => setting.ChatId, (long?)null)
                 .SetProperty(setting => setting.PairedUtc, (DateTime?)null)
                 .SetProperty(setting => setting.ChannelState, OwnerNotificationChannelState.NotConfigured)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
-    }
 
     public async Task<bool> SaveChannelStateAsync(
         OwnerNotificationChannelState state, string usedProtectedBotToken, long usedChatId, CancellationToken cancellationToken)
@@ -103,6 +85,14 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                     .SetProperty(setting => setting.UpdatedUtc, now),
                 cancellationToken);
         return updated > 0;
+    }
+
+    private Task WriteAsync(
+        Func<DateTime, Action<UpdateSettersBuilder<OwnerNotificationSetting>>> setters, CancellationToken cancellationToken)
+    {
+        var now = Now();
+        return OwnerNotificationSettingRow.UpdateOrCreateAsync(
+            context, now, () => Row().ExecuteUpdateAsync(setters(now), cancellationToken), cancellationToken);
     }
 
     private DateTime Now() => timeProvider.GetUtcNow().UtcDateTime;

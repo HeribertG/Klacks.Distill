@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
@@ -35,7 +36,7 @@ public sealed class GetOwnerNotificationSettingsQueryHandler(IOwnerNotificationS
             setting.LinkBaseUrl,
             setting.ChannelState,
             setting.LastSentUtc,
-            string.Format(System.Globalization.CultureInfo.InvariantCulture, OwnerNotificationRules.QuietHoursFormat, OwnerNotificationRules.QuietStartHour, OwnerNotificationRules.QuietEndHour),
+            string.Format(CultureInfo.InvariantCulture, OwnerNotificationRules.QuietHoursFormat, OwnerNotificationRules.QuietStartHour, OwnerNotificationRules.QuietEndHour),
             options.Value.TimeZoneId);
     }
 }

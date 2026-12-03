@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Application.Resources;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
 
@@ -16,12 +16,12 @@ public interface IOwnerNotificationConditionSource
     /// <param name="from">First calendar day of the range</param>
     /// <param name="to">Last calendar day of the range</param>
     /// <param name="nowUtc">The instant at which a note counts as expired</param>
-    Task<IReadOnlyList<(Guid NoteId, DateOnly Deadline)>> ListOpenDeadlinesAsync(
+    Task<IReadOnlyList<OpenNoteDeadline>> ListOpenDeadlinesAsync(
         DateOnly from, DateOnly to, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>
     /// The sign-in flag, the last error code or exception type name and the time of the last read of every enabled source account.
     /// </summary>
-    Task<IReadOnlyList<(Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError, DateTime? LastSyncUtc)>> ListEnabledAccountStatesAsync(
+    Task<IReadOnlyList<EnabledAccountState>> ListEnabledAccountStatesAsync(
         CancellationToken cancellationToken);
 }

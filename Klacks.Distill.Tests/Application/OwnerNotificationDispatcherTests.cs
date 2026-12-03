@@ -358,18 +358,28 @@ public class OwnerNotificationDispatcherTests
     }
 
     [Test]
-    public async Task A_failure_while_the_message_is_prepared_reverts_the_reservation_and_passes_the_exception_on()
+    public async Task The_message_counts_only_the_due_unreported_rows()
     {
-        _store.Rows.Add(Row(OwnerNotificationKind.SignInLost, dueUtc: Utc(7, 0)));
-        _store.ReservationFilter = reservation => reservation with { Rows = new FirstReadThrowsList(reservation.Rows) };
+        var reported = Row(OwnerNotificationKind.SignInLost, dueUtc: Utc(5, 0));
+        reported.ReportedUtc = Utc(6, 0);
+        _store.Rows.Add(reported);
+        _store.Rows.Add(Row(OwnerNotificationKind.DeadlineSoon, dueUtc: Utc(7, 0)));
+        _store.Rows.Add(Row(OwnerNotificationKind.BudgetUsedUp, dueUtc: Utc(9, 0)));
 
-        await Should.ThrowAsync<InvalidOperationException>(async () => await Dispatcher().DispatchAsync(CancellationToken.None));
+        await Dispatcher().DispatchAsync(CancellationToken.None);
 
+        _channel.Texts.ShouldBe([Message(deadlineSoon: 1)]);
+    }
+
+    [Test]
+    public async Task Nothing_is_reserved_when_no_row_is_due_yet()
+    {
+        _store.Rows.Add(Row(OwnerNotificationKind.SignInLost, dueUtc: Utc(9, 0)));
+
+        await Dispatcher().DispatchAsync(CancellationToken.None);
+
+        _store.ReserveCalls.ShouldBe(0);
         _channel.Texts.ShouldBeEmpty();
-        _store.RevertCalls.ShouldBe(1);
-        _store.Rows.Single().ReportedUtc.ShouldBeNull();
-        _store.Setting.LastSentUtc.ShouldBeNull();
-        _store.Setting.NextAttemptUtc.ShouldBe(Utc(8, 0).AddMinutes(RefusedRetryMinutes));
     }
 
     [Test]
@@ -505,10 +515,16 @@ public class OwnerNotificationDispatcherTests
         _time.Advance(TimeSpan.FromSeconds(1));
         var later = await dispatcher.SendTestAsync(CancellationToken.None);
 
-        first!.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
-        tooSoon.ShouldBeNull();
-        stillTooSoon.ShouldBeNull();
-        later!.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        first.State.ShouldBe(SendTestNotificationState.Sent);
+        first.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        first.RetryAfterSeconds.ShouldBeNull();
+        tooSoon.State.ShouldBe(SendTestNotificationState.Cooldown);
+        tooSoon.Outcome.ShouldBeNull();
+        tooSoon.RetryAfterSeconds.ShouldBe(CooldownSeconds);
+        stillTooSoon.State.ShouldBe(SendTestNotificationState.Cooldown);
+        stillTooSoon.RetryAfterSeconds.ShouldBe(1);
+        later.State.ShouldBe(SendTestNotificationState.Sent);
+        later.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
         _channel.Texts.ShouldBe([OwnerNotificationTemplates.RenderTest("de", null).Value, OwnerNotificationTemplates.RenderTest("de", null).Value]);
         row.ReportedUtc.ShouldBeNull();
         _store.ReserveCalls.ShouldBe(0);
@@ -530,7 +546,7 @@ public class OwnerNotificationDispatcherTests
                  })
         {
             _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(outcome, 5));
-            (await Dispatcher().SendTestAsync(CancellationToken.None))!.Outcome.ShouldBe(outcome);
+            (await Dispatcher().SendTestAsync(CancellationToken.None)).Outcome.ShouldBe(outcome);
             _time.Advance(TimeSpan.FromSeconds(CooldownSeconds));
         }
 
@@ -550,7 +566,8 @@ public class OwnerNotificationDispatcherTests
 
         var delivery = await Dispatcher().SendTestAsync(CancellationToken.None);
 
-        delivery!.Outcome.ShouldBe(outcome);
+        delivery.State.ShouldBe(SendTestNotificationState.Sent);
+        delivery.Outcome.ShouldBe(outcome);
         _store.Setting.ChannelState.ShouldBe(expectedState);
     }
 
@@ -573,8 +590,11 @@ public class OwnerNotificationDispatcherTests
         _store.Setting.ChatId = ChatId;
         var delivered = await dispatcher.SendTestAsync(CancellationToken.None);
 
-        refused.ShouldBeNull();
-        delivered!.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        refused.State.ShouldBe(SendTestNotificationState.NotReady);
+        refused.Outcome.ShouldBeNull();
+        refused.RetryAfterSeconds.ShouldBeNull();
+        delivered.State.ShouldBe(SendTestNotificationState.Sent);
+        delivered.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
         _channel.Texts.Count.ShouldBe(1);
     }
 
@@ -590,28 +610,6 @@ public class OwnerNotificationDispatcherTests
         logged.ShouldNotContain(Token);
         logged.ShouldNotContain(ChatId.ToString());
         logged.ShouldNotContain(_store.Rows.Single().SubjectKey);
-    }
-
-    private sealed class FirstReadThrowsList(IReadOnlyList<OwnerNotificationEvent> inner) : IReadOnlyList<OwnerNotificationEvent>
-    {
-        private bool _thrown;
-
-        public int Count => inner.Count;
-
-        public OwnerNotificationEvent this[int index] => inner[index];
-
-        public IEnumerator<OwnerNotificationEvent> GetEnumerator()
-        {
-            if (!_thrown)
-            {
-                _thrown = true;
-                throw new InvalidOperationException();
-            }
-
-            return inner.GetEnumerator();
-        }
-
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static OwnerNotificationEvent Row(OwnerNotificationKind kind, DateTime dueUtc) => new()

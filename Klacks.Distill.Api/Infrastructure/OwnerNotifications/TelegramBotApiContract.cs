@@ -23,6 +23,11 @@ public static class TelegramBotApiContract
     public const string AllowedUpdatesKey = "allowed_updates";
     public const string AllowedUpdatesValue = "[\"message\"]";
 
+    public const char PathSeparator = '/';
+    public const char QueryMark = '?';
+    public const char QueryJoin = '&';
+    public const char QueryAssign = '=';
+
     public const string PrivateChatType = "private";
     public const string StartCommandPrefix = "/start ";
 

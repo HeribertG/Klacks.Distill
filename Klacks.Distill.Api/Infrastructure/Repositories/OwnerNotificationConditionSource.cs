@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +15,7 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <param name="context">Database context of the current scope</param>
 public sealed class OwnerNotificationConditionSource(DistillDbContext context) : IOwnerNotificationConditionSource
 {
-    public async Task<IReadOnlyList<(Guid NoteId, DateOnly Deadline)>> ListOpenDeadlinesAsync(
+    public async Task<IReadOnlyList<OpenNoteDeadline>> ListOpenDeadlinesAsync(
         DateOnly from, DateOnly to, DateTime nowUtc, CancellationToken cancellationToken)
     {
         var rows = await context.MessageNotes.AsNoTracking()
@@ -24,10 +24,10 @@ public sealed class OwnerNotificationConditionSource(DistillDbContext context) :
             .OrderBy(note => note.Deadline).ThenBy(note => note.Id)
             .Select(note => new { note.Id, note.Deadline })
             .ToListAsync(cancellationToken);
-        return rows.Select(row => (row.Id, row.Deadline!.Value)).ToList();
+        return rows.Select(row => new OpenNoteDeadline(row.Id, row.Deadline!.Value)).ToList();
     }
 
-    public async Task<IReadOnlyList<(Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError, DateTime? LastSyncUtc)>> ListEnabledAccountStatesAsync(
+    public async Task<IReadOnlyList<EnabledAccountState>> ListEnabledAccountStatesAsync(
         CancellationToken cancellationToken)
     {
         var rows = await context.SourceAccounts.AsNoTracking()
@@ -35,6 +35,6 @@ public sealed class OwnerNotificationConditionSource(DistillDbContext context) :
             .OrderBy(account => account.Id)
             .Select(account => new { account.Id, account.Kind, account.NeedsSignIn, account.LastError, account.LastSyncUtc })
             .ToListAsync(cancellationToken);
-        return rows.Select(row => (row.Id, row.Kind, row.NeedsSignIn, row.LastError, row.LastSyncUtc)).ToList();
+        return rows.Select(row => new EnabledAccountState(row.Id, row.Kind, row.NeedsSignIn, row.LastError, row.LastSyncUtc)).ToList();
     }
 }

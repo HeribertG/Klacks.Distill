@@ -15,8 +15,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <see cref="OwnerNotificationKindRules.FollowsSchedule"/> inside the reservation (the store claims only those kinds). A dispatch goes on only while Telegram is on, the channel is ready and a
 /// token and a chat are stored, and only when the schedule allows a message (no quiet hours, the cap since the last message, the
 /// retry time). It then reserves the due, unreported rows (they become reported and the last-sent time moves on, in one step that
-/// re-checks the cap), renders one message from their counts and delivers it; when the message cannot be built, the reservation is
-/// reverted (nothing was handed to the channel) and tried again after an hour, and the exception goes to the caller. A delivered or ambiguous message keeps the reservation
+/// re-checks the cap) and delivers one message. The message is rendered from the counts of the due rows before anything is reserved, so a message
+/// that cannot be built reserves nothing and its exception goes to the caller. A delivered or ambiguous message keeps the reservation
 /// (a duplicate is worse than a missed message the Ui list still shows). A message that certainly did not leave is made due again
 /// and tried after the retry wait (ten minutes, or the flood wait of the service when it is longer, at most an hour). A refused one
 /// is made due again and tried after an hour. A rejected token or chat is made due again too and the channel state is saved against
@@ -25,7 +25,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// ambiguous message, and so does any other exception out of the delivery (nothing is reverted, the exception goes to the caller);
 /// every write after the reservation ignores the cancellation, so no revert is left half done. The test message
 /// goes through the same delivery but ignores the schedule, touches no row and no dispatch time, and is limited by its cooldown
-/// (it answers null when the channel is not ready or the cooldown runs).
+/// (it answers not ready, or cooldown with the seconds to wait, without sending anything).
 /// </summary>
 /// <param name="settings">The owner's notification settings: switch, token, chat, language, link, channel state, dispatch times</param>
 /// <param name="events">The event ledger with the reservation and its revert</param>
@@ -65,26 +65,20 @@ public sealed class OwnerNotificationDispatcher(
             return;
         }
 
+        var due = (await events.ListOpenAsync(cancellationToken)).Where(row => IsDue(row, nowUtc)).ToList();
+        if (due.Count == 0)
+        {
+            return;
+        }
+
+        var text = OwnerNotificationTemplates.Render(CountsByKind(due), setting.Language, setting.LinkBaseUrl);
         var reservation = await events.ReserveDueAsync(nowUtc, OwnerNotificationRules.MinHoursBetweenMessages, cancellationToken);
         if (reservation.Rows.Count == 0)
         {
             return;
         }
 
-        var handedOver = false;
-        OwnerNotificationDelivery delivery;
-        try
-        {
-            var text = OwnerNotificationTemplates.Render(CountsByKind(reservation.Rows), setting.Language, setting.LinkBaseUrl);
-            handedOver = true;
-            delivery = await channel.DeliverAsync(text, cancellationToken);
-        }
-        catch (Exception) when (!handedOver)
-        {
-            await events.RevertReservationAsync(reservation, clock.UtcNow + RefusedDelay, CancellationToken.None);
-            throw;
-        }
-
+        var delivery = await channel.DeliverAsync(text, cancellationToken);
         logger.LogInformation(
             "Owner notification dispatch ended ({Outcome}, {Rows} rows, {Kinds} kinds)",
             delivery.Outcome,
@@ -93,20 +87,29 @@ public sealed class OwnerNotificationDispatcher(
         await ApplyOutcomeAsync(reservation, delivery, setting.ProtectedBotToken!, setting.ChatId!.Value);
     }
 
-    /// <returns>The delivery, or null when nothing was sent because the channel is not ready or the cooldown of the test message runs</returns>
-    public async Task<OwnerNotificationDelivery?> SendTestAsync(CancellationToken cancellationToken)
+    /// <returns>Sent with the outcome of the delivery, not ready (nothing sent), or cooldown with the seconds until the next test message may go</returns>
+    public async Task<SendTestNotificationResult> SendTestAsync(CancellationToken cancellationToken)
     {
         var setting = await settings.GetAsync(cancellationToken);
-        if (!OwnerNotificationReadiness.IsReady(setting) || !testGate.TryEnter())
+        if (!OwnerNotificationReadiness.IsReady(setting))
         {
-            return null;
+            return new SendTestNotificationResult(SendTestNotificationState.NotReady, null, null);
+        }
+
+        if (!testGate.TryEnter())
+        {
+            var wait = (int)Math.Ceiling(testGate.RemainingCooldown().TotalSeconds);
+            return new SendTestNotificationResult(SendTestNotificationState.Cooldown, null, Math.Max(wait, 1));
         }
 
         var delivery = await channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(setting.Language, setting.LinkBaseUrl), cancellationToken);
         logger.LogInformation("Owner notification test message ended ({Outcome})", delivery.Outcome);
         await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
-        return delivery;
+        return new SendTestNotificationResult(SendTestNotificationState.Sent, delivery.Outcome, null);
     }
+
+    private static bool IsDue(OwnerNotificationEvent row, DateTime nowUtc) =>
+        row.ReportedUtc is null && row.DueUtc <= nowUtc && OwnerNotificationKindRules.FollowsSchedule(row.Kind);
 
     private static Dictionary<OwnerNotificationKind, int> CountsByKind(IReadOnlyList<OwnerNotificationEvent> rows) =>
         rows.GroupBy(row => row.Kind).ToDictionary(group => group.Key, group => group.Count());

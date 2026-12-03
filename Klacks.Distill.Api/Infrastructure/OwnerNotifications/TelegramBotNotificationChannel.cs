@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Security;
 
 namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
@@ -37,10 +38,6 @@ public sealed class TelegramBotNotificationChannel(
     ISecretProtector secretProtector,
     ILogger<TelegramBotNotificationChannel> logger) : IOwnerNotificationChannel, IBotPairingReader
 {
-    private const char QueryMark = '?';
-    private const char QueryJoin = '&';
-    private const char QueryAssign = '=';
-    private const char PathSeparator = '/';
     private const int ReadChunkBytes = 8192;
     private const int SingleUpdateLimit = 1;
     private const string UpdateIdProperty = "update_id";
@@ -135,21 +132,18 @@ public sealed class TelegramBotNotificationChannel(
         try
         {
             var setting = await settings.GetAsync(cancellationToken);
-            if (!setting.TelegramEnabled
-                || setting.ProtectedBotToken is null
-                || setting.ChatId is null
-                || setting.ChannelState != OwnerNotificationChannelState.Ready)
+            if (!OwnerNotificationReadiness.IsReady(setting))
             {
                 return PreparedSend.Stop(OwnerNotificationDeliveryOutcome.Refused);
             }
 
-            var botToken = secretProtector.Unprotect(setting.ProtectedBotToken);
+            var botToken = secretProtector.Unprotect(setting.ProtectedBotToken!);
             if (!BotTokenRule.IsValid(botToken))
             {
                 return PreparedSend.Stop(OwnerNotificationDeliveryOutcome.Refused);
             }
 
-            var body = new TelegramBotSendBody(setting.ChatId.Value, messageText, new TelegramBotLinkPreviewOptions(IsDisabled: true));
+            var body = new TelegramBotSendBody(setting.ChatId!.Value, messageText, new TelegramBotLinkPreviewOptions(IsDisabled: true));
             return new PreparedSend(
                 null,
                 new HttpRequestMessage(HttpMethod.Post, CallAddress(botToken, TelegramBotApiContract.SendMessage)) { Content = JsonContent.Create(body) });
@@ -174,14 +168,14 @@ public sealed class TelegramBotNotificationChannel(
         && message.Date <= LatestUnixSeconds
         && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(text), expected);
 
-    private static string CallAddress(string botToken, string method) => TelegramBotApiContract.BaseUrl + botToken + PathSeparator + method;
+    private static string CallAddress(string botToken, string method) => TelegramBotApiContract.BaseUrl + botToken + TelegramBotApiContract.PathSeparator + method;
 
     private static string UpdatesAddress(string botToken, long offset, int limit) =>
         CallAddress(botToken, TelegramBotApiContract.GetUpdates)
-        + QueryMark + TelegramBotApiContract.OffsetKey + QueryAssign + offset.ToString(CultureInfo.InvariantCulture)
-        + QueryJoin + TelegramBotApiContract.LimitKey + QueryAssign + limit.ToString(CultureInfo.InvariantCulture)
-        + QueryJoin + TelegramBotApiContract.TimeoutKey + QueryAssign + TelegramBotApiContract.UpdatesTimeoutSeconds.ToString(CultureInfo.InvariantCulture)
-        + QueryJoin + TelegramBotApiContract.AllowedUpdatesKey + QueryAssign + Uri.EscapeDataString(TelegramBotApiContract.AllowedUpdatesValue);
+        + TelegramBotApiContract.QueryMark + TelegramBotApiContract.OffsetKey + TelegramBotApiContract.QueryAssign + offset.ToString(CultureInfo.InvariantCulture)
+        + TelegramBotApiContract.QueryJoin + TelegramBotApiContract.LimitKey + TelegramBotApiContract.QueryAssign + limit.ToString(CultureInfo.InvariantCulture)
+        + TelegramBotApiContract.QueryJoin + TelegramBotApiContract.TimeoutKey + TelegramBotApiContract.QueryAssign + TelegramBotApiContract.UpdatesTimeoutSeconds.ToString(CultureInfo.InvariantCulture)
+        + TelegramBotApiContract.QueryJoin + TelegramBotApiContract.AllowedUpdatesKey + TelegramBotApiContract.QueryAssign + Uri.EscapeDataString(TelegramBotApiContract.AllowedUpdatesValue);
 
     private static int? StatusOf(TelegramBotCallResult call) => call.Status is { } status ? (int)status : null;
 

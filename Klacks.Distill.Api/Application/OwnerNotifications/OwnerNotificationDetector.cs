@@ -43,7 +43,7 @@ public sealed class OwnerNotificationDetector(
 
     public async Task<IReadOnlyList<OwnerNotificationCondition>> DetectAsync(CancellationToken cancellationToken)
     {
-        var schedule = await ReadPollingAsync(cancellationToken);
+        var schedule = await polling.GetAsync(cancellationToken);
         var conditions = new List<OwnerNotificationCondition>();
         conditions.AddRange(await DeadlinesAsync(cancellationToken));
         conditions.AddRange(await AccountsAsync(schedule, cancellationToken));
@@ -59,8 +59,6 @@ public sealed class OwnerNotificationDetector(
 
         return conditions;
     }
-
-    private Task<EffectivePollingSchedule> ReadPollingAsync(CancellationToken cancellationToken) => polling.GetAsync(cancellationToken);
 
     private async Task<IEnumerable<OwnerNotificationCondition>> DeadlinesAsync(CancellationToken cancellationToken)
     {

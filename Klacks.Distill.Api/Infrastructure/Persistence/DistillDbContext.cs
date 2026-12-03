@@ -231,7 +231,7 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
         modelBuilder.Entity<OwnerNotificationSetting>(entity =>
         {
-            entity.ToTable("owner_notification_setting", table =>
+            entity.ToTable(OwnerNotificationTables.SettingTable, table =>
             {
                 table.HasCheckConstraint(
                     OwnerNotificationCheckConstraints.SettingSingleRowName, OwnerNotificationCheckConstraints.SettingSingleRow);
@@ -250,7 +250,7 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
         modelBuilder.Entity<OwnerNotificationEvent>(entity =>
         {
-            entity.ToTable("owner_notification_event", table =>
+            entity.ToTable(OwnerNotificationTables.EventTable, table =>
             {
                 table.HasCheckConstraint(OwnerNotificationCheckConstraints.EventKindName, OwnerNotificationCheckConstraints.EventKind);
                 table.HasCheckConstraint(

@@ -39,8 +39,6 @@ internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificatio
 
     public List<OwnerNotificationChannelState> ChannelStateWrites { get; } = [];
 
-    public Func<OwnerNotificationReservation, OwnerNotificationReservation>? ReservationFilter { get; set; }
-
     public Task<OwnerNotificationSetting> GetAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new OwnerNotificationSetting
         {
@@ -98,8 +96,7 @@ internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificatio
 
         var previous = Setting.LastSentUtc;
         Setting.LastSentUtc = nowUtc;
-        var reservation = new OwnerNotificationReservation(due, previous, nowUtc);
-        return Task.FromResult(ReservationFilter?.Invoke(reservation) ?? reservation);
+        return Task.FromResult(new OwnerNotificationReservation(due, previous, nowUtc));
     }
 
     public Task RevertReservationAsync(OwnerNotificationReservation reservation, DateTime? nextAttemptUtc, CancellationToken cancellationToken)

@@ -22,7 +22,7 @@ public class TelegramBotHttpClientSetupTests
     private const string HttpClientLogCategory = "System.Net.Http.HttpClient";
 
     [Test]
-    public void The_client_does_not_follow_redirects_has_no_cookie_jar_and_no_proxy_and_has_a_limit_and_a_cap()
+    public void The_client_does_not_follow_redirects_has_no_cookie_jar_and_no_proxy_and_has_a_time_limit()
     {
         using var provider = new ServiceCollection().AddTelegramBotHttpClient().BuildServiceProvider();
 
@@ -40,7 +40,6 @@ public class TelegramBotHttpClientSetupTests
         sockets.UseProxy.ShouldBeFalse();
         sockets.ConnectCallback.ShouldNotBeNull();
         client.Timeout.ShouldBe(TimeSpan.FromSeconds(TelegramBotApiContract.SendTimeoutSeconds));
-        client.MaxResponseContentBufferSize.ShouldBe(TelegramBotApiContract.MaxResponseBytes);
     }
 
     [Test]

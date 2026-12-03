@@ -74,7 +74,7 @@ public class OwnerNotificationDetectorTests
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
         _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs(
-            [(first, DateOnly.FromDateTime(_now)), (second, DateOnly.FromDateTime(_now).AddDays(1))]);
+            [new OpenNoteDeadline(first, DateOnly.FromDateTime(_now)), new OpenNoteDeadline(second, DateOnly.FromDateTime(_now).AddDays(1))]);
 
         var found = await DetectAsync();
 
@@ -89,7 +89,7 @@ public class OwnerNotificationDetectorTests
     {
         var note = Guid.NewGuid();
         var deadline = new DateOnly(2026, 12, 4);
-        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, deadline)]);
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([new OpenNoteDeadline(note, deadline)]);
 
         var found = await DetectAsync();
 
@@ -101,7 +101,7 @@ public class OwnerNotificationDetectorTests
     {
         var note = Guid.NewGuid();
         var deadline = new DateOnly(2026, 12, 4);
-        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, deadline)]);
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([new OpenNoteDeadline(note, deadline)]);
 
         var onTheDayBefore = (await DetectAsync()).Single().SubjectKey;
         _now = _now.AddDays(1);
@@ -114,9 +114,9 @@ public class OwnerNotificationDetectorTests
     public async Task A_moved_deadline_is_another_key()
     {
         var note = Guid.NewGuid();
-        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, new DateOnly(2026, 12, 4))]);
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([new OpenNoteDeadline(note, new DateOnly(2026, 12, 4))]);
         var before = (await DetectAsync()).Single().SubjectKey;
-        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(note, new DateOnly(2026, 12, 3))]);
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([new OpenNoteDeadline(note, new DateOnly(2026, 12, 3))]);
 
         var after = (await DetectAsync()).Single().SubjectKey;
 
@@ -508,7 +508,7 @@ public class OwnerNotificationDetectorTests
     [Test]
     public async Task No_condition_carries_a_name_text_or_error_code()
     {
-        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([(Guid.NewGuid(), new DateOnly(2026, 12, 4))]);
+        _source.ListOpenDeadlinesAsync(default, default, default, default).ReturnsForAnyArgs([new OpenNoteDeadline(Guid.NewGuid(), new DateOnly(2026, 12, 4))]);
         Accounts(
             (Guid.NewGuid(), SourceKind.Imap, true, null),
             (Guid.NewGuid(), SourceKind.Slack, false, SourceAccountErrors.SlackUnavailable),
@@ -625,7 +625,8 @@ public class OwnerNotificationDetectorTests
         AccountsSynced(accounts.Select(account => (account.AccountId, account.Kind, account.NeedsSignIn, account.LastError, (DateTime?)_now.AddMinutes(-1))).ToArray());
 
     private void AccountsSynced(params (Guid AccountId, SourceKind Kind, bool NeedsSignIn, string? LastError, DateTime? LastSyncUtc)[] accounts) =>
-        _source.ListEnabledAccountStatesAsync(default).ReturnsForAnyArgs(accounts);
+        _source.ListEnabledAccountStatesAsync(default).ReturnsForAnyArgs(
+            (IReadOnlyList<EnabledAccountState>)accounts.Select(account => new EnabledAccountState(account.AccountId, account.Kind, account.NeedsSignIn, account.LastError, account.LastSyncUtc)).ToList());
 
     private void PassEnded(PipelinePassOutcome outcome) =>
         _status.Snapshot().Returns(new PipelineStatusSnapshot(null, new PipelineLastPass(_now.AddMinutes(-5), _now.AddMinutes(-4), outcome, null)));

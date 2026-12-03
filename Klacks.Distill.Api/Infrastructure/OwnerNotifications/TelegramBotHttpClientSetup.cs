@@ -24,7 +24,6 @@ public static class TelegramBotHttpClientSetup
                 client =>
                 {
                     client.Timeout = TimeSpan.FromSeconds(TelegramBotApiContract.SendTimeoutSeconds);
-                    client.MaxResponseContentBufferSize = TelegramBotApiContract.MaxResponseBytes;
                 })
             .AddHttpMessageHandler(() => new TelegramBotRequestGuardHandler())
             .ConfigurePrimaryHttpMessageHandler(provider =>

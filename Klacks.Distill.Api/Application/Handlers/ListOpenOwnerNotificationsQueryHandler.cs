@@ -37,7 +37,7 @@ public sealed class ListOpenOwnerNotificationsQueryHandler(
         return new OwnerNotificationOverview(
             groups,
             setting.ChannelState,
-            setting.TelegramEnabled && setting.ProtectedBotToken is not null && setting.ChatId is not null,
+            OwnerNotificationReadiness.IsConfigured(setting),
             OwnerNotificationSchedule.IsQuiet(TimeOnly.FromDateTime(localNow), OwnerNotificationRules.QuietStartHour, OwnerNotificationRules.QuietEndHour),
             OwnerNotificationSchedule.NextAllowedUtc(
                 nowUtc,

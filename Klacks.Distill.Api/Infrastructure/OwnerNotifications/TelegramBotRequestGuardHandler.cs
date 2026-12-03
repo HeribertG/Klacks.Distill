@@ -15,10 +15,6 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// </summary>
 public sealed class TelegramBotRequestGuardHandler : DelegatingHandler
 {
-    private const char PathSeparator = '/';
-    private const char QueryMark = '?';
-    private const char QueryJoin = '&';
-    private const char QueryAssign = '=';
     private const int PathPartCount = 2;
     private static readonly IReadOnlySet<string> NoQueryKeys = new HashSet<string>(StringComparer.Ordinal);
 
@@ -54,7 +50,7 @@ public sealed class TelegramBotRequestGuardHandler : DelegatingHandler
             return false;
         }
 
-        var parts = uri.AbsolutePath[fixedUri.AbsolutePath.Length..].Split(PathSeparator);
+        var parts = uri.AbsolutePath[fixedUri.AbsolutePath.Length..].Split(TelegramBotApiContract.PathSeparator);
         return parts.Length == PathPartCount
             && BotTokenRule.IsValid(parts[0])
             && Routes.TryGetValue(parts[1], out var route)
@@ -76,9 +72,9 @@ public sealed class TelegramBotRequestGuardHandler : DelegatingHandler
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var part in query.TrimStart(QueryMark).Split(QueryJoin))
+        foreach (var part in query.TrimStart(TelegramBotApiContract.QueryMark).Split(TelegramBotApiContract.QueryJoin))
         {
-            var key = Uri.UnescapeDataString(part.Split(QueryAssign)[0]);
+            var key = Uri.UnescapeDataString(part.Split(TelegramBotApiContract.QueryAssign)[0]);
             if (!allowedKeys.Contains(key) || !seen.Add(key))
             {
                 return false;

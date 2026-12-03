@@ -308,9 +308,9 @@ public class OwnerNotificationRepositoryTests
     {
         await using var context = TestDatabase.CreateContext();
 
-        var exception = await Should.ThrowAsync<PostgresException>(() => Events(context).AddAsync([Row(key, OwnerNotificationKind.DeadlineSoon, Now)], CancellationToken.None));
+        var exception = await Should.ThrowAsync<DbUpdateException>(() => Events(context).AddAsync([Row(key, OwnerNotificationKind.DeadlineSoon, Now)], CancellationToken.None));
 
-        exception.SqlState.ShouldBe(CheckViolation);
+        exception.InnerException.ShouldBeOfType<PostgresException>().SqlState.ShouldBe(CheckViolation);
     }
 
     [Test]
@@ -322,8 +322,9 @@ public class OwnerNotificationRepositoryTests
         }
 
         await using var tooLong = TestDatabase.CreateContext();
-        await Should.ThrowAsync<PostgresException>(
+        var exception = await Should.ThrowAsync<DbUpdateException>(
             () => Events(tooLong).AddAsync([Row(new string('a', SubjectKeyTooLong), OwnerNotificationKind.SignInLost, Now)], CancellationToken.None));
+        exception.InnerException.ShouldBeOfType<PostgresException>();
     }
 
     [Test]

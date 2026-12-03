@@ -8,6 +8,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
@@ -16,8 +17,11 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// unreported rows of the kinds that follow the schedule (<see cref="OwnerNotificationKindRules.FollowsSchedule"/>) as reported and
 /// moves the last-sent time to now in one transaction, after the settings row is locked and the cap is checked again, so two dispatches
 /// never both pass the cap; a revert puts both back in one transaction and restores the last-sent time only while it is still the one
-/// the reservation wrote. The rows are locked while they are claimed, so two reservations never claim the same row. The commit of both
-/// transactions ignores cancellation, so a claim or a revert that was fully written is never lost.
+/// the reservation wrote. The rows are locked while they are claimed, so two reservations never claim the same row.
+/// New rows are added in one save; the ledger is the only writer and its ticks are serial, so the unique index (one open row per kind
+/// and key) is a net only: when it still fires, the rows are added one by one and the one that meets an open row of its kind and key
+/// is dropped, not an error. The commit of both transactions ignores cancellation, so a claim or a revert that was fully written is
+/// never lost.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 /// <param name="timeProvider">Names now for a settings row this repository has to create</param>
@@ -36,12 +40,18 @@ public sealed class OwnerNotificationEventRepository(DistillDbContext context, T
 
     public async Task AddAsync(IReadOnlyList<OwnerNotificationEvent> rows, CancellationToken cancellationToken)
     {
-        foreach (var row in rows)
+        context.OwnerNotificationEvents.AddRange(rows);
+        try
         {
-            var kind = (short)row.Kind;
-            await context.Database.ExecuteSqlAsync(
-                $"INSERT INTO owner_notification_event (id, kind, subject_key, condition_since_utc, due_utc, reported_utc, resolved_utc) VALUES ({row.Id}, {kind}, {row.SubjectKey}, {row.ConditionSinceUtc}, {row.DueUtc}, {row.ReportedUtc}, {row.ResolvedUtc}) ON CONFLICT DO NOTHING",
-                cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            DetachEvents();
+            foreach (var row in rows)
+            {
+                await AddOneAsync(row, cancellationToken);
+            }
         }
     }
 
@@ -58,8 +68,7 @@ public sealed class OwnerNotificationEventRepository(DistillDbContext context, T
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var ids = await context.Database
-            .SqlQuery<Guid>(
-                $"SELECT id AS \"Value\" FROM owner_notification_event WHERE resolved_utc IS NULL AND reported_utc IS NULL AND due_utc <= {nowUtc} AND kind = ANY({ScheduledKinds}) ORDER BY id FOR UPDATE")
+            .SqlQueryRaw<Guid>(OwnerNotificationTables.LockDueEventsSql, nowUtc, ScheduledKinds)
             .ToListAsync(cancellationToken);
         if (ids.Count == 0)
         {
@@ -68,8 +77,7 @@ public sealed class OwnerNotificationEventRepository(DistillDbContext context, T
 
         await OwnerNotificationSettingRow.EnsureAsync(context, nowUtc, cancellationToken);
         await context.Database
-            .SqlQuery<int>(
-                $"SELECT id AS \"Value\" FROM owner_notification_setting WHERE id = {SingleRowIds.OwnerNotificationSetting} FOR UPDATE")
+            .SqlQueryRaw<int>(OwnerNotificationTables.LockSettingSql, SingleRowIds.OwnerNotificationSetting)
             .ToListAsync(cancellationToken);
         var previousLastSentUtc = await context.OwnerNotificationSettings.AsNoTracking()
             .Where(setting => setting.Id == SingleRowIds.OwnerNotificationSetting)
@@ -117,14 +125,41 @@ public sealed class OwnerNotificationEventRepository(DistillDbContext context, T
 
     public async Task SaveNextAttemptAsync(DateTime? nextAttemptUtc, CancellationToken cancellationToken)
     {
-        await OwnerNotificationSettingRow.EnsureAsync(context, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
-        await context.OwnerNotificationSettings
-            .Where(setting => setting.Id == SingleRowIds.OwnerNotificationSetting)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(setting => setting.NextAttemptUtc, nextAttemptUtc), cancellationToken);
+        await OwnerNotificationSettingRow.UpdateOrCreateAsync(
+            context,
+            timeProvider.GetUtcNow().UtcDateTime,
+            () => context.OwnerNotificationSettings
+                .Where(setting => setting.Id == SingleRowIds.OwnerNotificationSetting)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(setting => setting.NextAttemptUtc, nextAttemptUtc), cancellationToken),
+            cancellationToken);
     }
 
     public Task<int> DeleteResolvedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) =>
         context.OwnerNotificationEvents
             .Where(row => row.ResolvedUtc != null && row.ResolvedUtc < cutoffUtc)
             .ExecuteDeleteAsync(cancellationToken);
+
+    private static bool IsUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    private async Task AddOneAsync(OwnerNotificationEvent row, CancellationToken cancellationToken)
+    {
+        var entry = context.OwnerNotificationEvents.Add(row);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
+
+    private void DetachEvents()
+    {
+        foreach (var entry in context.ChangeTracker.Entries<OwnerNotificationEvent>().ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
 }
