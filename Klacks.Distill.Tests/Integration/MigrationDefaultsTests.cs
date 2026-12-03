@@ -51,7 +51,7 @@ public class MigrationDefaultsTests
     private const string MigrationBeforeDropSpeechAddressAndKey = "20261203000836_PollingSchedule";
     private const string MigrationBeforeSpokenReplies = "20261202090504_RemoveAssistantPseudonymizeSetting";
     private const string MigrationBeforeTelegramText = "20261201162512_TelegramModeChoice";
-    private const string MigrationBeforeOwnerNotifications = "20261203002825_DropSpeechAddressAndKey";
+    private const string MigrationBeforeOwnerNotifications = "20261203005346_AssistantActions";
     private const string OwnerNotificationTablesQuery =
         "SELECT count(*)::int AS \"Value\" FROM information_schema.tables WHERE table_name IN ('owner_notification_setting', 'owner_notification_event')";
     private const string TelegramTextReferenceId = "99999999-9999-9999-9999-999999999999";

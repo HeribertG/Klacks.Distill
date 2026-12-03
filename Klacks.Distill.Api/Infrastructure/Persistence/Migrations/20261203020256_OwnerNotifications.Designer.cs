@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(DistillDbContext))]
-    [Migration("20261203005541_OwnerNotifications")]
+    [Migration("20261203020256_OwnerNotifications")]
     partial class OwnerNotifications
     {
         /// <inheritdoc />
@@ -25,6 +25,60 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.AssistantActionLogEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AfterValue")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("after_value");
+
+                    b.Property<string>("BeforeValue")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("before_value");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<short>("Origin")
+                        .HasColumnType("smallint")
+                        .HasColumnName("origin");
+
+                    b.Property<short>("Outcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("outcome");
+
+                    b.Property<short>("TargetCount")
+                        .HasColumnType("smallint")
+                        .HasColumnName("target_count");
+
+                    b.PrimitiveCollection<Guid[]>("TargetIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("target_ids");
+
+                    b.Property<Guid?>("UndoneBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("undone_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assistant_action_log");
+
+                    b.HasIndex("CreatedUtc")
+                        .HasDatabaseName("ix_assistant_action_log_created_utc");
+
+                    b.ToTable("assistant_action_log", (string)null);
+                });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.AssistantMessage", b =>
                 {
