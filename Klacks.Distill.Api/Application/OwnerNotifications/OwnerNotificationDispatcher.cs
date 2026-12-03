@@ -24,7 +24,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// replaced meanwhile keeps its fresh state and waits ten minutes. A cancellation after the reservation (tick limit, shutdown) keeps the reservation like an
 /// ambiguous message, and so does any other exception out of the delivery (nothing is reverted, the exception goes to the caller);
 /// every write after the reservation ignores the cancellation, so no revert is left half done. The test message
-/// goes through the same delivery but ignores the schedule, touches no row and no dispatch time, and is limited by its cooldown.
+/// goes through the same delivery but ignores the schedule, touches no row and no dispatch time, and is limited by its cooldown
+/// (it answers null when the channel is not ready or the cooldown runs).
 /// </summary>
 /// <param name="settings">The owner's notification settings: switch, token, chat, language, link, channel state, dispatch times</param>
 /// <param name="events">The event ledger with the reservation and its revert</param>
@@ -46,7 +47,7 @@ public sealed class OwnerNotificationDispatcher(
     public async Task DispatchAsync(CancellationToken cancellationToken)
     {
         var setting = await settings.GetAsync(cancellationToken);
-        if (!IsReady(setting))
+        if (!OwnerNotificationReadiness.IsReady(setting))
         {
             return;
         }
@@ -92,12 +93,13 @@ public sealed class OwnerNotificationDispatcher(
         await ApplyOutcomeAsync(reservation, delivery, setting.ProtectedBotToken!, setting.ChatId!.Value);
     }
 
-    public async Task<OwnerNotificationDelivery> SendTestAsync(CancellationToken cancellationToken)
+    /// <returns>The delivery, or null when nothing was sent because the channel is not ready or the cooldown of the test message runs</returns>
+    public async Task<OwnerNotificationDelivery?> SendTestAsync(CancellationToken cancellationToken)
     {
         var setting = await settings.GetAsync(cancellationToken);
-        if (!IsReady(setting) || !testGate.TryEnter())
+        if (!OwnerNotificationReadiness.IsReady(setting) || !testGate.TryEnter())
         {
-            return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Refused, null);
+            return null;
         }
 
         var delivery = await channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(setting.Language, setting.LinkBaseUrl), cancellationToken);
@@ -105,12 +107,6 @@ public sealed class OwnerNotificationDispatcher(
         await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
         return delivery;
     }
-
-    private static bool IsReady(OwnerNotificationSetting setting) =>
-        setting.TelegramEnabled
-        && setting.ChannelState == OwnerNotificationChannelState.Ready
-        && setting.ProtectedBotToken is not null
-        && setting.ChatId is not null;
 
     private static Dictionary<OwnerNotificationKind, int> CountsByKind(IReadOnlyList<OwnerNotificationEvent> rows) =>
         rows.GroupBy(row => row.Kind).ToDictionary(group => group.Key, group => group.Count());

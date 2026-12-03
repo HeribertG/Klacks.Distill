@@ -505,10 +505,10 @@ public class OwnerNotificationDispatcherTests
         _time.Advance(TimeSpan.FromSeconds(1));
         var later = await dispatcher.SendTestAsync(CancellationToken.None);
 
-        first.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
-        tooSoon.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Refused);
-        stillTooSoon.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Refused);
-        later.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        first!.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        tooSoon.ShouldBeNull();
+        stillTooSoon.ShouldBeNull();
+        later!.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
         _channel.Texts.ShouldBe([OwnerNotificationTemplates.RenderTest("de", null).Value, OwnerNotificationTemplates.RenderTest("de", null).Value]);
         row.ReportedUtc.ShouldBeNull();
         _store.ReserveCalls.ShouldBe(0);
@@ -530,7 +530,7 @@ public class OwnerNotificationDispatcherTests
                  })
         {
             _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(outcome, 5));
-            (await Dispatcher().SendTestAsync(CancellationToken.None)).Outcome.ShouldBe(outcome);
+            (await Dispatcher().SendTestAsync(CancellationToken.None))!.Outcome.ShouldBe(outcome);
             _time.Advance(TimeSpan.FromSeconds(CooldownSeconds));
         }
 
@@ -550,7 +550,7 @@ public class OwnerNotificationDispatcherTests
 
         var delivery = await Dispatcher().SendTestAsync(CancellationToken.None);
 
-        delivery.Outcome.ShouldBe(outcome);
+        delivery!.Outcome.ShouldBe(outcome);
         _store.Setting.ChannelState.ShouldBe(expectedState);
     }
 
@@ -573,8 +573,8 @@ public class OwnerNotificationDispatcherTests
         _store.Setting.ChatId = ChatId;
         var delivered = await dispatcher.SendTestAsync(CancellationToken.None);
 
-        refused.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Refused);
-        delivered.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        refused.ShouldBeNull();
+        delivered!.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
         _channel.Texts.Count.ShouldBe(1);
     }
 

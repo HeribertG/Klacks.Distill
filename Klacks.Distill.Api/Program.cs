@@ -218,6 +218,7 @@ builder.Services.AddScoped<OwnerNotificationDetector>();
 builder.Services.AddScoped<OwnerNotificationLedger>();
 builder.Services.AddScoped<OwnerNotificationDispatcher>();
 builder.Services.AddSingleton<OwnerNotificationTestGate>();
+builder.Services.AddSingleton<IPendingBotPairingStore, InMemoryPendingBotPairingStore>();
 builder.Services.AddHostedService<OwnerNotificationService>();
 builder.Services.AddTelegramBotHttpClient();
 builder.Services.AddScoped<TelegramBotNotificationChannel>();

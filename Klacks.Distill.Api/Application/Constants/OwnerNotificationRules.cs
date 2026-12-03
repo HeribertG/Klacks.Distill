@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="TickSeconds"/> seconds and cuts a tick after <see cref="TickTimeLimitSeconds"/>; a failed delivery that may be tried
 /// again waits <see cref="RetryMinutes"/> minutes (a flood wait of the bot service counts instead when it is longer, up to
 /// <see cref="MaxRetryAfterSeconds"/> seconds), a refused one <see cref="RefusedRetryMinutes"/> minutes; the owner's test message
-/// may be sent once per <see cref="TestCooldownSeconds"/> seconds.
+/// may be sent once per <see cref="TestCooldownSeconds"/> seconds. A pairing code lives <see cref="PairingMinutes"/> minutes and has
+/// <see cref="PairingCodeBytes"/> random bytes; a message may be dated <see cref="PairingClockSkewSeconds"/> seconds before the
+/// pairing began; a chat is shown by its last <see cref="ChatIdEndingDigits"/> digits only.
 /// </summary>
 public static class OwnerNotificationRules
 {
@@ -36,6 +38,14 @@ public static class OwnerNotificationRules
     public const int RefusedRetryMinutes = 60;
     public const int MaxRetryAfterSeconds = 3600;
     public const int TestCooldownSeconds = 60;
+
+    public const int PairingMinutes = 10;
+    public const int PairingCodeBytes = 16;
+    public const int PairingClockSkewSeconds = 60;
+    public const int ChatIdEndingDigits = 4;
+
+    public const string QuietHoursFormat = "{0:00}:00-{1:00}:00";
+    public const string PairingDeepLinkFormat = "https://t.me/{0}?start={1}";
 
     public const string KeyDeadline = "deadline";
     public const string KeySignIn = "signin";
