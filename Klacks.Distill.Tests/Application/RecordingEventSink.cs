@@ -7,11 +7,14 @@ using Klacks.Distill.Api.Application.Interfaces;
 namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
-/// An event sink that keeps every event and says whether the turn began.
+/// An event sink that keeps every event and says whether the turn began; OnWrite sees each event, after which a cancelled caller's
+/// token throws, as the stream of a client that went away does.
 /// </summary>
 internal sealed class RecordingEventSink : IAssistantEventSink
 {
     internal bool Began { get; private set; }
+
+    internal Action<AssistantStreamEvent>? OnWrite { get; set; }
 
     internal List<AssistantStreamEvent> Events { get; } = [];
 
@@ -32,6 +35,12 @@ internal sealed class RecordingEventSink : IAssistantEventSink
     public Task WriteAsync(AssistantStreamEvent streamEvent, CancellationToken cancellationToken)
     {
         Events.Add(streamEvent);
+        if (OnWrite is not null)
+        {
+            OnWrite(streamEvent);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         return Task.CompletedTask;
     }
 }

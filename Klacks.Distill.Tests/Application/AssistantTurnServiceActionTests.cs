@@ -192,6 +192,25 @@ public class AssistantTurnServiceActionTests
     }
 
     [Test]
+    public async Task A_client_that_goes_away_after_a_proposal_leaves_no_open_card()
+    {
+        var harness = Harness(new RoundScriptProvider([ToolCall(AssistantSkillNames.SetDailyTokenLimit, "{\"tokens\":0}")], ["unused"]));
+        using var gone = new CancellationTokenSource();
+        harness.Sink.OnWrite = streamEvent =>
+        {
+            if (streamEvent.Name == AssistantSseEvents.FunctionResult)
+            {
+                gone.Cancel();
+            }
+        };
+
+        await Should.ThrowAsync<OperationCanceledException>(() => harness.RunAsync("KI aus", gone.Token));
+
+        _world.Store.Current().ShouldBeNull();
+        _world.Commands.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Answer_text_saying_done_without_execution_does_not_change_anything()
     {
         var harness = Harness(new RoundScriptProvider(["Erledigt! Ich habe die KI ausgeschaltet."]));
