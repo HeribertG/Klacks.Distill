@@ -1,0 +1,20 @@
+:host {
+  display: block;
+}
+
+.session-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--colorLabel);
+}
+
+.session-banned,
+.session-stopped {
+  color: var(--alertWarningText);
+}
+
+.session-error {
+  display: block;
+  color: var(--bs-danger);
+}

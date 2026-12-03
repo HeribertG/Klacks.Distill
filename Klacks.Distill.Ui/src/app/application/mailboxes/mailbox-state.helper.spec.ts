@@ -321,3 +321,34 @@ describe('mailboxState for a Discourse account', () => {
     expect(mailboxState(discourse()).key).toBe('mailboxes.state.ok');
   });
 });
+
+describe('mailboxState for WhatsApp and Signal', () => {
+  const linked = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+    account({ host: '', userName: 'Anna', folder: '', authKind: 'LinkedDevice', kind: 'WhatsApp', processingMode: 'NotifyOnly', aiAllowed: false, ...overrides });
+
+  it('asks to link again when the device was removed on the phone', () => {
+    expect(mailboxState(linked({ needsSignIn: true, lastError: 'SignInRequired' }))).toEqual({
+      key: 'mailboxes.state.linked-device-needs-link',
+      detail: null,
+      needsAttention: true,
+    });
+  });
+
+  it.each([
+    ['HelperMissing', 'last-error.linked-device-helper-missing'],
+    ['HelperRejected', 'last-error.linked-device-helper-rejected'],
+    ['HelperCrashing', 'last-error.linked-device-helper-crashing'],
+    ['HelperOutdated', 'last-error.linked-device-helper-outdated'],
+    ['NetworkTemporaryBan', 'last-error.linked-device-temporary-ban'],
+    ['DeviceKeysInUse', 'last-error.linked-device-keys-in-use'],
+  ])('names the error %s of a Signal account', (lastError, key) => {
+    expect(mailboxState(linked({ kind: 'Signal', lastError })).key).toBe(key);
+  });
+
+  it.each([
+    ['PrimaryDeviceIdle', 'last-error.linked-device-primary-idle'],
+    ['NetworkUnreachable', 'last-error.linked-device-network-unreachable'],
+  ])('names the warning %s', (lastError, key) => {
+    expect(mailboxState(linked({ lastError })).key).toBe(key);
+  });
+});

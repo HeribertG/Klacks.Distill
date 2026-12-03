@@ -1,8 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { LinkedDevicesPageService } from '../../../../application/linked-devices/linked-devices-page.service';
 import { settle, textOf } from '../../../../testing/dom.testing';
+import { answerLinkedDeviceReads, helperOf } from '../../../../testing/linked-devices.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
 import { AccountKindDialogComponent } from './account-kind-dialog.component';
 
@@ -10,17 +14,30 @@ describe('AccountKindDialogComponent', () => {
   let fixture: ComponentFixture<AccountKindDialogComponent>;
   let host: HTMLElement;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+  let http: HttpTestingController;
 
   beforeEach(async () => {
     activeModal = { close: vi.fn(), dismiss: vi.fn() };
     TestBed.configureTestingModule({
       imports: [AccountKindDialogComponent],
-      providers: [{ provide: NgbActiveModal, useValue: activeModal }, englishTranslation()],
+      providers: [
+        { provide: NgbActiveModal, useValue: activeModal },
+        LinkedDevicesPageService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        englishTranslation(),
+      ],
     });
     useEnglish();
+    http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(AccountKindDialogComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
+  });
+
+  afterEach(() => {
+    answerLinkedDeviceReads(http);
+    http.verify();
   });
 
   const click = (id: string): void => (host.querySelector(`#${id}`) as HTMLButtonElement).click();
@@ -111,5 +128,54 @@ describe('AccountKindDialogComponent', () => {
 
     expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
     expect(activeModal.close).not.toHaveBeenCalled();
+  });
+
+  describe('WhatsApp and Signal', () => {
+    const button = (id: string): HTMLButtonElement => host.querySelector(`#${id}`) as HTMLButtonElement;
+
+    it('offers both disabled with "checking" while the helper list loads, and enables a usable one once it answered', async () => {
+      expect(button('account-kind-whatsapp').disabled).toBe(true);
+      expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toContain('Distill is checking the helper program');
+
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'FileMissing' })]);
+      await settle(fixture);
+
+      expect(button('account-kind-whatsapp').disabled).toBe(false);
+      expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toBe('');
+      expect(button('account-kind-signal').disabled).toBe(true);
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toBe('The Signal helper program is not installed.');
+      expect(button('account-kind-signal').getAttribute('aria-describedby')).toBe('account-kind-signal-hint account-kind-signal-state');
+      expect(textOf(host.querySelector('#account-kind-whatsapp-hint'))).toContain('Always without AI');
+    });
+
+    it('closes with "whatsapp" or "signal" only for a usable helper', async () => {
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp'), helperOf('Signal')]);
+      await settle(fixture);
+
+      click('account-kind-whatsapp');
+      expect(activeModal.close).toHaveBeenCalledWith('whatsapp');
+      click('account-kind-signal');
+      expect(activeModal.close).toHaveBeenCalledWith('signal');
+    });
+
+    it('never closes with a network whose helper is refused, and names the reason', async () => {
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp', { available: false, reason: 'HashMismatch' }), helperOf('Signal', { available: false, reason: 'UnsupportedContract' })]);
+      await settle(fixture);
+
+      fixture.componentInstance.chooseWhatsApp();
+      fixture.componentInstance.chooseSignal();
+
+      expect(activeModal.close).not.toHaveBeenCalled();
+      expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toContain('checksum of the helper program does not match');
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toContain('does not match this version of Distill');
+    });
+
+    it('says the check failed when the helper list could not be read', async () => {
+      http.expectOne({ method: 'GET', url: '/api/linked-device-helpers' }).error(new ProgressEvent('error'));
+      await settle(fixture);
+
+      expect(button('account-kind-whatsapp').disabled).toBe(true);
+      expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toContain('could not check whether the helper program is installed');
+    });
   });
 });

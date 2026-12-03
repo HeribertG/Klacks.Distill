@@ -38,6 +38,7 @@ const note = (topic: string): NoteListItem => ({
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
 });
 
 const pageOf = (topic: string, totalCount = 1, page = 1): PagedList<NoteListItem> => ({

@@ -2,6 +2,7 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { answerLinkedDeviceReads } from '../../../testing/linked-devices.testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -83,6 +84,7 @@ describe('SettingsComponent', () => {
   afterEach(() => {
     try {
       TestBed.inject(NgbModal).dismissAll();
+      answerLinkedDeviceReads(http);
       http.verify();
     } finally {
       TestBed.resetTestingModule();

@@ -138,6 +138,10 @@
                 }
               }
 
+              @if (noticeKey(note); as key) {
+                <p class="note-notice">{{ key | translate }}</p>
+              }
+
               @if (note.expectedAction) {
                 <p class="expected-action">
                   <span class="label">{{ 'notes.expected-action' | translate }}</span>

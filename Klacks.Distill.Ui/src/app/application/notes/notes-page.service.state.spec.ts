@@ -50,6 +50,7 @@ const note = (topic: string): NoteListItem => ({
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
 });
 
 const pageOf = (items: readonly NoteListItem[]): PagedList<NoteListItem> => ({ items, totalCount: items.length, page: 1, pageSize: 50 });

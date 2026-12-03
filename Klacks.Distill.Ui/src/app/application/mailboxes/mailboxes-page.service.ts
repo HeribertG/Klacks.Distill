@@ -17,7 +17,8 @@
  * puts the gone message on the page) and after a 409, and give no text for a 401. testAfterKeyRenewal is the test the page
  * runs after a stored Slack key; when it fails, the account is listed in keyStoredIds until its next action, so the row can
  * say that the key is stored although the check failed. A Telegram account whose removal could not end Distill's own
- * Telegram session (header 'failed') leaves a notice on the page (noticeKey) that says where to end it; the next action,
+ * Telegram session (header 'failed') leaves a notice on the page (noticeKey) that says where to end it, and so does a WhatsApp or
+ * Signal account whose linked device could not be logged out (the notice names Linked devices on the phone); the next action,
  * also clearActionError, removes it.
  * @param accounts - Mailboxes as the API listed them last
  * @param loading - True while the list is read
@@ -36,6 +37,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, defer, EMPTY, finalize, map, Observable, of, switchMap, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { MAIL_KIND } from '../../domain/constants/source-kinds.constants';
+import { isLinkedDeviceKind } from '../../domain/helpers/linked-device-network.helper';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
@@ -63,6 +65,7 @@ import { SlackTokenRenewal } from './slack-token-renewal.interface';
 import {
   ACCOUNT_APPEARANCE_ERROR_KEYS,
   DELETE_ERROR_KEYS,
+  LINKED_DEVICE_REMOTE_LOGOUT_FAILED_KEY,
   MAILBOX_GONE_KEY,
   MAILBOX_PASSWORD_ERROR_KEYS,
   REMOTE_LOGOUT_FAILED_KEY,
@@ -162,10 +165,13 @@ export class MailboxesPageService {
   remove(id: string): Observable<boolean> {
     return defer(() => {
       if (!this.begin(id, 'deleting')) return EMPTY;
+      const linkedDevice = isLinkedDeviceKind(this.kindOf(id));
+      const logoutFailedKey = linkedDevice ? LINKED_DEVICE_REMOTE_LOGOUT_FAILED_KEY : REMOTE_LOGOUT_FAILED_KEY;
       return this.api.remove(id).pipe(
         tap((remoteLogout) => {
           this.forget(id);
-          if (remoteLogout === 'failed') this.noticeKeyState.set(REMOTE_LOGOUT_FAILED_KEY);
+          const unconfirmed = remoteLogout === 'failed' || (linkedDevice && remoteLogout !== 'done');
+          if (unconfirmed) this.noticeKeyState.set(logoutFailedKey);
           this.list.load();
         }),
         map(() => true),

@@ -1,0 +1,17 @@
+@if (session(); as current) {
+  <small class="session-line">
+    @if (stateKey(); as key) {
+      <span class="session-state">{{ key | translate }}</span>&ngsp;
+    }
+    <span class="session-notified">{{ 'linked-device.session.notified' | translate: { count: current.notified } }}</span>&ngsp;
+    @if (current.bannedUntilUtc; as until) {
+      <span class="session-banned">{{ 'linked-device.session.banned-until' | translate: { time: (until | timestamp: language()) } }}</span>&ngsp;
+    }
+    @if (current.restartsStopped) {
+      <span class="session-stopped">{{ 'linked-device.session.restarts-stopped' | translate }}</span>&ngsp;
+    }
+  </small>
+}
+@if (restartErrorKey(); as key) {
+  <small class="session-error" role="alert">{{ key | translate }}</small>
+}

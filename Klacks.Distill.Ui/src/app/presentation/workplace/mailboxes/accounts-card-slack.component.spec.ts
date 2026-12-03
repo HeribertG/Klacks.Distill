@@ -2,6 +2,7 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { answerLinkedDeviceReads } from '../../../testing/linked-devices.testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -80,6 +81,7 @@ describe('AccountsCardComponent: Slack accounts', () => {
   afterEach(() => {
     try {
       TestBed.inject(NgbModal).dismissAll();
+      answerLinkedDeviceReads(http);
       http.verify({ ignoreCancelled: true });
     } finally {
       TestBed.resetTestingModule();

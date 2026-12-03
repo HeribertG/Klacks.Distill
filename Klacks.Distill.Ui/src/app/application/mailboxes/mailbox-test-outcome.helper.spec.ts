@@ -216,3 +216,27 @@ describe('toOutcome for a Discourse account', () => {
     expect(toOutcome(answer('DiscourseRateLimited', { ok: false })).key).toBe('connection-test.kind.discourse-rate-limited');
   });
 });
+
+describe('toOutcome for WhatsApp and Signal', () => {
+  it.each([
+    ['Connected', 'connection-test.kind.linked-device-connected'],
+    ['HelperMissing', 'connection-test.kind.linked-device-helper-missing'],
+    ['HelperRejected', 'connection-test.kind.linked-device-helper-rejected'],
+    ['HelperOutdated', 'connection-test.kind.linked-device-helper-outdated'],
+    ['HelperCrashing', 'connection-test.kind.linked-device-helper-crashing'],
+    ['NetworkUnreachable', 'connection-test.kind.linked-device-network-unreachable'],
+    ['NetworkTemporaryBan', 'connection-test.kind.linked-device-temporary-ban'],
+    ['DeviceKeysInUse', 'connection-test.kind.linked-device-keys-in-use'],
+  ])('turns the answer %s into its own text', (kind, key) => {
+    const kinds: SourceKind[] = ['WhatsApp', 'Signal'];
+    for (const sourceKind of kinds) {
+      expect(toOutcome(answer(kind, { ok: kind === 'Connected' }), sourceKind).key).toBe(key);
+    }
+  });
+
+  it('counts only a connected answer as fine and uses its own failure text for an answer of another kind of account', () => {
+    expect(toOutcome(answer('Connected', { ok: true }), 'WhatsApp').ok).toBe(true);
+    expect(toOutcome(answer('TlsFailed', { ok: true }), 'Signal')).toEqual({ key: 'connection-test.kind.linked-device-failed', ok: false, messageCount: null });
+    expect(toOutcome(answer('SignInRequired'), 'WhatsApp').key).toBe('connection-test.kind.linked-device-sign-in-required');
+  });
+});

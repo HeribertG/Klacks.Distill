@@ -238,6 +238,12 @@ $bulk-reserve-gap: 8px;
   color: var(--colorLabel);
 }
 
+.note-notice {
+  margin: 0 0 8px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
 .gist-verbatim {
   padding-inline-start: 10px;
   border-inline-start: 3px solid var(--cardBorderColor);

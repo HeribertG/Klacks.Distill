@@ -32,6 +32,7 @@ const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
   ...overrides,
 });
 

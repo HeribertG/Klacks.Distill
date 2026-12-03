@@ -33,5 +33,6 @@ export const noteOf = (change: Partial<NoteListItem> = {}): NoteListItem => ({
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
   ...change,
 });

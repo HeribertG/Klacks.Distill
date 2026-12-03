@@ -21,6 +21,13 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   MastodonRateLimited: 'connection-test.kind.mastodon-rate-limited',
   HackerNewsUserNotFound: 'connection-test.kind.hacker-news-user-not-found',
   DiscourseRateLimited: 'connection-test.kind.discourse-rate-limited',
+  HelperMissing: 'connection-test.kind.linked-device-helper-missing',
+  HelperRejected: 'connection-test.kind.linked-device-helper-rejected',
+  HelperOutdated: 'connection-test.kind.linked-device-helper-outdated',
+  HelperCrashing: 'connection-test.kind.linked-device-helper-crashing',
+  NetworkUnreachable: 'connection-test.kind.linked-device-network-unreachable',
+  NetworkTemporaryBan: 'connection-test.kind.linked-device-temporary-ban',
+  DeviceKeysInUse: 'connection-test.kind.linked-device-keys-in-use',
 };
 
 export const SLACK_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
@@ -58,11 +65,26 @@ export const DISCOURSE_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionT
   DiscourseRateLimited: 'connection-test.kind.discourse-rate-limited',
 };
 
+export const LINKED_DEVICE_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
+  Connected: 'connection-test.kind.linked-device-connected',
+  Failed: 'connection-test.kind.linked-device-failed',
+  SignInRequired: 'connection-test.kind.linked-device-sign-in-required',
+  HelperMissing: 'connection-test.kind.linked-device-helper-missing',
+  HelperRejected: 'connection-test.kind.linked-device-helper-rejected',
+  HelperOutdated: 'connection-test.kind.linked-device-helper-outdated',
+  HelperCrashing: 'connection-test.kind.linked-device-helper-crashing',
+  NetworkUnreachable: 'connection-test.kind.linked-device-network-unreachable',
+  NetworkTemporaryBan: 'connection-test.kind.linked-device-temporary-ban',
+  DeviceKeysInUse: 'connection-test.kind.linked-device-keys-in-use',
+};
+
+export const LINKED_DEVICE_TEST_FALLBACK_KEY = 'connection-test.kind.linked-device-failed';
 export const DISCOURSE_TEST_FALLBACK_KEY = 'connection-test.kind.discourse-failed';
 export const HACKER_NEWS_TEST_FALLBACK_KEY = 'connection-test.kind.hacker-news-failed';
 export const MASTODON_TEST_FALLBACK_KEY = 'connection-test.kind.mastodon-failed';
 export const TELEGRAM_TEST_FALLBACK_KEY = 'connection-test.kind.telegram-failed';
 export const REMOTE_LOGOUT_FAILED_KEY = 'mailboxes.delete.remote-logout-failed';
+export const LINKED_DEVICE_REMOTE_LOGOUT_FAILED_KEY = 'mailboxes.delete.remote-logout-failed-linked-device';
 export const CONNECTED_WITHOUT_COUNT_KEY = 'connection-test.kind.connected-no-count';
 export const UNKNOWN_KIND_KEY = 'connection-test.kind.failed';
 export const UNKNOWN_ACCOUNT_KIND_KEY = 'connection-test.kind.unknown-account';

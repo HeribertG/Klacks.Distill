@@ -78,6 +78,7 @@ const note = (overrides: Partial<NoteListItem> = {}): NoteListItem => ({
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
   ...overrides,
 });
 
@@ -459,6 +460,23 @@ describe('NotesComponent', () => {
       const badge = articles()[0].querySelector('.without-ai') as HTMLElement;
       expect(text(badge)).toBe('without AI');
       expect(badge.getAttribute('title')).toBe('Distill wrote this note without AI, by a fixed rule.');
+    });
+
+    it.each([
+      ['PreviewRestrictedBySender', 'Preview restricted by the sender.'],
+      ['DisappearingOrViewOnce', 'A disappearing or view-once message. Distill shows none of it.'],
+      ['DeletedBySender', 'Deleted by the sender.'],
+    ] as const)('says in plain words the notice %s of a WhatsApp or Signal note', async (notice, words) => {
+      await open(pageOf([chat({ platform: 'WhatsApp', withoutAi: true, kind: 'Notification', notice })]));
+
+      expect(text(articles()[0].querySelector('.note-notice') as HTMLElement)).toBe(words);
+    });
+
+    it('shows no notice for "None" or a value it does not know', async () => {
+      await open(pageOf([chat({ notice: 'None' }), chat({ messageRefId: 'r-2', platform: 'Signal', notice: 'Surprise' as never })]));
+
+      expect(articles()[0].querySelector('.note-notice')).toBeNull();
+      expect(articles()[1].querySelector('.note-notice')).toBeNull();
     });
 
     it('has no such badge on a distilled note', async () => {

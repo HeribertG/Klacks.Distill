@@ -35,7 +35,7 @@ import { LanguageService } from '../../../../application/preferences/language.se
 import { DiscourseConstants } from '../../../../domain/constants/discourse.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
 import { DISTILL_MODE, NOTIFY_ONLY_MODE } from '../../../../domain/constants/source-kinds.constants';
-import { SECONDS_PER_MINUTE } from '../../../../domain/constants/time.constants';
+import { countdownText } from '../../../../domain/helpers/countdown.helper';
 import { forumHostOf, safeDiscourseActivationUrl } from '../../../../domain/helpers/discourse-activation-url.helper';
 import { discourseForumErrorKey } from '../../../../domain/helpers/discourse-forum.helper';
 import { formatDuration } from '../../../../domain/helpers/duration-format.helper';
@@ -60,7 +60,6 @@ const WAITING_KEY = 'discourse-add.status.waiting';
 const RETRYING_KEY = 'discourse-add.status.retrying';
 const SLOWED_KEY = 'discourse-add.status.slowed';
 const CLOSING_KEY = 'discourse-add.status.closing';
-const TIME_PAD = 2;
 const NO_WAIT = '';
 
 @Component({
@@ -114,11 +113,7 @@ export class DiscourseAddDialogComponent {
     return started ? safeDiscourseActivationUrl(started.activationUrl, this.forumShown()) : null;
   });
   readonly showCode = computed(() => this.auth.started() !== null && (this.auth.phase() === 'waiting' || this.auth.phase() === 'connection-problem'));
-  readonly countdown = computed(() => {
-    const seconds = this.auth.remainingSeconds();
-    const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
-    return `${minutes}:${String(seconds % SECONDS_PER_MINUTE).padStart(TIME_PAD, '0')}`;
-  });
+  readonly countdown = computed(() => countdownText(this.auth.remainingSeconds()));
   readonly statusKey = computed(() => {
     if (this.closing()) return CLOSING_KEY;
     switch (this.auth.phase()) {

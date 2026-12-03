@@ -86,6 +86,7 @@ const note = (topic: string, overrides: Partial<NoteListItem> = {}): NoteListIte
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
   ...overrides,
 });
 

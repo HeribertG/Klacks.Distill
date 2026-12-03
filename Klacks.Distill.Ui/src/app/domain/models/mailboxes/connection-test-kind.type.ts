@@ -17,4 +17,11 @@ export type ConnectionTestKind =
   | 'MastodonMissingScope'
   | 'MastodonRateLimited'
   | 'HackerNewsUserNotFound'
-  | 'DiscourseRateLimited';
+  | 'DiscourseRateLimited'
+  | 'HelperMissing'
+  | 'HelperRejected'
+  | 'HelperOutdated'
+  | 'HelperCrashing'
+  | 'NetworkUnreachable'
+  | 'NetworkTemporaryBan'
+  | 'DeviceKeysInUse';

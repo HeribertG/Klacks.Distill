@@ -1,0 +1,214 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="linked-device-title">
+    @if (request(); as current) {
+      @if (current.mode === 'relink') {
+        {{ 'linked-device.title-relink' | translate: { name: current.displayName } }}
+      } @else if (whatsApp()) {
+        {{ 'linked-device.title-whatsapp' | translate }}
+      } @else {
+        {{ 'linked-device.title-signal' | translate }}
+      }
+    }
+  </h2>
+</div>
+
+<div class="modal-body">
+  @switch (step()) {
+    @case ('form') {
+      <form id="linked-device-form" (submit)="submit($event)" novalidate>
+        @if (relink()) {
+          <p>{{ 'linked-device.form.relink-intro' | translate }}</p>
+        } @else {
+          <h3 class="step-title h6" id="linked-device-about">{{ 'linked-device.about.title' | translate }}</h3>
+          @if (whatsApp()) {
+            <p>{{ 'linked-device.about.whatsapp-reads' | translate }}</p>
+            <p>{{ 'linked-device.about.whatsapp-device' | translate }}</p>
+            <p class="warning" role="note">{{ 'linked-device.about.whatsapp-risk' | translate }}</p>
+          } @else {
+            <p>{{ 'linked-device.about.signal-reads' | translate }}</p>
+            <p>{{ 'linked-device.about.signal-device' | translate }}</p>
+            <p class="warning" role="note">{{ 'linked-device.about.signal-risk' | translate }}</p>
+          }
+          <p class="hint">{{ 'linked-device.about.without-ai' | translate }}</p>
+          <p class="hint">{{ 'linked-device.about.second-number' | translate }}</p>
+          <div class="form-check">
+            <input
+              #understoodBox
+              class="form-check-input"
+              type="checkbox"
+              id="linked-device-understood"
+              [checked]="understood()"
+              [disabled]="busy()"
+              (change)="setUnderstood(understoodBox.checked)"
+            />
+            <label class="form-check-label" for="linked-device-understood">{{ 'linked-device.form.understood' | translate }}</label>
+          </div>
+          @if (whatsApp()) {
+            <div class="form-check">
+              <input
+                #notBusinessBox
+                class="form-check-input"
+                type="checkbox"
+                id="linked-device-not-business"
+                [checked]="notBusiness()"
+                [disabled]="busy()"
+                (change)="setNotBusiness(notBusinessBox.checked)"
+              />
+              <label class="form-check-label" for="linked-device-not-business">{{ 'linked-device.form.not-business' | translate }}</label>
+            </div>
+          }
+          <div class="field">
+            <label class="form-label" for="linked-device-name">{{ 'linked-device.form.name' | translate }}</label>
+            <input
+              #nameInput
+              id="linked-device-name"
+              class="form-control"
+              type="text"
+              name="linked-device-account-name"
+              autocomplete="off"
+              [value]="displayName()"
+              [disabled]="busy()"
+              [attr.maxlength]="nameMaxLength"
+              aria-describedby="linked-device-name-hint"
+              (input)="setDisplayName(nameInput.value)"
+            />
+            <small id="linked-device-name-hint" class="hint">{{ 'linked-device.form.name-hint' | translate: { network: network() } }}</small>
+          </div>
+        }
+
+        @if (whatsApp()) {
+          <fieldset class="field method">
+            <legend class="form-label">{{ 'linked-device.form.method' | translate }}</legend>
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="linked-device-method"
+                id="linked-device-method-qr"
+                [checked]="method() === qrMethod"
+                [disabled]="busy()"
+                (change)="setMethod(qrMethod)"
+              />
+              <label class="form-check-label" for="linked-device-method-qr">{{ 'linked-device.form.method-qr' | translate }}</label>
+            </div>
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="radio"
+                name="linked-device-method"
+                id="linked-device-method-code"
+                aria-describedby="linked-device-method-code-hint"
+                [checked]="method() === codeMethod"
+                [disabled]="busy()"
+                (change)="setMethod(codeMethod)"
+              />
+              <label class="form-check-label" for="linked-device-method-code">{{ 'linked-device.form.method-code' | translate }}</label>
+            </div>
+            <small id="linked-device-method-code-hint" class="hint">{{ 'linked-device.form.method-code-hint' | translate }}</small>
+          </fieldset>
+          @if (method() === codeMethod) {
+            <div class="field">
+              <label class="form-label" for="linked-device-phone">{{ 'linked-device.form.phone' | translate }}</label>
+              <input
+                #phoneInput
+                id="linked-device-phone"
+                class="form-control"
+                type="tel"
+                name="linked-device-phone"
+                autocomplete="off"
+                inputmode="tel"
+                spellcheck="false"
+                [value]="phone()"
+                [disabled]="busy()"
+                aria-describedby="linked-device-phone-hint linked-device-error"
+                (input)="setPhone(phoneInput.value)"
+              />
+              <small id="linked-device-phone-hint" class="hint">{{ 'linked-device.form.phone-hint' | translate }}</small>
+            </div>
+          }
+        } @else {
+          <p class="hint">{{ 'linked-device.form.signal-second-screen' | translate }}</p>
+        }
+      </form>
+    }
+    @case ('link') {
+      <h3 class="step-title h6" id="linked-device-heading" tabindex="-1">{{ 'linked-device.link.title' | translate }}</h3>
+      @if (link.step(); as current) {
+        @if (current.display === qrMethod) {
+          <p>{{ (whatsApp() ? 'linked-device.link.qr-whatsapp' : 'linked-device.link.qr-signal') | translate }}</p>
+          <app-qr-code class="qr" [data]="current.data" />
+          <p class="hint">{{ 'linked-device.link.qr-changes' | translate }}</p>
+        } @else {
+          <p>{{ 'linked-device.link.code-whatsapp' | translate }}</p>
+          <p class="pairing-code">
+            <span class="visually-hidden">{{ 'linked-device.link.code-label' | translate }}: </span>
+            <code class="user-code" id="linked-device-code">{{ current.data }}</code>
+          </p>
+          <p class="hint">{{ 'linked-device.link.code-browser-label' | translate }}</p>
+        }
+      }
+      @if (countdownShown()) {
+        <p class="hint valid-for" id="linked-device-valid-for">{{ 'linked-device.link.valid-for' | translate: { time: countdown() } }}</p>
+      }
+    }
+    @case ('done') {
+      <h3 class="step-title h6" id="linked-device-heading">{{ 'linked-device.done.title' | translate }}</h3>
+      @if (link.completion()?.renewed) {
+        <p class="result-ok">{{ 'linked-device.done.renewed' | translate }}</p>
+      } @else {
+        <p class="result-ok">{{ 'linked-device.done.connected' | translate }}</p>
+      }
+      <p class="hint">{{ 'linked-device.done.device-name' | translate }}</p>
+      <p class="hint">{{ 'linked-device.done.notify-only' | translate }}</p>
+    }
+  }
+
+  <div class="field-status" id="linked-device-status" role="status" aria-live="polite" [class.status-failed]="link.phase() === 'failed'">
+    @if (statusKey(); as key) {
+      {{ key | translate: { seconds: cancelSeconds } }}
+    }
+  </div>
+
+  <div class="field-error" id="linked-device-error" role="alert" aria-live="assertive">
+    @if (formErrorKey(); as key) {
+      <p class="error-text form-error">{{ key | translate }}</p>
+    }
+    @if (link.refusalKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+  </div>
+
+  @if (!closing()) {
+    <div class="commands">
+      @if (link.phase() === 'connection-problem') {
+        <button appIconCommand type="button" id="linked-device-retry" tone="attention" [label]="'linked-device.retry' | translate" (click)="link.retryAfterConnectionProblem()">
+          <fa-icon [icon]="icons.retry" aria-hidden="true" />
+        </button>
+      }
+      @if (canRestart()) {
+        <button appIconCommand type="button" id="linked-device-restart" tone="attention" [label]="'linked-device.restart' | translate" (click)="restart()">
+          <fa-icon [icon]="icons.restart" aria-hidden="true" />
+        </button>
+      }
+    </div>
+  }
+</div>
+
+<div class="modal-footer">
+  @switch (step()) {
+    @case ('done') {
+      <button type="button" class="btn save-btn" id="linked-device-finish" (click)="finish()">{{ 'linked-device.done.finish' | translate }}</button>
+    }
+    @case ('form') {
+      <button type="button" class="btn cancel-btn" id="linked-device-cancel" [disabled]="closing()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="submit" form="linked-device-form" class="btn save-btn" id="linked-device-submit" [disabled]="busy()">
+        {{ 'linked-device.submit' | translate }}
+      </button>
+    }
+    @default {
+      <button type="button" class="btn cancel-btn" id="linked-device-close" [disabled]="closing() || link.phase() === 'cancelling'" (click)="cancel()">
+        {{ (link.phase() === 'failed' || link.phase() === 'idle' ? 'common.close' : 'common.cancel') | translate }}
+      </button>
+    }
+  }
+</div>

@@ -8,12 +8,13 @@
  * sentences for its five answers (connected without a count, failed, sign-in required, flood wait, unreachable); any other
  * known kind is the Telegram failure, and only "Connected" counts as working. An account of a kind this UI does not know gets
  * one neutral sentence, never a mail sentence, and never counts as working. A Hacker News account has three sentences (connected without a count,
- * Hacker News does not know the user name, failed); every other known kind is the Hacker News failure, and only "Connected" counts as working. A Discourse account has four sentences (connected without a count, the forum no longer accepts the key, the forum is slowing down requests, failed); every other known kind is the Discourse failure, and only "Connected" counts as working.
+ * Hacker News does not know the user name, failed); every other known kind is the Hacker News failure, and only "Connected" counts as working. A WhatsApp or Signal account has its own sentences (connected without a count, a new link needed, the helper program missing, refused, outdated or crashing, the network not reachable, a temporary ban, its keys used elsewhere, failed); every other known kind is its failure, and only "Connected" counts as working. A Discourse account has four sentences (connected without a count, the forum no longer accepts the key, the forum is slowing down requests, failed); every other known kind is the Discourse failure, and only "Connected" counts as working.
  * @param result - Answer of POST /api/source-accounts/{id}/test
  * @param kind - Kind of the tested account; mail when not given
  * @param key - i18n key of a failed test request
  */
 import { DISCOURSE_KIND, HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../domain/constants/source-kinds.constants';
+import { isLinkedDeviceKind } from '../../domain/helpers/linked-device-network.helper';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import {
@@ -23,6 +24,8 @@ import {
   DISCOURSE_TEST_FALLBACK_KEY,
   HACKER_NEWS_CONNECTION_TEST_KEYS,
   HACKER_NEWS_TEST_FALLBACK_KEY,
+  LINKED_DEVICE_CONNECTION_TEST_KEYS,
+  LINKED_DEVICE_TEST_FALLBACK_KEY,
   MASTODON_CONNECTION_TEST_KEYS,
   MASTODON_TEST_FALLBACK_KEY,
   SLACK_CONNECTION_TEST_KEYS,
@@ -60,6 +63,11 @@ export function toOutcome(result: ConnectionTestResult, kind: SourceKind = MAIL_
     const discourseKey = Object.hasOwn(DISCOURSE_CONNECTION_TEST_KEYS, result.kind) ? DISCOURSE_CONNECTION_TEST_KEYS[result.kind] : undefined;
     if (discourseKey === undefined) return failureOutcome(DISCOURSE_TEST_FALLBACK_KEY);
     return { key: discourseKey, ok: result.ok && result.kind === 'Connected', messageCount: null };
+  }
+  if (isLinkedDeviceKind(kind)) {
+    const linkedKey = Object.hasOwn(LINKED_DEVICE_CONNECTION_TEST_KEYS, result.kind) ? LINKED_DEVICE_CONNECTION_TEST_KEYS[result.kind] : undefined;
+    if (linkedKey === undefined) return failureOutcome(LINKED_DEVICE_TEST_FALLBACK_KEY);
+    return { key: linkedKey, ok: result.ok && result.kind === 'Connected', messageCount: null };
   }
   if (kind !== MAIL_KIND) {
     return failureOutcome(UNKNOWN_ACCOUNT_KIND_KEY);

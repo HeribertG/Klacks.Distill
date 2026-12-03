@@ -51,6 +51,7 @@ export const dashboardNote = (id: string, receivedUtc: string, change: Partial<N
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
   ...change,
 });
 

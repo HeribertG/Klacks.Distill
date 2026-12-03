@@ -1,0 +1,17 @@
+@if (matrix(); as qr) {
+  <svg
+    class="qr-code"
+    role="img"
+    focusable="false"
+    shape-rendering="crispEdges"
+    [attr.viewBox]="viewBox()"
+    [attr.aria-label]="'linked-device.link.qr-label' | translate"
+  >
+    <rect class="qr-light" x="0" y="0" [attr.width]="qr.size" [attr.height]="qr.size" />
+    @for (module of qr.dark; track $index) {
+      <rect class="qr-dark" width="1" height="1" [attr.x]="module.x" [attr.y]="module.y" />
+    }
+  </svg>
+} @else {
+  <p class="qr-failed" role="alert">{{ 'linked-device.link.qr-failed' | translate }}</p>
+}

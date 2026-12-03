@@ -31,6 +31,7 @@ const note = (id: string, receivedUtc: string, importance = 3): NoteListItem => 
   keptOpenUtc: null,
   sourceReadState: 'Unknown',
   sourceReadUtc: null,
+  notice: 'None',
 });
 
 const page = (items: NoteListItem[], totalCount = items.length): PagedList<NoteListItem> => ({ items, totalCount, page: 1, pageSize: 100 });

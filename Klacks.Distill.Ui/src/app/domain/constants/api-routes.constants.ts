@@ -24,6 +24,9 @@ export const ApiRoutes = {
   MASTODON_ACCOUNTS: '/api/mastodon-accounts',
   HACKER_NEWS_ACCOUNTS: '/api/hacker-news-accounts',
   DISCOURSE_ACCOUNTS: '/api/discourse-accounts',
+  LINKED_DEVICE_HELPERS: '/api/linked-device-helpers',
+  LINKED_DEVICE_LINKS: '/api/linked-device-links',
+  LINKED_DEVICE_SESSIONS: '/api/linked-device-sessions',
   DISCOURSE_AUTHORISATIONS: '/api/discourse-accounts/authorisations',
   SLACK_APP_MANIFEST: '/api/slack/app-manifest',
   MESSAGES_BULK: '/api/messages/bulk',
@@ -73,6 +76,10 @@ export const mastodonAccountTokenUrl = (id: string): string => `${ApiRoutes.MAST
 export const discourseRenewUrl = (accountId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/${segment(accountId)}/authorisations`;
 export const discourseAuthorisationUrl = (attemptId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/authorisations/${segment(attemptId)}`;
 export const discoursePollUrl = (attemptId: string): string => `${discourseAuthorisationUrl(attemptId)}/poll`;
+export const linkedDeviceLinkUrl = (linkId: string): string => `${ApiRoutes.LINKED_DEVICE_LINKS}/${segment(linkId)}`;
+export const linkedDeviceLinkCancelUrl = (linkId: string): string => `${linkedDeviceLinkUrl(linkId)}/cancel`;
+export const linkedDeviceRelinkUrl = (accountId: string): string => `${ApiRoutes.LINKED_DEVICE_LINKS}/accounts/${segment(accountId)}`;
+export const linkedDeviceRestartUrl = (accountId: string): string => `${ApiRoutes.LINKED_DEVICE_SESSIONS}/${segment(accountId)}/restart`;
 export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
 export const microsoftOpenLinksUrl = (accountId: string): string => `${microsoftRenewUrl(accountId)}/open-links`;

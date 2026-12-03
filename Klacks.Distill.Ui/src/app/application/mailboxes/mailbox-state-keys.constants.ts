@@ -36,6 +36,8 @@ export const WARNING_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   DiscourseRateLimited: 'last-error.discourse-rate-limited',
   DiscourseTimeLimit: 'last-error.discourse-time-limit',
   MailSkippedAfterFailedPasses: 'last-error.mail-skipped-after-failed-passes',
+  PrimaryDeviceIdle: 'last-error.linked-device-primary-idle',
+  NetworkUnreachable: 'last-error.linked-device-network-unreachable',
 };
 
 export const SLACK_NEEDS_TOKEN_KEY = 'mailboxes.state.slack-needs-token';
@@ -67,3 +69,15 @@ export const DISCOURSE_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
 };
 
 export const DISCOURSE_NEEDS_SIGN_IN_KEY = 'mailboxes.state.discourse-needs-sign-in';
+
+export const LINKED_DEVICE_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  SignInRequired: 'last-error.linked-device-sign-in-required',
+  HelperMissing: 'last-error.linked-device-helper-missing',
+  HelperRejected: 'last-error.linked-device-helper-rejected',
+  HelperCrashing: 'last-error.linked-device-helper-crashing',
+  HelperOutdated: 'last-error.linked-device-helper-outdated',
+  NetworkTemporaryBan: 'last-error.linked-device-temporary-ban',
+  DeviceKeysInUse: 'last-error.linked-device-keys-in-use',
+};
+
+export const LINKED_DEVICE_NEEDS_LINK_KEY = 'mailboxes.state.linked-device-needs-link';

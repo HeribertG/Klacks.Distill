@@ -1,48 +1,21 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The card "Konten" of the settings page: mailboxes and Slack accounts with their kind and sign-in, the time of the last read attempt (with "without success" when it failed, never for a warning; the API sets it on every attempt of a pass) and state in plain words, adding a mailbox
- * from its mail address (a dialog; a Microsoft mailbox goes on to the sign-in by code), a connection test per mailbox (the
- * result stands in the row), a new Microsoft sign-in for a Microsoft mailbox (which also shows whether "Open in Outlook" is set up
- * and offers to set it up, or again, through the sign-in dialog in its open-links mode; disabled while the mailbox needs a new sign-in), the password change of a password mailbox (a
- * dialog, followed by a connection test) and delete (asked first; only Distill's own copy and its notes go, nothing happens
- * in the mailbox itself). A password mailbox on a Microsoft server (same host rule as the add dialog) is never offered a
- * password field: Microsoft mailboxes accept no password here, so its action first checks that the Microsoft sign-in is
- * set up (otherwise it only explains, on the page, and changes nothing), then explains and, once confirmed, removes the
- * old entry and starts the Microsoft sign-in for the same address (a create would be refused while the old entry exists,
- * because the API allows one entry per host and user name). While a dialog has a request running it cannot be closed, except when the session has ended.
- * A Telegram account shows its shortened user name, "Telegram", its processing mode in its own words ("only notify, without AI" until the user switched AI on for this account, then "summarise with AI") and, when that switch is off, that it reads
- * no messages from bots and apps. It offers the connection test, "Neu anmelden" (highlighted when Telegram no longer accepts the
- * sign-in; the Telegram dialog at the phone number), "Modus ändern" (mode, preview and bot switch; the dialog asks for a confirmation before AI is switched on), "Anpassen" and delete. Delete
- * has its own text: Distill also ends its own Telegram sign-in. When that log-out failed, the page says where to end the device
- * in Telegram. The add button offers Telegram as a third kind.
- * A Mastodon account shows the host of its instance (as text), its processing mode and, only when that switch is off, that it reads
- * no messages from bots and apps; it offers the connection test, the key icon (highlighted when the instance no longer accepts the
- * key; a dialog like the Slack one, and once the new key is stored the page tests the connection), "Modus ändern", "Anpassen" and
- * delete (its own text: Distill's copy and its notes go, nothing is deleted in Mastodon, and the application and its key stay in the
- * instance until the owner deletes the application there). The add button offers Mastodon as a fourth kind and Hacker News as a fifth. A Discourse account shows the address of its forum (as text), its processing mode and no bot line; it offers the connection test, the key icon (highlighted when the forum no longer accepts the key; it opens the Discourse dialog at the code, and once the forum confirmed it the page tests the connection), the mode, the appearance and delete (its own text: Distill's copy and its notes go, and the key stays in the forum until the owner revokes it there). The add button offers Discourse as a sixth kind. A Hacker News account shows its user name, its processing mode and no instance or
- * bot line, and offers the connection test, the mode, the appearance and delete (its own text: Distill's copy and its notes go, nothing changes on Hacker News); it has no key, no sign-in and no password, so none of those icons exists for it.
- * A Slack account shows its workspace address, its processing mode ("unknown" for a mode this UI does not know) and, only
- * when that switch is off, that it reads no messages from bots and apps; it offers the connection test, "Schlüssel erneuern"
- * (highlighted when Slack refused the key; a dialog, and once the new key is stored the page tests the connection, as
- * after a password change), "Modus ändern" (a dialog for the processing mode, the preview switch and the switch for
- * messages from bots and apps) and delete (its own
- * text: Distill's copy and its notes go, nothing is deleted in Slack, and the app stays there until the owner removes it),
- * and never a password or Microsoft action; its name falls back to the workspace address, then to a placeholder (see
- * accountName). An account of a kind this UI does not know (a newer API) is never taken for a mailbox: it shows a neutral
- * kind, offers only the connection test and delete, and gets a neutral delete text. The add button first asks for the kind: a mailbox goes on to the mailbox dialog, Slack to the Slack
- * dialog (before the second dialog opens, the focus is put back on the add button, so closing it returns there), which
- * says in a toast that the account is connected and reads the list again.
- * Names, addresses, workspace and server names come from outside and are only shown as text. The state and the actions live in the
- * page service, which ends with the card; the dialogs share it through the injector of this card. Every command is an icon with a
- * tooltip and an accessible name (a plus in the card header adds an account); the state is a dot with its words next to it.
+ * The card "Konten" of the settings page: every source account (mailboxes, Slack, Telegram, WhatsApp, Signal, Mastodon, Hacker
+ * News, Discourse) with its kind, mode and state in plain words, the add button that first asks for the kind, and per account the
+ * actions its kind allows (connection test, new sign-in, key or link, mode, appearance, delete), each an icon with a tooltip; the
+ * state and the actions live in the page services the card provides, which the dialogs share through the card's injector.
+ * The supervisor's sessions of the WhatsApp and Signal accounts are read when the set of those accounts changes, after each of
+ * their connection tests and after a re-link, never by a timer.
  * @param loaded - Emits once, when the first load of the list has ended (answered or failed), so the page can scroll again after the card has grown
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, output, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, output, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { LinkedDevicesPageService } from '../../../application/linked-devices/linked-devices-page.service';
+import { MailboxActivity } from '../../../application/mailboxes/mailbox-activity.type';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
 import { lastAttemptFailed, mailboxState } from '../../../application/mailboxes/mailbox-state.helper';
 import { openLinksActionLabelKey, openLinksNeedsRenewal, openLinksStateKey } from '../../../application/mailboxes/open-links-state.helper';
@@ -52,7 +25,10 @@ import { SessionService } from '../../../application/session/session.service';
 import { accountDotOf } from '../../../application/shared/status-dot.helper';
 import { StatusDot } from '../../../application/shared/status-dot.type';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
+import { LINKED_DEVICE_SIGN_IN_REQUIRED_ERROR, SIGNAL_NETWORK, WHATSAPP_NETWORK } from '../../../domain/constants/linked-devices.constants';
 import { DISCOURSE_KIND, HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
+import { isLinkedDeviceKind, linkedDeviceNetworkOf } from '../../../domain/helpers/linked-device-network.helper';
+import { LinkedDeviceNetwork } from '../../../domain/models/linked-devices/linked-device-network.type';
 import { accountName } from '../../../domain/helpers/account-name.helper';
 import { isMicrosoftMailHost } from '../../../domain/helpers/mail-host.helper';
 import { SessionState } from '../../../domain/models/session/session-state.type';
@@ -96,6 +72,11 @@ import { SlackTokenDialogComponent } from './slack-token-dialog/slack-token-dial
 import { TelegramSignInDialogComponent } from './telegram-sign-in-dialog/telegram-sign-in-dialog.component';
 import { TelegramSignInDialogRequest } from './telegram-sign-in-dialog/telegram-sign-in-dialog-request.type';
 import { TelegramSignInDialogResult } from './telegram-sign-in-dialog/telegram-sign-in-dialog-result.interface';
+import { LinkedDeviceHelpersComponent } from './linked-device-helpers/linked-device-helpers.component';
+import { LinkedDeviceLinkDialogComponent } from './linked-device-link-dialog/linked-device-link-dialog.component';
+import { LinkedDeviceLinkRequest } from './linked-device-link-dialog/linked-device-link-request.type';
+import { LinkedDeviceLinkResult } from './linked-device-link-dialog/linked-device-link-result.interface';
+import { LinkedDeviceSessionComponent } from './linked-device-session/linked-device-session.component';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
@@ -109,6 +90,14 @@ const DELETE_HACKER_NEWS_TITLE_KEY = 'mailboxes.delete.title-hacker-news';
 const DELETE_HACKER_NEWS_MESSAGE_KEY = 'mailboxes.delete.message-hacker-news';
 const DELETE_TELEGRAM_TITLE_KEY = 'mailboxes.delete.title-telegram';
 const DELETE_TELEGRAM_MESSAGE_KEY = 'mailboxes.delete.message-telegram';
+const DELETE_LINKED_DEVICE_TITLE_KEY = 'mailboxes.delete.title-linked-device';
+const DELETE_LINKED_DEVICE_MESSAGE_KEY = 'mailboxes.delete.message-linked-device';
+const LINKED_DEVICE_MODE_KEY = 'mailboxes.mode.linked-device';
+const LINKED_DEVICE_DIALOG_TITLE_ID = 'linked-device-title';
+const LINKED_DEVICE_ADDED_KEY = 'linked-device.added';
+const LINKED_DEVICE_RENEWED_KEY = 'linked-device.renewed';
+const TESTING_ACTIVITY: MailboxActivity = 'testing';
+const ID_SEPARATOR = ',';
 const DELETE_UNKNOWN_MESSAGE_KEY = 'mailboxes.delete.message-unknown';
 const UNKNOWN_MODE_KEY = 'mailboxes.mode.unknown';
 const STALE_ERROR_KEY = 'mailboxes.stale-error';
@@ -146,17 +135,36 @@ const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
 const MASTODON_CHOICE: AccountKindChoice = 'mastodon';
 const HACKER_NEWS_CHOICE: AccountKindChoice = 'hacker-news';
 const DISCOURSE_CHOICE: AccountKindChoice = 'discourse';
+const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDeviceNetwork>>> = { whatsapp: WHATSAPP_NETWORK, signal: SIGNAL_NETWORK };
 
 @Component({
   selector: 'app-accounts-card',
-  imports: [TranslateModule, FaIconComponent, TimestampPipe, ShownAccountNamePipe, AccountIconComponent, IconCommandDirective, StatusDotComponent],
-  providers: [MailboxesPageService],
+  imports: [
+    TranslateModule,
+    FaIconComponent,
+    TimestampPipe,
+    ShownAccountNamePipe,
+    AccountIconComponent,
+    IconCommandDirective,
+    StatusDotComponent,
+    LinkedDeviceHelpersComponent,
+    LinkedDeviceSessionComponent,
+  ],
+  providers: [MailboxesPageService, LinkedDevicesPageService],
   templateUrl: './accounts-card.component.html',
   styleUrl: './accounts-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountsCardComponent implements OnInit {
   protected readonly page = inject(MailboxesPageService);
+  protected readonly linkedDevices = inject(LinkedDevicesPageService);
+  private readonly linkedDeviceIds = computed(() =>
+    this.page
+      .accounts()
+      .filter((account) => this.isLinkedDevice(account))
+      .map((account) => account.id)
+      .join(ID_SEPARATOR),
+  );
   protected readonly language = inject(LanguageService).language;
   protected readonly icons = ACCOUNT_COMMAND_ICONS;
   private readonly modal = inject(NgbModal);
@@ -185,10 +193,23 @@ export class AccountsCardComponent implements OnInit {
         this.loaded.emit();
       }
     });
+    effect(() => {
+      if (this.linkedDeviceIds() !== '') untracked(() => this.linkedDevices.loadSessions());
+    });
+    let testing: ReadonlySet<string> = new Set();
+    effect(() => {
+      const activity = this.page.activity();
+      const now = new Set(Object.keys(activity).filter((id) => activity[id] === TESTING_ACTIVITY));
+      const ended = [...testing].filter((id) => !now.has(id));
+      testing = now;
+      const linkedIds = untracked(() => this.linkedDeviceIds()).split(ID_SEPARATOR);
+      if (ended.some((id) => linkedIds.includes(id))) untracked(() => this.linkedDevices.loadSessions());
+    });
   }
 
   ngOnInit(): void {
     this.page.load();
+    this.linkedDevices.loadHelpers();
   }
 
   protected dotOf(account: SourceAccountSummary): StatusDot {
@@ -215,10 +236,27 @@ export class AccountsCardComponent implements OnInit {
     return account.kind === DISCOURSE_KIND;
   }
 
+  protected isLinkedDevice(account: SourceAccountSummary): boolean {
+    return isLinkedDeviceKind(account.kind);
+  }
+
   protected isChat(account: SourceAccountSummary): boolean {
     return (
-      this.isSlack(account) || this.isTelegram(account) || this.isMastodon(account) || this.isHackerNews(account) || this.isDiscourse(account)
+      this.isSlack(account) ||
+      this.isTelegram(account) ||
+      this.isLinkedDevice(account) ||
+      this.isMastodon(account) ||
+      this.isHackerNews(account) ||
+      this.isDiscourse(account)
     );
+  }
+
+  protected needsRelink(account: SourceAccountSummary): boolean {
+    return account.needsSignIn || account.lastError === LINKED_DEVICE_SIGN_IN_REQUIRED_ERROR;
+  }
+
+  protected restartsStopped(account: SourceAccountSummary): boolean {
+    return this.linkedDevices.sessionOf(account.id)?.restartsStopped === true;
   }
 
   protected hasKey(account: SourceAccountSummary): boolean {
@@ -226,6 +264,7 @@ export class AccountsCardComponent implements OnInit {
   }
 
   protected modeKey(account: SourceAccountSummary): string {
+    if (this.isLinkedDevice(account)) return LINKED_DEVICE_MODE_KEY;
     const keys = this.isTelegram(account) ? TELEGRAM_PROCESSING_MODE_ROW_KEYS : PROCESSING_MODE_ROW_KEYS;
     const mode = account.processingMode;
     return Object.hasOwn(keys, mode) ? keys[mode] : UNKNOWN_MODE_KEY;
@@ -275,7 +314,10 @@ export class AccountsCardComponent implements OnInit {
   private addOfKind(choice: AccountKindChoice): void {
     if (this.page.gone()) return;
     this.addButton().nativeElement.focus();
-    if (choice === SLACK_CHOICE) {
+    const network = LINKED_DEVICE_CHOICES[choice];
+    if (network !== undefined) {
+      this.openLinkedDevice({ mode: 'new', network });
+    } else if (choice === SLACK_CHOICE) {
       this.addSlack();
     } else if (choice === TELEGRAM_CHOICE) {
       this.openTelegram({ mode: 'new' });
@@ -315,6 +357,42 @@ export class AccountsCardComponent implements OnInit {
     const key = result.renewed ? TELEGRAM_RENEWED_KEY : TELEGRAM_ADDED_KEY;
     this.toast.showSuccess(this.translate.instant(key, { name: shownAccountName(result.displayName, this.translate) }));
     if (!this.page.gone()) this.page.load();
+  }
+
+  protected relink(account: SourceAccountSummary): void {
+    const network = linkedDeviceNetworkOf(account.kind);
+    if (network === null) return;
+    this.page.clearActionError();
+    this.openLinkedDevice({ mode: 'relink', network, accountId: account.id, displayName: this.shownName(account) });
+  }
+
+  protected restartHelper(account: SourceAccountSummary): void {
+    this.page.clearActionError();
+    this.linkedDevices.restart(account.id);
+  }
+
+  private openLinkedDevice(request: LinkedDeviceLinkRequest): void {
+    const dialog = openGuardedDialog(this.modal, LinkedDeviceLinkDialogComponent, {
+      injector: this.injector,
+      titleId: LINKED_DEVICE_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (linkDialog) => linkDialog.allowDismiss(),
+      configure: (linkDialog) => linkDialog.configure(request),
+    });
+    dialog.result.then(
+      (result: LinkedDeviceLinkResult) => this.afterLinkedDevice(result),
+      () => this.reloadUnlessSignedOut(),
+    );
+  }
+
+  private afterLinkedDevice(result: LinkedDeviceLinkResult): void {
+    const key = result.renewed ? LINKED_DEVICE_RENEWED_KEY : LINKED_DEVICE_ADDED_KEY;
+    this.toast.showSuccess(this.translate.instant(key, { name: shownAccountName(result.displayName, this.translate) }));
+    if (this.page.gone()) return;
+    this.page.load();
+    if (result.renewed) this.linkedDevices.loadSessions();
   }
 
   private addSlack(): void {
@@ -490,7 +568,7 @@ export class AccountsCardComponent implements OnInit {
           mode: account.processingMode,
           notifyPreviewEnabled: account.notifyPreviewEnabled,
           includeBotMessages: account.includeBotMessages,
-          aiAllowed: account.aiAllowed,
+          aiAllowed: account.aiAllowed && !this.isLinkedDevice(account),
         }),
     });
   }
@@ -530,6 +608,7 @@ export class AccountsCardComponent implements OnInit {
     if (this.isDiscourse(account)) return [DELETE_DISCOURSE_TITLE_KEY, DELETE_DISCOURSE_MESSAGE_KEY];
     if (this.isHackerNews(account)) return [DELETE_HACKER_NEWS_TITLE_KEY, DELETE_HACKER_NEWS_MESSAGE_KEY];
     if (this.isTelegram(account)) return [DELETE_TELEGRAM_TITLE_KEY, DELETE_TELEGRAM_MESSAGE_KEY];
+    if (this.isLinkedDevice(account)) return [DELETE_LINKED_DEVICE_TITLE_KEY, DELETE_LINKED_DEVICE_MESSAGE_KEY];
     return this.isMail(account) ? [DELETE_TITLE_KEY, DELETE_MESSAGE_KEY] : [DELETE_CONFIRM_KEY, DELETE_UNKNOWN_MESSAGE_KEY];
   }
 

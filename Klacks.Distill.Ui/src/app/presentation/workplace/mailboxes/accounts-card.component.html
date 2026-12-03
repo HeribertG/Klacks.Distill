@@ -100,12 +100,21 @@
                     <small class="error-detail">{{ 'last-error.detail' | translate: { type: detail } }}</small>
                   }
                 </div>
+                @if (isLinkedDevice(row.account)) {
+                  <app-linked-device-session
+                    class="linked-device-session"
+                    [session]="linkedDevices.sessionOf(row.account.id)"
+                    [restartErrorKey]="linkedDevices.restartErrors()[row.account.id] ?? null"
+                  />
+                }
                 @if (isMail(row.account) && isMicrosoft(row.account)) {
                   <small class="open-links-state" [class.attention]="openLinksNeedRenewal(row.account)">{{ openLinksStateKey(row.account) | translate }}</small>
                 }
                 <div class="row-status" role="status" aria-live="polite">
                   @if (isChecking(row.account)) {
-                    <p class="result result-working">{{ 'mailboxes.testing' | translate }}</p>
+                    <p class="result result-working">{{ (isLinkedDevice(row.account) ? 'mailboxes.testing-linked-device' : 'mailboxes.testing') | translate }}</p>
+                  } @else if (isLinkedDevice(row.account) && page.activity()[row.account.id] === 'deleting') {
+                    <p class="result result-working">{{ 'mailboxes.deleting-linked-device' | translate }}</p>
                   } @else if (page.results()[row.account.id]; as result) {
                     @if (!result.ok && page.keyStoredIds().has(row.account.id)) {
                       <p class="result result-failed">{{ 'mailboxes.key-stored-check-failed' | translate }}</p>
@@ -169,6 +178,43 @@
                     type="button"
                     class="mode-button"
                     [label]="'mailboxes.action.mode-label' | translate: { name: name }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="changeMode(row.account)"
+                  >
+                    <fa-icon [icon]="icons.mode" aria-hidden="true" />
+                  </button>
+                } @else if (isLinkedDevice(row.account)) {
+                  @if (needsRelink(row.account)) {
+                    <button
+                      appIconCommand
+                      type="button"
+                      class="relink-button"
+                      tone="attention"
+                      [label]="'mailboxes.action.relink-label' | translate: { name: name }"
+                      [disabled]="isBusy(row.account)"
+                      (click)="relink(row.account)"
+                    >
+                      <fa-icon [icon]="icons.relink" aria-hidden="true" />
+                    </button>
+                  }
+                  @if (restartsStopped(row.account)) {
+                    <button
+                      appIconCommand
+                      type="button"
+                      class="restart-helper-button"
+                      tone="attention"
+                      [label]="'mailboxes.action.restart-helper-label' | translate: { name: name }"
+                      [disabled]="isBusy(row.account) || linkedDevices.restarting().has(row.account.id)"
+                      (click)="restartHelper(row.account)"
+                    >
+                      <fa-icon [icon]="icons.restartHelper" aria-hidden="true" />
+                    </button>
+                  }
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="mode-button"
+                    [label]="'mailboxes.action.preview-label' | translate: { name: name }"
                     [disabled]="isBusy(row.account)"
                     (click)="changeMode(row.account)"
                   >
@@ -259,5 +305,7 @@
         }
       </ul>
     }
+
+    <app-linked-device-helpers />
   </div>
 </section>

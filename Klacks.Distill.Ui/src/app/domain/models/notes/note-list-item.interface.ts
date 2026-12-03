@@ -4,6 +4,7 @@ import { ChatContext } from '../shared/chat-context.type';
 import { MessagePlatform } from '../shared/message-platform.type';
 import { GistKind } from './gist-kind.type';
 import { NoteKind } from './note-kind.type';
+import { NoteNotice } from './note-notice.type';
 import { NoteOpenLinkKind } from './note-open-link-kind.type';
 import { NoteOpenVia } from './note-open-via.type';
 import { NoteStateReason } from './note-state-reason.type';
@@ -39,4 +40,5 @@ export interface NoteListItem {
   readonly keptOpenUtc: string | null;
   readonly sourceReadState: SourceReadState;
   readonly sourceReadUtc: string | null;
+  readonly notice: NoteNotice;
 }

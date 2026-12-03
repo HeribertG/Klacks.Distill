@@ -23,7 +23,9 @@
  * change in the menu only writes the address, replacing the history entry. "Reset filters" removes every filter and "q",
  * and keeps the order. Each card starts with a header band: the account with its icon (the default of the kind while the
  * account list is not there) and the received time in short form (the full time as tooltip and for screen readers) with
- * the open link, below them importance, kind, "without AI" and the deadline. The "App" badge stands next to the sender.
+ * the open link, below them importance, kind, "without AI" and the deadline. The "App" badge stands next to the sender. A WhatsApp or
+ * Signal note may carry a notice of the API (the sender restricted the preview, a disappearing or view-once message, or the sender
+ * deleted it for everyone), shown as one plain sentence below the gist; "None" and a value this UI does not know show nothing.
  * The state of a note (Open, Stepped back, Done) has toggle tabs above the list with their counts (NoteStateTabsComponent; the
  * tab lives in the address as "state" and is not a filter, so "reset filters" keeps it), a reason badge among the badges of
  * the header and the state commands as icons in the top right of the header (NoteStateActionsComponent). "Erledigt" hides
@@ -123,6 +125,7 @@ import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from '.
 import { GistDisplay } from './gist-display.type';
 import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.component';
 import { NOTE_KIND_KEYS, UNKNOWN_NOTE_KIND_KEY } from './note-kind-keys.constants';
+import { NOTE_NOTICE_KEYS } from './note-notice-keys.constants';
 import { NoteStateActionsComponent } from './note-state-actions/note-state-actions.component';
 import {
   BULK_CHANGED_TOAST_KEY,
@@ -268,6 +271,10 @@ export class NotesComponent implements OnInit {
 
   protected isChat(note: NoteListItem): boolean {
     return isChatMessage(note.platform, note.chatContext);
+  }
+
+  protected noticeKey(note: NoteListItem): string | null {
+    return Object.hasOwn(NOTE_NOTICE_KEYS, note.notice) ? (NOTE_NOTICE_KEYS[note.notice] ?? null) : null;
   }
 
   protected kindKey(note: NoteListItem): string {

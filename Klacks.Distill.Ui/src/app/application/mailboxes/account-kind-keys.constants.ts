@@ -2,6 +2,8 @@
 
 export const SLACK_KIND_KEY = 'mailboxes.kind.slack';
 export const TELEGRAM_KIND_KEY = 'mailboxes.kind.telegram';
+export const WHATSAPP_KIND_KEY = 'mailboxes.kind.whatsapp';
+export const SIGNAL_KIND_KEY = 'mailboxes.kind.signal';
 export const MASTODON_KIND_KEY = 'mailboxes.kind.mastodon';
 export const HACKER_NEWS_KIND_KEY = 'mailboxes.kind.hacker-news';
 export const DISCOURSE_KIND_KEY = 'mailboxes.kind.discourse';

@@ -1,0 +1,23 @@
+:host {
+  display: block;
+}
+
+.qr-code {
+  display: block;
+  width: 100%;
+  max-width: 17rem;
+  height: auto;
+  margin: 0 auto;
+}
+
+.qr-light {
+  fill: #ffffff;
+}
+
+.qr-dark {
+  fill: #000000;
+}
+
+.qr-failed {
+  margin: 0;
+}

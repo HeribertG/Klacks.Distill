@@ -28,6 +28,42 @@
     <p class="choice-hint" id="account-kind-telegram-hint">{{ 'account-kind.telegram-hint' | translate }}</p>
   </div>
   <div class="choice">
+    <button
+      type="button"
+      class="btn normal-btn choice-button"
+      id="account-kind-whatsapp"
+      aria-describedby="account-kind-whatsapp-hint account-kind-whatsapp-state"
+      [disabled]="whatsAppUnavailableKey() !== null"
+      (click)="chooseWhatsApp()"
+    >
+      {{ 'account-kind.whatsapp' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-whatsapp-hint">{{ 'account-kind.whatsapp-hint' | translate }}</p>
+    <p class="choice-hint choice-state" id="account-kind-whatsapp-state" role="status" aria-live="polite">
+      @if (whatsAppUnavailableKey(); as key) {
+        {{ key | translate: { network: whatsAppNetwork } }}
+      }
+    </p>
+  </div>
+  <div class="choice">
+    <button
+      type="button"
+      class="btn normal-btn choice-button"
+      id="account-kind-signal"
+      aria-describedby="account-kind-signal-hint account-kind-signal-state"
+      [disabled]="signalUnavailableKey() !== null"
+      (click)="chooseSignal()"
+    >
+      {{ 'account-kind.signal' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-signal-hint">{{ 'account-kind.signal-hint' | translate }}</p>
+    <p class="choice-hint choice-state" id="account-kind-signal-state" role="status" aria-live="polite">
+      @if (signalUnavailableKey(); as key) {
+        {{ key | translate: { network: signalNetwork } }}
+      }
+    </p>
+  </div>
+  <div class="choice">
     <button type="button" class="btn normal-btn choice-button" id="account-kind-mastodon" aria-describedby="account-kind-mastodon-hint" (click)="chooseMastodon()">
       {{ 'account-kind.mastodon' | translate }}
     </button>
