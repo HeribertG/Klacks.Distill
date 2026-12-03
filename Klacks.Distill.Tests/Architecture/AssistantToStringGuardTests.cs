@@ -45,6 +45,7 @@ public class AssistantToStringGuardTests
         ["AssistantActionSkillAnswer.Action"] = "the name of an action, a Distill constant (AssistantActionResults)",
         ["AssistantStateResult.NoteLanguage"] = "the configured short language code, checked against the note language pattern",
         ["AssistantStateResult.ReplyVoice"] = "one of the ten fixed voice ids",
+        ["AssistantOwnerNotificationsResult.QuietHours"] = "the fixed quiet hours of the installation, a Distill constant (22:00-07:00), no message content",
     };
 
     [Test]

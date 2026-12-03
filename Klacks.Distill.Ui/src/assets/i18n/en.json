@@ -293,6 +293,7 @@
   "assistant.skill.list-bulk-messages": "Checking stored mail",
   "assistant.skill.list-failed-messages": "Checking given-up messages",
   "assistant.skill.list-notes": "Reading your notes",
+  "assistant.skill.list-owner-notifications": "Checking open notifications",
   "assistant.skill.other": "Working on it",
   "assistant.skill.search-notes": "Searching your notes",
   "assistant.skill.set-automatic-reading": "Prepares automatic reading",

@@ -293,6 +293,7 @@
   "assistant.skill.list-bulk-messages": "Vérifie les e-mails mis de côté",
   "assistant.skill.list-failed-messages": "Vérifie les messages abandonnés",
   "assistant.skill.list-notes": "Lit tes notes",
+  "assistant.skill.list-owner-notifications": "Vérifie les notifications ouvertes",
   "assistant.skill.other": "Y travaille",
   "assistant.skill.search-notes": "Cherche dans tes notes",
   "assistant.skill.set-automatic-reading": "Prépare la lecture automatique",

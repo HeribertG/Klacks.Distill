@@ -47,6 +47,7 @@ export const ASSISTANT_SKILL_KEYS: Readonly<Record<string, string>> = {
   get_token_budget: 'assistant.skill.get-token-budget',
   explain_distill: 'assistant.skill.explain-distill',
   get_assistant_state: 'assistant.skill.get-assistant-state',
+  list_owner_notifications: 'assistant.skill.list-owner-notifications',
   start_fetch_now: 'assistant.skill.start-fetch-now',
   set_notes_done: 'assistant.skill.set-notes-done',
   set_notes_kept_open: 'assistant.skill.set-notes-kept-open',

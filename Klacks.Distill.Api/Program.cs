@@ -181,6 +181,7 @@ builder.Services.AddScoped<IAssistantSkill, ListBulkMessagesSkill>();
 builder.Services.AddScoped<IAssistantSkill, GetTokenBudgetSkill>();
 builder.Services.AddScoped<IAssistantSkill, ExplainDistillSkill>();
 builder.Services.AddScoped<IAssistantSkill, GetAssistantStateSkill>();
+builder.Services.AddScoped<IAssistantSkill, ListOwnerNotificationsSkill>();
 builder.Services.AddScoped<IAssistantSkill, StartFetchNowSkill>();
 builder.Services.AddScoped<IAssistantSkill, SetNotesDoneSkill>();
 builder.Services.AddScoped<IAssistantSkill, SetNotesKeptOpenSkill>();
