@@ -6,14 +6,22 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
-/// Holds the audit of the assistant's actions in memory for the action tests, without the retention boundary.
+/// Holds the audit of the assistant's actions in memory for the action tests, without the retention boundary; FailAddWith makes
+/// every add throw, as a database that refuses the audit row would.
 /// </summary>
 internal sealed class FakeAssistantActionLog : IAssistantActionLogRepository
 {
     internal List<AssistantActionLogEntry> Entries { get; } = [];
 
+    internal Exception? FailAddWith { get; set; }
+
     public Task AddAsync(AssistantActionLogEntry entry, CancellationToken cancellationToken)
     {
+        if (FailAddWith is not null)
+        {
+            return Task.FromException(FailAddWith);
+        }
+
         Entries.Add(entry);
         return Task.CompletedTask;
     }

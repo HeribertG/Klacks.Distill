@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// Stores the audit of the assistant's actions. Reads and the sweep share one retention boundary; the undo mark is a conditional
-/// update in the transaction that adds the undo entry, so two undos of one entry store one.
+/// update in the transaction that adds the undo entry, so two undos of one entry store one; inside an action transaction it uses that
+/// one, so the inverse change, the mark and the undo entry commit together.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 /// <param name="timeProvider">Names now, from which the retention boundary is counted</param>
@@ -20,8 +21,16 @@ public sealed class AssistantActionLogRepository(DistillDbContext context, TimeP
 
     public async Task AddAsync(AssistantActionLogEntry entry, CancellationToken cancellationToken)
     {
-        Entries.Add(entry);
-        await context.SaveChangesAsync(cancellationToken);
+        var tracked = Entries.Add(entry);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            tracked.State = EntityState.Detached;
+            throw;
+        }
     }
 
     public Task<AssistantActionLogEntry?> FindAsync(Guid id, CancellationToken cancellationToken)
@@ -32,7 +41,9 @@ public sealed class AssistantActionLogRepository(DistillDbContext context, TimeP
 
     public async Task<bool> AddUndoAsync(Guid undoneId, AssistantActionLogEntry undo, CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
         var marked = await Entries
             .Where(entry => entry.Id == undoneId && entry.UndoneBy == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.UndoneBy, undo.Id), cancellationToken);
@@ -43,7 +54,11 @@ public sealed class AssistantActionLogRepository(DistillDbContext context, TimeP
 
         Entries.Add(undo);
         await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return true;
     }
 

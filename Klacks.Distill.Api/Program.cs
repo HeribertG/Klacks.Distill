@@ -189,6 +189,7 @@ builder.Services.AddScoped<IAssistantSkill, SetReplyVoiceSkill>();
 builder.Services.AddScoped<ISpeechSettingsReader, SpeechSettingsReader>();
 builder.Services.AddSingleton<IPendingAssistantActionStore, PendingAssistantActionStore>();
 builder.Services.AddScoped<IAssistantActionLogRepository, AssistantActionLogRepository>();
+builder.Services.AddScoped<IAssistantActionTransactions, AssistantActionTransactions>();
 builder.Services.AddScoped<AssistantActionCurrentValues>();
 builder.Services.AddScoped<AssistantActionExecutor>();
 builder.Services.AddScoped<AssistantActionTurnState>();

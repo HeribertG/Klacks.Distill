@@ -24,6 +24,7 @@ internal sealed class ActionTestWorld : IMediator
     internal static readonly DateTimeOffset Start = new(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
 
     private PendingAssistantActionStore? _store;
+    private FakeAssistantActionTransactions? _transactions;
 
     internal ActionTestWorld()
     {
@@ -63,6 +64,8 @@ internal sealed class ActionTestWorld : IMediator
 
     internal FakeAssistantActionLog Audit { get; } = new();
 
+    internal FakeAssistantActionTransactions Transactions => _transactions ??= new(Audit);
+
     internal DistillSetting? SettingRow { get; set; } = new() { NoteLanguage = "de", DailyTokenBudget = 40_000 };
 
     internal HashSet<Guid> Visible { get; } = [];
@@ -74,6 +77,8 @@ internal sealed class ActionTestWorld : IMediator
     internal bool PassRunning { get; set; }
 
     internal Exception? FailCommandsWith { get; set; }
+
+    internal Action? OnCommand { get; set; }
 
     internal List<object> Commands { get; } = [];
 
@@ -95,7 +100,7 @@ internal sealed class ActionTestWorld : IMediator
     }
 
     internal AssistantActionExecutor Executor() =>
-        new(this, Notes, CurrentValues(), Audit, Time, NullLogger<AssistantActionExecutor>.Instance);
+        new(this, Notes, CurrentValues(), Audit, Transactions, Time, NullLogger<AssistantActionExecutor>.Instance);
 
     internal PendingAssistantActionStore Store => _store ??= new PendingAssistantActionStore(Time);
 
@@ -110,6 +115,7 @@ internal sealed class ActionTestWorld : IMediator
     public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
     {
         Commands.Add(request);
+        OnCommand?.Invoke();
         if (FailCommandsWith is not null)
         {
             return Task.FromException<TResponse>(FailCommandsWith);
