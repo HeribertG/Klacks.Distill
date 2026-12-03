@@ -42,6 +42,42 @@ public class NarrowSettingWriteTests
     }
 
     [Test]
+    public async Task The_polling_writes_keep_language_budget_and_each_other()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var repository = new DistillSettingsRepository(context);
+            await repository.SaveAsync(Language, Budget, First, CancellationToken.None);
+            await repository.SavePollIntervalAsync(60, First, CancellationToken.None);
+            await repository.SaveAutoPollingAsync(false, Second, CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var row = await check.DistillSettings.AsNoTracking().SingleAsync();
+        row.NoteLanguage.ShouldBe(Language);
+        row.DailyTokenBudget.ShouldBe(Budget);
+        row.PollIntervalMinutes.ShouldBe(60);
+        row.AutoPollingEnabled.ShouldBeFalse();
+        row.UpdatedUtc.ShouldBe(Second);
+    }
+
+    [Test]
+    public async Task Without_a_row_the_interval_write_stores_the_interval_only()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new DistillSettingsRepository(context).SavePollIntervalAsync(30, Second, CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var row = await check.DistillSettings.AsNoTracking().SingleAsync();
+        row.PollIntervalMinutes.ShouldBe(30);
+        row.AutoPollingEnabled.ShouldBeTrue();
+        row.NoteLanguage.ShouldBeNull();
+        row.DailyTokenBudget.ShouldBeNull();
+    }
+
+    [Test]
     public async Task Without_a_row_the_language_write_stores_the_language_only()
     {
         await using (var context = TestDatabase.CreateContext())

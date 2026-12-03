@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -148,12 +149,51 @@ public class NarrowSettingCommandTests
         UpdatedUtc = Now.AddDays(-1),
     };
 
+    [Test]
+    public async Task Set_automatic_reading_changes_the_switch_only_and_returns_the_stored_one()
+    {
+        _settings.FindAsync(Arg.Any<CancellationToken>()).Returns(new DistillSetting { AutoPollingEnabled = true, PollIntervalMinutes = 30 });
+
+        var before = await AutoPollingHandler().Handle(new SetAutoPollingCommand(false), CancellationToken.None);
+
+        before.ShouldBeTrue();
+        await _settings.Received(1).SaveAutoPollingAsync(false, Now, Arg.Any<CancellationToken>());
+        await _settings.DidNotReceiveWithAnyArgs().SavePollingAsync(default, default, default, default);
+        await _settings.DidNotReceiveWithAnyArgs().SavePollIntervalAsync(default, default, default);
+    }
+
+    [Test]
+    public async Task Set_interval_changes_the_interval_only_and_returns_the_effective_one()
+    {
+        var before = await IntervalHandler().Handle(new SetPollIntervalCommand(60), CancellationToken.None);
+
+        before.ShouldBe(Options().Value.PollIntervalMinutes);
+        await _settings.Received(1).SavePollIntervalAsync(60, Now, Arg.Any<CancellationToken>());
+        await _settings.DidNotReceiveWithAnyArgs().SaveAutoPollingAsync(default, default, default);
+    }
+
+    [TestCase(4)]
+    [TestCase(1441)]
+    public async Task Set_interval_outside_the_limits_writes_nothing(int minutes)
+    {
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(
+            () => IntervalHandler().Handle(new SetPollIntervalCommand(minutes), CancellationToken.None));
+
+        await _settings.DidNotReceiveWithAnyArgs().SavePollIntervalAsync(default, default, default);
+    }
+
     private static IOptions<DistillOptions> Options() =>
         Microsoft.Extensions.Options.Options.Create(new DistillOptions { NoteLanguage = "it", DailyTokenBudget = 250_000 });
 
     private SetDailyTokenBudgetCommandHandler BudgetHandler() => new(_settings, Options(), new FixedClock(Now));
 
     private SetNoteLanguageCommandHandler LanguageHandler() => new(_settings, Options(), new FixedClock(Now));
+
+    private SetAutoPollingCommandHandler AutoPollingHandler() =>
+        new(_settings, new PollingScheduleProvider(_settings, Options()), new ManualTimeProvider(new DateTimeOffset(Now)));
+
+    private SetPollIntervalCommandHandler IntervalHandler() =>
+        new(_settings, new PollingScheduleProvider(_settings, Options()), new ManualTimeProvider(new DateTimeOffset(Now)));
 
     private SetSpokenRepliesCommandHandler SpokenHandler() =>
         new(_speech, TestSpeechTarget.Create(), new ManualTimeProvider(new DateTimeOffset(Now)));

@@ -12,13 +12,13 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// The assistant's skills and its catalogue are registered in the real application: a scope resolves the catalogue with the eleven
-/// read-only skills and the seven action skills (which say they are not read-only), the proposer and the one store of the open proposal, and the read side of the usage is the same repository the pipeline writes through.
+/// read-only skills and the nine action skills (which say they are not read-only), the proposer and the one store of the open proposal, and the read side of the usage is the same repository the pipeline writes through.
 /// </summary>
 [TestFixture]
 public class AssistantSkillRegistrationTests
 {
     private const int ReadSkillCount = 11;
-    private const int ActionSkillCount = 7;
+    private const int ActionSkillCount = 9;
 
     private DistillApiFactory _factory = null!;
 

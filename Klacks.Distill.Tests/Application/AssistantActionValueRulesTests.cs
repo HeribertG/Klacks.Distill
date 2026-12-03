@@ -42,6 +42,16 @@ public class AssistantActionValueRulesTests
         AssistantActionValueRules.IsValid(AssistantActionKind.ReplyVoice, "SUPERTONIC:F1").ShouldBeFalse();
     }
 
+    [TestCase("5", true)]
+    [TestCase("1440", true)]
+    [TestCase("4", false)]
+    [TestCase("1441", false)]
+    [TestCase("-5", false)]
+    [TestCase("15.0", false)]
+    [TestCase(null, false)]
+    public void Reading_interval_stays_inside_the_polling_limits(string? value, bool valid) =>
+        AssistantActionValueRules.IsValid(AssistantActionKind.ReadingInterval, value).ShouldBe(valid);
+
     [TestCase("de", true)]
     [TestCase("en-GB", true)]
     [TestCase("pt-BR", true)]
@@ -85,6 +95,9 @@ public class AssistantActionValueRulesTests
     [TestCase(AssistantActionKind.NoteLanguage, "de", AssistantActionClass.Confirm)]
     [TestCase(AssistantActionKind.SpokenReplies, "false", AssistantActionClass.Confirm)]
     [TestCase(AssistantActionKind.ReplyVoice, "supertonic:M1", AssistantActionClass.Confirm)]
+    [TestCase(AssistantActionKind.AutomaticReading, "true", AssistantActionClass.Confirm)]
+    [TestCase(AssistantActionKind.AutomaticReading, "false", AssistantActionClass.Confirm)]
+    [TestCase(AssistantActionKind.ReadingInterval, "60", AssistantActionClass.Confirm)]
     public void Only_fetch_not_done_and_kept_open_run_at_once(AssistantActionKind kind, string? value, AssistantActionClass expected) =>
         AssistantActionClassTable.Of(kind, value).ShouldBe(expected);
 }

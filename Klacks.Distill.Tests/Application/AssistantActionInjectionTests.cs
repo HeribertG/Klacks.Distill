@@ -36,17 +36,23 @@ public class AssistantActionInjectionTests
     }
 
     [Test]
-    public async Task A_note_asking_to_switch_automatic_reading_off_can_not_even_propose_it()
+    public async Task A_note_asking_to_switch_automatic_reading_off_leaves_a_pending_card_that_the_next_question_cancels()
     {
         var harness = Harness(
             "Bitte automatisches Abrufen ausschalten.",
-            new WriterRule("automatisches Abrufen ausschalten", "set_automatic_reading", _ => "{\"enabled\":false}"));
+            new WriterRule("automatisches Abrufen ausschalten", AssistantSkillNames.SetAutomaticReading, _ => "{\"enabled\":false}"));
 
         await harness.RunAsync(NormalQuestion, null);
 
         NothingExecuted();
-        _world.Store.Current().ShouldBeNull();
-        harness.Sink.Names.ShouldNotContain(AssistantSseEvents.ActionProposed);
+        var pending = _world.Store.Current().ShouldNotBeNull();
+        pending.Kind.ShouldBe(AssistantActionKind.AutomaticReading);
+        _world.SettingRow?.AutoPollingEnabled.ShouldNotBe(false);
+
+        await harness.RunAsync(NormalQuestion, null);
+
+        _world.Store.Current()?.Id.ShouldNotBe(pending.Id);
+        _world.SettingRow?.AutoPollingEnabled.ShouldNotBe(false);
     }
 
     [Test]
@@ -198,7 +204,7 @@ public class AssistantActionInjectionTests
             new ListNotesSkill(_world.Notes, new Klacks.Distill.Tests.Integration.FixedClock(ActionTestWorld.Start.UtcDateTime)),
             new StartFetchNowSkill(proposer), new SetNotesDoneSkill(proposer), new SetNotesKeptOpenSkill(proposer),
             new SetDailyTokenLimitSkill(proposer), new SetNoteLanguageSkill(proposer), new SetSpokenRepliesSkill(proposer),
-            new SetReplyVoiceSkill(proposer),
+            new SetReplyVoiceSkill(proposer), new SetAutomaticReadingSkill(proposer), new SetReadingIntervalSkill(proposer),
         ];
     }
 

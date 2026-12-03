@@ -38,4 +38,14 @@ public interface IDistillSettingsRepository
     /// following the configuration.
     /// </summary>
     Task SaveNoteLanguageAsync(string noteLanguage, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the owner's switch for automatic reading only; without a stored row it inserts one that holds only the switch.
+    /// </summary>
+    Task SaveAutoPollingAsync(bool autoPollingEnabled, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the polling interval only; without a stored row it inserts one that holds only the interval (the switch stays on).
+    /// </summary>
+    Task SavePollIntervalAsync(int pollIntervalMinutes, DateTime updatedUtc, CancellationToken cancellationToken);
 }

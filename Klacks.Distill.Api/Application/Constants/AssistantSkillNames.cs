@@ -25,4 +25,6 @@ public static class AssistantSkillNames
     public const string SetNoteLanguage = "set_note_language";
     public const string SetSpokenReplies = "set_spoken_replies";
     public const string SetReplyVoice = "set_reply_voice";
+    public const string SetAutomaticReading = "set_automatic_reading";
+    public const string SetReadingInterval = "set_reading_interval";
 }

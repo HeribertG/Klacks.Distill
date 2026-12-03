@@ -28,6 +28,7 @@ public static class AssistantSkillParameterNames
     public const string Language = "language";
     public const string Enabled = "enabled";
     public const string Voice = "voice";
+    public const string Minutes = "minutes";
 
     public const string StateOpen = "open";
     public const string StateSteppedBack = "stepped_back";

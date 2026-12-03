@@ -27,6 +27,8 @@ public class AssistantActionExecutorTests
     [TestCase(AssistantActionKind.NoteLanguage, "fr", typeof(SetNoteLanguageCommand))]
     [TestCase(AssistantActionKind.SpokenReplies, "false", typeof(SetSpokenRepliesCommand))]
     [TestCase(AssistantActionKind.ReplyVoice, "supertonic:M4", typeof(SetReplyVoiceCommand))]
+    [TestCase(AssistantActionKind.AutomaticReading, "false", typeof(SetAutoPollingCommand))]
+    [TestCase(AssistantActionKind.ReadingInterval, "60", typeof(SetPollIntervalCommand))]
     public async Task Each_setting_kind_sends_its_command_and_writes_one_audit_row(AssistantActionKind kind, string value, Type command)
     {
         var result = await Execute(kind, value);
@@ -215,6 +217,20 @@ public class AssistantActionExecutorTests
 
         undo!.Outcome.ShouldBe(AssistantActionOutcome.Executed);
         (await _world.CurrentValues().ReadAsync(AssistantActionKind.DailyTokenLimit, CancellationToken.None)).ShouldBe("40000");
+    }
+
+    [Test]
+    public async Task Undo_of_automatic_reading_and_interval_restores_switch_and_minutes()
+    {
+        var off = await Execute(AssistantActionKind.AutomaticReading, "false");
+        var hourly = await Execute(AssistantActionKind.ReadingInterval, "60");
+        (await _world.CurrentValues().ReadAsync(AssistantActionKind.AutomaticReading, CancellationToken.None)).ShouldBe("false");
+
+        (await _world.Executor().UndoAsync(hourly.LogId!.Value, CancellationToken.None))!.Outcome.ShouldBe(AssistantActionOutcome.Executed);
+        (await _world.Executor().UndoAsync(off.LogId!.Value, CancellationToken.None))!.Outcome.ShouldBe(AssistantActionOutcome.Executed);
+
+        (await _world.CurrentValues().ReadAsync(AssistantActionKind.AutomaticReading, CancellationToken.None)).ShouldBe("true");
+        (await _world.CurrentValues().ReadAsync(AssistantActionKind.ReadingInterval, CancellationToken.None)).ShouldBe("15");
     }
 
     [Test]

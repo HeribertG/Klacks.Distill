@@ -16,11 +16,13 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 /// <param name="options">The configured fallback values</param>
 /// <param name="speech">Reads the speech settings row</param>
 /// <param name="speechTarget">Supplies the speech defaults</param>
+/// <param name="schedule">Gives the owner's switch and the effective interval of automatic reading</param>
 public sealed class AssistantActionCurrentValues(
     IDistillSettingsRepository settings,
     IOptions<DistillOptions> options,
     ISpeechSettingsRepository speech,
-    LocalSpeechTarget speechTarget)
+    LocalSpeechTarget speechTarget,
+    IPollingScheduleProvider schedule)
 {
     public async Task<string?> ReadAsync(AssistantActionKind kind, CancellationToken cancellationToken)
     {
@@ -38,6 +40,12 @@ public sealed class AssistantActionCurrentValues(
                 return kind == AssistantActionKind.SpokenReplies
                     ? AssistantActionValueRules.Flag(voice.SpokenReplies)
                     : voice.ReplyVoice;
+            case AssistantActionKind.AutomaticReading:
+            case AssistantActionKind.ReadingInterval:
+                var polling = await schedule.GetAsync(cancellationToken);
+                return kind == AssistantActionKind.AutomaticReading
+                    ? AssistantActionValueRules.Flag(polling.AutoPollingEnabled)
+                    : AssistantActionValueRules.Interval(polling.PollIntervalMinutes);
             default:
                 return null;
         }

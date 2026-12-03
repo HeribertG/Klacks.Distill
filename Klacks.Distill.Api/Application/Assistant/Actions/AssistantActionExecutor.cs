@@ -266,6 +266,10 @@ public sealed class AssistantActionExecutor(
         AssistantActionKind.SpokenReplies =>
             mediator.Send(new SetSpokenRepliesCommand(AssistantActionValueRules.IsTrue(value)), CancellationToken.None),
         AssistantActionKind.ReplyVoice => mediator.Send(new SetReplyVoiceCommand(value), CancellationToken.None),
+        AssistantActionKind.AutomaticReading =>
+            mediator.Send(new SetAutoPollingCommand(AssistantActionValueRules.IsTrue(value)), CancellationToken.None),
+        AssistantActionKind.ReadingInterval when AssistantActionValueRules.TryParseInterval(value, out var minutes) =>
+            mediator.Send(new SetPollIntervalCommand(minutes), CancellationToken.None),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 

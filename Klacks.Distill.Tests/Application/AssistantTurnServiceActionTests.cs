@@ -239,7 +239,7 @@ public class AssistantTurnServiceActionTests
         [
             new StartFetchNowSkill(proposer), new SetNotesDoneSkill(proposer), new SetNotesKeptOpenSkill(proposer),
             new SetDailyTokenLimitSkill(proposer), new SetNoteLanguageSkill(proposer), new SetSpokenRepliesSkill(proposer),
-            new SetReplyVoiceSkill(proposer),
+            new SetReplyVoiceSkill(proposer), new SetAutomaticReadingSkill(proposer), new SetReadingIntervalSkill(proposer),
         ];
         return new AssistantTurnHarness(provider, null, skills) { Actions = _world };
     }

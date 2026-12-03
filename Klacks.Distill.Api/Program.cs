@@ -186,6 +186,8 @@ builder.Services.AddScoped<IAssistantSkill, SetDailyTokenLimitSkill>();
 builder.Services.AddScoped<IAssistantSkill, SetNoteLanguageSkill>();
 builder.Services.AddScoped<IAssistantSkill, SetSpokenRepliesSkill>();
 builder.Services.AddScoped<IAssistantSkill, SetReplyVoiceSkill>();
+builder.Services.AddScoped<IAssistantSkill, SetAutomaticReadingSkill>();
+builder.Services.AddScoped<IAssistantSkill, SetReadingIntervalSkill>();
 builder.Services.AddScoped<ISpeechSettingsReader, SpeechSettingsReader>();
 builder.Services.AddSingleton<IPendingAssistantActionStore, PendingAssistantActionStore>();
 builder.Services.AddScoped<IAssistantActionLogRepository, AssistantActionLogRepository>();

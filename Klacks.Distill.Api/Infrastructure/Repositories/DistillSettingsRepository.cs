@@ -60,6 +60,22 @@ public sealed class DistillSettingsRepository(DistillDbContext context) : IDisti
             new DistillSetting { Id = SingleRowIds.DistillSetting, NoteLanguage = noteLanguage, UpdatedUtc = updatedUtc },
             cancellationToken);
 
+    public Task SaveAutoPollingAsync(bool autoPollingEnabled, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        UpsertAsync(
+            setters => setters
+                .SetProperty(setting => setting.AutoPollingEnabled, autoPollingEnabled)
+                .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+            new DistillSetting { Id = SingleRowIds.DistillSetting, AutoPollingEnabled = autoPollingEnabled, UpdatedUtc = updatedUtc },
+            cancellationToken);
+
+    public Task SavePollIntervalAsync(int pollIntervalMinutes, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        UpsertAsync(
+            setters => setters
+                .SetProperty(setting => setting.PollIntervalMinutes, pollIntervalMinutes)
+                .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+            new DistillSetting { Id = SingleRowIds.DistillSetting, PollIntervalMinutes = pollIntervalMinutes, UpdatedUtc = updatedUtc },
+            cancellationToken);
+
     private async Task UpsertAsync(
         Action<UpdateSettersBuilder<DistillSetting>> setters,
         DistillSetting row,

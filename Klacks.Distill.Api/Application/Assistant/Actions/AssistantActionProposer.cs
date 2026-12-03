@@ -85,7 +85,9 @@ public sealed class AssistantActionProposer(
         AssistantActionKind.DailyTokenLimit => AssistantActionResults.DailyTokenLimit,
         AssistantActionKind.NoteLanguage => AssistantActionResults.NoteLanguage,
         AssistantActionKind.SpokenReplies => AssistantActionResults.SpokenReplies,
-        _ => AssistantActionResults.ReplyVoice,
+        AssistantActionKind.ReplyVoice => AssistantActionResults.ReplyVoice,
+        AssistantActionKind.AutomaticReading => AssistantActionResults.AutomaticReading,
+        _ => AssistantActionResults.ReadingInterval,
     };
 
     private static SkillResult Answer(string status, AssistantActionKind kind) =>

@@ -14,4 +14,6 @@ public enum AssistantActionKind
     NoteLanguage = 5,
     SpokenReplies = 6,
     ReplyVoice = 7,
+    AutomaticReading = 8,
+    ReadingInterval = 9,
 }

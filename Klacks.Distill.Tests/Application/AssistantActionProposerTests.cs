@@ -169,6 +169,28 @@ public class AssistantActionProposerTests
     }
 
     [Test]
+    public async Task Automatic_reading_and_its_interval_are_proposed_with_the_effective_value_before()
+    {
+        var off = await new SetAutomaticReadingSkill(_world.Proposer())
+            .ExecuteAsync(Call((AssistantSkillParameterNames.Enabled, false)), CancellationToken.None);
+        ((AssistantActionSkillAnswer)off.Data!).Status.ShouldBe(AssistantActionResults.AwaitingOwnerConfirmation);
+        _world.Store.Current()!.BeforeValue.ShouldBe("true");
+        _world.Store.Current()!.Value.ShouldBe("false");
+
+        _world.Turn = new();
+        await new SetReadingIntervalSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.Minutes, 60)), CancellationToken.None);
+        _world.Store.Current()!.BeforeValue.ShouldBe("15");
+        _world.Store.Current()!.Value.ShouldBe("60");
+
+        _world.Turn = new();
+        (await new SetReadingIntervalSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.Minutes, 2)), CancellationToken.None))
+            .ErrorCode.ShouldBe(AssistantSkillErrors.InvalidParameter);
+        (await new SetReadingIntervalSkill(_world.Proposer()).ExecuteAsync(Call(), CancellationToken.None))
+            .ErrorCode.ShouldBe(AssistantSkillErrors.InvalidParameter);
+        _world.Commands.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task A_new_proposal_replaces_the_open_one_and_names_it()
     {
         await new SetSpokenRepliesSkill(_world.Proposer()).ExecuteAsync(Call((AssistantSkillParameterNames.Enabled, false)), CancellationToken.None);
@@ -190,6 +212,7 @@ public class AssistantActionProposerTests
             new(new SetNotesDoneSkill(_world.Proposer())), new(new SetNotesKeptOpenSkill(_world.Proposer())),
             new(new SetDailyTokenLimitSkill(_world.Proposer())), new(new SetNoteLanguageSkill(_world.Proposer())),
             new(new SetSpokenRepliesSkill(_world.Proposer())), new(new SetReplyVoiceSkill(_world.Proposer())),
+            new(new SetAutomaticReadingSkill(_world.Proposer())), new(new SetReadingIntervalSkill(_world.Proposer())),
         ];
 
         foreach (var probe in skills)

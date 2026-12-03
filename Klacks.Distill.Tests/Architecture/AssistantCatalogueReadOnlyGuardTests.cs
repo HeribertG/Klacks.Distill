@@ -34,7 +34,7 @@ namespace Klacks.Distill.Tests.Architecture;
 public class AssistantCatalogueReadOnlyGuardTests
 {
     private const int ReadSkillCount = 11;
-    private const int ActionSkillCount = 7;
+    private const int ActionSkillCount = 9;
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     private static readonly string[] ReaderPrefixes = ["List", "Search", "Find", "Count", "Get"];

@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Assistant.Actions;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -50,6 +51,18 @@ internal sealed class ActionTestWorld : IMediator
         {
             SettingRow ??= new DistillSetting();
             SettingRow.NoteLanguage = call.ArgAt<string>(0);
+            return Task.CompletedTask;
+        });
+        Settings.SaveAutoPollingAsync(default, default, default).ReturnsForAnyArgs(call =>
+        {
+            SettingRow ??= new DistillSetting();
+            SettingRow.AutoPollingEnabled = call.ArgAt<bool>(0);
+            return Task.CompletedTask;
+        });
+        Settings.SavePollIntervalAsync(default, default, default).ReturnsForAnyArgs(call =>
+        {
+            SettingRow ??= new DistillSetting();
+            SettingRow.PollIntervalMinutes = call.ArgAt<int>(0);
             return Task.CompletedTask;
         });
     }
@@ -110,9 +123,11 @@ internal sealed class ActionTestWorld : IMediator
 
     internal AssistantActionProposer Proposer() => new(Store, Service(), Notes, CurrentValues(), Turn, Time);
 
-    internal AssistantActionCurrentValues CurrentValues() =>
-        new(Settings, Microsoft.Extensions.Options.Options.Create(new DistillOptions { NoteLanguage = "en", DailyTokenBudget = 2_000_000 }),
-            Speech, TestSpeechTarget.Create());
+    internal AssistantActionCurrentValues CurrentValues()
+    {
+        var options = Microsoft.Extensions.Options.Options.Create(new DistillOptions { NoteLanguage = "en", DailyTokenBudget = 2_000_000 });
+        return new(Settings, options, Speech, TestSpeechTarget.Create(), new PollingScheduleProvider(Settings, options));
+    }
 
     public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
     {
@@ -131,6 +146,8 @@ internal sealed class ActionTestWorld : IMediator
             SetNoteLanguageCommand language => Apply(() => Settings.SaveNoteLanguageAsync(language.NoteLanguage, default, default), string.Empty),
             SetSpokenRepliesCommand spoken => Apply(() => SaveSpeech(spoken: spoken.SpokenReplies), false),
             SetReplyVoiceCommand voice => Apply(() => SaveSpeech(voice: voice.ReplyVoice), string.Empty),
+            SetAutoPollingCommand polling => Apply(() => Settings.SaveAutoPollingAsync(polling.AutoPollingEnabled, default, default), false),
+            SetPollIntervalCommand interval => Apply(() => Settings.SavePollIntervalAsync(interval.PollIntervalMinutes, default, default), 0),
             _ => throw new InvalidOperationException("The test world does not know this request."),
         };
         return Task.FromResult((TResponse)result);

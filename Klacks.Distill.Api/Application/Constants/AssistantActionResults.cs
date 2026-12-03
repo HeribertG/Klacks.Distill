@@ -24,4 +24,6 @@ public static class AssistantActionResults
     public const string NoteLanguage = "note_language";
     public const string SpokenReplies = "spoken_replies";
     public const string ReplyVoice = "reply_voice";
+    public const string AutomaticReading = "automatic_reading";
+    public const string ReadingInterval = "reading_interval";
 }
