@@ -383,6 +383,19 @@ public class OwnerNotificationDispatcherTests
         _store.RevertCalls.ShouldBe(0);
     }
 
+    [Test]
+    public async Task An_unexpected_failure_of_the_delivery_keeps_the_reservation_and_passes_the_exception_on()
+    {
+        _store.Rows.Add(Row(OwnerNotificationKind.SignInLost, dueUtc: Utc(7, 0)));
+        _channel.Answer = _ => throw new InvalidOperationException();
+
+        await Should.ThrowAsync<InvalidOperationException>(async () => await Dispatcher().DispatchAsync(CancellationToken.None));
+
+        _store.Rows.Single().ReportedUtc.ShouldBe(Utc(8, 0));
+        _store.Setting.LastSentUtc.ShouldBe(Utc(8, 0));
+        _store.RevertCalls.ShouldBe(0);
+    }
+
     [TestCase(OwnerNotificationDeliveryOutcome.NotSent)]
     [TestCase(OwnerNotificationDeliveryOutcome.Refused)]
     [TestCase(OwnerNotificationDeliveryOutcome.TokenRejected)]

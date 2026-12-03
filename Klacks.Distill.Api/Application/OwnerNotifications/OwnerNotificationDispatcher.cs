@@ -11,7 +11,8 @@ using Microsoft.Extensions.Logging;
 namespace Klacks.Distill.Api.Application.OwnerNotifications;
 
 /// <summary>
-/// Sends the due notifications to the owner, at most once. A dispatch goes on only while Telegram is on, the channel is ready and a
+/// Sends the due notifications to the owner, at most once. Which kinds wait for the schedule is decided by
+/// <see cref="OwnerNotificationKindRules.FollowsSchedule"/> inside the reservation (the store claims only those kinds). A dispatch goes on only while Telegram is on, the channel is ready and a
 /// token and a chat are stored, and only when the schedule allows a message (no quiet hours, the cap since the last message, the
 /// retry time). It then reserves the due, unreported rows (they become reported and the last-sent time moves on, in one step that
 /// re-checks the cap), renders one message from their counts and delivers it. A delivered or ambiguous message keeps the reservation
@@ -20,7 +21,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// is made due again and tried after an hour. A rejected token or chat is made due again too and the channel state is saved against
 /// the token the delivery used, which stops all further attempts until the owner fixes it; a token the owner replaced meanwhile keeps
 /// its fresh state and waits ten minutes. A cancellation after the reservation (tick limit, shutdown) keeps the reservation like an
-/// ambiguous message; every write after the reservation ignores the cancellation, so no revert is left half done. The test message
+/// ambiguous message, and so does any other exception out of the delivery (nothing is reverted, the exception goes to the caller);
+/// every write after the reservation ignores the cancellation, so no revert is left half done. The test message
 /// goes through the same delivery but ignores the schedule, touches no row and no dispatch time, and is limited by its cooldown.
 /// </summary>
 /// <param name="settings">The owner's notification settings: switch, token, chat, language, link, channel state, dispatch times</param>
