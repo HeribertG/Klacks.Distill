@@ -6,8 +6,9 @@ namespace Klacks.Distill.Api.Infrastructure.Misskey;
 
 /// <summary>
 /// The pending Misskey authorisations, in memory only (a restart loses them; the owner starts again). At most
-/// <see cref="MisskeyDefaults.MaxPendingAuthorisations"/> are held; every access first sweeps the attempts whose deadline has passed.
-/// A start first reserves its slot (<see cref="TryReserve"/>), so concurrent starts can never exceed the limit or probe a server
+/// <see cref="MisskeyDefaults.MaxPendingAuthorisations"/> take a slot; an attempt past its deadline takes none, but stays findable for
+/// <see cref="MisskeyDefaults.ExpiredGraceSeconds"/> so that a poll can still report how it ended (expired or failed). Every access
+/// first sweeps the attempts whose grace has passed. A start first reserves its slot (<see cref="TryReserve"/>), so concurrent starts can never exceed the limit or probe a server
 /// beyond it, and then either commits the attempt into that slot (<see cref="Commit"/>) or gives the slot back
 /// (<see cref="Release"/>). Counting, reserving, adding and sweeping happen under one lock.
 /// </summary>
@@ -22,7 +23,7 @@ public sealed class MisskeyAuthorisationStore
         lock (_gate)
         {
             SweepLocked(nowUtc);
-            if (_pending.Count + _reserved >= MisskeyDefaults.MaxPendingAuthorisations)
+            if (_pending.Values.Count(pending => nowUtc < pending.ExpiresUtc) + _reserved >= MisskeyDefaults.MaxPendingAuthorisations)
             {
                 return false;
             }
@@ -68,7 +69,7 @@ public sealed class MisskeyAuthorisationStore
 
     private void SweepLocked(DateTime nowUtc)
     {
-        foreach (var expired in _pending.Values.Where(pending => nowUtc > pending.ExpiresUtc).ToList())
+        foreach (var expired in _pending.Values.Where(pending => nowUtc > pending.ExpiresUtc.AddSeconds(MisskeyDefaults.ExpiredGraceSeconds)).ToList())
         {
             _pending.Remove(expired.Id);
         }

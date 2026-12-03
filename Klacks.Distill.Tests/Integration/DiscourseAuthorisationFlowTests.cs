@@ -107,7 +107,7 @@ public class DiscourseAuthorisationFlowTests
 
         _rig.Server.Authorisation.PollStatus = PendingStatus;
         var expired = (await StartedAsync(new { forum = Forum })).GetProperty("authorisationId").GetGuid();
-        _rig.Advance(LifetimeSeconds);
+        _rig.Advance(LifetimeSeconds + 1);
 
         (await StateOfAsync(expired)).ShouldBe(StateExpired);
         (await _rig.PollAsync(expired)).StatusCode.ShouldBe(HttpStatusCode.NotFound);

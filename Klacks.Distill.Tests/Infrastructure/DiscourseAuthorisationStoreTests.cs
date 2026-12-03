@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Security.Cryptography;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
@@ -90,6 +91,39 @@ public class DiscourseAuthorisationStoreTests
         expiring.IsDisposed.ShouldBeTrue();
         lasting.IsDisposed.ShouldBeFalse();
         store.TryReserve(Now.AddMinutes(2)).ShouldBeTrue();
+    }
+
+    [Test]
+    public void An_attempt_past_its_deadline_stays_findable_for_the_grace_and_is_then_swept_with_its_key_disposed()
+    {
+        var store = new DiscourseAuthorisationStore();
+        var attempt = Pending(Now.AddMinutes(1));
+        Add(store, attempt);
+        var deadline = Now.AddMinutes(1);
+        var graceSeconds = 5 * DiscourseDefaults.ExpiredGracePollIntervals;
+
+        store.Get(attempt.Id, deadline.AddSeconds(1)).ShouldBe(attempt);
+        store.Get(attempt.Id, deadline.AddSeconds(graceSeconds)).ShouldBe(attempt);
+        attempt.IsDisposed.ShouldBeFalse();
+
+        store.Get(attempt.Id, deadline.AddSeconds(graceSeconds + 1)).ShouldBeNull();
+        attempt.IsDisposed.ShouldBeTrue();
+    }
+
+    [Test]
+    public void An_attempt_past_its_deadline_no_longer_takes_a_slot_but_is_still_found()
+    {
+        var store = new DiscourseAuthorisationStore();
+        var dead = Pending(Now.AddMinutes(1));
+        Add(store, dead);
+        Add(store, Pending(Now.AddMinutes(10)));
+        Add(store, Pending(Now.AddMinutes(10)));
+        store.TryReserve(Now).ShouldBeFalse();
+        var afterDeadline = Now.AddMinutes(1).AddSeconds(1);
+
+        store.TryReserve(afterDeadline).ShouldBeTrue();
+        store.TryReserve(afterDeadline).ShouldBeFalse();
+        store.Get(dead.Id, afterDeadline).ShouldBe(dead);
     }
 
     [Test]

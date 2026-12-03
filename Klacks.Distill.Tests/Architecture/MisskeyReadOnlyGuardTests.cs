@@ -343,7 +343,7 @@ public partial class MisskeyReadOnlyGuardTests
     [Test]
     public void The_meta_and_check_methods_take_no_token_parameter()
     {
-        var methods = new[] { "MetaAsync", "ProbeAsync", "CheckAsync" }
+        var methods = new[] { "ProbeAsync", "CheckAsync" }
             .Select(name => typeof(MisskeyApiClient).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!)
             .ToList();
         var tokenMethods = new[] { "ListAsync", "ChatHistoryAsync", "NoteAsync", "ChatMessageAsync" }

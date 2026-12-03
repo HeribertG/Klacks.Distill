@@ -20,7 +20,6 @@ internal static class MisskeyApiConstants
     internal const int MaxJsonDepth = 16;
     internal const int MaxRequestBodyBytes = 1024;
     internal const int MaxVersionChars = 64;
-    internal const int MaxServerNameChars = 80;
 
     internal const string MetaRoute = "meta";
     internal const string CheckRoute = "check";

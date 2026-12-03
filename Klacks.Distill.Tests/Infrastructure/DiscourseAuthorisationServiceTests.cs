@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Text.Json.Nodes;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -26,6 +27,7 @@ public class DiscourseAuthorisationServiceTests
     private const string Host = FakeDiscourseAuthorisationHandler.Host;
     private const string Key = FakeDiscourseAuthorisationHandler.Key;
     private const string StoredClientId = "fedcba9876543210fedcba9876543210";
+    private const int AfterDeadline = 601;
 
     private static readonly DateTime Now = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
     private static readonly DiscourseAuthorisationOptions Options = new("My forum", SourceProcessingMode.Distill, true, "network-forum");
@@ -221,10 +223,21 @@ public class DiscourseAuthorisationServiceTests
     {
         var id = (await StartAsync()).AttemptId!.Value;
 
-        (await _service.PollAsync(id, Now.AddSeconds(600), CancellationToken.None))?.State.ShouldBe(DiscourseAuthorisationState.Expired);
+        (await _service.PollAsync(id, Now.AddSeconds(AfterDeadline), CancellationToken.None))!.State.ShouldBe(DiscourseAuthorisationState.Expired);
 
         _forum.PollRequests.ShouldBeEmpty();
-        (await _service.PollAsync(id, Now.AddSeconds(601), CancellationToken.None)).ShouldBeNull();
+        (await _service.PollAsync(id, Now.AddSeconds(AfterDeadline), CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_poll_after_the_grace_finds_nothing_and_the_key_is_disposed()
+    {
+        var start = await StartAsync();
+        var pending = await PendingOf(start);
+        var graceSeconds = start.PollIntervalSeconds * DiscourseDefaults.ExpiredGracePollIntervals;
+
+        (await _service.PollAsync(start.AttemptId!.Value, Now.AddSeconds(600 + graceSeconds + 1), CancellationToken.None)).ShouldBeNull();
+        pending.IsDisposed.ShouldBeTrue();
     }
 
     [Test]
@@ -333,7 +346,7 @@ public class DiscourseAuthorisationServiceTests
 
         (await _service.PollAsync(id, Now.AddSeconds(5), CancellationToken.None))!.State.ShouldBe(DiscourseAuthorisationState.Pending);
 
-        (await _service.PollAsync(id, Now.AddSeconds(600), CancellationToken.None))!.State.ShouldBe(DiscourseAuthorisationState.Failed);
+        (await _service.PollAsync(id, Now.AddSeconds(AfterDeadline), CancellationToken.None))!.State.ShouldBe(DiscourseAuthorisationState.Failed);
     }
 
     [Test]

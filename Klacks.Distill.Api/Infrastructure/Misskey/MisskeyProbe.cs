@@ -6,13 +6,11 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Infrastructure.Misskey;
 
 /// <summary>
-/// What the probe of a server address found: the kind, the cleaned server name when it is a usable Misskey server, and the seconds
-/// to wait when rate limited. Its string form shows the kind only.
+/// What the probe of a server address found: the kind and the seconds to wait when rate limited. Its string form shows the kind only.
 /// </summary>
 /// <param name="Kind">What the probe found</param>
-/// <param name="ServerName">The cleaned server name (may be empty) when <see cref="MisskeyProbeKind.Ok"/>, else null</param>
 /// <param name="RetryAfterSeconds">Seconds to wait when rate limited</param>
-internal sealed record MisskeyProbe(MisskeyProbeKind Kind, string? ServerName = null, int? RetryAfterSeconds = null)
+internal sealed record MisskeyProbe(MisskeyProbeKind Kind, int? RetryAfterSeconds = null)
 {
     private bool PrintMembers(StringBuilder builder)
     {

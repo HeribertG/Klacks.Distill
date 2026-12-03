@@ -9,7 +9,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="MaxRawChars"/> cuts the post text before it is cleaned, <see cref="MaxBodyChars"/> after; <see cref="MaxTitleChars"/>
 /// and <see cref="MaxSenderNameChars"/> cap a topic title and a sender name; <see cref="MaxForumInputChars"/> is the longest forum
 /// text the owner may send. An authorisation: at most <see cref="MaxPendingAuthorisations"/> pending at once, each at most
-/// <see cref="MaxAuthorisationSeconds"/> long, the forum asked at most every <see cref="MinPollIntervalSeconds"/>; an RSA key pair of
+/// <see cref="MaxAuthorisationSeconds"/> long (then kept <see cref="ExpiredGracePollIntervals"/> poll intervals more, so a poll can still
+/// report the end), the forum asked at most every <see cref="MinPollIntervalSeconds"/>; an RSA key pair of
 /// <see cref="RsaKeyBits"/> bits and a nonce of <see cref="NonceBytes"/> random bytes per attempt; the key is requested for
 /// <see cref="ApplicationName"/> with the one scope <see cref="RequestedScope"/> and the padding <see cref="Padding"/>, and the forum
 /// must speak at least version <see cref="MinAuthApiVersion"/> of the user API key protocol.
@@ -28,6 +29,7 @@ public static class DiscourseDefaults
     public const int MaxPendingAuthorisations = 3;
     public const int MaxAuthorisationSeconds = 600;
     public const int MinPollIntervalSeconds = 5;
+    public const int ExpiredGracePollIntervals = 3;
     public const int RsaKeyBits = 3072;
     public const int NonceBytes = 16;
     public const string ApplicationName = "Klacks Distill (read-only)";

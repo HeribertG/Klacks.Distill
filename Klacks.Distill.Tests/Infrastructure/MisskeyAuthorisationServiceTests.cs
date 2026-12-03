@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Reflection;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
@@ -33,6 +34,7 @@ public class MisskeyAuthorisationServiceTests
     private const string ServerName = "Server Name Marker";
     private const string MetaPath = "api/meta";
     private const string ListPath = "api/i/notifications";
+    private const int AfterDeadline = 601;
 
     private static readonly DateTime Now = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
     private static readonly MisskeyAuthorisationOptions Options = new("My server", SourceProcessingMode.Distill, true, "network-misskey");
@@ -80,7 +82,6 @@ public class MisskeyAuthorisationServiceTests
         query["permission"].ToString().ShouldBe("read:notifications,read:chat");
         _server.Requests.Select(request => request.Path).ShouldBe([MetaPath]);
         _server.Requests.Single().AuthorizationScheme.ShouldBeNull();
-        _store.Get(start.AttemptId!.Value, Now)!.ServerName.ShouldBe(ServerName);
     }
 
     [Test]
@@ -216,18 +217,41 @@ public class MisskeyAuthorisationServiceTests
         (await PollAsync(id, 300))!.State.ShouldBe(MisskeyAuthorisationState.Pending);
         var checks = _server.RequestsFor(CheckPath(start)).Count;
 
-        (await PollAsync(id, 600))!.State.ShouldBe(MisskeyAuthorisationState.Expired);
+        (await PollAsync(id, AfterDeadline))!.State.ShouldBe(MisskeyAuthorisationState.Expired);
 
         _server.RequestsFor(CheckPath(start)).Count.ShouldBe(checks);
-        (await PollAsync(id, 601)).ShouldBeNull();
+        (await PollAsync(id, AfterDeadline + 1)).ShouldBeNull();
     }
 
     [Test]
-    public async Task A_poll_after_the_deadline_finds_nothing()
+    public async Task A_poll_just_after_the_deadline_still_reports_the_end()
     {
         var id = (await StartAsync()).AttemptId!.Value;
 
-        (await PollAsync(id, 601)).ShouldBeNull();
+        (await PollAsync(id, AfterDeadline))!.State.ShouldBe(MisskeyAuthorisationState.Expired);
+        (await PollAsync(id, AfterDeadline)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_poll_after_the_grace_finds_nothing()
+    {
+        var id = (await StartAsync()).AttemptId!.Value;
+
+        (await PollAsync(id, 600 + MisskeyDefaults.ExpiredGraceSeconds + 1)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_token_that_arrived_before_the_deadline_is_reported_failed_just_after_it()
+    {
+        var start = await StartAsync();
+        var id = start.AttemptId!.Value;
+        _server.OnJson(CheckPath(start), MisskeyTestJson.CheckOk(token: Token, userId: OwnId, username: OwnName));
+        _server.On(ListPath, _ => FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
+        (await PollAsync(id, 5))!.State.ShouldBe(MisskeyAuthorisationState.Pending);
+        _store.Get(id, Now.AddSeconds(5))!.ProtectedToken.ShouldNotBeNull();
+
+        (await PollAsync(id, AfterDeadline))!.State.ShouldBe(MisskeyAuthorisationState.Failed);
+        (await PollAsync(id, AfterDeadline)).ShouldBeNull();
     }
 
     [Test]
@@ -239,7 +263,7 @@ public class MisskeyAuthorisationServiceTests
 
         (await PollAsync(id, 5))!.State.ShouldBe(MisskeyAuthorisationState.Pending);
 
-        (await PollAsync(id, 600))!.State.ShouldBe(MisskeyAuthorisationState.Failed);
+        (await PollAsync(id, AfterDeadline))!.State.ShouldBe(MisskeyAuthorisationState.Failed);
     }
 
     [Test]
@@ -274,7 +298,6 @@ public class MisskeyAuthorisationServiceTests
         var attempt = outcome.Authorised.ShouldNotBeNull();
         attempt.AttemptId.ShouldBe(id);
         attempt.Host.ShouldBe(Host);
-        attempt.ServerName.ShouldBe(ServerName);
         attempt.Identity.ShouldBe(new MisskeyIdentity(OwnId, OwnName));
         attempt.Options.ShouldBe(Options);
         attempt.RenewAccountId.ShouldBe(renewId);
@@ -386,7 +409,7 @@ public class MisskeyAuthorisationServiceTests
         (await PollAsync(id, 5))!.State.ShouldBe(MisskeyAuthorisationState.Pending);
         (await PollAsync(id, 10))!.State.ShouldBe(MisskeyAuthorisationState.Pending);
 
-        (await PollAsync(id, 600))!.State.ShouldBe(MisskeyAuthorisationState.Failed);
+        (await PollAsync(id, AfterDeadline))!.State.ShouldBe(MisskeyAuthorisationState.Failed);
         _server.RequestsFor(CheckPath(start)).Count.ShouldBe(1);
     }
 
@@ -451,7 +474,7 @@ public class MisskeyAuthorisationServiceTests
         var failing = await StartAsync();
         _server.On(CheckPath(failing), _ => FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
         await PollAsync(failing.AttemptId!.Value, 5);
-        await PollAsync(failing.AttemptId!.Value, 600);
+        await PollAsync(failing.AttemptId!.Value, AfterDeadline);
 
         var probed = await StartAsync();
         _server.OnJson(CheckPath(probed), MisskeyTestJson.CheckOk(token: Token, userId: OwnId, username: OwnName));

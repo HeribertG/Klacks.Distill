@@ -357,7 +357,7 @@ public class MisskeyAccountsApiTests
     private static MisskeyPollOutcome AuthorisedOutcome(Guid? renewAccountId, MisskeyIdentity? identity = null) => new(
         MisskeyAuthorisationState.Pending,
         Authorised: new MisskeyAuthorisedAttempt(
-            FakeMisskeyAuthorisation.AttemptId, Server, "Misskey Example", ProtectedToken, identity ?? new MisskeyIdentity(UserId, "owner"),
+            FakeMisskeyAuthorisation.AttemptId, Server, ProtectedToken, identity ?? new MisskeyIdentity(UserId, "owner"),
             new MisskeyAuthorisationOptions(null, SourceProcessingMode.Distill, true, null), renewAccountId));
 
     private async Task<Guid> SeedAccountAsync()

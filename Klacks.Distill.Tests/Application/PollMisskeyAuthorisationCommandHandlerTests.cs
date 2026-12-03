@@ -26,7 +26,6 @@ public class PollMisskeyAuthorisationCommandHandlerTests
     private const string UserId = "9z0aaaaaaa";
     private const string OtherUserId = "9y0bbbbbbb";
     private const string NameMarker = "given-name-marker-5a6b";
-    private const string ServerName = "Misskey Example";
     private const int LockProbeMilliseconds = 100;
     private const int RetryAfterSeconds = 90;
 
@@ -79,14 +78,13 @@ public class PollMisskeyAuthorisationCommandHandlerTests
         stored.CreatedUtc.ShouldBe(Now);
     }
 
-    [TestCase("  Arbeit  ", ServerName, "Arbeit")]
-    [TestCase(null, ServerName, ServerName)]
-    [TestCase("", ServerName, ServerName)]
-    [TestCase("   ", "", Host)]
-    [TestCase(null, "", Host)]
-    public async Task The_display_name_falls_back_to_the_server_name_then_the_host(string? given, string serverName, string expected)
+    [TestCase("  Arbeit  ", "Arbeit")]
+    [TestCase(null, Host)]
+    [TestCase("", Host)]
+    [TestCase("   ", Host)]
+    public async Task The_display_name_falls_back_to_the_host(string? given, string expected)
     {
-        _authorisation.PollOutcome = Authorised(new MisskeyAuthorisationOptions(given, SourceProcessingMode.Distill, true, null), serverName);
+        _authorisation.PollOutcome = Authorised(new MisskeyAuthorisationOptions(given, SourceProcessingMode.Distill, true, null));
 
         var status = await Poll();
 
@@ -278,13 +276,12 @@ public class PollMisskeyAuthorisationCommandHandlerTests
 
     private static MisskeyPollOutcome Authorised(
         MisskeyAuthorisationOptions options,
-        string serverName = "",
         Guid? renewAccountId = null,
         string protectedToken = ProtectedToken,
         MisskeyIdentity? identity = null) => new(
             MisskeyAuthorisationState.Pending,
             Authorised: new MisskeyAuthorisedAttempt(
-                FakeMisskeyAuthorisation.AttemptId, Host, serverName, protectedToken, identity ?? new MisskeyIdentity(UserId, UserName),
+                FakeMisskeyAuthorisation.AttemptId, Host, protectedToken, identity ?? new MisskeyIdentity(UserId, UserName),
                 options, renewAccountId));
 
     private async Task<SourceAccount> SeedAccountAsync()

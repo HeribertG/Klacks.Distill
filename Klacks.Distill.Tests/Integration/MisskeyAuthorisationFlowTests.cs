@@ -98,7 +98,7 @@ public class MisskeyAuthorisationFlowTests
         var attemptId = (await StartedAsync(new { server = Server })).GetProperty("authorisationId").GetGuid();
         _rig.Advance(IntervalSeconds);
         (await StateOfAsync(attemptId)).ShouldBe(StatePending);
-        _rig.Advance(LifetimeSeconds - IntervalSeconds);
+        _rig.Advance(LifetimeSeconds - IntervalSeconds + 1);
 
         (await StateOfAsync(attemptId)).ShouldBe(StateExpired);
 

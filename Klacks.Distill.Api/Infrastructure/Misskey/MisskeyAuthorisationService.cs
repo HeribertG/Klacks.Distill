@@ -24,7 +24,8 @@ namespace Klacks.Distill.Api.Infrastructure.Misskey;
 /// lose a token the server already gave away. The token is protected at once and kept only protected, with the identity of the check
 /// answer; in the same poll and from then on, only the token probe (<see cref="IMisskeyTokenProbe"/>) is asked: ok hands the attempt
 /// on exactly once as <see cref="MisskeyPollOutcome.Authorised"/> (it then waits for <see cref="Complete"/>), a missing permission
-/// and a refused token end it, a rate limit or an unavailable server retries only the probe until the deadline (then failed). Log
+/// and a refused token end it, a rate limit or an unavailable server retries only the probe until the deadline (then failed). The
+/// deadline is reported by the first poll after it, within the store's grace. Log
 /// lines carry the attempt id and states only, never the host, the session, the token, a name or a user.
 /// </summary>
 /// <param name="client">The read-only Misskey client (meta and check routes, both tokenless)</param>
@@ -70,7 +71,7 @@ public sealed class MisskeyAuthorisationService(
 
             var session = Guid.NewGuid().ToString(SessionFormat, CultureInfo.InvariantCulture).ToLowerInvariant();
             var pending = new PendingMisskeyAuthorisation(
-                Guid.NewGuid(), host, session, probe.ServerName ?? string.Empty, now.AddSeconds(MisskeyDefaults.MaxAuthorisationSeconds),
+                Guid.NewGuid(), host, session, now.AddSeconds(MisskeyDefaults.MaxAuthorisationSeconds),
                 now.AddSeconds(MisskeyDefaults.PollIntervalSeconds), options, renewAccountId);
             store.Commit(pending);
             committed = true;
@@ -184,7 +185,7 @@ public sealed class MisskeyAuthorisationService(
                 return new MisskeyPollOutcome(
                     MisskeyAuthorisationState.Pending,
                     Authorised: new MisskeyAuthorisedAttempt(
-                        pending.Id, pending.Host, pending.ServerName, pending.ProtectedToken!, pending.Identity!, pending.Options,
+                        pending.Id, pending.Host, pending.ProtectedToken!, pending.Identity!, pending.Options,
                         pending.RenewAccountId));
             case MisskeyTokenProbeResult.MissingPermission:
                 return End(pending, MisskeyAuthorisationState.MissingPermission);

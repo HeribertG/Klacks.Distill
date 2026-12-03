@@ -21,7 +21,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// application-wide creation lock (no network call under it) unless one for the same host and user exists
 /// (<see cref="MisskeyAuthorisationState.AlreadyExists"/>; the token stays unused on the server). The token arrives already
 /// protected. Once the attempt is consumed the storage runs with <see cref="CancellationToken.None"/>: the token was issued once
-/// and cannot be fetched again, so a closed dialog must not lose it. The name defaults to the server name, then to the host. An
+/// and cannot be fetched again, so a closed dialog must not lose it. The name defaults to the host (never to a name the server sent: it would reach the assistant). An
 /// undefined mode is stored as NotifyOnly (fail closed). Log lines carry the account id and a state only; never the token, the host,
 /// a name or a user name.
 /// </summary>
@@ -76,7 +76,7 @@ public sealed class PollMisskeyAuthorisationCommandHandler(
             Id = Guid.NewGuid(),
             Kind = SourceKind.Misskey,
             AuthKind = SourceAuthKind.MisskeyToken,
-            DisplayName = new[] { attempt.Options.DisplayName, attempt.ServerName, attempt.Host }
+            DisplayName = new[] { attempt.Options.DisplayName, attempt.Host }
                 .Select(AccountDisplayNameRule.Normalize)
                 .First(name => name.Length > 0),
             Host = attempt.Host,

@@ -6,8 +6,9 @@ namespace Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 
 /// <summary>
 /// The pending Discourse authorisations, in memory only (a restart loses them; the owner starts again). At most
-/// <see cref="DiscourseDefaults.MaxPendingAuthorisations"/> are held; every access first sweeps the attempts whose deadline has passed
-/// and disposes their RSA keys. Removing an attempt disposes its key. A start first reserves its slot (<see cref="TryReserve"/>), so
+/// <see cref="DiscourseDefaults.MaxPendingAuthorisations"/> take a slot; an attempt past its deadline takes none, but stays findable
+/// for <see cref="DiscourseDefaults.ExpiredGracePollIntervals"/> poll intervals so that a poll can still report how it ended
+/// (expired or failed). Every access first sweeps the attempts whose grace has passed and disposes their RSA keys. Removing an attempt disposes its key. A start first reserves its slot (<see cref="TryReserve"/>), so
 /// concurrent starts can never exceed the limit or probe a forum beyond it, and then either commits the attempt into that slot
 /// (<see cref="Commit"/>) or gives the slot back (<see cref="Release"/>). Counting, reserving, adding and sweeping happen under one
 /// lock.
@@ -23,7 +24,7 @@ public sealed class DiscourseAuthorisationStore
         lock (_gate)
         {
             SweepLocked(nowUtc);
-            if (_pending.Count + _reserved >= DiscourseDefaults.MaxPendingAuthorisations)
+            if (_pending.Values.Count(pending => nowUtc < pending.ExpiresUtc) + _reserved >= DiscourseDefaults.MaxPendingAuthorisations)
             {
                 return false;
             }
@@ -79,9 +80,12 @@ public sealed class DiscourseAuthorisationStore
         }
     }
 
+    private static DateTime GraceEndOf(PendingDiscourseAuthorisation pending) =>
+        pending.ExpiresUtc.AddSeconds(pending.IntervalSeconds * DiscourseDefaults.ExpiredGracePollIntervals);
+
     private void SweepLocked(DateTime nowUtc)
     {
-        foreach (var expired in _pending.Values.Where(pending => nowUtc > pending.ExpiresUtc).ToList())
+        foreach (var expired in _pending.Values.Where(pending => nowUtc > GraceEndOf(pending)).ToList())
         {
             _pending.Remove(expired.Id);
             expired.Dispose();

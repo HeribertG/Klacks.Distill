@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Misskey;
@@ -16,7 +17,6 @@ public class MisskeyAuthorisationStoreTests
 {
     private const string Host = "misskey.example";
     private const string Session = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
-    private const string ServerName = "Server Name Marker";
 
     private static readonly DateTime Now = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
 
@@ -79,6 +79,36 @@ public class MisskeyAuthorisationStoreTests
     }
 
     [Test]
+    public void An_attempt_past_its_deadline_stays_findable_for_the_grace_and_is_then_swept()
+    {
+        var store = new MisskeyAuthorisationStore();
+        var attempt = Pending(Now.AddMinutes(1));
+        Add(store, attempt);
+        var deadline = Now.AddMinutes(1);
+
+        store.Get(attempt.Id, deadline.AddSeconds(1)).ShouldBe(attempt);
+        store.Get(attempt.Id, deadline.AddSeconds(MisskeyDefaults.ExpiredGraceSeconds)).ShouldBe(attempt);
+
+        store.Get(attempt.Id, deadline.AddSeconds(MisskeyDefaults.ExpiredGraceSeconds + 1)).ShouldBeNull();
+    }
+
+    [Test]
+    public void An_attempt_past_its_deadline_no_longer_takes_a_slot_but_is_still_found()
+    {
+        var store = new MisskeyAuthorisationStore();
+        var dead = Pending(Now.AddMinutes(1));
+        Add(store, dead);
+        Add(store, Pending(Now.AddMinutes(10)));
+        Add(store, Pending(Now.AddMinutes(10)));
+        store.TryReserve(Now).ShouldBeFalse();
+        var afterDeadline = Now.AddMinutes(1).AddSeconds(1);
+
+        store.TryReserve(afterDeadline).ShouldBeTrue();
+        store.TryReserve(afterDeadline).ShouldBeFalse();
+        store.Get(dead.Id, afterDeadline).ShouldBe(dead);
+    }
+
+    [Test]
     public void Remove_is_true_once_and_ignores_unknown_ids()
     {
         var store = new MisskeyAuthorisationStore();
@@ -96,7 +126,7 @@ public class MisskeyAuthorisationStoreTests
     {
         var renewId = Guid.NewGuid();
         var attempt = new PendingMisskeyAuthorisation(
-            Guid.NewGuid(), Host, Session, ServerName, Now.AddMinutes(10), Now,
+            Guid.NewGuid(), Host, Session, Now.AddMinutes(10), Now,
             new MisskeyAuthorisationOptions("Display Marker", SourceProcessingMode.Distill, true, "icon-marker"), renewId)
         {
             ProtectedToken = "protected-token-marker",
@@ -109,7 +139,6 @@ public class MisskeyAuthorisationStoreTests
         text.ShouldContain(renewId.ToString());
         text.ShouldNotContain(Host);
         text.ShouldNotContain(Session);
-        text.ShouldNotContain(ServerName);
         text.ShouldNotContain("protected-token-marker");
         text.ShouldNotContain("9z0aaaaaaa");
         text.ShouldNotContain("owner-marker");
@@ -129,6 +158,6 @@ public class MisskeyAuthorisationStoreTests
 
     private static PendingMisskeyAuthorisation Pending(DateTime expiresUtc) =>
         new(
-            Guid.NewGuid(), Host, Session, ServerName, expiresUtc, Now,
+            Guid.NewGuid(), Host, Session, expiresUtc, Now,
             new MisskeyAuthorisationOptions(null, SourceProcessingMode.Distill, true, null), null);
 }

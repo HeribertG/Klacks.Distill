@@ -12,7 +12,6 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// </summary>
 /// <param name="AttemptId">The attempt id</param>
 /// <param name="Host">The normalised server host</param>
-/// <param name="ServerName">The cleaned server name from the probe; may be empty</param>
 /// <param name="ProtectedToken">The access token, protected</param>
 /// <param name="Identity">Who the token belongs to, from the check answer</param>
 /// <param name="Options">What the owner chose for a new account</param>
@@ -20,7 +19,6 @@ namespace Klacks.Distill.Api.Application.Resources;
 public sealed record MisskeyAuthorisedAttempt(
     Guid AttemptId,
     string Host,
-    string ServerName,
     string ProtectedToken,
     MisskeyIdentity Identity,
     MisskeyAuthorisationOptions Options,

@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="ProbeLimit"/> is the page size of a probe request. <see cref="MaxRawChars"/> cuts a note text before it is cleaned,
 /// <see cref="MaxBodyChars"/> after; <see cref="MaxSenderNameChars"/> caps a sender name; <see cref="MaxServerInputChars"/> is the
 /// longest server text the owner may send. An authorisation: at most <see cref="MaxPendingAuthorisations"/> pending at once, each at
-/// most <see cref="MaxAuthorisationSeconds"/> long, the server asked every <see cref="PollIntervalSeconds"/> seconds; the token is
+/// most <see cref="MaxAuthorisationSeconds"/> long (then kept <see cref="ExpiredGraceSeconds"/> more, <see cref="ExpiredGracePollIntervals"/>
+/// poll intervals, so a poll can still report the end), the server asked every <see cref="PollIntervalSeconds"/> seconds; the token is
 /// requested for <see cref="ApplicationName"/> with exactly <see cref="RequestedPermissions"/>. <see cref="ChatCursorKey"/> is the
 /// conversation id of the chat cursor row; the notification row has an empty one. <see cref="MinBearerVersion"/> is the oldest server
 /// version that accepts a bearer token.
@@ -30,6 +31,8 @@ public static class MisskeyDefaults
     public const int MaxPendingAuthorisations = 3;
     public const int MaxAuthorisationSeconds = 600;
     public const int PollIntervalSeconds = 5;
+    public const int ExpiredGracePollIntervals = 3;
+    public const int ExpiredGraceSeconds = PollIntervalSeconds * ExpiredGracePollIntervals;
     public const string ApplicationName = "Klacks Distill (read-only)";
     public const string RequestedPermissions = "read:notifications,read:chat";
     public const string ChatCursorKey = "chat";

@@ -48,25 +48,6 @@ public sealed class MisskeyApiClient(
     private static readonly JsonSerializerOptions BodyOptions = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>
-    /// Asks the server about itself, without a token. Ok only for an answer that names a version and a <c>uri</c> on the same host.
-    /// </summary>
-    /// <param name="host">The normalised server host</param>
-    /// <param name="cancellationToken">Cancels the call</param>
-    internal async Task<NetworkCallResult<MisskeyServerInfo>> MetaAsync(string host, CancellationToken cancellationToken)
-    {
-        var (reply, info) = await ReadMetaAsync(host, cancellationToken);
-        if (reply.Kind != NetworkCallKind.Ok)
-        {
-            return NetworkCallResult<MisskeyServerInfo>.Fail(
-                reply.Kind == NetworkCallKind.Gone ? NetworkCallKind.Failed : reply.Kind, reply.RetryAfterSeconds);
-        }
-
-        return info is not null
-            ? NetworkCallResult<MisskeyServerInfo>.Ok(info)
-            : Unreadable<MisskeyServerInfo>(Guid.Empty, MisskeyApiConstants.MetaRoute);
-    }
-
-    /// <summary>
     /// Probes whether the host is a Misskey server that accepts a bearer token, with the tokenless meta route. No answer (a network
     /// failure, a server error, a redirect, a non-JSON answer) is unavailable and a 429 is rate limited with its seconds; a 404 (the
     /// host has no meta route), a JSON answer without a version or without a <c>uri</c> on the same host is not Misskey; a version
@@ -83,7 +64,7 @@ public sealed class MisskeyApiClient(
             case NetworkCallKind.Ok:
                 break;
             case NetworkCallKind.RateLimited:
-                return new MisskeyProbe(MisskeyProbeKind.RateLimited, RetryAfterSeconds: reply.RetryAfterSeconds);
+                return new MisskeyProbe(MisskeyProbeKind.RateLimited, reply.RetryAfterSeconds);
             case NetworkCallKind.Gone:
                 logger.LogInformation("Misskey call {Route} found no Misskey server", MisskeyApiConstants.MetaRoute);
                 return new MisskeyProbe(MisskeyProbeKind.NotMisskey);
@@ -99,7 +80,7 @@ public sealed class MisskeyApiClient(
 
         return MisskeyVersionRule.IsTooOld(info.Version)
             ? new MisskeyProbe(MisskeyProbeKind.TooOld)
-            : new MisskeyProbe(MisskeyProbeKind.Ok, info.Name);
+            : new MisskeyProbe(MisskeyProbeKind.Ok);
     }
 
     /// <summary>
@@ -295,9 +276,7 @@ public sealed class MisskeyApiClient(
             return null;
         }
 
-        var name = TextSanitizer.CleanName(
-            MastodonJsonReader.ReadString(root, MisskeyApiConstants.DisplayNameProperty), MisskeyApiConstants.MaxServerNameChars);
-        return new MisskeyServerInfo(name, TextSanitizer.CleanName(version, MisskeyApiConstants.MaxVersionChars));
+        return new MisskeyServerInfo(TextSanitizer.CleanName(version, MisskeyApiConstants.MaxVersionChars));
     }
 
     private static bool IsOwnServerUri(string? uri, string host) =>

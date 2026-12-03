@@ -138,7 +138,7 @@ public class MisskeyApiClientTests
         _server.OnJson(CheckPath, MisskeyTestJson.CheckPending());
         var client = CreateClient();
 
-        await client.MetaAsync(Host, CancellationToken.None);
+        await client.ProbeAsync(Host, CancellationToken.None);
         await client.CheckAsync(Host, Session, CancellationToken.None);
 
         _server.Requests.Count.ShouldBe(2);
@@ -222,12 +222,10 @@ public class MisskeyApiClientTests
     {
         _server.Enqueue(MetaPath, FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound));
         _server.Enqueue(MetaPath, FakeHttpAnswer.WithStatus(HttpStatusCode.InternalServerError));
-        _server.Enqueue(MetaPath, FakeHttpAnswer.WithStatus(HttpStatusCode.NotFound));
         var client = CreateClient();
 
         (await client.ProbeAsync(Host, CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.NotMisskey);
         (await client.ProbeAsync(Host, CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.Unavailable);
-        (await client.MetaAsync(Host, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
         LogShowsNoContent();
     }
 
@@ -353,35 +351,30 @@ public class MisskeyApiClientTests
         (await client.CheckAsync(Host, "not-a-session", CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
         (await client.CheckAsync(Host, Session.ToUpperInvariant(), CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
         (await client.CheckAsync("Misskey.Example", Session, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
-        (await client.MetaAsync("misskey", CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
+        (await client.ProbeAsync("misskey", CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.Unavailable);
 
         _server.Requests.ShouldBeEmpty();
         LogShowsNoContent();
     }
 
     [Test]
-    public async Task The_meta_probe_gives_the_cleaned_name_and_the_version_of_a_server_on_the_same_host()
+    public async Task The_meta_probe_is_ok_for_a_server_on_the_same_host_and_carries_no_server_name()
     {
-        _server.OnJson(MetaPath, MisskeyTestJson.Meta(version: "2025.4.0", uri: "https://misskey.example", name: "Name​plate " + new string('n', 100)));
+        _server.OnJson(MetaPath, MisskeyTestJson.Meta(version: "2025.4.0", uri: "https://misskey.example", name: "Nameplate"));
 
-        var result = await CreateClient().MetaAsync(Host, CancellationToken.None);
+        var result = await CreateClient().ProbeAsync(Host, CancellationToken.None);
 
-        result.IsOk.ShouldBeTrue();
-        result.Value.Version.ShouldBe("2025.4.0");
-        result.Value.Name.Length.ShouldBe(80);
-        result.Value.Name.ShouldStartWith("Nameplate n");
-        result.Value.ToString().ShouldNotContain("Nameplate");
+        result.Kind.ShouldBe(MisskeyProbeKind.Ok);
+        result.ToString().ShouldNotContain("Nameplate");
+        typeof(MisskeyProbe).GetProperties().Select(property => property.PropertyType).ShouldNotContain(typeof(string));
     }
 
     [Test]
-    public async Task The_meta_probe_without_a_name_has_an_empty_name()
+    public async Task The_meta_probe_without_a_name_is_ok_too()
     {
         _server.OnJson(MetaPath, MisskeyTestJson.Meta(name: null));
 
-        var result = await CreateClient().MetaAsync(Host, CancellationToken.None);
-
-        result.IsOk.ShouldBeTrue();
-        result.Value.Name.ShouldBeEmpty();
+        (await CreateClient().ProbeAsync(Host, CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.Ok);
     }
 
     [TestCase(null, "https://misskey.example", "missing version")]
@@ -394,9 +387,9 @@ public class MisskeyApiClientTests
     {
         _server.OnJson(MetaPath, MisskeyTestJson.Meta(version, uri));
 
-        var result = await CreateClient().MetaAsync(Host, CancellationToken.None);
+        var result = await CreateClient().ProbeAsync(Host, CancellationToken.None);
 
-        result.Kind.ShouldBe(NetworkCallKind.Failed, reason);
+        result.Kind.ShouldBe(MisskeyProbeKind.NotMisskey, reason);
     }
 
     [Test]
@@ -406,8 +399,8 @@ public class MisskeyApiClientTests
         _server.Enqueue(MetaPath, FakeHttpAnswer.Json("[]"));
         var client = CreateClient();
 
-        (await client.MetaAsync(Host, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
-        (await client.MetaAsync(Host, CancellationToken.None)).Kind.ShouldBe(NetworkCallKind.Failed);
+        (await client.ProbeAsync(Host, CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.NotMisskey);
+        (await client.ProbeAsync(Host, CancellationToken.None)).Kind.ShouldBe(MisskeyProbeKind.NotMisskey);
     }
 
     [Test]
