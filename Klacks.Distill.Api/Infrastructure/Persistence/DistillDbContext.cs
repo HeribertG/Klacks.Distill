@@ -44,6 +44,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
 
+    public DbSet<AssistantActionLogEntry> AssistantActionLog => Set<AssistantActionLogEntry>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -185,6 +187,16 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint(AssistantMessageCheckConstraints.ContentLengthName, AssistantMessageCheckConstraints.ContentLength));
             entity.Property(message => message.Id).ValueGeneratedNever();
             entity.HasIndex(message => message.CreatedUtc);
+        });
+
+        modelBuilder.Entity<AssistantActionLogEntry>(entity =>
+        {
+            entity.ToTable("assistant_action_log");
+            entity.Property(entry => entry.Id).ValueGeneratedNever();
+            entity.Property(entry => entry.Kind).HasConversion<short>();
+            entity.Property(entry => entry.Origin).HasConversion<short>();
+            entity.Property(entry => entry.Outcome).HasConversion<short>();
+            entity.HasIndex(entry => entry.CreatedUtc);
         });
 
         modelBuilder.Entity<LinkedDeviceKeyRow>(entity =>
