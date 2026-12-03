@@ -296,6 +296,53 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(found);
     }
 
+    public Task<bool> AddMisskeyAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsMisskey(account)
+            || account.ProtectedSecret.Length == 0
+            || NetworkHostRule.Normalize(account.Host) != account.Host
+            || account.Port != NetworkDefaults.HttpsPort
+            || !account.UseSsl
+            || !MisskeyId.IsId(account.ExternalUserId))
+        {
+            throw new ArgumentException("Not a valid Misskey account.", nameof(account));
+        }
+
+        var exists = _accounts.Values.Any(stored => stored.Kind == SourceKind.Misskey
+            && stored.Host == account.Host
+            && stored.ExternalUserId == account.ExternalUserId);
+        if (!exists)
+        {
+            _accounts[account.Id] = Copy(account);
+        }
+
+        Calls.Add($"AddMisskey:{!exists}");
+        return Task.FromResult(!exists);
+    }
+
+    public Task<bool> SaveRenewedMisskeyTokenAsync(
+        Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(protectedSecret))
+        {
+            throw new ArgumentException("The protected secret is empty.", nameof(protectedSecret));
+        }
+
+        var found = _accounts.TryGetValue(accountId, out var account)
+            && account.Kind == SourceKind.Misskey
+            && account.Host == host
+            && account.ExternalUserId == externalUserId;
+        if (found)
+        {
+            account!.ProtectedSecret = protectedSecret;
+            account.NeedsSignIn = false;
+            account.LastError = null;
+        }
+
+        Calls.Add($"RenewMisskey:{found}");
+        return Task.FromResult(found);
+    }
+
     public Task<bool> SaveRenewedMastodonTokenAsync(
         Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken)
     {

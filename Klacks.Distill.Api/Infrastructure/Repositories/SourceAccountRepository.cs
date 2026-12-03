@@ -36,6 +36,7 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     private const string InvalidMastodonIdentityMessage = "A Mastodon account needs a normalised instance host and a numeric account id.";
     private const string InvalidHackerNewsAccountMessage = "The account is not a valid Hacker News account.";
     private const string InvalidDiscourseAccountMessage = "The account is not a valid Discourse account.";
+    private const string InvalidMisskeyAccountMessage = "The account is not a valid Misskey account.";
     private const string EmptyProtectedSecretMessage = "The protected secret is empty.";
     private const string ProtectedSecretTooLongMessage = "The protected secret is longer than the stored column allows.";
     private const string NotLinkedDeviceMessage = "Only a WhatsApp or Signal account can be added here.";
@@ -287,6 +288,49 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
                 && account.Host == host
                 && account.ExternalUserId == externalUserId
                 && account.ExternalTeamId == clientId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.ProtectedSecret, protectedSecret)
+                    .SetProperty(account => account.NeedsSignIn, false)
+                    .SetProperty(account => account.LastError, (string?)null),
+                cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task<bool> AddMisskeyAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsMisskey(account)
+            || account.ProtectedSecret.Length == 0
+            || NetworkHostRule.Normalize(account.Host) != account.Host
+            || account.Port != NetworkDefaults.HttpsPort
+            || !account.UseSsl
+            || !MisskeyId.IsId(account.ExternalUserId))
+        {
+            throw new ArgumentException(InvalidMisskeyAccountMessage, nameof(account));
+        }
+
+        RefuseOverlongSecret(account.ProtectedSecret, nameof(account));
+        return await TryInsertAsync(
+            account,
+            stored => stored.Kind == SourceKind.Misskey && stored.Host == account.Host && stored.ExternalUserId == account.ExternalUserId,
+            cancellationToken);
+    }
+
+    public async Task<bool> SaveRenewedMisskeyTokenAsync(
+        Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(protectedSecret))
+        {
+            throw new ArgumentException(EmptyProtectedSecretMessage, nameof(protectedSecret));
+        }
+
+        RefuseOverlongSecret(protectedSecret, nameof(protectedSecret));
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId
+                && account.Kind == SourceKind.Misskey
+                && account.AuthKind == SourceAuthKind.MisskeyToken
+                && account.Host == host
+                && account.ExternalUserId == externalUserId)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(account => account.ProtectedSecret, protectedSecret)

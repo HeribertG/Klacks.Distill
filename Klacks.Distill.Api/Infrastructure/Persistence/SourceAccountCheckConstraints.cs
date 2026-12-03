@@ -21,6 +21,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 /// <see cref="DiscourseIds"/> requires a host, TLS, port 443, a forum user id of 1 to 18 digits without a leading zero, a client id of
 /// 32 lower-case hex characters and a non-empty protected key on a Discourse row (the host itself is checked by code); the filtered
 /// unique index on kind, host and forum user id keeps one account per forum and forum user. A Discourse row has no mode check.
+/// <see cref="MisskeyIds"/> requires a host, TLS, port 443, a Misskey user id of 10 to 26 ASCII letters and digits and a non-empty
+/// protected token on a Misskey row (the host itself is checked by code); the filtered unique index on kind, host and user id keeps one
+/// account per server and Misskey user. A Misskey row has no mode check and no team id.
 /// </summary>
 public static class SourceAccountCheckConstraints
 {
@@ -39,6 +42,8 @@ public static class SourceAccountCheckConstraints
     public const string HackerNewsUserIndexName = "ix_source_account_hacker_news_user";
     public const string DiscourseIdsName = "ck_source_account_discourse_ids";
     public const string DiscourseUserIndexName = "ix_source_account_discourse_user";
+    public const string MisskeyIdsName = "ck_source_account_misskey_ids";
+    public const string MisskeyUserIndexName = "ix_source_account_misskey_user";
 
     private const string PairSeparator = " OR ";
 
@@ -86,4 +91,10 @@ public static class SourceAccountCheckConstraints
         "AND coalesce(external_team_id, '') ~ '^[0-9a-f]{32}$' AND length(protected_secret) > 0)";
 
     public static string DiscourseUserFilter { get; } = $"\"kind\" = {(int)SourceKind.Discourse}";
+
+    public static string MisskeyIds { get; } =
+        $"kind <> {(int)SourceKind.Misskey} OR (length(btrim(host)) > 0 AND use_ssl = true AND port = {NetworkDefaults.HttpsPort} " +
+        $"AND coalesce(external_user_id, '') ~ '^[0-9A-Za-z]{{{MisskeyId.MinLength},{MisskeyId.MaxLength}}}$' AND length(protected_secret) > 0)";
+
+    public static string MisskeyUserFilter { get; } = $"\"kind\" = {(int)SourceKind.Misskey}";
 }

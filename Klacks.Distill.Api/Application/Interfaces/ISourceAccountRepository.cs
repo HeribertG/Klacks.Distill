@@ -176,6 +176,26 @@ public interface ISourceAccountRepository
         Guid accountId, string host, string externalUserId, string clientId, string protectedSecret, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Inserts a Misskey account unless one with the same server host and Misskey user id exists. The filtered unique index decides a
+    /// race: the loser gets false and nothing is written. An account of another pair, an empty protected secret or one over
+    /// <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/> characters, a host that
+    /// <see cref="Domain.Services.NetworkHostRule"/> changes or refuses, a port other than 443, no TLS, or a user id that is not a
+    /// <see cref="Domain.Services.MisskeyId"/> is refused with an <see cref="ArgumentException"/> before anything is written.
+    /// </summary>
+    /// <returns>False when such an account exists already</returns>
+    Task<bool> AddMisskeyAsync(SourceAccount account, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces the protected token of a Misskey account and clears the "needs sign-in" flag and the last error, only for the Misskey
+    /// account with this id whose stored host and user id equal the given ones. Cursors, references and notes stay. An empty protected
+    /// secret or one over <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/> characters is refused with an
+    /// <see cref="ArgumentException"/> before anything is written.
+    /// </summary>
+    /// <returns>False when no such Misskey account exists; nothing is written then</returns>
+    Task<bool> SaveRenewedMisskeyTokenAsync(
+        Guid accountId, string host, string externalUserId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores a renewed Mastodon token, and only for the Mastodon account with this id whose stored host and external user id equal the
     /// given ones; clears the "needs sign-in" flag and the last error. Cursors, references and notes stay. A protected secret over
     /// <see cref="Domain.Constants.FieldLimits.MaxProtectedSecretLength"/> characters is refused with an <see cref="ArgumentException"/>
