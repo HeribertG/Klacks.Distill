@@ -17,13 +17,12 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { OwnerNotificationPairingService } from '../../../application/owner-notifications/owner-notification-pairing.service';
 import { OwnerNotificationSettingsPageService } from '../../../application/owner-notifications/owner-notification-settings-page.service';
+import { OwnerNotificationPairingKeys } from '../../../domain/constants/owner-notification-error-keys.constants';
 import { formatShortTimestamp, formatTime } from '../../../domain/helpers/date-format.helper';
 import { OwnerNotificationSettings } from '../../../domain/models/owner-notifications/owner-notification-settings.interface';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { ToastService } from '../../toast/toast.service';
 import { OWNER_NOTIFICATION_ICONS } from './owner-notification-icons.constants';
-
-const CONFIRMED_KEY = 'notifications.pairing.confirmed';
 
 @Component({
   selector: 'app-owner-notification-pairing',
@@ -43,6 +42,7 @@ export class OwnerNotificationPairingComponent {
   private readonly uiLanguage = inject(LanguageService).language;
 
   protected readonly icons = OWNER_NOTIFICATION_ICONS;
+  protected readonly keys = OwnerNotificationPairingKeys;
   protected readonly error = signal<string | null>(null);
 
   protected readonly waitingParams = computed(() => ({ minutes: this.pairing.minutesLeft() }));
@@ -80,7 +80,7 @@ export class OwnerNotificationPairingComponent {
           this.error.set(result.errorKey);
           return;
         }
-        this.toast.showSuccess(this.translate.instant(CONFIRMED_KEY));
+        this.toast.showSuccess(this.translate.instant(OwnerNotificationPairingKeys.CONFIRMED));
       });
   }
 

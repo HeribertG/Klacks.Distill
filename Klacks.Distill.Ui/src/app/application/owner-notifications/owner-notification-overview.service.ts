@@ -13,6 +13,7 @@
 import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, Subscription, switchMap } from 'rxjs';
+import { DOCUMENT_VISIBLE, VISIBILITY_CHANGE_EVENT } from '../../domain/constants/document-visibility.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { OWNER_NOTIFICATIONS_POLL_INTERVAL_MS } from '../../domain/constants/owner-notifications.constants';
 import { OwnerNotificationOverview } from '../../domain/models/owner-notifications/owner-notification-overview.interface';
@@ -20,9 +21,6 @@ import { DataOwnerNotificationsService } from '../../infrastructure/api/data-own
 import { WAIT } from '../polling/wait.token';
 import { LoadAnswer } from '../shared/load-answer.type';
 import { toLoadAnswer } from '../shared/load-answer.helper';
-
-const VISIBILITY_EVENT = 'visibilitychange';
-const VISIBLE = 'visible';
 
 @Injectable({ providedIn: 'root' })
 export class OwnerNotificationOverviewService {
@@ -50,9 +48,9 @@ export class OwnerNotificationOverviewService {
     const onVisibility = (): void => {
       if (this.paused && this.isVisible()) this.reload();
     };
-    this.document.addEventListener(VISIBILITY_EVENT, onVisibility);
+    this.document.addEventListener(VISIBILITY_CHANGE_EVENT, onVisibility);
     this.destroyRef.onDestroy(() => {
-      this.document.removeEventListener(VISIBILITY_EVENT, onVisibility);
+      this.document.removeEventListener(VISIBILITY_CHANGE_EVENT, onVisibility);
       this.pendingWait.unsubscribe();
     });
   }
@@ -99,6 +97,6 @@ export class OwnerNotificationOverviewService {
   }
 
   private isVisible(): boolean {
-    return this.document.visibilityState === VISIBLE;
+    return this.document.visibilityState === DOCUMENT_VISIBLE;
   }
 }

@@ -5,12 +5,10 @@
  * (the badge), and whether the channel has a problem the owner has to fix (a refused token or an unreachable chat).
  * @param overview - The overview of the last answer; null before the first one
  */
-import {
-  OWNER_NOTIFICATION_KIND_ORDER,
-  OwnerNotificationChannelState,
-} from '../constants/owner-notifications.constants';
+import { OWNER_NOTIFICATION_KIND_ORDER } from '../constants/owner-notifications.constants';
 import { OwnerNotificationGroup } from '../models/owner-notifications/owner-notification-group.interface';
 import { OwnerNotificationOverview } from '../models/owner-notifications/owner-notification-overview.interface';
+import { isChannelProblem } from './owner-notification-channel-status.helper';
 
 export function orderedGroups(overview: OwnerNotificationOverview | null): readonly OwnerNotificationGroup[] {
   if (overview === null) return [];
@@ -22,9 +20,5 @@ export function openCount(overview: OwnerNotificationOverview | null): number {
 }
 
 export function hasChannelProblem(overview: OwnerNotificationOverview | null): boolean {
-  return (
-    overview !== null &&
-    (overview.channelState === OwnerNotificationChannelState.TOKEN_REJECTED ||
-      overview.channelState === OwnerNotificationChannelState.RECIPIENT_UNREACHABLE)
-  );
+  return overview !== null && isChannelProblem(overview.channelState);
 }

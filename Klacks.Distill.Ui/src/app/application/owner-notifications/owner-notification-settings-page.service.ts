@@ -16,6 +16,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { RETRY_AFTER_HEADER_NAME } from '../../domain/constants/request-header.constants';
 import { ownerNotificationOutcomeKey, ownerNotificationTestErrorKey } from '../../domain/helpers/owner-notification-test-key.helper';
 import { ownerNotificationSaveErrorKey } from '../../domain/helpers/owner-notification-save-error-key.helper';
 import { retryAfterSecondsOf } from '../../domain/helpers/retry-after.helper';
@@ -28,8 +29,6 @@ import { statusOf } from '../shared/http-status.helper';
 import { LoadedResource } from '../shared/loaded-resource';
 import { WriteResult } from '../shared/write-result.interface';
 import { OwnerNotificationOverviewService } from './owner-notification-overview.service';
-
-const RETRY_AFTER_HEADER = 'Retry-After';
 
 @Injectable()
 export class OwnerNotificationSettingsPageService {
@@ -81,7 +80,7 @@ export class OwnerNotificationSettingsPageService {
       ),
       catchError((error: unknown) => {
         const status = statusOf(error);
-        const seconds = error instanceof HttpErrorResponse ? retryAfterSecondsOf(error.headers.get(RETRY_AFTER_HEADER)) : null;
+        const seconds = error instanceof HttpErrorResponse ? retryAfterSecondsOf(error.headers.get(RETRY_AFTER_HEADER_NAME)) : null;
         return of<OwnerNotificationTestResult>({
           textKey: ownerNotificationTestErrorKey(status, seconds),
           seconds,

@@ -24,6 +24,35 @@ export const OwnerNotificationStateKeys = {
   RECIPIENT_UNREACHABLE: 'notifications.state.recipient-unreachable',
 } as const;
 
+export const OwnerNotificationBellKeys = {
+  LABEL: 'notifications.bell',
+  LABEL_COUNT: 'notifications.bell-count',
+  EMPTY: 'notifications.bell.empty',
+  SETTINGS: 'notifications.bell.settings',
+  TELEGRAM_OFF: 'notifications.bell.telegram-off',
+  TELEGRAM_ON: 'notifications.bell.telegram-on',
+  QUIET: 'notifications.bell.quiet',
+  NEXT: 'notifications.bell.next',
+} as const;
+
+export const OwnerNotificationPairingKeys = {
+  TITLE: 'notifications.pairing.title',
+  INTRO: 'notifications.pairing.intro',
+  OPEN_LINK: 'notifications.pairing.open-link',
+  WAITING: 'notifications.pairing.waiting',
+  RECEIVED: 'notifications.pairing.received',
+  RECEIVED_HINT: 'notifications.pairing.received-hint',
+  EXPIRED: 'notifications.pairing.expired',
+  CONNECTED: 'notifications.pairing.connected',
+  NONE: 'notifications.pairing.none',
+  CONNECT: 'notifications.pairing.connect',
+  RECONNECT: 'notifications.pairing.reconnect',
+  DISCONNECT: 'notifications.pairing.disconnect',
+  CONFIRM: 'notifications.pairing.confirm',
+  CANCEL: 'notifications.pairing.cancel',
+  CONFIRMED: 'notifications.pairing.confirmed',
+} as const;
+
 export const OwnerNotificationTestKeys = {
   DELIVERED: 'notifications.test.delivered',
   AMBIGUOUS: 'notifications.test.ambiguous',

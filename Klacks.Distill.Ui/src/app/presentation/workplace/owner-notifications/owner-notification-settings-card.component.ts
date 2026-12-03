@@ -26,10 +26,14 @@ import { OwnerNotificationPairingService } from '../../../application/owner-noti
 import { OwnerNotificationSettingsPageService } from '../../../application/owner-notifications/owner-notification-settings-page.service';
 import { WriteResult } from '../../../application/shared/write-result.interface';
 import { COMMON_SAVED_KEY } from '../../../domain/constants/common-keys.constants';
-import { DEFAULT_NOTIFICATION_LANGUAGE, OwnerNotificationChannelState } from '../../../domain/constants/owner-notifications.constants';
+import {
+  DEFAULT_NOTIFICATION_LANGUAGE,
+  OWNER_NOTIFICATION_MIN_HOURS_BETWEEN_MESSAGES,
+  OwnerNotificationChannelState,
+} from '../../../domain/constants/owner-notifications.constants';
 import { CORE_LANGUAGES, LANGUAGE_DISPLAY_NAMES } from '../../../domain/constants/ui-languages.constants';
 import { formatShortTimestamp } from '../../../domain/helpers/date-format.helper';
-import { ownerNotificationChannelStatusKey } from '../../../domain/helpers/owner-notification-channel-status.helper';
+import { isChannelProblem, ownerNotificationChannelStatusKey } from '../../../domain/helpers/owner-notification-channel-status.helper';
 import { OwnerNotificationSettings } from '../../../domain/models/owner-notifications/owner-notification-settings.interface';
 import { UpdateOwnerNotificationSettingsRequest } from '../../../domain/models/owner-notifications/update-owner-notification-settings-request.interface';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
@@ -54,6 +58,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   private readonly origin = inject(DOCUMENT).location.origin;
 
   protected readonly icons = OWNER_NOTIFICATION_ICONS;
+  protected readonly switchHintParams = { hours: OWNER_NOTIFICATION_MIN_HOURS_BETWEEN_MESSAGES };
   protected readonly languages = CORE_LANGUAGES.map((code) => ({ code, name: LANGUAGE_DISPLAY_NAMES[code] }));
 
   protected readonly busy = signal(false);
@@ -87,11 +92,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   });
   protected readonly statusIsProblem = computed(() => {
     const stored = this.page.settings();
-    return (
-      stored !== null &&
-      (stored.channelState === OwnerNotificationChannelState.TOKEN_REJECTED ||
-        stored.channelState === OwnerNotificationChannelState.RECIPIENT_UNREACHABLE)
-    );
+    return stored !== null && isChannelProblem(stored.channelState);
   });
   protected readonly canTest = computed(() => {
     const stored = this.page.settings();

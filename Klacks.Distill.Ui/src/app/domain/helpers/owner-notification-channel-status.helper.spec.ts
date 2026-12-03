@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { OwnerNotificationSettings } from '../models/owner-notifications/owner-notification-settings.interface';
-import { ownerNotificationChannelStatusKey } from './owner-notification-channel-status.helper';
+import { isChannelProblem, ownerNotificationChannelStatusKey } from './owner-notification-channel-status.helper';
 
 const settings = (change: Partial<OwnerNotificationSettings>): OwnerNotificationSettings => ({
   telegramEnabled: false,
@@ -29,5 +29,16 @@ describe('ownerNotificationChannelStatusKey', () => {
     [{ hasBotToken: true, paired: true, channelState: 'RecipientUnreachable' as const }, 'notifications.state.recipient-unreachable'],
   ])('reads %j', (change, key) => {
     expect(ownerNotificationChannelStatusKey(settings(change))).toBe(key);
+  });
+});
+
+describe('isChannelProblem', () => {
+  it.each([
+    ['TokenRejected' as const, true],
+    ['RecipientUnreachable' as const, true],
+    ['Ready' as const, false],
+    ['NotConfigured' as const, false],
+  ])('reads %s', (state, problem) => {
+    expect(isChannelProblem(state)).toBe(problem);
   });
 });

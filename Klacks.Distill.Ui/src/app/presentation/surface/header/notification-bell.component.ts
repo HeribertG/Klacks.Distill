@@ -17,20 +17,21 @@ import { TranslateModule } from '@ngx-translate/core';
 import { OwnerNotificationOverviewService } from '../../../application/owner-notifications/owner-notification-overview.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { AppPaths, SETTINGS_NOTIFICATIONS_FRAGMENT } from '../../../domain/constants/app-paths.constants';
-import { OwnerNotificationStateKeys } from '../../../domain/constants/owner-notification-error-keys.constants';
+import { OwnerNotificationBellKeys, OwnerNotificationStateKeys } from '../../../domain/constants/owner-notification-error-keys.constants';
 import {
   OWNER_NOTIFICATION_KIND_KEYS,
   OWNER_NOTIFICATION_KIND_TARGETS,
   OwnerNotificationChannelState,
 } from '../../../domain/constants/owner-notifications.constants';
 import { formatTime } from '../../../domain/helpers/date-format.helper';
+import { isChannelProblem } from '../../../domain/helpers/owner-notification-channel-status.helper';
 import { hasChannelProblem, openCount, orderedGroups } from '../../../domain/helpers/owner-notification-overview.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { IconCommandTone } from '../../shared/icon-command/icon-command-tone.type';
 import { NOTIFICATION_BELL_ICON } from './notification-bell-icons.constants';
 
 const BADGE_LIMIT = 99;
-const BADGE_OVERFLOW = '99+';
+const BADGE_OVERFLOW = `${BADGE_LIMIT}+`;
 
 @Component({
   selector: 'app-notification-bell',
@@ -49,6 +50,7 @@ export class NotificationBellComponent {
   private readonly uiLanguage = inject(LanguageService).language;
 
   protected readonly icon = NOTIFICATION_BELL_ICON;
+  protected readonly keys = OwnerNotificationBellKeys;
   protected readonly settingsPath = `/${AppPaths.SETTINGS}`;
   protected readonly settingsFragment = SETTINGS_NOTIFICATIONS_FRAGMENT;
   protected readonly open = signal(false);
@@ -65,20 +67,23 @@ export class NotificationBellComponent {
   protected readonly problem = computed(() => hasChannelProblem(this.overviewService.overview()));
   protected readonly badge = computed(() => (this.count() > BADGE_LIMIT ? BADGE_OVERFLOW : String(this.count())));
   protected readonly tone = computed<IconCommandTone>(() => (this.problem() ? 'danger' : this.count() > 0 ? 'attention' : 'default'));
-  protected readonly labelKey = computed(() => (this.count() > 0 ? 'notifications.bell-count' : 'notifications.bell'));
+  protected readonly labelKey = computed(() => (this.count() > 0 ? OwnerNotificationBellKeys.LABEL_COUNT : OwnerNotificationBellKeys.LABEL));
   protected readonly channelLine = computed(() => {
     const overview = this.overviewService.overview();
     if (overview === null) return null;
-    if (overview.channelState === OwnerNotificationChannelState.TOKEN_REJECTED) return { key: OwnerNotificationStateKeys.TOKEN_REJECTED, params: {} };
-    if (overview.channelState === OwnerNotificationChannelState.RECIPIENT_UNREACHABLE) {
-      return { key: OwnerNotificationStateKeys.RECIPIENT_UNREACHABLE, params: {} };
+    if (isChannelProblem(overview.channelState)) {
+      const problemKey =
+        overview.channelState === OwnerNotificationChannelState.TOKEN_REJECTED
+          ? OwnerNotificationStateKeys.TOKEN_REJECTED
+          : OwnerNotificationStateKeys.RECIPIENT_UNREACHABLE;
+      return { key: problemKey, params: {} };
     }
-    if (!overview.telegramConfigured) return { key: 'notifications.bell.telegram-off', params: {} };
-    if (overview.quietNow) return { key: 'notifications.bell.quiet', params: {} };
+    if (!overview.telegramConfigured) return { key: OwnerNotificationBellKeys.TELEGRAM_OFF, params: {} };
+    if (overview.quietNow) return { key: OwnerNotificationBellKeys.QUIET, params: {} };
     if (overview.nextAllowedUtc !== null) {
-      return { key: 'notifications.bell.next', params: { time: formatTime(overview.nextAllowedUtc, this.uiLanguage()) } };
+      return { key: OwnerNotificationBellKeys.NEXT, params: { time: formatTime(overview.nextAllowedUtc, this.uiLanguage()) } };
     }
-    return { key: 'notifications.bell.telegram-on', params: {} };
+    return { key: OwnerNotificationBellKeys.TELEGRAM_ON, params: {} };
   });
 
   protected toggle(): void {

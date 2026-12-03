@@ -1,49 +1,49 @@
 @if (settings().hasBotToken) {
-  <div class="field pairing" id="notifications-pairing" role="group" [attr.aria-label]="'notifications.pairing.title' | translate">
-    <span class="form-label">{{ 'notifications.pairing.title' | translate }}</span>
+  <div class="field pairing" id="notifications-pairing" role="group" [attr.aria-label]="keys.TITLE | translate">
+    <span class="form-label">{{ keys.TITLE | translate }}</span>
 
     @switch (pairing.phase()) {
       @case ('waiting') {
-        <p class="pairing-text" id="notifications-pairing-waiting">{{ 'notifications.pairing.intro' | translate }}</p>
+        <p class="pairing-text" id="notifications-pairing-waiting">{{ keys.INTRO | translate }}</p>
         <div class="pairing-row">
           @if (pairing.deepLink(); as link) {
             <a class="pairing-link" id="notifications-pairing-link" [href]="link" target="_blank" rel="noopener noreferrer">
-              {{ 'notifications.pairing.open-link' | translate }}
+              {{ keys.OPEN_LINK | translate }}
             </a>
           }
-          <button appIconCommand type="button" id="notifications-pairing-cancel" [label]="'notifications.pairing.cancel' | translate" (click)="cancel()">
+          <button appIconCommand type="button" id="notifications-pairing-cancel" [label]="keys.CANCEL | translate" (click)="cancel()">
             <fa-icon [icon]="icons.cancel" aria-hidden="true" />
           </button>
         </div>
-        <p class="pairing-hint" id="notifications-pairing-minutes">{{ 'notifications.pairing.waiting' | translate: waitingParams() }}</p>
+        <p class="pairing-hint" id="notifications-pairing-minutes">{{ keys.WAITING | translate: waitingParams() }}</p>
       }
       @case ('received') {
-        <p class="pairing-text" id="notifications-pairing-received">{{ 'notifications.pairing.received' | translate: receivedParams() }}</p>
-        <p class="pairing-hint" id="notifications-pairing-received-hint">{{ 'notifications.pairing.received-hint' | translate }}</p>
+        <p class="pairing-text" id="notifications-pairing-received">{{ keys.RECEIVED | translate: receivedParams() }}</p>
+        <p class="pairing-hint" id="notifications-pairing-received-hint">{{ keys.RECEIVED_HINT | translate }}</p>
         <div class="pairing-row">
           <button
             appIconCommand
             type="button"
             id="notifications-pairing-confirm"
             tone="attention"
-            [label]="'notifications.pairing.confirm' | translate"
+            [label]="keys.CONFIRM | translate"
             [disabled]="pairing.busy()"
             (click)="confirm()"
           >
             <fa-icon [icon]="icons.confirm" aria-hidden="true" />
           </button>
-          <button appIconCommand type="button" id="notifications-pairing-cancel" [label]="'notifications.pairing.cancel' | translate" (click)="cancel()">
+          <button appIconCommand type="button" id="notifications-pairing-cancel" [label]="keys.CANCEL | translate" (click)="cancel()">
             <fa-icon [icon]="icons.cancel" aria-hidden="true" />
           </button>
         </div>
       }
       @default {
         @if (pairing.phase() === 'expired') {
-          <p class="pairing-text" id="notifications-pairing-expired">{{ 'notifications.pairing.expired' | translate }}</p>
+          <p class="pairing-text" id="notifications-pairing-expired">{{ keys.EXPIRED | translate }}</p>
         } @else if (settings().paired) {
-          <p class="pairing-text" id="notifications-pairing-connected">{{ 'notifications.pairing.connected' | translate: pairedParams() }}</p>
+          <p class="pairing-text" id="notifications-pairing-connected">{{ keys.CONNECTED | translate: pairedParams() }}</p>
         } @else {
-          <p class="pairing-text" id="notifications-pairing-none">{{ 'notifications.pairing.none' | translate }}</p>
+          <p class="pairing-text" id="notifications-pairing-none">{{ keys.NONE | translate }}</p>
         }
         <div class="pairing-row">
           <button
@@ -51,7 +51,7 @@
             type="button"
             id="notifications-pairing-connect"
             [tone]="settings().paired ? 'default' : 'attention'"
-            [label]="(settings().paired ? 'notifications.pairing.reconnect' : 'notifications.pairing.connect') | translate"
+            [label]="(settings().paired ? keys.RECONNECT : keys.CONNECT) | translate"
             [disabled]="pairing.busy()"
             (click)="connect()"
           >
@@ -63,7 +63,7 @@
               type="button"
               id="notifications-pairing-disconnect"
               tone="danger"
-              [label]="'notifications.pairing.disconnect' | translate"
+              [label]="keys.DISCONNECT | translate"
               (click)="disconnect()"
             >
               <fa-icon [icon]="icons.disconnect" aria-hidden="true" />

@@ -18,7 +18,7 @@
   </button>
 
   @if (open()) {
-    <div class="bell-panel" id="header-notifications-panel" role="region" [attr.aria-label]="'notifications.bell' | translate">
+    <div class="bell-panel" id="header-notifications-panel" role="region" [attr.aria-label]="keys.LABEL | translate">
       @if (lines().length > 0) {
         <ul class="bell-list">
           @for (line of lines(); track line.kind) {
@@ -30,13 +30,13 @@
           }
         </ul>
       } @else {
-        <p class="bell-empty" id="header-notifications-empty">{{ 'notifications.bell.empty' | translate }}</p>
+        <p class="bell-empty" id="header-notifications-empty">{{ keys.EMPTY | translate }}</p>
       }
       @if (channelLine(); as channel) {
         <p class="bell-channel" id="header-notifications-channel" [class.bell-channel-problem]="problem()">{{ channel.key | translate: channel.params }}</p>
       }
       <a class="bell-settings" id="header-notifications-settings" [routerLink]="settingsPath" [fragment]="settingsFragment" (click)="close()">
-        {{ 'notifications.bell.settings' | translate }}
+        {{ keys.SETTINGS | translate }}
       </a>
     </div>
   }

@@ -1004,7 +1004,7 @@
   "notifications.state.recipient-unreachable": "Telegram erreicht deinen Chat nicht (Bot gesperrt oder Chat nicht gestartet). Es wird nichts mehr gesendet, bis du neu verbindest.",
   "notifications.state.token-rejected": "Telegram hat den Bot-Token abgelehnt. Es wird nichts mehr gesendet, bis du einen neuen Token speicherst.",
   "notifications.switch": "Über Telegram benachrichtigen",
-  "notifications.switch-hint": "Höchstens eine Nachricht alle 2 Stunden. Jede Meldung kommt nur einmal, bis sie erledigt ist.",
+  "notifications.switch-hint": "Höchstens eine Nachricht alle {{hours}} Stunden. Jede Meldung kommt nur einmal, bis sie erledigt ist.",
   "notifications.test.ambiguous": "Die Testnachricht wurde abgeschickt, ob sie angekommen ist, ist unklar. Schau in Telegram nach.",
   "notifications.test.delivered": "Testnachricht gesendet.",
   "notifications.test.not-sent": "Nicht gesendet: Telegram war nicht erreichbar. Versuche es später noch einmal.",

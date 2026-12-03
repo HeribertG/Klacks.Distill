@@ -1004,7 +1004,7 @@
   "notifications.state.recipient-unreachable": "Telegram n'atteint pas votre discussion (bot bloqué ou discussion jamais démarrée). Rien n'est envoyé tant que vous ne reconnectez pas.",
   "notifications.state.token-rejected": "Telegram a refusé le jeton du bot. Rien n'est envoyé tant que vous n'enregistrez pas un nouveau jeton.",
   "notifications.switch": "Notifier par Telegram",
-  "notifications.switch-hint": "Au plus un message toutes les 2 heures. Chaque situation n'est signalée qu'une fois, jusqu'à ce qu'elle soit résolue.",
+  "notifications.switch-hint": "Au plus un message toutes les {{hours}} heures. Chaque situation n'est signalée qu'une fois, jusqu'à ce qu'elle soit résolue.",
   "notifications.test.ambiguous": "Le message de test a été envoyé, mais on ne sait pas s'il est arrivé. Regardez dans Telegram.",
   "notifications.test.delivered": "Message de test envoyé.",
   "notifications.test.not-sent": "Non envoyé : Telegram était injoignable. Réessayez plus tard.",
