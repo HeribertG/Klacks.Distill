@@ -14,6 +14,9 @@ const INSTANCE = 'mastodon.example';
 const HACKER_NEWS = 'https://news.ycombinator.com/item?id=2921983';
 const DISCOURSE = 'https://forum.example/p/4711';
 const FORUM = 'forum.example';
+const MISSKEY_NOTE = 'https://misskey.example/notes/9abcdefghi';
+const MISSKEY_CHAT = 'https://misskey.example/chat/messages/9abcdefghk';
+const MISSKEY_SERVER = 'misskey.example';
 
 const note = (overrides: Partial<NoteListItem>): NoteListItem =>
   ({
@@ -75,6 +78,26 @@ describe('note open links', () => {
       expect(directOpenLink(direct('Exact', DISCOURSE, { platform: 'Mail' }), FORUM)).toBeNull();
       expect(directOpenLink(direct('Exact', HACKER_NEWS, { platform: 'Discourse' }), FORUM)).toBeNull();
       expect(directOpenLink(direct('Exact', MASTODON, { platform: 'Discourse' }), FORUM)).toBeNull();
+    });
+
+    it('accepts the exact link of a Misskey note or chat message only on the host of its own server, and needs that host', () => {
+      const mention = direct('Exact', MISSKEY_NOTE, { platform: 'Misskey', chatContext: 'Mention' });
+      const chat = direct('Exact', MISSKEY_CHAT, { platform: 'Misskey', chatContext: 'DirectMessage' });
+
+      expect(directOpenLink(mention, MISSKEY_SERVER)).toBe(MISSKEY_NOTE);
+      expect(directOpenLink(chat, MISSKEY_SERVER)).toBe(MISSKEY_CHAT);
+      expect(noteOpenAction(mention, MISSKEY_SERVER)).toBe('direct');
+      expect(directOpenLink(mention, 'other.example')).toBeNull();
+      expect(directOpenLink(mention, null)).toBeNull();
+      expect(noteOpenAction(mention, null)).toBe('none');
+    });
+
+    it('never takes a Misskey address for another note, nor another address for a Misskey note', () => {
+      expect(directOpenLink(direct('Exact', MISSKEY_NOTE, { platform: 'Mastodon' }), MISSKEY_SERVER)).toBeNull();
+      expect(directOpenLink(direct('Exact', MISSKEY_NOTE, { platform: 'Discourse' }), MISSKEY_SERVER)).toBeNull();
+      expect(directOpenLink(direct('Exact', MISSKEY_NOTE, { platform: 'Mail' }), MISSKEY_SERVER)).toBeNull();
+      expect(directOpenLink(direct('Exact', 'https://misskey.example/p/4711', { platform: 'Misskey' }), MISSKEY_SERVER)).toBeNull();
+      expect(directOpenLink(direct('Exact', 'https://misskey.example/web/statuses/112233', { platform: 'Misskey' }), MISSKEY_SERVER)).toBeNull();
     });
 
     it('never takes a Hacker News address for a Slack, Telegram, Mastodon or mail note', () => {

@@ -250,6 +250,43 @@ describe('ProcessingModeDialogComponent', () => {
     });
   });
 
+  describe('a Misskey account', () => {
+    const MISSKEY: ProcessingModeTarget = {
+      accountId: 's-1',
+      displayName: 'Anna auf misskey.example',
+      kind: 'Misskey',
+      mode: 'Distill',
+      notifyPreviewEnabled: true,
+      includeBotMessages: true,
+      aiAllowed: true,
+    };
+
+    it('offers both modes with the Misskey sentence about what goes to the AI, and never the Slack, Mastodon or forum words', async () => {
+      await open(MISSKEY);
+
+      const hint = textOf(el('#processing-mode-distill-hint'));
+      expect(hint).toContain('gets only the one note or chat message, without earlier ones');
+      expect(hint).toContain('A direct note and a chat message also go to your AI provider');
+      expect(hint).not.toContain('Slack');
+      expect(hint).not.toContain('Mastodon');
+      expect(hint).not.toContain('forum');
+    });
+
+    it('shows the bot switch with the Misskey words and sends it only when it changed', async () => {
+      await open(MISSKEY);
+
+      expect(textOf(host.querySelector('.bot-messages-switch'))).toContain('accounts that Misskey marks as bots');
+      input(BOTS_ID).click();
+      await settle(fixture);
+      await submit();
+
+      const request = put();
+      expect(request.request.body).toEqual({ mode: 'Distill', notifyPreviewEnabled: true, includeBotMessages: false });
+      request.flush(null, NO_CONTENT);
+      answerList();
+    });
+  });
+
   describe('a Mastodon account', () => {
     const MASTODON: ProcessingModeTarget = {
       accountId: 's-1',

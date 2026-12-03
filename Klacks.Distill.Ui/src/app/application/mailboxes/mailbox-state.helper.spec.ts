@@ -322,6 +322,37 @@ describe('mailboxState for a Discourse account', () => {
   });
 });
 
+describe('mailboxState for a Misskey account', () => {
+  const misskey = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+    account({ host: 'misskey.example', userName: 'anna', folder: '', authKind: 'MisskeyToken', kind: 'Misskey', ...overrides });
+
+  it.each([
+    ['SignInRequired', 'last-error.misskey-sign-in-required', true],
+    ['MisskeyUnavailable', 'last-error.misskey-unavailable', true],
+    ['MisskeyRateLimited', 'last-error.misskey-rate-limited', false],
+    ['MisskeyTimeLimit', 'last-error.misskey-time-limit', false],
+  ])('says in server words what %s means, and only the rate limit and the time limit are warnings', (lastError, key, needsAttention) => {
+    expect(mailboxState(misskey({ lastError }))).toEqual({ key, detail: null, needsAttention });
+    expect(lastAttemptFailed(misskey({ lastError }))).toBe(needsAttention);
+  });
+
+  it('asks for a new connection with its own sentence when the server refused the token', () => {
+    expect(mailboxState(misskey({ needsSignIn: true }))).toEqual({
+      key: 'mailboxes.state.misskey-needs-sign-in',
+      detail: null,
+      needsAttention: true,
+    });
+  });
+
+  it('gives a value it does not know the general sentence with the value as detail, never a Discourse or mail sentence', () => {
+    expect(mailboxState(misskey({ lastError: 'DiscourseUnavailable' }))).toEqual({
+      key: 'last-error.other',
+      detail: 'DiscourseUnavailable',
+      needsAttention: true,
+    });
+  });
+});
+
 describe('mailboxState for WhatsApp and Signal', () => {
   const linked = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
     account({ host: '', userName: 'Anna', folder: '', authKind: 'LinkedDevice', kind: 'WhatsApp', processingMode: 'NotifyOnly', aiAllowed: false, ...overrides });

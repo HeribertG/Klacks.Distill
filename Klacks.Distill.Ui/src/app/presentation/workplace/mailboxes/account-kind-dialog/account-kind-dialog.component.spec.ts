@@ -89,6 +89,19 @@ describe('AccountKindDialogComponent', () => {
     expect(activeModal.close).toHaveBeenCalledWith('discourse');
   });
 
+  it('offers a Misskey server with one plain sentence that names what is read and what is ignored', () => {
+    expect(textOf(host.querySelector('#account-kind-misskey'))).toBe('Misskey');
+    expect(textOf(host.querySelector('#account-kind-misskey-hint'))).toContain('Mentions, replies, quotes, direct notes and chat messages from a Misskey server of your choice');
+    expect(textOf(host.querySelector('#account-kind-misskey-hint'))).toContain('Reactions and everything else are ignored');
+    expect(host.querySelector('#account-kind-misskey')?.getAttribute('aria-describedby')).toBe('account-kind-misskey-hint');
+  });
+
+  it('closes with "misskey" for a Misskey server', () => {
+    click('account-kind-misskey');
+
+    expect(activeModal.close).toHaveBeenCalledWith('misskey');
+  });
+
   it('closes with "hacker-news" for Hacker News', () => {
     click('account-kind-hacker-news');
 

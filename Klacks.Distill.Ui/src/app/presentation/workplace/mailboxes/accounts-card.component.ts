@@ -2,7 +2,7 @@
 
 /**
  * The card "Konten" of the settings page: every source account (mailboxes, Slack, Telegram, WhatsApp, Signal, Mastodon, Hacker
- * News, Discourse) with its kind, mode and state in plain words, the add button that first asks for the kind, and per account the
+ * News, Discourse, Misskey) with its kind, mode and state in plain words, the add button that first asks for the kind, and per account the
  * actions its kind allows (connection test, new sign-in, key or link, mode, appearance, delete), each an icon with a tooltip; the
  * state and the actions live in the page services the card provides, which the dialogs share through the card's injector.
  * The supervisor's sessions of the WhatsApp and Signal accounts are read when the set of those accounts changes, after each of
@@ -26,7 +26,7 @@ import { accountDotOf } from '../../../application/shared/status-dot.helper';
 import { StatusDot } from '../../../application/shared/status-dot.type';
 import { accountKindKey } from '../../../application/mailboxes/account-kind-key.helper';
 import { LINKED_DEVICE_SIGN_IN_REQUIRED_ERROR, SIGNAL_NETWORK, WHATSAPP_NETWORK } from '../../../domain/constants/linked-devices.constants';
-import { DISCOURSE_KIND, HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
+import { DISCOURSE_KIND, HACKER_NEWS_KIND, MAIL_KIND, MASTODON_KIND, MICROSOFT_AUTH_KIND, MISSKEY_KIND, SLACK_KIND, TELEGRAM_KIND } from '../../../domain/constants/source-kinds.constants';
 import { isLinkedDeviceKind, linkedDeviceNetworkOf } from '../../../domain/helpers/linked-device-network.helper';
 import { LinkedDeviceNetwork } from '../../../domain/models/linked-devices/linked-device-network.type';
 import { accountName } from '../../../domain/helpers/account-name.helper';
@@ -63,6 +63,9 @@ import { PROCESSING_MODE_ROW_KEYS, TELEGRAM_PROCESSING_MODE_ROW_KEYS } from './p
 import { DiscourseAddDialogComponent } from './discourse-add-dialog/discourse-add-dialog.component';
 import { DiscourseAddRequest } from './discourse-add-dialog/discourse-add-request.type';
 import { DiscourseAddResult } from './discourse-add-dialog/discourse-add-result.interface';
+import { MisskeyAddDialogComponent } from './misskey-add-dialog/misskey-add-dialog.component';
+import { MisskeyAddRequest } from './misskey-add-dialog/misskey-add-request.type';
+import { MisskeyAddResult } from './misskey-add-dialog/misskey-add-result.interface';
 import { MastodonAddDialogComponent } from './mastodon-add-dialog/mastodon-add-dialog.component';
 import { MastodonAddResult } from './mastodon-add-dialog/mastodon-add-result.interface';
 import { MastodonTokenDialogComponent } from './mastodon-token-dialog/mastodon-token-dialog.component';
@@ -86,6 +89,11 @@ const DELETE_MASTODON_TITLE_KEY = 'mailboxes.delete.title-mastodon';
 const DELETE_MASTODON_MESSAGE_KEY = 'mailboxes.delete.message-mastodon';
 const DELETE_DISCOURSE_TITLE_KEY = 'mailboxes.delete.title-discourse';
 const DELETE_DISCOURSE_MESSAGE_KEY = 'mailboxes.delete.message-discourse';
+const RECONNECT_FORUM_LABEL_KEY = 'mailboxes.action.reconnect-label';
+const RECONNECT_MISSKEY_LABEL_KEY = 'mailboxes.action.reconnect-misskey-label';
+const RENEW_TOKEN_LABEL_KEY = 'mailboxes.action.renew-token-label';
+const DELETE_MISSKEY_TITLE_KEY = 'mailboxes.delete.title-misskey';
+const DELETE_MISSKEY_MESSAGE_KEY = 'mailboxes.delete.message-misskey';
 const DELETE_HACKER_NEWS_TITLE_KEY = 'mailboxes.delete.title-hacker-news';
 const DELETE_HACKER_NEWS_MESSAGE_KEY = 'mailboxes.delete.message-hacker-news';
 const DELETE_TELEGRAM_TITLE_KEY = 'mailboxes.delete.title-telegram';
@@ -122,6 +130,8 @@ const MASTODON_TOKEN_DIALOG_TITLE_ID = 'mastodon-token-title';
 const HACKER_NEWS_ADD_DIALOG_TITLE_ID = 'hacker-news-add-title';
 const DISCOURSE_ADD_DIALOG_TITLE_ID = 'discourse-add-title';
 const DISCOURSE_ADDED_KEY = 'discourse-add.added';
+const MISSKEY_ADD_DIALOG_TITLE_ID = 'misskey-add-title';
+const MISSKEY_ADDED_KEY = 'misskey-add.added';
 const HACKER_NEWS_ADDED_KEY = 'hacker-news-add.added';
 const MASTODON_ADDED_KEY = 'mastodon-add.added';
 const PROCESSING_MODE_DIALOG_TITLE_ID = 'processing-mode-title';
@@ -135,6 +145,7 @@ const TELEGRAM_CHOICE: AccountKindChoice = 'telegram';
 const MASTODON_CHOICE: AccountKindChoice = 'mastodon';
 const HACKER_NEWS_CHOICE: AccountKindChoice = 'hacker-news';
 const DISCOURSE_CHOICE: AccountKindChoice = 'discourse';
+const MISSKEY_CHOICE: AccountKindChoice = 'misskey';
 const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDeviceNetwork>>> = { whatsapp: WHATSAPP_NETWORK, signal: SIGNAL_NETWORK };
 
 @Component({
@@ -236,6 +247,10 @@ export class AccountsCardComponent implements OnInit {
     return account.kind === DISCOURSE_KIND;
   }
 
+  protected isMisskey(account: SourceAccountSummary): boolean {
+    return account.kind === MISSKEY_KIND;
+  }
+
   protected isLinkedDevice(account: SourceAccountSummary): boolean {
     return isLinkedDeviceKind(account.kind);
   }
@@ -247,7 +262,8 @@ export class AccountsCardComponent implements OnInit {
       this.isLinkedDevice(account) ||
       this.isMastodon(account) ||
       this.isHackerNews(account) ||
-      this.isDiscourse(account)
+      this.isDiscourse(account) ||
+      this.isMisskey(account)
     );
   }
 
@@ -260,7 +276,12 @@ export class AccountsCardComponent implements OnInit {
   }
 
   protected hasKey(account: SourceAccountSummary): boolean {
-    return this.isSlack(account) || this.isMastodon(account) || this.isDiscourse(account);
+    return this.isSlack(account) || this.isMastodon(account) || this.isDiscourse(account) || this.isMisskey(account);
+  }
+
+  protected renewLabelKey(account: SourceAccountSummary): string {
+    if (this.isDiscourse(account)) return RECONNECT_FORUM_LABEL_KEY;
+    return this.isMisskey(account) ? RECONNECT_MISSKEY_LABEL_KEY : RENEW_TOKEN_LABEL_KEY;
   }
 
   protected modeKey(account: SourceAccountSummary): string {
@@ -327,6 +348,8 @@ export class AccountsCardComponent implements OnInit {
       this.addHackerNews();
     } else if (choice === DISCOURSE_CHOICE) {
       this.addDiscourse();
+    } else if (choice === MISSKEY_CHOICE) {
+      this.addMisskey();
     } else {
       this.addMailbox();
     }
@@ -464,6 +487,34 @@ export class AccountsCardComponent implements OnInit {
     if (!this.page.gone()) this.page.load();
   }
 
+  private addMisskey(): void {
+    this.openMisskey({ mode: 'new' }).result.then(
+      (result: MisskeyAddResult) => this.afterMisskeyAdd(result),
+      () => this.reloadUnlessSignedOut(),
+    );
+  }
+
+  private openMisskey(request: MisskeyAddRequest): NgbModalRef {
+    return openGuardedDialog(this.modal, MisskeyAddDialogComponent, {
+      injector: this.injector,
+      titleId: MISSKEY_ADD_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (misskeyAdd) => misskeyAdd.allowDismiss(),
+      configure: (misskeyAdd) => misskeyAdd.configure(request),
+    });
+  }
+
+  private afterMisskeyAdd(result: MisskeyAddResult): void {
+    if (result.renewed) {
+      this.afterTokenRenewed(result.accountId);
+      return;
+    }
+    this.toast.showSuccess(this.translate.instant(MISSKEY_ADDED_KEY, { name: shownAccountName(result.displayName, this.translate) }));
+    if (!this.page.gone()) this.page.load();
+  }
+
   private addHackerNews(): void {
     const dialog = openGuardedDialog(this.modal, HackerNewsAddDialogComponent, {
       injector: this.injector,
@@ -530,6 +581,13 @@ export class AccountsCardComponent implements OnInit {
     if (this.isDiscourse(account)) {
       this.openDiscourse({ mode: 'renew', ...target, forum: account.host }).result.then(
         (result: DiscourseAddResult) => this.afterDiscourseAdd(result),
+        () => this.reloadUnlessSignedOut(),
+      );
+      return;
+    }
+    if (this.isMisskey(account)) {
+      this.openMisskey({ mode: 'renew', ...target, server: account.host }).result.then(
+        (result: MisskeyAddResult) => this.afterMisskeyAdd(result),
         () => this.reloadUnlessSignedOut(),
       );
       return;
@@ -606,6 +664,7 @@ export class AccountsCardComponent implements OnInit {
     if (this.isSlack(account)) return [DELETE_SLACK_TITLE_KEY, DELETE_SLACK_MESSAGE_KEY];
     if (this.isMastodon(account)) return [DELETE_MASTODON_TITLE_KEY, DELETE_MASTODON_MESSAGE_KEY];
     if (this.isDiscourse(account)) return [DELETE_DISCOURSE_TITLE_KEY, DELETE_DISCOURSE_MESSAGE_KEY];
+    if (this.isMisskey(account)) return [DELETE_MISSKEY_TITLE_KEY, DELETE_MISSKEY_MESSAGE_KEY];
     if (this.isHackerNews(account)) return [DELETE_HACKER_NEWS_TITLE_KEY, DELETE_HACKER_NEWS_MESSAGE_KEY];
     if (this.isTelegram(account)) return [DELETE_TELEGRAM_TITLE_KEY, DELETE_TELEGRAM_MESSAGE_KEY];
     if (this.isLinkedDevice(account)) return [DELETE_LINKED_DEVICE_TITLE_KEY, DELETE_LINKED_DEVICE_MESSAGE_KEY];

@@ -28,6 +28,8 @@ export const ApiRoutes = {
   LINKED_DEVICE_LINKS: '/api/linked-device-links',
   LINKED_DEVICE_SESSIONS: '/api/linked-device-sessions',
   DISCOURSE_AUTHORISATIONS: '/api/discourse-accounts/authorisations',
+  MISSKEY_ACCOUNTS: '/api/misskey-accounts',
+  MISSKEY_AUTHORISATIONS: '/api/misskey-accounts/authorisations',
   SLACK_APP_MANIFEST: '/api/slack/app-manifest',
   MESSAGES_BULK: '/api/messages/bulk',
   MESSAGES_FAILED: '/api/messages/failed',
@@ -76,6 +78,9 @@ export const mastodonAccountTokenUrl = (id: string): string => `${ApiRoutes.MAST
 export const discourseRenewUrl = (accountId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/${segment(accountId)}/authorisations`;
 export const discourseAuthorisationUrl = (attemptId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/authorisations/${segment(attemptId)}`;
 export const discoursePollUrl = (attemptId: string): string => `${discourseAuthorisationUrl(attemptId)}/poll`;
+export const misskeyRenewUrl = (accountId: string): string => `${ApiRoutes.MISSKEY_ACCOUNTS}/${segment(accountId)}/authorisations`;
+export const misskeyAuthorisationUrl = (attemptId: string): string => `${ApiRoutes.MISSKEY_ACCOUNTS}/authorisations/${segment(attemptId)}`;
+export const misskeyPollUrl = (attemptId: string): string => `${misskeyAuthorisationUrl(attemptId)}/poll`;
 export const linkedDeviceLinkUrl = (linkId: string): string => `${ApiRoutes.LINKED_DEVICE_LINKS}/${segment(linkId)}`;
 export const linkedDeviceLinkCancelUrl = (linkId: string): string => `${linkedDeviceLinkUrl(linkId)}/cancel`;
 export const linkedDeviceRelinkUrl = (accountId: string): string => `${ApiRoutes.LINKED_DEVICE_LINKS}/accounts/${segment(accountId)}`;

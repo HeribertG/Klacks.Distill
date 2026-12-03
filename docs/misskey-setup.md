@@ -1,9 +1,9 @@
 # Einen Misskey-Server mit Distill verbinden: Schritt für Schritt
 
-**Stand: Die Schnittstelle von Distill ist gebaut und mit Tests und einer Attrappe eines Servers geprüft, aber an keinem echten
-Misskey-Server im Lauf ausprobiert. Der Dialog in der Oberfläche (Einstellungen, Bereich «Konten», Plus, «Misskey») ist noch nicht
-gebaut; die Schritte in Abschnitt 2 beschreiben, wie er sich verhalten soll, und gelten, sobald er da ist.** Technik und alle Antworten
-der Schnittstelle: [`api.md`](api.md), Abschnitt «Misskey». Was bis zum ersten gemeinsamen Lauf offen ist, steht im Abschnitt 8.
+**Stand: Die Schnittstelle von Distill und der Dialog in der Oberfläche (Einstellungen, Bereich «Konten», Plus, «Misskey») sind
+gebaut und mit Tests und einer Attrappe eines Servers geprüft, aber an keinem echten Misskey-Server im Lauf ausprobiert; den Dialog hat
+der Owner noch nicht gesehen.** Technik und alle Antworten der Schnittstelle: [`api.md`](api.md), Abschnitt «Misskey». Was bis zum
+ersten gemeinsamen Lauf offen ist, steht im Abschnitt 8.
 
 Das Verbinden ist freiwillig. Distill liest bei Misskey **nur, was an dich gerichtet ist**: Erwähnungen von dir, Antworten auf deine
 Notizen, Zitate deiner Notizen, Direktnotizen an dich und Chatnachrichten, die dir jemand einzeln (eins zu eins) schickt. Reaktionen,
@@ -34,9 +34,9 @@ Rechte hat, die Distill braucht. Der Dialog geht so:
    keine Zahlenadresse (IP), keinen Namen aus einem Wort und keinen Namen auf `.local`, `.internal`, `.lan`, `.home.arpa`, `.test`
    oder `.invalid`. Dazu optional ein Name für das Konto (ohne Angabe nimmt Distill den Namen des Servers), der Modus («Mit KI
    verdichten» oder «Nur melden», Abschnitt 4) und ob «Nur melden» eine Vorschau zeigt.
-2. **Distill fragt deinen Server**, ob es ein Misskey-Server ist und welche Version er hat. Danach zeigt dir der Dialog den Knopf
-   **«Auf deinem Server bestätigen»** und einen Zähler.
-3. **Auf deinem Server bestätigen.** Der Knopf öffnet in einem neuen Tab die Bestätigungsseite deines Servers. Die Adresse baut Distill
+2. **Distill fragt deinen Server**, ob es ein Misskey-Server ist und welche Version er hat. Danach zeigt dir der Dialog das Symbol
+   **«Auf deinem Server bestätigen»** (ein Pfeil aus einem Kasten; der Hinweis nennt den Befehl) und einen Zähler.
+3. **Auf deinem Server bestätigen.** Das Symbol öffnet in einem neuen Tab die Bestätigungsseite deines Servers. Die Adresse baut Distill
    selbst aus dem Namen, den du eingegeben hast; eine Adresse, die dein Server nennt, öffnet Distill nie. Melde dich auf dem Server an
    (falls du es nicht schon bist) und erlaube die Anwendung **«Klacks Distill (read-only)»** mit **genau zwei Rechten**: «Benachrichtigungen
    lesen» und «Chats durchsuchen» (so heissen sie auf deutschen Servern; die Beschriftung deines Servers kann abweichen). Sieht die Seite
@@ -154,7 +154,7 @@ schon verdichtete Nachricht verdichtet. Mehr dazu, auch zum Tageslimit der KI: R
 - **Der Server entscheidet, was eine Benachrichtigung ist.** Hast du eine Art abgeschaltet oder einen Thread stummgeschaltet, kommt sie
   nie bei Distill an.
 - **Die Bestätigungsseite verlangt, dass du auf dem Server angemeldet bist.** Distill kann das nicht prüfen; steht dort ein
-  Anmeldefenster, melde dich an und öffne den Knopf noch einmal. Das Fenster in Distill läuft dabei weiter (höchstens zehn Minuten).
+  Anmeldefenster, melde dich an und öffne das Symbol noch einmal. Das Fenster in Distill läuft dabei weiter (höchstens zehn Minuten).
 - **Ein Server im privaten Netz wird abgelehnt**, ebenso ein Server in einem Unterordner. Das ist Absicht: Distill darf nur öffentliche
   Adressen ansprechen, ohne Weiterleitung und ohne Proxy.
 - **Nach 90 Tagen wird gelöscht**, wie bei allen Quellen: Jede Notiz endet 90 Tage nach dem Schreiben, und eine Nachricht, die älter

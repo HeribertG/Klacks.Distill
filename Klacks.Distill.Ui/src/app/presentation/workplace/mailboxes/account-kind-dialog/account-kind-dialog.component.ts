@@ -4,7 +4,7 @@
  * Small dialog that asks what is to be added: a mailbox (the mailbox dialog follows), a Slack account (the Slack dialog
  * follows), a Telegram account (the Telegram dialog follows), a WhatsApp or Signal account (the linking dialog follows; offered only
  * when the helper program of that network is installed and verified, otherwise the choice is disabled and says why, also while the
- * helper list is still being checked), a Mastodon account (the Mastodon dialog follows) a Hacker News account (the Hacker News dialog follows) or a Discourse forum (the Discourse dialog follows), each with one plain sentence. It closes with the choice and is dismissed on cancel, Esc or a click on the
+ * helper list is still being checked), a Mastodon account (the Mastodon dialog follows) a Hacker News account (the Hacker News dialog follows) a Discourse forum (the Discourse dialog follows) or a Misskey server (the Misskey dialog follows), each with one plain sentence. It closes with the choice and is dismissed on cancel, Esc or a click on the
  * backdrop. Open it with openGuardedDialog and the page's injector.
  */
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
@@ -22,6 +22,7 @@ const SIGNAL_CHOICE: AccountKindChoice = 'signal';
 const MASTODON_CHOICE: AccountKindChoice = 'mastodon';
 const HACKER_NEWS_CHOICE: AccountKindChoice = 'hacker-news';
 const DISCOURSE_CHOICE: AccountKindChoice = 'discourse';
+const MISSKEY_CHOICE: AccountKindChoice = 'misskey';
 
 @Component({
   selector: 'app-account-kind-dialog',
@@ -72,5 +73,9 @@ export class AccountKindDialogComponent {
 
   chooseDiscourse(): void {
     this.activeModal.close(DISCOURSE_CHOICE);
+  }
+
+  chooseMisskey(): void {
+    this.activeModal.close(MISSKEY_CHOICE);
   }
 }

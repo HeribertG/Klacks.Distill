@@ -9,7 +9,7 @@
  * NotifyOnly is always sent. A chat account (Slack, Telegram or Mastodon) also shows the switch for messages from bots and apps (in
  * both modes, never locked by the AI permission) with when a change takes effect; a Telegram account gets its own intro,
  * "summarise with AI" sentence, preview and bot texts (no threads); a Mastodon account gets its own sentence under "summarise
- * with AI" (only the one message goes to the AI) and its own bot texts; a Hacker News account gets its own sentence under "summarise with AI" (only the one reply goes to the AI) and no bot switch; a WhatsApp or Signal account never offers AI (whatever the API reports), has its own intro and preview sentence and no bot switch; a Discourse account gets its own sentence (only the one post goes to the AI) and no bot switch either. A Telegram account that is not in "summarise with AI" and is
+ * with AI" (only the one message goes to the AI) and its own bot texts; a Hacker News account gets its own sentence under "summarise with AI" (only the one reply goes to the AI) and no bot switch; a WhatsApp or Signal account never offers AI (whatever the API reports), has its own intro and preview sentence and no bot switch; a Discourse account gets its own sentence (only the one post goes to the AI) and no bot switch either; a Misskey account gets its own sentence (only the one note or chat message goes to the AI) and the bot switch with its own hint. A Telegram account that is not in "summarise with AI" and is
  * switched to it shows the warning about Telegram's terms and a checkbox first; without the checkbox the save button is off and
  * submit sends nothing (the choice is reset when the mode changes, and switching back to "only notify" needs no confirmation).
  * Saving sends the mode and the preview switch, and the bot switch only when it differs
@@ -33,7 +33,7 @@ import { finalize } from 'rxjs';
 import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { ProcessingModeChange } from '../../../../application/mailboxes/processing-mode-change.interface';
-import { DISCOURSE_KIND, DISTILL_MODE, HACKER_NEWS_KIND, MASTODON_KIND, NOTIFY_ONLY_MODE, SLACK_KIND, TELEGRAM_KIND } from '../../../../domain/constants/source-kinds.constants';
+import { DISCOURSE_KIND, DISTILL_MODE, HACKER_NEWS_KIND, MASTODON_KIND, MISSKEY_KIND, NOTIFY_ONLY_MODE, SLACK_KIND, TELEGRAM_KIND } from '../../../../domain/constants/source-kinds.constants';
 import { isLinkedDeviceKind } from '../../../../domain/helpers/linked-device-network.helper';
 import { SourceKind } from '../../../../domain/models/mailboxes/source-kind.type';
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
@@ -53,6 +53,8 @@ import {
   MASTODON_BOT_MESSAGES_HINT_KEY,
   MASTODON_BOT_MESSAGES_TIMING_KEY,
   MASTODON_DISTILL_HINT_KEY,
+  MISSKEY_BOT_MESSAGES_HINT_KEY,
+  MISSKEY_DISTILL_HINT_KEY,
   PREVIEW_HINT_KEY,
   PROCESSING_MODE_INTRO_KEY,
   TELEGRAM_AI_UNDERSTOOD_KEY,
@@ -67,7 +69,7 @@ import { ProcessingModeTarget } from './processing-mode-target.interface';
 
 const DONE_KEY = 'processing-mode.done';
 const KNOWN_MODES: readonly SourceProcessingMode[] = [DISTILL_MODE, NOTIFY_ONLY_MODE];
-const CHAT_KINDS: readonly SourceKind[] = [SLACK_KIND, TELEGRAM_KIND, MASTODON_KIND];
+const CHAT_KINDS: readonly SourceKind[] = [SLACK_KIND, TELEGRAM_KIND, MASTODON_KIND, MISSKEY_KIND];
 
 @Component({
   selector: 'app-processing-mode-dialog',
@@ -95,6 +97,7 @@ export class ProcessingModeDialogComponent {
   readonly mastodon = computed(() => this.target()?.kind === MASTODON_KIND);
   readonly hackerNews = computed(() => this.target()?.kind === HACKER_NEWS_KIND);
   readonly discourse = computed(() => this.target()?.kind === DISCOURSE_KIND);
+  readonly misskey = computed(() => this.target()?.kind === MISSKEY_KIND);
   readonly linkedDevice = computed(() => isLinkedDeviceKind(this.target()?.kind));
   readonly aiAllowed = computed(() => !this.linkedDevice() && (this.target()?.aiAllowed ?? true));
   readonly telegramAiWarningShown = computed(
@@ -120,14 +123,16 @@ export class ProcessingModeDialogComponent {
     if (this.mastodon()) return MASTODON_DISTILL_HINT_KEY;
     if (this.hackerNews()) return HACKER_NEWS_DISTILL_HINT_KEY;
     if (this.discourse()) return DISCOURSE_DISTILL_HINT_KEY;
+    if (this.misskey()) return MISSKEY_DISTILL_HINT_KEY;
     return this.telegram() ? TELEGRAM_DISTILL_HINT_KEY : DISTILL_HINT_KEY;
   });
   readonly botHintKey = computed(() => {
     if (this.mastodon()) return MASTODON_BOT_MESSAGES_HINT_KEY;
+    if (this.misskey()) return MISSKEY_BOT_MESSAGES_HINT_KEY;
     return this.telegram() ? TELEGRAM_BOT_MESSAGES_HINT_KEY : BOT_MESSAGES_HINT_KEY;
   });
   readonly botTimingKey = computed(() => {
-    if (this.mastodon()) return MASTODON_BOT_MESSAGES_TIMING_KEY;
+    if (this.mastodon() || this.misskey()) return MASTODON_BOT_MESSAGES_TIMING_KEY;
     return this.telegram() ? TELEGRAM_BOT_MESSAGES_TIMING_KEY : BOT_MESSAGES_TIMING_KEY;
   });
 

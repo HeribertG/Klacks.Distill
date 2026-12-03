@@ -9,6 +9,8 @@ describe('noteSourceKind', () => {
     ['HackerNews', 'Reply', 'HackerNews'],
     ['Discourse', 'Mention', 'Discourse'],
     ['Discourse', 'DirectMessage', 'Discourse'],
+    ['Misskey', 'Mention', 'Misskey'],
+    ['Misskey', 'DirectMessage', 'Misskey'],
     ['Slack', 'DirectMessage', 'Slack'],
     ['Telegram', 'Reply', 'Slack'],
     ['Mail', null, 'Imap'],

@@ -137,7 +137,7 @@ describe('MessagesComponent', () => {
 
       expect(text(host.querySelector('h1'))).toBe('Stored and given up');
       expect(text(host.querySelector('.intro'))).toContain('only reads your mailboxes and chat accounts and never changes anything there');
-      expect(text(host.querySelector('.intro'))).toContain('and the mails and chat messages (Slack, Telegram, Mastodon, Hacker News, Discourse) it gave up on');
+      expect(text(host.querySelector('.intro'))).toContain('and the mails and chat messages (Slack, Telegram, Mastodon, Hacker News, Discourse, Misskey) it gave up on');
       expect(text(host.querySelector('.intro'))).toContain('nothing is deleted, moved or marked as read');
       expect(text(host.querySelector('.tab-intro'))).toContain('advertising, newsletters and other automatic mail');
       expect(text(host.querySelector('.tab-intro'))).toContain('without writing a note');
@@ -603,7 +603,7 @@ describe('MessagesComponent', () => {
       await openFailedTab(pageOf([failed()]));
 
       expect(text(host.querySelector('.tab-intro'))).toContain(
-        'A Slack, Telegram, Mastodon, Hacker News or Discourse message lands here when, after three attempts, Distill could not write a note for it or could not read it again, or at once when a waiting message no longer exists there.',
+        'A Slack, Telegram, Mastodon, Hacker News, Discourse or Misskey message lands here when, after three attempts, Distill could not write a note for it or could not read it again, or at once when a waiting message no longer exists there.',
       );
     });
 

@@ -35,6 +35,8 @@ export const WARNING_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   HackerNewsTimeLimit: 'last-error.hacker-news-time-limit',
   DiscourseRateLimited: 'last-error.discourse-rate-limited',
   DiscourseTimeLimit: 'last-error.discourse-time-limit',
+  MisskeyRateLimited: 'last-error.misskey-rate-limited',
+  MisskeyTimeLimit: 'last-error.misskey-time-limit',
   MailSkippedAfterFailedPasses: 'last-error.mail-skipped-after-failed-passes',
   PrimaryDeviceIdle: 'last-error.linked-device-primary-idle',
   NetworkUnreachable: 'last-error.linked-device-network-unreachable',
@@ -69,6 +71,13 @@ export const DISCOURSE_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
 };
 
 export const DISCOURSE_NEEDS_SIGN_IN_KEY = 'mailboxes.state.discourse-needs-sign-in';
+
+export const MISSKEY_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
+  SignInRequired: 'last-error.misskey-sign-in-required',
+  MisskeyUnavailable: 'last-error.misskey-unavailable',
+};
+
+export const MISSKEY_NEEDS_SIGN_IN_KEY = 'mailboxes.state.misskey-needs-sign-in';
 
 export const LINKED_DEVICE_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   SignInRequired: 'last-error.linked-device-sign-in-required',

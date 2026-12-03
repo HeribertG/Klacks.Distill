@@ -21,6 +21,8 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   MastodonRateLimited: 'connection-test.kind.mastodon-rate-limited',
   HackerNewsUserNotFound: 'connection-test.kind.hacker-news-user-not-found',
   DiscourseRateLimited: 'connection-test.kind.discourse-rate-limited',
+  MisskeyRateLimited: 'connection-test.kind.misskey-rate-limited',
+  MisskeyChatUnavailable: 'connection-test.kind.misskey-chat-unavailable',
   HelperMissing: 'connection-test.kind.linked-device-helper-missing',
   HelperRejected: 'connection-test.kind.linked-device-helper-rejected',
   HelperOutdated: 'connection-test.kind.linked-device-helper-outdated',
@@ -65,6 +67,16 @@ export const DISCOURSE_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionT
   DiscourseRateLimited: 'connection-test.kind.discourse-rate-limited',
 };
 
+export const MISSKEY_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
+  Connected: 'connection-test.kind.misskey-connected',
+  Failed: 'connection-test.kind.misskey-failed',
+  SignInRequired: 'connection-test.kind.misskey-sign-in-required',
+  MisskeyRateLimited: 'connection-test.kind.misskey-rate-limited',
+  MisskeyChatUnavailable: 'connection-test.kind.misskey-chat-unavailable',
+};
+
+export const MISSKEY_WORKING_TEST_KINDS: readonly ConnectionTestKind[] = ['Connected', 'MisskeyChatUnavailable'];
+
 export const LINKED_DEVICE_CONNECTION_TEST_KEYS: Readonly<Partial<Record<ConnectionTestKind, string>>> = {
   Connected: 'connection-test.kind.linked-device-connected',
   Failed: 'connection-test.kind.linked-device-failed',
@@ -80,6 +92,7 @@ export const LINKED_DEVICE_CONNECTION_TEST_KEYS: Readonly<Partial<Record<Connect
 
 export const LINKED_DEVICE_TEST_FALLBACK_KEY = 'connection-test.kind.linked-device-failed';
 export const DISCOURSE_TEST_FALLBACK_KEY = 'connection-test.kind.discourse-failed';
+export const MISSKEY_TEST_FALLBACK_KEY = 'connection-test.kind.misskey-failed';
 export const HACKER_NEWS_TEST_FALLBACK_KEY = 'connection-test.kind.hacker-news-failed';
 export const MASTODON_TEST_FALLBACK_KEY = 'connection-test.kind.mastodon-failed';
 export const TELEGRAM_TEST_FALLBACK_KEY = 'connection-test.kind.telegram-failed';

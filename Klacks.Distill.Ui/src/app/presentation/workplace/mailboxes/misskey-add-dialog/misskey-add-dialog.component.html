@@ -1,0 +1,157 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="misskey-add-title">
+    @if (request(); as current) {
+      @if (current.mode === 'renew') {
+        {{ 'misskey-add.title-renew' | translate: { name: current.displayName } }}
+      } @else {
+        {{ 'misskey-add.title' | translate }}
+      }
+    }
+  </h2>
+</div>
+
+<div class="modal-body">
+  @switch (step()) {
+    @case ('form') {
+      <form id="misskey-add-form" (submit)="submit($event)" novalidate>
+        <h3 class="step-title h6" id="misskey-add-heading">{{ 'misskey-add.about.title' | translate }}</h3>
+        <p>{{ 'misskey-add.about.reads' | translate }}</p>
+        <p>{{ 'misskey-add.about.never' | translate }}</p>
+        <p class="hint">{{ 'misskey-add.about.token' | translate }}</p>
+        <p class="hint">{{ 'misskey-add.about.ai' | translate }}</p>
+        <div class="field">
+          <label class="form-label" for="misskey-add-server">{{ 'misskey-add.server.label' | translate }}</label>
+          <input
+            #serverInput
+            id="misskey-add-server"
+            class="form-control"
+            type="text"
+            name="misskey-server"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            [value]="server()"
+            [disabled]="busy()"
+            [attr.maxlength]="serverMaxLength"
+            [attr.aria-invalid]="serverErrorKey() !== null ? 'true' : null"
+            aria-describedby="misskey-add-server-hint misskey-add-error"
+            (input)="setServer(serverInput.value)"
+          />
+          <small id="misskey-add-server-hint" class="hint">{{ 'misskey-add.server.hint' | translate }}</small>
+        </div>
+        <div class="field">
+          <label class="form-label" for="misskey-add-name">{{ 'misskey-add.name.label' | translate }}</label>
+          <input
+            #nameInput
+            id="misskey-add-name"
+            class="form-control"
+            type="text"
+            name="misskey-account-name"
+            autocomplete="off"
+            [value]="displayName()"
+            [disabled]="busy()"
+            [attr.maxlength]="nameMaxLength"
+            aria-describedby="misskey-add-name-hint"
+            (input)="setDisplayName(nameInput.value)"
+          />
+          <small id="misskey-add-name-hint" class="hint">{{ 'misskey-add.name.hint' | translate }}</small>
+        </div>
+        <app-processing-mode-choice
+          idPrefix="misskey-add"
+          [distillHintKey]="distillHintKey"
+          [disabled]="busy()"
+          [(mode)]="mode"
+          [(previewEnabled)]="previewEnabled"
+        />
+      </form>
+    }
+    @case ('consent') {
+      <h3 class="step-title h6" id="misskey-add-heading" tabindex="-1">{{ 'misskey-add.consent.title' | translate }}</h3>
+      @if (showConsent()) {
+        @if (auth.authorizeLink(); as link) {
+          <ol class="steps">
+            <li>
+              {{ 'misskey-add.consent.step-open' | translate: { server: serverShown() } }}
+              <a
+                class="consent-link icon-command"
+                id="misskey-add-link"
+                [href]="link"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.title]="'misskey-add.consent.open-label' | translate"
+                [attr.aria-label]="'misskey-add.consent.open-label-new-tab' | translate: { server: serverShown() }"
+              >
+                <app-icon-open-external [size]="linkIconSize" />
+              </a>
+            </li>
+            <li>{{ 'misskey-add.consent.step-allow' | translate }}</li>
+            <li>{{ 'misskey-add.consent.step-return' | translate }}</li>
+          </ol>
+          <p class="hint">{{ 'misskey-add.consent.hint' | translate }}</p>
+          <p class="hint valid-for" id="misskey-add-valid-for">{{ 'misskey-add.consent.valid-for' | translate: { time: countdown() } }}</p>
+        }
+      }
+    }
+    @case ('done') {
+      <h3 class="step-title h6" id="misskey-add-heading">{{ 'misskey-add.done.title' | translate }}</h3>
+      @if (renewed()) {
+        <p class="result-ok">{{ 'misskey-add.done.renewed' | translate: { server: doneServer() } }}</p>
+        <p class="hint">{{ 'misskey-add.done.old-token' | translate }}</p>
+      } @else {
+        <p class="result-ok">{{ 'misskey-add.done.connected' | translate: { name: doneUser(), server: doneServer() } }}</p>
+        <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'misskey-add.done.mode-notify' : 'misskey-add.done.mode-distill') | translate }}</p>
+        <p class="hint">{{ 'misskey-add.done.first-pass' | translate }}</p>
+      }
+      <p class="hint">{{ 'misskey-add.done.revoke' | translate }}</p>
+    }
+  }
+
+  <div class="field-status" id="misskey-add-status" role="status" aria-live="polite" [class.status-failed]="auth.phase() === 'failed'">
+    @if (statusKey(); as key) {
+      {{ key | translate }}
+    }
+  </div>
+
+  <div class="field-error" id="misskey-add-error" role="alert" aria-live="assertive">
+    @if (serverErrorKey(); as key) {
+      <p class="error-text server-error">{{ key | translate }}</p>
+    }
+    @if (auth.refusalKey(); as key) {
+      <p class="error-text">{{ key | translate: { wait: refusalWait() } }}</p>
+    }
+  </div>
+
+  @if (!closing()) {
+    <div class="commands">
+      @if (auth.phase() === 'connection-problem') {
+        <button appIconCommand type="button" id="misskey-add-retry" tone="attention" [label]="'misskey-add.retry' | translate" (click)="auth.retryAfterConnectionProblem()">
+          <fa-icon [icon]="icons.retry" aria-hidden="true" />
+        </button>
+      }
+      @if (canRestart()) {
+        <button appIconCommand type="button" id="misskey-add-restart" tone="attention" [label]="'misskey-add.restart' | translate" (click)="restart()">
+          <fa-icon [icon]="icons.restart" aria-hidden="true" />
+        </button>
+      }
+    </div>
+  }
+</div>
+
+<div class="modal-footer">
+  @switch (step()) {
+    @case ('done') {
+      <button type="button" class="btn save-btn" id="misskey-add-finish" (click)="finish()">{{ 'misskey-add.done.finish' | translate }}</button>
+    }
+    @case ('form') {
+      <button type="button" class="btn cancel-btn" id="misskey-add-cancel" [disabled]="closing()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+      <button type="submit" form="misskey-add-form" class="btn save-btn" id="misskey-add-save" [disabled]="busy()">
+        {{ 'misskey-add.submit' | translate }}
+      </button>
+    }
+    @default {
+      <button type="button" class="btn cancel-btn" id="misskey-add-close" [disabled]="closing()" (click)="cancel()">
+        {{ (auth.phase() === 'failed' || auth.phase() === 'idle' ? 'common.close' : 'common.cancel') | translate }}
+      </button>
+    }
+  }
+</div>

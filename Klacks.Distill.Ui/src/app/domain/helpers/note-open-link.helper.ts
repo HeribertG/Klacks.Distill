@@ -5,7 +5,7 @@
  * the API names a link kind (openLinkKind); without one there is no button. directOpenLink returns the address of a direct link
  * only when it passes the allow-list of its kind and platform: an exact link must be a Slack permalink on a Slack note, a
  * Telegram supergroup link on a Telegram note or a post of the account's own instance on a Mastodon note (the host of the instance
- * comes from the account list; without it a Mastodon note has no link), an item of news.ycombinator.com on a Hacker News note or a post of the account's own forum on a Discourse note (the host comes from the account list as for Mastodon), a search link must be on Gmail, a mailbox link on Gmail or a webmail host of the
+ * comes from the account list; without it a Mastodon note has no link), an item of news.ycombinator.com on a Hacker News note a post of the account's own forum on a Discourse note (the host comes from the account list as for Mastodon) or a note or chat message on the account's own server on a Misskey note (the host likewise), a search link must be on Gmail, a mailbox link on Gmail or a webmail host of the
  * table, an app link must be "tg://user?id=<id>" on a Telegram note (it starts the program only); anything else, and every link resolved on request, gives null. noteOpenAction says which button a note gets. safeOutlookUrl
  * accepts an address the API resolved only on an Outlook on the web host, path "/owa/", with a query and without a fragment.
  * @param note - The note from the list
@@ -13,11 +13,12 @@
  * @param value - The address the resolve route answered
  */
 import { GMAIL_WEB_HOSTS, MAILBOX_WEB_HOSTS, OUTLOOK_WEB_HOSTS, OUTLOOK_WEB_PATH } from '../constants/open-link-hosts.constants';
-import { DISCOURSE_PLATFORM, HACKER_NEWS_PLATFORM, MASTODON_PLATFORM, SLACK_PLATFORM, TELEGRAM_PLATFORM } from '../constants/chat-platforms.constants';
+import { DISCOURSE_PLATFORM, HACKER_NEWS_PLATFORM, MASTODON_PLATFORM, MISSKEY_PLATFORM, SLACK_PLATFORM, TELEGRAM_PLATFORM } from '../constants/chat-platforms.constants';
 import { NoteListItem } from '../models/notes/note-list-item.interface';
 import { NoteOpenAction } from '../models/notes/note-open-action.type';
 import { isChatMessage } from './chat-message.helper';
 import { safeDiscourseOpenUrl } from './discourse-open-url.helper';
+import { safeMisskeyOpenUrl } from './misskey-open-url.helper';
 import { safeHackerNewsOpenUrl } from './hacker-news-open-url.helper';
 import { safeMastodonOpenUrl } from './mastodon-open-url.helper';
 import { safeHttpsUrl } from './safe-https-url.helper';
@@ -63,5 +64,6 @@ function exactChatLink(note: NoteListItem, openUrl: string, instanceHost: string
   if (note.platform === MASTODON_PLATFORM) return safeMastodonOpenUrl(openUrl, instanceHost);
   if (note.platform === HACKER_NEWS_PLATFORM) return safeHackerNewsOpenUrl(openUrl);
   if (note.platform === DISCOURSE_PLATFORM) return safeDiscourseOpenUrl(openUrl, instanceHost);
+  if (note.platform === MISSKEY_PLATFORM) return safeMisskeyOpenUrl(openUrl, instanceHost);
   return null;
 }

@@ -73,6 +73,9 @@
                       @if (isDiscourse(row.account) && row.account.host) {
                         <small class="server forum">{{ 'mailboxes.forum' | translate: { host: row.account.host } }}</small>
                       }
+                      @if (isMisskey(row.account) && row.account.host) {
+                        <small class="server misskey-server">{{ 'mailboxes.misskey-server' | translate: { host: row.account.host } }}</small>
+                      }
                       <small class="server mode">{{ modeKey(row.account) | translate }}</small>
                       @if (!row.account.includeBotMessages && !isHackerNews(row.account) && !isDiscourse(row.account)) {
                         <small class="server bots-off">{{ 'mailboxes.bots-off' | translate }}</small>
@@ -145,7 +148,7 @@
                     type="button"
                     class="renew-token-button"
                     [tone]="row.account.needsSignIn ? 'attention' : 'default'"
-                    [label]="(isDiscourse(row.account) ? 'mailboxes.action.reconnect-label' : 'mailboxes.action.renew-token-label') | translate: { name: name }"
+                    [label]="renewLabelKey(row.account) | translate: { name: name }"
                     [disabled]="isBusy(row.account)"
                     (click)="renewToken(row.account)"
                   >

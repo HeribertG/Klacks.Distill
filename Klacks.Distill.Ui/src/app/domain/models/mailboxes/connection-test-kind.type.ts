@@ -18,6 +18,8 @@ export type ConnectionTestKind =
   | 'MastodonRateLimited'
   | 'HackerNewsUserNotFound'
   | 'DiscourseRateLimited'
+  | 'MisskeyRateLimited'
+  | 'MisskeyChatUnavailable'
   | 'HelperMissing'
   | 'HelperRejected'
   | 'HelperOutdated'

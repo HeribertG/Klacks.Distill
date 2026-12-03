@@ -217,6 +217,53 @@ describe('toOutcome for a Discourse account', () => {
   });
 });
 
+describe('toOutcome for a Misskey account', () => {
+  it('says "connected" without a count', () => {
+    expect(toOutcome(answer('Connected', { ok: true, messageCount: 3 }), 'Misskey')).toEqual({
+      key: 'connection-test.kind.misskey-connected',
+      ok: true,
+      messageCount: null,
+    });
+  });
+
+  it('counts "notifications ok, chat not available" as working, whatever the API flag says, because the token is valid', () => {
+    expect(toOutcome(answer('MisskeyChatUnavailable', { ok: false }), 'Misskey')).toEqual({
+      key: 'connection-test.kind.misskey-chat-unavailable',
+      ok: true,
+      messageCount: null,
+    });
+  });
+
+  it.each([
+    ['SignInRequired', 'connection-test.kind.misskey-sign-in-required'],
+    ['MisskeyRateLimited', 'connection-test.kind.misskey-rate-limited'],
+    ['Failed', 'connection-test.kind.misskey-failed'],
+  ])('gives %s its own sentence and never counts it as working', (kind, key) => {
+    expect(toOutcome(answer(kind, { ok: true }), 'Misskey')).toEqual({ key, ok: false, messageCount: null });
+  });
+
+  it.each(['AuthenticationFailed', 'DiscourseRateLimited', 'MastodonMissingScope', 'TelegramFloodWait'])(
+    'gives the kind %s the Misskey failure, never a mail or other key sentence',
+    (kind) => {
+      expect(toOutcome(answer(kind, { ok: true, messageCount: 3 }), 'Misskey')).toEqual({
+        key: 'connection-test.kind.misskey-failed',
+        ok: false,
+        messageCount: null,
+      });
+    },
+  );
+
+  it('gives the new kinds a text for every other kind of account too, and never counts them as working there', () => {
+    expect(toOutcome(answer('MisskeyChatUnavailable', { ok: true }), 'Discourse')).toEqual({
+      key: 'connection-test.kind.discourse-failed',
+      ok: false,
+      messageCount: null,
+    });
+    expect(toOutcome(answer('MisskeyRateLimited', { ok: false }), 'Mastodon').key).toBe('connection-test.kind.mastodon-failed');
+    expect(toOutcome(answer('MisskeyRateLimited', { ok: false })).key).toBe('connection-test.kind.misskey-rate-limited');
+  });
+});
+
 describe('toOutcome for WhatsApp and Signal', () => {
   it.each([
     ['Connected', 'connection-test.kind.linked-device-connected'],

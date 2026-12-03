@@ -93,6 +93,12 @@
     </button>
     <p class="choice-hint" id="account-kind-discourse-hint">{{ 'account-kind.discourse-hint' | translate }}</p>
   </div>
+  <div class="choice">
+    <button type="button" class="btn normal-btn choice-button" id="account-kind-misskey" aria-describedby="account-kind-misskey-hint" (click)="chooseMisskey()">
+      {{ 'account-kind.misskey' | translate }}
+    </button>
+    <p class="choice-hint" id="account-kind-misskey-hint">{{ 'account-kind.misskey-hint' | translate }}</p>
+  </div>
 </div>
 <div class="modal-footer">
   <button type="button" class="btn cancel-btn" id="account-kind-cancel" (click)="activeModal.dismiss()">{{ 'common.cancel' | translate }}</button>
