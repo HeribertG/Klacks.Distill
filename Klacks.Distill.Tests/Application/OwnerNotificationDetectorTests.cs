@@ -317,6 +317,41 @@ public class OwnerNotificationDetectorTests
         found.ShouldContain(condition => condition.SubjectKey == "fetch:pass");
     }
 
+    [TestCase(15)]
+    [TestCase(240)]
+    [TestCase(1440)]
+    public async Task A_linked_device_error_is_due_after_the_flat_floor_whatever_the_interval(int interval)
+    {
+        _interval = interval;
+        var device = Guid.NewGuid();
+        AccountsSynced((device, SourceKind.WhatsApp, false, SourceAccountErrors.HelperCrashing, null));
+
+        var found = await DetectAsync();
+
+        found.Single().SubjectKey.ShouldBe($"fetch:{device:N}");
+        found.Single().DueAfter.ShouldBe(TimeSpan.FromHours(OwnerNotificationRules.FetchFailureHours));
+    }
+
+    [Test]
+    public async Task A_linked_device_error_is_due_after_the_flat_floor_while_a_pass_read_account_and_the_failed_pass_wait_for_the_interval()
+    {
+        _interval = SlowInterval;
+        var account = Guid.NewGuid();
+        var device = Guid.NewGuid();
+        AccountsSynced(
+            (account, SourceKind.Imap, false, UnknownExceptionName, _now),
+            (device, SourceKind.WhatsApp, false, SourceAccountErrors.HelperCrashing, null));
+        PassEnded(PipelinePassOutcome.Failed);
+
+        var found = await DetectAsync();
+
+        var slow = TimeSpan.FromMinutes(OwnerNotificationRules.FetchFailureIntervalFactor * SlowInterval);
+        found.Single(condition => condition.SubjectKey == $"fetch:{device:N}").DueAfter
+            .ShouldBe(TimeSpan.FromHours(OwnerNotificationRules.FetchFailureHours));
+        found.Single(condition => condition.SubjectKey == $"fetch:{account:N}").DueAfter.ShouldBe(slow);
+        found.Single(condition => condition.SubjectKey == "fetch:pass").DueAfter.ShouldBe(slow);
+    }
+
     [Test]
     public async Task The_floor_values_are_the_constants_at_the_default_interval()
     {
@@ -368,7 +403,7 @@ public class OwnerNotificationDetectorTests
 
         var condition = found.Single();
         condition.SubjectKey.ShouldBe($"fetch:{device:N}");
-        condition.DueAfter.ShouldBe(TimeSpan.FromHours(8));
+        condition.DueAfter.ShouldBe(TimeSpan.FromHours(OwnerNotificationRules.FetchFailureHours));
     }
 
     [Test]

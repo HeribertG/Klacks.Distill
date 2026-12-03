@@ -222,6 +222,67 @@ public class OwnerNotificationServiceTests
     }
 
     [Test]
+    public async Task A_scope_factory_that_throws_is_logged_by_type_and_the_next_tick_still_runs()
+    {
+        var calls = 0;
+        var factory = Substitute.For<IServiceScopeFactory>();
+        factory.CreateScope().Returns(_ =>
+        {
+            calls++;
+            throw new InvalidOperationException(FailureMarker);
+        });
+        using var service = new OwnerNotificationService(factory, _time, new CapturingLogger<OwnerNotificationService>(_logs));
+
+        await service.StartAsync(CancellationToken.None);
+        await WaitForAsync(() => calls == 1);
+        await WaitForAsync(() => _logs.Messages.Count >= 1);
+        _time.Advance(TimeSpan.FromSeconds(TickSeconds));
+        await WaitForAsync(() => calls == 2);
+
+        service.ExecuteTask!.IsCompleted.ShouldBeFalse();
+        _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        _logs.AllText.ShouldNotContain(text => text.Contains(FailureMarker, StringComparison.Ordinal));
+        _logs.Exceptions.ShouldBeEmpty();
+        await service.StopAsync(CancellationToken.None);
+        service.ExecuteTask!.IsFaulted.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_scope_that_throws_on_dispose_is_logged_by_type_and_the_next_tick_still_runs()
+    {
+        var calls = 0;
+        await using var provider = Provider();
+        var real = provider.GetRequiredService<IServiceScopeFactory>();
+        var factory = Substitute.For<IServiceScopeFactory>();
+        factory.CreateScope().Returns(_ =>
+        {
+            calls++;
+            var realScope = real.CreateScope();
+            var scope = Substitute.For<IServiceScope, IAsyncDisposable>();
+            scope.ServiceProvider.Returns(realScope.ServiceProvider);
+            ((IAsyncDisposable)scope).DisposeAsync().Returns(_ =>
+            {
+                realScope.Dispose();
+                throw new InvalidOperationException(FailureMarker);
+            });
+            return scope;
+        });
+        using var service = new OwnerNotificationService(factory, _time, new CapturingLogger<OwnerNotificationService>(_logs));
+
+        await service.StartAsync(CancellationToken.None);
+        await WaitForAsync(() => calls == 1);
+        await WaitForAsync(() => _logs.Messages.Any(message => message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal)));
+        _time.Advance(TimeSpan.FromSeconds(TickSeconds));
+        await WaitForAsync(() => calls == 2);
+
+        service.ExecuteTask!.IsCompleted.ShouldBeFalse();
+        _logs.Messages.ShouldNotContain(message => message.Contains("Detect", StringComparison.Ordinal));
+        _logs.AllText.ShouldNotContain(text => text.Contains(FailureMarker, StringComparison.Ordinal));
+        await service.StopAsync(CancellationToken.None);
+        service.ExecuteTask!.IsFaulted.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task An_invalid_time_zone_is_logged_by_type_and_the_service_keeps_running()
     {
         _clockFactory = () => new DistillClock(_time, Options.Create(new DistillOptions { TimeZoneId = "No/Such_Zone" }));

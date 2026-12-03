@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -20,7 +21,8 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// settings itself and sends only when the channel is ready. Every address is built from <see cref="TelegramBotApiContract"/> and a
 /// token that passed <see cref="BotTokenRule"/>. A call ends as an outcome, never as an exception, except a cancellation by the
 /// caller; a network or body problem never escapes. A send whose fate is unknown is <c>Ambiguous</c>, never <c>NotSent</c>: only a
-/// failure to connect, to resolve the host or to set up TLS, or the private-network refusal, proves nothing left, and a success
+/// failure to resolve the host or to set up TLS, the private-network refusal, or a socket failure raised by the connect step itself
+/// proves nothing left (a generic connection error may also be a connection that broke after the request was written), and a success
 /// status with a body that cannot be read as an answer may have delivered the message. Answers are read within a cap, the body of a
 /// refusal is read only for the flood wait and is never returned or logged, and an inbound message is compared with the pairing
 /// code and dropped. Logs name the outcome, the status and the exception type only.
@@ -321,8 +323,8 @@ public sealed class TelegramBotNotificationChannel(
         exception is IOException or HttpRequestException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
     private static bool ProvesNothingLeft(HttpRequestException exception) =>
-        exception.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError
-        || exception.InnerException is PrivateNetworkAccessBlockedException;
+        exception.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError
+        || exception.InnerException is PrivateNetworkAccessBlockedException or SocketException;
 
     private static async Task<BoundedRead> ReadBoundedAsync(HttpResponseMessage response, long maxBytes, CancellationToken cancellationToken)
     {

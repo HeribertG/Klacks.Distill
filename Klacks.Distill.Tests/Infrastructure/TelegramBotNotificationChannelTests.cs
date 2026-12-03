@@ -317,7 +317,6 @@ public class TelegramBotNotificationChannelTests
     }
 
     [TestCase(HttpRequestError.NameResolutionError)]
-    [TestCase(HttpRequestError.ConnectionError)]
     [TestCase(HttpRequestError.SecureConnectionError)]
     public async Task A_send_that_certainly_never_left_is_not_sent(HttpRequestError error)
     {
@@ -336,6 +335,38 @@ public class TelegramBotNotificationChannelTests
         var delivery = await Channel().DeliverAsync(Text(), CancellationToken.None);
 
         delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.NotSent);
+    }
+
+    [Test]
+    public async Task A_connection_error_with_a_socket_failure_from_the_connect_step_is_not_sent()
+    {
+        _respond = (_, _) => throw new HttpRequestException(
+            HttpRequestError.ConnectionError, null, new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused));
+
+        var delivery = await Channel().DeliverAsync(Text(), CancellationToken.None);
+
+        delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.NotSent);
+    }
+
+    [Test]
+    public async Task A_connection_error_without_a_socket_failure_may_have_left_after_a_send_and_is_ambiguous()
+    {
+        _respond = (_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, null);
+
+        var delivery = await Channel().DeliverAsync(Text(), CancellationToken.None);
+
+        delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Ambiguous);
+    }
+
+    [Test]
+    public async Task A_connection_error_with_a_broken_stream_is_ambiguous()
+    {
+        _respond = (_, _) => throw new HttpRequestException(
+            HttpRequestError.ConnectionError, null, new IOException("broken", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionReset)));
+
+        var delivery = await Channel().DeliverAsync(Text(), CancellationToken.None);
+
+        delivery.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Ambiguous);
     }
 
     [TestCase(HttpRequestError.Unknown)]

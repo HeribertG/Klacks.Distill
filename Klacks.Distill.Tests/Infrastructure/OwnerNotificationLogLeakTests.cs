@@ -97,6 +97,7 @@ public partial class OwnerNotificationLogLeakTests
         ServerError,
         Timeout,
         ConnectionFailure,
+        ConnectFailure,
         NotJson,
     }
 
@@ -177,7 +178,8 @@ public partial class OwnerNotificationLogLeakTests
     [TestCase(DeliveryPath.TooManyRequests, OwnerNotificationChannelState.Ready, false, true)]
     [TestCase(DeliveryPath.ServerError, OwnerNotificationChannelState.Ready, false, true)]
     [TestCase(DeliveryPath.Timeout, OwnerNotificationChannelState.Ready, true, false)]
-    [TestCase(DeliveryPath.ConnectionFailure, OwnerNotificationChannelState.Ready, false, true)]
+    [TestCase(DeliveryPath.ConnectionFailure, OwnerNotificationChannelState.Ready, true, false)]
+    [TestCase(DeliveryPath.ConnectFailure, OwnerNotificationChannelState.Ready, false, true)]
     [TestCase(DeliveryPath.NotJson, OwnerNotificationChannelState.Ready, true, false)]
     public async Task Every_delivery_path_leaves_no_marker(
         DeliveryPath path, OwnerNotificationChannelState expectedState, bool expectedReported, bool expectedRetryTime)
@@ -434,6 +436,7 @@ public partial class OwnerNotificationLogLeakTests
         DeliveryPath.ServerError => _ => Task.FromResult(Json(HttpStatusCode.InternalServerError, ErrorAnswer(HttpStatusCode.InternalServerError))),
         DeliveryPath.Timeout => _ => throw new TaskCanceledException(Hostile(), new TimeoutException(Hostile())),
         DeliveryPath.ConnectionFailure => _ => throw new HttpRequestException(HttpRequestError.ConnectionError, Hostile(), new IOException(Hostile())),
+        DeliveryPath.ConnectFailure => _ => throw new HttpRequestException(HttpRequestError.ConnectionError, Hostile(), new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused)),
         _ => _ => Task.FromResult(Json(HttpStatusCode.OK, "<html>" + RawAnswerMarker + " " + Token + "</html>")),
     };
 

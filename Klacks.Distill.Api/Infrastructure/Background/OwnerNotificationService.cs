@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 /// Detect and reconcile share one time budget of <see cref="OwnerNotificationRules.TickTimeLimitSeconds"/> seconds; the dispatch step
 /// has a budget of its own of the same length (a slow detect never takes time from it), and each budget is linked to the stop of the
 /// application only, so a hanging call cannot hold the loop and a stop reaches every step.
-/// No exception leaves the loop (it would stop the host), and the service ends quietly when the application stops.
+/// The whole tick, scope creation and scope disposal included, runs in one more try: a failure there is logged by exception type only.
+/// No exception leaves the loop (it would stop the host) except the cancellation of a stop, which ends the service quietly.
 /// </summary>
 /// <param name="scopes">Opens a scope per tick for the scoped detector, ledger and dispatcher</param>
 /// <param name="timeProvider">Drives the tick interval and the tick time limit</param>
@@ -41,12 +42,24 @@ public sealed class OwnerNotificationService(
         {
             do
             {
-                await TickAsync(stoppingToken);
+                await GuardedTickAsync(stoppingToken);
             }
             while (await _timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+        }
+    }
+
+    private async Task GuardedTickAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await TickAsync(stoppingToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Owner notification tick failed ({ExceptionType})", exception.GetType().Name);
         }
     }
 

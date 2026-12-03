@@ -18,8 +18,9 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// the ledger never mistakes a failed read for "everything is fine". The AI budget 0 is no event (the owner switched the AI off
 /// himself). Fetch failures of pass-read accounts count only while the owner's effective polling is on (switch on, not disabled by the
 /// server) and only when the account was read within the evidence window of the owner's polling interval (an old error after a sleeping
-/// laptop is no evidence); linked devices, which a helper process feeds regardless, need neither. A fetch failure is due after
-/// the longer of <see cref="OwnerNotificationRules.FetchFailureHours"/> hours and twice the polling interval. A stored credential failure counts as a lost sign-in.
+/// laptop is no evidence); linked devices, which a helper process feeds regardless, need neither. A fetch failure of a pass-read
+/// account or of the failed pass is due after the longer of <see cref="OwnerNotificationRules.FetchFailureHours"/> hours and twice
+/// the polling interval; a linked device is read live, not by the pass, and is due after the flat hours alone. A stored credential failure counts as a lost sign-in.
 /// </summary>
 /// <param name="source">The database reads of notes and accounts</param>
 /// <param name="clock">The installation's day and the current instant</param>
@@ -88,7 +89,7 @@ public sealed class OwnerNotificationDetector(
             else if (IsFetchFailure(account.LastError) && IsCurrent(account.Kind, account.LastSyncUtc, schedule, nowUtc))
             {
                 conditions.Add(new OwnerNotificationCondition(
-                    OwnerNotificationKind.FetchFailing, Key(OwnerNotificationRules.KeyFetch, subject), FetchFailureDelay(schedule)));
+                    OwnerNotificationKind.FetchFailing, Key(OwnerNotificationRules.KeyFetch, subject), FetchFailureDelay(account.Kind, schedule)));
             }
         }
 
@@ -123,6 +124,9 @@ public sealed class OwnerNotificationDetector(
     private static bool IsCurrent(SourceKind kind, DateTime? lastSyncUtc, EffectivePollingSchedule schedule, DateTime nowUtc) =>
         SourceAccountKinds.IsLinkedDeviceKind(kind)
         || (schedule.Enabled && lastSyncUtc is { } lastSync && nowUtc - lastSync <= FetchEvidenceWindow(schedule));
+
+    private static TimeSpan FetchFailureDelay(SourceKind kind, EffectivePollingSchedule schedule) =>
+        SourceAccountKinds.IsLinkedDeviceKind(kind) ? FetchFailureFloor : FetchFailureDelay(schedule);
 
     private static TimeSpan FetchFailureDelay(EffectivePollingSchedule schedule) =>
         Max(FetchFailureFloor, TimeSpan.FromMinutes(OwnerNotificationRules.FetchFailureIntervalFactor * schedule.PollIntervalMinutes));
