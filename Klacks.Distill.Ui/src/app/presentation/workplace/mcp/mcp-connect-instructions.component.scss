@@ -1,0 +1,48 @@
+@use "../page";
+
+.instructions {
+  margin-top: 24px;
+}
+
+.part-title {
+  margin: 0 0 8px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.sub-title {
+  margin: 16px 0 4px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--standartTextColor);
+}
+
+.card-note {
+  @include page.settings-card-note;
+}
+
+.warning {
+  color: var(--alertWarningText);
+}
+
+.line {
+  margin: 0 0 12px;
+}
+
+.line-label {
+  margin-inline-end: 8px;
+  color: var(--colorLabel);
+}
+
+.snippet {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 6px;
+  color: var(--standartTextColor);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

@@ -55,5 +55,17 @@
         />
       </div>
     </div>
+
+    <app-settings-section-header
+      titleKey="settings.section.mcp"
+      controls="settings-section-mcp"
+      [expanded]="isOpen('mcp')"
+      (toggled)="toggle('mcp')"
+    />
+    <div id="settings-section-mcp" [hidden]="!isOpen('mcp')">
+      <div class="container-profilline">
+        <app-mcp-settings-card class="container-profile border-right-card border-bottom-card" />
+      </div>
+    </div>
   </div>
 </div>

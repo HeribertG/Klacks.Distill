@@ -50,6 +50,12 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<OwnerNotificationEvent> OwnerNotificationEvents => Set<OwnerNotificationEvent>();
 
+    public DbSet<McpAccessToken> McpAccessTokens => Set<McpAccessToken>();
+
+    public DbSet<McpSetting> McpSettings => Set<McpSetting>();
+
+    public DbSet<McpCallLogEntry> McpCallLog => Set<McpCallLogEntry>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -272,6 +278,51 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 .IsUnique()
                 .HasFilter(OwnerNotificationCheckConstraints.OpenEventFilter)
                 .HasDatabaseName(OwnerNotificationCheckConstraints.OpenEventIndexName);
+        });
+
+        modelBuilder.Entity<McpAccessToken>(entity =>
+        {
+            entity.ToTable(McpCheckConstraints.TableToken, table =>
+            {
+                table.HasCheckConstraint(McpCheckConstraints.TokenKindName, McpCheckConstraints.TokenKind);
+                table.HasCheckConstraint(McpCheckConstraints.TokenAccessModeName, McpCheckConstraints.TokenAccessMode);
+                table.HasCheckConstraint(McpCheckConstraints.TokenMaskingName, McpCheckConstraints.TokenMasking);
+                table.HasCheckConstraint(McpCheckConstraints.TokenLabelName, McpCheckConstraints.TokenLabel);
+                table.HasCheckConstraint(McpCheckConstraints.TokenExpiryName, McpCheckConstraints.TokenExpiry);
+            });
+            entity.Property(token => token.Id).ValueGeneratedNever();
+            entity.Property(token => token.TokenHash).IsFixedLength();
+            entity.HasIndex(token => token.TokenHash).IsUnique().HasDatabaseName(McpCheckConstraints.TokenHashIndexName);
+            entity.HasOne<OwnerAccount>()
+                .WithMany()
+                .HasForeignKey(token => token.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<McpSetting>(entity =>
+        {
+            entity.ToTable(McpCheckConstraints.TableSetting, table =>
+                table.HasCheckConstraint(McpCheckConstraints.SettingSingleRowName, McpCheckConstraints.SettingSingleRow));
+            entity.Property(setting => setting.Id).ValueGeneratedNever();
+            entity.Property(setting => setting.Enabled).HasDefaultValue(false);
+        });
+
+        modelBuilder.Entity<McpCallLogEntry>(entity =>
+        {
+            entity.ToTable(McpCheckConstraints.TableCallLog, table =>
+            {
+                table.HasCheckConstraint(McpCheckConstraints.CallLogMethodName, McpCheckConstraints.CallLogMethod);
+                table.HasCheckConstraint(McpCheckConstraints.CallLogOutcomeName, McpCheckConstraints.CallLogOutcome);
+                table.HasCheckConstraint(McpCheckConstraints.CallLogProtocolEraName, McpCheckConstraints.CallLogProtocolEra);
+                table.HasCheckConstraint(McpCheckConstraints.CallLogSizesName, McpCheckConstraints.CallLogSizes);
+            });
+            entity.Property(entry => entry.Id).ValueGeneratedNever();
+            entity.HasIndex(entry => entry.OccurredUtc).HasDatabaseName(McpCheckConstraints.CallLogOccurredIndexName);
+            entity.HasIndex(entry => new { entry.TokenId, entry.OccurredUtc }).HasDatabaseName(McpCheckConstraints.CallLogTokenIndexName);
+            entity.HasOne<McpAccessToken>()
+                .WithMany()
+                .HasForeignKey(entry => entry.TokenId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

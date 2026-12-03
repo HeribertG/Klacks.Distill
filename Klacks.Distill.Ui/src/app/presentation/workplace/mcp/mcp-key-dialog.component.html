@@ -1,0 +1,136 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="mcp-key-title">
+    @if (plainKey() !== null) {
+      {{ 'mcp.created.title' | translate }}
+    } @else {
+      {{ 'mcp.dialog.title' | translate }}
+    }
+  </h2>
+</div>
+
+<div class="modal-body">
+  @if (plainKey() !== null) {
+    <p>{{ 'mcp.created.once' | translate }}</p>
+    <div class="key-row">
+      <code class="key-text" id="mcp-key-value">{{ plainKey() }}</code>
+      <button appIconCommand type="button" id="mcp-key-copy" tone="attention" [label]="'mcp.created.copy' | translate" (click)="copyKey()">
+        <fa-icon [icon]="icons.copy" aria-hidden="true" />
+      </button>
+    </div>
+    <p class="copy-status" id="mcp-key-copy-status" role="status" aria-live="polite" [class.copy-failed]="copyState() === 'failed'">
+      @switch (copyState()) {
+        @case ('copied') {
+          {{ 'mcp.created.copied' | translate }}
+        }
+        @case ('failed') {
+          {{ 'mcp.created.copy-failed' | translate }}
+        }
+      }
+    </p>
+    <p class="hint">{{ 'mcp.created.next' | translate }}</p>
+  } @else {
+    <form id="mcp-key-form" (submit)="submit($event)" novalidate>
+      <p>{{ 'mcp.dialog.intro' | translate }}</p>
+
+      <div class="field">
+        <label class="form-label" for="mcp-key-label">{{ 'mcp.dialog.label' | translate }}</label>
+        <input
+          #labelInput
+          id="mcp-key-label"
+          class="form-control"
+          type="text"
+          name="mcp-key-label"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="label()"
+          [disabled]="busy()"
+          [attr.maxlength]="labelMaxLength"
+          aria-describedby="mcp-key-label-hint mcp-key-error"
+          (input)="setLabel(labelInput.value)"
+        />
+        <small class="hint" id="mcp-key-label-hint">{{ 'mcp.dialog.label-hint' | translate: labelHintParams }}</small>
+      </div>
+
+      <fieldset class="field masking">
+        <legend class="form-label">{{ 'mcp.dialog.masking' | translate }}</legend>
+        <div class="form-check">
+          <input
+            class="form-check-input"
+            type="radio"
+            name="mcp-key-masking"
+            id="mcp-key-masking-masked"
+            aria-describedby="mcp-key-masking-masked-hint"
+            [checked]="!unmasked()"
+            [disabled]="busy()"
+            (change)="setMasking(maskedValue)"
+          />
+          <label class="form-check-label" for="mcp-key-masking-masked">{{ 'mcp.dialog.masking-masked' | translate }}</label>
+        </div>
+        <small class="hint" id="mcp-key-masking-masked-hint">{{ 'mcp.dialog.masking-masked-hint' | translate }}</small>
+        <div class="form-check">
+          <input
+            class="form-check-input"
+            type="radio"
+            name="mcp-key-masking"
+            id="mcp-key-masking-unmasked"
+            [checked]="unmasked()"
+            [disabled]="busy()"
+            (change)="setMasking(unmaskedValue)"
+          />
+          <label class="form-check-label" for="mcp-key-masking-unmasked">{{ 'mcp.dialog.masking-unmasked' | translate }}</label>
+        </div>
+      </fieldset>
+
+      @if (unmasked()) {
+        <div class="warning" id="mcp-key-unmasked-warning" role="note">
+          <fa-icon [icon]="icons.warning" aria-hidden="true" />
+          <span>{{ 'mcp.dialog.unmasked-warning' | translate }}</span>
+        </div>
+        <div class="form-check field">
+          <input
+            #understoodBox
+            class="form-check-input"
+            type="checkbox"
+            id="mcp-key-understood"
+            [checked]="understood()"
+            [disabled]="busy()"
+            (change)="setUnderstood(understoodBox.checked)"
+          />
+          <label class="form-check-label" for="mcp-key-understood">{{ 'mcp.dialog.unmasked-confirm' | translate }}</label>
+        </div>
+      }
+
+      <p class="hint">{{ 'mcp.dialog.search-hint' | translate }}</p>
+      <p class="hint">{{ 'mcp.dialog.lifetime' | translate: lifetimeParams }}</p>
+
+      <div class="field-error" id="mcp-key-error" role="alert" aria-live="assertive">
+        @if (errorKey(); as key) {
+          <p class="error-text">{{ key | translate: errorParams }}</p>
+        }
+      </div>
+    </form>
+  }
+</div>
+
+<div class="modal-footer">
+  @if (plainKey() !== null) {
+    <button appIconCommand type="button" id="mcp-key-close" [label]="'common.close' | translate" (click)="close()">
+      <fa-icon [icon]="icons.close" aria-hidden="true" />
+    </button>
+  } @else {
+    <button appIconCommand type="button" id="mcp-key-cancel" [label]="'common.cancel' | translate" [disabled]="busy()" (click)="close()">
+      <fa-icon [icon]="icons.cancel" aria-hidden="true" />
+    </button>
+    <button
+      appIconCommand
+      type="submit"
+      form="mcp-key-form"
+      id="mcp-key-create"
+      tone="attention"
+      [label]="'mcp.dialog.create' | translate"
+      [disabled]="!canCreate()"
+    >
+      <fa-icon [icon]="icons.create" aria-hidden="true" />
+    </button>
+  }
+</div>

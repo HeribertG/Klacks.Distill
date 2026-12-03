@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Assistant.Skills;
 
@@ -24,6 +25,8 @@ public sealed class ListNotesSkill(IAssistantReadRepository repository, IDistill
     public IReadOnlyList<SkillParameter> Parameters => AssistantNoteQueryReader.FilterParameters;
 
     public bool IsReadOnly => true;
+
+    public McpExposure McpExposure => McpExposure.Read;
 
     public async Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {

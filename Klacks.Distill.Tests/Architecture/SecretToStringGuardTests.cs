@@ -4,6 +4,9 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Mcp;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Models;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Architecture;
@@ -13,7 +16,7 @@ namespace Klacks.Distill.Tests.Architecture;
 /// Discourse (read and authorisation) or Misskey infrastructure prints a secret: for every record
 /// with a public string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name
 /// ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber, PhoneCodeHash, StoreKey, IdKey,
-/// StoreKeyBase64, LinkData, PairingCode, Phone, ProtectedKey or Nonce (directly, or on a class or
+/// StoreKeyBase64, LinkData, PairingCode, Phone, ProtectedKey, Nonce or PlainKey (directly, or on a class or
 /// record it holds), the generated <c>ToString()</c> must not contain a string member's value, and must not print a <c>byte[]</c>
 /// member at all (a record prints an array only by its type name, so the bytes themselves can never be matched; any printed form of
 /// the member is refused). A record that carries a secret overrides <c>PrintMembers</c> and leaves the secret out.
@@ -29,7 +32,7 @@ public class SecretToStringGuardTests
     private static readonly string[] SecretSuffixes =
     [
         "Password", "Token", "Secret", "ApiKey", "Code", "ApiHash", "Session", "SessionBase64", "PhoneNumber", "PhoneCodeHash", "StoreKey",
-        "IdKey", "StoreKeyBase64", "LinkData", "PairingCode", "Phone", "ProtectedKey", "Nonce",
+        "IdKey", "StoreKeyBase64", "LinkData", "PairingCode", "Phone", "ProtectedKey", "Nonce", "PlainKey",
     ];
 
     private static readonly string[] ScannedNamespaces =
@@ -88,6 +91,18 @@ public class SecretToStringGuardTests
     {
         SecretMembers(typeof(RenewSlackTokenCommand)).Select(member => member.Name).ShouldBe(["UserToken"]);
         SecretMembers(typeof(ChangeSourceAccountPasswordCommand)).Select(member => member.Name).ShouldBe(["Password"]);
+        SecretMembers(typeof(McpTokenCreated)).Select(member => member.Name).ShouldBe(["PlainKey"]);
+        SecretMembers(typeof(McpGeneratedToken)).Select(member => member.Name).ShouldBe(["PlainKey"]);
+    }
+
+    [Test]
+    public void The_string_form_of_an_mcp_token_leaves_out_hash_suffix_and_label()
+    {
+        var token = new McpAccessToken { Label = Marker + "-label", TokenHash = Marker + "-hash", DisplaySuffix = Marker + "-suffix" };
+
+        var text = token.ToString();
+
+        text.ShouldNotContain(Marker);
     }
 
     [TestCase(typeof(PrintedDeviceCode), true)]

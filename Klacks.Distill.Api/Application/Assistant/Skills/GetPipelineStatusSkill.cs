@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Assistant.Skills;
@@ -29,6 +30,8 @@ public sealed class GetPipelineStatusSkill(
     public IReadOnlyList<SkillParameter> Parameters => [];
 
     public bool IsReadOnly => true;
+
+    public McpExposure McpExposure => McpExposure.Read;
 
     public async Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {

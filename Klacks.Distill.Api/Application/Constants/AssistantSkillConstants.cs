@@ -38,6 +38,14 @@ public static class AssistantSkillConstants
 
     public const string SchemaMaxItemsKey = "maxItems";
 
+    public const string SchemaTypeObject = "object";
+
+    public const string SchemaPropertiesKey = "properties";
+
+    public const string SchemaRequiredKey = "required";
+
+    public const string SchemaAdditionalPropertiesKey = "additionalProperties";
+
     public const string RequiredFormat = "Parameter '{0}' is required.";
 
     public const string MustBeFormat = "Parameter '{0}' must be {1}.";

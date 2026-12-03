@@ -437,6 +437,180 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("llm_usage_day", (string)null);
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.McpAccessToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("AccessMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("access_mode");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("DisplaySuffix")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("display_suffix");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_utc");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("label");
+
+                    b.Property<DateTime?>("LastUsedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_utc");
+
+                    b.Property<short>("Masking")
+                        .HasColumnType("smallint")
+                        .HasColumnName("masking");
+
+                    b.Property<Guid?>("OauthGrantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("oauth_grant_id");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<DateTime?>("RevokedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("token_hash")
+                        .IsFixedLength();
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_access_token");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_mcp_access_token_owner_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_mcp_access_token_token_hash");
+
+                    b.ToTable("mcp_access_token", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mcp_access_token_access_mode", "access_mode IN (0, 1)");
+
+                            t.HasCheckConstraint("ck_mcp_access_token_expiry", "expires_utc > created_utc");
+
+                            t.HasCheckConstraint("ck_mcp_access_token_kind", "kind IN (0, 1)");
+
+                            t.HasCheckConstraint("ck_mcp_access_token_label", "char_length(label) BETWEEN 1 AND 60");
+
+                            t.HasCheckConstraint("ck_mcp_access_token_masking", "masking IN (0, 1)");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.McpCallLogEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<bool>("Masked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("masked");
+
+                    b.Property<short>("Method")
+                        .HasColumnType("smallint")
+                        .HasColumnName("method");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_utc");
+
+                    b.Property<short>("Outcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("outcome");
+
+                    b.Property<short>("ProtocolEra")
+                        .HasColumnType("smallint")
+                        .HasColumnName("protocol_era");
+
+                    b.Property<int>("ResultChars")
+                        .HasColumnType("integer")
+                        .HasColumnName("result_chars");
+
+                    b.Property<Guid?>("TokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("token_id");
+
+                    b.Property<string>("Tool")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tool");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_call_log");
+
+                    b.HasIndex("OccurredUtc")
+                        .HasDatabaseName("ix_mcp_call_log_occurred_utc");
+
+                    b.HasIndex("TokenId", "OccurredUtc")
+                        .HasDatabaseName("ix_mcp_call_log_token_id_occurred_utc");
+
+                    b.ToTable("mcp_call_log", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mcp_call_log_method", "method IN (0, 1, 2, 3, 4, 5)");
+
+                            t.HasCheckConstraint("ck_mcp_call_log_outcome", "outcome IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)");
+
+                            t.HasCheckConstraint("ck_mcp_call_log_protocol_era", "protocol_era IN (0, 1)");
+
+                            t.HasCheckConstraint("ck_mcp_call_log_sizes", "duration_ms >= 0 AND result_chars >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.McpSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_setting");
+
+                    b.ToTable("mcp_setting", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mcp_setting_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.MessageNote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1157,6 +1331,25 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("ModelTestResults");
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.McpAccessToken", b =>
+                {
+                    b.HasOne("Klacks.Distill.Api.Domain.Models.OwnerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_mcp_access_token_owner_account_owner_id");
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.McpCallLogEntry", b =>
+                {
+                    b.HasOne("Klacks.Distill.Api.Domain.Models.McpAccessToken", null)
+                        .WithMany()
+                        .HasForeignKey("TokenId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_mcp_call_log_mcp_access_token_token_id");
                 });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.MessageNote", b =>

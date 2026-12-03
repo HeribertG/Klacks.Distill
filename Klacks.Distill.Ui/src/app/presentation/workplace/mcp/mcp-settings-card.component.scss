@@ -1,0 +1,93 @@
+@use "../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.head-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.card-note {
+  @include page.settings-card-note;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.forbidden {
+  margin: 8px 0 0;
+  color: var(--alertWarningText);
+}
+
+.part-title {
+  margin: 16px 0 8px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.load-state {
+  min-height: 1.5em;
+  color: var(--colorInactive);
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.table-wrap {
+  @include page.table-wrap;
+}
+
+.data-table {
+  @include page.data-table;
+}
+
+.inactive {
+  color: var(--colorInactive);
+}
+
+.state {
+  margin-inline-start: 8px;
+  color: var(--colorInactive);
+  font-size: var(--fontSizeLabel);
+}
+
+.unmasked {
+  color: var(--alertWarningText);
+  white-space: nowrap;
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}
+
+.icon-command {
+  @include page.icon-command;
+}

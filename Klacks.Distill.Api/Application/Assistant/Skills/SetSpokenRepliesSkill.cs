@@ -28,6 +28,8 @@ public sealed class SetSpokenRepliesSkill(IAssistantActionProposer proposer) : I
 
     public bool IsReadOnly => false;
 
+    public McpExposure McpExposure => McpExposure.Propose;
+
     public AssistantActionKind ActionKind => AssistantActionKind.SpokenReplies;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)

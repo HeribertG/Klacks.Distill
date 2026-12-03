@@ -32,6 +32,8 @@ public sealed class SetNotesDoneSkill(IAssistantActionProposer proposer) : IAssi
 
     public bool IsReadOnly => false;
 
+    public McpExposure McpExposure => McpExposure.Propose;
+
     public AssistantActionKind ActionKind => AssistantActionKind.NotesDone;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)

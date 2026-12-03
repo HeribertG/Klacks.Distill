@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -86,6 +87,8 @@ public class AssistantSkillCatalogueTests
         public IReadOnlyList<SkillParameter> Parameters => parameters;
 
         public bool IsReadOnly => isReadOnly;
+
+        public McpExposure McpExposure => isReadOnly ? McpExposure.Read : McpExposure.Propose;
 
         public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
             Task.FromResult(SkillResult.Ok(null));

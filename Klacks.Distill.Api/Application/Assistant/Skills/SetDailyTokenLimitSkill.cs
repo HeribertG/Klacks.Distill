@@ -31,6 +31,8 @@ public sealed class SetDailyTokenLimitSkill(IAssistantActionProposer proposer) :
 
     public bool IsReadOnly => false;
 
+    public McpExposure McpExposure => McpExposure.Propose;
+
     public AssistantActionKind ActionKind => AssistantActionKind.DailyTokenLimit;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)

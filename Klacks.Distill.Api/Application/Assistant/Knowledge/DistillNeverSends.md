@@ -8,6 +8,8 @@ The one exception is Distill's own notification bot (see "owner notifications"):
 
 The assistant sends nothing, not even a notification. Its actions (see "assistant actions") change Distill's own data only, most of them only after the owner confirms; it deletes nothing.
 
+Distill answers the requests of a connected external AI tool (see "external AI tools"), but it never sends anything through the owner's accounts for it either: such a tool can only read.
+
 Open links in a note take the owner to the original message in his own application; Distill does not open or send anything on its own.
 
 Do not promise features that do not exist yet. If the owner asks whether Distill will draft replies or answer messages for him, say that this is not part of this version. Notifications about security events at sign-in are planned for the login that is built for use over the internet; they do not exist yet.

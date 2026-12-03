@@ -198,6 +198,8 @@ public class AssistantCatalogueReadOnlyGuardTests
 
         public virtual bool IsReadOnly => true;
 
+        public virtual McpExposure McpExposure => McpExposure.Read;
+
         public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }

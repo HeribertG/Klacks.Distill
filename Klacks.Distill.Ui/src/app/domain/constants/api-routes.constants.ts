@@ -27,6 +27,8 @@ export const ApiRoutes = {
   LINKED_DEVICE_HELPERS: '/api/linked-device-helpers',
   LINKED_DEVICE_LINKS: '/api/linked-device-links',
   LINKED_DEVICE_SESSIONS: '/api/linked-device-sessions',
+  MCP_SETTINGS: '/api/mcp/settings',
+  MCP_KEYS: '/api/mcp/tokens',
   DISCOURSE_AUTHORISATIONS: '/api/discourse-accounts/authorisations',
   MISSKEY_ACCOUNTS: '/api/misskey-accounts',
   MISSKEY_AUTHORISATIONS: '/api/misskey-accounts/authorisations',
@@ -85,6 +87,7 @@ export const linkedDeviceLinkUrl = (linkId: string): string => `${ApiRoutes.LINK
 export const linkedDeviceLinkCancelUrl = (linkId: string): string => `${linkedDeviceLinkUrl(linkId)}/cancel`;
 export const linkedDeviceRelinkUrl = (accountId: string): string => `${ApiRoutes.LINKED_DEVICE_LINKS}/accounts/${segment(accountId)}`;
 export const linkedDeviceRestartUrl = (accountId: string): string => `${ApiRoutes.LINKED_DEVICE_SESSIONS}/${segment(accountId)}/restart`;
+export const mcpKeyUrl = (id: string): string => `${ApiRoutes.MCP_KEYS}/${segment(id)}`;
 export const slackAccountTokenUrl = (id: string): string => `${ApiRoutes.SLACK_ACCOUNTS}/${segment(id)}/token`;
 export const microsoftRenewUrl = (accountId: string): string => `${ApiRoutes.MICROSOFT_SIGN_INS}/accounts/${segment(accountId)}`;
 export const microsoftOpenLinksUrl = (accountId: string): string => `${microsoftRenewUrl(accountId)}/open-links`;

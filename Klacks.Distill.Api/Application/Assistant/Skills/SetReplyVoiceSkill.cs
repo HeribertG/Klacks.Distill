@@ -28,6 +28,8 @@ public sealed class SetReplyVoiceSkill(IAssistantActionProposer proposer) : IAss
 
     public bool IsReadOnly => false;
 
+    public McpExposure McpExposure => McpExposure.Propose;
+
     public AssistantActionKind ActionKind => AssistantActionKind.ReplyVoice;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)

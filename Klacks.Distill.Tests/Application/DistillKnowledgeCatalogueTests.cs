@@ -311,5 +311,45 @@ public class DistillKnowledgeCatalogueTests
         _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("spoken as \"unknown\"");
     }
 
+    [Test]
+    public void The_external_tools_nugget_names_the_rules_the_owner_decided_on()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ExternalAiTools);
+
+        text.ShouldContain("off by default");
+        text.ShouldContain("External AI tools (MCP)");
+        text.ShouldContain("90 days");
+        text.ShouldContain("at most 10");
+        text.ShouldContain("revoke");
+        text.ShouldContain("Masked by default");
+        text.ShouldContain("NAME-0001");
+        text.ShouldContain("notify-only");
+        text.ShouldContain("excluded from AI");
+        text.ShouldContain("can search for it");
+        text.ShouldContain("reads only");
+        text.ShouldContain("Claude Code");
+        text.ShouldContain("mcp-remote");
+        text.ShouldContain("ChatGPT and claude.ai cannot reach Distill");
+        text.ShouldContain("30 days");
+        text.ShouldContain("24 hours");
+        text.ShouldContain("eleven of the assistant's twelve read skills");
+        text.ShouldContain("leaves such an account out");
+        text.ShouldContain("marked as foreign data");
+        text.ShouldContain("20 failed sign-ins");
+        text.ShouldContain("a valid key keeps working");
+        text.ShouldNotContain("propos");
+    }
+
+    [Test]
+    public void The_other_nuggets_tell_the_assistant_apart_from_a_connected_external_tool()
+    {
+        _knowledge.TryParse("external_ai_tools", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.ExternalAiTools);
+        _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain("external AI tool");
+        _knowledge.Read(DistillKnowledgeTopic.DistillNeverSends).ShouldContain("external AI tool");
+        _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("External AI tools");
+        _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("also when the owner's own assistant uses a local model");
+    }
+
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
 }

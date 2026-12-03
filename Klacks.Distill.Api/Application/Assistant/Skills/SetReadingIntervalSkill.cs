@@ -31,6 +31,8 @@ public sealed class SetReadingIntervalSkill(IAssistantActionProposer proposer) :
 
     public bool IsReadOnly => false;
 
+    public McpExposure McpExposure => McpExposure.Propose;
+
     public AssistantActionKind ActionKind => AssistantActionKind.ReadingInterval;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)

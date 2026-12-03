@@ -32,6 +32,8 @@ public sealed class SetAutomaticReadingSkill(IAssistantActionProposer proposer) 
 
     public bool IsReadOnly => false;
 
+    public McpExposure McpExposure => McpExposure.Propose;
+
     public AssistantActionKind ActionKind => AssistantActionKind.AutomaticReading;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)

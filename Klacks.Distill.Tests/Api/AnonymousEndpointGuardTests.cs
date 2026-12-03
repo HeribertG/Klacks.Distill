@@ -3,6 +3,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Mcp;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -15,13 +16,17 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// Every endpoint needs the owner session unless it is on the short allow-list below. A new anonymous endpoint fails the first test;
 /// an endpoint that answers anything but 401 without a session fails the second. The factory runs with a UI build, so the UI fallback
-/// (the only anonymous endpoint outside the session routes) and the protected <c>api/{**path}</c> fallback are part of the sweep.
+/// (the only anonymous endpoint outside the session routes) and the protected <c>api/{**path}</c> fallback are part of the sweep. The
+/// MCP endpoint (exactly one, marked with <see cref="DistillMcpEndpointMetadata"/>) is not anonymous but needs its own token instead of
+/// the session and answers 404 while MCP is off, so the 401 sweep counts and skips it; <see cref="McpEndpointAuthTests"/> and
+/// <see cref="McpApplicationWiringTests"/> cover it.
 /// </summary>
 [TestFixture]
 public partial class AnonymousEndpointGuardTests
 {
     private const string AnyMethod = "*";
     private const string RouteValue = "00000000-0000-0000-0000-000000000001";
+    private const int McpEndpointCount = 1;
 
     private static readonly string[] AnonymousAllowList =
     [
@@ -69,6 +74,8 @@ public partial class AnonymousEndpointGuardTests
     {
         using var client = _factory.CreateGuardedClient(allowAutoRedirect: false);
         var protectedEndpoints = Endpoints().Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null).ToList();
+        protectedEndpoints.Count(IsMcpEndpoint).ShouldBe(McpEndpointCount);
+        protectedEndpoints = protectedEndpoints.Where(endpoint => !IsMcpEndpoint(endpoint)).ToList();
         protectedEndpoints.ShouldNotBeEmpty();
 
         foreach (var endpoint in protectedEndpoints)
@@ -85,6 +92,8 @@ public partial class AnonymousEndpointGuardTests
             }
         }
     }
+
+    private static bool IsMcpEndpoint(RouteEndpoint endpoint) => endpoint.Metadata.GetMetadata<DistillMcpEndpointMetadata>() is not null;
 
     private List<RouteEndpoint> Endpoints() =>
         _factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();

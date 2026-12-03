@@ -3,6 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { answerLinkedDeviceReads } from '../../../testing/linked-devices.testing';
+import { answerMcpReads } from '../../../testing/mcp.testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -45,6 +46,7 @@ describe('SettingsComponent', () => {
     http.expectOne(SPEECH_STATUS).flush({ engine: 'LocalStt', ready: true, reason: null });
     http.expectOne(SPEECH_VOICE).flush({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' });
     http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
+    answerMcpReads(http);
   };
 
   const open = async (url = '/settings', answerNow = true): Promise<void> => {
@@ -91,15 +93,22 @@ describe('SettingsComponent', () => {
     }
   });
 
-  it('has the headline "Settings" and four sections in this order: the AI, the accounts, the speech and the notifications', async () => {
+  it('has the headline "Settings" and five sections in this order: the AI, the accounts, the speech, the notifications and the external AI tools', async () => {
     await open();
 
     expect(textOf(host.querySelector('h1'))).toBe('Settings');
-    expect(Array.from(host.querySelectorAll('button.section-header')).map((button) => textOf(button))).toEqual(['AI', 'Accounts', 'Speech', 'Notifications']);
+    expect(Array.from(host.querySelectorAll('button.section-header')).map((button) => textOf(button))).toEqual([
+      'AI',
+      'Accounts',
+      'Speech',
+      'Notifications',
+      'External AI tools (MCP)',
+    ]);
     expect(body('settings-section-ai').querySelector('app-ai-settings')).not.toBeNull();
     expect(body('settings-section-accounts').querySelector('app-accounts-card')).not.toBeNull();
     expect(body('settings-section-speech').querySelector('app-speech-settings-card')).not.toBeNull();
     expect(body('settings-section-notifications').querySelector('app-owner-notification-settings-card')).not.toBeNull();
+    expect(body('settings-section-mcp').querySelector('app-mcp-settings-card')).not.toBeNull();
   });
 
   it('loads the AI lists and the accounts once, when the page opens, and shows the four cards', async () => {
@@ -205,6 +214,30 @@ describe('SettingsComponent', () => {
       expect(header(2).getAttribute('aria-expanded')).toBe('true');
       expect(body('settings-section-speech').hidden).toBe(false);
       expect(scrolled.map((element) => element.id)).toEqual(['speech']);
+    });
+  });
+
+  describe('the external AI tools section', () => {
+    it('is the last section, open when the page opens, and its card loads on its own without a scroll', async () => {
+      await open();
+
+      expect(header(4).getAttribute('aria-expanded')).toBe('true');
+      expect(header(4).getAttribute('aria-controls')).toBe('settings-section-mcp');
+      expect(textOf(body('settings-section-mcp').querySelector('h3'))).toBe('External AI tools (MCP)');
+      expect(scrolled).toEqual([]);
+    });
+
+    it('closes and opens with its header and stays in the page while closed', async () => {
+      await open();
+
+      header(4).click();
+      await settle(harness.fixture);
+      expect(body('settings-section-mcp').hidden).toBe(true);
+      expect(body('settings-section-mcp').querySelector('app-mcp-settings-card')).not.toBeNull();
+
+      header(4).click();
+      await settle(harness.fixture);
+      expect(body('settings-section-mcp').hidden).toBe(false);
     });
   });
 

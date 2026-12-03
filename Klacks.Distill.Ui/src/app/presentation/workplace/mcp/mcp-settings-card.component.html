@@ -1,0 +1,150 @@
+<section class="card" aria-labelledby="mcp-title">
+  <div class="card-head">
+    <h3 class="container-header" id="mcp-title">{{ 'mcp.title' | translate }}</h3>
+    <div class="head-commands">
+      <button appIconCommand type="button" id="mcp-key-new" tone="attention" [label]="'mcp.keys.new' | translate" (click)="newKey()">
+        <fa-icon [icon]="icons.add" aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <p class="card-note" id="mcp-note">{{ 'mcp.note' | translate }}</p>
+    <p class="card-note" id="mcp-privacy">{{ 'mcp.privacy' | translate }}</p>
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if ((page.settingsLoading() && page.settings() === null) || (page.keysLoading() && !page.keysAnswered())) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.settingsErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="mcp-settings-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="mcp-settings-reload" [label]="'mcp.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.settings(); as stored) {
+      <div class="form-check form-switch field">
+        <input
+          #enabled
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="mcp-enabled"
+          name="mcp-enabled"
+          [checked]="stored.enabled"
+          [disabled]="!stored.allowedByConfiguration"
+          [attr.aria-disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          aria-describedby="mcp-enabled-hint mcp-error"
+          (change)="onSwitch(enabled)"
+        />
+        <label class="form-check-label" for="mcp-enabled">{{ 'mcp.switch' | translate }}</label>
+        <div class="form-text" id="mcp-enabled-hint">{{ 'mcp.switch-hint' | translate }}</div>
+        @if (!stored.allowedByConfiguration) {
+          <p class="forbidden" id="mcp-forbidden" role="note">
+            <fa-icon [icon]="icons.warning" aria-hidden="true" />
+            {{ forbiddenKey | translate }}
+          </p>
+        }
+      </div>
+    }
+
+    <h4 class="part-title" id="mcp-keys-title">{{ 'mcp.keys.title' | translate }}</h4>
+
+    @if (page.keysErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="mcp-keys-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="mcp-keys-reload" [label]="'mcp.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.keysAnswered() || page.keys().length > 0) {
+      @if (page.keys().length === 0) {
+        <p class="empty" id="mcp-keys-empty">{{ 'mcp.keys.empty' | translate }}</p>
+      } @else {
+        <div class="table-wrap">
+          <table class="table table-sm data-table" aria-labelledby="mcp-keys-title">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'mcp.list.label' | translate }}</th>
+                <th scope="col">{{ 'mcp.list.key' | translate }}</th>
+                <th scope="col">{{ 'mcp.list.masking' | translate }}</th>
+                <th scope="col">{{ 'mcp.list.created' | translate }}</th>
+                <th scope="col">{{ 'mcp.list.last-used' | translate }}</th>
+                <th scope="col">{{ 'mcp.list.expires' | translate }}</th>
+                <th scope="col">{{ 'mcp.list.calls' | translate }}</th>
+                <th scope="col"><span class="visually-hidden">{{ 'mcp.list.actions' | translate }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (key of page.keys(); track key.id) {
+                <tr [class.inactive]="key.state !== activeState">
+                  <td class="label">
+                    {{ key.label }}
+                    @if (key.state === expiredState) {
+                      <span class="state">{{ 'mcp.state.expired' | translate }}</span>
+                    } @else if (key.state !== activeState) {
+                      <span class="state">{{ 'mcp.state.revoked' | translate }}</span>
+                    }
+                  </td>
+                  <td class="key"><code>…{{ key.displaySuffix }}</code></td>
+                  <td class="masking">
+                    @if (key.masking === unmaskedValue) {
+                      <span class="unmasked" [attr.title]="'mcp.masking.unmasked-icon' | translate">
+                        <fa-icon [icon]="icons.warning" aria-hidden="true" />
+                        {{ 'mcp.masking.unmasked' | translate }}
+                      </span>
+                    } @else {
+                      {{ 'mcp.masking.masked' | translate }}
+                    }
+                  </td>
+                  <td class="created">{{ time(key.createdUtc) }}</td>
+                  <td class="last-used">
+                    @if (key.lastUsedUtc !== null) {
+                      {{ time(key.lastUsedUtc) }}
+                    } @else {
+                      {{ 'mcp.list.never' | translate }}
+                    }
+                  </td>
+                  <td class="expires">{{ time(key.expiresUtc) }}</td>
+                  <td class="calls">{{ key.callsLast30Days }}</td>
+                  <td class="actions">
+                    @if (key.state === activeState) {
+                      <button
+                        appIconCommand
+                        type="button"
+                        class="revoke"
+                        tone="danger"
+                        [label]="'mcp.revoke.label' | translate: { label: key.label }"
+                        [disabled]="busyKeyId() !== null"
+                        (click)="revoke(key)"
+                      >
+                        <fa-icon [icon]="icons.revoke" aria-hidden="true" />
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+
+    <div class="field-error" id="mcp-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+
+    <app-mcp-connect-instructions />
+  </div>
+</section>

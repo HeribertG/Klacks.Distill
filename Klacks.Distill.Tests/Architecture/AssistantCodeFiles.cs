@@ -5,8 +5,10 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <summary>
 /// The one definition of "the assistant's own code" that the assistant guards share: every API file under
 /// <c>Application/Assistant</c> and <c>Domain/Services/Assistant</c>, every API file whose name starts with Assistant, IAssistant,
-/// Pseudonym, IPseudonym, ClearAssistant or ListAssistant, and a short explicit list of the other files the delivery added. The
-/// provider folders (<c>Providers</c>, copied from Klacks.Api and not to be edited) are left out. The set is not taken from a git
+/// Pseudonym, IPseudonym, ClearAssistant or ListAssistant, every API file of the MCP bridge (the folders <c>Application/Mcp</c> and
+/// <c>Presentation/Mcp</c>, and every file whose name starts with Mcp, IMcp or DistillMcp, which covers the MCP files of
+/// <c>Infrastructure</c>), and a short
+/// explicit list of the other files the delivery added. The provider folders (<c>Providers</c>, copied from Klacks.Api and not to be edited) are left out. The set is not taken from a git
 /// range, so a guard run needs no history.
 /// </summary>
 internal static class AssistantCodeFiles
@@ -14,10 +16,13 @@ internal static class AssistantCodeFiles
     private const char Slash = '/';
     private const string ProvidersSegment = "/Providers/";
 
-    private static readonly string[] Folders = ["Application/Assistant/", "Domain/Services/Assistant/"];
+    private static readonly string[] Folders =
+    [
+        "Application/Assistant/", "Domain/Services/Assistant/", "Application/Mcp/", "Presentation/Mcp/",
+    ];
 
     private static readonly string[] NamePrefixes =
-        ["Assistant", "IAssistant", "Pseudonym", "IPseudonym", "ClearAssistant", "ListAssistant"];
+        ["Assistant", "IAssistant", "Pseudonym", "IPseudonym", "ClearAssistant", "ListAssistant", "Mcp", "IMcp", "DistillMcp"];
 
     private static readonly string[] ExplicitNames =
     [

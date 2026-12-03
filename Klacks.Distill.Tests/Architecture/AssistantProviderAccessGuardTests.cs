@@ -15,7 +15,7 @@ public class AssistantProviderAccessGuardTests
 {
     private const string ResolverFile = "AssistantLlmResolver.cs";
 
-    private static readonly string[] ScannedFolders = ["Application/Assistant/", "Domain/Services/Assistant/"];
+    private static readonly string[] ScannedFolders = ["Application/Assistant/", "Domain/Services/Assistant/", "Application/Mcp/"];
 
     private static readonly string[] ForbiddenNames =
     [

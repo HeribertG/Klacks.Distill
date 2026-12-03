@@ -8,14 +8,23 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 
 /// <summary>
-/// The masking session of one turn: the dictionary built for it and the map of the tokens it minted. Tokens are numbered by first
-/// appearance across everything the turn service gives it, so a name that came back in round two has the same token as in round one.
-/// Its string form prints a count only. Not thread-safe: one turn uses it one step at a time.
+/// The masking session of one turn, or of one MCP call: the dictionary built for it and the map of the tokens it mints. Tokens are
+/// numbered by first appearance across everything the turn service gives it, so a name that came back in round two has the same token as
+/// in round one. Given a map that outlives the session (the map of one MCP token), a later call with a newly
+/// built dictionary gives the same person the same token and restores the tokens of earlier calls; without one it starts an empty map. Its string form prints a count only.
+/// Not thread-safe, and neither is the map: one turn, or one MCP token's calls one at a time, use it one step at a time.
 /// </summary>
 /// <param name="dictionary">The names, handles and hosts that are masked</param>
-public sealed class PseudonymSession(PseudonymDictionary dictionary) : IPseudonymSession
+/// <param name="map">The map the tokens are minted in and restored from</param>
+public sealed class PseudonymSession(PseudonymDictionary dictionary, PseudonymMap map) : IPseudonymSession
 {
-    private readonly PseudonymMap _map = new();
+    private readonly PseudonymMap _map = map;
+
+    /// <param name="dictionary">The names, handles and hosts that are masked</param>
+    public PseudonymSession(PseudonymDictionary dictionary)
+        : this(dictionary, new PseudonymMap())
+    {
+    }
 
     public bool IsActive => true;
 

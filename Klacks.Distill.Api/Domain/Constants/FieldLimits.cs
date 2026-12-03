@@ -35,4 +35,8 @@ public static class FieldLimits
     public const int NotificationLanguageLength = 2;
     public const int BotUserNameLength = 32;
     public const int LinkBaseUrlLength = 200;
+    public const int McpLabelLength = 60;
+    public const int McpDisplaySuffixLength = 4;
+    public const int McpTokenHashLength = 64;
+    public const int McpToolNameLength = 64;
 }

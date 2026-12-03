@@ -4,7 +4,7 @@
 /// The fixed catalogue of assistant skills, built once from the registered skills. It refuses a skill whose name is not
 /// snake_case, a duplicate name and a skill that is not read-only unless it is an action skill (<see cref="IAssistantActionSkill"/>, which
 /// writes nothing itself and only hands a request to the proposer), and describes every skill
-/// as an LLMFunction so every request carries the whole catalogue.
+/// as an LLMFunction (through <see cref="AssistantSkillSchemaBuilder"/>) so every request carries the whole catalogue.
 /// @param skills - The registered skills in the order they are offered to the model
 /// </summary>
 
@@ -43,7 +43,7 @@ public sealed partial class AssistantSkillCatalogue
         }
 
         Skills = ordered;
-        Functions = ordered.Select(Describe).ToList();
+        Functions = ordered.Select(AssistantSkillSchemaBuilder.Describe).ToList();
     }
 
     public IReadOnlyList<IAssistantSkill> Skills { get; }
@@ -55,49 +55,4 @@ public sealed partial class AssistantSkillCatalogue
 
     [GeneratedRegex(AssistantSkillConstants.NamePattern)]
     private static partial Regex NameRule();
-
-    private static LLMFunction Describe(IAssistantSkill skill) => new()
-    {
-        Name = skill.Name,
-        Description = skill.Description,
-        Parameters = skill.Parameters.ToDictionary(parameter => parameter.Name, parameter => (object)Schema(parameter)),
-        RequiredParameters = skill.Parameters.Where(parameter => parameter.Required).Select(parameter => parameter.Name).ToList(),
-    };
-
-    private static Dictionary<string, object> Schema(SkillParameter parameter)
-    {
-        var schema = new Dictionary<string, object>
-        {
-            [AssistantSkillConstants.SchemaTypeKey] = parameter.Type switch
-            {
-                SkillParameterType.Integer => AssistantSkillConstants.SchemaTypeInteger,
-                SkillParameterType.Boolean => AssistantSkillConstants.SchemaTypeBoolean,
-                SkillParameterType.IdList => AssistantSkillConstants.SchemaTypeArray,
-                _ => AssistantSkillConstants.SchemaTypeString,
-            },
-            [AssistantSkillConstants.SchemaDescriptionKey] = parameter.Description,
-        };
-
-        if (parameter.Type == SkillParameterType.Date)
-        {
-            schema[AssistantSkillConstants.SchemaFormatKey] = AssistantSkillConstants.SchemaFormatDate;
-        }
-
-        if (parameter.Type == SkillParameterType.IdList)
-        {
-            schema[AssistantSkillConstants.SchemaItemsKey] = new Dictionary<string, object>
-            {
-                [AssistantSkillConstants.SchemaTypeKey] = AssistantSkillConstants.SchemaTypeString,
-            };
-            schema[AssistantSkillConstants.SchemaMinItemsKey] = 1;
-            schema[AssistantSkillConstants.SchemaMaxItemsKey] = AssistantActionDefaults.MaxTargets;
-        }
-
-        if (parameter.Type == SkillParameterType.Enum && parameter.EnumValues is { Count: > 0 } values)
-        {
-            schema[AssistantSkillConstants.SchemaEnumKey] = values.ToList();
-        }
-
-        return schema;
-    }
 }

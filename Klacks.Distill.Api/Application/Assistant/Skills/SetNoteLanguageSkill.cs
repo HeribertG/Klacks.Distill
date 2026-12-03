@@ -28,6 +28,8 @@ public sealed class SetNoteLanguageSkill(IAssistantActionProposer proposer) : IA
 
     public bool IsReadOnly => false;
 
+    public McpExposure McpExposure => McpExposure.Propose;
+
     public AssistantActionKind ActionKind => AssistantActionKind.NoteLanguage;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)

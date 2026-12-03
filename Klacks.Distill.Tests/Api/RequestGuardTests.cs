@@ -5,9 +5,11 @@ using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Mcp;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -23,6 +25,9 @@ public partial class RequestGuardTests
     private const string SameSite = "same-site";
     private const string WrongHeaderValue = "0";
     private const int FetchedCount = 5;
+    private const string McpPath = "/mcp";
+    private const string ForeignOrigin = "https://evil.example";
+    private const int McpEndpointCount = 1;
 
     private static readonly string[] ReadOnlyMethods = ["GET", "HEAD", "OPTIONS"];
 
@@ -106,8 +111,10 @@ public partial class RequestGuardTests
     [Test]
     public async Task Every_non_read_endpoint_of_the_application_is_forbidden_without_the_header()
     {
-        var writeEndpoints = _factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
-            .OfType<RouteEndpoint>()
+        var routeEndpoints = _factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
+        routeEndpoints.Count(IsMcpEndpoint).ShouldBe(McpEndpointCount);
+        var writeEndpoints = routeEndpoints
+            .Where(endpoint => !IsMcpEndpoint(endpoint))
             .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [])
                 .Where(method => !ReadOnlyMethods.Contains(method, StringComparer.OrdinalIgnoreCase))
                 .Select(method => (Method: new HttpMethod(method), Path: ToRequestPath(endpoint.RoutePattern.RawText!))))
@@ -121,6 +128,50 @@ public partial class RequestGuardTests
             response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, $"{method} {path}");
         }
     }
+
+    [TestCase("POST")]
+    [TestCase("DELETE")]
+    public async Task A_post_or_delete_on_exactly_mcp_needs_no_header_and_reaches_the_gate(string method)
+    {
+        var response = await _client.SendAsync(new HttpRequestMessage(new HttpMethod(method), McpPath));
+
+        response.StatusCode.ShouldNotBe(HttpStatusCode.Forbidden);
+    }
+
+    [TestCase("/mcp/")]
+    [TestCase("//mcp")]
+    [TestCase("/mcp/x")]
+    [TestCase("/MCP")]
+    public async Task Every_other_mcp_looking_path_stays_under_the_header_rule(string path)
+    {
+        var response = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Post, new Uri(_client.BaseAddress!.GetLeftPart(UriPartial.Authority) + path)));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, path);
+    }
+
+    [Test]
+    public async Task A_cross_site_post_on_mcp_is_forbidden()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, McpPath);
+        request.Headers.Add(RequestGuardHeaders.FetchSiteHeaderName, RequestGuardHeaders.CrossSiteValue);
+
+        var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task A_post_on_mcp_with_a_foreign_origin_is_forbidden()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, McpPath);
+        request.Headers.Add(HeaderNames.Origin, ForeignOrigin);
+
+        var response = await _client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    private static bool IsMcpEndpoint(RouteEndpoint endpoint) => endpoint.Metadata.GetMetadata<DistillMcpEndpointMetadata>() is not null;
 
     private Task<HttpResponseMessage> GetAsync(string? fetchSite)
     {

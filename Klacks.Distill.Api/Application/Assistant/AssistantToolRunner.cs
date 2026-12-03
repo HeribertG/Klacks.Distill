@@ -5,9 +5,8 @@
 /// round, together with the calls within the per-round limit (for the round's call list) and how many of them succeeded. Every entry carries the Distill-rendered summary of its arguments
 /// (<see cref="AssistantCallSummary"/>), so a frame names the call it answers. Only the first <see cref="AssistantDefaults.MaxCallsPerRound"/> calls of a round run; every further one gets a fixed
 /// TooManyCalls result and is neither announced nor looked at. Per call: a name outside the catalogue is refused (no event, and the
-/// name the model chose is not repeated anywhere); the arguments are restored through the session (a structure nested too deeply for
-/// that is an InvalidParameter result), and a canonical token this turn never minted refuses the call; the arguments are
-/// checked against the declared parameters; the skill runs, and a skill that fails gives a fixed code, never its message. A success
+/// name the model chose is not repeated anywhere); the single-call check chain (restore through the session, check against the declared
+/// parameters, run, a fixed code on failure) is <see cref="AssistantSkillInvoker"/>, shared with the MCP bridge. A success
 /// and a failure alike are walked and masked before they are framed, and a failure carries codes and parameter names only. Events and
 /// logs name the skill by its catalogue name, with success and duration; arguments and results are never logged or sent to the client.
 /// @param catalogue - The skills the turn offered
@@ -31,7 +30,9 @@ namespace Klacks.Distill.Api.Application.Assistant;
 
 internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILogger logger, Func<bool>? stopped = null)
 {
-    private static readonly JsonSerializerOptions ResultJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private readonly AssistantSkillInvoker _invoker = new(logger);
+
+    internal static readonly JsonSerializerOptions ResultJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     internal async Task<AssistantRoundResult> RunAsync(
         List<LLMFunctionCall> calls, IPseudonymSession session, Func<AssistantStreamEvent, Task> emit, CancellationToken cancellationToken)
@@ -98,39 +99,13 @@ internal sealed class AssistantToolRunner(AssistantSkillCatalogue catalogue, ILo
         IAssistantSkill skill, LLMFunctionCall call, IPseudonymSession session, CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<string, object?> arguments = call.Parameters.ToDictionary(pair => pair.Key, pair => (object?)pair.Value);
-        IReadOnlyDictionary<string, object?> restored;
-        bool refused;
-        try
-        {
-            restored = session.RestoreValues(arguments, out refused);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("The arguments of assistant skill {Skill} could not be restored: {ExceptionType}", skill.Name, exception.GetType().Name);
-            return (SkillResult.Failure(AssistantSkillErrors.InvalidParameter), []);
-        }
-
-        if (refused)
+        var invocation = await _invoker.InvokeAsync(skill, arguments, session, cancellationToken);
+        if (invocation.PseudonymRefused)
         {
             call.IsRejectedUnknownPseudonym = true;
-            return (SkillResult.Failure(AssistantSkillErrors.PseudonymRefused), []);
         }
 
-        var errors = SkillParameterTypeValidator.Validate(skill.Parameters, restored);
-        if (errors.Count > 0)
-        {
-            return (SkillResult.Failure(AssistantSkillErrors.InvalidParameter), errors);
-        }
-
-        try
-        {
-            return (await skill.ExecuteAsync(restored, cancellationToken), []);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("Assistant skill {Skill} failed: {ExceptionType}", skill.Name, exception.GetType().Name);
-            return (SkillResult.Failure(AssistantSkillErrors.SkillFailed), []);
-        }
+        return (invocation.Result, invocation.Details);
     }
 
     private static string? Render(SkillResult result, IReadOnlyList<string> details, IPseudonymSession session)

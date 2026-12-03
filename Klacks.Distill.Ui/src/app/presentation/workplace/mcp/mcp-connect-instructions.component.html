@@ -1,0 +1,25 @@
+<section class="instructions" aria-labelledby="mcp-connect-title">
+  <h4 class="part-title" id="mcp-connect-title">{{ 'mcp.connect.title' | translate }}</h4>
+  <p class="card-note">{{ 'mcp.connect.intro' | translate }}</p>
+  <p class="line">
+    <span class="line-label">{{ 'mcp.connect.address' | translate }}:</span>
+    <code id="mcp-connect-address">{{ address }}</code>
+  </p>
+
+  <div id="mcp-connect-code">
+    <h5 class="sub-title">{{ 'mcp.connect.code.title' | translate }}</h5>
+    <p class="card-note">{{ 'mcp.connect.code.intro' | translate }}</p>
+    <pre class="snippet"><code id="mcp-connect-code-command">{{ 'mcp.connect.code.command' | translate: lineParams }}</code></pre>
+    <p class="card-note warning" id="mcp-connect-code-scope" role="note">{{ 'mcp.connect.code.scope' | translate }}</p>
+  </div>
+
+  <div id="mcp-connect-desktop">
+    <h5 class="sub-title">{{ 'mcp.connect.desktop.title' | translate }}</h5>
+    <p class="card-note">{{ 'mcp.connect.desktop.intro' | translate }}</p>
+    <pre class="snippet"><code id="mcp-connect-desktop-config">{{ 'mcp.connect.desktop.config' | translate: lineParams }}</code></pre>
+    <p class="card-note warning" id="mcp-connect-desktop-plain-text" role="note">{{ 'mcp.connect.desktop.plain-text' | translate }}</p>
+    <p class="card-note" id="mcp-connect-desktop-allow-http">{{ 'mcp.connect.desktop.allow-http' | translate }}</p>
+  </div>
+
+  <p class="card-note" id="mcp-connect-others">{{ 'mcp.connect.others' | translate }}</p>
+</section>

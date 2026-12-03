@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Assistant.Skills;
 
@@ -29,6 +30,8 @@ public sealed class SearchNotesSkill(IAssistantReadRepository repository, IDisti
     public IReadOnlyList<SkillParameter> Parameters => Declared;
 
     public bool IsReadOnly => true;
+
+    public McpExposure McpExposure => McpExposure.Read;
 
     public async Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {

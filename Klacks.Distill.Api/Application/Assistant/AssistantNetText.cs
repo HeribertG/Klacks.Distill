@@ -37,7 +37,7 @@ internal static partial class AssistantNetText
         ..typeof(AssistantActionResults).GetFields().Select(field => (string)field.GetRawConstantValue()!),
     ];
 
-    private static readonly Type[] ReleasedEnums =
+    internal static readonly Type[] ReleasedEnums =
     [
         typeof(MessagePlatform), typeof(SourceKind), typeof(SourceProcessingMode), typeof(PipelinePassOutcome),
         typeof(MessageFailureReason), typeof(NoteKind), typeof(NoteState),
@@ -72,7 +72,7 @@ internal static partial class AssistantNetText
     }
 
     [GeneratedRegex(@"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", RegexOptions.CultureInvariant)]
-    private static partial Regex IdPattern();
+    internal static partial Regex IdPattern();
 
     [GeneratedRegex(@"(?<!\\)""[A-Za-z0-9_]+""\s*:", RegexOptions.CultureInvariant)]
     private static partial Regex JsonKey();

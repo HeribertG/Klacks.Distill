@@ -3,6 +3,7 @@
 using System.Reflection;
 using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Shouldly;
 
@@ -71,6 +72,8 @@ public class AssistantDictionaryAccessGuardTests
         public IReadOnlyList<Klacks.Distill.Api.Application.Assistant.Skills.SkillParameter> Parameters => [];
 
         public bool IsReadOnly => true;
+
+        public McpExposure McpExposure => McpExposure.Read;
 
         public Task<Klacks.Distill.Api.Application.Assistant.Skills.SkillResult> ExecuteAsync(
             IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken) =>

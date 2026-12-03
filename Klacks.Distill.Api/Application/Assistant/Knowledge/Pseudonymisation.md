@@ -10,4 +10,6 @@ If the model writes a token the owner never saw, or a token that was not part of
 
 Speech: spoken replies are read after the pseudonyms were put back, locally, by the owner's own speech service; a token that could not be put back is spoken as "unknown", never as letters and digits. The masking concerns what goes to the model, not what the owner's own computer reads aloud.
 
+External AI tools (see "external AI tools") are masked differently: there the choice is made per key, not by the address of a model. A key created as masked (the default) is masked also when the owner's own assistant uses a local model, because a connected tool is a foreign program whose model Distill does not know; its placeholders stay the same for that key while it keeps calling (they are kept in memory only, renewed after 24 hours without a call or a restart, never stored). A key can be created as unmasked, once, with a warning. The assistant itself still has no such setting.
+
 The limit stays: a name that occurs only inside the text of a note, and is neither a sender nor the name of an account, is not recognised and stays readable to the model.

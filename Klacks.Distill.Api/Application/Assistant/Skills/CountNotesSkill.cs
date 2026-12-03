@@ -27,6 +27,8 @@ public sealed class CountNotesSkill(IAssistantReadRepository repository, IDistil
 
     public bool IsReadOnly => true;
 
+    public McpExposure McpExposure => McpExposure.Read;
+
     public async Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
         if (!AssistantNoteQueryReader.TryRead(parameters, clock, NoteStateFilter.All, out var query, out var errorCode))

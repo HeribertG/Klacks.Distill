@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Tests.Application;
 
@@ -25,6 +26,8 @@ internal sealed class FakeAssistantSkill(
     public IReadOnlyList<SkillParameter> Parameters => parameters ?? [];
 
     public bool IsReadOnly => true;
+
+    public McpExposure McpExposure => McpExposure.Read;
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
     {
