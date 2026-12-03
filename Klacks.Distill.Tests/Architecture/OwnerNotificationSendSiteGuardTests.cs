@@ -118,25 +118,27 @@ public partial class OwnerNotificationSendSiteGuardTests
             + "nearby, which is why the name itself is pinned.");
     }
 
-    [TestCase("Application/OwnerNotifications/OwnerNotificationDispatcher.cs", "var text = new OwnerNotificationText(\"hello\");")]
-    [TestCase("Application/OwnerNotifications/OwnerNotificationDispatcher.cs", "var text = new  global::Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText (\"x\");")]
-    [TestCase("Application/OwnerNotifications/OwnerNotificationDispatcher.cs", "OwnerNotificationText text = new(\"hello\");")]
-    [TestCase("Application/OwnerNotifications/OwnerNotificationDispatcher.cs", "OwnerNotificationText? text = new (\"hello\");")]
-    [TestCase("Application/Assistant/Skills/SneakySkill.cs", "private static OwnerNotificationText Make() =>\n    new(\"hello\");")]
-    [TestCase("Application/Assistant/Skills/SneakySkill.cs", "Func<OwnerNotificationText> make = () => new(\"hello\");")]
-    [TestCase("Application/Assistant/Skills/SneakySkill.cs", "var url = \"https://x.test\"; OwnerNotificationText text = new(\"hello\");")]
-    [TestCase("Application/OwnerNotifications/OwnerNotificationDispatcher.cs", "await channel.DeliverAsync(new(\"hello\"), cancellationToken);")]
-    [TestCase("Application/OwnerNotifications/OwnerNotificationDispatcher.cs", "await channel.DeliverAsync( new\n(\"hello\"), cancellationToken);")]
-    [TestCase("Application/GlobalUsings.cs", "global using Line = Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText;")]
-    [TestCase(TemplatesFile, "using Line = Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText;")]
-    [TestCase("Infrastructure/Sneaky.cs", "var type = Type.GetType(\"Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText\");")]
-    [TestCase("Infrastructure/Sneaky.cs", "var instance = Activator.CreateInstance(typeof(OwnerNotificationText), true);")]
-    [TestCase(ChannelInterfaceFile, "Task<OwnerNotificationDelivery> DeliverAsync(OwnerNotificationText text, CancellationToken token);\nOwnerNotificationText Echo();")]
-    public void The_text_guard_reports_each_bad_sample(string path, string source)
+    [TestCase(DispatcherFile, "var text = new OwnerNotificationText(\"hello\");", "names the text")]
+    [TestCase(ChannelFile, "var text = new OwnerNotificationText(\"hello\");", "new OwnerNotificationText(")]
+    [TestCase(ChannelFile, "var text = new  global::Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText (\"x\");", "new OwnerNotificationText(")]
+    [TestCase(ChannelFile, "OwnerNotificationText text = new(\"hello\");", "OwnerNotificationText declared with new(")]
+    [TestCase(ChannelFile, "OwnerNotificationText? text = new (\"hello\");", "OwnerNotificationText declared with new(")]
+    [TestCase(ChannelFile, "var url = \"https://x.test\"; OwnerNotificationText text = new(\"hello\");", "OwnerNotificationText declared with new(")]
+    [TestCase(DispatcherFile, "OwnerNotificationText text = new(\"hello\");", "names the text")]
+    [TestCase("Application/Assistant/Skills/SneakySkill.cs", "private static OwnerNotificationText Make() =>\n    new(\"hello\");", "names the text")]
+    [TestCase("Application/Assistant/Skills/SneakySkill.cs", "Func<OwnerNotificationText> make = () => new(\"hello\");", "names the text")]
+    [TestCase(DispatcherFile, "await channel.DeliverAsync(new(\"hello\"), cancellationToken);", "delivery with a new argument")]
+    [TestCase(DispatcherFile, "await channel.DeliverAsync( new\n(\"hello\"), cancellationToken);", "delivery with a new argument")]
+    [TestCase("Application/GlobalUsings.cs", "global using Line = Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText;", "names the text")]
+    [TestCase(TemplatesFile, "using Line = Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText;", "alias import of OwnerNotificationText")]
+    [TestCase("Infrastructure/Sneaky.cs", "var type = Type.GetType(\"Klacks.Distill.Api.Application.OwnerNotifications.OwnerNotificationText\");", "names the text")]
+    [TestCase("Infrastructure/Sneaky.cs", "var instance = Activator.CreateInstance(typeof(OwnerNotificationText), true);", "names the text")]
+    [TestCase(ChannelInterfaceFile, "Task<OwnerNotificationDelivery> DeliverAsync(OwnerNotificationText text, CancellationToken token);\nOwnerNotificationText Echo();", "names the text 2 times")]
+    public void The_text_guard_reports_each_bad_sample(string path, string source, string expected)
     {
         var sources = KnownTextSites().Where(site => site.Path != path).Append((path, source)).ToList();
 
-        TextOffenders(sources).ShouldNotBeEmpty();
+        TextOffenders(sources).ShouldContain(offender => offender.StartsWith(path + ": ", StringComparison.Ordinal) && offender.Contains(expected, StringComparison.Ordinal));
     }
 
     [Test]
@@ -190,19 +192,21 @@ public partial class OwnerNotificationSendSiteGuardTests
     [Test]
     public void No_api_method_outside_the_templates_returns_the_text_and_only_the_delivery_takes_it()
     {
-        var methods = typeof(OwnerNotificationText).Assembly.GetTypes()
-            .SelectMany(type => type.GetMethods(
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-            .ToList();
+        SignatureOffenders(typeof(OwnerNotificationText).Assembly.GetTypes()).ShouldBeEmpty();
+    }
 
-        methods.Where(method => MentionsText(method.ReturnType)
-                && ConstructorCallSites.TopLevelType(method.DeclaringType!) != typeof(OwnerNotificationTemplates))
-            .Select(method => $"{method.DeclaringType!.FullName}.{method.Name}")
-            .ShouldBeEmpty();
-        methods.Where(method => method.GetParameters().Any(parameter => MentionsText(parameter.ParameterType)))
-            .Where(method => method.Name != DeliverMethod || !typeof(IOwnerNotificationChannel).IsAssignableFrom(method.DeclaringType))
-            .Select(method => $"{method.DeclaringType!.FullName}.{method.Name}")
-            .ShouldBeEmpty();
+    [Test]
+    public void The_signature_rule_reports_a_method_returning_the_text_and_one_taking_it()
+    {
+        var sampleTypes = typeof(TargetTypedTextSample).Assembly.GetTypes()
+            .Where(type => type == typeof(TargetTypedTextSample) || IsNestedIn(type, typeof(TargetTypedTextSample)) || type == typeof(TextTakerSample));
+
+        var offenders = SignatureOffenders(sampleTypes);
+
+        offenders.ShouldContain(offender => offender.EndsWith($"{nameof(TargetTypedTextSample)}.{nameof(TargetTypedTextSample.Declared)}", StringComparison.Ordinal));
+        offenders.ShouldContain(offender => offender.EndsWith($"{nameof(TargetTypedTextSample)}.{nameof(TargetTypedTextSample.Lambda)}", StringComparison.Ordinal));
+        offenders.ShouldContain(offender => offender.EndsWith($"{nameof(TextTakerSample)}.{DeliverMethod}", StringComparison.Ordinal));
+        SignatureOffenders([typeof(OwnerNotificationTemplates), typeof(IOwnerNotificationChannel)]).ShouldBeEmpty();
     }
 
     [Test]
@@ -382,6 +386,21 @@ public partial class OwnerNotificationSendSiteGuardTests
         || command.GetProperties(BindingFlags.Instance | BindingFlags.Public).Length > 0
         || command.GetFields(BindingFlags.Instance | BindingFlags.Public).Length > 0;
 
+    private static IReadOnlyList<string> SignatureOffenders(IEnumerable<Type> types)
+    {
+        var methods = types
+            .SelectMany(type => type.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .ToList();
+
+        var returning = methods.Where(method => MentionsText(method.ReturnType)
+            && ConstructorCallSites.TopLevelType(method.DeclaringType!) != typeof(OwnerNotificationTemplates));
+        var taking = methods.Where(method => method.GetParameters().Any(parameter => MentionsText(parameter.ParameterType))
+            && (method.Name != DeliverMethod || !typeof(IOwnerNotificationChannel).IsAssignableFrom(method.DeclaringType)));
+
+        return returning.Concat(taking).Select(method => $"{method.DeclaringType!.FullName}.{method.Name}").Distinct().ToList();
+    }
+
     private static bool MentionsText(Type type) =>
         type == typeof(OwnerNotificationText)
         || (type.HasElementType && MentionsText(type.GetElementType()!))
@@ -457,6 +476,12 @@ public partial class OwnerNotificationSendSiteGuardTests
 
             static OwnerNotificationText Make() => new(Sample);
         }
+    }
+
+    private sealed class TextTakerSample
+    {
+        public Task<OwnerNotificationDelivery> DeliverAsync(OwnerNotificationText text, CancellationToken cancellationToken) =>
+            Task.FromResult(new OwnerNotificationDelivery(default, text.Value.Length));
     }
 
     private sealed record EmptyCommandSample;
