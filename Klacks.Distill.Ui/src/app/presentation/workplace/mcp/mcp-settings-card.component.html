@@ -46,7 +46,7 @@
           id="mcp-enabled"
           name="mcp-enabled"
           [checked]="stored.enabled"
-          [disabled]="!stored.allowedByConfiguration"
+          [disabled]="!stored.allowedByConfiguration || stored.internetMode"
           [attr.aria-disabled]="busy()"
           [attr.aria-busy]="busy()"
           aria-describedby="mcp-enabled-hint mcp-error"
@@ -58,7 +58,12 @@
           [title]="'mcp.switch-hint-title' | translate"
           [text]="'mcp.switch-hint' | translate"
         />
-        @if (!stored.allowedByConfiguration) {
+        @if (stored.internetMode) {
+          <p class="forbidden" id="mcp-internet-mode" role="note">
+            <fa-icon [icon]="icons.warning" aria-hidden="true" />
+            {{ internetModeKey | translate }}
+          </p>
+        } @else if (!stored.allowedByConfiguration) {
           <p class="forbidden" id="mcp-forbidden" role="note">
             <fa-icon [icon]="icons.warning" aria-hidden="true" />
             {{ forbiddenKey | translate }}
@@ -157,6 +162,6 @@
       }
     </div>
 
-    <app-mcp-connect-instructions />
+    <app-mcp-connect-instructions [internetMode]="page.settings()?.internetMode ?? false" />
   </div>
 </section>

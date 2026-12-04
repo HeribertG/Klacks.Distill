@@ -12,7 +12,7 @@ import { McpSettings } from '../domain/models/mcp/mcp-settings.interface';
 
 export const MCP_PLAIN_KEY = 'distill_mcp_Zk3Qp9TgW1vXb7LrN2sYc5HdJ8mAe4UoF6iKt0RaGwE';
 
-export const mcpSettingsOf = (change: Partial<McpSettings> = {}): McpSettings => ({ enabled: false, allowedByConfiguration: true, ...change });
+export const mcpSettingsOf = (change: Partial<McpSettings> = {}): McpSettings => ({ enabled: false, allowedByConfiguration: true, internetMode: false, ...change });
 
 export const mcpKeyOf = (change: Partial<McpKeySummary> = {}): McpKeySummary => ({
   id: 'key-1',

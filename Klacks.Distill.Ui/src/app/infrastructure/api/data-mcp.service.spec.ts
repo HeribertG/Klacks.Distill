@@ -29,7 +29,7 @@ describe('DataMcpService', () => {
     const settings = http.expectOne(SETTINGS_URL);
     const keys = http.expectOne(KEYS_URL);
     expect([settings.request.method, keys.request.method]).toEqual(['GET', 'GET']);
-    settings.flush({ enabled: false, allowedByConfiguration: true });
+    settings.flush({ enabled: false, allowedByConfiguration: true, internetMode: false });
     keys.flush([]);
   });
 

@@ -2,7 +2,7 @@
 
 /**
  * The i18n key of the text for a refused call of the routes for external AI tools. The API names its refusal in the field "result"
- * of the body (409 TooManyTokens or DisabledByConfiguration, 400 LabelInvalid); a name counts only for the status it belongs to. Any
+ * of the body (409 TooManyTokens, DisabledByConfiguration or NotAvailableInInternetMode, 400 LabelInvalid); a name counts only for the status it belongs to. Any
  * other 400 gives the general "invalid" text, a 404 says the key is gone, status 0 the "does not answer" text and anything else the
  * generic text; null for a 401, because the session interceptor opens the sign-in page.
  * @param status - HTTP status, 0 when the API was not reachable
@@ -19,6 +19,7 @@ const KEYS_BY_STATUS_AND_RESULT: Readonly<Partial<Record<number, Readonly<Record
   [HttpStatus.CONFLICT]: {
     [McpRefusalResult.TOO_MANY_KEYS]: McpErrorKeys.TOO_MANY_KEYS,
     [McpRefusalResult.DISABLED_BY_CONFIGURATION]: McpErrorKeys.DISABLED_BY_CONFIGURATION,
+    [McpRefusalResult.NOT_AVAILABLE_IN_INTERNET_MODE]: McpErrorKeys.INTERNET_MODE,
   },
   [HttpStatus.BAD_REQUEST]: { [McpRefusalResult.LABEL_INVALID]: McpErrorKeys.LABEL_INVALID },
 };

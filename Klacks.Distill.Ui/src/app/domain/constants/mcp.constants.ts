@@ -19,6 +19,7 @@ export const McpRefusalResult = {
   TOO_MANY_KEYS: 'TooManyTokens',
   LABEL_INVALID: 'LabelInvalid',
   DISABLED_BY_CONFIGURATION: 'DisabledByConfiguration',
+  NOT_AVAILABLE_IN_INTERNET_MODE: 'NotAvailableInInternetMode',
 } as const;
 
 export const MCP_KEY_LABEL_MAX_LENGTH = 60;

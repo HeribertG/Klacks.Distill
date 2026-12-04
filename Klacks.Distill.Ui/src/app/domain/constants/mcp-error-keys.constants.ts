@@ -5,5 +5,6 @@ export const McpErrorKeys = {
   LABEL_INVALID: 'mcp.error.label-invalid',
   TOO_MANY_KEYS: 'mcp.error.too-many-keys',
   DISABLED_BY_CONFIGURATION: 'mcp.error.disabled-by-configuration',
+  INTERNET_MODE: 'mcp.error.internet-mode',
   NOT_FOUND: 'mcp.error.not-found',
 } as const;

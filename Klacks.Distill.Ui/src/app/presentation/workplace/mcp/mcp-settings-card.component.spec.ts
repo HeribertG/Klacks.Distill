@@ -177,6 +177,24 @@ describe('McpSettingsCardComponent', () => {
       expect(field<HTMLInputElement>('mcp-enabled').disabled).toBe(true);
       expect(textOf(field('mcp-forbidden'))).toBe('The configuration of this installation forbids external AI tools.');
     });
+
+    it('is disabled in the internet mode, which says the access follows later, also under the address', async () => {
+      await create(mcpSettingsOf({ internetMode: true }));
+
+      expect(field<HTMLInputElement>('mcp-enabled').disabled).toBe(true);
+      expect(field('mcp-forbidden')).toBeNull();
+      expect(textOf(field('mcp-internet-mode'))).toBe(
+        'External AI tools are not available in the internet mode yet. Access over the internet follows later.',
+      );
+      expect(textOf(field('mcp-connect-internet-later'))).toContain('Access for AI tools over the internet follows later');
+    });
+
+    it('shows no internet note in the local mode', async () => {
+      await create(mcpSettingsOf());
+
+      expect(field('mcp-internet-mode')).toBeNull();
+      expect(field('mcp-connect-internet-later')).toBeNull();
+    });
   });
 
   describe('the list of keys', () => {

@@ -9,6 +9,9 @@
     <span class="line-label">{{ 'mcp.connect.address' | translate }}:</span>
     <code id="mcp-connect-address">{{ address }}</code>
   </p>
+  @if (internetMode()) {
+    <p class="card-note warning" id="mcp-connect-internet-later" role="note">{{ 'mcp.connect.internet-later' | translate }}</p>
+  }
 
   <div id="mcp-connect-code">
     <h5 class="sub-title">{{ 'mcp.connect.code.title' | translate }}</h5>

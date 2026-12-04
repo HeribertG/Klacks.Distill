@@ -34,7 +34,7 @@ describe('McpSettingsPageService', () => {
     expect(service.settingsLoading()).toBe(true);
     answerLoad(mcpSettingsOf({ enabled: true }), [mcpKeyOf({ label: 'Claude Code' })]);
 
-    expect(service.settings()).toEqual({ enabled: true, allowedByConfiguration: true });
+    expect(service.settings()).toEqual({ enabled: true, allowedByConfiguration: true, internetMode: false });
     expect(service.keys().map((key) => key.label)).toEqual(['Claude Code']);
     expect(service.settingsErrorKey()).toBeNull();
     expect(service.keysErrorKey()).toBeNull();

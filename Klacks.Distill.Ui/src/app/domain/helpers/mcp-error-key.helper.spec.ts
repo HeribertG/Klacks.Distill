@@ -24,6 +24,7 @@ describe('mcpErrorKey', () => {
   it.each([
     [409, { result: 'TooManyTokens' }, McpErrorKeys.TOO_MANY_KEYS],
     [409, { result: 'DisabledByConfiguration' }, McpErrorKeys.DISABLED_BY_CONFIGURATION],
+    [409, { result: 'NotAvailableInInternetMode' }, McpErrorKeys.INTERNET_MODE],
     [400, { result: 'LabelInvalid' }, McpErrorKeys.LABEL_INVALID],
     [400, { errors: { Label: ['x'] } }, McpErrorKeys.INVALID],
     [400, null, McpErrorKeys.INVALID],

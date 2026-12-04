@@ -2,7 +2,8 @@
 
 /**
  * Card "External AI tools (MCP)" of the settings page: what the access is and what a tool sees, the main switch (off by default;
- * saved at once, taken back when the API refuses; disabled when the installation's configuration forbids the access), the list of
+ * saved at once, taken back when the API refuses; disabled when the installation's configuration forbids the access or the
+ * installation runs in the internet mode, each with its note), the list of
  * keys (name, the last four characters, what the key sees with a warning icon for real data, created, last used, expires, calls in
  * 30 days, and an icon to revoke an active key after a question), the icon that opens the dialog creating a key, and the
  * instructions to connect a tool. The key itself is never in the list; only the dialog that creates it shows it, once. The card
@@ -60,6 +61,7 @@ export class McpSettingsCardComponent implements OnInit {
 
   protected readonly icons = MCP_ICONS;
   protected readonly forbiddenKey = McpErrorKeys.DISABLED_BY_CONFIGURATION;
+  protected readonly internetModeKey = McpErrorKeys.INTERNET_MODE;
   protected readonly unmaskedValue = McpMaskingValue.UNMASKED;
   protected readonly activeState = McpKeyStateValue.ACTIVE;
   protected readonly expiredState = McpKeyStateValue.EXPIRED;
