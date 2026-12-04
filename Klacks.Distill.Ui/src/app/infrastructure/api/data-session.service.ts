@@ -10,6 +10,7 @@ import { Observable } from 'rxjs';
 import { ApiRoutes } from '../../domain/constants/api-routes.constants';
 import { ChangePasswordRequest } from '../../domain/models/session/change-password-request.interface';
 import { PasswordRequest } from '../../domain/models/session/password-request.interface';
+import { SetupRequest } from '../../domain/models/session/setup-request.interface';
 import { SessionInfo } from '../../domain/models/session/session-info.interface';
 
 @Injectable({ providedIn: 'root' })
@@ -20,7 +21,7 @@ export class DataSessionService {
     return this.http.get<SessionInfo>(ApiRoutes.SESSION);
   }
 
-  setup(body: PasswordRequest): Observable<void> {
+  setup(body: SetupRequest): Observable<void> {
     return this.http.post<void>(ApiRoutes.SESSION_SETUP, body);
   }
 

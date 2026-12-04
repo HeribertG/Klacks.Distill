@@ -18,7 +18,7 @@ describe('SetupComponent', () => {
   let navigateByUrl: ReturnType<typeof vi.spyOn>;
   let translate: TranslateService;
 
-  const create = async (): Promise<void> => {
+  const create = async (codeRequired = false): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [SetupComponent],
       providers: [
@@ -33,6 +33,7 @@ describe('SetupComponent', () => {
     const session = TestBed.inject(SessionService);
     session.passwordMinLength.set(14);
     session.passwordMaxLength.set(100);
+    session.setupCodeRequired.set(codeRequired);
     http = TestBed.inject(HttpTestingController);
     navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(SetupComponent);
@@ -184,5 +185,67 @@ describe('SetupComponent', () => {
     const requests = http.match('/api/session/setup');
     expect(requests.length).toBe(1);
     requests[0].flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('shows no setup code field in the local mode', async () => {
+    await create();
+
+    expect(host.querySelector('#setup-code')).toBeNull();
+  });
+
+  it('asks for the setup code in the internet mode and sends nothing without it', async () => {
+    await create(true);
+    expect(host.querySelector('#setup-code-hint')?.textContent).toContain('setup-code.txt');
+    await fill('a long enough password');
+
+    await submit();
+
+    expect(alertText()).toBe('Enter the setup code from the server log.');
+    http.expectNone('/api/session/setup');
+  });
+
+  it('sends the setup code with the password in the internet mode', async () => {
+    await create(true);
+    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await fill('a long enough password');
+
+    await submit();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/session/setup' });
+    expect(request.request.body).toEqual({ password: 'a long enough password', setupCode: 'abcd-efgh-jkmn-pqrs' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('says on 403 that the setup code is wrong and stays usable', async () => {
+    await create(true);
+    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await fill('a long enough password');
+    await submit();
+
+    await answer(403);
+
+    expect(alertText()).toBe('The setup code is wrong. Check it in the server log or in setup-code.txt.');
+    expect((host.querySelector('#setup-submit') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('shows the wait in minutes on 429 with Retry-After, and a plain text without it', async () => {
+    await create(true);
+    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await fill('a long enough password');
+    await submit();
+
+    http
+      .expectOne({ method: 'POST', url: '/api/session/setup' })
+      .flush(null, { status: 429, statusText: 'x', headers: { 'Retry-After': '900' } });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(alertText()).toBe('Too many wrong codes. The setup is blocked for 15 min; try again afterwards.');
+
+    await fill('a long enough password');
+    await submit();
+    await answer(429);
+    expect(alertText()).toBe('Too many wrong codes. The setup is blocked for a while; try again later.');
   });
 });

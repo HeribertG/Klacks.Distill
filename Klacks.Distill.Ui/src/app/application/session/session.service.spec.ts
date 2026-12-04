@@ -49,6 +49,21 @@ describe('SessionService', () => {
     expect(session.checkFailed()).toBe(false);
   });
 
+  it('takes setupCodeRequired from the state and sends the setup code with the setup', () => {
+    session.refresh().subscribe();
+    http.expectOne('/api/session').flush({ state: 'SetupRequired', passwordMinLength: 14, passwordMaxLength: 100, setupCodeRequired: true });
+    expect(session.setupCodeRequired()).toBe(true);
+
+    session.setup('a long first password', 'ABCD-EFGH-JKMN-PQRS').subscribe();
+    const setup = http.expectOne('/api/session/setup');
+    expect(setup.request.body).toEqual({ password: 'a long first password', setupCode: 'ABCD-EFGH-JKMN-PQRS' });
+    setup.flush(null, noContent);
+
+    session.refresh().subscribe();
+    http.expectOne('/api/session').flush({ state: 'SignedIn', passwordMinLength: 14, passwordMaxLength: 100 });
+    expect(session.setupCodeRequired()).toBe(false);
+  });
+
   it('treats a server error of the state request like an unreachable API', () => {
     let result: string | null | undefined;
     session.refresh().subscribe((state) => (result = state));

@@ -30,6 +30,26 @@
         [(value)]="repeat"
       />
 
+      @if (codeRequired()) {
+        <label class="form-label mt-3" for="setup-code">{{ 'setup.code' | translate }}</label>
+        <input
+          class="form-control"
+          type="text"
+          id="setup-code"
+          name="setup-code"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          required
+          [attr.maxlength]="codeMaxLength"
+          aria-describedby="setup-code-hint setup-error"
+          #codeField
+          [value]="setupCode()"
+          (input)="setupCode.set(codeField.value)"
+        />
+        <p class="code-hint" id="setup-code-hint">{{ 'setup.code-hint' | translate }}</p>
+      }
+
       <ul class="rules" id="setup-rules" aria-live="polite">
         <li [class.ok]="lengthOk()">{{ 'setup.rule.length' | translate: ruleParams() }}</li>
         <li [class.ok]="repeatOk()">{{ 'setup.rule.match' | translate }}</li>
@@ -37,7 +57,7 @@
 
       <div class="field-error" id="setup-error" role="alert" aria-live="assertive">
         @if (errorKey(); as key) {
-          {{ key | translate: ruleParams() }}
+          {{ key | translate: { min: minLength(), max: maxLength(), minutes: errorParams()['minutes'] } }}
         }
       </div>
 
