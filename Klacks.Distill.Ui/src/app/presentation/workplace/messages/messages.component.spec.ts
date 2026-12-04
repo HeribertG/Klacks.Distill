@@ -136,9 +136,9 @@ describe('MessagesComponent', () => {
       await open(pageOf([bulk()]));
 
       expect(text(host.querySelector('h1'))).toBe('Stored and given up');
-      expect(text(host.querySelector('.intro'))).toContain('only reads your mailboxes and chat accounts and never changes anything there');
-      expect(text(host.querySelector('.intro'))).toContain('and the mails and chat messages (Slack, Telegram, Mastodon, Hacker News, Discourse, Misskey) it gave up on');
-      expect(text(host.querySelector('.intro'))).toContain('nothing is deleted, moved or marked as read');
+      expect(text(host.querySelector('#messages-intro'))).toContain('only reads your mailboxes and chat accounts and never changes anything there');
+      expect(text(host.querySelector('#messages-intro'))).toContain('and the mails and chat messages (Slack, Telegram, Mastodon, Hacker News, Discourse, Misskey) it gave up on');
+      expect(text(host.querySelector('#messages-intro'))).toContain('nothing is deleted, moved or marked as read');
       expect(text(host.querySelector('.tab-intro'))).toContain('advertising, newsletters and other automatic mail');
       expect(text(host.querySelector('.tab-intro'))).toContain('without writing a note');
     });
@@ -160,10 +160,10 @@ describe('MessagesComponent', () => {
 
       await openFailedTab(pageOf([failed()]));
 
-      expect(text(host.querySelector('.tab-intro'))).toContain('tried several times');
-      expect(text(host.querySelector('.tab-intro'))).toContain('could not write a note');
-      expect(text(host.querySelector('.tab-intro'))).toContain('still in your mailbox, unchanged');
-      expect(text(host.querySelector('.tab-intro'))).toContain('read or unread');
+      expect(text(host.querySelector('#messages-failed-intro'))).toContain('tried several times');
+      expect(text(host.querySelector('#messages-failed-intro'))).toContain('could not write a note');
+      expect(text(host.querySelector('#messages-failed-intro'))).toContain('still in your mailbox, unchanged');
+      expect(text(host.querySelector('#messages-failed-intro'))).toContain('read or unread');
     });
   });
 
@@ -302,7 +302,7 @@ describe('MessagesComponent', () => {
       await open(pageOf([]));
 
       expect(text(host.querySelector('.empty'))).toBe('Distill hat noch keine Mail abgelegt.');
-      expect(text(host.querySelector('.intro'))).toContain('verändert dort nie etwas');
+      expect(text(host.querySelector('#messages-intro'))).toContain('verändert dort nie etwas');
       expect(Array.from(host.querySelectorAll('.legend dt')).map((term) => text(term))).toEqual(['wichtig, wartet', 'erledigt', 'wird nachgeprüft']);
       expect(tabs().map((tab) => text(tab))).toEqual(['Abgelegt', 'Aufgegeben']);
     });
@@ -352,7 +352,7 @@ describe('MessagesComponent', () => {
       expect(text(subjectCell().querySelector('.failure-reason'))).toBe('Skipped: this mail failed in three passes in a row. It is still in your mailbox.');
       expect(text(subjectCell().querySelector('.external-id'))).toBe('Reference: 1700000000:4711');
       expect(subjectCell().querySelector('code.external-id-value')).not.toBeNull();
-      expect(text(host.querySelector('.id-hint'))).toContain("the number after the colon is the mail's number in its folder on the mail server (UID)");
+      expect(text(host.querySelector('#messages-failed-id-hint'))).toContain("the number after the colon is the mail's number in its folder on the mail server (UID)");
       expect(text(host.querySelector('tbody'))).not.toMatch(/lost|retry|try again/i);
     });
 
@@ -602,7 +602,7 @@ describe('MessagesComponent', () => {
 
       await openFailedTab(pageOf([failed()]));
 
-      expect(text(host.querySelector('.tab-intro'))).toContain(
+      expect(text(host.querySelector('#messages-failed-intro'))).toContain(
         'A Slack, Telegram, Mastodon, Hacker News, Discourse or Misskey message lands here when, after three attempts, Distill could not write a note for it or could not read it again, or at once when a waiting message no longer exists there.',
       );
     });

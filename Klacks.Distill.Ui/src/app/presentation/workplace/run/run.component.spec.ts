@@ -156,7 +156,7 @@ describe('RunComponent', () => {
       await create();
 
       expect(text(host.querySelector('h1'))).toBe('Pass');
-      expect(text(host.querySelector('.intro'))).toContain('read-only');
+      expect(text(host.querySelector('#run-intro'))).toContain('read-only');
       expect(statusRegion().getAttribute('role')).toBe('status');
       expect(statusRegion().getAttribute('aria-live')).toBe('polite');
       expect(alertRegion().getAttribute('role')).toBe('alert');
@@ -494,7 +494,7 @@ describe('RunComponent', () => {
     it('says that a pass reads chat accounts too', async () => {
       await open(IDLE);
 
-      expect(text(host.querySelector('.intro'))).toContain('all enabled mailboxes and chat accounts');
+      expect(text(host.querySelector('#run-intro'))).toContain('all enabled mailboxes and chat accounts');
     });
 
     it('says that nothing happened when every counter is zero', async () => {

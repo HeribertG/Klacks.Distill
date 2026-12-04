@@ -1,6 +1,10 @@
 <section class="messages-page" aria-labelledby="messages-title" #messagesPage>
   <h1 class="messages-title" id="messages-title">{{ 'messages.title' | translate }}</h1>
-  <p class="intro">{{ 'messages.intro' | translate }}</p>
+  <app-explanation
+    explanationId="messages-intro"
+    [title]="'messages.intro-title' | translate"
+    [text]="'messages.intro' | translate"
+  />
 
   <div class="status" role="status" aria-live="polite">
     @if (loading()) {
@@ -118,7 +122,11 @@
       <li [ngbNavItem]="failedTab">
         <button type="button" ngbNavLink>{{ 'messages.tab.failed' | translate }}</button>
         <ng-template ngbNavContent>
-          <p class="tab-intro">{{ 'messages.failed.intro' | translate }}</p>
+          <app-explanation
+            explanationId="messages-failed-intro"
+            [title]="'messages.failed.intro-title' | translate"
+            [text]="'messages.failed.intro' | translate"
+          />
 
           @if (messages.failed.errorKey(); as key) {
             <div class="alert alert-danger error" role="alert">
@@ -133,7 +141,11 @@
                 </div>
               }
             } @else {
-              <p class="tab-intro id-hint">{{ 'messages.failed.id-hint' | translate }}</p>
+              <app-explanation
+                explanationId="messages-failed-id-hint"
+                [title]="'messages.failed.id-hint-title' | translate"
+                [text]="'messages.failed.id-hint' | translate"
+              />
               <div class="table-wrap">
                 <table class="table messages-table">
                   <caption class="visually-hidden">{{ 'messages.failed.table' | translate }}</caption>

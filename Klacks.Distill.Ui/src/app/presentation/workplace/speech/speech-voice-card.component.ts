@@ -28,10 +28,11 @@ import { VoiceSettingsUpdate } from '../../../domain/models/speech/voice-setting
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { ToastService } from '../../toast/toast.service';
 import { SPEECH_VOICE_ICONS } from './speech-voice-icons.constants';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-speech-voice-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, ExplanationComponent],
   providers: [SpeechVoicePageService],
   templateUrl: './speech-voice-card.component.html',
   styleUrl: './speech-voice-card.component.scss',

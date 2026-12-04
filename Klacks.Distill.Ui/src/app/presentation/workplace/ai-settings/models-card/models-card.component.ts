@@ -45,6 +45,7 @@ import { IconStarComponent } from '../../../icons/icon-star.component';
 import { MODEL_ICONS } from './model-icons.constants';
 import { ModelAddDialogComponent } from './model-add-dialog/model-add-dialog.component';
 import { ModelSyncResultDialogComponent } from './model-sync-result-dialog/model-sync-result-dialog.component';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const ADD_DIALOG_TITLE_ID = 'model-add-title';
 const SYNC_DIALOG_TITLE_ID = 'model-sync-title';
@@ -60,7 +61,7 @@ const SWITCH_OFF_BLOCKED_KEY = 'ai-settings.model.switch-off-blocked-label';
 
 @Component({
   selector: 'app-models-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, IconStarComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, IconStarComponent, ExplanationComponent],
   templateUrl: './models-card.component.html',
   styleUrl: './models-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -116,12 +116,12 @@ describe('ProvidersCardComponent', () => {
   it('states in one sentence next to the list that a cloud provider receives the text of the mails', async () => {
     await open([providerOf()]);
 
-    const privacy = host.querySelector('.privacy') as HTMLElement;
+    const privacy = host.querySelector('#providers-privacy') as HTMLElement;
     expect(textOf(privacy)).toContain(
       'A provider in the cloud receives the text of your mails and, for Slack accounts in the mode "Summarise with AI", the chat messages with up to three earlier messages of the conversation and the names of their senders',
     );
     expect(textOf(privacy)).toContain('on your own computer');
-    expect(privacy.nextElementSibling?.classList.contains('rows')).toBe(true);
+    expect(privacy.closest('app-explanation')?.nextElementSibling?.classList.contains('rows')).toBe(true);
   });
 
   it('never shows a key, only whether one is stored', async () => {

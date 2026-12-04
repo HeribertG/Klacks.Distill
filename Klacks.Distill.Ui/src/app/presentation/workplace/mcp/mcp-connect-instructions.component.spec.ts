@@ -87,7 +87,7 @@ describe('McpConnectInstructionsComponent', () => {
   it('has no command button: it only shows lines to type, with the name of a variable or a placeholder where the key goes', async () => {
     await open();
 
-    expect(host.querySelectorAll('button, a[href]').length).toBe(0);
+    expect(host.querySelectorAll('button:not(.explanation-toggle):not(.explanation-speak), a[href]').length).toBe(0);
     expect(host.innerHTML).not.toContain('distill_mcp_');
   });
 });

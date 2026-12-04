@@ -29,10 +29,11 @@ import { speechStatusTextKey } from '../../../domain/helpers/speech-status-text.
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { ToastService } from '../../toast/toast.service';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-speech-settings-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, ExplanationComponent],
   providers: [SpeechSettingsPageService],
   templateUrl: './speech-settings-card.component.html',
   styleUrl: './speech-settings-card.component.scss',

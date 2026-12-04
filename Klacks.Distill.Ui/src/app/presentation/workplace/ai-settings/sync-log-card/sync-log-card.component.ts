@@ -21,12 +21,13 @@ import { AiSettingsLimits } from '../../../../domain/constants/ai-settings-limit
 import { formatMilliseconds } from '../../../../domain/helpers/duration-format.helper';
 import { TimestampPipe } from '../../../shared/pipes/timestamp.pipe';
 import { SYNC_LOG_ICONS } from './sync-log-icons.constants';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const DETAIL_ID_PREFIX = 'sync-log-detail-';
 
 @Component({
   selector: 'app-sync-log-card',
-  imports: [TranslateModule, FaIconComponent, TimestampPipe],
+  imports: [TranslateModule, FaIconComponent, TimestampPipe, ExplanationComponent],
   templateUrl: './sync-log-card.component.html',
   styleUrl: './sync-log-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

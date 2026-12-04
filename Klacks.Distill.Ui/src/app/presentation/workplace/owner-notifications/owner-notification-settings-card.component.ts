@@ -40,10 +40,11 @@ import { IconCommandDirective } from '../../shared/icon-command/icon-command.dir
 import { ToastService } from '../../toast/toast.service';
 import { OWNER_NOTIFICATION_ICONS } from './owner-notification-icons.constants';
 import { OwnerNotificationPairingComponent } from './owner-notification-pairing.component';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-owner-notification-settings-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, OwnerNotificationPairingComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, OwnerNotificationPairingComponent, ExplanationComponent],
   providers: [OwnerNotificationSettingsPageService, OwnerNotificationPairingService],
   templateUrl: './owner-notification-settings-card.component.html',
   styleUrl: './owner-notification-settings-card.component.scss',

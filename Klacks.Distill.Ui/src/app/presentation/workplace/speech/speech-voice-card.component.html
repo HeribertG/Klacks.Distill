@@ -5,7 +5,11 @@
   <div class="container-line"></div>
 
   <div class="card-body">
-    <p class="card-note" id="voice-privacy">{{ 'settings.speech.voice-privacy' | translate }}</p>
+    <app-explanation
+      explanationId="voice-privacy"
+      [title]="'settings.speech.voice-privacy-title' | translate"
+      [text]="'settings.speech.voice-privacy' | translate"
+    />
 
     <div class="load-state" role="status" aria-live="polite">
       @if (page.settingsLoading() && page.settings() === null) {
@@ -37,7 +41,11 @@
           (change)="onReplies(replies)"
         />
         <label class="form-check-label" for="voice-replies">{{ 'settings.speech.voice-replies' | translate }}</label>
-        <div class="form-text" id="voice-replies-hint">{{ 'settings.speech.voice-replies-hint' | translate }}</div>
+        <app-explanation
+          explanationId="voice-replies-hint"
+          [title]="'settings.speech.voice-replies-hint-title' | translate"
+          [text]="'settings.speech.voice-replies-hint' | translate"
+        />
       </div>
 
       <div class="field">
@@ -72,7 +80,11 @@
         (change)="onBargeIn(bargeIn)"
       />
       <label class="form-check-label" for="voice-barge-in">{{ 'settings.speech.barge-in' | translate }}</label>
-      <div class="form-text" id="voice-barge-in-hint">{{ 'settings.speech.barge-in-hint' | translate }}</div>
+      <app-explanation
+        explanationId="voice-barge-in-hint"
+        [title]="'settings.speech.barge-in-hint-title' | translate"
+        [text]="'settings.speech.barge-in-hint' | translate"
+      />
       @if (bargeInDenied()) {
         <p class="barge-in-denied" id="voice-barge-in-denied" role="alert">{{ 'settings.speech.barge-in-denied' | translate }}</p>
       }

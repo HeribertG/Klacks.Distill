@@ -83,7 +83,7 @@ describe('AccountsCardComponent: Telegram accounts', () => {
     it('says that Distill asks Telegram to end its sign-in also when a sign-in is renewed or fails, not only on removal', async () => {
       await open([telegram()]);
 
-      const intro = textOf(host.querySelector('.intro'));
+      const intro = textOf(host.querySelector('#mailboxes-intro'));
       expect(intro).toContain('asks Telegram to end a sign-in of its own when you remove the account, when you sign in again (it then ends the replaced one) and when a sign-in fails that Telegram may already have accepted');
       expect(intro).toContain('Telegram messages go to an AI only if you switch that on yourself for a Telegram account (with the mode icon, after a warning); until then a Telegram account runs without AI.');
       expect(intro).not.toContain('For now');
@@ -277,7 +277,7 @@ describe('AccountsCardComponent: Telegram accounts', () => {
     it('names the Telegram exception and never claims that nothing is sent at all', async () => {
       await open([telegram()]);
 
-      const intro = textOf(host.querySelector('.intro'));
+      const intro = textOf(host.querySelector('#mailboxes-intro'));
       expect(intro).toContain('The one exception is Telegram');
       expect(intro).not.toContain('never sends anything');
     });

@@ -55,7 +55,11 @@
                 <option [value]="option.mode" [selected]="option.mode === greetingChoice()">{{ option.labelKey | translate }}</option>
               }
             </select>
-            <div class="form-text" id="general-greeting-hint">{{ 'ai-settings.general.greeting.hint' | translate }}</div>
+            <app-explanation
+              explanationId="general-greeting-hint"
+              [title]="'ai-settings.general.greeting.hint-title' | translate"
+              [text]="'ai-settings.general.greeting.hint' | translate"
+            />
           </div>
         </div>
 

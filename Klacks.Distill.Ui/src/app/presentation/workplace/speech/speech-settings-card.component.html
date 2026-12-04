@@ -5,7 +5,11 @@
   <div class="container-line"></div>
 
   <div class="card-body">
-    <p class="card-note" id="speech-privacy">{{ 'settings.speech.privacy' | translate }}</p>
+    <app-explanation
+      explanationId="speech-privacy"
+      [title]="'settings.speech.privacy-title' | translate"
+      [text]="'settings.speech.privacy' | translate"
+    />
 
     <div class="load-state" role="status" aria-live="polite">
       @if (page.settingsLoading() && page.settings() === null) {
@@ -63,7 +67,11 @@
         />
         <output class="pause-value" id="speech-pause-value" for="speech-pause">{{ 'settings.speech.pause-value' | translate: pauseParams() }}</output>
       </div>
-      <div class="form-text" id="speech-pause-hint">{{ 'settings.speech.pause-hint' | translate }}</div>
+      <app-explanation
+        explanationId="speech-pause-hint"
+        [title]="'settings.speech.pause-hint-title' | translate"
+        [text]="'settings.speech.pause-hint' | translate"
+      />
     </div>
 
     <div class="status-row">

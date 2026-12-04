@@ -33,6 +33,7 @@ import { ToastService } from '../../toast/toast.service';
 import { McpConnectInstructionsComponent } from './mcp-connect-instructions.component';
 import { MCP_ICONS } from './mcp-icons.constants';
 import { McpKeyDialogComponent } from './mcp-key-dialog.component';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 const KEY_DIALOG_TITLE_ID = 'mcp-key-title';
 const REVOKE_TITLE_KEY = 'mcp.revoke.title';
@@ -42,7 +43,7 @@ const REVOKED_KEY = 'mcp.revoke.done';
 
 @Component({
   selector: 'app-mcp-settings-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, McpConnectInstructionsComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, McpConnectInstructionsComponent, ExplanationComponent],
   providers: [McpSettingsPageService],
   templateUrl: './mcp-settings-card.component.html',
   styleUrl: './mcp-settings-card.component.scss',

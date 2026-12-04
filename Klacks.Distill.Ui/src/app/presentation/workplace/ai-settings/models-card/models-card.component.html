@@ -43,7 +43,11 @@
       }
     </div>
 
-    <p class="hint" id="models-sync-hint">{{ 'ai-settings.model.sync-hint' | translate }}</p>
+    <app-explanation
+      explanationId="models-sync-hint"
+      [title]="'ai-settings.model.sync-hint-title' | translate"
+      [text]="'ai-settings.model.sync-hint' | translate"
+    />
 
     @if (page.models().length === 0) {
       @if (!page.loading() && page.loadErrorKey() === null) {

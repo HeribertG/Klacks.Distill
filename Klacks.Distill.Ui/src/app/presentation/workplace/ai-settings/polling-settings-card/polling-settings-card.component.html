@@ -5,7 +5,11 @@
   <div class="container-line"></div>
 
   <div class="card-body">
-    <p class="card-note" id="polling-note">{{ 'ai-settings.polling.note' | translate }}</p>
+    <app-explanation
+      explanationId="polling-note"
+      [title]="'ai-settings.polling.note-title' | translate"
+      [text]="'ai-settings.polling.note' | translate"
+    />
 
     @if (page.settingsErrorKey(); as key) {
       <div class="alert alert-danger load-error" id="polling-load-error" role="alert">
@@ -35,7 +39,11 @@
           (change)="onSwitch(enabled)"
         />
         <label class="form-check-label" for="polling-enabled">{{ 'ai-settings.polling.switch' | translate }}</label>
-        <div class="form-text" id="polling-enabled-hint">{{ 'ai-settings.polling.switch-hint' | translate }}</div>
+        <app-explanation
+          explanationId="polling-enabled-hint"
+          [title]="'ai-settings.polling.switch-hint-title' | translate"
+          [text]="'ai-settings.polling.switch-hint' | translate"
+        />
       </div>
 
       <div class="field">
@@ -61,7 +69,11 @@
           (keydown.enter)="commit()"
           (blur)="commit()"
         />
-        <div class="form-text" id="polling-interval-hint">{{ 'ai-settings.polling.interval-hint' | translate: rangeParams() }}</div>
+        <app-explanation
+          explanationId="polling-interval-hint"
+          [title]="'ai-settings.polling.interval-hint-title' | translate"
+          [text]="'ai-settings.polling.interval-hint' | translate: rangeParams()"
+        />
       </div>
 
       <p class="pass-line" id="polling-pass-line">

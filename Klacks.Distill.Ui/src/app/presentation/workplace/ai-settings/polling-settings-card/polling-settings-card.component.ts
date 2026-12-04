@@ -27,12 +27,13 @@ import { formatCount } from '../../../../domain/helpers/number-format.helper';
 import { isValidPollInterval, parsePollInterval } from '../../../../domain/helpers/poll-interval.helper';
 import { UpdatePollingSettingsRequest } from '../../../../domain/models/settings/update-polling-settings-request.interface';
 import { ToastService } from '../../../toast/toast.service';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const INTERVAL_ERROR_KEY = 'ai-settings.polling.error.interval';
 
 @Component({
   selector: 'app-polling-settings-card',
-  imports: [TranslateModule],
+  imports: [TranslateModule, ExplanationComponent],
   providers: [PollingSettingsPageService],
   templateUrl: './polling-settings-card.component.html',
   styleUrl: './polling-settings-card.component.scss',

@@ -5,7 +5,11 @@
   <div class="container-line"></div>
 
   <div class="card-body">
-    <p class="hint" id="sync-log-hint">{{ 'ai-settings.sync-log.hint' | translate: hintParams }}</p>
+    <app-explanation
+      explanationId="sync-log-hint"
+      [title]="'ai-settings.sync-log.hint-title' | translate"
+      [text]="'ai-settings.sync-log.hint' | translate: hintParams"
+    />
 
     <div class="status" role="status">
       @if (page.syncLogLoading()) {

@@ -118,12 +118,12 @@ describe('AccountsCardComponent', () => {
 
       expect(textOf(host.querySelector('h3'))).toBe('Accounts');
       expect(host.querySelector('h1')).toBeNull();
-      expect(textOf(host.querySelector('.intro'))).toContain('only reads these mailboxes');
-      expect(textOf(host.querySelector('.intro'))).toContain('It never sends a message there and changes nothing there');
-      expect(textOf(host.querySelector('.intro'))).toContain('The one exception is Telegram');
-      expect(textOf(host.querySelector('.intro'))).toContain('asks Telegram to end a sign-in of its own when you remove the account');
-      expect(textOf(host.querySelector('.intro'))).toContain('For mail, Slack, Mastodon, Hacker News, Discourse and Misskey the text of the messages can go to the AI provider');
-      expect(textOf(host.querySelector('.intro'))).toContain('Telegram messages go to an AI only if you switch that on yourself for a Telegram account (with the mode icon, after a warning); until then a Telegram account runs without AI.');
+      expect(textOf(host.querySelector('#mailboxes-intro'))).toContain('only reads these mailboxes');
+      expect(textOf(host.querySelector('#mailboxes-intro'))).toContain('It never sends a message there and changes nothing there');
+      expect(textOf(host.querySelector('#mailboxes-intro'))).toContain('The one exception is Telegram');
+      expect(textOf(host.querySelector('#mailboxes-intro'))).toContain('asks Telegram to end a sign-in of its own when you remove the account');
+      expect(textOf(host.querySelector('#mailboxes-intro'))).toContain('For mail, Slack, Mastodon, Hacker News, Discourse and Misskey the text of the messages can go to the AI provider');
+      expect(textOf(host.querySelector('#mailboxes-intro'))).toContain('Telegram messages go to an AI only if you switch that on yourself for a Telegram account (with the mode icon, after a warning); until then a Telegram account runs without AI.');
       expect(host.querySelector('.page-alert')?.getAttribute('role')).toBe('alert');
       expect(pageAlert()).toBe('');
     });
