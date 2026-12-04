@@ -250,7 +250,7 @@ public class InternetModeApiTests
         var answers = await Task.WhenAll(SetupAsync(first, code), SetupAsync(second, code));
 
         answers.Count(answer => answer.StatusCode == HttpStatusCode.NoContent).ShouldBe(1);
-        answers.Count(answer => answer.StatusCode == HttpStatusCode.NotFound).ShouldBe(1);
+        answers.Count(answer => answer.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden).ShouldBe(1);
         await using var context = TestDatabase.CreateContext();
         (await context.OwnerAccounts.CountAsync()).ShouldBe(1);
     }

@@ -7,7 +7,8 @@ using Microsoft.AspNetCore.Authorization;
 namespace Klacks.Distill.Api.Presentation.Security;
 
 /// <summary>
-/// Registers the owner session: one cookie scheme (HttpOnly, SameSite=Strict, Secure when the request is https, 14 days sliding),
+/// Registers the owner session: one cookie scheme (HttpOnly, SameSite=Strict, Secure when the request is https and always in the internet
+/// mode, see <c>DeploymentSetup</c>; 14 days sliding),
 /// protected by the application's Data Protection key ring, with <see cref="OwnerCookieEvents"/>. The cookie lifetime always follows
 /// the real clock (<see cref="TimeProvider.System"/>), because the browser checks the cookie's expiry against the real clock too; a
 /// test clock registered for the rest of the application never shifts it. Every endpoint without <c>[AllowAnonymous]</c> requires the owner
