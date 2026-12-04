@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
@@ -20,12 +22,15 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// sign-out (anonymous, always 204; with a valid session it also ends every session on the server) and password change (signed in).
 /// No answer carries a password, a stamp or a reason text; 401 on sign-in means "wrong password", 429 means "locked, try later" with
 /// <c>Retry-After</c> in seconds. A body over <see cref="SessionRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
+/// The setup answers 409 when an owner exists in the local mode and 404 in the internet mode (the route then does not exist for a
+/// caller); in the internet mode a wrong or missing setup code is 403.
 /// </summary>
 /// <param name="mediator">Dispatches the commands and the query</param>
+/// <param name="deployment">The section <c>Distill:Deployment</c>, for the answer of the setup when an owner exists</param>
 [ApiController]
 [RequestSizeLimit(SessionRequestLimits.MaxBodyBytes)]
 [Route("api/session")]
-public sealed class SessionController(IMediator mediator) : ControllerBase
+public sealed class SessionController(IMediator mediator, IOptions<DeploymentOptions> deployment) : ControllerBase
 {
     [AllowAnonymous]
     [HttpGet]
@@ -36,14 +41,19 @@ public sealed class SessionController(IMediator mediator) : ControllerBase
     [HttpPost("setup")]
     public async Task<IActionResult> Setup([FromBody] OwnerSetupInput input, CancellationToken cancellationToken)
     {
-        var outcome = await mediator.Send(new SetupOwnerCommand(input.Password), cancellationToken);
-        if (outcome.Result != SetupOwnerResult.Created)
+        var outcome = await mediator.Send(new SetupOwnerCommand(input.Password, input.SetupCode), cancellationToken);
+        switch (outcome.Result)
         {
-            return Conflict();
+            case SetupOwnerResult.Created:
+                await SignInAsync(outcome.SecurityStamp!);
+                return NoContent();
+            case SetupOwnerResult.AlreadyExists:
+                return deployment.Value.IsInternet ? NotFound() : Conflict();
+            case SetupOwnerResult.SetupCodeRefused:
+                return StatusCode(StatusCodes.Status403Forbidden);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null);
         }
-
-        await SignInAsync(outcome.SecurityStamp!);
-        return NoContent();
     }
 
     [AllowAnonymous]

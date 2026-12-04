@@ -11,4 +11,7 @@ public sealed class OwnerSetupInput
     [MinLength(OwnerPasswordRules.MinLength)]
     [MaxLength(OwnerPasswordRules.MaxLength)]
     public string Password { get; set; } = string.Empty;
+
+    [MaxLength(SetupCodeRules.MaxInputLength)]
+    public string? SetupCode { get; set; }
 }

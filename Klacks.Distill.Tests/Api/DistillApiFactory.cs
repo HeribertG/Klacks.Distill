@@ -47,13 +47,15 @@ namespace Klacks.Distill.Tests.Api;
 /// inspect its handler; such a test must never send a request</param>
 /// <param name="speechServiceUrl">The configured address of the local speech service; by default <see cref="TestSpeechServiceUrl"/>,
 /// never the address of the owner's running Klacks.Stt. Its client is the throwing stand-in unless a test replaces it</param>
+/// <param name="settings">Further configuration values (for example the section <c>Distill:Deployment</c>), applied after the defaults</param>
 internal sealed class DistillApiFactory(
     Action<IServiceCollection>? overrides = null,
     string? keyRingPath = null,
     string? uiRootPath = null,
     bool helperSupervisorRuns = false,
     bool realWebSearchClient = false,
-    string speechServiceUrl = DistillApiFactory.TestSpeechServiceUrl)
+    string speechServiceUrl = DistillApiFactory.TestSpeechServiceUrl,
+    IReadOnlyDictionary<string, string?>? settings = null)
     : WebApplicationFactory<Program>
 {
     internal const string TestOwnerPassword = "integration-owner-password-7e3d";
@@ -95,9 +97,12 @@ internal sealed class DistillApiFactory(
     internal IReadOnlyList<ServiceDescriptor> ApplicationDatabaseConfigurations { get; private set; } = [];
 
     internal static DistillApiFactory StartOnKestrel(
-        Action<IServiceCollection>? overrides = null, string? uiRootPath = null, string speechServiceUrl = TestSpeechServiceUrl)
+        Action<IServiceCollection>? overrides = null,
+        string? uiRootPath = null,
+        string speechServiceUrl = TestSpeechServiceUrl,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
-        var factory = new DistillApiFactory(overrides, uiRootPath: uiRootPath, speechServiceUrl: speechServiceUrl);
+        var factory = new DistillApiFactory(overrides, uiRootPath: uiRootPath, speechServiceUrl: speechServiceUrl, settings: settings);
         factory.UseKestrel(0);
         factory.StartServer();
         return factory;
@@ -162,6 +167,11 @@ internal sealed class DistillApiFactory(
         if (!helperSupervisorRuns)
         {
             builder.UseSetting(HelperSupervisorEnabledKey, bool.FalseString);
+        }
+
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            builder.UseSetting(key, value);
         }
 
         builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(Logs)));

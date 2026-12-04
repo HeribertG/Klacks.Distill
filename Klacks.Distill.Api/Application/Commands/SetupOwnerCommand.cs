@@ -9,7 +9,10 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// Creates the owner on first start. A class, not a record, so that no generated ToString can print the password.
 /// </summary>
 /// <param name="password">The chosen owner password</param>
-public sealed class SetupOwnerCommand(string password) : IRequest<SetupOwnerOutcome>
+/// <param name="setupCode">The one-time setup code; needed in the internet mode only, ignored in the local mode</param>
+public sealed class SetupOwnerCommand(string password, string? setupCode = null) : IRequest<SetupOwnerOutcome>
 {
     public string Password { get; } = password;
+
+    public string? SetupCode { get; } = setupCode;
 }

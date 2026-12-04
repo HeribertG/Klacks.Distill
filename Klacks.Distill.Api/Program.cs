@@ -41,6 +41,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddDistillDeployment();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -61,6 +62,15 @@ builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>()
 builder.Services.AddSingleton<IOwnerPasswordHasher, AspNetOwnerPasswordHasher>();
 builder.Services.AddSingleton<ILoginThrottle, InMemoryLoginThrottle>();
 builder.Services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository>();
+builder.Services.AddSingleton<ISetupCodeGate>(provider =>
+{
+    var deployment = provider.GetRequiredService<IOptions<DeploymentOptions>>().Value;
+    return new SetupCodeGate(
+        deployment.IsInternet,
+        deployment.ResolveSetupCodePath(DataProtectionSetup.ResolveKeyRingPath(builder.Configuration[DataProtectionSetup.KeyRingPathKey])),
+        provider.GetRequiredService<ILogger<SetupCodeGate>>());
+});
+builder.Services.AddScoped<InternetModeOwnerStartup>();
 
 builder.Services.AddLlmHttpClient();
 builder.Services.AddLlmDiscoveryHttpClient();
@@ -300,10 +310,13 @@ if (!EF.IsDesignTime)
     await using var startupScope = app.Services.CreateAsyncScope();
     await startupScope.ServiceProvider.GetRequiredService<DistillDbContext>().Database.MigrateAsync();
     await startupScope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
+    await startupScope.ServiceProvider.GetRequiredService<InternetModeOwnerStartup>().RunAsync(CancellationToken.None);
 }
 
 var uiFiles = app.FindUiFiles();
 
+app.UseDistillForwardedHeaders();
+app.UseDistillHsts();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseMiddleware<RequestGuardMiddleware>();

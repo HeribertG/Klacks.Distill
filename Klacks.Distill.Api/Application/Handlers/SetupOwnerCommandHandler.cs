@@ -12,16 +12,20 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Creates the owner on first start, only while none exists. The password is hashed before it reaches the repository.
+/// Creates the owner on first start, only while none exists. In the internet mode the request must name the one-time setup code,
+/// checked after the owner check and before anything is stored; the code is retired once the owner exists. The password is hashed
+/// before it reaches the repository.
 /// </summary>
 /// <param name="repository">Stores the owner row</param>
 /// <param name="hasher">Hashes the password</param>
 /// <param name="clock">Creation time</param>
+/// <param name="setupCode">Checks and retires the setup code of the internet mode</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class SetupOwnerCommandHandler(
     IOwnerAccountRepository repository,
     IOwnerPasswordHasher hasher,
     IDistillClock clock,
+    ISetupCodeGate setupCode,
     ILogger<SetupOwnerCommandHandler> logger) : IRequestHandler<SetupOwnerCommand, SetupOwnerOutcome>
 {
     public async Task<SetupOwnerOutcome> Handle(SetupOwnerCommand request, CancellationToken cancellationToken)
@@ -30,6 +34,11 @@ public sealed class SetupOwnerCommandHandler(
         {
             logger.LogWarning("Owner setup refused: an owner exists already");
             return new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null);
+        }
+
+        if (setupCode.IsRequired && !setupCode.Verify(request.SetupCode))
+        {
+            return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeRefused, null);
         }
 
         var now = clock.UtcNow;
@@ -46,6 +55,11 @@ public sealed class SetupOwnerCommandHandler(
         {
             logger.LogWarning("Owner setup refused: another setup finished first");
             return new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null);
+        }
+
+        if (setupCode.IsRequired)
+        {
+            setupCode.Retire();
         }
 
         logger.LogInformation("Owner account created");

@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Presentation.Mcp;
 /// <summary>
 /// The gate in front of the MCP endpoint, placed after the request guard and before the UI files and the sign-in. It acts on a request
 /// whose endpoint carries <see cref="DistillMcpEndpointMetadata"/> or whose path is an MCP path (<see cref="McpRoutes.IsMcpPath"/>), and
-/// answers with an empty body: a foreign <c>Origin</c> is 403; MCP forbidden by the configuration or switched off is 404 for every
+/// answers with an empty body: a foreign <c>Origin</c> is 403; MCP in the internet mode (until its OAuth sign-in exists), forbidden by
+/// the configuration or switched off is 404 for every
 /// method and every token; any method but POST is 405 with <c>Allow: POST</c> (so GET never reaches the UI fallback); a body over
 /// <see cref="McpDefaults.MaxRequestBodyBytes"/> is 413, by its length or, for a body without a length, by reading it into memory up to
 /// the limit. A POST that routing sent to another endpoint (its 415 endpoint for a body that is not JSON, which sits behind the cookie
@@ -23,7 +24,8 @@ namespace Klacks.Distill.Api.Presentation.Mcp;
 /// </summary>
 /// <param name="next">The next step of the request pipeline</param>
 /// <param name="options">The section <c>Distill:Mcp</c> (hard switch and allowed origins)</param>
-public sealed class McpGateMiddleware(RequestDelegate next, IOptions<McpOptions> options)
+/// <param name="deployment">The section <c>Distill:Deployment</c>; the internet mode switches MCP off for good</param>
+public sealed class McpGateMiddleware(RequestDelegate next, IOptions<McpOptions> options, IOptions<DeploymentOptions> deployment)
 {
     public async Task InvokeAsync(HttpContext context, IMcpSettingsReader settings)
     {
@@ -45,7 +47,7 @@ public sealed class McpGateMiddleware(RequestDelegate next, IOptions<McpOptions>
             return;
         }
 
-        if (!options.Value.Allowed || !await settings.IsEnabledAsync(context.RequestAborted))
+        if (deployment.Value.IsInternet || !options.Value.Allowed || !await settings.IsEnabledAsync(context.RequestAborted))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;

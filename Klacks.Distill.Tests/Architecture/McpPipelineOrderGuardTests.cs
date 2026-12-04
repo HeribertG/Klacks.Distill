@@ -5,7 +5,9 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// Keeps the MCP part of the request pipeline in <c>Program.cs</c> in its order, each call exactly once: the request guard (cross-site,
+/// Keeps the MCP part of the request pipeline in <c>Program.cs</c> in its order, each call exactly once: the forwarded headers and HSTS
+/// of the internet mode first (so the scheme and the client address are known before any check and refusals carry HSTS), the request
+/// guard (cross-site,
 /// origin, custom header), the MCP gate (switch 404, method 405, size 413) before the UI files, so a GET on <c>/mcp</c> never gets the UI,
 /// and before the sign-in, so a scanner learns nothing while MCP is off; then sign-in, authorization and the MCP endpoint. A source scan
 /// like Klacks' MCP pipeline guard, proven by bad samples.
@@ -14,9 +16,13 @@ namespace Klacks.Distill.Tests.Architecture;
 public class McpPipelineOrderGuardTests
 {
     private const string ProgramFile = "Program.cs";
+    private const int RequestGuardIndex = 2;
+    private const int GateIndex = 3;
 
     private static readonly string[] OrderedCalls =
     [
+        "app.UseDistillForwardedHeaders();",
+        "app.UseDistillHsts();",
         "app.UseMiddleware<RequestGuardMiddleware>();",
         "app.UseMiddleware<McpGateMiddleware>();",
         "app.UseDistillUiFiles(",
@@ -37,16 +43,27 @@ public class McpPipelineOrderGuardTests
     [Test]
     public void The_guard_detects_the_gate_after_the_ui_files()
     {
-        var bad = string.Join('\n', OrderedCalls[0], OrderedCalls[2], OrderedCalls[1], OrderedCalls[3], OrderedCalls[4], OrderedCalls[5], OrderedCalls[6]);
+        Violations(string.Join('\n', Swapped(GateIndex, GateIndex + 1))).ShouldNotBeEmpty();
+    }
 
-        Violations(bad).ShouldNotBeEmpty();
+    [Test]
+    public void The_guard_detects_the_forwarded_headers_after_the_request_guard()
+    {
+        Violations(string.Join('\n', Swapped(0, RequestGuardIndex))).ShouldNotBeEmpty();
     }
 
     [Test]
     public void The_guard_detects_a_missing_or_doubled_call()
     {
-        Violations(string.Join('\n', OrderedCalls.Where(call => call != OrderedCalls[1]))).ShouldNotBeEmpty();
-        Violations(string.Join('\n', OrderedCalls.Append(OrderedCalls[1]))).ShouldNotBeEmpty();
+        Violations(string.Join('\n', OrderedCalls.Where(call => call != OrderedCalls[GateIndex]))).ShouldNotBeEmpty();
+        Violations(string.Join('\n', OrderedCalls.Append(OrderedCalls[GateIndex]))).ShouldNotBeEmpty();
+    }
+
+    private static string[] Swapped(int first, int second)
+    {
+        var calls = OrderedCalls.ToArray();
+        (calls[first], calls[second]) = (calls[second], calls[first]);
+        return calls;
     }
 
     private static List<string> Violations(string source)

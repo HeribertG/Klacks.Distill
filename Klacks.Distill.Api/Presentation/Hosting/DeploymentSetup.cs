@@ -1,0 +1,89 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Services;
+using Microsoft.AspNetCore.HostFiltering;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Options;
+
+namespace Klacks.Distill.Api.Presentation.Hosting;
+
+/// <summary>
+/// Reads the section <c>Distill:Deployment</c> and prepares the internet mode. The start stops with an exception that names every
+/// problem when <see cref="InternetModeStartupCheck"/> finds one (fail closed); a mode name the configuration cannot read stops it too.
+/// In the internet mode the allowed host is exactly the host of the public origin (a request without a host is refused as well),
+/// forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>) are trusted only from the trusted proxy network and only one
+/// hop deep, and HSTS is sent for one year with subdomains and without preload. The local mode keeps all of this as it was: no
+/// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>.
+/// </summary>
+public static class DeploymentSetup
+{
+    private const string StartRefusedPrefix = "Distill does not start in the internet mode: ";
+    private const string ProblemSeparator = " ";
+
+    /// <param name="builder">The application builder; its configuration supplies the section</param>
+    public static WebApplicationBuilder AddDistillDeployment(this WebApplicationBuilder builder)
+    {
+        var section = builder.Configuration.GetSection(DeploymentOptions.SectionName);
+        var options = section.Get<DeploymentOptions>() ?? new DeploymentOptions();
+        var problems = InternetModeStartupCheck.FindProblems(options, builder.Configuration[DeploymentDefaults.AllowedHostsKey]);
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException(StartRefusedPrefix + string.Join(ProblemSeparator, problems));
+        }
+
+        builder.Services.Configure<DeploymentOptions>(section);
+        if (!options.IsInternet)
+        {
+            return builder;
+        }
+
+        var host = PublicOriginRule.HostOf(options.PublicOrigin)!;
+        InternetModeStartupCheck.TryParseNetwork(options.TrustedProxyNetwork, out var network);
+        builder.Services.Configure<HostFilteringOptions>(filtering =>
+        {
+            filtering.AllowedHosts = [host];
+            filtering.AllowEmptyHosts = false;
+        });
+        builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
+        {
+            forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            forwarded.ForwardLimit = DeploymentDefaults.ForwardLimit;
+            forwarded.KnownProxies.Clear();
+            forwarded.KnownIPNetworks.Clear();
+            forwarded.KnownIPNetworks.Add(network);
+        });
+        builder.Services.AddHsts(hsts =>
+        {
+            hsts.MaxAge = TimeSpan.FromDays(DeploymentDefaults.HstsMaxAgeDays);
+            hsts.IncludeSubDomains = true;
+            hsts.Preload = false;
+        });
+        return builder;
+    }
+
+    /// <summary>Trusts the forwarded headers of the reverse proxy; the local mode adds nothing.</summary>
+    /// <param name="app">The application</param>
+    public static WebApplication UseDistillForwardedHeaders(this WebApplication app)
+    {
+        if (app.Services.GetRequiredService<IOptions<DeploymentOptions>>().Value.IsInternet)
+        {
+            app.UseForwardedHeaders();
+        }
+
+        return app;
+    }
+
+    /// <summary>Sends HSTS on https answers in the internet mode; the local mode adds nothing.</summary>
+    /// <param name="app">The application</param>
+    public static WebApplication UseDistillHsts(this WebApplication app)
+    {
+        if (app.Services.GetRequiredService<IOptions<DeploymentOptions>>().Value.IsInternet)
+        {
+            app.UseHsts();
+        }
+
+        return app;
+    }
+}

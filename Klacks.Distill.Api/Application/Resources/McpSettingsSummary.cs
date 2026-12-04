@@ -7,4 +7,5 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// </summary>
 /// <param name="Enabled">Whether external AI tools may use the MCP endpoint (off when nothing is stored)</param>
 /// <param name="AllowedByConfiguration">False when the installation's configuration forbids MCP altogether</param>
-public sealed record McpSettingsSummary(bool Enabled, bool AllowedByConfiguration);
+/// <param name="InternetMode">True when the installation runs in the internet mode: MCP stays off until its own sign-in (OAuth) exists</param>
+public sealed record McpSettingsSummary(bool Enabled, bool AllowedByConfiguration, bool InternetMode);

@@ -6,4 +6,5 @@ public enum SetupOwnerResult
 {
     Created = 0,
     AlreadyExists = 1,
+    SetupCodeRefused = 2,
 }

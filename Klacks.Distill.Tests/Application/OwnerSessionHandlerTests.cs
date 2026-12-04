@@ -25,6 +25,7 @@ public class OwnerSessionHandlerTests
     private const string Password = "first-owner-password-9a7b";
     private const string WrongPassword = "not-the-owner-password-1c";
     private const string NewPassword = "second-owner-password-3d5e";
+    private const string LocalSetupCodePath = "local-mode-never-writes-this-file.txt";
 
     private static readonly DateTimeOffset Start = new(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
     private static readonly DateTime PictureSaved = new DateTime(2026, 11, 29, 10, 15, 30, DateTimeKind.Utc).AddTicks(1_234_560);
@@ -137,6 +138,46 @@ public class OwnerSessionHandlerTests
 
         outcome.ShouldBe(new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null));
         _repository.Owner!.PasswordHash.ShouldBe(before);
+    }
+
+    [Test]
+    public async Task In_the_internet_mode_the_setup_needs_the_issued_code_and_retires_it()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"distill-setup-handler-{Guid.NewGuid():N}");
+        var file = Path.Combine(folder, SetupCodeRules.FileName);
+        try
+        {
+            var gate = new SetupCodeGate(true, file, new CapturingLogger<SetupCodeGate>(_logs));
+            gate.Issue();
+            var code = File.ReadAllText(file).Trim();
+            var handler = new SetupOwnerCommandHandler(_repository, _hasher, _clock, gate, new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+            var state = new GetSessionStateQueryHandler(_repository, _pictures, gate);
+
+            (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeTrue();
+            (await handler.Handle(new SetupOwnerCommand(Password), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.SetupCodeRefused);
+            _repository.Owner.ShouldBeNull();
+
+            (await handler.Handle(new SetupOwnerCommand(Password, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.Created);
+            _repository.Owner.ShouldNotBeNull();
+            File.Exists(file).ShouldBeFalse();
+            (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeFalse();
+            (await handler.Handle(new SetupOwnerCommand(NewPassword, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.AlreadyExists);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task In_the_local_mode_the_setup_needs_no_code_and_the_state_asks_for_none()
+    {
+        (await NewStateHandler().Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeFalse();
+        (await SetupAsync()).Result.ShouldBe(SetupOwnerResult.Created);
+        File.Exists(LocalSetupCodePath).ShouldBeFalse();
     }
 
     [Test]
@@ -320,10 +361,12 @@ public class OwnerSessionHandlerTests
             CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2,
         })).HashPassword(new OwnerAccount(), password);
 
-    private GetSessionStateQueryHandler NewStateHandler() => new(_repository, _pictures);
+    private GetSessionStateQueryHandler NewStateHandler() => new(_repository, _pictures, LocalSetupCode());
 
     private SetupOwnerCommandHandler NewSetupHandler() =>
-        new(_repository, _hasher, _clock, new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+        new(_repository, _hasher, _clock, LocalSetupCode(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+
+    private SetupCodeGate LocalSetupCode() => new(false, LocalSetupCodePath, new CapturingLogger<SetupCodeGate>(_logs));
 
     private Task<SetupOwnerOutcome> SetupAsync() => NewSetupHandler().Handle(new SetupOwnerCommand(Password), CancellationToken.None);
 

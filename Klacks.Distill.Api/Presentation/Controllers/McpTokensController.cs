@@ -24,7 +24,8 @@ public sealed class McpTokensController(IMediator mediator) : ControllerBase
 {
     /// <response code="201">Created. Body: the token with its one-time <c>plainKey</c>.</response>
     /// <response code="400"><c>LabelInvalid</c> or <c>AccessModeNotAvailable</c>, or a malformed body.</response>
-    /// <response code="409"><c>TooManyTokens</c>: ten tokens are already active.</response>
+    /// <response code="409"><c>TooManyTokens</c>: ten tokens are already active; <c>NotAvailableInInternetMode</c>: the installation runs
+    /// in the internet mode, where MCP waits for its own sign-in.</response>
     [HttpPost("tokens")]
     public async Task<IActionResult> CreateToken([FromBody] McpTokenInput input, CancellationToken cancellationToken)
     {
@@ -32,7 +33,7 @@ public sealed class McpTokensController(IMediator mediator) : ControllerBase
         return outcome.Result switch
         {
             CreateMcpTokenResult.Created => StatusCode(StatusCodes.Status201Created, outcome.Created),
-            CreateMcpTokenResult.TooManyTokens => Conflict(Refusal(outcome.Result)),
+            CreateMcpTokenResult.TooManyTokens or CreateMcpTokenResult.NotAvailableInInternetMode => Conflict(Refusal(outcome.Result)),
             _ => BadRequest(Refusal(outcome.Result)),
         };
     }
@@ -52,7 +53,8 @@ public sealed class McpTokensController(IMediator mediator) : ControllerBase
         mediator.Send(new GetMcpSettingsQuery(), cancellationToken);
 
     /// <response code="204">Stored.</response>
-    /// <response code="409"><c>DisabledByConfiguration</c>: the installation's configuration forbids MCP.</response>
+    /// <response code="409"><c>DisabledByConfiguration</c>: the installation's configuration forbids MCP; <c>NotAvailableInInternetMode</c>:
+    /// the installation runs in the internet mode.</response>
     [HttpPut("settings")]
     public async Task<IActionResult> UpdateSettings([FromBody] McpSettingsInput input, CancellationToken cancellationToken)
     {
