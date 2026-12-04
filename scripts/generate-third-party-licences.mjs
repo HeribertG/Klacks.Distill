@@ -2,7 +2,7 @@
 
 /**
  * Writes the licence texts of every third-party component that Distill ships into Klacks.Distill.Ui/src/assets/licences/:
- * web.txt (the npm packages of the web interface), server.txt (the NuGet packages of a release publish of the Api) and
+ * web.txt (the npm packages of the web interface), server.txt (the .NET runtime and the NuGet packages of a release publish of the Api) and
  * helpers.txt (the Go modules linked into the linked-device helper programs for Windows, Linux and macOS, and the Go standard library).
  * Run it after a dependency change: node scripts/generate-third-party-licences.mjs [--helpers <path of Klacks.Distill.Helpers>]
  * Needs node_modules in Klacks.Distill.Ui (npm ci), the .NET SDK and Go. It stops when a component has no licence text.
@@ -39,6 +39,8 @@ const NUGET_UPSTREAM = [
   ['Npgsql', 'npgsql_npgsql.txt'],
   ['WTelegramClient', 'wiz0u_WTelegramClient.txt'],
 ];
+
+const RUNTIME_NOTICE_PACKAGES = ['Microsoft.Bcl.Cryptography', 'Microsoft.AspNetCore.Authentication.JwtBearer'];
 
 const NPM_UPSTREAM = { '@ngx-translate/core': { file: 'npm_ngx-translate_core.txt', licence: 'MIT' } };
 
@@ -99,6 +101,24 @@ function webEntries() {
   });
 }
 
+function runtimeEntry(publishDir, packageNames) {
+  const config = JSON.parse(readFileSync(join(publishDir, 'Klacks.Distill.Api.runtimeconfig.json'), 'utf8'));
+  const frameworks = config.runtimeOptions.frameworks;
+  const missing = RUNTIME_NOTICE_PACKAGES.filter((name) => !packageNames.includes(name));
+  if (missing.length > 0) throw new Error(`The runtime entry refers to third-party notices of packages that are not shipped: ${missing.join(', ')}`);
+  return entry({
+    name: `.NET runtime (${frameworks.map((framework) => framework.name).join(', ')})`,
+    version: `${[...new Set(frameworks.map((framework) => framework.version))].join(', ')} or a later patch release`,
+    licence: 'MIT (Linux and macOS builds); .NET Library License (Windows builds)',
+    source: 'https://github.com/dotnet/core/blob/main/license-information.md',
+    texts: [
+      read(join(upstreamDir, 'dotnet_core.txt')),
+      read(join(upstreamDir, 'dotnet_library_license_windows.txt')),
+      `Third-party notices of the runtime and of ASP.NET Core: the same as for ${RUNTIME_NOTICE_PACKAGES.join(' and ')}.`,
+    ],
+  });
+}
+
 function serverEntries() {
   const publishDir = mkdtempSync(join(tmpdir(), 'distill-licences-'));
   try {
@@ -106,9 +126,9 @@ function serverEntries() {
     const deps = JSON.parse(readFileSync(join(publishDir, 'Klacks.Distill.Api.deps.json'), 'utf8'));
     const packagesRoot = run('dotnet', ['nuget', 'locals', 'global-packages', '--list'], apiRoot).split(': ').slice(1).join(': ').trim();
     const notices = new Map();
-    return Object.entries(deps.libraries).filter(([, library]) => library.type === 'package')
-      .map(([key]) => key.split('/')).sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, version]) => {
+    const shipped = Object.entries(deps.libraries).filter(([, library]) => library.type === 'package')
+      .map(([key]) => key.split('/')).sort(([a], [b]) => a.localeCompare(b));
+    const packages = shipped.map(([name, version]) => {
         const dir = join(packagesRoot, name.toLowerCase(), version.toLowerCase());
         const nuspec = read(join(dir, `${name.toLowerCase()}.nuspec`));
         const field = (tag) => nuspec.match(new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`))?.[1]?.trim();
@@ -123,6 +143,7 @@ function serverEntries() {
         }
         return entry({ name, version, licence: field('license') ?? field('licenseUrl') ?? '', source: field('projectUrl'), texts });
       });
+    return [runtimeEntry(publishDir, shipped.map(([name]) => name)), ...packages];
   } finally {
     rmSync(publishDir, { recursive: true, force: true });
   }
