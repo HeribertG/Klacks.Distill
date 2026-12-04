@@ -1,33 +1,24 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SOURCE_CODE_URL } from '../../../domain/constants/source-code.constants';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
-import { modalAccessibleName, noAnimationProvider, renderAll } from '../../../testing/real-modal.testing';
 import { LicenceComponent } from './licence.component';
 
 describe('LicenceComponent', () => {
-  let fixture: ComponentFixture<LicenceComponent>;
-
   const create = (): HTMLElement => {
     TestBed.configureTestingModule({
       imports: [LicenceComponent],
       providers: [
         provideRouter([]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        noAnimationProvider,
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');
-    fixture = TestBed.createComponent(LicenceComponent);
+    const fixture = TestBed.createComponent(LicenceComponent);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   };
@@ -57,15 +48,11 @@ describe('LicenceComponent', () => {
     expect(full.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('opens the licences of the components used in a dialog, starting with the web interface', async () => {
-    const host = create();
+  it('links to the page with the licences of the components used, by an absolute path', () => {
+    const link = create().querySelector('#licence-third-party-link') as HTMLAnchorElement;
 
-    (host.querySelector('#licence-third-party-link') as HTMLButtonElement).click();
-    await renderAll(fixture);
-
-    expect(modalAccessibleName()).toBe('Licences of the components used');
-    TestBed.inject(HttpTestingController).expectOne('/assets/licences/web.txt').flush('web');
-    TestBed.inject(NgbModal).dismissAll();
+    expect(link.getAttribute('href')).toBe('/licence/third-party');
+    expect(link.getAttribute('target')).toBeNull();
   });
 
   it('offers a way back into the app', () => {

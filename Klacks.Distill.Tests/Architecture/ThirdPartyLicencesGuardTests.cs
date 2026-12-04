@@ -7,7 +7,7 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// The licence files shown in the dialog "Licences of the components used" stay in step with the dependencies: every NuGet
+/// The licence files shown on the page "Licences of the components used" stay in step with the dependencies: every NuGet
 /// package the Api references (with its version; the design-time package excepted, it is not shipped) is listed in
 /// <c>server.txt</c>, and every npm package of the UI is listed in <c>web.txt</c>. Only direct references are checked; the
 /// transitive packages and the Go modules of the helper programs rely on the generator. A failure means: run

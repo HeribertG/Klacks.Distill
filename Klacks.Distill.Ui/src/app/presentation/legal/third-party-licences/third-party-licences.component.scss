@@ -1,8 +1,7 @@
-@use "../../../../assets/standard-styles/standard-modal.scss";
+@use "../../auth/auth-card";
 
-.intro,
-.section-hint {
-  margin: 0 0 12px;
+.container {
+  width: min(900px, calc(100% - 2rem));
 }
 
 .section-hint,
@@ -28,14 +27,16 @@
 }
 
 .licence-text {
-  max-height: 55vh;
   margin: 0;
   padding: 12px;
-  overflow: auto;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   font-size: var(--fontSizeSmall);
   border: 1px solid var(--cardBorderColor);
   border-radius: 4px;
   color: var(--standartTextColor);
+}
+
+.licence-back {
+  margin: 16px 0 32px;
 }

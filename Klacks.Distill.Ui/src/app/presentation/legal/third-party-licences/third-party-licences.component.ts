@@ -1,35 +1,35 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Dialog with the licence texts of the third-party components Distill ships: one switch each for the web interface, the server
- * and the helper programs for linked devices. The text of the chosen part is read when it is first shown and put into the page
- * by interpolation only, never as markup.
+ * Page "Licences of the components used", open without a session, in the card look of the licence page: one switch each for
+ * the web interface, the server and the helper programs for linked devices. The text of the chosen part is read when it is
+ * first shown and put into the page by interpolation only, never as markup.
  * @param section - The part that is shown
  * @param state - Loading, the text, or failed
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ThirdPartyLicencesService } from '../../../application/licences/third-party-licences.service';
+import { AppPaths } from '../../../domain/constants/app-paths.constants';
 import { THIRD_PARTY_LICENCE_SECTIONS } from '../../../domain/constants/third-party-licences.constants';
 import { ThirdPartyLicenceSection } from '../../../domain/models/licences/third-party-licence-section.type';
-import { SECTION_HINT_KEYS, SECTION_LABEL_KEYS, THIRD_PARTY_LICENCES_TITLE_ID } from './third-party-licences-dialog.constants';
+import { SECTION_HINT_KEYS, SECTION_LABEL_KEYS } from './third-party-licences.constants';
 import { LicenceTextState } from './licence-text-state.type';
 
 @Component({
-  selector: 'app-third-party-licences-dialog',
-  imports: [TranslateModule],
-  templateUrl: './third-party-licences-dialog.component.html',
-  styleUrl: './third-party-licences-dialog.component.scss',
+  selector: 'app-third-party-licences',
+  imports: [TranslateModule, RouterLink],
+  templateUrl: './third-party-licences.component.html',
+  styleUrl: './third-party-licences.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ThirdPartyLicencesDialogComponent implements OnInit {
+export class ThirdPartyLicencesComponent implements OnInit {
   private readonly licences = inject(ThirdPartyLicencesService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly activeModal = inject(NgbActiveModal);
 
-  readonly titleId = THIRD_PARTY_LICENCES_TITLE_ID;
+  readonly licencePath = `/${AppPaths.LICENCE}`;
   readonly sections = THIRD_PARTY_LICENCE_SECTIONS;
   readonly labelKeys = SECTION_LABEL_KEYS;
   readonly hintKeys = SECTION_HINT_KEYS;
@@ -54,9 +54,5 @@ export class ThirdPartyLicencesDialogComponent implements OnInit {
           if (this.section() === section) this.state.set({ kind: 'failed' });
         },
       });
-  }
-
-  close(): void {
-    this.activeModal.close();
   }
 }

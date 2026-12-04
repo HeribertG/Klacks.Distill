@@ -3,26 +3,24 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { provideRouter } from '@angular/router';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
-import { ThirdPartyLicencesDialogComponent } from './third-party-licences-dialog.component';
+import { ThirdPartyLicencesComponent } from './third-party-licences.component';
 
-describe('ThirdPartyLicencesDialogComponent', () => {
-  let fixture: ComponentFixture<ThirdPartyLicencesDialogComponent>;
+describe('ThirdPartyLicencesComponent', () => {
+  let fixture: ComponentFixture<ThirdPartyLicencesComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
-  let activeModal: { close: ReturnType<typeof vi.fn> };
 
   const open = async (): Promise<void> => {
-    activeModal = { close: vi.fn() };
     TestBed.configureTestingModule({
-      imports: [ThirdPartyLicencesDialogComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: NgbActiveModal, useValue: activeModal }, englishTranslation()],
+      imports: [ThirdPartyLicencesComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), englishTranslation()],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(ThirdPartyLicencesDialogComponent);
+    fixture = TestBed.createComponent(ThirdPartyLicencesComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
   };
@@ -34,10 +32,10 @@ describe('ThirdPartyLicencesDialogComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('is titled, shows the web interface first and says it is loading until the text arrives', async () => {
+  it('is titled with a heading, shows the web interface first and says it is loading until the text arrives', async () => {
     await open();
 
-    expect(textOf(host.querySelector('#third-party-licences-title'))).toBe('Licences of the components used');
+    expect(textOf(host.querySelector('h1'))).toBe('Licences of the components used');
     expect(host.querySelector('#third-party-section-web')?.getAttribute('aria-pressed')).toBe('true');
     expect(host.querySelector('#third-party-loading')).not.toBeNull();
 
@@ -90,12 +88,10 @@ describe('ThirdPartyLicencesDialogComponent', () => {
     expect(host.querySelector('#third-party-text')?.textContent).toBe('web');
   });
 
-  it('closes with its one button', async () => {
+  it('leads back to the licence page', async () => {
     await open();
     http.expectOne('/assets/licences/web.txt').flush('web');
 
-    (host.querySelector('#third-party-close') as HTMLButtonElement).click();
-
-    expect(activeModal.close).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('#third-party-back-link')?.getAttribute('href')).toBe('/licence');
   });
 });

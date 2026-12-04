@@ -1,0 +1,32 @@
+<div class="background">
+  <main class="container first">
+    <h1 class="auth-title">{{ 'third-party.title' | translate }}</h1>
+
+    <p>{{ 'third-party.intro' | translate }}</p>
+    <div class="sections" role="group" [attr.aria-label]="'third-party.sections-label' | translate">
+      @for (option of sections; track option) {
+        <button
+          type="button"
+          class="btn section-btn"
+          [id]="'third-party-section-' + option"
+          [class.active]="option === section()"
+          [attr.aria-pressed]="option === section()"
+          (click)="show(option)"
+        >{{ labelKeys[option] | translate }}</button>
+      }
+    </div>
+    <p class="section-hint">{{ hintKeys[section()] | translate }}</p>
+    @let current = state();
+    @if (current.kind === 'loaded') {
+      <pre class="licence-text" id="third-party-text" tabindex="0" role="region" [attr.aria-label]="labelKeys[section()] | translate">{{ current.text }}</pre>
+    } @else if (current.kind === 'failed') {
+      <p class="status" id="third-party-failed" role="alert">{{ 'third-party.load-failed' | translate }}</p>
+    } @else {
+      <p class="status" id="third-party-loading" role="status">{{ 'third-party.loading' | translate }}</p>
+    }
+
+    <p class="licence-back">
+      <a id="third-party-back-link" [routerLink]="licencePath">{{ 'licence.back' | translate }}</a>
+    </p>
+  </main>
+</div>

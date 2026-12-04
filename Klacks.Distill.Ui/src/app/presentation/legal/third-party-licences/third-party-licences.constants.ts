@@ -2,8 +2,6 @@
 
 import { ThirdPartyLicenceSection } from '../../../domain/models/licences/third-party-licence-section.type';
 
-export const THIRD_PARTY_LICENCES_TITLE_ID = 'third-party-licences-title';
-
 export const SECTION_LABEL_KEYS: Readonly<Record<ThirdPartyLicenceSection, string>> = {
   web: 'third-party.section.web',
   server: 'third-party.section.server',

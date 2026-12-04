@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Licence texts of the third-party components for the licence dialog. Each file is read once per page view; a failed read
+ * Licence texts of the third-party components for the page "Licences of the components used". Each file is read once per page view; a failed read
  * is not kept, so the next opening tries again.
  * @param section - Which file: the web interface, the server or the helper programs
  */

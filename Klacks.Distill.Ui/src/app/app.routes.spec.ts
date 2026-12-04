@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { routes } from './app.routes';
 import { LicenceComponent } from './presentation/legal/licence/licence.component';
+import { ThirdPartyLicencesComponent } from './presentation/legal/third-party-licences/third-party-licences.component';
 import { SettingsComponent } from './presentation/workplace/settings/settings.component';
 
 describe('the routes of the settings page', () => {
@@ -46,5 +47,13 @@ describe('the licence route', () => {
     expect(licence?.canActivate).toBeUndefined();
     expect(licence?.children).toBeUndefined();
     expect(await licence?.loadComponent?.()).toBe(LicenceComponent);
+  });
+
+  it('opens the licences of the components used without a session too', async () => {
+    const thirdParty = routes.find((route) => route.path === 'licence/third-party');
+
+    expect(thirdParty?.canActivate).toBeUndefined();
+    expect(thirdParty?.children).toBeUndefined();
+    expect(await thirdParty?.loadComponent?.()).toBe(ThirdPartyLicencesComponent);
   });
 });

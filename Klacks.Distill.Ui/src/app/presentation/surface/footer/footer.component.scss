@@ -10,27 +10,16 @@
   color: var(--colorLabel);
 }
 
-.footer-link-button {
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-
-.app-footer a,
-.footer-link-button {
+.app-footer a {
   color: var(--colorLabel);
   text-decoration: underline;
 }
 
-.app-footer a:hover,
-.footer-link-button:hover {
+.app-footer a:hover {
   color: var(--standartTextColor);
 }
 
-.app-footer a:focus-visible,
-.footer-link-button:focus-visible {
+.app-footer a:focus-visible {
   outline: 2px solid var(--colorFocus);
   outline-offset: 2px;
 }
