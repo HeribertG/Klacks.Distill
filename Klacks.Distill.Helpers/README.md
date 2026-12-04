@@ -1,8 +1,8 @@
 # Klacks Distill Helpers
 
 Listening-only helper programs, part of Klacks Distill: they live in the folder `Klacks.Distill.Helpers/` of the `Klacks.Distill`
-repository and the binaries are built from this folder. `distill-wa` (WhatsApp, whatsmeow) and `distill-signal`
-(Signal, signalmeow). Each one stays inert until the user links an account; it then acts as an extra device of that account and delivers
+repository and the binaries are built from this folder. Built: `distill-wa` (WhatsApp, whatsmeow). Planned: a Signal helper
+(signalmeow, working name `distill-sm`). Each one stays inert until the user links an account; it then acts as an extra device of that account and delivers
 only messages addressed to the owner to Distill over stdin/stdout (contract: `contract/helper-contract.md`). Licence: AGPL-3.0-only.
 
 Not affiliated with, endorsed by or sponsored by WhatsApp, Meta or Signal.
@@ -90,6 +90,9 @@ hashes differ. `dist\MANIFEST.txt` holds the commit, the pinned library version 
 `scripts\build-release_test.ps1` checks the result (hashes, build settings, library pin, and on Windows ARM64 the start probe).
 The binary embeds the commit and its time, so every commit gives other hashes: build at exactly the commit you install. The
 CI step "release build hash" prints the SHA-256 of the linux/amd64 binary of the same commit; it must equal the manifest line.
+Since the helpers live in the `Klacks.Distill` repository, the commit is a Distill commit: any Distill commit (also one that only
+changes the UI) gives other hashes, the clean-tree check covers the whole repository, and the CI runs by itself only for commits
+that touch this folder or the contract; for another commit start it by hand (`workflow_dispatch`).
 
 ## Installing
 
