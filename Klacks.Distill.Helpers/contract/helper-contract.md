@@ -2,7 +2,8 @@
 
 Contract version: **1.0**
 
-This is the only thing the Distill core knows about a helper. A helper is an optional, separately built program that links to one
+This is the only thing the Distill core knows about a helper. A helper is a separate program, part of Distill and built from
+the folder `Klacks.Distill.Helpers/` of this repository; it stays inert until the user links an account, and then links to one
 account of a messaging network as an extra device, listens, and delivers the messages that are addressed to the owner. It never
 sends anything on its own initiative except what its network library needs to receive at all. The only two writes to the network
 that Distill ever asks for are `link` (registering this device) and `unlink` (logging it out again).
@@ -52,8 +53,8 @@ and shows "helper rejected".
 
 | `t` | Fields | Meaning |
 |---|---|---|
-| `start` | `contract`, `storePath`, `storeKey` (base64, 32 bytes), `idKey` (base64, 32 bytes), `deviceName`, `previewEnabled`, `logLevel` | First line, exactly once, after `hello`. The helper opens or creates its encrypted store with `storeKey`, keeps both keys in memory only, and answers `state`. Before `start` every other command is answered `error notStarted`. |
-| `link` | `method` (`qr` \| `code`), `phone` (E.164, `+` and 8–15 digits, only for `code`) | Starts linking on an empty store; answers `linkStep` (one or more), then `linked` or `linkFailed`. |
+| `start` | `contract`, `storePath`, `storeKey` (base64, 32 bytes), `idKey` (base64, 32 bytes), `deviceName`, `previewEnabled`, `logLevel` | First line, exactly once, after `hello`. The helper opens or creates its encrypted store with `storeKey`, keeps both keys in memory only, and answers `state`. Before `start` every other command is answered `error notStarted`, except `shutdown`: a `shutdown` before `start` is answered `bye` and the helper exits 0 (Distill's helper probe sends exactly that: it reads `hello`, sends `shutdown`, never `start`). |
+| `link` | `method` (`qr` \| `code`), `phone` (E.164, `+` and 8–15 digits, only for `code`) | Starts linking on an empty store; answers `linkStep` (one or more), then `linked` or `linkFailed`. After `linkFailed` with reason `businessAccount` the helper ends by itself, see section 4. |
 | `cancelLink` | – | Ends a pending link; answers `linkFailed cancelled`. |
 | `connect` | `mode` (`drain` \| `stay`), `maxSeconds` (drain only) | `drain`: connect, deliver what the network queued, disconnect when the queue is complete plus 5 seconds of quiet or after `maxSeconds`, answer `drained {count, completed}`. `stay`: stay connected until `disconnect`. |
 | `disconnect` | – | Clean disconnect. |
@@ -85,6 +86,9 @@ ignores a `drained` that still follows.
 | `unlinked` | `confirmed` |
 | `error` | `code` (`unknownCommand`, `badCommand`, `notStarted`, `storeLocked`, `storeUnreadable`, `storeModeTooWide`, `internal`) |
 | `bye` | – |
+
+After `linkFailed` with reason `businessAccount` the helper has deleted the business device from its store; it writes `bye` and exits 0
+without waiting for a command. Distill needs no `shutdown` then and counts that exit as no crash.
 
 Terminal states: after `outdated`, `loggedOut`, `keysInUse` and `tempBanned` (until `until`) Distill does not restart the helper.
 After `loggedOut` the helper deletes its store's device keys (its library does) and exits; Distill deletes the store folder.

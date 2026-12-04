@@ -68,7 +68,7 @@ func TestEveryCopyHasDistillsGitBlobID(t *testing.T) {
 
 func TestTheSourceIsThePinnedDistillCommit(t *testing.T) {
 	source, _ := Files.ReadFile("SOURCE")
-	if strings.TrimSpace(string(source)) != "535f19b57416b4eeb82fbdef555f15ab39735ed6" {
+	if strings.TrimSpace(string(source)) != "f88dcf99c46f7c714de33e827a2f84200ec4abc9" {
 		t.Fatalf("contract source is %q", source)
 	}
 }
