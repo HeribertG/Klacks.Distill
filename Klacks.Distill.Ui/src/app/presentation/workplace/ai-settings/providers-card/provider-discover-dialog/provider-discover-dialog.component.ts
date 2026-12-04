@@ -48,12 +48,13 @@ import {
   IMPORT_STATUS_TEXT_KEYS,
   UNREACHABLE,
 } from './provider-discover.constants';
+import { ExplanationComponent } from '../../../../shared/explanation/explanation.component';
 
 const IMPORTED_KEY = 'ai-settings.provider.discover-imported';
 
 @Component({
   selector: 'app-provider-discover-dialog',
-  imports: [TranslateModule, FaIconComponent],
+  imports: [TranslateModule, FaIconComponent, ExplanationComponent],
   templateUrl: './provider-discover-dialog.component.html',
   styleUrl: './provider-discover-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

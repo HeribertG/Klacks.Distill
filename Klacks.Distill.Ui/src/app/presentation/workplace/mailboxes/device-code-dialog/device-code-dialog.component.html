@@ -4,7 +4,11 @@
 
 <div class="modal-body">
   @if (openLinks()) {
-    <p class="open-links-intro">{{ 'device-code.open-links.intro' | translate }}</p>
+    <app-explanation
+      explanationId="device-code-open-links-intro"
+      [title]="'device-code.open-links.intro-title' | translate"
+      [text]="'device-code.open-links.intro' | translate"
+    />
   }
   @if (signIn.started(); as started) {
     @if (showCode()) {
@@ -35,7 +39,11 @@
       <p class="hint valid-until">{{ 'device-code.valid-until' | translate: { time: (started.expiresUtc | timeOfDay: language()) } }}</p>
       <p class="hint abandon-hint">{{ 'device-code.abandon-hint' | translate }}</p>
       @if (openLinks()) {
-        <p class="hint redirect-hint">{{ 'device-code.open-links.redirect-hint' | translate }}</p>
+        <app-explanation
+          explanationId="device-code-open-links-redirect-hint"
+          [title]="'device-code.open-links.redirect-hint-title' | translate"
+          [text]="'device-code.open-links.redirect-hint' | translate"
+        />
       }
     }
   }
@@ -72,6 +80,6 @@
     }
     <button type="button" class="btn cancel-btn" id="device-code-close" (click)="close()">{{ 'common.close' | translate }}</button>
   } @else {
-    <button type="button" class="btn cancel-btn" id="device-code-close" [disabled]="closing()" (click)="close()">{{ 'common.cancel' | translate }}</button>
+    <button type="button" class="btn cancel-btn" id="device-code-close" ngbAutofocus [disabled]="closing()" (click)="close()">{{ 'common.cancel' | translate }}</button>
   }
 </div>

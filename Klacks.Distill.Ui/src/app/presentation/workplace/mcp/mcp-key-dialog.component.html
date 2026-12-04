@@ -66,7 +66,11 @@
           />
           <label class="form-check-label" for="mcp-key-masking-masked">{{ 'mcp.dialog.masking-masked' | translate }}</label>
         </div>
-        <small class="hint" id="mcp-key-masking-masked-hint">{{ 'mcp.dialog.masking-masked-hint' | translate }}</small>
+        <app-explanation
+          explanationId="mcp-key-masking-masked-hint"
+          [title]="'mcp.dialog.masking-masked-hint-title' | translate"
+          [text]="'mcp.dialog.masking-masked-hint' | translate"
+        />
         <div class="form-check">
           <input
             class="form-check-input"

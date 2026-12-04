@@ -35,12 +35,13 @@ import { UsernameHintComponent } from '../../../shared/username-hint/username-hi
 import { ToastService } from '../../../toast/toast.service';
 import { MastodonRefusalComponent } from '../mastodon-refusal/mastodon-refusal.component';
 import { MastodonTokenTarget } from './mastodon-token-target.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const DONE_KEY = 'mastodon-token.done';
 
 @Component({
   selector: 'app-mastodon-token-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, MastodonRefusalComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, MastodonRefusalComponent, ExplanationComponent],
   templateUrl: './mastodon-token-dialog.component.html',
   styleUrl: './mastodon-token-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

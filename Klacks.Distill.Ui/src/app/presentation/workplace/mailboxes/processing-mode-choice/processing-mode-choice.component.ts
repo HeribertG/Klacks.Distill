@@ -20,10 +20,11 @@ import { TranslateModule } from '@ngx-translate/core';
 import { DISTILL_MODE, NOTIFY_ONLY_MODE } from '../../../../domain/constants/source-kinds.constants';
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
 import { AI_NOT_ALLOWED_KEY, DISTILL_HINT_KEY, PREVIEW_HINT_KEY } from '../processing-mode-text-keys.constants';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-processing-mode-choice',
-  imports: [TranslateModule],
+  imports: [TranslateModule, ExplanationComponent],
   templateUrl: './processing-mode-choice.component.html',
   styleUrl: './processing-mode-choice.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

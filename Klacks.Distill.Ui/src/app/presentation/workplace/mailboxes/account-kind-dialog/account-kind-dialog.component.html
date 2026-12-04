@@ -19,13 +19,21 @@
     <button type="button" class="btn normal-btn choice-button" id="account-kind-slack" aria-describedby="account-kind-slack-hint" (click)="chooseSlack()">
       {{ 'account-kind.slack' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-slack-hint">{{ 'account-kind.slack-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-slack-hint"
+      [title]="'account-kind.slack-hint-title' | translate"
+      [text]="'account-kind.slack-hint' | translate"
+    />
   </div>
   <div class="choice">
     <button type="button" class="btn normal-btn choice-button" id="account-kind-telegram" aria-describedby="account-kind-telegram-hint" (click)="chooseTelegram()">
       {{ 'account-kind.telegram' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-telegram-hint">{{ 'account-kind.telegram-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-telegram-hint"
+      [title]="'account-kind.telegram-hint-title' | translate"
+      [text]="'account-kind.telegram-hint' | translate"
+    />
   </div>
   <div class="choice">
     <button
@@ -38,7 +46,11 @@
     >
       {{ 'account-kind.whatsapp' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-whatsapp-hint">{{ 'account-kind.whatsapp-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-whatsapp-hint"
+      [title]="'account-kind.whatsapp-hint-title' | translate"
+      [text]="'account-kind.whatsapp-hint' | translate"
+    />
     <p class="choice-hint choice-state" id="account-kind-whatsapp-state" role="status" aria-live="polite">
       @if (whatsAppUnavailableKey(); as key) {
         {{ key | translate: { network: whatsAppNetwork } }}
@@ -56,7 +68,11 @@
     >
       {{ 'account-kind.signal' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-signal-hint">{{ 'account-kind.signal-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-signal-hint"
+      [title]="'account-kind.signal-hint-title' | translate"
+      [text]="'account-kind.signal-hint' | translate"
+    />
     <p class="choice-hint choice-state" id="account-kind-signal-state" role="status" aria-live="polite">
       @if (signalUnavailableKey(); as key) {
         {{ key | translate: { network: signalNetwork } }}
@@ -67,7 +83,11 @@
     <button type="button" class="btn normal-btn choice-button" id="account-kind-mastodon" aria-describedby="account-kind-mastodon-hint" (click)="chooseMastodon()">
       {{ 'account-kind.mastodon' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-mastodon-hint">{{ 'account-kind.mastodon-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-mastodon-hint"
+      [title]="'account-kind.mastodon-hint-title' | translate"
+      [text]="'account-kind.mastodon-hint' | translate"
+    />
   </div>
   <div class="choice">
     <button
@@ -79,7 +99,11 @@
     >
       {{ 'account-kind.hacker-news' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-hacker-news-hint">{{ 'account-kind.hacker-news-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-hacker-news-hint"
+      [title]="'account-kind.hacker-news-hint-title' | translate"
+      [text]="'account-kind.hacker-news-hint' | translate"
+    />
   </div>
   <div class="choice">
     <button
@@ -91,13 +115,21 @@
     >
       {{ 'account-kind.discourse' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-discourse-hint">{{ 'account-kind.discourse-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-discourse-hint"
+      [title]="'account-kind.discourse-hint-title' | translate"
+      [text]="'account-kind.discourse-hint' | translate"
+    />
   </div>
   <div class="choice">
     <button type="button" class="btn normal-btn choice-button" id="account-kind-misskey" aria-describedby="account-kind-misskey-hint" (click)="chooseMisskey()">
       {{ 'account-kind.misskey' | translate }}
     </button>
-    <p class="choice-hint" id="account-kind-misskey-hint">{{ 'account-kind.misskey-hint' | translate }}</p>
+    <app-explanation
+      explanationId="account-kind-misskey-hint"
+      [title]="'account-kind.misskey-hint-title' | translate"
+      [text]="'account-kind.misskey-hint' | translate"
+    />
   </div>
 </div>
 <div class="modal-footer">

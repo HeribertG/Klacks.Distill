@@ -29,6 +29,7 @@ import { CopyState } from './copy-state.type';
 import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { DeviceCodeDialogRequest } from './device-code-dialog-request.type';
 import { DeviceCodeDialogResult } from './device-code-dialog-result.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const STARTING_KEY = 'device-code.status.starting';
 const WAITING_KEY = 'device-code.status.waiting';
@@ -37,7 +38,7 @@ const CLOSING_KEY = 'device-code.status.closing';
 
 @Component({
   selector: 'app-device-code-dialog',
-  imports: [TranslateModule, TimeOfDayPipe],
+  imports: [TranslateModule, TimeOfDayPipe, ExplanationComponent],
   providers: [DeviceCodeSignInService],
   templateUrl: './device-code-dialog.component.html',
   styleUrl: './device-code-dialog.component.scss',

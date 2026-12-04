@@ -31,13 +31,14 @@ import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { HACKER_NEWS_DISTILL_HINT_KEY } from '../processing-mode-text-keys.constants';
 import { HackerNewsAddResult } from './hacker-news-add-result.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const FINISH_ID = 'hacker-news-add-finish';
 const USER_NAME_ID = 'hacker-news-add-user-name';
 
 @Component({
   selector: 'app-hacker-news-add-dialog',
-  imports: [TranslateModule, ProcessingModeChoiceComponent],
+  imports: [TranslateModule, ProcessingModeChoiceComponent, ExplanationComponent],
   providers: [HackerNewsAddFlowService],
   templateUrl: './hacker-news-add-dialog.component.html',
   styleUrl: './hacker-news-add-dialog.component.scss',

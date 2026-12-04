@@ -49,7 +49,11 @@
           describedBy="provider-edit-key-hint provider-edit-error"
           [(value)]="apiKey"
         />
-        <div class="form-text" id="provider-edit-key-hint">{{ 'ai-settings.provider.key-hint' | translate }}</div>
+        <app-explanation
+          explanationId="provider-edit-key-hint"
+          [title]="'ai-settings.provider.key-hint-title' | translate"
+          [text]="'ai-settings.provider.key-hint' | translate"
+        />
       </div>
     }
 
@@ -82,13 +86,15 @@
         aria-describedby="provider-edit-address-hint"
         (input)="baseUrl.set(address.value)"
       />
-      <div class="form-text" id="provider-edit-address-hint">
-        @if (provider()?.baseUrl === null) {
-          {{ 'ai-settings.provider.address-required-hint' | translate }}
-        } @else {
-          {{ 'ai-settings.provider.address-hint' | translate }}
-        }
-      </div>
+      @if (provider()?.baseUrl === null) {
+        <div class="form-text" id="provider-edit-address-hint">{{ 'ai-settings.provider.address-required-hint' | translate }}</div>
+      } @else {
+        <app-explanation
+          explanationId="provider-edit-address-hint"
+          [title]="'ai-settings.provider.address-hint-title' | translate"
+          [text]="'ai-settings.provider.address-hint' | translate"
+        />
+      }
     </div>
 
     <div class="field">

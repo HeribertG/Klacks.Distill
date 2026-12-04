@@ -33,10 +33,11 @@ import { apiKeyIdentity } from '../../../../../domain/helpers/secret-identity.he
 import { PasswordInputComponent } from '../../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../../toast/toast.service';
+import { ExplanationComponent } from '../../../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-provider-add-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent],
   templateUrl: './provider-add-dialog.component.html',
   styleUrl: './provider-add-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

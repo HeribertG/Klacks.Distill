@@ -403,9 +403,9 @@ describe('DeviceCodeDialogComponent', () => {
       await startOpenLinks();
 
       expect(textOf(el('.modal-title'))).toBe('Set up opening in Outlook: Outlook');
-      expect(textOf(el('.open-links-intro'))).toContain('Read user basic mail');
-      expect(textOf(el('.open-links-intro'))).toContain('not the text, the preview and the attachments');
-      expect(textOf(el('.redirect-hint'))).toContain('redirect_uri');
+      expect(textOf(el('#device-code-open-links-intro'))).toContain('Read user basic mail');
+      expect(textOf(el('#device-code-open-links-intro'))).toContain('not the text, the preview and the attachments');
+      expect(textOf(el('#device-code-open-links-redirect-hint'))).toContain('redirect_uri');
       expect(textOf(host.querySelectorAll('.steps li')[2])).toContain('allow "Read user basic mail"');
       expect(el('#device-code-value').textContent).toBe('ABCD-EFGH');
     });
@@ -436,8 +436,8 @@ describe('DeviceCodeDialogComponent', () => {
     it('shows none of it for a renewal and for a new mailbox', async () => {
       await startNew();
 
-      expect(el('.open-links-intro')).toBeNull();
-      expect(el('.redirect-hint')).toBeNull();
+      expect(el('#device-code-open-links-intro')).toBeNull();
+      expect(el('#device-code-open-links-redirect-hint')).toBeNull();
       expect(textOf(el('.modal-title'))).toBe('Sign in with Microsoft: Privat');
       expect(textOf(host.querySelectorAll('.steps li')[2])).toBe('Sign in there with exactly the Microsoft account of this mailbox and allow access. This window then continues by itself.');
     });

@@ -22,10 +22,11 @@ import { COMMON_SAVED_KEY } from '../../../../../domain/constants/common-keys.co
 import { AiSettingsLimits } from '../../../../../domain/constants/ai-settings-limits.constants';
 import { modelFormErrorKey, suggestModelId } from '../../../../../domain/helpers/model-form.helper';
 import { ToastService } from '../../../../toast/toast.service';
+import { ExplanationComponent } from '../../../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-model-add-dialog',
-  imports: [TranslateModule],
+  imports: [TranslateModule, ExplanationComponent],
   templateUrl: './model-add-dialog.component.html',
   styleUrl: './model-add-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

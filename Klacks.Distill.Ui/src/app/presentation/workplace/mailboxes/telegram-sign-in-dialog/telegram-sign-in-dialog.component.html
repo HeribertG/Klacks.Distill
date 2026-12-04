@@ -120,20 +120,29 @@
           />
           <small id="telegram-sign-in-name-hint" class="hint">{{ 'telegram-sign-in.entry.name-hint' | translate }}</small>
         </div>
-        <p class="hint" id="telegram-sign-in-entry-stored">{{ 'telegram-sign-in.entry.stored' | translate }}</p>
+        <app-explanation
+          explanationId="telegram-sign-in-entry-stored"
+          [title]="'telegram-sign-in.entry.stored-title' | translate"
+          [text]="'telegram-sign-in.entry.stored' | translate"
+        />
       </form>
     }
     @case ('phone') {
       <form id="telegram-sign-in-phone-form" (submit)="requestCode($event)" novalidate>
         <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.phone.title' | translate }}</h3>
         @if (renewing()) {
-          <p class="hint renew-hint">{{ 'telegram-sign-in.phone.renew-hint' | translate }}</p>
+          <app-explanation
+            explanationId="telegram-sign-in-phone-renew-hint"
+            [title]="'telegram-sign-in.phone.renew-hint-title' | translate"
+            [text]="'telegram-sign-in.phone.renew-hint' | translate"
+          />
         }
         <div class="field">
           <label class="form-label" for="telegram-sign-in-phone">{{ 'telegram-sign-in.phone.label' | translate }}</label>
           <input
             #phoneInput
             id="telegram-sign-in-phone"
+            ngbAutofocus
             class="form-control"
             type="tel"
             inputmode="tel"
@@ -238,10 +247,22 @@
             <p class="warning old-device-failed" role="note">{{ 'telegram-sign-in.done.old-device-failed' | translate }}</p>
           }
         }
-        <p>{{ 'telegram-sign-in.done.no-ai' | translate }}</p>
-        <p>{{ 'telegram-sign-in.done.device' | translate }}</p>
+        <app-explanation
+          explanationId="telegram-sign-in-done-no-ai"
+          [title]="'telegram-sign-in.done.no-ai-title' | translate"
+          [text]="'telegram-sign-in.done.no-ai' | translate"
+        />
+        <app-explanation
+          explanationId="telegram-sign-in-done-device"
+          [title]="'telegram-sign-in.done.device-title' | translate"
+          [text]="'telegram-sign-in.done.device' | translate"
+        />
         @if (!completed.renewed) {
-          <p class="hint">{{ 'telegram-sign-in.done.preview' | translate }}</p>
+          <app-explanation
+            explanationId="telegram-sign-in-done-preview"
+            [title]="'telegram-sign-in.done.preview-title' | translate"
+            [text]="'telegram-sign-in.done.preview' | translate"
+          />
           <p class="hint">{{ 'telegram-sign-in.done.first-pass' | translate }}</p>
         }
       }

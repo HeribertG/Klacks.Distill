@@ -44,10 +44,11 @@ import { ProviderForm } from '../../../../../domain/models/llm/provider-form.int
 import { PasswordInputComponent } from '../../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../../toast/toast.service';
+import { ExplanationComponent } from '../../../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-provider-edit-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent],
   templateUrl: './provider-edit-dialog.component.html',
   styleUrl: './provider-edit-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

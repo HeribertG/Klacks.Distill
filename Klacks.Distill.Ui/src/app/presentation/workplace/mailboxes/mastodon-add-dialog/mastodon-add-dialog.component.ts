@@ -64,6 +64,7 @@ import { ProcessingModeChoiceComponent } from '../processing-mode-choice/process
 import { MASTODON_BOT_MESSAGES_HINT_KEY, MASTODON_DISTILL_HINT_KEY } from '../processing-mode-text-keys.constants';
 import { MastodonAddResult } from './mastodon-add-result.interface';
 import { MastodonAddStep } from './mastodon-add-step.type';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const NUMBERED_STEPS: readonly MastodonAddStep[] = ['about', 'create', 'connect'];
 const DONE_STEP: MastodonAddStep = 'done';
@@ -85,6 +86,7 @@ const STEP_FOCUS_IDS: Partial<Record<MastodonAddStep, string>> = {
     ProcessingModeChoiceComponent,
     BotMessagesSwitchComponent,
     MastodonRefusalComponent,
+    ExplanationComponent,
   ],
   providers: [MastodonAddFlowService],
   templateUrl: './mastodon-add-dialog.component.html',

@@ -36,12 +36,13 @@ import { UsernameHintComponent } from '../../../shared/username-hint/username-hi
 import { ToastService } from '../../../toast/toast.service';
 import { SlackRefusalComponent } from '../slack-refusal/slack-refusal.component';
 import { SlackTokenTarget } from './slack-token-target.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const DONE_KEY = 'slack-token.done';
 
 @Component({
   selector: 'app-slack-token-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, SlackRefusalComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, SlackRefusalComponent, ExplanationComponent],
   templateUrl: './slack-token-dialog.component.html',
   styleUrl: './slack-token-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

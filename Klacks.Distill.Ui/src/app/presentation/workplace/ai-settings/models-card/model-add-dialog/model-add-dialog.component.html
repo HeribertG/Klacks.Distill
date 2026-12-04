@@ -3,7 +3,11 @@
     <h2 class="modal-title h5" id="model-add-title">{{ 'ai-settings.model.add-title' | translate }}</h2>
   </div>
   <div class="modal-body">
-    <p class="fields-explained">{{ 'ai-settings.model.fields-explained' | translate }}</p>
+    <app-explanation
+      explanationId="model-add-fields-explained"
+      [title]="'ai-settings.model.fields-explained-title' | translate"
+      [text]="'ai-settings.model.fields-explained' | translate"
+    />
 
     @if (providers().length === 0) {
       <p class="no-provider">{{ 'ai-settings.model.no-provider' | translate }}</p>
@@ -14,6 +18,7 @@
       <select
         class="form-select"
         id="model-add-provider"
+        ngbAutofocus
         #providerSelect
         (change)="providerChoice.set(providerSelect.value)"
       >

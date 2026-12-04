@@ -84,7 +84,7 @@ describe('McpKeyDialogComponent', () => {
       expect(has('#mcp-key-unmasked-warning')).toBe(false);
       expect(textOf(host)).toContain('A tool that already knows a name can search for it. Masking protects against casual reading');
       expect(textOf(host)).toContain('The key works for 90 days. At most 10 keys can be active at the same time.');
-      expect(host.querySelectorAll('button:not(.icon-command), a[href]').length).toBe(0);
+      expect(host.querySelectorAll('button:not(.icon-command):not(.explanation-toggle), a[href]').length).toBe(0);
     });
 
     it('needs a name of 1 to 60 characters and sends nothing without one', async () => {

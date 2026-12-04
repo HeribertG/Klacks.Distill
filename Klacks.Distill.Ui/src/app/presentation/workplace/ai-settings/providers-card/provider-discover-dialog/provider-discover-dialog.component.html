@@ -41,7 +41,11 @@
     @if (candidates().length === 0) {
       <p class="empty" id="provider-discover-empty">{{ 'ai-settings.provider.discover-empty' | translate }}</p>
     } @else {
-      <p class="note">{{ 'ai-settings.provider.discover-intro' | translate }}</p>
+      <app-explanation
+        explanationId="provider-discover-intro"
+        [title]="'ai-settings.provider.discover-intro-title' | translate"
+        [text]="'ai-settings.provider.discover-intro' | translate"
+      />
       <ul class="candidates" id="provider-discover-list">
         @for (candidate of candidates(); track candidate.providerId) {
           @let selectable = isSelectable(candidate);

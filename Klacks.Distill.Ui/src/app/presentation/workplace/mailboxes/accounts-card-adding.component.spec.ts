@@ -350,7 +350,7 @@ describe('AccountsCardComponent: adding and signing in', () => {
       http.expectOne({ method: 'POST', url: OPEN_LINKS }).flush(STARTED);
       await render();
       expect(textOf(inModal('.modal-title'))).toBe('Set up opening in Outlook: Outlook');
-      expect(textOf(inModal('.open-links-intro'))).toContain('Read user basic mail');
+      expect(textOf(inModal('#device-code-open-links-intro'))).toContain('Read user basic mail');
       (await ask()).flush({ accountId: 'm-1', renewed: true, mailboxVerified: true, openLinksEnabled: true }, { status: 200, statusText: 'OK' });
       await render();
       expect(textOf(inModal('#device-code-status'))).toBe('Done. Mails of this mailbox now open in Outlook on the web.');

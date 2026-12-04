@@ -10,11 +10,27 @@
   @switch (step()) {
     @case ('about') {
       <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1" ngbAutofocus>{{ 'mastodon-add.about.title' | translate }}</h3>
-      <p>{{ 'mastodon-add.about.reads' | translate }}</p>
-      <p>{{ 'mastodon-add.about.never' | translate }}</p>
+      <app-explanation
+        explanationId="mastodon-add-about-reads"
+        [title]="'mastodon-add.about.reads-title' | translate"
+        [text]="'mastodon-add.about.reads' | translate"
+      />
+      <app-explanation
+        explanationId="mastodon-add-about-never"
+        [title]="'mastodon-add.about.never-title' | translate"
+        [text]="'mastodon-add.about.never' | translate"
+      />
       <p class="hint">{{ 'mastodon-add.about.rights' | translate }}</p>
-      <p class="note" role="note">{{ 'mastodon-add.about.not-seen' | translate }}</p>
-      <p class="hint">{{ 'mastodon-add.about.ai' | translate }}</p>
+      <app-explanation
+        explanationId="mastodon-add-about-not-seen"
+        [title]="'mastodon-add.about.not-seen-title' | translate"
+        [text]="'mastodon-add.about.not-seen' | translate"
+      />
+      <app-explanation
+        explanationId="mastodon-add-about-ai"
+        [title]="'mastodon-add.about.ai-title' | translate"
+        [text]="'mastodon-add.about.ai' | translate"
+      />
     }
     @case ('create') {
       <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1">{{ 'mastodon-add.create.title' | translate }}</h3>
@@ -72,7 +88,11 @@
             (input)="setInstance(instanceInput.value)"
             (blur)="checkInstance()"
           />
-          <small id="mastodon-add-instance-hint" class="hint">{{ 'mastodon-add.instance.hint' | translate }}</small>
+          <app-explanation
+            explanationId="mastodon-add-instance-hint"
+            [title]="'mastodon-add.instance.hint-title' | translate"
+            [text]="'mastodon-add.instance.hint' | translate"
+          />
         </div>
         <div class="field">
           <app-username-hint [username]="tokenIdentity()" />
@@ -130,7 +150,11 @@
         } @else {
           <p class="warning done-scopes-unproven" role="note">{{ 'mastodon-add.done.scopes-unproven' | translate }}</p>
         }
-        <p class="hint">{{ 'mastodon-add.done.first-pass' | translate: retentionParams }}</p>
+        <app-explanation
+          explanationId="mastodon-add-done-first-pass"
+          [title]="'mastodon-add.done.first-pass-title' | translate"
+          [text]="'mastodon-add.done.first-pass' | translate: retentionParams"
+        />
       }
     }
   }

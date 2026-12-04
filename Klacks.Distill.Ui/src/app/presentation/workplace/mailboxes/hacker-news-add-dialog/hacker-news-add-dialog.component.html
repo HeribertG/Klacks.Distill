@@ -7,19 +7,32 @@
     <h3 class="step-title h6" id="hacker-news-add-heading">{{ 'hacker-news-add.done.title' | translate }}</h3>
     <p class="result-ok">{{ 'hacker-news-add.done.connected' | translate: { name: created.userName } }}</p>
     <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'hacker-news-add.done.mode-notify' : 'hacker-news-add.done.mode-distill') | translate }}</p>
-    <p class="hint">{{ 'hacker-news-add.done.first-pass' | translate }}</p>
+    <app-explanation
+      explanationId="hacker-news-add-done-first-pass"
+      [title]="'hacker-news-add.done.first-pass-title' | translate"
+      [text]="'hacker-news-add.done.first-pass' | translate"
+    />
   } @else {
     <form id="hacker-news-add-form" (submit)="submit($event)" novalidate>
       <h3 class="step-title h6" id="hacker-news-add-heading">{{ 'hacker-news-add.about.title' | translate }}</h3>
-      <p>{{ 'hacker-news-add.about.reads' | translate }}</p>
+      <app-explanation
+        explanationId="hacker-news-add-about-reads"
+        [title]="'hacker-news-add.about.reads-title' | translate"
+        [text]="'hacker-news-add.about.reads' | translate"
+      />
       <p>{{ 'hacker-news-add.about.never' | translate }}</p>
       <p class="hint">{{ 'hacker-news-add.about.public' | translate }}</p>
-      <p class="hint">{{ 'hacker-news-add.about.ai' | translate }}</p>
+      <app-explanation
+        explanationId="hacker-news-add-about-ai"
+        [title]="'hacker-news-add.about.ai-title' | translate"
+        [text]="'hacker-news-add.about.ai' | translate"
+      />
       <div class="field">
         <label class="form-label" for="hacker-news-add-user-name">{{ 'hacker-news-add.user-name.label' | translate }}</label>
         <input
           #userNameInput
           id="hacker-news-add-user-name"
+          ngbAutofocus
           class="form-control"
           type="text"
           name="hacker-news-user-name"
@@ -33,7 +46,11 @@
           aria-describedby="hacker-news-add-user-name-hint hacker-news-add-error"
           (input)="setUserName(userNameInput.value)"
         />
-        <small id="hacker-news-add-user-name-hint" class="hint">{{ 'hacker-news-add.user-name.hint' | translate }}</small>
+        <app-explanation
+          explanationId="hacker-news-add-user-name-hint"
+          [title]="'hacker-news-add.user-name.hint-title' | translate"
+          [text]="'hacker-news-add.user-name.hint' | translate"
+        />
       </div>
       <div class="field">
         <label class="form-label" for="hacker-news-add-name">{{ 'hacker-news-add.name.label' | translate }}</label>

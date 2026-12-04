@@ -3,7 +3,11 @@
     <h2 class="modal-title h5" id="slack-token-title">{{ 'slack-token.title' | translate: { name: target()?.displayName } }}</h2>
   </div>
   <div class="modal-body">
-    <p class="hint" id="slack-token-intro">{{ 'slack-token.renew-intro' | translate }}</p>
+    <app-explanation
+      explanationId="slack-token-intro"
+      [title]="'slack-token.renew-intro-title' | translate"
+      [text]="'slack-token.renew-intro' | translate"
+    />
     <p class="hint">{{ 'slack-token.reinstall-hint' | translate }}</p>
 
     <div class="field">

@@ -15,15 +15,32 @@
     @case ('form') {
       <form id="discourse-add-form" (submit)="submit($event)" novalidate>
         <h3 class="step-title h6" id="discourse-add-heading">{{ 'discourse-add.about.title' | translate }}</h3>
-        <p>{{ 'discourse-add.about.reads' | translate }}</p>
-        <p>{{ 'discourse-add.about.never' | translate }}</p>
-        <p class="hint">{{ 'discourse-add.about.key' | translate }}</p>
-        <p class="hint">{{ 'discourse-add.about.ai' | translate }}</p>
+        <app-explanation
+          explanationId="discourse-add-about-reads"
+          [title]="'discourse-add.about.reads-title' | translate"
+          [text]="'discourse-add.about.reads' | translate"
+        />
+        <app-explanation
+          explanationId="discourse-add-about-never"
+          [title]="'discourse-add.about.never-title' | translate"
+          [text]="'discourse-add.about.never' | translate"
+        />
+        <app-explanation
+          explanationId="discourse-add-about-key"
+          [title]="'discourse-add.about.key-title' | translate"
+          [text]="'discourse-add.about.key' | translate"
+        />
+        <app-explanation
+          explanationId="discourse-add-about-ai"
+          [title]="'discourse-add.about.ai-title' | translate"
+          [text]="'discourse-add.about.ai' | translate"
+        />
         <div class="field">
           <label class="form-label" for="discourse-add-forum">{{ 'discourse-add.forum.label' | translate }}</label>
           <input
             #forumInput
             id="discourse-add-forum"
+            ngbAutofocus
             class="form-control"
             type="text"
             name="discourse-forum"
@@ -37,7 +54,11 @@
             aria-describedby="discourse-add-forum-hint discourse-add-error"
             (input)="setForum(forumInput.value)"
           />
-          <small id="discourse-add-forum-hint" class="hint">{{ 'discourse-add.forum.hint' | translate }}</small>
+          <app-explanation
+            explanationId="discourse-add-forum-hint"
+            [title]="'discourse-add.forum.hint-title' | translate"
+            [text]="'discourse-add.forum.hint' | translate"
+          />
         </div>
         <div class="field">
           <label class="form-label" for="discourse-add-name">{{ 'discourse-add.name.label' | translate }}</label>
@@ -123,9 +144,17 @@
       } @else {
         <p class="result-ok">{{ 'discourse-add.done.connected' | translate: { name: doneUser(), forum: doneForum() } }}</p>
         <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'discourse-add.done.mode-notify' : 'discourse-add.done.mode-distill') | translate }}</p>
-        <p class="hint">{{ 'discourse-add.done.first-pass' | translate }}</p>
+        <app-explanation
+          explanationId="discourse-add-done-first-pass"
+          [title]="'discourse-add.done.first-pass-title' | translate"
+          [text]="'discourse-add.done.first-pass' | translate"
+        />
       }
-      <p class="hint">{{ 'discourse-add.done.revoke' | translate }}</p>
+      <app-explanation
+        explanationId="discourse-add-done-revoke"
+        [title]="'discourse-add.done.revoke-title' | translate"
+        [text]="'discourse-add.done.revoke' | translate"
+      />
     }
   }
 

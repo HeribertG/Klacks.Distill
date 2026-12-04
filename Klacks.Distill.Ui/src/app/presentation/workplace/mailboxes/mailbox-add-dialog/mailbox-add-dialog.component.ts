@@ -55,6 +55,7 @@ import { MailboxServerDraft } from '../../../../domain/models/mailboxes/mailbox-
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { MailboxAddResult } from './mailbox-add-result.type';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const MICROSOFT_NOT_CONFIGURED_KEY = 'device-code.error.not-configured';
 const PASSWORD_MISSING_KEY = 'mailbox-password.error.empty';
@@ -68,7 +69,7 @@ const STEP_FOCUS_IDS: Partial<Record<MailboxAddStep, string>> = {
 
 @Component({
   selector: 'app-mailbox-add-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent],
   providers: [MailboxAddFlowService],
   templateUrl: './mailbox-add-dialog.component.html',
   styleUrl: './mailbox-add-dialog.component.scss',

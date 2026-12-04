@@ -31,10 +31,11 @@ import { copyTextToClipboard } from '../../shared/clipboard/copy-text-to-clipboa
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { CopyState } from '../mailboxes/device-code-dialog/copy-state.type';
 import { MCP_ICONS } from './mcp-icons.constants';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-mcp-key-dialog',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, ExplanationComponent],
   templateUrl: './mcp-key-dialog.component.html',
   styleUrl: './mcp-key-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

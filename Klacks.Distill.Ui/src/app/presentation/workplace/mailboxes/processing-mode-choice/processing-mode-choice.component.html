@@ -25,7 +25,11 @@
         (change)="choose(notifyOnlyMode)"
       />
       <label class="form-check-label" [for]="idPrefix() + '-notify-only'">{{ 'processing-mode.notify-only' | translate }}</label>
-      <small class="hint" [id]="idPrefix() + '-notify-only-hint'">{{ 'processing-mode.notify-only-hint' | translate }}</small>
+      <app-explanation
+        [explanationId]="idPrefix() + '-notify-only-hint'"
+        [title]="'processing-mode.notify-only-hint-title' | translate"
+        [text]="'processing-mode.notify-only-hint' | translate"
+      />
     </div>
   </fieldset>
 } @else {

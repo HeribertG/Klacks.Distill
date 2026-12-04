@@ -43,6 +43,7 @@ import { QrCodeComponent } from '../../../shared/qr-code/qr-code.component';
 import { LINKED_DEVICE_LINK_ICONS } from './linked-device-link-icons.constants';
 import { LinkedDeviceLinkRequest } from './linked-device-link-request.type';
 import { LinkedDeviceLinkResult } from './linked-device-link-result.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 type LinkDialogStep = 'form' | 'link' | 'done';
 
@@ -62,7 +63,7 @@ const CLOSING_KEY = 'linked-device.status.closing';
 
 @Component({
   selector: 'app-linked-device-link-dialog',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, QrCodeComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, QrCodeComponent, ExplanationComponent],
   providers: [LinkedDeviceLinkService],
   templateUrl: './linked-device-link-dialog.component.html',
   styleUrl: './linked-device-link-dialog.component.scss',

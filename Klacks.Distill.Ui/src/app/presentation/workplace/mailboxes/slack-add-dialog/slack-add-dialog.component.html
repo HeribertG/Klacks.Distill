@@ -10,10 +10,18 @@
   @switch (step()) {
     @case ('about') {
       <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1" ngbAutofocus>{{ 'slack-add.about.title' | translate }}</h3>
-      <p>{{ 'slack-add.about.reads' | translate }}</p>
+      <app-explanation
+        explanationId="slack-add-about-reads"
+        [title]="'slack-add.about.reads-title' | translate"
+        [text]="'slack-add.about.reads' | translate"
+      />
       <p>{{ 'slack-add.about.never' | translate }}</p>
       <p class="hint">{{ 'slack-add.about.scopes' | translate }}</p>
-      <p>{{ 'slack-add.about.app' | translate }}</p>
+      <app-explanation
+        explanationId="slack-add-about-app"
+        [title]="'slack-add.about.app-title' | translate"
+        [text]="'slack-add.about.app' | translate"
+      />
       <p class="note" role="note">{{ 'slack-add.about.company' | translate }}</p>
     }
     @case ('create') {
@@ -78,7 +86,11 @@
     @case ('token') {
       <form id="slack-add-token-form" (submit)="submit($event)" novalidate>
         <h3 class="step-title h6">{{ 'slack-add.token.title' | translate }}</h3>
-        <p id="slack-add-token-where">{{ 'slack-add.token.where' | translate }}</p>
+        <app-explanation
+          explanationId="slack-add-token-where"
+          [title]="'slack-add.token.where-title' | translate"
+          [text]="'slack-add.token.where' | translate"
+        />
         <div class="field">
           <app-username-hint [username]="tokenIdentity()" />
           <label class="form-label" for="slack-add-token">{{ 'slack-token.label' | translate }}</label>
@@ -134,7 +146,11 @@
           <p class="hint done-domain">{{ 'slack-add.done.domain' | translate: { domain: created.workspaceDomain } }}</p>
         }
         <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'slack-add.done.mode-notify' : 'slack-add.done.mode-distill') | translate }}</p>
-        <p class="hint">{{ 'slack-add.done.first-pass' | translate }}</p>
+        <app-explanation
+          explanationId="slack-add-done-first-pass"
+          [title]="'slack-add.done.first-pass-title' | translate"
+          [text]="'slack-add.done.first-pass' | translate"
+        />
       }
     }
   }

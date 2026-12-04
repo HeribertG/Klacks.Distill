@@ -15,15 +15,32 @@
     @case ('form') {
       <form id="misskey-add-form" (submit)="submit($event)" novalidate>
         <h3 class="step-title h6" id="misskey-add-heading">{{ 'misskey-add.about.title' | translate }}</h3>
-        <p>{{ 'misskey-add.about.reads' | translate }}</p>
-        <p>{{ 'misskey-add.about.never' | translate }}</p>
-        <p class="hint">{{ 'misskey-add.about.token' | translate }}</p>
-        <p class="hint">{{ 'misskey-add.about.ai' | translate }}</p>
+        <app-explanation
+          explanationId="misskey-add-about-reads"
+          [title]="'misskey-add.about.reads-title' | translate"
+          [text]="'misskey-add.about.reads' | translate"
+        />
+        <app-explanation
+          explanationId="misskey-add-about-never"
+          [title]="'misskey-add.about.never-title' | translate"
+          [text]="'misskey-add.about.never' | translate"
+        />
+        <app-explanation
+          explanationId="misskey-add-about-token"
+          [title]="'misskey-add.about.token-title' | translate"
+          [text]="'misskey-add.about.token' | translate"
+        />
+        <app-explanation
+          explanationId="misskey-add-about-ai"
+          [title]="'misskey-add.about.ai-title' | translate"
+          [text]="'misskey-add.about.ai' | translate"
+        />
         <div class="field">
           <label class="form-label" for="misskey-add-server">{{ 'misskey-add.server.label' | translate }}</label>
           <input
             #serverInput
             id="misskey-add-server"
+            ngbAutofocus
             class="form-control"
             type="text"
             name="misskey-server"
@@ -37,7 +54,11 @@
             aria-describedby="misskey-add-server-hint misskey-add-error"
             (input)="setServer(serverInput.value)"
           />
-          <small id="misskey-add-server-hint" class="hint">{{ 'misskey-add.server.hint' | translate }}</small>
+          <app-explanation
+            explanationId="misskey-add-server-hint"
+            [title]="'misskey-add.server.hint-title' | translate"
+            [text]="'misskey-add.server.hint' | translate"
+          />
         </div>
         <div class="field">
           <label class="form-label" for="misskey-add-name">{{ 'misskey-add.name.label' | translate }}</label>
@@ -96,15 +117,27 @@
       <h3 class="step-title h6" id="misskey-add-heading">{{ 'misskey-add.done.title' | translate }}</h3>
       @if (renewed()) {
         <p class="result-ok">{{ 'misskey-add.done.renewed' | translate: { server: doneServer() } }}</p>
-        <p class="hint">{{ 'misskey-add.done.old-token' | translate }}</p>
+        <app-explanation
+          explanationId="misskey-add-done-old-token"
+          [title]="'misskey-add.done.old-token-title' | translate"
+          [text]="'misskey-add.done.old-token' | translate"
+        />
       } @else {
         <p class="result-ok">{{ 'misskey-add.done.connected' | translate: { server: doneServer() } }}</p>
         <p class="done-user"><strong id="misskey-add-done-user">{{ doneUser() }}</strong></p>
         <p class="hint done-not-yours">{{ 'misskey-add.done.not-yours' | translate }}</p>
         <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'misskey-add.done.mode-notify' : 'misskey-add.done.mode-distill') | translate }}</p>
-        <p class="hint">{{ 'misskey-add.done.first-pass' | translate }}</p>
+        <app-explanation
+          explanationId="misskey-add-done-first-pass"
+          [title]="'misskey-add.done.first-pass-title' | translate"
+          [text]="'misskey-add.done.first-pass' | translate"
+        />
       }
-      <p class="hint">{{ 'misskey-add.done.revoke' | translate }}</p>
+      <app-explanation
+        explanationId="misskey-add-done-revoke"
+        [title]="'misskey-add.done.revoke-title' | translate"
+        [text]="'misskey-add.done.revoke' | translate"
+      />
     }
   }
 

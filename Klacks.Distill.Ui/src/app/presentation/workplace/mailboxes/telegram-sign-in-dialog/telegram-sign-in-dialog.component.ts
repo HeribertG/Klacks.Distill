@@ -87,6 +87,7 @@ import { TimeOfDayPipe } from '../../../shared/pipes/time-of-day.pipe';
 import { TelegramDialogStep } from './telegram-dialog-step.type';
 import { TelegramSignInDialogRequest } from './telegram-sign-in-dialog-request.type';
 import { TelegramSignInDialogResult } from './telegram-sign-in-dialog-result.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 type BusyAction = 'request' | 'code' | 'resend' | 'password';
 
@@ -126,7 +127,7 @@ const PHONE_RETURN: TelegramReturnStep = 'phone';
 
 @Component({
   selector: 'app-telegram-sign-in-dialog',
-  imports: [TranslateModule, PasswordInputComponent, TimeOfDayPipe],
+  imports: [TranslateModule, PasswordInputComponent, TimeOfDayPipe, ExplanationComponent],
   providers: [TelegramSignInService],
   templateUrl: './telegram-sign-in-dialog.component.html',
   styleUrl: './telegram-sign-in-dialog.component.scss',

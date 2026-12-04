@@ -104,7 +104,11 @@
               />
               <label class="form-check-label" for="linked-device-method-code">{{ 'linked-device.form.method-code' | translate }}</label>
             </div>
-            <small id="linked-device-method-code-hint" class="hint">{{ 'linked-device.form.method-code-hint' | translate }}</small>
+            <app-explanation
+              explanationId="linked-device-method-code-hint"
+              [title]="'linked-device.form.method-code-hint-title' | translate"
+              [text]="'linked-device.form.method-code-hint' | translate"
+            />
           </fieldset>
           @if (method() === codeMethod) {
             <div class="field">
@@ -158,7 +162,11 @@
       } @else {
         <p class="result-ok">{{ 'linked-device.done.connected' | translate }}</p>
       }
-      <p class="hint">{{ 'linked-device.done.device-name' | translate }}</p>
+      <app-explanation
+        explanationId="linked-device-done-device-name"
+        [title]="'linked-device.done.device-name-title' | translate"
+        [text]="'linked-device.done.device-name' | translate"
+      />
       <p class="hint">{{ 'linked-device.done.notify-only' | translate }}</p>
     }
   }

@@ -13,6 +13,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { LinkedDevicesPageService } from '../../../../application/linked-devices/linked-devices-page.service';
 import { SIGNAL_NETWORK, WHATSAPP_NETWORK } from '../../../../domain/constants/linked-devices.constants';
 import { AccountKindChoice } from './account-kind-choice.type';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const MAIL_CHOICE: AccountKindChoice = 'mail';
 const SLACK_CHOICE: AccountKindChoice = 'slack';
@@ -26,7 +27,7 @@ const MISSKEY_CHOICE: AccountKindChoice = 'misskey';
 
 @Component({
   selector: 'app-account-kind-dialog',
-  imports: [TranslateModule],
+  imports: [TranslateModule, ExplanationComponent],
   templateUrl: './account-kind-dialog.component.html',
   styleUrl: './account-kind-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

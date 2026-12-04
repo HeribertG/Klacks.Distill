@@ -47,6 +47,7 @@ import { MISSKEY_DISTILL_HINT_KEY } from '../processing-mode-text-keys.constants
 import { MISSKEY_ADD_ICONS, MISSKEY_ADD_LINK_ICON_SIZE } from './misskey-add-icons.constants';
 import { MisskeyAddRequest } from './misskey-add-request.type';
 import { MisskeyAddResult } from './misskey-add-result.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 type MisskeyAddStep = 'form' | 'consent' | 'done';
 
@@ -62,7 +63,7 @@ const NO_WAIT = '';
 
 @Component({
   selector: 'app-misskey-add-dialog',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, IconOpenExternalComponent, ProcessingModeChoiceComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, IconOpenExternalComponent, ProcessingModeChoiceComponent, ExplanationComponent],
   providers: [MisskeyAuthorisationService],
   templateUrl: './misskey-add-dialog.component.html',
   styleUrl: './misskey-add-dialog.component.scss',

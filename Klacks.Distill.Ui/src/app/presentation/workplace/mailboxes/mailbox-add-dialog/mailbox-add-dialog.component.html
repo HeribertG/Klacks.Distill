@@ -118,7 +118,11 @@
               />
               <label class="form-check-label" for="mailbox-add-encryption-starttls">{{ 'mailbox-add.server.encryption-starttls' | translate }}</label>
             </div>
-            <small id="mailbox-add-encryption-hint" class="hint">{{ 'mailbox-add.server.encryption-hint' | translate }}</small>
+            <app-explanation
+              explanationId="mailbox-add-encryption-hint"
+              [title]="'mailbox-add.server.encryption-hint-title' | translate"
+              [text]="'mailbox-add.server.encryption-hint' | translate"
+            />
           </fieldset>
           <div class="field">
             <label class="form-label" for="mailbox-add-user">{{ 'mailbox-add.server.user' | translate }}</label>
@@ -182,7 +186,11 @@
               [(value)]="password"
             />
             @if (flow.proposal()?.appPasswordLikely) {
-              <p id="mailbox-add-app-password" class="hint">{{ 'mailbox-add.app-password-hint' | translate: { provider: providerLabel() } }}</p>
+              <app-explanation
+                explanationId="mailbox-add-app-password"
+                [title]="'mailbox-add.app-password-hint-title' | translate"
+                [text]="'mailbox-add.app-password-hint' | translate: { provider: providerLabel() }"
+              />
             }
           </div>
         </form>

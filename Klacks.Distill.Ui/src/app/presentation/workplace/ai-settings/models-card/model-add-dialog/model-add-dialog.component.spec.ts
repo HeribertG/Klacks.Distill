@@ -74,7 +74,8 @@ describe('ModelAddDialogComponent', () => {
     it('explains the two names of a model in plain words, including the slash rule', async () => {
       await open();
 
-      const explanation = textOf(host.querySelector('.fields-explained'));
+      expect(textOf(host.querySelector('#model-add-fields-explained-toggle'))).toBe('The two model names');
+      const explanation = textOf(host.querySelector('#model-add-fields-explained'));
       expect(explanation).toContain('A model has two names');
       expect(explanation).toContain('the exact model name the provider asks for');
       expect(explanation).toContain('meta/llama-3');

@@ -49,6 +49,7 @@ import { DISCOURSE_DISTILL_HINT_KEY } from '../processing-mode-text-keys.constan
 import { DISCOURSE_ADD_ICONS, DISCOURSE_ADD_LINK_ICON_SIZE } from './discourse-add-icons.constants';
 import { DiscourseAddRequest } from './discourse-add-request.type';
 import { DiscourseAddResult } from './discourse-add-result.interface';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 type DiscourseAddStep = 'form' | 'code' | 'done';
 
@@ -64,7 +65,7 @@ const NO_WAIT = '';
 
 @Component({
   selector: 'app-discourse-add-dialog',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, IconOpenExternalComponent, ProcessingModeChoiceComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, IconOpenExternalComponent, ProcessingModeChoiceComponent, ExplanationComponent],
   providers: [DiscourseAuthorisationService],
   templateUrl: './discourse-add-dialog.component.html',
   styleUrl: './discourse-add-dialog.component.scss',

@@ -64,6 +64,7 @@ import { ProcessingModeChoiceComponent } from '../processing-mode-choice/process
 import { SlackRefusalComponent } from '../slack-refusal/slack-refusal.component';
 import { SlackAddResult } from './slack-add-result.interface';
 import { SlackAddStep } from './slack-add-step.type';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const NUMBERED_STEPS: readonly SlackAddStep[] = ['about', 'create', 'install', 'token'];
 const DONE_STEP: SlackAddStep = 'done';
@@ -86,6 +87,7 @@ const STEP_FOCUS_IDS: Partial<Record<SlackAddStep, string>> = {
     BotMessagesSwitchComponent,
     SlackRefusalComponent,
     ShownAccountNamePipe,
+    ExplanationComponent,
   ],
   providers: [SlackAddFlowService],
   templateUrl: './slack-add-dialog.component.html',

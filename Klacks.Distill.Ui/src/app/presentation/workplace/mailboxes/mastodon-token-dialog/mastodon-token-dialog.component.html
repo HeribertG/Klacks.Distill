@@ -3,8 +3,16 @@
     <h2 class="modal-title h5" id="mastodon-token-title">{{ 'mastodon-token.title' | translate: { name: target()?.displayName } }}</h2>
   </div>
   <div class="modal-body">
-    <p class="hint" id="mastodon-token-intro">{{ 'mastodon-token.renew-intro' | translate }}</p>
-    <p class="hint">{{ 'mastodon-token.new-application-hint' | translate }}</p>
+    <app-explanation
+      explanationId="mastodon-token-intro"
+      [title]="'mastodon-token.renew-intro-title' | translate"
+      [text]="'mastodon-token.renew-intro' | translate"
+    />
+    <app-explanation
+      explanationId="mastodon-token-new-application-hint"
+      [title]="'mastodon-token.new-application-hint-title' | translate"
+      [text]="'mastodon-token.new-application-hint' | translate"
+    />
 
     <div class="field">
       <app-username-hint [username]="identity()" />

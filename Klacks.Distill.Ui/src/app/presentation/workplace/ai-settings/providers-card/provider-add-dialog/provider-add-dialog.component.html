@@ -53,7 +53,11 @@
         aria-describedby="provider-add-address-hint provider-add-error"
         (input)="baseUrl.set(address.value)"
       />
-      <div class="form-text" id="provider-add-address-hint">{{ 'ai-settings.provider.address-hint-add' | translate }}</div>
+      <app-explanation
+        explanationId="provider-add-address-hint"
+        [title]="'ai-settings.provider.address-hint-add-title' | translate"
+        [text]="'ai-settings.provider.address-hint-add' | translate"
+      />
     </div>
 
     <div class="field">
