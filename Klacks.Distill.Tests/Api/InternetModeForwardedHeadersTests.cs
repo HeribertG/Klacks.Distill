@@ -18,9 +18,10 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The forwarded headers of the internet mode. On real Kestrel (the caller is 127.0.0.1): <c>X-Forwarded-Proto: https</c> is believed
-/// only when the caller is in the trusted proxy network, which the HSTS header shows, because HSTS is sent on https answers only. On
-/// the configured middleware: <c>X-Forwarded-For</c> sets the client address only for a caller in the network and only one hop deep.
+/// The forwarded headers of the internet mode. On real Kestrel the caller is 127.0.0.1, which is never in a (private) proxy network:
+/// <c>X-Forwarded-Proto: https</c> is not believed, so no HSTS is sent (HSTS goes on https answers only). On the configured middleware:
+/// <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> count only for a caller in the network (also written as an IPv4-mapped IPv6
+/// address) and only one hop deep.
 /// Also what the setup configures: exactly the public host and no empty host, and HSTS for one year with subdomains and no preload.
 /// </summary>
 [TestFixture]
@@ -28,10 +29,11 @@ public class InternetModeForwardedHeadersTests
 {
     private const string PublicOrigin = "https://distill.klacks-software.ch";
     private const string PublicHost = "distill.klacks-software.ch";
-    private const string LoopbackProxyNetwork = "127.0.0.1/32";
     private const string ForeignProxyNetwork = "10.20.0.0/16";
     private const string DockerProxyNetwork = "172.30.0.0/24";
     private const string ProxyAddress = "172.30.0.5";
+    private const string MappedProxyAddress = "::ffff:172.30.0.5";
+    private const string Http = "http";
     private const string OutsideAddress = "198.51.100.7";
     private const string ClientAddress = "203.0.113.9";
     private const string SpoofedAddress = "192.0.2.44";
@@ -59,10 +61,10 @@ public class InternetModeForwardedHeadersTests
         }
     }
 
-    [TestCase(LoopbackProxyNetwork, true)]
-    [TestCase(ForeignProxyNetwork, false)]
-    public async Task The_forwarded_scheme_is_believed_only_from_the_trusted_network(string network, bool hstsExpected)
+    [Test]
+    public async Task The_forwarded_scheme_from_a_caller_outside_the_network_is_not_believed_on_kestrel()
     {
+        const string network = ForeignProxyNetwork;
         await TestDatabase.ResetAsync();
         await TestDatabase.RemoveOwnerAsync();
         using var factory = DistillApiFactory.StartOnKestrel(
@@ -73,7 +75,7 @@ public class InternetModeForwardedHeadersTests
         var response = await RawHttpClient.SendAsync(port, "GET", "/api/session", headers);
 
         response.Status.ShouldBe((int)HttpStatusCode.OK);
-        response.Headers.ContainsKey(HeaderNames.StrictTransportSecurity).ShouldBe(hstsExpected);
+        response.Headers.ContainsKey(HeaderNames.StrictTransportSecurity).ShouldBeFalse();
     }
 
     [Test]
@@ -81,7 +83,7 @@ public class InternetModeForwardedHeadersTests
     {
         await TestDatabase.ResetAsync();
         using var factory = DistillApiFactory.StartOnKestrel(
-            settings: InternetModeApiTests.InternetSettings(Path.Combine(_folder, SetupCodeRules.FileName), LoopbackProxyNetwork));
+            settings: InternetModeApiTests.InternetSettings(Path.Combine(_folder, SetupCodeRules.FileName), DockerProxyNetwork));
         var port = new Uri(factory.KestrelAddresses.Single()).Port;
 
         (await RawHttpClient.SendAsync(port, "GET", "/api/session")).Status.ShouldBe((int)HttpStatusCode.BadRequest);
@@ -90,6 +92,7 @@ public class InternetModeForwardedHeadersTests
     }
 
     [TestCase(ProxyAddress, ClientAddress, ClientAddress)]
+    [TestCase(MappedProxyAddress, ClientAddress, ClientAddress)]
     [TestCase(OutsideAddress, ClientAddress, OutsideAddress)]
     [TestCase(ProxyAddress, SpoofedAddress + ", " + ClientAddress, ClientAddress)]
     public async Task The_client_address_comes_from_the_trusted_proxy_only_and_one_hop_deep(string caller, string forwardedFor, string expected)
@@ -104,6 +107,24 @@ public class InternetModeForwardedHeadersTests
         await middleware.Invoke(context);
 
         context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(expected));
+    }
+
+    [TestCase(ProxyAddress, Https)]
+    [TestCase(MappedProxyAddress, Https)]
+    [TestCase(OutsideAddress, Http)]
+    public async Task The_scheme_comes_from_the_trusted_proxy_only(string caller, string expected)
+    {
+        await using var app = BuildInternetApp();
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse(caller);
+        context.Request.Scheme = Http;
+        context.Request.Headers[ForwardedProtoHeader] = Https;
+        var middleware = new ForwardedHeadersMiddleware(
+            _ => Task.CompletedTask, NullLoggerFactory.Instance, app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>());
+
+        await middleware.Invoke(context);
+
+        context.Request.Scheme.ShouldBe(expected);
     }
 
     [Test]

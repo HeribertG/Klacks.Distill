@@ -23,6 +23,8 @@ public static class InternetModeStartupCheck
         "Distill:Deployment:TrustedProxyNetwork must name the network of the reverse proxy in CIDR form (for example 172.30.0.0/24).";
     public const string TrustedProxyNetworkTooWideProblem =
         "Distill:Deployment:TrustedProxyNetwork is too wide; it must be the reverse proxy's own network, never a whole address range.";
+    public const string TrustedProxyNetworkNotPrivateProblem =
+        "Distill:Deployment:TrustedProxyNetwork must lie in a private range (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fc00::/7).";
     public const string AllowedHostsProblem =
         "AllowedHosts must not be set to anything but the host of Distill:Deployment:PublicOrigin in the internet mode; it is derived from it.";
 
@@ -56,6 +58,10 @@ public static class InternetModeStartupCheck
         {
             problems.Add(TrustedProxyNetworkTooWideProblem);
         }
+        else if (!IsPrivate(network))
+        {
+            problems.Add(TrustedProxyNetworkNotPrivateProblem);
+        }
 
         if (!AllowedHostsFit(configuredAllowedHosts, host))
         {
@@ -73,6 +79,13 @@ public static class InternetModeStartupCheck
         network = default;
         return !string.IsNullOrWhiteSpace(value) && value.Contains('/') && IPNetwork.TryParse(value.Trim(), out network);
     }
+
+    private static bool IsPrivate(IPNetwork network) =>
+        DeploymentDefaults.PrivateNetworks
+            .Select(IPNetwork.Parse)
+            .Any(range => range.BaseAddress.AddressFamily == network.BaseAddress.AddressFamily
+                && range.PrefixLength <= network.PrefixLength
+                && range.Contains(network.BaseAddress));
 
     private static int MinPrefixLength(IPNetwork network) =>
         network.BaseAddress.AddressFamily == AddressFamily.InterNetworkV6

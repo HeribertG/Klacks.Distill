@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Resources;
+
 namespace Klacks.Distill.Api.Application.Interfaces;
 
 /// <summary>
@@ -11,15 +13,21 @@ public interface ISetupCodeGate
     /// <summary>True in the internet mode: the first setup needs the code.</summary>
     bool IsRequired { get; }
 
-    /// <summary>Makes a new code, writes it once to the log and to the code file, and forgets the previous one.</summary>
+    /// <summary>
+    /// Makes the code, writes it to the code file and then once to the log; the code becomes valid only after the file was written,
+    /// so a failed write throws and keeps the previous state. Does nothing in the local mode.
+    /// </summary>
     void Issue();
 
     /// <summary>
-    /// Compares a candidate with the current code in constant time. A wrong or missing candidate is counted; after the limit a new code
-    /// replaces the current one. Without an issued code every candidate is refused.
+    /// Compares a candidate with the current code in constant time. A wrong or missing candidate is counted; after the limit every
+    /// check is blocked for a while, also the right code. Without an issued code every candidate is refused.
     /// </summary>
-    bool Verify(string? candidate);
+    SetupCodeVerdict Verify(string? candidate);
 
-    /// <summary>Forgets the code and deletes the code file, after the owner was created.</summary>
+    /// <summary>
+    /// Forgets the code and deletes the code file, after the owner was created. Does nothing in the local mode and never throws: a
+    /// file that cannot be deleted is logged.
+    /// </summary>
     void Retire();
 }

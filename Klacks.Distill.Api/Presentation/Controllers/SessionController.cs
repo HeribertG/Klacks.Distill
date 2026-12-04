@@ -23,7 +23,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// No answer carries a password, a stamp or a reason text; 401 on sign-in means "wrong password", 429 means "locked, try later" with
 /// <c>Retry-After</c> in seconds. A body over <see cref="SessionRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The setup answers 409 when an owner exists in the local mode and 404 in the internet mode (the route then does not exist for a
-/// caller); in the internet mode a wrong or missing setup code is 403.
+/// caller); in the internet mode a wrong or missing setup code is 403, and 429 with <c>Retry-After</c> while the code is blocked.
 /// </summary>
 /// <param name="mediator">Dispatches the commands and the query</param>
 /// <param name="deployment">The section <c>Distill:Deployment</c>, for the answer of the setup when an owner exists</param>
@@ -42,18 +42,19 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     public async Task<IActionResult> Setup([FromBody] OwnerSetupInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new SetupOwnerCommand(input.Password, input.SetupCode), cancellationToken);
-        switch (outcome.Result)
+        if (outcome.Result == SetupOwnerResult.Created)
         {
-            case SetupOwnerResult.Created:
-                await SignInAsync(outcome.SecurityStamp!);
-                return NoContent();
-            case SetupOwnerResult.AlreadyExists:
-                return deployment.Value.IsInternet ? NotFound() : Conflict();
-            case SetupOwnerResult.SetupCodeRefused:
-                return StatusCode(StatusCodes.Status403Forbidden);
-            default:
-                throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null);
+            await SignInAsync(outcome.SecurityStamp!);
+            return NoContent();
         }
+
+        return outcome.Result switch
+        {
+            SetupOwnerResult.AlreadyExists => deployment.Value.IsInternet ? NotFound() : Conflict(),
+            SetupOwnerResult.SetupCodeRefused => StatusCode(StatusCodes.Status403Forbidden),
+            SetupOwnerResult.SetupCodeBlocked => TooManyAttempts(outcome.RetryAfter!.Value),
+            _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
+        };
     }
 
     [AllowAnonymous]

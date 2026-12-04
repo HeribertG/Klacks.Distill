@@ -141,13 +141,13 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task In_the_internet_mode_the_setup_needs_the_issued_code_and_retires_it()
+    public async Task In_the_internet_mode_the_setup_needs_the_issued_code_blocks_after_six_wrong_ones_and_retires_it()
     {
         var folder = Path.Combine(Path.GetTempPath(), $"distill-setup-handler-{Guid.NewGuid():N}");
         var file = Path.Combine(folder, SetupCodeRules.FileName);
         try
         {
-            var gate = new SetupCodeGate(true, file, new CapturingLogger<SetupCodeGate>(_logs));
+            var gate = new SetupCodeGate(true, file, _time, new CapturingLogger<SetupCodeGate>(_logs));
             gate.Issue();
             var code = File.ReadAllText(file).Trim();
             var handler = new SetupOwnerCommandHandler(_repository, _hasher, _clock, gate, new CapturingLogger<SetupOwnerCommandHandler>(_logs));
@@ -156,6 +156,16 @@ public class OwnerSessionHandlerTests
             (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeTrue();
             (await handler.Handle(new SetupOwnerCommand(Password), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.SetupCodeRefused);
             _repository.Owner.ShouldBeNull();
+            for (var attempt = 1; attempt < SetupCodeRules.MaxFailedAttempts; attempt++)
+            {
+                await handler.Handle(new SetupOwnerCommand(Password, "AAAA-AAAA-AAAA-AAAA"), CancellationToken.None);
+            }
+
+            var blocked = await handler.Handle(new SetupOwnerCommand(Password, code), CancellationToken.None);
+            blocked.Result.ShouldBe(SetupOwnerResult.SetupCodeBlocked);
+            blocked.RetryAfter.ShouldBe(TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes));
+            _repository.Owner.ShouldBeNull();
+            _time.Advance(TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes));
 
             (await handler.Handle(new SetupOwnerCommand(Password, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.Created);
             _repository.Owner.ShouldNotBeNull();
@@ -366,7 +376,7 @@ public class OwnerSessionHandlerTests
     private SetupOwnerCommandHandler NewSetupHandler() =>
         new(_repository, _hasher, _clock, LocalSetupCode(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
 
-    private SetupCodeGate LocalSetupCode() => new(false, LocalSetupCodePath, new CapturingLogger<SetupCodeGate>(_logs));
+    private SetupCodeGate LocalSetupCode() => new(false, LocalSetupCodePath, _time, new CapturingLogger<SetupCodeGate>(_logs));
 
     private Task<SetupOwnerOutcome> SetupAsync() => NewSetupHandler().Handle(new SetupOwnerCommand(Password), CancellationToken.None);
 

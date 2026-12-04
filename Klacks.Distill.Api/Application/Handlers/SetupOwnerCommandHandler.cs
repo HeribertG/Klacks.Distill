@@ -13,7 +13,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Creates the owner on first start, only while none exists. In the internet mode the request must name the one-time setup code,
-/// checked after the owner check and before anything is stored; the code is retired once the owner exists. The password is hashed
+/// checked after the owner check and before anything is stored; the code is retired once the owner exists; too many wrong codes block the setup for a while. The password is hashed
 /// before it reaches the repository.
 /// </summary>
 /// <param name="repository">Stores the owner row</param>
@@ -36,9 +36,18 @@ public sealed class SetupOwnerCommandHandler(
             return new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null);
         }
 
-        if (setupCode.IsRequired && !setupCode.Verify(request.SetupCode))
+        if (setupCode.IsRequired)
         {
-            return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeRefused, null);
+            var verdict = setupCode.Verify(request.SetupCode);
+            if (verdict.Result == SetupCodeCheck.Blocked)
+            {
+                return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeBlocked, null, verdict.RetryAfter);
+            }
+
+            if (verdict.Result != SetupCodeCheck.Accepted)
+            {
+                return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeRefused, null);
+            }
         }
 
         var now = clock.UtcNow;
@@ -57,11 +66,7 @@ public sealed class SetupOwnerCommandHandler(
             return new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null);
         }
 
-        if (setupCode.IsRequired)
-        {
-            setupCode.Retire();
-        }
-
+        setupCode.Retire();
         logger.LogInformation("Owner account created");
         return new SetupOwnerOutcome(SetupOwnerResult.Created, owner.SecurityStamp);
     }

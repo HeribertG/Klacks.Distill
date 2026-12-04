@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
@@ -14,7 +15,8 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// problem when <see cref="InternetModeStartupCheck"/> finds one (fail closed); a mode name the configuration cannot read stops it too.
 /// In the internet mode the allowed host is exactly the host of the public origin (a request without a host is refused as well),
 /// forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>) are trusted only from the trusted proxy network and only one
-/// hop deep, and HSTS is sent for one year with subdomains and without preload. The local mode keeps all of this as it was: no
+/// hop deep, HSTS is sent for one year with subdomains and without preload, and the session cookie is always
+/// <c>Secure</c>, whatever scheme the request names. The local mode keeps all of this as it was: no
 /// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>.
 /// </summary>
 public static class DeploymentSetup
@@ -54,6 +56,9 @@ public static class DeploymentSetup
             forwarded.KnownIPNetworks.Clear();
             forwarded.KnownIPNetworks.Add(network);
         });
+        builder.Services.PostConfigure<CookieAuthenticationOptions>(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            cookie => cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always);
         builder.Services.AddHsts(hsts =>
         {
             hsts.MaxAge = TimeSpan.FromDays(DeploymentDefaults.HstsMaxAgeDays);
@@ -61,6 +66,26 @@ public static class DeploymentSetup
             hsts.Preload = false;
         });
         return builder;
+    }
+
+    /// <summary>Writes the warnings of <see cref="DeploymentWarnings"/> to the log, once at the start.</summary>
+    /// <param name="app">The application</param>
+    public static WebApplication LogDistillDeploymentWarnings(this WebApplication app)
+    {
+        var configuration = app.Configuration;
+        var warnings = DeploymentWarnings.Find(
+            app.Services.GetRequiredService<IOptions<DeploymentOptions>>().Value,
+            configuration[DeploymentDefaults.AllowedHostsKey],
+            configuration[DeploymentDefaults.UrlsKey],
+            configuration[DeploymentDefaults.HttpPortsKey],
+            configuration[DeploymentDefaults.HttpsPortsKey]);
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(DeploymentDefaults.WarningsCategory);
+        foreach (var warning in warnings)
+        {
+            logger.LogWarning("{DeploymentWarning}", warning);
+        }
+
+        return app;
     }
 
     /// <summary>Trusts the forwarded headers of the reverse proxy; the local mode adds nothing.</summary>

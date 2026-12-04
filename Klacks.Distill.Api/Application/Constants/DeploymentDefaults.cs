@@ -5,15 +5,22 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <summary>
 /// Fixed values of the internet mode: the configuration key of the allowed host names and its shipped local value (the internet
 /// mode replaces it by the host of the public origin), how many proxies are trusted in a row, the HSTS lifetime, and the smallest
-/// accepted prefix of the trusted proxy network per address family (a Docker network is a /16 or narrower).
+/// accepted prefix of the trusted proxy network per address family (a Docker network is a /16 or narrower), the private ranges a proxy network must lie in (RFC 1918
+/// and the IPv6 unique local range), and the configuration keys the startup warnings read.
 /// </summary>
 public static class DeploymentDefaults
 {
     public const string AllowedHostsKey = "AllowedHosts";
     public const string LocalAllowedHosts = "localhost;127.0.0.1";
-    public const char AllowedHostsSeparator = ';';
     public const int ForwardLimit = 1;
     public const int HstsMaxAgeDays = 365;
     public const int MinTrustedProxyPrefixLengthIPv4 = 16;
     public const int MinTrustedProxyPrefixLengthIPv6 = 64;
+    public const string UrlsKey = "urls";
+    public const string HttpPortsKey = "http_ports";
+    public const string HttpsPortsKey = "https_ports";
+    public const char ListSeparator = ';';
+    public const string AnyHost = "*";
+    public const string WarningsCategory = "Klacks.Distill.Api.Deployment";
+    public static readonly string[] PrivateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
 }

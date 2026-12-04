@@ -68,6 +68,7 @@ builder.Services.AddSingleton<ISetupCodeGate>(provider =>
     return new SetupCodeGate(
         deployment.IsInternet,
         deployment.ResolveSetupCodePath(DataProtectionSetup.ResolveKeyRingPath(builder.Configuration[DataProtectionSetup.KeyRingPathKey])),
+        provider.GetRequiredService<TimeProvider>(),
         provider.GetRequiredService<ILogger<SetupCodeGate>>());
 });
 builder.Services.AddScoped<InternetModeOwnerStartup>();
@@ -303,6 +304,7 @@ builder.Services.AddHostedService<DistillPollingService>();
 
 var app = builder.Build();
 
+app.LogDistillDeploymentWarnings();
 TelegramLogSink.Install(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(TelegramLogSink.CategoryName));
 
 if (!EF.IsDesignTime)

@@ -4,19 +4,23 @@ using System.Security.Cryptography;
 using System.Text;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Infrastructure.Security;
 
 /// <summary>
-/// Holds the one-time setup code of the internet mode in memory, only as its SHA-256, and writes the code itself once to the log and to
-/// the code file. On Linux and macOS the file is created with the mode 0600 (and its folder, when it is new, with 0700); on Windows it
-/// inherits the folder's rights. A wrong candidate is counted, and after <see cref="SetupCodeRules.MaxFailedAttempts"/> a new code is
-/// issued. Thread-safe.
+/// Holds the one-time setup code of the internet mode in memory, only as its SHA-256, and writes the code itself to the code file and
+/// once to the log. On Linux and macOS the file is created with the mode 0600 (and its folder, when it is new, with 0700); on Windows it
+/// inherits the folder's rights. The code is never replaced while the setup is open: after <see cref="SetupCodeRules.MaxFailedAttempts"/>
+/// wrong candidates every check is blocked for <see cref="SetupCodeRules.BlockMinutes"/> minutes (one window for all callers), then the
+/// count starts again. Thread-safe.
 /// </summary>
-/// <param name="isRequired">True in the internet mode; in the local mode nothing is issued, written or accepted</param>
+/// <param name="isRequired">True in the internet mode; in the local mode nothing is issued, written, accepted or deleted</param>
 /// <param name="filePath">The code file</param>
+/// <param name="time">The clock of the block window</param>
 /// <param name="logger">Receives the code once per issue, and the outcome kinds</param>
-public sealed class SetupCodeGate(bool isRequired, string filePath, ILogger<SetupCodeGate> logger) : ISetupCodeGate
+public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider time, ILogger<SetupCodeGate> logger) : ISetupCodeGate
 {
     private const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode OwnerFolder = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
@@ -24,6 +28,7 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, ILogger<Setu
     private readonly Lock _lock = new();
     private byte[]? _hash;
     private int _failures;
+    private DateTimeOffset? _blockedUntil;
 
     public bool IsRequired => isRequired;
 
@@ -36,45 +41,80 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, ILogger<Setu
 
         lock (_lock)
         {
-            IssueLocked();
+            var code = RandomNumberGenerator.GetString(SetupCodeRules.Alphabet, SetupCodeRules.Length);
+            var shown = Format(code);
+            WriteFile(shown);
+            _hash = Hash(code);
+            _failures = 0;
+            _blockedUntil = null;
+            logger.LogWarning(
+                "Distill setup code for the first setup (one-time, deleted after the setup): {SetupCode}; also in {SetupCodeFile}",
+                shown, filePath);
         }
     }
 
-    public bool Verify(string? candidate)
+    public SetupCodeVerdict Verify(string? candidate)
     {
         lock (_lock)
         {
             if (!isRequired || _hash is null)
             {
-                return false;
+                return new SetupCodeVerdict(SetupCodeCheck.Refused, null);
+            }
+
+            var now = time.GetUtcNow();
+            if (_blockedUntil is { } until)
+            {
+                if (now < until)
+                {
+                    return new SetupCodeVerdict(SetupCodeCheck.Blocked, until - now);
+                }
+
+                _blockedUntil = null;
+                _failures = 0;
             }
 
             var normalized = Normalize(candidate);
             if (normalized is not null && CryptographicOperations.FixedTimeEquals(Hash(normalized), _hash))
             {
-                return true;
+                return new SetupCodeVerdict(SetupCodeCheck.Accepted, null);
             }
 
             _failures++;
             logger.LogWarning("Owner setup refused: the setup code is wrong or missing");
             if (_failures >= SetupCodeRules.MaxFailedAttempts)
             {
-                IssueLocked();
+                _blockedUntil = now.AddMinutes(SetupCodeRules.BlockMinutes);
+                logger.LogWarning("Owner setup blocked for {BlockMinutes} minutes after {MaxFailedAttempts} wrong setup codes",
+                    SetupCodeRules.BlockMinutes, SetupCodeRules.MaxFailedAttempts);
             }
 
-            return false;
+            return new SetupCodeVerdict(SetupCodeCheck.Refused, null);
         }
     }
 
     public void Retire()
     {
+        if (!isRequired)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             _hash = null;
             _failures = 0;
-            if (File.Exists(filePath))
+            _blockedUntil = null;
+            try
             {
-                File.Delete(filePath);
+                if (File.Exists(filePath))
+                {
+                    File.Delete(filePath);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning("The setup code file could not be deleted after the setup; delete it by hand: {SetupCodeFile}", filePath);
             }
         }
     }
@@ -102,18 +142,6 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, ILogger<Setu
 
     internal static string Format(string code) =>
         string.Join(SetupCodeRules.GroupSeparator, code.Chunk(SetupCodeRules.GroupLength).Select(group => new string(group)));
-
-    private void IssueLocked()
-    {
-        var code = RandomNumberGenerator.GetString(SetupCodeRules.Alphabet, SetupCodeRules.Length);
-        _hash = Hash(code);
-        _failures = 0;
-        var shown = Format(code);
-        WriteFile(shown);
-        logger.LogWarning(
-            "Distill setup code for the first setup (one-time, replaced after {MaxFailedAttempts} wrong attempts): {SetupCode}; also in {SetupCodeFile}",
-            SetupCodeRules.MaxFailedAttempts, shown, filePath);
-    }
 
     private void WriteFile(string shown)
     {

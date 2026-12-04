@@ -57,6 +57,10 @@ public class InternetModeStartupCheckTests
     [TestCase("https://[2a01:4f9::1]")]
     [TestCase("distill.klacks-software.ch")]
     [TestCase("ftp://distill.klacks-software.ch")]
+    [TestCase("https://localhost")]
+    [TestCase("https://distill")]
+    [TestCase("https://distill.localhost")]
+    [TestCase("https://distill.klacks-software.ch.")]
     public void A_missing_or_wrong_public_origin_stops_the_start(string? origin)
     {
         var options = Internet();
@@ -92,14 +96,31 @@ public class InternetModeStartupCheckTests
     }
 
     [TestCase("172.17.0.0/16")]
-    [TestCase("127.0.0.1/32")]
+    [TestCase("172.30.0.0/24")]
+    [TestCase("10.20.0.0/24")]
+    [TestCase("192.168.50.0/24")]
     [TestCase("fd12:3456:789a::/64")]
-    public void A_docker_sized_proxy_network_is_accepted(string network)
+    public void A_private_docker_sized_proxy_network_is_accepted(string network)
     {
         var options = Internet();
         options.TrustedProxyNetwork = network;
 
         InternetModeStartupCheck.FindProblems(options, null).ShouldBeEmpty();
+    }
+
+    [TestCase("127.0.0.1/32")]
+    [TestCase("127.0.0.0/16")]
+    [TestCase("8.8.8.0/24")]
+    [TestCase("172.32.0.0/16")]
+    [TestCase("192.169.0.0/24")]
+    [TestCase("2001:db8::/64")]
+    [TestCase("::1/128")]
+    public void A_proxy_network_outside_the_private_ranges_stops_the_start(string network)
+    {
+        var options = Internet();
+        options.TrustedProxyNetwork = network;
+
+        InternetModeStartupCheck.FindProblems(options, null).ShouldBe([InternetModeStartupCheck.TrustedProxyNetworkNotPrivateProblem]);
     }
 
     [TestCase("*")]

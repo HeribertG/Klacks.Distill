@@ -10,6 +10,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 using Shouldly;
@@ -44,6 +45,10 @@ public class InternetModeApiTests
     private const string ProxyNetworkKey = "Distill:Deployment:TrustedProxyNetwork";
     private const string SetupCodePathKey = "Distill:Deployment:SetupCodePath";
     private const string ProxyNetwork = "172.30.0.0/24";
+    private const string PlainPublicAddress = "http://distill.klacks-software.ch/";
+    private const string SecureAttribute = "secure";
+    private const string WrongCode = "AAAA-AAAA-AAAA-AAAA";
+    private const string PublicHost = "distill.klacks-software.ch";
 
     private string _folder = null!;
     private string _codeFile = null!;
@@ -154,7 +159,7 @@ public class InternetModeApiTests
         _factory!.Logs.AllText.Count(text => text.Contains(code, StringComparison.Ordinal)).ShouldBe(1);
 
         (await SetupAsync(client, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await SetupAsync(client, "AAAA-AAAA-AAAA-AAAA")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await SetupAsync(client, WrongCode)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await SetupAsync(client, code.ToLowerInvariant())).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         File.Exists(_codeFile).ShouldBeFalse();
@@ -201,6 +206,120 @@ public class InternetModeApiTests
         create.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         await ShouldNameAsync(create, nameof(CreateMcpTokenResult.NotAvailableInInternetMode));
         JsonDocument.Parse(await client.GetStringAsync(McpTokensPath)).RootElement.GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_session_cookie_is_secure_even_when_the_request_names_no_https()
+    {
+        using var client = StartInternet().CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(PlainPublicAddress) });
+        client.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+
+        var response = await SetupAsync(client, File.ReadAllText(_codeFile).Trim());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var cookie = response.Headers.GetValues(HeaderNames.SetCookie).Single();
+        cookie.ShouldContain(SecureAttribute, Case.Insensitive);
+        response.Headers.Contains(HeaderNames.StrictTransportSecurity).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Six_wrong_setup_codes_block_the_setup_with_429_and_the_right_code_too()
+    {
+        using var client = PublicClient(StartInternet());
+        var code = File.ReadAllText(_codeFile).Trim();
+        for (var attempt = 0; attempt < SetupCodeRules.MaxFailedAttempts; attempt++)
+        {
+            (await SetupAsync(client, WrongCode)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        var blocked = await SetupAsync(client, code);
+
+        blocked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        blocked.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes));
+        File.ReadAllText(_codeFile).Trim().ShouldBe(code);
+    }
+
+    [Test]
+    public async Task Two_setups_at_once_with_the_valid_code_create_exactly_one_owner()
+    {
+        var factory = StartInternet();
+        using var first = PublicClient(factory);
+        using var second = PublicClient(factory);
+        var code = File.ReadAllText(_codeFile).Trim();
+
+        var answers = await Task.WhenAll(SetupAsync(first, code), SetupAsync(second, code));
+
+        answers.Count(answer => answer.StatusCode == HttpStatusCode.NoContent).ShouldBe(1);
+        answers.Count(answer => answer.StatusCode == HttpStatusCode.NotFound).ShouldBe(1);
+        await using var context = TestDatabase.CreateContext();
+        (await context.OwnerAccounts.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_write_with_an_origin_that_has_a_slash_or_comes_twice_is_403()
+    {
+        using var client = PublicClient(StartInternet());
+
+        (await SendAsync(client, HttpMethod.Post, LoginPath, new { password = Password }, PublicOrigin + "/")).StatusCode
+            .ShouldBe(HttpStatusCode.Forbidden);
+        (await SendRawOriginAsync(client, [PublicOrigin, PublicOrigin])).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [TestCase("GET", "/mcp")]
+    [TestCase("DELETE", "/mcp")]
+    [TestCase("POST", "/MCP")]
+    [TestCase("POST", "/mcp/")]
+    public async Task Every_form_of_the_mcp_path_is_404_in_the_internet_mode(string method, string path)
+    {
+        using var client = PublicClient(StartInternet());
+        using var request = new HttpRequestMessage(new HttpMethod(method), path)
+        {
+            Content = new StringContent("{}", System.Text.Encoding.UTF8, JsonMediaType),
+        };
+
+        (await client.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task The_internet_mode_warns_at_the_start_that_it_is_not_for_the_public_and_the_local_mode_does_not()
+    {
+        using (PublicClient(StartInternet()))
+        {
+            _factory!.Logs.Messages.ShouldContain(DeploymentWarnings.InternetModeNotPublicWarning);
+        }
+
+        _factory.Dispose();
+        _factory = new DistillApiFactory();
+        using var local = _factory.CreateClient();
+        await local.GetAsync(StatePath);
+        _factory.Logs.Entries.Where(entry => entry.Category == DeploymentDefaults.WarningsCategory).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_write_with_an_empty_origin_is_403_on_kestrel()
+    {
+        _factory = DistillApiFactory.StartOnKestrel(settings: InternetSettings(_codeFile, ProxyNetwork));
+        var port = new Uri(_factory.KestrelAddresses.Single()).Port;
+
+        var empty = await RawHttpClient.SendAsync(port, "POST", LoginPath, RawHeaders(string.Empty));
+        var own = await RawHttpClient.SendAsync(port, "POST", LoginPath, RawHeaders(PublicOrigin));
+
+        empty.Status.ShouldBe((int)HttpStatusCode.Forbidden);
+        own.Status.ShouldNotBe((int)HttpStatusCode.Forbidden);
+    }
+
+    private static Dictionary<string, string> RawHeaders(string origin) => new()
+    {
+        ["Host"] = PublicHost,
+        [HeaderNames.Origin] = origin,
+        [RequestGuardHeaders.RequiredHeaderName] = RequestGuardHeaders.RequiredHeaderValue,
+    };
+
+    private static async Task<HttpResponseMessage> SendRawOriginAsync(HttpClient client, string[] origins)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, LoginPath) { Content = JsonContent.Create(new { password = Password }) };
+        request.Headers.TryAddWithoutValidation(HeaderNames.Origin, origins).ShouldBeTrue();
+        return await client.SendAsync(request);
     }
 
     [Test]
