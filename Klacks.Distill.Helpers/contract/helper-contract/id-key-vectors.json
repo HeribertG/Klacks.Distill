@@ -1,0 +1,11 @@
+{
+  "description": "key = first 26 characters of base32 (RFC 4648, upper case, no padding) of HMAC-SHA256(idKey, UTF-8(network + ':' + canonicalId)). idKey here is bytes 0..31 and is a published test value, never a real key.",
+  "idKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "vectors": [
+    { "network": "whatsapp", "canonicalId": "4915112345678", "key": "O7TBTSPXUPELZV7TGQG6QVAQKE" },
+    { "network": "whatsapp", "canonicalId": "123456789012345", "key": "2X6XV2P3CR47AGJDN44N6BEHER" },
+    { "network": "whatsapp", "canonicalId": "120363000000000001", "key": "4OIKWRQT5VUM4TUP62OFGBEEZO" },
+    { "network": "signal", "canonicalId": "c0ffee00-1111-4222-8333-444455556666", "key": "SSLHIOV4ISQZB4A3Y6JF22AHMD" },
+    { "network": "signal", "canonicalId": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", "key": "I6Q3DXNN3FP6LT5UYJY6TWNRKL" }
+  ]
+}

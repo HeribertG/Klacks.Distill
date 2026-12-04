@@ -1,0 +1,4 @@
+{"from":"distill","msg":{"t":"connect","mode":"drain","maxSeconds":90}}
+{"from":"helper","msg":{"t":"state","state":"keysInUse"}}
+{"from":"distill","msg":{"t":"shutdown"}}
+{"from":"helper","msg":{"t":"bye"}}

@@ -1,0 +1,310 @@
+# Facts checked while building (spike results)
+
+One row per `[check]` of the plan. Date, source, result.
+
+## Task 7: whatsmeow log interface
+
+- Date: 2026-11-29. Source: `go doc go.mau.fi/whatsmeow/util/log Logger` at `go.mau.fi/whatsmeow v0.0.0-20261127144454-3fe87b230cba` (pin `3fe87b2`).
+- Result: package `waLog` (`go.mau.fi/whatsmeow/util/log`), interface `Logger` with exactly `Warnf(msg string, args ...any)`,
+  `Errorf(msg string, args ...any)`, `Infof(msg string, args ...any)`, `Debugf(msg string, args ...any)`, `Sub(module string) Logger`.
+  The plan's `...interface{}` and the library's `...any` are the same type.
+
+## Task 14: spike H2, encrypted SQLite (ncruces/go-sqlite3 v0.38.1, adiantum VFS)
+
+- Date: 2026-11-29, Windows 11 ARM64, Go 1.27.4, `CGO_ENABLED=0`. `go list -m -versions github.com/ncruces/go-sqlite3`: v0.38.1 is the
+  newest version, so there is no newer release whose notes could change the plan's choice.
+- `go doc github.com/ncruces/go-sqlite3/driver Open`: `func Open(dataSourceName string, fn ...func(*sqlite3.Conn) error) (*sql.DB, error)`;
+  "accepts zero, one, or two callbacks; the first is called when the driver opens a new connection, the second before it closes one".
+- `go doc github.com/ncruces/go-sqlite3/vfs/adiantum`: the package exists in v0.38.1 (the "not in the latest version of its module" note on
+  pkg.go.dev was about an older version); importing it registers the VFS `adiantum`; keys by URI `key`/`hexkey`/`textkey` or, to keep
+  them out of the URI, `PRAGMA key=`/`hexkey=`/`textkey=` "immediately after opening a connection". Exported: `Wrap`, `HBSHCreator`.
+- (a) `file:<escaped path>?vfs=adiantum` selects the VFS: with `?vfs=adiantum` removed the main file and the journal hold the plaintext
+  canary and the `SQLite format 3` magic (tests fail); with it, neither does.
+- (b) `PRAGMA hexkey='...'` in the init callback, first, is accepted before the first read. Replacing the key by zeros in that line makes
+  `TestTheWrongKeyIsUnreadable` fail, so the pragma really sets the key. A wrong key is `session.ErrStoreUnreadable`; the right key opens again.
+- (c) A Windows path works as `file:C:/Users/.../store.db?vfs=adiantum`; no `file:///C:/` form is needed. `url.URL.EscapedPath` is needed: with
+  the raw path a folder named `with space #1 %41 &x` is not found (the store lands elsewhere); with it the file is created there.
+- (d) `sqlstore.NewWithDB(db, "sqlite3", nil)` accepts a nil logger (`NewWithWrappedDB`: `if log == nil { log = waLog.Noop }`).
+- (e) `TestWhatsmeowStoreUpgradesOnIt` (whatsmeow `Upgrade` + `GetFirstDevice` on the encrypted store, one open connection): 0.02-0.04 s
+  on Windows ARM64. No deadlock with `SetMaxOpenConns(1)`.
+- Does adiantum encrypt the journal? Yes. `TestTheJournalOfAnOpenTransactionIsEncrypted` reads `store.db-journal` while a transaction that
+  overwrites the canary is open: the file exists, is not empty and holds no plaintext. Red proof: with `?vfs=adiantum` removed the same test
+  fails with "the journal holds the old page in clear" (not with "must have a journal"), so the scan can see the plaintext.
+- `journal_mode` after whatsmeow's `Upgrade` is still `delete` (`TestJournalModeStaysDeleteAfterTheLibraryUpgrade`); the library does not
+  switch the store to WAL.
+- Mutations of `Open` (restored afterwards): `journal_mode=WAL` fails the journal test ("must have a journal") and the journal-mode test
+  (`"wal"`), while the whatsmeow upgrade itself still succeeds on WAL; `foreign_keys=OFF` fails the upgrade test with whatsmeow's
+  "foreign keys are not enabled" (F8), which shows the init-callback pragmas take effect on every connection the store opens.
+- No `github.com/mattn/go-sqlite3` and no `modernc.org/sqlite` in `go list -deps -test ./...` (P2).
+- Modules the build now needs beyond the plan's list, all pulled in by the named modules (`go.sum` pins them): `ncruces/go-sqlite3-wasm/v6`
+  v6.7.35401 and `ncruces/julianday` (by go-sqlite3), `golang.org/x/crypto` v0.59.0 and `lukechampine.com/adiantum` v1.1.1 (by the adiantum VFS),
+  `github.com/google/uuid`, `go.mau.fi/util`, `go.mau.fi/libsignal`, `filippo.io/edwards25519`, `google.golang.org/protobuf`,
+  `github.com/petermattis/goid`, `golang.org/x/exp` (by whatsmeow's `store/sqlstore`). `go get` of the sqlstore package raised
+  `golang.org/x/tools` from v0.52.0 to `v0.52.1-0.20261106145633-d407941a339a` (`go mod graph`: required by `golang.org/x/exp@v0.0.0-20261113113407-e3970619a1a4`,
+  which the sqlstore package pulls in; the module's own go.mod now names it too); `go mod download golang.org/x/tools golang.org/x/mod`
+  was needed afterwards so that `go tool staticcheck` finds its go.sum entries. Licences of the new modules were not checked.
+- `go mod tidy -diff` is not empty: go.mod is unchanged, go.sum would gain 8 lines (hashes of test-only dependencies of dependencies, among
+  them `github.com/mattn/go-sqlite3`, which is not built or linked) and lose the 2 stale `golang.org/x/tools v0.52.0` lines. Not applied,
+  because tidy downloads those unplanned modules; `go build`, `go vet`, `go test`, `go mod verify` pass without it.
+- Linux/amd64 (the CI target), checked on this ARM64 Windows PC: `GOOS=linux GOARCH=amd64` `go build ./...`, `go vet ./...`, `go test -c` of every package
+  and the prebuilt staticcheck all exit 0. The Linux-only tests were compiled, not run.
+
+## Task 11: Distill's handling of `state linking`
+
+- Date: 2026-11-29. Source: `git show 535f19b:Klacks.Distill.Api/Infrastructure/LinkedDevices/HelperLineParser.cs` (line 68, the pinned
+  contract commit) of the Distill worktree (read only). The parser maps the wire state `linking` to `HelperNetworkState.Linking`, and the contract fixture
+  `link-qr-refresh` carries it. Not traced further into the link flow: whether any consumer rejects a `state linking` before the first
+  code `linkStep` was not verified. The plan names `LinkingLineHandler` for this check, but that class only gates `message` and `revoked`
+  until the supervisor adopted the helper; it does not look at `state` lines.
+
+## Task 12: lifetime
+
+- Date: 2026-11-29. `setpgid`, `umask` and `getppid` are Linux-only (`lifetime_linux.go`); the Linux tests (`lifetime_linux_test.go`)
+  type-check here (`GOOS=linux go vet`, `go test -c`, staticcheck built for the host and run with `GOOS=linux`) but were not run.
+  `go tool staticcheck` with `GOOS=linux` set fails (it builds the tool itself for linux and cannot run it); build the tool once
+  (`go build -o <dir>\staticcheck.exe honnef.co/go/tools/cmd/staticcheck`) and run that with `GOOS=linux` instead.
+
+## Task 13: x/sys/windows functions [check N10]
+
+- Date: 2026-11-29. Source: `go doc golang.org/x/sys/windows` at `v0.50.0`. All of these exist with the shapes the plan uses:
+  `GetNamedSecurityInfo(objectName string, objectType SE_OBJECT_TYPE, securityInformation SECURITY_INFORMATION) (*SECURITY_DESCRIPTOR, error)`,
+  `SE_FILE_OBJECT`, `DACL_SECURITY_INFORMATION`, `PROTECTED_DACL_SECURITY_INFORMATION`, `GetCurrentProcessToken() Token`,
+  `Token.GetTokenUser() (*Tokenuser, error)`, `(*SECURITY_DESCRIPTOR).String() string` (SDDL), `SecurityDescriptorFromString`,
+  `(*SECURITY_DESCRIPTOR).DACL()`, `SetNamedSecurityInfo(...)`.
+- A file created in a folder with the Distill DACL carries only inherited ACEs (`ID` flag); the check therefore skips the protected and
+  inherited tests for the file (`allowInherited`). Verified by running the Windows test with the file check switched to the folder rule:
+  the second assertion of `TestADistillStyleFolderPasses` failed.
+- The SDDL reader splits ACEs by parenthesis depth (a conditional ACE contains nested parentheses) and treats every ACE type except
+  `D`, `OD`, `XD` as an allow ACE, so object and conditional allow ACEs for other accounts are caught too.
+
+## Task 2: contract extraction
+
+- Date: 2026-11-29. `git archive` applies the system-wide `core.autocrlf=true` of Git for Windows (LF blobs without an `eol`
+  attribute came out as CRLF, so `git hash-object` refused the copy). `scripts/sync-contract.ps1` therefore runs
+  `git -c core.autocrlf=false -c core.eol=lf archive` and `git hash-object --no-filters`.
+- `tar` is bsdtar 3.8.9 (Windows). The contract path set has 30 files at `535f19b`.
+
+## Task 16: whatsmeow source facts H4, H4b, H6, H7, H8b, H9 (read, not run)
+
+Date 2026-11-29. Source: `C:\Users\hgasp\go\pkg\mod\go.mau.fi\whatsmeow@v0.0.0-20261127144454-3fe87b230cba\` (pin `3fe87b2`), read only;
+`go doc` for signatures. Paths below are relative to that folder. Nothing was run against the network.
+
+**Stop check (design: no presence, typing, read receipt, history request by the library itself): passed.** Every producer of those
+nodes is a public function that only the application calls: `SendPresence` (`presence.go:64`, tag `presence` at `:83`),
+`SendChatPresence` (`presence.go:130`, tag `chatstate` at `:137`), `SubscribePresence` (`presence.go:97`), `MarkRead` (`receipt.go:202`),
+`BuildHistorySyncRequest` (`send.go:588`, a builder; no caller inside the library). `grep` over all non-test sources finds no internal call of
+any of them. The things the library does send by itself are listed under H9.
+
+- **H7a names.** Contact store: `Client.Store.Contacts` is `store.ContactStore` (`go doc go.mau.fi/whatsmeow/store ContactStore`);
+  read with `GetContact(ctx, user types.JID) (types.ContactInfo, error)`. `types.ContactInfo` = `Found bool`, `FirstName`, `FullName`,
+  `PushName`, `BusinessName`, `RedactedPhone string`. The message carries `MessageInfo.PushName` (sender's push name) and
+  `MessageInfo.VerifiedName *types.VerifiedName` (business name through `Details.GetVerifiedName()`); the library writes both into the
+  store itself in the background (`message.go:56-60`, `updatePushName`, `updateBusinessName`).
+- **H7b group label.** The library keeps no group name locally: `groupCache` (`group.go:657`) holds only members, admins and mode. Names arrive
+  by `events.GroupInfo.Name` (a change) or by `Client.GetGroupInfo(ctx, jid) (*types.GroupInfo, error)` (`group.go:626` -> `getGroupInfo`
+  `:667`): one IQ `get` in namespace `w:g2` with `<query request="interactive"/>` per call, never answered from the cache. It also writes
+  LID mappings and redacted phones into the store. Decision for Task 19: cache the name in memory for 24 h per group, at most one
+  `GetGroupInfo` per group per day. `types.GroupInfo` embeds `GroupName` (field `Name`).
+- **H7c LID map.** `Client.Store.LIDs` is `store.LIDStore`: `GetLIDForPN(ctx, pn types.JID) (types.JID, error)`,
+  `GetPNForLID(ctx, lid types.JID) (types.JID, error)` (and writers, which stay off the list). The message gives `MessageInfo.SenderAlt` and
+  `RecipientAlt`; `handleEncryptedMessage` stores the pair itself (`message.go:51-55`).
+- **H7d own account.** `store.Device`: `ID *types.JID` (phone-number JID, nil before pairing), `LID types.JID`, `PushName string`,
+  `BusinessName string`, `Platform string`; methods `GetJID()`, `GetLID()`. OS info: `store.SetOSInfo(name string, version [3]uint32)`
+  (`store/clientpayload.go:159`) sets `store.DeviceProps.Os` and the version. `store.DeviceProps` is a package variable
+  (`*waCompanionReg.DeviceProps`, `:124`) with `PlatformType` (default `UNKNOWN`; pairing code and QR read it, `pair.go:97`),
+  `RequireFullSync=false` and a `HistorySyncConfig`. Version: `whatsmeow.GetLatestVersion(ctx, httpClient *http.Client) (*store.WAVersionContainer, error)`
+  (`update.go:32`, one HTTPS GET of `socket.Origin`; `nil` client = `http.DefaultClient`, which honours the proxy environment) and
+  `store.SetWAVersion(store.WAVersionContainer)`; the container is `[3]uint32`.
+- **H7e MessageInfo.** `events.Message{Info types.MessageInfo, Message *waE2E.Message, IsEphemeral, IsViewOnce, IsViewOnceV2,
+  IsViewOnceV2Extension, IsDocumentWithCaption, IsLottieSticker, IsAudioSticker, IsGroupMentioned, IsBotInvoke, IsEdit, IsSpoiler,
+  SourceWebMsg, UnavailableRequestID, RetryCount, NewsletterMeta, RawMessage}`. `MessageInfo` embeds `MessageSource{Chat, Sender types.JID;
+  IsFromMe, IsGroup bool; AddressingMode; SenderAlt, RecipientAlt types.JID; BroadcastListOwner; BroadcastRecipients}` and has `ID`,
+  `ServerID`, `Type`, `PushName`, `Timestamp time.Time`, `Category`, `Multicast`, `MediaType`, `Edit`, `VerifiedName`, `DeviceSentMeta`.
+  `types` constants: `DefaultUserServer="s.whatsapp.net"`, `GroupServer="g.us"`, `LegacyUserServer="c.us"`, `BroadcastServer="broadcast"`,
+  `HiddenUserServer="lid"`, `NewsletterServer="newsletter"`, `BotServer="bot"`, `HostedServer="hosted"`, `HostedLIDServer="hosted.lid"`,
+  `MessengerServer`, `InteropServer`; `StatusBroadcastJID = NewJID("status", BroadcastServer)` (`types/jid.go:42`). Methods `JID.ToNonAD()`
+  (`:100`), `IsEmpty()` (`:249`), `IsBot()` (`:129`), `IsBroadcastList()` (`:123`). The mapper's server names in Task 17 match these strings; the
+  `hosted` servers are not handled by it. Other events used later: `OfflineSyncCompleted{Count}`, `LoggedOut{OnConnect, Reason}`,
+  `TemporaryBan{Code, Expire time.Duration}`, `KeepAliveTimeout{ErrorCount, LastSuccess}`, `UndecryptableMessage{Info, IsUnavailable, UnavailableType, DecryptFailMode}`.
+- **H7f handler type.** `type EventHandlerWithSuccessStatus func(evt any) bool` (`client.go:846` registers it). `dispatchEvent`
+  (`client.go:1033`) stops at the first handler that returns **false** and reports `handlerFailed`; the message paths then `return` without
+  the ack and without the delivery receipt (`message.go:312-315` unavailable, `:426-429` undecryptable, `:465-468` messages). So a
+  handler that returns false makes the network redeliver (N1/N2). With `SynchronousAck` the ack and the receipt run inline after the handlers
+  (`receipt.go:112` `backgroundIfAsyncAck`, `message.go:501`).
+- **H4 handler concurrency.** Not serial. The per-connection `handlerQueueLoop` (`client.go:940`) runs one node handler at a time, but it
+  waits on the handler in 30 s steps (10 times) and then continues "in the background", so a handler blocked in `Deliver` for more than
+  5 minutes lets the next node run in parallel (`client.go:984-997`). Besides, many events are dispatched with `go cli.dispatchEvent(...)`
+  (`client.go:564,633`; `connectionevents.go:43,51,64,68,78,128,135,141`; `keepalive.go` timeouts) and `Connected` comes from the connect
+  goroutine (`connectionevents.go:204`). The engine's serialisation (one message in flight) is therefore needed, not decoration.
+  Consequence of the queue: while one message waits for `ack`, whatsmeow processes no further node of that connection.
+- **H4b store deadlock.** Settled by reading: the handler is never called inside a store transaction. The only transaction around
+  decryption is `DoDecryptionTxn` (`message.go:563`), used only when `EnableDecryptedEventBuffer` is true (`message.go:529`), which the
+  guard pins to false; it ends before `dispatchEvent`. No other `DoTxn` outside `store/sqlstore`. `SetMaxOpenConnections(1)` stays;
+  `core/sqlitestore` is unchanged. A contact or LID read in the handler can only wait for another short store use (for example the
+  background `updatePushName`), not for itself.
+- **H6 traffic.** A successful keep-alive produces no event: `keepAliveLoop` (`keepalive.go:31-62`) emits `KeepAliveTimeout` on failure and
+  `KeepAliveRestored` after a failure, nothing on success; the keep-alive IQ is also excluded from the receive log (`isKeepAliveNode`,
+  `keepalive.go:91`, `client.go:912`). What the helper can observe: every event it is handed, plus (optional) every non-keep-alive received
+  node through the `Recv` sub-logger (`client.go:913`, `recvLog = log.Sub("Recv")` at `:285`). Decision: `lastServerTrafficUtc` = time of the
+  last event of any type except `Disconnected` (m3), plus `Connected`. In Distill's supervisor the traffic watchdog (`HelperSupervisor.WatchSignalAsync`,
+  `SignalTrafficStaleMinutes = 10`) runs for `HelperNetwork.Signal` only (`HelperSupervisor.cs:292,551` at `535f19b`), so a quiet WhatsApp connection is not
+  restarted for stale traffic.
+- **H8b connect context.** `Connect()` = `ConnectContext(cli.BackgroundEventCtx)` (`client.go:530`). `unlockedConnect(ctx)` (`:578`) passes the context to
+  `fs.Connect(ctx)` (`:605`), `keepAliveLoop(ctx, fs.Context())` (`:614`) and `handlerQueueLoop(ctx, fs.Context(), ...)` (`:615`); the frame socket
+  keeps `parentCtx = ctx` (`socket/framesocket.go:100`) and `readPump(conn, ctx)` (`:116`). The 515 reconnect after pairing is skipped only when
+  `DisableLoginAutoReconnect` is set (`connectionevents.go:27`; the field, `client.go:94`, is never assigned); `EnableAutoReconnect` does not decide it.
+  The plan therefore uses `Connect()` only and `ConnectContext` is not on the allow-list.
+- **H9 what the library sends by itself** (each item checked against the source; the README text of the revision needs two corrections, marked):
+  1. A **delivery receipt** per decrypted message: `sendMessageReceipt` (`receipt.go:285`), called at `message.go:501` after the handlers; with
+     `sendActiveReceipts == 0` (nothing calls `SendPresence`) its type is `inactive` (`receipt.go:292-293`), which the official apps do not show
+     (doc comment `receipt.go:245-256`). Besides the receipt, a `<ack class="message">` stanza (`receipt.go:156`).
+  2. A **retry receipt** to the sender when decryption fails: `sendRetryReceipt` (`message.go:436,440`, defined `retry.go:475`).
+  3. **Peer messages to the own phone only**: `SendPeerMessage` builds `SendRequestExtra{Peer: true}` to `getOwnID().ToNonAD()` (`send.go:491-497`), node
+     `<message category="peer">` (`send.go:1062`). Users: app-state key requests (`appstate.go:526-545`) and `immediateRequestMessageFromPhone`
+     (`retry.go:454-458`), which returns at once while `AutomaticMessageRerequestFromPhone` is false (`retry.go:455`).
+  4. The **history-sync receipt** (type `hist_sync`): `message.go:913-915`, sent unless `ManualHistorySyncDownload && DisableManualHistorySyncReceipt`
+     (the guard does not allow the second field, so it is sent). With `ManualHistorySyncDownload = true` the blob is never downloaded (`message.go:907`).
+     A receipt `peer_msg` answers incoming peer-category protocol messages (`message.go:941-945`).
+  5. After every connect: **pre-key count query and upload** when the count is low (`connectionevents.go:187-196`), then one `<iq xmlns="passive"><active/></iq>`
+     (`SetPassive(false)`, `connectionevents.go:200,216-229`), then the `Connected` event, then the unified-session report when `UnifiedSessionInterval > 0`
+     (`:206-208`, node `ib`/`unified_session`, `client.go:1147-1171`, at most once per interval). **Correction to the README text: the `active` IQ is sent once per connect, not periodically**;
+     the periodic part is the keep-alive IQ (`w:p`, 20-30 s, `keepalive.go:20-25`), which is not a message.
+  6. **App-state fetches** (IQ namespace `w:sync:app:state`, `appstate.go:487`...): after a server-sync notification (`notification.go:79`), after an app-state key share
+     (`message.go:870`), plus `MarkNotDirty` (`appstate.go:653`, namespace `urn:xmpp:whatsapp:dirty`). **Correction: the library does not send app-state patches by itself**
+     (`SendAppState` is public and unused internally); the README should say "requests for app-data updates".
+  7. Pairing sends its own nodes (`pair.go`), and `Logout` an IQ; both only in the link and unlink flows.
+- **H9 tripwire facts.** `sendNodeAndGetData` (`client.go:1006`) marshals the node (`:1017`), logs it with `cli.sendLog.Debugf("%s", &node)` for every node that is not the
+  keep-alive (`:1022-1024`) and only then writes the frame (`:1025`). The log call is synchronous and **before** the send, so an exit inside the logger would prevent
+  that send. `sendLog = log.Sub("Send")` (`client.go:68,286`), so the `waLog.Logger` the helper passes to `NewClient` is asked for `Sub("Send")`. The node text is
+  `binary.Node.String()` (`binary/xml.go:38`): `<tag attr="value" .../>` or `<tag ...>children</tag>`; **attributes are sorted alphabetically** (`:50-64`), values
+  are formatted `%v`; `IndentXML` defaults to false; media tokens are redacted. A forbidden node is recognisable from the opening tag: `presence`, `chatstate`,
+  `receipt` with `type="read"`, `"read-self"` or `"played"`, and `message` without `category="peer"`. Not built here (Task 19).
+- **`util/log` is not a data package.** It cannot reach the network, but `waLog.Stdout(module, minLevel, color)` (`util/log/log.go:81`) writes every log line, including
+  whatever the library formats into it, with `fmt.Printf` to stdout (`:65`), which is the contract channel. It was in the plan's `DataPackages`, so a call to it would have passed the guard. Removed
+  from `DataPackages`; a call is now "not allow-listed" (`bad.go` pins it). The helper's own bridge (`core/logsink`) only implements the `Logger` interface and calls nothing of the package.
+  Task 20's leak scan should still assert that nothing but contract lines reaches stdout.
+- **Allow-list entries added** (all resolved by the guard on real calls in `guard/testdata/bad/good`): `GetLatestVersion`, `store.SetWAVersion`, `store.SetOSInfo` (start);
+  `store.ContactStore.GetContact`, `store.LIDStore.GetLIDForPN`, `store.LIDStore.GetPNForLID`, `store.Device.GetJID`, `store.Device.GetLID`, `Client.GetGroupInfo` (read).
+  Writers of the same stores stay off (`TestRefusedFunctionsAreNotAllowListed`). A field of `store.DeviceProps` (`Os`, `PlatformType`,
+  `RequireFullSync`, `HistorySyncConfig.*`) does need an exact `AllowedFields` entry (`go.mau.fi/whatsmeow/store.DeviceProps.<Field>` = the one value text), although `waCompanionReg` is a
+  data package: the guard follows a selector chain down to its qualified package variable (`TestAFieldOfALibraryPackageVariableNeedsItsExactEntry`). No entry was added: which
+  `PlatformType`/`Os` Task 19 needs (device name from `start`, QR versus code link) is its decision, and the entry goes in with it. Copying the variable into a local one first stays invisible (named limit).
+  Not added although the plan's step names them: nothing else; `Container.NewDevice` is not needed because `GetFirstDevice` creates a device when none exists
+  (`store/sqlstore/container.go:165-175`).
+
+## Task 18: extraction getters [check H7e]
+
+- Date: 2026-11-29. `go doc` at the pin. All getters of the plan exist: `waE2E.ProtocolMessage.GetKey() *waCommon.MessageKey` (so the type in the plan's test is
+  `waCommon.MessageKey`, package `go.mau.fi/whatsmeow/proto/waCommon`), `MessageContextInfo.GetLimitSharing()` and `GetLimitSharingV2()` (both `*waCommon.LimitSharing`,
+  `GetSharingLimited() bool`), `Message.GetPollCreationMessageV3()`, `ContextInfo.GetExpiration() uint32`, `GetMentionedJID() []string`, `GetParticipant() string`,
+  `AudioMessage.GetPTT()`, `GetViewOnce()` on image, video and audio, `JID.ToNonAD()`, `JID.IsEmpty()`.
+- The library also has `PollCreationMessageV4` (a `FutureProofMessage`), `V5`, `V6`, and `ContactsArrayMessage`; the extraction handles them (kind `poll`, kind `other`).
+  `ContextInfo` is also carried by location, live location, contact, contacts array and poll messages: a mention or reply of the own account carried by any of them counts.
+- `events.Message.UnwrapRaw` (`types/events/events.go:385-445`) unwraps device-sent, bot-invoke, ephemeral, view-once (v1, v2, v2 extension), spoiler, group-mentioned,
+  audio sticker, lottie sticker, document-with-caption and edited wrappers in this order and copies the raw `MessageContextInfo` onto the unwrapped message when it has
+  none (`:441-443`), so `LimitSharing` is read from `e.Message`. A group-wide mention arrives as `GroupMentionedMessage` (`IsGroupMentioned`, `:421-424`); its
+  `ContextInfo.GroupMentions` lists groups. Not verifiable without a phone: whether such a message also lists the owner in `MentionedJID` (the extraction then would count it as a personal mention).
+- Not handled by the plan's mapper, so not delivered as a note: messages in `broadcast` lists other than status (their chat is the list) are treated as a direct chat keyed by the list id;
+  `hosted` and `hosted.lid` servers are direct chats by default. To be looked at in the supervised run.
+
+## Task 15: guard D15 (revision I1)
+
+- Date: 2026-11-29. `go get golang.org/x/tools/go/packages golang.org/x/mod/modfile` without versions: MVS resolved
+  `golang.org/x/tools v0.53.0` (was `v0.52.1-0.2026…` from Task 14; downloaded) and kept `golang.org/x/mod v0.43.0`. `go tool staticcheck ./...`
+  still runs. `go get go.mau.fi/whatsmeow@<pin>` was needed as well, because the guard loads packages that import the library's root
+  package: it added whatsmeow's own requirements (`github.com/coder/websocket v1.8.15`, `github.com/beeper/argo-go v1.1.2`,
+  `elliotchance/orderedmap/v3`, `vektah/gqlparser/v2`, `golang.org/x/net v0.63.0`) and 12 `go.sum` lines.
+- The bad sample is its own module `guard/testdata/bad` (also holding `good/`, the positive sample of every allowed use). Its `go.mod` was
+  made by `go get go.mau.fi/whatsmeow@<pin>` inside it (no `go mod tidy`); `GOPROXY=off go list ./...` and `go build ./...` work there.
+- The guard loads the packages for `windows/arm64` and `linux/amd64` (`packages.Config.Env`), because `*_linux.go` files are invisible on a Windows
+  host. A temporary `core/preview/zz_linux.go` with `os.WriteFile` was found only through the linux pass.
+- `TestDataPackagesCannotReachTheNetwork` failed at once: the closure of the data packages reaches `net` through four third-party packages,
+  not through a library package: `golang.org/x/sys/windows` (`types_windows.go`), `github.com/rs/zerolog` and `zerolog/internal/json`
+  (net.IP field encoders), `github.com/google/uuid` (`node_net.go`: `net.Interfaces` for a hardware address). None reaches `net/http`,
+  `crypto/tls`, the websocket package or the client package. `NetworkPackages` is unchanged. The plan's remedy (move one data package out of
+  `DataPackages`) cannot help, because the importers are leaves of the closure. Instead `TypeOnlyNetImporters` excuses exactly the import of `net`
+  by exactly these four packages; an unlisted importer fails, and a stale entry fails too (shrink-only). Deviation V5, reported to the coordinator.
+
+## Task 19: adapter facts (whatsmeow `3fe87b2`, source read in the module cache, nothing run against the network)
+
+- Date: 2026-11-29.
+- **Device name (binding item 6).** `store.DeviceProps.Os` is the companion's OS string in the registration payload (`store/clientpayload.go:174`
+  marshals `DeviceProps`); its default is `whatsmeow`. `PlatformType` (default `UNKNOWN`) only selects the client type of the QR
+  (`getQRClientType`, `pair.go:94-117`) and the passkey device type. Decision: the helper sets `DeviceProps.Os` and nothing else, as
+  `store.DeviceProps.Os = &name` in `setDeviceName` (guard entry `go.mau.fi/whatsmeow/store.DeviceProps.Os` = `&name`, pinned by
+  `TestTheDeviceNameEntryAcceptsOnlyItsExactValue`; `PlatformType`, `Version`, `HistorySyncConfig` stay refused). Not `store.SetOSInfo`: it also
+  rewrites `DeviceProps.Version` and the user agent's `OsVersion`/`OsBuildNumber` (`"0.1"` becomes `"0.1.0"`), a change of fingerprint without any use.
+  The unit test pins that platform type and version stay at the library defaults. **Whether the phone then lists `Klacks Distill (read-only)`
+  on the QR path is not verified (it needs a phone); R2 measures it.** The default `HistorySyncConfig` still announces history support; the helper
+  never downloads history (`ManualHistorySyncDownload`), and shrinking the announcement was not part of the decision.
+- **`Connect()` when connected.** `unlockedConnect` returns `ErrAlreadyConnected` (`client.go:586`) when a connected socket exists; the adapter treats that
+  as connected (no `state unreachable`). It never calls `ConnectContext`.
+- **`Disconnect()`** sets `expectedDisconnect` (`client.go:714-716`), which makes `WaitForConnection` return false (`client.go:517`), and waits up to
+  5 s for the handler queue to end (`unlockedDisconnect`, `client.go:741-749`). `Logout` sends the IQ, calls `Disconnect()` and `Store.Delete`; it emits no event.
+- **515 after pairing** (`connectionevents.go:26-35`): `go func(){ cli.Disconnect(); cli.connect(ctx) }()`. The `Disconnect()` sets `expectedDisconnect`,
+  so a `WaitForConnection` started at `PairSuccess` returns false. The business-account path therefore waits for the first `Connected` that follows
+  (handler flag `businessWaiting`), then unlinks in its own goroutine with its own 10 s, because `closeSocketWaitChan` runs only after the `Connected`
+  handler returned. A 30 s timer covers a reconnect that never comes (the unlink then connects by itself). Not unit-tested through a library
+  client (a fake client interface would hide the calls from the guard); the flag logic is tested with an injected unlink; R2 measures the real thing.
+  **Closed in the fix round (`docs/fix-round-tasks-19-20.md`):** when the unlink does not get through within its 10 s (or the adapter is closed first), the device is deleted from the local store before `linkFailed businessAccount` is reported, so the store never keeps a business device id. The device then stays listed on the phone until the owner removes it there; the helper cannot do more without a logged-in connection.
+- **Panics in the handler.** `dispatchEvent` (`client.go:1033-1048`) recovers a panic, logs it and returns `handlerFailed = false`; the message path then
+  acknowledges the message. `Adapter.handle` therefore recovers itself, writes `protocolError` and returns true (P9: a deterministic panic with `false` would redeliver forever).
+- **Undecryptable stanzas with `SynchronousAck`** (plan [check 7]): when the handler returns false, the unavailable and undecryptable paths return before the
+  ack and the delivery receipt (`message.go:312-315`, `:426-429`), the same as the message path (`:465-468`). With true they are acknowledged. The adapter returns the `Deliver` result for the view-once note and true for everything it drops.
+- **Tripwire (binding item 7), H9 follow-up.** Every writer of a frame after the handshake: `sendNodeAndGetData` (`client.go:1025`, logs the node on `sendLog` first),
+  `retryFrame` (`request.go:212`, re-sends an IQ that went through `sendNodeAndGetData` before) and the handshake frames (`handshake.go:45,124`, before login). So a
+  presence, chat state, receipt or message node cannot reach the socket without the `Send` log call first; an exit inside it prevents the write. The node text
+  is `Node.String()` with a value receiver, so `fmt.Sprint(&node)` works, attributes sorted, quotes `"`, leading `<tag`; `TestForbiddenOutgoing` builds real `binary.Node` values.
+  Not provable here: that no library path writes through some other function in a later version (the pin is exact; the grep must be repeated on every bump).
+- **What else can write to stdout (binding item 5), found by reading the non-test sources of `go list -deps ./cmd/distill-wa`** (grep for `os.Stdout`,
+  `fmt.Print*`, `println(`, `log.Print/Fatal/Panic`; generators, examples and tests ignored):
+  1. `go.mau.fi/libsignal@v0.2.3/logger` (pure-Go protocol library under whatsmeow; nothing calls `logger.Setup`): its default logger prints Info, Warning and Error
+     lines with `fmt.Println` to **stdout** (`DefaultLogger.go:21`; Debug is discarded); the library has 58 call sites at all levels, many of them `logger.Error("Error deserializing ...: ", err)`. **This was a real
+     hole: a corrupt incoming message would have put a non-JSON line with the library's error text on the contract channel.** Closed by `logsink.SilenceLibsignal`
+     (called first in `runWith`); `TestTheSignalProtocolLibraryWritesNothingToStdout` fails with the original default (seen: `[ERROR] ... Error deserializing session: ...` on stdout), and
+     `TestTheStandardLoggersAreSilenced` checks it through `runWith`. `go.mau.fi/libsignal` is now a direct requirement in `go.mod` (the `// indirect` comment was dropped by hand; `go mod tidy` was not run).
+  2. `go.mau.fi/whatsmeow/util/log.Stdout` (`log.go:65`, `fmt.Printf`): never called; the guard refuses it (`bad.go`).
+  3. `github.com/beeper/argo-go/label` `Encode` (`label.go:299`, `fmt.Printf` on an unexpected label kind): in the link closure (whatsmeow's GraphQL encoding); the helper calls nothing that encodes GraphQL.
+     **Not covered by a test; a bump must repeat this grep.**
+  4. zerolog's `ConsoleWriter` and `mattn/go-colorable` write to `os.Stdout` only when somebody builds a console logger; nobody in the closure does. `ncruces/go-sqlite3/embed` (prints on import) is not in the closure.
+  5. A Go runtime panic or `fatal error` writes a stack trace to **stderr**, not a code; that cannot be silenced from inside the process.
+  The leak test therefore proves the helper's own writes and the two process-wide loggers plus libsignal's; it cannot prove a library that calls `fmt.Println` directly in a path nobody exercised.
+- **After `Store.Delete` the client is unusable.** `Logout` (and the device-removed stream error) call `Device.Delete`, which sets `Deleted` and replaces all stores by a `NoopStore`
+  (`store/store.go:296-297`); `unlockedConnect` then returns `ErrDeviceDeleted` (`client.go:579`). Consequence: after the business-account removal (or any successful unlink) a second
+  `link` in the same helper process would fail as `networkRefused`. Every path that deletes the device now ends the helper: `unlink` (answers `unlinked`, `bye`), a logged-out event (`state loggedOut`, `bye`) and, since the fix round, `linkFailed businessAccount` (followed by `bye`, exit 0).
+- **Group label reads.** `GetGroupInfo` is called with a 10 s timeout, at most once per group and 24 h; a failed read is cached for 10 min (otherwise every message of a group would ask WhatsApp again).
+
+## Fix round after Tasks 19 and 20
+
+- Date: 2026-11-29. whatsmeow `3fe87b2` read in the module cache, nothing run against the network. Every item has a test that failed first.
+- **Business account: the device never stays stored, the helper ends.** `removeBusinessAccount` (`wa/adapter/handler.go`): `unlink` (10 s); when it
+  does not confirm, `Client.Disconnect()` and a local `store.Device.Delete`, and only then `linkFailed businessAccount`. `Close` does the same local
+  delete when a business account still waits for its reconnect (shutdown or end of stdin inside the 30 s window). The state stays "removing", so no
+  message of that account is acknowledged afterwards. `store.Device.Delete` is allow-listed with its own purpose `forget`, confined to `forgetDevice`
+  (`guard.ForgetOnlyIn`; the bad sample calls it outside, the good sample inside). It writes only the local store, as `Logout` does after its request.
+  Deviation: `TestRefusedFunctionsAreNotAllowListed` listed `Device.Delete` as "never"; it now pins "only purpose forget". The phone keeps listing
+  the device until the owner removes it there; the helper cannot do more without a logged-in connection.
+- **The session ends the helper on `linkFailed businessAccount`:** `linkFailed`, `bye`, exit 0 (`onLinkFailed`). The client is dead after the device
+  delete, so a later `link` in the same process could only fail. **This exit is not in contract sections 3 and 4; Distill's maintainer must accept
+  `bye` and exit after `linkFailed businessAccount` and start the helper again for the next attempt (like check item 14).**
+  Not covered: a crash or kill between `PairSuccess` (the library saves the device) and the removal leaves the business device in the store.
+- **Cancel cannot be lost.** The engine creates the link context itself (`context.WithCancel`) before it starts the adapter's `Link`, and `cancelLink`
+  cancels it synchronously; `Adapter.CancelLink` is gone. While a link is pending, `link` is answered `badCommand` (also before the adapter reported
+  `state linking`).
+- **Every end of a link is mapped.** `linkFailureReason`: cancelled and expired come from the context, `outdated` and `expired` from the last QR channel
+  item, everything else is `networkRefused`, including a QR channel that closes without a last item (it does when the context is done, `qrchan.go:125-131`;
+  the loop used to return without a report). A `Disconnected` during the link is remembered (`linkDropped`) and turns the channel's "timeout" into
+  `networkRefused` instead of `expired`.
+- **Events outside a link.** `events.PermanentDisconnect` (last case of the switch) is `state unreachable`; that covers `ConnectFailure` (the library
+  emits it only for reasons it does not handle itself) and `CATRefreshError`. During a link and on a device that is not linked (`own().PN` empty) a
+  `Disconnected` or permanent disconnect writes no state line.
+- **Queue.** `pushTerminal` keeps a queued unlink (`opUnlink`), the unlink command uses `pushUnlink`; a close or shutdown queued later runs behind it.
+  In the real binary the 3 s `CloseWait` and `os.Exit` can still end the process before a queued unlink got its turn behind a very slow `Connect`: the
+  queue no longer drops it, the process end can.
+
+## Security review round after Task 20 (2026-11-30)
+
+- Action pins re-read with `gh api repos/actions/checkout/git/ref/tags/v7.0.1` and `repos/actions/setup-go/git/ref/tags/v7.1.0`: both are lightweight tags (`object.type` = `commit`) and resolve to `3d3c42e5aac5ba805825da76410c181273ba90b1` and `d8cbb8045d7f43706b9177cceb36c1f91a6644d5`, the pins in `ci.yml`.
+- `govulncheck` is not in CI: it reads its vulnerability database from `vuln.go.dev`, not from the Go module proxy, and `golang.org/x/vuln` is not a module of `go.mod`. A run needs a decision of the owner (one more download source, one more tool dependency).
+- Group info query, checked in the module cache at `3fe87b2`: `Client.GetGroupInfo` sends an `iq` (`sendGroupIQ`, namespace `w:g2`, type `get`, child `query request=interactive`) to the group JID and writes the LID mappings of the members into the local store. `Client.lastUnifiedSessionSend` is a plain struct field (zero at start), so the daily unified session report is sent at the first `Connected` of every process (`connectionevents.go`, `sendUnifiedSession(true)`).
+- Linux: `lifetime.Prepare` also sets `RLIMIT_CORE` 0/0 and `PR_SET_DUMPABLE` 0. Contract section 1 names only `setpgid`, `getppid`, signals to the process group and the kill; nothing reads `/proc/<pid>` of a helper. Red proof: the cross-compiled test binary (`GOOS=linux GOARCH=arm64`) run in WSL Ubuntu (aarch64) failed with `RLIMIT_CORE is 0/18446744073709551615` before the change and passed after it.

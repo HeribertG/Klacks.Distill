@@ -1,0 +1,13 @@
+{"from":"helper","msg":{"t":"hello","contract":"1.0","network":"signal","helperVersion":"0.1.0","libraryVersion":"go.mau.fi/mautrix-signal febc9a6","builtUtc":"2026-11-28T08:00:00Z"}}
+{"from":"distill","msg":{"t":"start","contract":"1.0","storePath":"/var/lib/distill/helpers/0f/1b/store.db","storeKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","idKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","deviceName":"Klacks Distill (read-only)","previewEnabled":true,"logLevel":"warning"}}
+{"from":"helper","msg":{"t":"state","state":"idle","self":{"key":"2X6XV2P3CR47AGJDN44N6BEHER","name":"Owner","phoneLast2":"42"}}}
+{"from":"distill","msg":{"t":"connect","mode":"stay"}}
+{"from":"helper","msg":{"t":"state","state":"connected"}}
+{"from":"helper","msg":{"t":"heartbeat","connected":true,"lastServerTrafficUtc":"2026-11-28T08:00:30Z"}}
+{"from":"helper","msg":{"t":"message","seq":1,"externalId":"SSLHIOV4ISQZB4A3Y6JF22AHMD:1764316800123","chat":{"key":"SSLHIOV4ISQZB4A3Y6JF22AHMD","kind":"direct","label":"Bea"},"sender":{"key":"SSLHIOV4ISQZB4A3Y6JF22AHMD","name":"Bea","nameSource":"profile","isBot":false},"context":"directMessage","sentUtc":"2026-11-28T08:00:00Z","serverUtc":"2026-11-28T08:00:00Z","flags":{"disappearing":false,"viewOnce":false,"restricted":false,"fromMe":false},"contentKind":"text","previewSource":"Hi"}}
+{"from":"distill","msg":{"t":"ack","seq":1}}
+{"from":"distill","msg":{"t":"status"}}
+{"from":"helper","msg":{"t":"state","state":"primaryIdle"}}
+{"from":"distill","msg":{"t":"disconnect"}}
+{"from":"helper","msg":{"t":"error","code":"internal"}}
+{"from":"helper","msg":{"t":"heartbeat","connected":false}}

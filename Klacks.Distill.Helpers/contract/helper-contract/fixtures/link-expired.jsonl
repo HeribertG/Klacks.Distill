@@ -1,0 +1,8 @@
+{"from":"helper","msg":{"t":"hello","contract":"1.0","network":"signal","helperVersion":"0.1.0","libraryVersion":"go.mau.fi/mautrix-signal febc9a6","builtUtc":"2026-11-28T08:00:00Z"}}
+{"from":"distill","msg":{"t":"start","contract":"1.0","storePath":"/var/lib/distill/helpers/0f/1b/store.db","storeKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","idKey":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","deviceName":"Klacks Distill (read-only)","previewEnabled":true,"logLevel":"warning"}}
+{"from":"helper","msg":{"t":"state","state":"notLinked"}}
+{"from":"distill","msg":{"t":"link","method":"qr"}}
+{"from":"helper","msg":{"t":"linkStep","display":"qr","data":"fixture-sgnl-link-not-real","expiresUtc":"2026-11-28T08:02:00Z"}}
+{"from":"helper","msg":{"t":"linkFailed","reason":"expired"}}
+{"from":"distill","msg":{"t":"shutdown"}}
+{"from":"helper","msg":{"t":"bye"}}
