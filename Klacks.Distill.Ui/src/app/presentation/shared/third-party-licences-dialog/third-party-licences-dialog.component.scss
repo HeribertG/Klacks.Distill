@@ -1,0 +1,41 @@
+@use "../../../../assets/standard-styles/standard-modal.scss";
+
+.intro,
+.section-hint {
+  margin: 0 0 12px;
+}
+
+.section-hint,
+.status {
+  color: var(--colorLabel);
+}
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.section-btn {
+  border: 1px solid var(--cardBorderColor);
+  color: var(--standartTextColor);
+
+  &.active {
+    font-weight: 600;
+    border-color: var(--colorFocus);
+  }
+}
+
+.licence-text {
+  max-height: 55vh;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--fontSizeSmall);
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 4px;
+  color: var(--standartTextColor);
+}

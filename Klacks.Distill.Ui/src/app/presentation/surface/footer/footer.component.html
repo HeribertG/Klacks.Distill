@@ -3,5 +3,5 @@
   <span class="separator" aria-hidden="true">|</span>
   <a id="footer-source-code-link" [href]="sourceCodeUrl" target="_blank" rel="noopener noreferrer">{{ 'footer.source-code' | translate }}</a>
   <span class="separator" aria-hidden="true">|</span>
-  <a id="footer-third-party-link" [href]="thirdPartyPath" target="_blank" rel="noopener noreferrer">{{ 'footer.third-party' | translate }}</a>
+  <button type="button" id="footer-third-party-link" class="footer-link-button" (click)="openThirdPartyLicences()">{{ 'footer.third-party' | translate }}</button>
 </footer>

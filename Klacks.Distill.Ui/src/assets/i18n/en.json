@@ -1872,5 +1872,16 @@
   "theme.klacks": "Klacks",
   "theme.light": "Light",
   "theme.oled": "OLED Dark",
-  "theme.warm": "Warm"
+  "theme.warm": "Warm",
+  "third-party.hint.helpers": "Libraries of the helper programs for linked devices such as WhatsApp (Go). They are listed even when no helper program is installed.",
+  "third-party.hint.server": "Libraries of the Distill server (NuGet).",
+  "third-party.hint.web": "Libraries that run in your browser (npm).",
+  "third-party.intro": "Klacks Distill contains components of other projects. Their names, versions and licence texts are listed here.",
+  "third-party.load-failed": "The licence texts could not be loaded. Choose the part again to try once more.",
+  "third-party.loading": "Loading the licence texts…",
+  "third-party.section.helpers": "Helper programs",
+  "third-party.section.server": "Server",
+  "third-party.section.web": "Web interface",
+  "third-party.sections-label": "Part of Distill",
+  "third-party.title": "Licences of the components used"
 }

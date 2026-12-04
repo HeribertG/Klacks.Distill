@@ -1,24 +1,33 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SOURCE_CODE_URL } from '../../../domain/constants/source-code.constants';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
+import { modalAccessibleName, noAnimationProvider, renderAll } from '../../../testing/real-modal.testing';
 import { LicenceComponent } from './licence.component';
 
 describe('LicenceComponent', () => {
+  let fixture: ComponentFixture<LicenceComponent>;
+
   const create = (): HTMLElement => {
     TestBed.configureTestingModule({
       imports: [LicenceComponent],
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        noAnimationProvider,
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');
-    const fixture = TestBed.createComponent(LicenceComponent);
+    fixture = TestBed.createComponent(LicenceComponent);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   };
@@ -41,15 +50,22 @@ describe('LicenceComponent', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('links to the full licence text and to the third-party licence file by an absolute path', () => {
-    const host = create();
-    const full = host.querySelector('#licence-full-text-link') as HTMLAnchorElement;
-    const third = host.querySelector('#licence-third-party-link') as HTMLAnchorElement;
+  it('links to the full licence text', () => {
+    const full = create().querySelector('#licence-full-text-link') as HTMLAnchorElement;
 
     expect(full.getAttribute('href')).toBe('https://www.gnu.org/licenses/agpl-3.0.html');
     expect(full.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(third.getAttribute('href')).toBe('/3rdpartylicenses.txt');
-    expect(third.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('opens the licences of the components used in a dialog, starting with the web interface', async () => {
+    const host = create();
+
+    (host.querySelector('#licence-third-party-link') as HTMLButtonElement).click();
+    await renderAll(fixture);
+
+    expect(modalAccessibleName()).toBe('Licences of the components used');
+    TestBed.inject(HttpTestingController).expectOne('/assets/licences/web.txt').flush('web');
+    TestBed.inject(NgbModal).dismissAll();
   });
 
   it('offers a way back into the app', () => {

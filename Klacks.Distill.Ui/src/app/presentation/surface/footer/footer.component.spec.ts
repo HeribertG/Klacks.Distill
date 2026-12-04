@@ -1,24 +1,33 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { provideRouter } from '@angular/router';
 import { SOURCE_CODE_URL } from '../../../domain/constants/source-code.constants';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
+import { modalAccessibleName, noAnimationProvider, renderAll } from '../../../testing/real-modal.testing';
 import { FooterComponent } from './footer.component';
 
 describe('FooterComponent', () => {
+  let fixture: ComponentFixture<FooterComponent>;
+
   const create = () => {
     TestBed.configureTestingModule({
       imports: [FooterComponent],
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        noAnimationProvider,
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');
-    const fixture = TestBed.createComponent(FooterComponent);
+    fixture = TestBed.createComponent(FooterComponent);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   };
@@ -39,10 +48,14 @@ describe('FooterComponent', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('links to the third-party licence file by an absolute path, so a deep route does not break it', () => {
-    const link = create().querySelector('#footer-third-party-link') as HTMLAnchorElement;
+  it('opens the licences of the components used in a dialog, starting with the web interface', async () => {
+    const host = create();
 
-    expect(link.getAttribute('href')).toBe('/3rdpartylicenses.txt');
-    expect(link.getAttribute('target')).toBe('_blank');
+    (host.querySelector('#footer-third-party-link') as HTMLButtonElement).click();
+    await renderAll(fixture);
+
+    expect(modalAccessibleName()).toBe('Licences of the components used');
+    TestBed.inject(HttpTestingController).expectOne('/assets/licences/web.txt').flush('web');
+    TestBed.inject(NgbModal).dismissAll();
   });
 });

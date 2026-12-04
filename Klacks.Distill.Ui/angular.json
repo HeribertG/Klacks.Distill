@@ -20,7 +20,10 @@
             "polyfills": ["zone.js", "@angular/localize/init"],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
-            "assets": [{ "glob": "*.json", "input": "src/assets/i18n", "output": "assets/i18n" }],
+            "assets": [
+              { "glob": "*.json", "input": "src/assets/i18n", "output": "assets/i18n" },
+              { "glob": "*.txt", "input": "src/assets/licences", "output": "assets/licences" }
+            ],
             "styles": ["src/styles.scss"],
             "scripts": [],
             "stylePreprocessorOptions": { "includePaths": ["src/assets/standard-styles"] }
