@@ -3,7 +3,9 @@
 /**
  * Writes the licence texts of every third-party component that Distill ships into Klacks.Distill.Ui/src/assets/licences/:
  * web.txt (the npm packages of the web interface), server.txt (the .NET runtime and the NuGet packages of a release publish of the Api) and
- * helpers.txt (the Go modules linked into the linked-device helper programs for Windows, Linux and macOS, and the Go standard library).
+ * helpers.txt (the Go modules linked into the linked-device helper programs for Windows, Linux and macOS, and the Go standard library),
+ * plus third-party-licences.json for the page "Licences of the components used": the same components per part, each
+ * distinct licence text once with the components that use it.
  * Run it after a dependency change: node scripts/generate-third-party-licences.mjs [--helpers <path of Klacks.Distill.Helpers>]
  * Needs node_modules in Klacks.Distill.Ui (npm ci), the .NET SDK and Go. It stops when a component has no licence text.
  */
@@ -19,6 +21,8 @@ const apiRoot = join(repoRoot, 'Klacks.Distill.Api');
 const upstreamDir = join(repoRoot, 'scripts', 'third-party-licences', 'upstream');
 const outputDir = join(uiRoot, 'src', 'assets', 'licences');
 const SEPARATOR = '-'.repeat(80);
+const CATALOGUE_FILE = 'third-party-licences.json';
+const LABEL_SEPARATOR = ', ';
 const LICENCE_FILE = /^(licen[cs]e|copying)(\.(md|txt))?$/i;
 const TARGET_SYSTEMS = ['windows', 'linux', 'darwin'];
 const NOTICE_FILE = /^(notice|third-party-notices)(\.(md|txt))?$/i;
@@ -44,8 +48,22 @@ const RUNTIME_NOTICE_PACKAGES = ['Microsoft.Bcl.Cryptography', 'Microsoft.AspNet
 
 const NPM_UPSTREAM = { '@ngx-translate/core': { file: 'npm_ngx-translate_core.txt', licence: 'MIT' } };
 
+const NOTICE_TEXTS = new Set();
+const NOTICES_LABEL = 'Third-party notices';
+const DOTNET_LIBRARY_LICENCE = '.NET Library License';
+
+const markNotice = (text) => {
+  NOTICE_TEXTS.add(text);
+  return text;
+};
+
 function classify(rawText) {
   const text = rawText.replace(/\s+/g, ' ');
+  if (/MICROSOFT SOFTWARE LICENSE TERMS/.test(text)) return DOTNET_LIBRARY_LICENCE;
+  if (/SIL OPEN FONT LICENSE/i.test(text)) return 'OFL-1.1';
+  if (/Permission to use, copy, modify, and distribute this software and its documentation for any purpose, without fee/i.test(text)) {
+    return 'PostgreSQL';
+  }
   if (/MIT No Attribution/i.test(text)) return 'MIT-0';
   if (/GNU GENERAL PUBLIC LICENSE\s+Version 3/i.test(text)) return 'GPL-3.0';
   if (/Mozilla Public License,? Version 2\.0/i.test(text)) return 'MPL-2.0';
@@ -70,9 +88,54 @@ const filesIn = (dir, pattern) => readdirSync(dir, { withFileTypes: true })
 
 function entry({ name, version, licence, source, texts }) {
   if (texts.length === 0) throw new Error(`No licence text for ${name} ${version}`);
+  return { name, version, licence, source, texts };
+}
+
+function asText({ name, version, licence, source, texts }) {
   const head = [`Package: ${name}`, `Version: ${version}`, `License: ${licence}`];
   if (source) head.push(`Source: ${source}`);
   return `${head.join('\n')}\n\n${texts.join(`\n\n${SEPARATOR.replace(/-/g, '.')}\n\n`)}\n\n${SEPARATOR}\n`;
+}
+
+function catalogue(sections) {
+  const texts = [];
+  const idOf = new Map();
+  const declaredOf = new Map();
+  const textIdOf = (text, licence, name) => {
+    if (!idOf.has(text)) {
+      idOf.set(text, texts.length);
+      texts.push({ id: texts.length, licence: '', usedBy: [], text });
+      declaredOf.set(text, new Set());
+    }
+    const known = texts[idOf.get(text)];
+    if (!known.usedBy.includes(name)) known.usedBy.push(name);
+    declaredOf.get(text).add(licence);
+    return known.id;
+  };
+  const labelOf = (text) => {
+    if (NOTICE_TEXTS.has(text)) return NOTICES_LABEL;
+    const declared = [...declaredOf.get(text)];
+    let recognised;
+    try {
+      recognised = classify(text);
+    } catch {
+      return declared.join(LABEL_SEPARATOR);
+    }
+    return recognised === DOTNET_LIBRARY_LICENCE || declared.length !== 1 ? recognised : declared[0];
+  };
+  const built = {
+    sections: sections.map(({ key, entries }) => ({
+      key,
+      components: entries.map(({ name, version, licence, texts: own }) => ({
+        name, version, licence, textIds: own.map((text) => textIdOf(text, licence, name)),
+      })),
+    })),
+    texts,
+  };
+  texts.forEach((text) => {
+    text.licence = labelOf(text.text);
+  });
+  return built;
 }
 
 function bundledPackages() {
@@ -114,7 +177,7 @@ function runtimeEntry(publishDir, packageNames) {
     texts: [
       read(join(upstreamDir, 'dotnet_core.txt')),
       read(join(upstreamDir, 'dotnet_library_license_windows.txt')),
-      `Third-party notices of the runtime and of ASP.NET Core: the same as for ${RUNTIME_NOTICE_PACKAGES.join(' and ')}.`,
+      markNotice(`Third-party notices of the runtime and of ASP.NET Core: the same as for ${RUNTIME_NOTICE_PACKAGES.join(' and ')}.`),
     ],
   });
 }
@@ -138,7 +201,7 @@ function serverEntries() {
         for (const noticePath of filesIn(dir, NOTICE_FILE)) {
           const notice = read(noticePath);
           const first = notices.get(notice);
-          texts.push(first ? `Third-party notices: the same as for ${first}.` : notice);
+          texts.push(markNotice(first ? `Third-party notices: the same as for ${first}.` : notice));
           if (!first) notices.set(notice, name);
         }
         return entry({ name, version, licence: field('license') ?? field('licenseUrl') ?? '', source: field('projectUrl'), texts });
@@ -160,15 +223,20 @@ function helperEntries() {
   const standardLibrary = entry({ name: 'Go standard library', version: goVersion, licence: 'BSD-3-Clause', source: 'https://go.dev', texts: [read(join(goRoot, 'LICENSE'))] });
   return [standardLibrary, ...modules.map((path) => {
     const { Dir, Version } = JSON.parse(goRun(['list', '-m', '-json', path]));
-    const texts = [...filesIn(Dir, LICENCE_FILE), ...filesIn(Dir, NOTICE_FILE)].map(read);
+    const texts = [...filesIn(Dir, LICENCE_FILE).map(read), ...filesIn(Dir, NOTICE_FILE).map(read).map(markNotice)];
     if (texts.length === 0) throw new Error(`No licence text for ${path} ${Version}`);
     return entry({ name: path, version: Version, licence: classify(texts[0]), source: `https://pkg.go.dev/${path}`, texts });
   })];
 }
 
 mkdirSync(outputDir, { recursive: true });
-for (const [file, build] of [['web.txt', webEntries], ['server.txt', serverEntries], ['helpers.txt', helperEntries]]) {
+const sections = [];
+for (const [key, build] of [['web', webEntries], ['server', serverEntries], ['helpers', helperEntries]]) {
   const entries = build();
-  writeFileSync(join(outputDir, file), entries.join('\n'), 'utf8');
-  console.log(`${file}: ${entries.length} components`);
+  writeFileSync(join(outputDir, `${key}.txt`), entries.map(asText).join('\n'), 'utf8');
+  sections.push({ key, entries });
+  console.log(`${key}.txt: ${entries.length} components`);
 }
+const page = catalogue(sections);
+writeFileSync(join(outputDir, CATALOGUE_FILE), `${JSON.stringify(page, null, 1)}\n`, 'utf8');
+console.log(`${CATALOGUE_FILE}: ${page.texts.length} distinct licence texts`);

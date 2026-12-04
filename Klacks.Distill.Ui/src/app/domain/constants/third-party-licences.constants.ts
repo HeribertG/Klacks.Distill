@@ -1,15 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The three licence files of the third-party components that Distill ships, written by scripts/generate-third-party-licences.mjs:
- * the web interface (npm), the server (NuGet) and the helper programs for linked devices (Go).
+ * The catalogue of the third-party components that Distill ships, written by scripts/generate-third-party-licences.mjs: the
+ * web interface (npm), the server (.NET runtime and NuGet) and the helper programs for linked devices (Go), each distinct
+ * licence text once.
  */
-import { ThirdPartyLicenceSection } from '../models/licences/third-party-licence-section.type';
-
-export const THIRD_PARTY_LICENCE_SECTIONS: readonly ThirdPartyLicenceSection[] = ['web', 'server', 'helpers'];
-
-export const THIRD_PARTY_LICENCE_PATHS: Readonly<Record<ThirdPartyLicenceSection, string>> = {
-  web: '/assets/licences/web.txt',
-  server: '/assets/licences/server.txt',
-  helpers: '/assets/licences/helpers.txt',
-};
+export const THIRD_PARTY_LICENCES_CATALOGUE_PATH = '/assets/licences/third-party-licences.json';

@@ -22,7 +22,7 @@
             "inlineStyleLanguage": "scss",
             "assets": [
               { "glob": "*.json", "input": "src/assets/i18n", "output": "assets/i18n" },
-              { "glob": "*.txt", "input": "src/assets/licences", "output": "assets/licences" }
+              { "glob": "*.json", "input": "src/assets/licences", "output": "assets/licences" }
             ],
             "styles": ["src/styles.scss"],
             "scripts": [],

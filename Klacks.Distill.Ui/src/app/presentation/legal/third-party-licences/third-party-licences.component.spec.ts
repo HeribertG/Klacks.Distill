@@ -4,9 +4,31 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { ThirdPartyLicenceCatalogue } from '../../../domain/models/licences/third-party-licence-catalogue.interface';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { ThirdPartyLicencesComponent } from './third-party-licences.component';
+
+const CATALOGUE_PATH = '/assets/licences/third-party-licences.json';
+
+const catalogue: ThirdPartyLicenceCatalogue = {
+  sections: [
+    {
+      key: 'web',
+      components: [
+        { name: '@angular/core', version: '22.3.0', licence: 'MIT', textIds: [0] },
+        { name: 'rxjs', version: '7.8.2', licence: 'Apache-2.0', textIds: [1] },
+      ],
+    },
+    { key: 'server', components: [{ name: 'MailKit', version: '4.18.1', licence: 'MIT', textIds: [0] }] },
+    { key: 'helpers', components: [{ name: 'go.mau.fi/whatsmeow', version: 'v0.0.0', licence: 'MPL-2.0', textIds: [2] }] },
+  ],
+  texts: [
+    { id: 0, licence: 'MIT', usedBy: ['@angular/core', 'MailKit'], text: 'The MIT License\n\nPermission is hereby granted' },
+    { id: 1, licence: 'Apache-2.0', usedBy: ['rxjs'], text: 'Apache License' },
+    { id: 2, licence: 'MPL-2.0', usedBy: ['go.mau.fi/whatsmeow'], text: '<b id="injected">Mozilla</b>' },
+  ],
+};
 
 describe('ThirdPartyLicencesComponent', () => {
   let fixture: ComponentFixture<ThirdPartyLicencesComponent>;
@@ -25,72 +47,60 @@ describe('ThirdPartyLicencesComponent', () => {
     await settle(fixture);
   };
 
-  const choose = async (section: string): Promise<void> => {
-    (host.querySelector(`#third-party-section-${section}`) as HTMLButtonElement).click();
+  const loaded = async (): Promise<void> => {
+    await open();
+    http.expectOne(CATALOGUE_PATH).flush(catalogue);
     await settle(fixture);
   };
 
   afterEach(() => http.verify());
 
-  it('is titled with a heading, shows the web interface first and says it is loading until the text arrives', async () => {
+  it('is titled with a heading and says it is loading until the catalogue arrives', async () => {
     await open();
 
     expect(textOf(host.querySelector('h1'))).toBe('Licences of the components used');
-    expect(host.querySelector('#third-party-section-web')?.getAttribute('aria-pressed')).toBe('true');
     expect(host.querySelector('#third-party-loading')).not.toBeNull();
 
-    http.expectOne('/assets/licences/web.txt').flush('Package: rxjs\nLicense: Apache-2.0');
-    await settle(fixture);
-
-    expect(host.querySelector('#third-party-text')?.textContent).toBe('Package: rxjs\nLicense: Apache-2.0');
+    http.expectOne(CATALOGUE_PATH).flush(catalogue);
   });
 
-  it('shows the text as plain text, never as markup', async () => {
-    await open();
+  it('numbers one section per part and lists its components in a table', async () => {
+    await loaded();
 
-    http.expectOne('/assets/licences/web.txt').flush('<b id="injected">x</b>');
-    await settle(fixture);
+    const headings = Array.from(host.querySelectorAll('h2')).map(textOf);
+    expect(headings).toEqual(['1. Web interface', '2. Server', '3. Helper programs', '4. Licence texts']);
 
+    const webRows = Array.from(host.querySelectorAll('#third-party-part-web tbody tr')).map((row) =>
+      Array.from(row.querySelectorAll('td')).map(textOf),
+    );
+    expect(webRows).toEqual([
+      ['@angular/core', '22.3.0', 'MIT'],
+      ['rxjs', '7.8.2', 'Apache-2.0'],
+    ]);
+  });
+
+  it('shows every licence text once with the components it applies to, as plain text', async () => {
+    await loaded();
+
+    const texts = host.querySelectorAll('#third-party-texts article');
+    expect(texts.length).toBe(3);
+    expect(textOf(texts[0].querySelector('h3'))).toBe('MIT');
+    expect(textOf(texts[0].querySelector('.used-by'))).toBe('Applies to: @angular/core, MailKit');
     expect(host.querySelector('#injected')).toBeNull();
-    expect(host.querySelector('#third-party-text')?.textContent).toBe('<b id="injected">x</b>');
+    expect(texts[2].querySelector('.licence-text')?.textContent).toBe('<b id="injected">Mozilla</b>');
   });
 
-  it('reads the server and the helper programs when they are chosen, each file once', async () => {
-    await open();
-    http.expectOne('/assets/licences/web.txt').flush('web');
-    await settle(fixture);
-
-    await choose('server');
-    http.expectOne('/assets/licences/server.txt').flush('server');
-    await settle(fixture);
-    expect(host.querySelector('#third-party-text')?.textContent).toBe('server');
-
-    await choose('helpers');
-    http.expectOne('/assets/licences/helpers.txt').flush('helpers');
-    await settle(fixture);
-    expect(host.querySelector('#third-party-text')?.textContent).toBe('helpers');
-
-    await choose('web');
-    http.expectNone('/assets/licences/web.txt');
-    expect(host.querySelector('#third-party-text')?.textContent).toBe('web');
-  });
-
-  it('says when a file cannot be read and reads it again on the next choice', async () => {
+  it('says when the catalogue cannot be read', async () => {
     await open();
 
-    http.expectOne('/assets/licences/web.txt').flush('missing', { status: 404, statusText: 'Not Found' });
+    http.expectOne(CATALOGUE_PATH).flush('missing', { status: 404, statusText: 'Not Found' });
     await settle(fixture);
+
     expect(host.querySelector('#third-party-failed')).not.toBeNull();
-
-    await choose('web');
-    http.expectOne('/assets/licences/web.txt').flush('web');
-    await settle(fixture);
-    expect(host.querySelector('#third-party-text')?.textContent).toBe('web');
   });
 
   it('leads back to the licence page', async () => {
-    await open();
-    http.expectOne('/assets/licences/web.txt').flush('web');
+    await loaded();
 
     expect(host.querySelector('#third-party-back-link')?.getAttribute('href')).toBe('/licence');
   });

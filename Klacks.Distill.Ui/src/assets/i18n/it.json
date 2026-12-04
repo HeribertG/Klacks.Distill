@@ -1906,15 +1906,20 @@
   "theme.light": "Chiaro",
   "theme.oled": "OLED scuro",
   "theme.warm": "Caldo",
+  "third-party.column.component": "Componente",
+  "third-party.column.licence": "Licenza",
+  "third-party.column.version": "Versione",
   "third-party.hint.helpers": "Librerie dei programmi ausiliari per i dispositivi collegati come WhatsApp (Go). Sono elencate anche se nessun programma ausiliario è installato.",
   "third-party.hint.server": "Librerie del server Distill (NuGet).",
   "third-party.hint.web": "Librerie eseguite nel tuo browser (npm).",
   "third-party.intro": "Klacks Distill contiene componenti di altri progetti. Qui trovi i loro nomi, le versioni e i testi di licenza.",
-  "third-party.load-failed": "Non è stato possibile caricare i testi di licenza. Scegli di nuovo la parte per riprovare.",
+  "third-party.load-failed": "Non è stato possibile caricare le licenze. Ricarica la pagina per riprovare.",
   "third-party.loading": "Caricamento dei testi di licenza…",
   "third-party.section.helpers": "Programmi ausiliari",
   "third-party.section.server": "Server",
   "third-party.section.web": "Interfaccia web",
-  "third-party.sections-label": "Parte di Distill",
-  "third-party.title": "Licenze dei componenti utilizzati"
+  "third-party.texts-intro": "Ogni testo di licenza è riportato qui una sola volta, con i componenti a cui si applica.",
+  "third-party.texts-title": "Testi di licenza",
+  "third-party.title": "Licenze dei componenti utilizzati",
+  "third-party.used-by": "Si applica a: {{names}}"
 }

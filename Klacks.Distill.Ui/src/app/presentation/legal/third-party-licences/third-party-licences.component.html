@@ -1,24 +1,45 @@
 <div class="background">
   <main class="container first">
     <h1 class="auth-title">{{ 'third-party.title' | translate }}</h1>
-
     <p>{{ 'third-party.intro' | translate }}</p>
-    <div class="sections" role="group" [attr.aria-label]="'third-party.sections-label' | translate">
-      @for (option of sections; track option) {
-        <button
-          type="button"
-          class="btn section-btn"
-          [id]="'third-party-section-' + option"
-          [class.active]="option === section()"
-          [attr.aria-pressed]="option === section()"
-          (click)="show(option)"
-        >{{ labelKeys[option] | translate }}</button>
-      }
-    </div>
-    <p class="section-hint">{{ hintKeys[section()] | translate }}</p>
+
     @let current = state();
     @if (current.kind === 'loaded') {
-      <pre class="licence-text" id="third-party-text" tabindex="0" role="region" [attr.aria-label]="labelKeys[section()] | translate">{{ current.text }}</pre>
+      @for (part of current.catalogue.sections; track part.key; let index = $index) {
+        <section class="part" [id]="'third-party-part-' + part.key" [attr.aria-labelledby]="'third-party-heading-' + part.key">
+          <h2 [id]="'third-party-heading-' + part.key">{{ index + 1 }}. {{ labelKeys[part.key] | translate }}</h2>
+          <p>{{ hintKeys[part.key] | translate }}</p>
+          <table class="licence-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'third-party.column.component' | translate }}</th>
+                <th scope="col">{{ 'third-party.column.version' | translate }}</th>
+                <th scope="col">{{ 'third-party.column.licence' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (component of part.components; track component.name) {
+                <tr>
+                  <td>{{ component.name }}</td>
+                  <td>{{ component.version }}</td>
+                  <td>{{ component.licence }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
+      <section class="part" id="third-party-texts" aria-labelledby="third-party-heading-texts">
+        <h2 id="third-party-heading-texts">{{ current.catalogue.sections.length + 1 }}. {{ 'third-party.texts-title' | translate }}</h2>
+        <p>{{ 'third-party.texts-intro' | translate }}</p>
+        @for (licence of current.catalogue.texts; track licence.id) {
+          <article class="licence">
+            <h3>{{ licence.licence }}</h3>
+            <p class="used-by">{{ 'third-party.used-by' | translate: { names: licence.usedBy.join(usedBySeparator) } }}</p>
+            <div class="licence-text">{{ licence.text }}</div>
+          </article>
+        }
+      </section>
     } @else if (current.kind === 'failed') {
       <p class="status" id="third-party-failed" role="alert">{{ 'third-party.load-failed' | translate }}</p>
     } @else {

@@ -13,3 +13,5 @@ export const SECTION_HINT_KEYS: Readonly<Record<ThirdPartyLicenceSection, string
   server: 'third-party.hint.server',
   helpers: 'third-party.hint.helpers',
 };
+
+export const USED_BY_SEPARATOR = ', ';
