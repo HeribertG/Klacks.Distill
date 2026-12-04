@@ -370,6 +370,12 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("Planned, not there yet: passkeys");
         text.ShouldContain("Do not describe these as available");
         text.ShouldContain("never repeat one");
+        text.ShouldContain("48 hours without use");
+        text.ShouldContain("7 days after the sign-in");
+        text.ShouldContain("ends only the session of this device");
+        text.ShouldContain("Sign out everywhere");
+        text.ShouldContain("A password change ends every other session");
+        text.ShouldNotContain("a list of signed-in devices");
     }
 
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();

@@ -65,7 +65,7 @@ Grenzen: Nur Mails, die nach diesem Update abgeholt wurden, haben einen Link zu 
 - **Notbremse:** Das Löschen ist ab Werk eingeschaltet. Ausschalten nur im Notfall: `dotnet user-secrets set Distill:NotePurgeEnabled false --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`, dann Distill neu starten. Solange es aus ist, löscht Distill nichts und zeigt wieder alle Notizen. Wieder einschalten: `dotnet user-secrets remove Distill:NotePurgeEnabled --project C:\SourceCode\Klacks.Distill\Klacks.Distill.Api`, neu starten; der nächste Abruf löscht dann alles, was inzwischen älter als 90 Tage ist.
 - Die Seite «Abruf» zeigt noch nicht an, wie viel ein Lauf gelöscht hat; Distill zählt es aber schon mit.
 
-**Die Adresse.** Öffne Distill immer unter `http://127.0.0.1:5080/` (nicht unter `localhost`). Der Browser merkt sich deine Anmeldung zu genau diesem Namen; unter `localhost` müsstest du dich noch einmal anmelden. Ein Lesezeichen sollte also diese Adresse tragen. Die Anmeldung gilt 14 Tage ohne Nutzung; «Abmelden» beendet sie überall.
+**Die Adresse.** Öffne Distill immer unter `http://127.0.0.1:5080/` (nicht unter `localhost`). Der Browser merkt sich deine Anmeldung zu genau diesem Namen; unter `localhost` müsstest du dich noch einmal anmelden. Ein Lesezeichen sollte also diese Adresse tragen. Die Anmeldung endet nach 48 Stunden ohne Nutzung und spätestens 7 Tage nach dem Anmelden; «Abmelden» beendet sie auf diesem Gerät, «Überall abmelden» unter «Mein Profil», «Angemeldete Geräte» auf allen.
 
 **Die Skripte von früher gehen weiter.** `smoke-setup.ps1` und `smoke-run.ps1` funktionieren wie bisher und fragen nach demselben Passwort wie der Browser. Sie sind der Ausweg, wenn sich die Oberfläche einmal nicht bauen lässt: Dann sagt `start-distill.ps1` das deutlich (kein Node.js, keine Internetverbindung, Fehler beim Bauen), startet die API trotzdem und lässt eine schon vorhandene ältere Version der Oberfläche stehen.
 
@@ -136,9 +136,13 @@ Du brauchst zwei PowerShell-7-Fenster (`pwsh`). Die Datenbank `distill` auf `loc
    Notizen, aufgegebene Mails, letzter Fehlertyp) unter dem Anzeigenamen. Wähle also Anzeigenamen, die du weitergeben darfst.
 
 Jeder Aufruf der API ausser `GET /api/session` braucht die Anmeldung; ohne sie antwortet die API mit 401 (Einzelheiten: `docs/api.md`).
-Abmelden beendet die Anmeldung auf dem Server und damit alle Anmeldungen überall, auch in anderen Browsern, denn es gibt nur dich als Nutzer;
-ein kopierter Anmelde-Cookie nützt danach nichts mehr. Die Skripte melden sich am Ende nicht ab: Ein Skriptlauf wirft dich also nicht aus dem
-Browser. Anmeldungen enden nur durch Abmelden, einen Passwortwechsel, `reset-password.ps1` oder nach 14 Tagen ohne Nutzung.
+Jede Anmeldung ist eine eigene Sitzung auf dem Server (ein Gerät, ein Browser). Abmelden beendet nur die Sitzung dieses Browsers; ein kopierter
+Anmelde-Cookie nützt danach nichts mehr. Unter «Mein Profil», «Angemeldete Geräte» siehst du alle Sitzungen (Gerät, Browser, Anmeldung,
+zuletzt benutzt, Adresse) und beendest einzelne oder alle («Überall abmelden»). Ein Passwortwechsel beendet alle anderen Sitzungen. Die
+Skripte melden sich am Ende nicht ab: Ein Skriptlauf wirft dich also nicht aus dem Browser, er erscheint aber als eigenes Gerät in der Liste.
+Eine Sitzung endet durch Abmelden, «Überall abmelden», einen Passwortwechsel (die anderen), `reset-password.ps1`, nach 48 Stunden ohne
+Nutzung oder spätestens 7 Tage nach dem Anmelden; danach meldest du dich einmal neu an. Nach diesem Update ist jede ältere Anmeldung einmal
+ungültig.
 Die API liefert unter `http://127.0.0.1:5080/` auch die Weboberfläche aus, sobald sie gebaut ist: Ihr Build liegt im Ordner
 `Klacks.Distill.Api\wwwroot` (anderer Ordner: Einstellung `Ui:RootPath`; ohne `index.html` darin gibt es nur die API; ein Ordner, der den
 Programmordner ist oder einschliesst oder Konfigurationsdateien `appsettings*.json` enthält, wird nie ausgeliefert). Die Dateien der Oberfläche
@@ -211,7 +215,7 @@ schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verb
 
 Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
 eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
-Bis zu den Lieferungen L2 bis L4 und dem Abschluss L7 meldest du dich nur mit dem Passwort an, und die Sperre nach falschen
+Bis zu den Lieferungen L3 und L4 und dem Abschluss L7 meldest du dich nur mit dem Passwort an, und die Sperre nach falschen
 Passwörtern gilt für alle gemeinsam; jemand Fremdes könnte dich also aussperren. **Stell den Internet-Modus bis dahin nicht
 öffentlich ins Netz:** Der Proxy lässt nur deine eigene Adresse durch, und Distill schreibt das beim Start als Warnung ins Log.
 Passkeys, der Code aus einer Authenticator-App und die Wiederherstellungscodes folgen. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
