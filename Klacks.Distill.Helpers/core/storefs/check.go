@@ -6,7 +6,7 @@ package storefs
 import (
 	"path/filepath"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
 )
 
 var errTooWide = session.ErrStoreModeTooWide

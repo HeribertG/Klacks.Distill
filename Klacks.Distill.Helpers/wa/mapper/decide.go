@@ -5,9 +5,9 @@ package mapper
 import (
 	"regexp"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/ids"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/preview"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/ids"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/preview"
 )
 
 var (

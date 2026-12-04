@@ -1,4 +1,4 @@
-module github.com/HeribertG/Klacks.Distill.Helpers
+module github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers
 
 go 1.27.0
 

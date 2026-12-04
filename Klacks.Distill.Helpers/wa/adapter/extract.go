@@ -10,8 +10,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/wa/mapper"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/mapper"
 )
 
 // Self holds the own account's phone-number JID and LID (either may be empty).

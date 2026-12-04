@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session/sessiontest"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session/sessiontest"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
 )
 
 var (

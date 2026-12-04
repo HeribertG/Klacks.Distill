@@ -3,7 +3,7 @@
 package guard
 
 // ownModule is the module path of the helpers; imports of it are written "./relative/path" in AllowedImports.
-const ownModule = "github.com/HeribertG/Klacks.Distill.Helpers"
+const ownModule = "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers"
 
 // AllowedImports is the closed list of imports of the non-test files of the helper's own packages (./core, ./wa, ./cmd), per
 // package ("core/session"), for the union of windows/arm64, windows/amd64, linux/amd64 and linux/arm64. A new import fails

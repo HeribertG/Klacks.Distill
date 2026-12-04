@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
 )
 
 func currentSID(t *testing.T) string {

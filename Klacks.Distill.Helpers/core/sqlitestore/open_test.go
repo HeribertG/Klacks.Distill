@@ -13,7 +13,7 @@ import (
 
 	"go.mau.fi/whatsmeow/store/sqlstore"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
 )
 
 var testKey = bytes.Repeat([]byte{7}, 32)

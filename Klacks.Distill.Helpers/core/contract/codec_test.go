@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	fixtures "github.com/HeribertG/Klacks.Distill.Helpers/contract"
+	fixtures "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/contract"
 )
 
 func TestFormatUTCHasWholeSecondsAndZ(t *testing.T) {

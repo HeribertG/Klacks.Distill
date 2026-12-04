@@ -122,7 +122,7 @@ var OwnInterfaces = map[string]bool{
 	ownModule + "/wa/adapter.directory": true,
 }
 
-const adapterType = "github.com/HeribertG/Klacks.Distill.Helpers/wa/adapter.Adapter"
+const adapterType = "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/adapter.Adapter"
 
 // UnlinkOnlyIn is the one function allowed to call an unlink-purpose function, as "importpath.Receiver.name" ("importpath.name"
 // for a plain function): the package and the receiver type count, not the name alone. A variable so that the tests can point it

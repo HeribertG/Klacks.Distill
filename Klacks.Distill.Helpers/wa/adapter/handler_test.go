@@ -11,7 +11,7 @@ import (
 
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
 )
 
 const (

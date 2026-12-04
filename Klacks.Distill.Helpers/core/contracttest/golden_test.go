@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	fixtures "github.com/HeribertG/Klacks.Distill.Helpers/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session/sessiontest"
+	fixtures "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session/sessiontest"
 )
 
 const expectedFixtureCount = 17

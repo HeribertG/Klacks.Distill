@@ -14,7 +14,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
 )
 
 const deviceNameFromStart = "Klacks Distill (read-only)"

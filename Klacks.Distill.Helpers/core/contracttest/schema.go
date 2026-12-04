@@ -10,7 +10,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	fixtures "github.com/HeribertG/Klacks.Distill.Helpers/contract"
+	fixtures "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/contract"
 )
 
 // Schema compiles one of the two contract schemas by file name.

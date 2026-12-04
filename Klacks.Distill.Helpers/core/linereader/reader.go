@@ -8,7 +8,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
 )
 
 var ErrLineTooLong = errors.New("line too long")

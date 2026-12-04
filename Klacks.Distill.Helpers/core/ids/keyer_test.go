@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	fixtures "github.com/HeribertG/Klacks.Distill.Helpers/contract"
+	fixtures "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/contract"
 )
 
 func TestTheDistillVectors(t *testing.T) {

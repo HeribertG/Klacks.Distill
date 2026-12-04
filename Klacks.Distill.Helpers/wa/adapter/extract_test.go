@@ -12,8 +12,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/wa/mapper"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/mapper"
 )
 
 var me = Self{PN: types.NewJID("41790000042", types.DefaultUserServer), LID: types.NewJID("111111111111111", types.HiddenUserServer)}

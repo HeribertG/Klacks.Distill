@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session/sessiontest"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session/sessiontest"
 )
 
 const (

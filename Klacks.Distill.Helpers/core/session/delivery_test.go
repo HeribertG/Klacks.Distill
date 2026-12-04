@@ -6,9 +6,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session/sessiontest"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session/sessiontest"
 )
 
 var owner = &contract.Self{Key: "2X6XV2P3CR47AGJDN44N6BEHER", Name: "Owner", PhoneLast2: "42"}

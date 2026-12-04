@@ -11,12 +11,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/lifetime"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/logsink"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/storefs"
-	"github.com/HeribertG/Klacks.Distill.Helpers/wa/adapter"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/lifetime"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/storefs"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/adapter"
 )
 
 const network = "whatsapp"

@@ -14,14 +14,14 @@ import (
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/fifolock"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/ids"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/logsink"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/preview"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/sqlitestore"
-	"github.com/HeribertG/Klacks.Distill.Helpers/wa/mapper"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/fifolock"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/ids"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/preview"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/sqlitestore"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/mapper"
 )
 
 const (

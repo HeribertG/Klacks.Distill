@@ -19,12 +19,12 @@ import (
 	"go.mau.fi/libsignal/logger"
 	waBinary "go.mau.fi/whatsmeow/binary"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contracttest"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/logsink"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/session/sessiontest"
-	"github.com/HeribertG/Klacks.Distill.Helpers/wa/adapter"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contracttest"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session/sessiontest"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/adapter"
 )
 
 const (

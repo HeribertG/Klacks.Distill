@@ -7,9 +7,9 @@ import (
 
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/logsink"
-	"github.com/HeribertG/Klacks.Distill.Helpers/wa/mapper"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/mapper"
 )
 
 // handle is the library's event handler; its result is the ack decision for messages (SynchronousAck, D16). The library calls

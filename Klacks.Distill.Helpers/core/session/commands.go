@@ -9,9 +9,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/contract"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/linereader"
-	"github.com/HeribertG/Klacks.Distill.Helpers/core/logsink"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/linereader"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
 )
 
 func (s *Session) onCommand(ctx context.Context, c commandOrError) (int, bool) {
