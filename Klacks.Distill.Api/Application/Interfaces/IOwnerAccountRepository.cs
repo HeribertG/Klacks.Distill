@@ -17,22 +17,20 @@ public interface IOwnerAccountRepository
     Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Stores a new password hash with a new security stamp. Returns false when no owner exists.
+    /// Stores a new password hash and, in the same transaction, revokes every session but <paramref name="keptSessionId"/>. Returns false,
+    /// and writes nothing, when no owner exists.
     /// </summary>
-    Task<bool> SavePasswordAsync(string passwordHash, string securityStamp, DateTime changedUtc, CancellationToken cancellationToken);
+    /// <param name="passwordHash">The hash of the new password</param>
+    /// <param name="changedUtc">The time of the change, also the revocation time of the other sessions</param>
+    /// <param name="keptSessionId">The session that made the change and stays signed in</param>
+    Task<bool> SavePasswordAsync(string passwordHash, DateTime changedUtc, Guid keptSessionId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Replaces only the hash (re-hash of the same password with current parameters), and only while the stored hash is still the
-    /// one that was verified; the stamp and the change time stay.
+    /// one that was verified; the change time and the sessions stay.
     /// </summary>
     /// <param name="verifiedPasswordHash">The stored hash the password was checked against</param>
     /// <param name="passwordHash">The new hash of the same password</param>
     /// <returns>False when no owner exists or the hash changed meanwhile (a password change or reset won); nothing is written then</returns>
     Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Replaces only the security stamp, which ends every session issued with the old one. The hash and the change time stay.
-    /// </summary>
-    /// <returns>False when no owner exists</returns>
-    Task<bool> SaveSecurityStampAsync(string securityStamp, CancellationToken cancellationToken);
 }

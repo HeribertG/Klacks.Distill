@@ -11,9 +11,13 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// </summary>
 /// <param name="currentPassword">The password in use now</param>
 /// <param name="newPassword">The password that replaces it</param>
-public sealed class ChangeOwnerPasswordCommand(string currentPassword, string newPassword) : IRequest<ChangeOwnerPasswordOutcome>
+/// <param name="currentSessionId">The session of the request, the one session that stays signed in</param>
+public sealed class ChangeOwnerPasswordCommand(string currentPassword, string newPassword, Guid currentSessionId)
+    : IRequest<ChangeOwnerPasswordOutcome>
 {
     public string CurrentPassword { get; } = currentPassword;
 
     public string NewPassword { get; } = newPassword;
+
+    public Guid CurrentSessionId { get; } = currentSessionId;
 }

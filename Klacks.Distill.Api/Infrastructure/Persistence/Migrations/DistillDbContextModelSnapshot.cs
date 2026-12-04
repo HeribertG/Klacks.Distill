@@ -868,12 +868,6 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("password_hash");
 
-                    b.Property<string>("SecurityStamp")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("security_stamp");
-
                     b.HasKey("Id")
                         .HasName("pk_owner_account");
 
@@ -1004,6 +998,88 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_owner_notification_setting_pairing", "(chat_id IS NULL) = (paired_utc IS NULL)");
 
                             t.HasCheckConstraint("ck_owner_notification_setting_single_row", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AbsoluteExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("absolute_expires_utc");
+
+                    b.Property<short>("AuthMethod")
+                        .HasColumnType("smallint")
+                        .HasColumnName("auth_method");
+
+                    b.Property<DateTime>("AuthenticatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("authenticated_utc");
+
+                    b.Property<string>("CreatedIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("created_ip");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<short>("DeviceBrowser")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_browser");
+
+                    b.Property<short>("DevicePlatform")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_platform");
+
+                    b.Property<DateTime>("IdleExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("idle_expires_utc");
+
+                    b.Property<DateTime>("LastSeenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_utc");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<DateTime?>("RevokedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("token_hash")
+                        .IsFixedLength();
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_session");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_owner_session_owner_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_owner_session_token_hash");
+
+                    b.ToTable("owner_session", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_owner_session_auth_method", "auth_method IN (0)");
+
+                            t.HasCheckConstraint("ck_owner_session_device_browser", "device_browser IN (0, 1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("ck_owner_session_device_platform", "device_platform IN (0, 1, 2, 3, 4, 5, 6)");
+
+                            t.HasCheckConstraint("ck_owner_session_expiry", "idle_expires_utc > created_utc AND absolute_expires_utc > created_utc");
+
+                            t.HasCheckConstraint("ck_owner_session_token_hash", "token_hash ~ '^[0-9a-f]{64}$'");
                         });
                 });
 
@@ -1370,6 +1446,16 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_message_ref_source_account_source_account_id");
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerSession", b =>
+                {
+                    b.HasOne("Klacks.Distill.Api.Domain.Models.OwnerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_owner_session_owner_account_owner_id");
                 });
 #pragma warning restore 612, 618
         }

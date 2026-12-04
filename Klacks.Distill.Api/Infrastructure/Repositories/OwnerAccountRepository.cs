@@ -10,7 +10,9 @@ using Npgsql;
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// Stores the single owner row. The fixed primary key turns a second insert into a unique violation, which is reported as false.
+/// Stores the single owner row. The fixed primary key turns a second insert into a unique violation, which is reported as false. A
+/// password change updates the row (which holds its row lock until the commit) and revokes every other session in one transaction, so a
+/// sign-in that locks the row to add its session either comes first and is revoked, or sees the new hash.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class OwnerAccountRepository(DistillDbContext context) : IOwnerAccountRepository
@@ -39,23 +41,30 @@ public sealed class OwnerAccountRepository(DistillDbContext context) : IOwnerAcc
     }
 
     public async Task<bool> SavePasswordAsync(
-        string passwordHash, string securityStamp, DateTime changedUtc, CancellationToken cancellationToken) =>
-        await context.OwnerAccounts
+        string passwordHash, DateTime changedUtc, Guid keptSessionId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var changed = await context.OwnerAccounts
             .Where(owner => owner.Id == SingleRowIds.OwnerAccount)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(owner => owner.PasswordHash, passwordHash)
-                    .SetProperty(owner => owner.SecurityStamp, securityStamp)
                     .SetProperty(owner => owner.PasswordChangedUtc, changedUtc),
-                cancellationToken) == 1;
+                cancellationToken);
+        if (changed != 1)
+        {
+            return false;
+        }
+
+        await context.OwnerSessions
+            .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, changedUtc), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
 
     public async Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash, CancellationToken cancellationToken) =>
         await context.OwnerAccounts
             .Where(owner => owner.Id == SingleRowIds.OwnerAccount && owner.PasswordHash == verifiedPasswordHash)
             .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash), cancellationToken) == 1;
-
-    public async Task<bool> SaveSecurityStampAsync(string securityStamp, CancellationToken cancellationToken) =>
-        await context.OwnerAccounts
-            .Where(owner => owner.Id == SingleRowIds.OwnerAccount)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.SecurityStamp, securityStamp), cancellationToken) == 1;
 }

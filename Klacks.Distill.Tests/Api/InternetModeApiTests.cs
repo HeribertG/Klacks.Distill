@@ -223,6 +223,26 @@ public class InternetModeApiTests
     }
 
     [Test]
+    public async Task The_session_cookie_has_the_host_prefix_with_secure_path_root_no_domain_and_strict_and_carries_the_session()
+    {
+        using var client = PublicClient(StartInternet());
+
+        var response = await SetupAsync(client, File.ReadAllText(_codeFile).Trim());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var cookie = response.Headers.GetValues(HeaderNames.SetCookie).Single();
+        var parts = cookie.Split(';').Select(part => part.Trim().ToLowerInvariant()).ToList();
+        cookie.ShouldStartWith(SessionCookie.InternetName + "=");
+        parts.ShouldContain(SecureAttribute);
+        parts.ShouldContain("httponly");
+        parts.ShouldContain("path=/");
+        parts.ShouldContain("samesite=strict");
+        parts.ShouldContain(part => part.StartsWith("expires=", StringComparison.Ordinal));
+        parts.ShouldNotContain(part => part.StartsWith("domain", StringComparison.Ordinal));
+        JsonDocument.Parse(await client.GetStringAsync(StatePath)).RootElement.GetProperty("state").GetString().ShouldBe("SignedIn");
+    }
+
+    [Test]
     public async Task Six_wrong_setup_codes_block_the_setup_with_429_and_the_right_code_too()
     {
         using var client = PublicClient(StartInternet());

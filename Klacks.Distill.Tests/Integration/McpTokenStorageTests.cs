@@ -338,7 +338,7 @@ public class McpTokenStorageTests
 
         context.OwnerAccounts.Add(new OwnerAccount
         {
-            Id = SingleRowIds.OwnerAccount, PasswordHash = "hash", SecurityStamp = "stamp", CreatedUtc = Now, PasswordChangedUtc = Now,
+            Id = SingleRowIds.OwnerAccount, PasswordHash = "hash", CreatedUtc = Now, PasswordChangedUtc = Now,
         });
         await context.SaveChangesAsync();
     }

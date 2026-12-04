@@ -8,6 +8,5 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// Result of an owner password change.
 /// </summary>
 /// <param name="Result">Changed, wrong current password, locked or setup required</param>
-/// <param name="SecurityStamp">The new stamp for the renewed cookie, only when changed</param>
 /// <param name="RetryAfter">Remaining lock time, only when locked</param>
-public sealed record ChangeOwnerPasswordOutcome(ChangeOwnerPasswordResult Result, string? SecurityStamp, TimeSpan? RetryAfter);
+public sealed record ChangeOwnerPasswordOutcome(ChangeOwnerPasswordResult Result, TimeSpan? RetryAfter);

@@ -5,6 +5,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Commands;
 
 /// <summary>
-/// Ends the owner session on the server by replacing the security stamp, which invalidates every cookie issued so far.
+/// Signs this device out: revokes the session of the request on the server, so a copy of its cookie stops working too. Other devices
+/// stay signed in.
 /// </summary>
-public sealed record SignOutOwnerCommand : IRequest;
+/// <param name="SessionId">The session of the request</param>
+public sealed record SignOutOwnerCommand(Guid SessionId) : IRequest;

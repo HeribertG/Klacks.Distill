@@ -4,7 +4,7 @@
 # Forgotten Distill password: removes the one owner account directly in the database, so that the first-start setup appears again
 # (in the browser and in smoke-setup.ps1). Local access to this machine's database is the proof of ownership. Mailboxes, notes,
 # bulk and failed messages, LLM providers with their keys and all settings stay untouched; every open session ends at once, because
-# its cookie no longer matches an owner. The connection string is read from the user secrets of the Api project
+# the session rows (owner_session) and the MCP tokens belong to the owner row and are deleted with it. The connection string is read from the user secrets of the Api project
 # (ConnectionStrings:Default) and never printed; its password reaches psql only through PGPASSWORD for each single call. Every
 # database other than "distill" is refused.
 #

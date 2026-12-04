@@ -28,9 +28,11 @@ public class OwnerSessionHandlerTests
     private const string LocalSetupCodePath = "local-mode-never-writes-this-file.txt";
 
     private static readonly DateTimeOffset Start = new(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
+    private static readonly SignInDevice Device = new(DevicePlatform.IPhone, DeviceBrowser.Safari, "203.0.113.7");
     private static readonly DateTime PictureSaved = new DateTime(2026, 11, 29, 10, 15, 30, DateTimeKind.Utc).AddTicks(1_234_560);
 
     private InMemoryOwnerAccountRepository _repository = null!;
+    private InMemoryOwnerSessionRepository _sessions = null!;
     private InMemoryProfilePictureRepository _pictures = null!;
     private AspNetOwnerPasswordHasher _hasher = null!;
     private CountingOwnerPasswordHasher _counting = null!;
@@ -42,7 +44,9 @@ public class OwnerSessionHandlerTests
     [SetUp]
     public void SetUp()
     {
-        _repository = new InMemoryOwnerAccountRepository();
+        _sessions = new InMemoryOwnerSessionRepository();
+        _repository = new InMemoryOwnerAccountRepository(_sessions);
+        _sessions.StoredPasswordHash = () => _repository.Owner?.PasswordHash;
         _pictures = new InMemoryProfilePictureRepository();
         _hasher = new AspNetOwnerPasswordHasher();
         _counting = new CountingOwnerPasswordHasher(_hasher);
@@ -115,7 +119,7 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task The_setup_stores_a_hash_and_a_stamp_and_returns_the_stamp()
+    public async Task The_setup_stores_a_hash_and_opens_the_first_session_whose_hash_alone_is_stored()
     {
         var outcome = await SetupAsync();
 
@@ -123,9 +127,18 @@ public class OwnerSessionHandlerTests
         _repository.Owner.ShouldNotBeNull();
         _repository.Owner.Id.ShouldBe(SingleRowIds.OwnerAccount);
         _repository.Owner.PasswordHash.ShouldNotContain(Password);
-        _repository.Owner.SecurityStamp.Length.ShouldBe(FieldLimits.SecurityStampLength);
-        outcome.SecurityStamp.ShouldBe(_repository.Owner.SecurityStamp);
         _hasher.Verify(_repository.Owner.PasswordHash, Password).ShouldBe(OwnerPasswordCheck.Correct);
+        var session = _sessions.Rows.ShouldHaveSingleItem();
+        session.TokenHash.ShouldBe(OwnerSessionTokens.Hash(outcome.SessionToken!));
+        session.TokenHash.ShouldNotContain(outcome.SessionToken!);
+        session.AuthMethod.ShouldBe(OwnerAuthMethod.Password);
+        session.DevicePlatform.ShouldBe(Device.Platform);
+        session.DeviceBrowser.ShouldBe(Device.Browser);
+        session.CreatedIp.ShouldBe(Device.Ip);
+        session.AuthenticatedUtc.ShouldBe(Start.UtcDateTime);
+        session.IdleExpiresUtc.ShouldBe(Start.UtcDateTime.AddHours(OwnerSessionDefaults.IdleHours));
+        session.AbsoluteExpiresUtc.ShouldBe(Start.UtcDateTime.AddDays(OwnerSessionDefaults.AbsoluteDays));
+        outcome.ToString().ShouldNotContain(outcome.SessionToken!);
     }
 
     [Test]
@@ -134,7 +147,7 @@ public class OwnerSessionHandlerTests
         await SetupAsync();
         var before = _repository.Owner!.PasswordHash;
 
-        var outcome = await NewSetupHandler().Handle(new SetupOwnerCommand(NewPassword), CancellationToken.None);
+        var outcome = await NewSetupHandler().Handle(new SetupOwnerCommand(NewPassword, Device), CancellationToken.None);
 
         outcome.ShouldBe(new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null));
         _repository.Owner!.PasswordHash.ShouldBe(before);
@@ -150,28 +163,28 @@ public class OwnerSessionHandlerTests
             var gate = new SetupCodeGate(true, file, _time, new CapturingLogger<SetupCodeGate>(_logs));
             gate.Issue();
             var code = File.ReadAllText(file).Trim();
-            var handler = new SetupOwnerCommandHandler(_repository, _hasher, _clock, gate, new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+            var handler = new SetupOwnerCommandHandler(_repository, _hasher, _clock, gate, NewIssuer(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
             var state = new GetSessionStateQueryHandler(_repository, _pictures, gate);
 
             (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeTrue();
-            (await handler.Handle(new SetupOwnerCommand(Password), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.SetupCodeRefused);
+            (await handler.Handle(new SetupOwnerCommand(Password, Device), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.SetupCodeRefused);
             _repository.Owner.ShouldBeNull();
             for (var attempt = 1; attempt < SetupCodeRules.MaxFailedAttempts; attempt++)
             {
-                await handler.Handle(new SetupOwnerCommand(Password, "AAAA-AAAA-AAAA-AAAA"), CancellationToken.None);
+                await handler.Handle(new SetupOwnerCommand(Password, Device, "AAAA-AAAA-AAAA-AAAA"), CancellationToken.None);
             }
 
-            var blocked = await handler.Handle(new SetupOwnerCommand(Password, code), CancellationToken.None);
+            var blocked = await handler.Handle(new SetupOwnerCommand(Password, Device, code), CancellationToken.None);
             blocked.Result.ShouldBe(SetupOwnerResult.SetupCodeBlocked);
             blocked.RetryAfter.ShouldBe(TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes));
             _repository.Owner.ShouldBeNull();
             _time.Advance(TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes));
 
-            (await handler.Handle(new SetupOwnerCommand(Password, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.Created);
+            (await handler.Handle(new SetupOwnerCommand(Password, Device, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.Created);
             _repository.Owner.ShouldNotBeNull();
             File.Exists(file).ShouldBeFalse();
             (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeFalse();
-            (await handler.Handle(new SetupOwnerCommand(NewPassword, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.AlreadyExists);
+            (await handler.Handle(new SetupOwnerCommand(NewPassword, Device, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.AlreadyExists);
         }
         finally
         {
@@ -203,15 +216,20 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task The_right_password_signs_in_with_the_stored_stamp_and_a_wrong_one_does_not()
+    public async Task The_right_password_opens_a_new_session_with_a_new_id_and_a_wrong_one_opens_none()
     {
-        await SetupAsync();
+        var first = (await SetupAsync()).SessionToken;
 
         (await LoginAsync(WrongPassword)).ShouldBe(new OwnerLoginOutcome(OwnerLoginResult.WrongPassword, null, null));
+        _sessions.Rows.Count.ShouldBe(1);
         var signedIn = await LoginAsync(Password);
 
         signedIn.Result.ShouldBe(OwnerLoginResult.SignedIn);
-        signedIn.SecurityStamp.ShouldBe(_repository.Owner!.SecurityStamp);
+        signedIn.SessionToken.ShouldNotBeNull();
+        signedIn.SessionToken.ShouldNotBe(first);
+        _sessions.Rows.Count.ShouldBe(2);
+        _sessions.Rows[1].TokenHash.ShouldBe(OwnerSessionTokens.Hash(signedIn.SessionToken));
+        signedIn.ToString().ShouldNotContain(signedIn.SessionToken);
     }
 
     [Test]
@@ -282,56 +300,63 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task A_hash_in_an_older_format_is_replaced_at_the_next_sign_in_and_the_stamp_stays()
+    public async Task A_hash_in_an_older_format_is_replaced_at_the_next_sign_in_and_the_sessions_stay()
     {
         await SetupAsync();
-        var stamp = _repository.Owner!.SecurityStamp;
-        _repository.Owner.PasswordHash = OldFormatHash(Password);
+        _repository.Owner!.PasswordHash = OldFormatHash(Password);
 
         (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.SignedIn);
 
         _repository.RehashCount.ShouldBe(1);
         _hasher.Verify(_repository.Owner.PasswordHash, Password).ShouldBe(OwnerPasswordCheck.Correct);
-        _repository.Owner.SecurityStamp.ShouldBe(stamp);
+        _sessions.Rows.Count(row => row.IsActiveAt(Start.UtcDateTime)).ShouldBe(2);
     }
 
     [Test]
-    public async Task A_rehash_never_overwrites_a_password_changed_meanwhile_and_the_sign_in_carries_the_stamp_it_read()
+    public async Task A_rehash_never_overwrites_a_password_changed_meanwhile()
     {
         await SetupAsync();
-        var oldStamp = _repository.Owner!.SecurityStamp;
-        _repository.Owner.PasswordHash = OldFormatHash(Password);
-        _repository.BeforeRehash = () =>
-        {
-            _repository.Owner!.PasswordHash = _hasher.Hash(NewPassword);
-            _repository.Owner.SecurityStamp = SecurityStamps.New();
-        };
+        _repository.Owner!.PasswordHash = OldFormatHash(Password);
+        _repository.BeforeRehash = () => _repository.Owner!.PasswordHash = _hasher.Hash(NewPassword);
 
         var outcome = await LoginAsync(Password);
 
         outcome.Result.ShouldBe(OwnerLoginResult.SignedIn);
-        outcome.SecurityStamp.ShouldBe(oldStamp);
-        _repository.Owner!.SecurityStamp.ShouldNotBe(oldStamp);
-        _hasher.Verify(_repository.Owner.PasswordHash, NewPassword).ShouldBe(OwnerPasswordCheck.Correct);
+        _hasher.Verify(_repository.Owner!.PasswordHash, NewPassword).ShouldBe(OwnerPasswordCheck.Correct);
         _hasher.Verify(_repository.Owner.PasswordHash, Password).ShouldBe(OwnerPasswordCheck.Wrong);
         _repository.RehashCount.ShouldBe(0);
     }
 
     [Test]
-    public async Task A_password_change_needs_the_current_password_and_issues_a_new_stamp()
+    public async Task A_sign_in_that_loses_the_race_against_a_password_change_opens_no_session_and_answers_wrong_password()
     {
         await SetupAsync();
-        var oldStamp = _repository.Owner!.SecurityStamp;
+        var changedMeanwhile = _hasher.Hash(NewPassword);
+        _sessions.StoredPasswordHash = () => changedMeanwhile;
 
-        (await ChangeAsync(WrongPassword, NewPassword)).Result.ShouldBe(ChangeOwnerPasswordResult.WrongPassword);
-        _repository.Owner.SecurityStamp.ShouldBe(oldStamp);
+        var outcome = await LoginAsync(Password);
 
-        var changed = await ChangeAsync(Password, NewPassword);
+        outcome.Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        outcome.SessionToken.ShouldBeNull();
+        _sessions.Rows.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_password_change_needs_the_current_password_and_ends_every_other_session_but_this_one()
+    {
+        await SetupAsync();
+        await LoginAsync(Password);
+        var current = _sessions.Rows[0].Id;
+
+        (await ChangeAsync(WrongPassword, NewPassword, current)).Result.ShouldBe(ChangeOwnerPasswordResult.WrongPassword);
+        _sessions.Rows.ShouldAllBe(row => row.RevokedUtc == null);
+
+        var changed = await ChangeAsync(Password, NewPassword, current);
 
         changed.Result.ShouldBe(ChangeOwnerPasswordResult.Changed);
-        changed.SecurityStamp.ShouldNotBe(oldStamp);
-        changed.SecurityStamp.ShouldBe(_repository.Owner.SecurityStamp);
-        _hasher.Verify(_repository.Owner.PasswordHash, NewPassword).ShouldBe(OwnerPasswordCheck.Correct);
+        _sessions.Rows.Single(row => row.Id == current).RevokedUtc.ShouldBeNull();
+        _sessions.Rows.Single(row => row.Id != current).RevokedUtc.ShouldBe(_clock.UtcNow);
+        _hasher.Verify(_repository.Owner!.PasswordHash, NewPassword).ShouldBe(OwnerPasswordCheck.Correct);
         _hasher.Verify(_repository.Owner.PasswordHash, Password).ShouldBe(OwnerPasswordCheck.Wrong);
         _repository.Owner.PasswordChangedUtc.ShouldBe(_clock.UtcNow);
     }
@@ -374,17 +399,19 @@ public class OwnerSessionHandlerTests
     private GetSessionStateQueryHandler NewStateHandler() => new(_repository, _pictures, LocalSetupCode());
 
     private SetupOwnerCommandHandler NewSetupHandler() =>
-        new(_repository, _hasher, _clock, LocalSetupCode(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+        new(_repository, _hasher, _clock, LocalSetupCode(), NewIssuer(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+
+    private OwnerSessionIssuer NewIssuer() => new(_sessions, _time);
 
     private SetupCodeGate LocalSetupCode() => new(false, LocalSetupCodePath, _time, new CapturingLogger<SetupCodeGate>(_logs));
 
-    private Task<SetupOwnerOutcome> SetupAsync() => NewSetupHandler().Handle(new SetupOwnerCommand(Password), CancellationToken.None);
+    private Task<SetupOwnerOutcome> SetupAsync() => NewSetupHandler().Handle(new SetupOwnerCommand(Password, Device), CancellationToken.None);
 
     private Task<OwnerLoginOutcome> LoginAsync(string password) =>
-        new LoginOwnerCommandHandler(_repository, _counting, _throttle, new CapturingLogger<LoginOwnerCommandHandler>(_logs))
-            .Handle(new LoginOwnerCommand(password), CancellationToken.None);
+        new LoginOwnerCommandHandler(_repository, _counting, _throttle, NewIssuer(), new CapturingLogger<LoginOwnerCommandHandler>(_logs))
+            .Handle(new LoginOwnerCommand(password, Device), CancellationToken.None);
 
-    private Task<ChangeOwnerPasswordOutcome> ChangeAsync(string current, string next) =>
+    private Task<ChangeOwnerPasswordOutcome> ChangeAsync(string current, string next, Guid? currentSession = null) =>
         new ChangeOwnerPasswordCommandHandler(_repository, _counting, _throttle, _clock, new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
-            .Handle(new ChangeOwnerPasswordCommand(current, next), CancellationToken.None);
+            .Handle(new ChangeOwnerPasswordCommand(current, next, currentSession ?? Guid.Empty), CancellationToken.None);
 }

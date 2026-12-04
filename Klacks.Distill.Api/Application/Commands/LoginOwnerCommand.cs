@@ -9,7 +9,10 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// Signs the owner in. A class, not a record, so that no generated ToString can print the password.
 /// </summary>
 /// <param name="password">The password typed at the sign-in</param>
-public sealed class LoginOwnerCommand(string password) : IRequest<OwnerLoginOutcome>
+/// <param name="device">The device and address the sign-in came from, stored with the new session</param>
+public sealed class LoginOwnerCommand(string password, SignInDevice device) : IRequest<OwnerLoginOutcome>
 {
     public string Password { get; } = password;
+
+    public SignInDevice Device { get; } = device;
 }

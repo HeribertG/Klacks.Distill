@@ -15,8 +15,6 @@ public class OwnerAccountRepositoryTests
     private const string FirstHash = "hash-one";
     private const string SecondHash = "hash-two";
     private const string ThirdHash = "hash-three";
-    private const string FirstStamp = "stamp-one";
-    private const string SecondStamp = "stamp-two";
     private const string CheckViolation = "23514";
     private const int SecondRowId = 2;
 
@@ -42,17 +40,16 @@ public class OwnerAccountRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new OwnerAccountRepository(context).TryAddAsync(NewOwner(FirstHash, FirstStamp), CancellationToken.None)).ShouldBeTrue();
+            (await new OwnerAccountRepository(context).TryAddAsync(NewOwner(FirstHash), CancellationToken.None)).ShouldBeTrue();
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new OwnerAccountRepository(context).TryAddAsync(NewOwner(SecondHash, SecondStamp), CancellationToken.None)).ShouldBeFalse();
+            (await new OwnerAccountRepository(context).TryAddAsync(NewOwner(SecondHash), CancellationToken.None)).ShouldBeFalse();
         }
 
         var stored = await ReadAsync();
         stored.PasswordHash.ShouldBe(FirstHash);
-        stored.SecurityStamp.ShouldBe(FirstStamp);
     }
 
     [Test]
@@ -62,8 +59,8 @@ public class OwnerAccountRepositoryTests
         await using var second = TestDatabase.CreateContext();
 
         var results = await Task.WhenAll(
-            new OwnerAccountRepository(first).TryAddAsync(NewOwner(FirstHash, FirstStamp), CancellationToken.None),
-            new OwnerAccountRepository(second).TryAddAsync(NewOwner(SecondHash, SecondStamp), CancellationToken.None));
+            new OwnerAccountRepository(first).TryAddAsync(NewOwner(FirstHash), CancellationToken.None),
+            new OwnerAccountRepository(second).TryAddAsync(NewOwner(SecondHash), CancellationToken.None));
 
         results.Count(added => added).ShouldBe(1);
     }
@@ -74,24 +71,23 @@ public class OwnerAccountRepositoryTests
         await using var context = TestDatabase.CreateContext();
 
         var exception = await Should.ThrowAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
-            $"INSERT INTO owner_account (id, password_hash, security_stamp, created_utc, password_changed_utc) VALUES ({SecondRowId}, 'h', 's', {Created}, {Created})"));
+            $"INSERT INTO owner_account (id, password_hash, created_utc, password_changed_utc) VALUES ({SecondRowId}, 'h', {Created}, {Created})"));
 
         exception.SqlState.ShouldBe(CheckViolation);
     }
 
     [Test]
-    public async Task A_password_change_stores_hash_stamp_and_time()
+    public async Task A_password_change_stores_hash_and_time()
     {
         await SeedAsync();
 
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new OwnerAccountRepository(context).SavePasswordAsync(SecondHash, SecondStamp, Changed, CancellationToken.None)).ShouldBeTrue();
+            (await new OwnerAccountRepository(context).SavePasswordAsync(SecondHash, Changed, Guid.NewGuid(), CancellationToken.None)).ShouldBeTrue();
         }
 
         var stored = await ReadAsync();
         stored.PasswordHash.ShouldBe(SecondHash);
-        stored.SecurityStamp.ShouldBe(SecondStamp);
         stored.PasswordChangedUtc.ShouldBe(Changed);
         stored.CreatedUtc.ShouldBe(Created);
     }
@@ -108,7 +104,6 @@ public class OwnerAccountRepositoryTests
 
         var stored = await ReadAsync();
         stored.PasswordHash.ShouldBe(SecondHash);
-        stored.SecurityStamp.ShouldBe(FirstStamp);
         stored.PasswordChangedUtc.ShouldBe(Created);
     }
 
@@ -118,7 +113,7 @@ public class OwnerAccountRepositoryTests
         await SeedAsync();
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new OwnerAccountRepository(context).SavePasswordAsync(SecondHash, SecondStamp, Changed, CancellationToken.None)).ShouldBeTrue();
+            (await new OwnerAccountRepository(context).SavePasswordAsync(SecondHash, Changed, Guid.NewGuid(), CancellationToken.None)).ShouldBeTrue();
         }
 
         await using (var context = TestDatabase.CreateContext())
@@ -128,23 +123,6 @@ public class OwnerAccountRepositoryTests
 
         var stored = await ReadAsync();
         stored.PasswordHash.ShouldBe(SecondHash);
-        stored.SecurityStamp.ShouldBe(SecondStamp);
-    }
-
-    [Test]
-    public async Task A_new_security_stamp_replaces_only_the_stamp()
-    {
-        await SeedAsync();
-
-        await using (var context = TestDatabase.CreateContext())
-        {
-            (await new OwnerAccountRepository(context).SaveSecurityStampAsync(SecondStamp, CancellationToken.None)).ShouldBeTrue();
-        }
-
-        var stored = await ReadAsync();
-        stored.SecurityStamp.ShouldBe(SecondStamp);
-        stored.PasswordHash.ShouldBe(FirstHash);
-        stored.PasswordChangedUtc.ShouldBe(Created);
     }
 
     [Test]
@@ -153,20 +131,19 @@ public class OwnerAccountRepositoryTests
         await using var context = TestDatabase.CreateContext();
         var repository = new OwnerAccountRepository(context);
 
-        (await repository.SavePasswordAsync(SecondHash, SecondStamp, Changed, CancellationToken.None)).ShouldBeFalse();
+        (await repository.SavePasswordAsync(SecondHash, Changed, Guid.NewGuid(), CancellationToken.None)).ShouldBeFalse();
         (await repository.SavePasswordHashAsync(FirstHash, SecondHash, CancellationToken.None)).ShouldBeFalse();
-        (await repository.SaveSecurityStampAsync(SecondStamp, CancellationToken.None)).ShouldBeFalse();
     }
 
-    private static OwnerAccount NewOwner(string hash, string stamp) => new()
+    private static OwnerAccount NewOwner(string hash) => new()
     {
-        Id = SingleRowIds.OwnerAccount, PasswordHash = hash, SecurityStamp = stamp, CreatedUtc = Created, PasswordChangedUtc = Created,
+        Id = SingleRowIds.OwnerAccount, PasswordHash = hash, CreatedUtc = Created, PasswordChangedUtc = Created,
     };
 
     private static async Task SeedAsync()
     {
         await using var context = TestDatabase.CreateContext();
-        context.OwnerAccounts.Add(NewOwner(FirstHash, FirstStamp));
+        context.OwnerAccounts.Add(NewOwner(FirstHash));
         await context.SaveChangesAsync();
     }
 

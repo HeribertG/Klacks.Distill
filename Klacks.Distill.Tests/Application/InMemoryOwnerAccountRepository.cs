@@ -5,7 +5,7 @@ using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Application;
 
-internal sealed class InMemoryOwnerAccountRepository : IOwnerAccountRepository
+internal sealed class InMemoryOwnerAccountRepository(InMemoryOwnerSessionRepository sessions) : IOwnerAccountRepository
 {
     internal OwnerAccount? Owner { get; set; }
 
@@ -26,7 +26,7 @@ internal sealed class InMemoryOwnerAccountRepository : IOwnerAccountRepository
         return Task.FromResult(true);
     }
 
-    public Task<bool> SavePasswordAsync(string passwordHash, string securityStamp, DateTime changedUtc, CancellationToken cancellationToken)
+    public Task<bool> SavePasswordAsync(string passwordHash, DateTime changedUtc, Guid keptSessionId, CancellationToken cancellationToken)
     {
         if (Owner is null)
         {
@@ -34,8 +34,12 @@ internal sealed class InMemoryOwnerAccountRepository : IOwnerAccountRepository
         }
 
         Owner.PasswordHash = passwordHash;
-        Owner.SecurityStamp = securityStamp;
         Owner.PasswordChangedUtc = changedUtc;
+        foreach (var session in sessions.Rows.Where(session => session.Id != keptSessionId && session.RevokedUtc is null))
+        {
+            session.RevokedUtc = changedUtc;
+        }
+
         return Task.FromResult(true);
     }
 
@@ -52,22 +56,10 @@ internal sealed class InMemoryOwnerAccountRepository : IOwnerAccountRepository
         return Task.FromResult(true);
     }
 
-    public Task<bool> SaveSecurityStampAsync(string securityStamp, CancellationToken cancellationToken)
-    {
-        if (Owner is null)
-        {
-            return Task.FromResult(false);
-        }
-
-        Owner.SecurityStamp = securityStamp;
-        return Task.FromResult(true);
-    }
-
     private static OwnerAccount? Copy(OwnerAccount? owner) => owner is null ? null : new OwnerAccount
     {
         Id = owner.Id,
         PasswordHash = owner.PasswordHash,
-        SecurityStamp = owner.SecurityStamp,
         CreatedUtc = owner.CreatedUtc,
         PasswordChangedUtc = owner.PasswordChangedUtc,
     };

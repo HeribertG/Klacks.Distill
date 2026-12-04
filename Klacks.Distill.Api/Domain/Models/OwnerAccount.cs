@@ -6,8 +6,8 @@ using Klacks.Distill.Api.Domain.Constants;
 namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
-/// The one owner of the installation. <see cref="PasswordHash"/> is a PBKDF2 hash, never the password. <see cref="SecurityStamp"/>
-/// is copied into every session cookie; a new stamp ends every session issued with the old one.
+/// The one owner of the installation. <see cref="PasswordHash"/> is a PBKDF2 hash, never the password. The sessions are rows of
+/// <c>owner_session</c> that belong to this row; removing the owner removes them.
 /// </summary>
 public class OwnerAccount
 {
@@ -15,9 +15,6 @@ public class OwnerAccount
 
     [MaxLength(FieldLimits.PasswordHashLength)]
     public string PasswordHash { get; set; } = string.Empty;
-
-    [MaxLength(FieldLimits.SecurityStampLength)]
-    public string SecurityStamp { get; set; } = string.Empty;
 
     public DateTime CreatedUtc { get; set; }
 

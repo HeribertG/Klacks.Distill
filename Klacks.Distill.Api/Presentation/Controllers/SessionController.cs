@@ -19,8 +19,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
 /// The owner session: state (anonymous), first-start setup (anonymous, only while no owner exists), sign-in (anonymous, throttled),
-/// sign-out (anonymous, always 204; with a valid session it also ends every session on the server) and password change (signed in).
-/// No answer carries a password, a stamp or a reason text; 401 on sign-in means "wrong password", 429 means "locked, try later" with
+/// sign-out of this device (anonymous, always 204; with a valid session it also revokes that session on the server) and password change
+/// (signed in; ends every other session, this one stays). Setup and sign-in open a new server-side session for the device and put only its
+/// random id into the cookie. No answer carries a password, a session id or a reason text; 401 on sign-in means "wrong password", 429 means "locked, try later" with
 /// <c>Retry-After</c> in seconds. A body over <see cref="SessionRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The setup answers 409 when an owner exists in the local mode and 404 in the internet mode (the route then does not exist for a
 /// caller); in the internet mode a wrong or missing setup code is 403, and 429 with <c>Retry-After</c> while the code is blocked.
@@ -41,10 +42,15 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [HttpPost("setup")]
     public async Task<IActionResult> Setup([FromBody] OwnerSetupInput input, CancellationToken cancellationToken)
     {
-        var outcome = await mediator.Send(new SetupOwnerCommand(input.Password, input.SetupCode), cancellationToken);
+        var outcome = await mediator.Send(
+            new SetupOwnerCommand(input.Password, SignInDeviceReader.Read(HttpContext), input.SetupCode), cancellationToken);
         if (outcome.Result == SetupOwnerResult.Created)
         {
-            await SignInAsync(outcome.SecurityStamp!);
+            if (outcome.SessionToken is not null)
+            {
+                await SignInAsync(outcome.SessionToken);
+            }
+
             return NoContent();
         }
 
@@ -61,11 +67,11 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] OwnerLoginInput input, CancellationToken cancellationToken)
     {
-        var outcome = await mediator.Send(new LoginOwnerCommand(input.Password), cancellationToken);
+        var outcome = await mediator.Send(new LoginOwnerCommand(input.Password, SignInDeviceReader.Read(HttpContext)), cancellationToken);
         switch (outcome.Result)
         {
             case OwnerLoginResult.SignedIn:
-                await SignInAsync(outcome.SecurityStamp!);
+                await SignInAsync(outcome.SessionToken!);
                 return NoContent();
             case OwnerLoginResult.WrongPassword:
                 return Unauthorized();
@@ -82,9 +88,9 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [HttpPost("logout")]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
-        if (User.Identity?.IsAuthenticated == true)
+        if (OwnerSessionFeature.Of(HttpContext) is { } session)
         {
-            await mediator.Send(new SignOutOwnerCommand(), cancellationToken);
+            await mediator.Send(new SignOutOwnerCommand(session.Id), cancellationToken);
         }
 
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -95,11 +101,16 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [HttpPost("password")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangeOwnerPasswordInput input, CancellationToken cancellationToken)
     {
-        var outcome = await mediator.Send(new ChangeOwnerPasswordCommand(input.CurrentPassword, input.NewPassword), cancellationToken);
+        if (OwnerSessionFeature.Of(HttpContext) is not { } session)
+        {
+            return Unauthorized();
+        }
+
+        var outcome = await mediator.Send(
+            new ChangeOwnerPasswordCommand(input.CurrentPassword, input.NewPassword, session.Id), cancellationToken);
         switch (outcome.Result)
         {
             case ChangeOwnerPasswordResult.Changed:
-                await SignInAsync(outcome.SecurityStamp!);
                 return NoContent();
             case ChangeOwnerPasswordResult.WrongPassword:
                 return UnprocessableEntity();
@@ -112,10 +123,10 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         }
     }
 
-    private Task SignInAsync(string securityStamp) =>
+    private Task SignInAsync(string sessionToken) =>
         HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
-            OwnerPrincipalFactory.Create(securityStamp),
+            OwnerPrincipalFactory.Create(sessionToken),
             new AuthenticationProperties { IsPersistent = true });
 
     private StatusCodeResult TooManyAttempts(TimeSpan retryAfter)

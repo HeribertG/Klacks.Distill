@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Presentation.Constants;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -15,8 +16,9 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// problem when <see cref="InternetModeStartupCheck"/> finds one (fail closed); a mode name the configuration cannot read stops it too.
 /// In the internet mode the allowed host is exactly the host of the public origin (a request without a host is refused as well),
 /// forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>) are trusted only from the trusted proxy network and only one
-/// hop deep, HSTS is sent for one year with subdomains and without preload, and the session cookie is always
-/// <c>Secure</c>, whatever scheme the request names. The local mode keeps all of this as it was: no
+/// hop deep, HSTS is sent for one year with subdomains and without preload, and the session cookie is named
+/// <c>__Host-distill_session</c> and is always <c>Secure</c> (whatever scheme the request names), with <c>Path=/</c> and no domain, as the
+/// prefix demands. The local mode keeps all of this as it was: no
 /// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>.
 /// </summary>
 public static class DeploymentSetup
@@ -58,7 +60,13 @@ public static class DeploymentSetup
         });
         builder.Services.PostConfigure<CookieAuthenticationOptions>(
             CookieAuthenticationDefaults.AuthenticationScheme,
-            cookie => cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always);
+            cookie =>
+            {
+                cookie.Cookie.Name = SessionCookie.InternetName;
+                cookie.Cookie.Path = SessionCookie.Path;
+                cookie.Cookie.Domain = null;
+                cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            });
         builder.Services.AddHsts(hsts =>
         {
             hsts.MaxAge = TimeSpan.FromDays(DeploymentDefaults.HstsMaxAgeDays);

@@ -7,12 +7,13 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 namespace Klacks.Distill.Api.Presentation.Security;
 
 /// <summary>
-/// Builds the principal stored in the session cookie: the fixed owner name and the security stamp of the owner row.
+/// Builds the principal stored in the session cookie: the fixed owner name and the random id of the server-side session.
 /// </summary>
 public static class OwnerPrincipalFactory
 {
-    public static ClaimsPrincipal Create(string securityStamp) =>
+    /// <param name="sessionToken">The plain session id; only its hash is stored on the server</param>
+    public static ClaimsPrincipal Create(string sessionToken) =>
         new(new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, SessionCookie.OwnerName), new Claim(SessionCookie.StampClaimType, securityStamp)],
+            [new Claim(ClaimTypes.Name, SessionCookie.OwnerName), new Claim(SessionCookie.SessionIdClaimType, sessionToken)],
             CookieAuthenticationDefaults.AuthenticationScheme));
 }

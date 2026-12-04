@@ -34,6 +34,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<OwnerAccount> OwnerAccounts => Set<OwnerAccount>();
 
+    public DbSet<OwnerSession> OwnerSessions => Set<OwnerSession>();
+
     public DbSet<DistillSetting> DistillSettings => Set<DistillSetting>();
 
     public DbSet<LinkedDeviceKeyRow> LinkedDeviceKeys => Set<LinkedDeviceKeyRow>();
@@ -191,6 +193,26 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.ToTable("owner_account", table =>
                 table.HasCheckConstraint("ck_owner_account_single_row", $"id = {SingleRowIds.OwnerAccount}"));
             entity.Property(owner => owner.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<OwnerSession>(entity =>
+        {
+            entity.ToTable(OwnerSessionCheckConstraints.Table, table =>
+            {
+                table.HasCheckConstraint(OwnerSessionCheckConstraints.AuthMethodName, OwnerSessionCheckConstraints.AuthMethod);
+                table.HasCheckConstraint(OwnerSessionCheckConstraints.DevicePlatformName, OwnerSessionCheckConstraints.DevicePlatform);
+                table.HasCheckConstraint(OwnerSessionCheckConstraints.DeviceBrowserName, OwnerSessionCheckConstraints.DeviceBrowser);
+                table.HasCheckConstraint(OwnerSessionCheckConstraints.ExpiryName, OwnerSessionCheckConstraints.Expiry);
+                table.HasCheckConstraint(OwnerSessionCheckConstraints.TokenHashName, OwnerSessionCheckConstraints.TokenHash);
+            });
+            entity.Property(session => session.Id).ValueGeneratedNever();
+            entity.Property(session => session.TokenHash).IsFixedLength();
+            entity.HasIndex(session => session.TokenHash).IsUnique().HasDatabaseName(OwnerSessionCheckConstraints.TokenHashIndexName);
+            entity.HasIndex(session => session.OwnerId).HasDatabaseName(OwnerSessionCheckConstraints.OwnerIndexName);
+            entity.HasOne<OwnerAccount>()
+                .WithMany()
+                .HasForeignKey(session => session.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<DistillSetting>(entity =>

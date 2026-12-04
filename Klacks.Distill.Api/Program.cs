@@ -62,6 +62,8 @@ builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>()
 builder.Services.AddSingleton<IOwnerPasswordHasher, AspNetOwnerPasswordHasher>();
 builder.Services.AddSingleton<ILoginThrottle, InMemoryLoginThrottle>();
 builder.Services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository>();
+builder.Services.AddScoped<IOwnerSessionRepository, OwnerSessionRepository>();
+builder.Services.AddHostedService<OwnerSessionSweeper>();
 builder.Services.AddSingleton<ISetupCodeGate>(provider =>
 {
     var deployment = provider.GetRequiredService<IOptions<DeploymentOptions>>().Value;

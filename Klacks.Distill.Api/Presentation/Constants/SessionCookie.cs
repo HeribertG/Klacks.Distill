@@ -3,12 +3,16 @@
 namespace Klacks.Distill.Api.Presentation.Constants;
 
 /// <summary>
-/// The owner session cookie. No <c>__Host-</c> prefix: it requires the Secure flag, which plain http on loopback cannot carry.
+/// The owner session cookie. The local mode keeps the name <see cref="Name"/> without the <c>__Host-</c> prefix, because the prefix
+/// requires the Secure flag, which plain http on loopback cannot carry; the internet mode uses <see cref="InternetName"/> (always Secure,
+/// <see cref="Path"/>, no domain). The cookie carries only the random session id as the claim <see cref="SessionIdClaimType"/>; the
+/// server-side session row decides about its validity.
 /// </summary>
 public static class SessionCookie
 {
     public const string Name = "distill_session";
-    public const int LifetimeDays = 14;
-    public const string StampClaimType = "distill:stamp";
+    public const string InternetName = "__Host-distill_session";
+    public const string Path = "/";
+    public const string SessionIdClaimType = "distill:sid";
     public const string OwnerName = "owner";
 }

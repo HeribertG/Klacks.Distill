@@ -8,14 +8,14 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// The warnings the start writes to the log; they never stop the start. In the internet mode: it is not ready to be open to the public
-/// before the deliveries L2 to L4 and the gate L7 (sign-in by password alone, one lockout for everybody). In the local mode: an
+/// before the deliveries L3 and L4 and the gate L7 (sign-in by password alone, one lockout for everybody). In the local mode: an
 /// <c>AllowedHosts</c> with <c>*</c>, or a binding that is not only this computer (a URL with another host, a wildcard host, or the
 /// port settings, which listen on every interface), makes the local API reachable from elsewhere.
 /// </summary>
 public static class DeploymentWarnings
 {
     public const string InternetModeNotPublicWarning =
-        "Distill runs in the internet mode, which is not ready to be open to the public before the login deliveries L2 to L4 and the gate L7: the sign-in still takes a password alone and one lockout counts for everybody. Let the reverse proxy through only the owner's address until then.";
+        "Distill runs in the internet mode, which is not ready to be open to the public before the login deliveries L3 and L4 and the gate L7: the sign-in still takes a password alone and one lockout counts for everybody. Let the reverse proxy through only the owner's address until then.";
     public const string AllowedHostsWildcardWarning =
         "AllowedHosts contains '*': the local API answers any host name, which opens it to DNS rebinding. Use localhost;127.0.0.1.";
     public const string NonLoopbackBindingWarning =

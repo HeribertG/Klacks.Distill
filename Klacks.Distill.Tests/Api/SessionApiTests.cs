@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,6 +24,7 @@ public class SessionApiTests
     private const string LoginPath = "/api/session/login";
     private const string LogoutPath = "/api/session/logout";
     private const string PasswordPath = "/api/session/password";
+    private const string DevicesPath = "/api/session/devices";
     private const string Password = "session-api-password-5c2e";
     private const string WrongPassword = "session-api-wrong-pass-8f1a";
     private const string NewPassword = "session-api-new-password-0b9d";
@@ -37,7 +39,7 @@ public class SessionApiTests
     private const string FrameworkDataCategory = "Microsoft.EntityFrameworkCore";
     private const string FrameworkWebMarker = "Request starting";
     private const string FrameworkDataMarker = "Executed DbCommand";
-    private const int SessionDays = 14;
+    private const int SessionDays = OwnerSessionDefaults.AbsoluteDays;
     private const int DayTolerance = 1;
     private const int PastClockOffsetDays = 60;
 
@@ -77,7 +79,7 @@ public class SessionApiTests
     }
 
     [Test]
-    public async Task The_setup_signs_in_with_a_persistent_http_only_strict_cookie_of_fourteen_days()
+    public async Task The_setup_signs_in_with_a_persistent_http_only_strict_cookie_for_the_absolute_limit_of_seven_days()
     {
         using var client = _factory.CreateGuardedClient();
 
@@ -178,7 +180,7 @@ public class SessionApiTests
     }
 
     [Test]
-    public async Task The_sign_out_ends_the_session_on_the_server_so_a_copied_cookie_stops_working()
+    public async Task The_sign_out_ends_the_session_of_this_device_on_the_server_so_a_copied_cookie_stops_working()
     {
         using var client = _factory.CreateGuardedClient();
         var copiedCookie = SessionCookieValue(await PostAsync(client, SetupPath, new { password = Password }));
@@ -192,7 +194,7 @@ public class SessionApiTests
     }
 
     [Test]
-    public async Task A_sign_out_ends_every_other_session_as_well()
+    public async Task A_sign_out_ends_only_this_device_and_the_other_stays_signed_in()
     {
         using var first = await SetupOwnerAsync();
         using var second = _factory.CreateGuardedClient();
@@ -200,21 +202,23 @@ public class SessionApiTests
 
         (await PostAsync(first, LogoutPath, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await StateAsync(second)).GetProperty("state").GetString().ShouldBe(SignedOut);
-        using var fresh = _factory.CreateGuardedClient();
-        (await PostAsync(fresh, LoginPath, new { password = Password })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StateAsync(first)).GetProperty("state").GetString().ShouldBe(SignedOut);
+        (await StateAsync(second)).GetProperty("state").GetString().ShouldBe(SignedIn);
     }
 
     [Test]
     public async Task An_anonymous_sign_out_changes_nothing_and_leaves_a_signed_in_session_signed_in()
     {
         using var signedIn = await SetupOwnerAsync();
-        var (_, stampBefore) = await StoredOwnerAsync();
         using var anonymous = _factory.CreateGuardedClient();
 
         (await PostAsync(anonymous, LogoutPath, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await StoredOwnerAsync()).Stamp.ShouldBe(stampBefore);
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await context.OwnerSessions.CountAsync(session => session.RevokedUtc != null)).ShouldBe(0);
+        }
+
         (await StateAsync(signedIn)).GetProperty("state").GetString().ShouldBe(SignedIn);
     }
 
@@ -270,7 +274,7 @@ public class SessionApiTests
     }
 
     [Test]
-    public async Task A_password_change_needs_the_current_password_and_ends_every_other_session()
+    public async Task A_password_change_needs_the_current_password_and_ends_every_other_session_but_keeps_this_cookie()
     {
         using var changer = await SetupOwnerAsync();
         using var other = _factory.CreateGuardedClient();
@@ -280,8 +284,9 @@ public class SessionApiTests
             .ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await StateAsync(changer)).GetProperty("state").GetString().ShouldBe(SignedIn);
 
-        (await PostAsync(changer, PasswordPath, new { currentPassword = Password, newPassword = NewPassword })).StatusCode
-            .ShouldBe(HttpStatusCode.NoContent);
+        var changed = await PostAsync(changer, PasswordPath, new { currentPassword = Password, newPassword = NewPassword });
+        changed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        changed.Headers.Contains(SetCookieHeader).ShouldBeFalse();
 
         (await StateAsync(changer)).GetProperty("state").GetString().ShouldBe(SignedIn);
         (await StateWithCookieAsync(_factory, otherCookie)).ShouldBe(SignedOut);
@@ -350,16 +355,18 @@ public class SessionApiTests
     }
 
     [Test]
-    public async Task No_password_hash_stamp_or_cookie_appears_in_any_response_or_log_line()
+    public async Task No_password_hash_session_hash_or_cookie_appears_in_any_response_or_log_line()
     {
         using var client = _factory.CreateGuardedClient();
         var firstCookie = SessionCookieValue(await PostAsync(client, SetupPath, new { password = Password }));
-        var (firstHash, firstStamp) = await StoredOwnerAsync();
+        var firstHash = await StoredPasswordHashAsync();
         await PostAsync(client, LoginPath, new { password = WrongPassword });
         await PostAsync(client, PasswordPath, new { currentPassword = WrongPassword, newPassword = NewPassword });
-        var secondCookie = SessionCookieValue(
-            await PostAsync(client, PasswordPath, new { currentPassword = Password, newPassword = NewPassword }));
-        var (secondHash, secondStamp) = await StoredOwnerAsync();
+        await PostAsync(client, PasswordPath, new { currentPassword = Password, newPassword = NewPassword });
+        var secondHash = await StoredPasswordHashAsync();
+        using var second = _factory.CreateGuardedClient();
+        var secondCookie = SessionCookieValue(await PostAsync(second, LoginPath, new { password = NewPassword }));
+        await GetAsync(second, DevicesPath);
         await PostAsync(client, SetupPath, new { password = "x" });
 
         var secrets = new List<(string Kind, string Value)>
@@ -368,10 +375,9 @@ public class SessionApiTests
             ("wrong password", WrongPassword),
             ("new password", NewPassword),
             ("first stored hash", firstHash),
-            ("first security stamp", firstStamp),
             ("second stored hash", secondHash),
-            ("second security stamp", secondStamp),
         };
+        secrets.AddRange((await StoredSessionHashesAsync()).Select(hash => ("session hash", hash)));
         var cookies = new List<(string Kind, string Value)>
         {
             ("first cookie value", CookieValueOnly(firstCookie)),
@@ -404,7 +410,10 @@ public class SessionApiTests
         cookies.Add(SessionCookieValue(await PostAsync(second, LoginPath, new { password = Password })));
         await PostAsync(second, LoginPath, new { password = WrongPassword });
         await PostAsync(first, PasswordPath, new { currentPassword = WrongPassword, newPassword = NewPassword });
-        cookies.Add(SessionCookieValue(await PostAsync(first, PasswordPath, new { currentPassword = Password, newPassword = NewPassword })));
+        await PostAsync(first, PasswordPath, new { currentPassword = Password, newPassword = NewPassword });
+        using var third = _factory.CreateGuardedClient();
+        cookies.Add(SessionCookieValue(await PostAsync(third, LoginPath, new { password = NewPassword })));
+        await GetAsync(third, DevicesPath);
         await RememberStoredOwnerAsync(secrets);
         await PostAsync(first, LogoutPath, null);
         await RememberStoredOwnerAsync(secrets);
@@ -430,11 +439,10 @@ public class SessionApiTests
         SecretLeakScan.FindLeak(secrets, cookieSecrets, _responses, entries).ShouldBeNull();
     }
 
-    private async Task RememberStoredOwnerAsync(List<(string Kind, string Value)> secrets)
+    private static async Task RememberStoredOwnerAsync(List<(string Kind, string Value)> secrets)
     {
-        var (hash, stamp) = await StoredOwnerAsync();
-        secrets.Add(("stored hash", hash));
-        secrets.Add(("security stamp", stamp));
+        secrets.Add(("stored hash", await StoredPasswordHashAsync()));
+        secrets.AddRange((await StoredSessionHashesAsync()).Select(hash => ("session hash", hash)));
     }
 
     private async Task<HttpClient> SetupOwnerAsync()
@@ -465,11 +473,23 @@ public class SessionApiTests
                 .Split('=', 2)[1].Trim(),
             CultureInfo.InvariantCulture);
 
-    private static async Task<(string Hash, string Stamp)> StoredOwnerAsync()
+    private static async Task<string> StoredPasswordHashAsync()
     {
         await using var context = TestDatabase.CreateContext();
-        var owner = await context.OwnerAccounts.AsNoTracking().SingleAsync();
-        return (owner.PasswordHash, owner.SecurityStamp);
+        return (await context.OwnerAccounts.AsNoTracking().SingleAsync()).PasswordHash;
+    }
+
+    private static async Task<List<string>> StoredSessionHashesAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await context.OwnerSessions.AsNoTracking().Select(session => session.TokenHash).ToListAsync();
+    }
+
+    private async Task GetAsync(HttpClient client, string path)
+    {
+        var response = await client.GetAsync(path);
+        _responses.Add(await response.Content.ReadAsStringAsync());
+        _responses.Add(string.Join("\n", response.Headers.Select(header => $"{header.Key}: {string.Join(",", header.Value)}")));
     }
 
     private static async Task<JsonElement> StateAsync(HttpClient client) =>
