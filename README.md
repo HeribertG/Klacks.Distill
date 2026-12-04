@@ -207,6 +207,26 @@ Das Skript entfernt das Distill-Konto direkt in der Datenbank `distill` (es frag
 wer gerade angemeldet ist, ist sofort abgemeldet. Wer auf die Datenbank dieses Rechners zugreifen kann, kann Distill also übernehmen:
 schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verbindung und ändert nichts.
 
+## Betrieb im Internet (in Vorbereitung)
+
+Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
+eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
+Passkeys, der Code aus einer Authenticator-App und die Wiederherstellungscodes folgen, und bis dahin lässt der Proxy nur deine
+eigene Adresse durch. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
+
+```text
+Distill__Deployment__Mode=Internet
+Distill__Deployment__PublicOrigin=https://distill.klacks-software.ch
+Distill__Deployment__TrustedProxyNetwork=172.30.0.0/24
+```
+
+Fehlt eine Angabe oder ist sie unsicher (keine https-Adresse, kein Proxy-Netz, ein zu weites Netz, ein abweichendes
+`AllowedHosts`), startet Distill nicht und nennt im Log, was fehlt. Bei der Ersteinrichtung verlangt Distill im Internet-Modus einen
+Einrichtungscode. Er steht einmal im Log (`docker compose logs distill-api`) und in der Datei `setup-code.txt` im Datenordner neben
+dem Schlüsselbund (nur für das Serverkonto lesbar). Nach sechs falschen Codes gibt es einen neuen; nach der Einrichtung wird die
+Datei gelöscht. Externe KI-Werkzeuge (MCP) sind im Internet-Modus ausgeschaltet, bis ihre eigene Anmeldung über das Internet gebaut
+ist. Alle Schlüssel und Antworten stehen in [`docs/api.md`](docs/api.md), Abschnitt «Deployment mode».
+
 ## Microsoft-Postfach (Outlook.com, Hotmail, Live, Microsoft 365)
 
 **Stand: gebaut und mit Test-Attrappen geprüft; am 2026-11-27 einmal gegen das echte Microsoft gelaufen.** Kein automatischer Test spricht mit

@@ -1,0 +1,16 @@
+# Sign-in and security
+
+Distill has one owner and one password. The owner sets it on the very first start (12 to 128 characters). There is no e-mail to reset it; a forgotten password is reset on the computer or server where Distill runs (see the README, "Passwort vergessen"). After 5 wrong passwords every attempt is refused for 5 minutes, also one with the right password.
+
+Two ways to run Distill (the installation's configuration decides, the owner does not switch it in the settings):
+
+- Local mode (the default): Distill runs on the owner's own computer and answers only there, at 127.0.0.1. This is how it runs today.
+- Internet mode: Distill runs on a server behind a reverse proxy with HTTPS, under one public address (for example https://distill.example.ch). It is being prepared and is not open to the public yet. It starts only when its settings are complete and safe: the public address must be https with only a host name, and the network of the proxy must be named; otherwise Distill refuses to start and names the missing setting. It answers only under the public host name, tells browsers to use HTTPS for a year, believes the forwarded client address only from the proxy, and refuses a change sent from another web page.
+
+First setup in the internet mode: while no owner exists, the setup also needs a one-time setup code. Distill writes it once to its log and to the file setup-code.txt in its data folder on the server, readable only by the server account. Only someone with access to the server can read it, so nobody can take over a fresh installation from the internet. After 6 wrong codes a new one is made; after the setup the file is deleted, and the setup is no longer offered.
+
+External AI tools (MCP) are switched off in the internet mode until their own sign-in over the internet exists; existing keys are silent there and new ones cannot be made.
+
+Planned, not there yet: passkeys (fingerprint or face), a code from an authenticator app together with the password, recovery codes, a list of signed-in devices, a sign-in log and a message to the owner at every sign-in. Until these exist the internet mode is not opened to the public, because a password alone must never be enough there. Do not describe these as available.
+
+Never ask the owner for the password or the setup code, and never repeat one.

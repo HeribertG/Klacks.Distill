@@ -26,4 +26,5 @@ public enum DistillKnowledgeTopic
     OwnerNotifications,
     StartGreeting,
     ExternalAiTools,
+    SignInAndSecurity,
 }

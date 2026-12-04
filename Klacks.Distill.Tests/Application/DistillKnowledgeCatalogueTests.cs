@@ -351,5 +351,25 @@ public class DistillKnowledgeCatalogueTests
         _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("also when the owner's own assistant uses a local model");
     }
 
+    [Test]
+    public void The_sign_in_nugget_names_the_internet_mode_facts_and_promises_nothing_that_is_not_built()
+    {
+        _knowledge.TryParse("sign_in_and_security", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.SignInAndSecurity);
+        var text = _knowledge.Read(DistillKnowledgeTopic.SignInAndSecurity);
+
+        text.ShouldContain("Local mode (the default)");
+        text.ShouldContain("Internet mode");
+        text.ShouldContain("refuses to start");
+        text.ShouldContain("one-time setup code");
+        text.ShouldContain("setup-code.txt");
+        text.ShouldContain("After 6 wrong codes");
+        text.ShouldContain("switched off in the internet mode");
+        text.ShouldContain("not opened to the public");
+        text.ShouldContain("Planned, not there yet: passkeys");
+        text.ShouldContain("Do not describe these as available");
+        text.ShouldContain("never repeat one");
+    }
+
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
 }
