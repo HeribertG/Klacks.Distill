@@ -11,22 +11,17 @@
       <fa-icon class="explanation-arrow" [icon]="expanded() ? icons.open : icons.closed" aria-hidden="true" />
       <span class="explanation-title">{{ title() }}</span>
     </button>
-    @if (reading()) {
-      <button appIconCommand type="button" class="explanation-speak" tone="attention" [label]="'common.explanation.stop' | translate" (click)="stop()">
-        <fa-icon [icon]="icons.stop" aria-hidden="true" />
-      </button>
-    } @else {
-      <button
-        appIconCommand
-        type="button"
-        class="explanation-speak"
-        [label]="(voiceReady() ? 'common.explanation.read' : 'common.explanation.voice-not-ready') | translate"
-        [attr.aria-disabled]="voiceReady() ? null : true"
-        (click)="read()"
-      >
-        <fa-icon [icon]="icons.read" aria-hidden="true" />
-      </button>
-    }
+    <button
+      appIconCommand
+      type="button"
+      class="explanation-speak"
+      [tone]="reading() ? 'attention' : 'default'"
+      [label]="speakerLabel() | translate"
+      [attr.aria-disabled]="voiceReady() || reading() ? null : true"
+      (click)="reading() ? stop() : read()"
+    >
+      <fa-icon [icon]="reading() ? icons.stop : icons.read" aria-hidden="true" />
+    </button>
   </div>
   <p class="explanation-text" [id]="explanationId()" [hidden]="!expanded()">{{ text() }}</p>
 </div>

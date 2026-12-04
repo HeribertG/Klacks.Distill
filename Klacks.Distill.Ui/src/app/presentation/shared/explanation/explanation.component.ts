@@ -3,9 +3,10 @@
 /**
  * A long explanation text that can be collapsed: closed it shows only an arrow, its short title and a speaker; open it shows the
  * whole text below. The text stays in the page while closed (hidden), so a field that names it in aria-describedby keeps its
- * description. The speaker reads the whole text aloud whether the explanation is open or closed, without opening it, and becomes a
- * stop icon while it reads; while the voice is not ready it stays visible but marked disabled (aria-disabled, so its tooltip with the reason still shows) and does nothing. The
- * explanation starts closed until the owner opens it; then it stays open (ExplanationStateService).
+ * description. The speaker is one button whose icon and label follow the state, so it keeps the keyboard focus: it reads the
+ * whole text aloud whether the explanation is open or closed, without opening it, and shows a stop icon while it reads. While the
+ * voice is not ready it stays visible but marked disabled (aria-disabled, so its tooltip with the reason still shows) and a click
+ * does nothing. The explanation starts closed until the owner opens it; then it stays open (ExplanationStateService).
  * @param explanationId - The id of the text element and the key under which its open state is remembered; unique on the page
  * @param title - The translated short title shown while closed
  * @param text - The translated explanation text
@@ -37,12 +38,17 @@ export class ExplanationComponent {
   protected readonly expanded = computed(() => this.state.isExpanded(this.explanationId()));
   protected readonly reading = computed(() => this.speech.explanationSpoken() === this.explanationId());
   protected readonly voiceReady = computed(() => this.speech.status()?.ready === true);
+  protected readonly speakerLabel = computed(() => {
+    if (this.reading()) return 'common.explanation.stop';
+    return this.voiceReady() ? 'common.explanation.read' : 'common.explanation.voice-not-ready';
+  });
 
   protected toggle(): void {
     this.state.toggle(this.explanationId());
   }
 
   protected read(): void {
+    if (!this.voiceReady()) return;
     this.speech.readExplanation(this.explanationId(), this.text());
   }
 

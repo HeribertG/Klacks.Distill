@@ -79,10 +79,13 @@ describe('ExplanationComponent', () => {
     expect(body().hidden).toBe(true);
   });
 
-  it('shows a stop icon while this explanation is read and stops on a click', () => {
+  it('shows a stop icon while this explanation is read and stops on a click, on the same button', () => {
     setup(null);
+    const before = speaker();
     spoken.set('ai-intro');
     fixture.detectChanges();
+
+    expect(speaker()).toBe(before);
 
     expect(speaker().getAttribute('aria-label')).toBe('common.explanation.stop');
     speaker().click();
@@ -104,5 +107,8 @@ describe('ExplanationComponent', () => {
 
     expect(speaker().getAttribute('aria-disabled')).toBe('true');
     expect(speaker().getAttribute('aria-label')).toBe('common.explanation.voice-not-ready');
+    speaker().click();
+    expect(speech.readExplanation).not.toHaveBeenCalled();
+    expect(speech.stop).not.toHaveBeenCalled();
   });
 });
