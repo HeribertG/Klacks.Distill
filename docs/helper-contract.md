@@ -2,7 +2,8 @@
 
 Contract version: **1.0**
 
-This is the only thing the Distill core knows about a helper. A helper is an optional, separately built program that links to one
+This is the only thing the Distill core knows about a helper. A helper is a separate program, part of Distill and built from
+the folder `Klacks.Distill.Helpers/` of this repository; it stays inert until the user links an account, and then links to one
 account of a messaging network as an extra device, listens, and delivers the messages that are addressed to the owner. It never
 sends anything on its own initiative except what its network library needs to receive at all. The only two writes to the network
 that Distill ever asks for are `link` (registering this device) and `unlink` (logging it out again).

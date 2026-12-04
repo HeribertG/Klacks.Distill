@@ -1,8 +1,11 @@
 # Klacks Distill Helpers
 
-Optional, listening-only helper programs for Klacks Distill: `distill-wa` (WhatsApp, whatsmeow) and `distill-signal`
-(Signal, signalmeow). Each one links to one account as an extra device and delivers only messages addressed to the owner to
-Distill over stdin/stdout (contract: `contract/helper-contract.md`). Licence: AGPL-3.0-only. Not affiliated with WhatsApp or Signal.
+Listening-only helper programs, part of Klacks Distill: they live in the folder `Klacks.Distill.Helpers/` of the `Klacks.Distill`
+repository and the binaries are built from this folder. `distill-wa` (WhatsApp, whatsmeow) and `distill-signal`
+(Signal, signalmeow). Each one stays inert until the user links an account; it then acts as an extra device of that account and delivers
+only messages addressed to the owner to Distill over stdin/stdout (contract: `contract/helper-contract.md`). Licence: AGPL-3.0-only.
+
+Not affiliated with, endorsed by or sponsored by WhatsApp, Meta or Signal.
 
 ## The listening-only guard and its limits
 

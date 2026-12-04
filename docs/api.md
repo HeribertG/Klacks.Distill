@@ -344,9 +344,9 @@ Notes on duplicates and password changes:
 
 ### WhatsApp and Signal (linked devices)
 
-A WhatsApp or Signal account is a device linked to the owner's phone through an optional helper program (the add-on
-`Klacks.Distill.Helpers`; contract: `docs/helper-contract.md`). Without an installed and verified helper nothing of this works and
-the account list shows the reason. Such an account is always `NotifyOnly` (`aiAllowed` false, also enforced by the database), reads
+A WhatsApp or Signal account is a device linked to the owner's phone through a helper program (part of Distill, built from the
+folder `Klacks.Distill.Helpers/` of this repository; inert until the user links an account; contract: `docs/helper-contract.md`).
+Without an installed and verified helper nothing of this works and the account list shows the reason. Such an account is always `NotifyOnly` (`aiAllowed` false, also enforced by the database), reads
 only messages addressed to the owner (direct messages, mentions of him, replies to his messages in a group; a group-wide "everyone"
 mention does not count), never sends anything, and is never read by a pass: its helper delivers messages as they arrive (Signal,
 permanent connection) or every 15 minutes (WhatsApp, `Helpers:WhatsAppDrainMinutes`, 5–60; staying connected for 10 minutes after
