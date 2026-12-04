@@ -24,14 +24,19 @@
               [max]="budgetMax"
               [class.is-invalid]="budgetErrorKey() !== null"
               [attr.aria-invalid]="budgetErrorKey() !== null ? true : null"
-              aria-describedby="general-budget-hint general-error"
+              aria-describedby="general-budget-hint general-budget-details general-error"
               [readOnly]="busy()"
               (input)="onBudgetInput(budgetInput.value)"
               [attr.aria-busy]="busy()"
               (keydown.enter)="commit()"
               (blur)="commit()"
             />
-            <div class="form-text" id="general-budget-hint">{{ 'ai-settings.general.budget-hint' | translate: rangeParams() }}</div>
+            <div class="form-text" id="general-budget-hint">{{ 'ai-settings.general.budget-hint' | translate }}</div>
+            <app-explanation
+              explanationId="general-budget-details"
+              [title]="'ai-settings.general.budget-details-title' | translate"
+              [text]="'ai-settings.general.budget-details' | translate: rangeParams()"
+            />
             @if (zeroSelected()) {
               <div class="alert alert-warning zero-warning" role="status">{{ 'ai-settings.general.budget-zero-warning' | translate }}</div>
             }
@@ -50,7 +55,11 @@
                 <option [value]="option.mode" [selected]="option.mode === greetingChoice()">{{ option.labelKey | translate }}</option>
               }
             </select>
-            <div class="form-text" id="general-greeting-hint">{{ 'ai-settings.general.greeting.hint' | translate }}</div>
+            <app-explanation
+              explanationId="general-greeting-hint"
+              [title]="'ai-settings.general.greeting.hint-title' | translate"
+              [text]="'ai-settings.general.greeting.hint' | translate"
+            />
           </div>
         </div>
 

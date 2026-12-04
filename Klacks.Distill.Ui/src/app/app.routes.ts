@@ -25,6 +25,11 @@ export const routes: Routes = [
     loadComponent: () => import('./presentation/legal/licence/licence.component').then((m) => m.LicenceComponent),
   },
   {
+    path: AppPaths.THIRD_PARTY_LICENCES,
+    loadComponent: () =>
+      import('./presentation/legal/third-party-licences/third-party-licences.component').then((m) => m.ThirdPartyLicencesComponent),
+  },
+  {
     path: '',
     component: ShellComponent,
     canActivate: [signedInGuard],

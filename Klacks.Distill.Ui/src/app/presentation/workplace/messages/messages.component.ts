@@ -37,13 +37,14 @@ import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { SimplePaginationComponent } from '../../shared/simple-pagination/simple-pagination.component';
 import { BULK_LEGEND_KEYS, BULK_LEGEND_STATES, BULK_STATE_KEYS } from './bulk-state-keys.constants';
 import { FAILURE_REASON_KEYS } from './failure-reason-keys.constants';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 const SUBJECT_COLUMN_KEY = 'messages.column.subject';
 const SUBJECT_OR_CONVERSATION_COLUMN_KEY = 'messages.column.subject-or-conversation';
 
 @Component({
   selector: 'app-messages',
-  imports: [TranslateModule, NgbNavModule, SimplePaginationComponent, TimestampPipe, ChatOriginComponent, ShownAccountNamePipe],
+  imports: [TranslateModule, NgbNavModule, SimplePaginationComponent, TimestampPipe, ChatOriginComponent, ShownAccountNamePipe, ExplanationComponent],
   providers: [MessagesPageService],
   templateUrl: './messages.component.html',
   styleUrl: './messages.component.scss',

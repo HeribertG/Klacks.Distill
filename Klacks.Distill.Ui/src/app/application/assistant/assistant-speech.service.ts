@@ -14,13 +14,16 @@
  * click-handler rule too. speakGreetingAutomatically reads it without a click, for the case that the browser has allowed it: it needs
  * the same voice state and then waits until the audio really runs; when the browser keeps the audio closed it gives up at once (no
  * waiting for a later gesture) and the greeting stays text with its play icon. A greeting is not an answer for speech interruption:
- * it does not open the microphone.
+ * it does not open the microphone. readExplanation reads an explanation text of a page (the speaker of a collapsible explanation)
+ * sentence by sentence, whether the explanation is open or closed: it needs only a ready voice, not the switch for spoken replies,
+ * and the click-handler rule; it is neither an answer nor the greeting.
  * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
  * @param enabled - The voice is ready and the switch for spoken replies is on
  * @param refreshing - The state of the voice is being asked
  * @param speaking - A sentence is being synthesised, decoded or played
  * @param answering - Speaking an answer of the assistant, not the sample sentence and not the start greeting
  * @param greetingSpoken - The start greeting is being read aloud
+ * @param explanationSpoken - The id of the explanation being read aloud; null while none is
  * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
  */
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
@@ -50,12 +53,14 @@ export class AssistantSpeechService {
   readonly refreshing = signal(false);
   readonly enabled = computed(() => this.status()?.ready === true && this.status()?.spokenReplies === true);
   readonly speaking = computed(() => this.fetching() || this.queue.playing() || this.queue.pending() > 0);
-  readonly answering = computed(() => this.speaking() && !this.sampling() && !this.greeting());
+  readonly answering = computed(() => this.speaking() && !this.sampling() && !this.greeting() && this.explanation() === null);
   readonly greetingSpoken = computed(() => this.greeting() && this.speaking());
+  readonly explanationSpoken = computed(() => (this.speaking() ? this.explanation() : null));
 
   private readonly fetching = signal(false);
   private readonly sampling = signal(false);
   private readonly greeting = signal(false);
+  private readonly explanation = signal<string | null>(null);
   private armed = false;
   private generation = 0;
   private ended = false;
@@ -130,6 +135,22 @@ export class AssistantSpeechService {
     return this.beginGreeting(text);
   }
 
+  readExplanation(id: string, text: string): void {
+    this.stop();
+    this.failureKey.set(null);
+    if (this.status()?.ready !== true || !this.queue.prime()) return;
+    const sentences = this.sentencesOf(text);
+    if (sentences.length === 0) {
+      this.stop();
+      return;
+    }
+    this.explanation.set(id);
+    this.armed = true;
+    this.ended = true;
+    this.waiting = sentences;
+    this.pump();
+  }
+
   prepare(): void {
     this.stop();
     this.failureKey.set(null);
@@ -148,6 +169,7 @@ export class AssistantSpeechService {
     this.armed = false;
     this.sampling.set(false);
     this.greeting.set(false);
+    this.explanation.set(null);
     this.queue.stop();
   }
 

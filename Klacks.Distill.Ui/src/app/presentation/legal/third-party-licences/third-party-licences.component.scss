@@ -1,0 +1,42 @@
+@use "../../auth/auth-card";
+
+.container {
+  width: min(900px, calc(100% - 2rem));
+}
+
+.section-hint,
+.status {
+  color: var(--colorLabel);
+}
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.section-btn {
+  border: 1px solid var(--cardBorderColor);
+  color: var(--standartTextColor);
+
+  &.active {
+    font-weight: 600;
+    border-color: var(--colorFocus);
+  }
+}
+
+.licence-text {
+  margin: 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fontSizeSmall);
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 4px;
+  color: var(--standartTextColor);
+}
+
+.licence-back {
+  margin: 16px 0 32px;
+}

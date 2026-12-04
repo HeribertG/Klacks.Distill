@@ -31,11 +31,12 @@ import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe
 import { TimeOfDayPipe } from '../../shared/pipes/time-of-day.pipe';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { RefreshButtonComponent } from '../../shared/refresh-button/refresh-button.component';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 
 @Component({
   selector: 'app-run',
-  imports: [TranslateModule, RefreshButtonComponent, TimestampPipe, TimeOfDayPipe, NoteWritingHintComponent, ShownAccountNamePipe],
+  imports: [TranslateModule, RefreshButtonComponent, TimestampPipe, TimeOfDayPipe, NoteWritingHintComponent, ShownAccountNamePipe, ExplanationComponent],
   providers: [RunPageService, NoteWritingReadinessService],
   templateUrl: './run.component.html',
   styleUrl: './run.component.scss',

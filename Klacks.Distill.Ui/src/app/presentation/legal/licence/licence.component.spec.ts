@@ -41,15 +41,18 @@ describe('LicenceComponent', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('links to the full licence text and to the third-party licence file by an absolute path', () => {
-    const host = create();
-    const full = host.querySelector('#licence-full-text-link') as HTMLAnchorElement;
-    const third = host.querySelector('#licence-third-party-link') as HTMLAnchorElement;
+  it('links to the full licence text', () => {
+    const full = create().querySelector('#licence-full-text-link') as HTMLAnchorElement;
 
     expect(full.getAttribute('href')).toBe('https://www.gnu.org/licenses/agpl-3.0.html');
     expect(full.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(third.getAttribute('href')).toBe('/3rdpartylicenses.txt');
-    expect(third.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('links to the page with the licences of the components used, by an absolute path', () => {
+    const link = create().querySelector('#licence-third-party-link') as HTMLAnchorElement;
+
+    expect(link.getAttribute('href')).toBe('/licence/third-party');
+    expect(link.getAttribute('target')).toBeNull();
   });
 
   it('offers a way back into the app', () => {

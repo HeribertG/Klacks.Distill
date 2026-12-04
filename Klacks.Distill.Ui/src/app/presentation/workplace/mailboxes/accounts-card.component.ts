@@ -80,6 +80,7 @@ import { LinkedDeviceLinkDialogComponent } from './linked-device-link-dialog/lin
 import { LinkedDeviceLinkRequest } from './linked-device-link-dialog/linked-device-link-request.type';
 import { LinkedDeviceLinkResult } from './linked-device-link-dialog/linked-device-link-result.interface';
 import { LinkedDeviceSessionComponent } from './linked-device-session/linked-device-session.component';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
@@ -160,6 +161,7 @@ const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDe
     StatusDotComponent,
     LinkedDeviceHelpersComponent,
     LinkedDeviceSessionComponent,
+    ExplanationComponent,
   ],
   providers: [MailboxesPageService, LinkedDevicesPageService],
   templateUrl: './accounts-card.component.html',

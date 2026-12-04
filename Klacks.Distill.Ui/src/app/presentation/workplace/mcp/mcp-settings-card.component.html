@@ -10,8 +10,16 @@
   <div class="container-line"></div>
 
   <div class="card-body">
-    <p class="card-note" id="mcp-note">{{ 'mcp.note' | translate }}</p>
-    <p class="card-note" id="mcp-privacy">{{ 'mcp.privacy' | translate }}</p>
+    <app-explanation
+      explanationId="mcp-note"
+      [title]="'mcp.note-title' | translate"
+      [text]="'mcp.note' | translate"
+    />
+    <app-explanation
+      explanationId="mcp-privacy"
+      [title]="'mcp.privacy-title' | translate"
+      [text]="'mcp.privacy' | translate"
+    />
 
     <div class="load-state" role="status" aria-live="polite">
       @if ((page.settingsLoading() && page.settings() === null) || (page.keysLoading() && !page.keysAnswered())) {
@@ -45,7 +53,11 @@
           (change)="onSwitch(enabled)"
         />
         <label class="form-check-label" for="mcp-enabled">{{ 'mcp.switch' | translate }}</label>
-        <div class="form-text" id="mcp-enabled-hint">{{ 'mcp.switch-hint' | translate }}</div>
+        <app-explanation
+          explanationId="mcp-enabled-hint"
+          [title]="'mcp.switch-hint-title' | translate"
+          [text]="'mcp.switch-hint' | translate"
+        />
         @if (!stored.allowedByConfiguration) {
           <p class="forbidden" id="mcp-forbidden" role="note">
             <fa-icon [icon]="icons.warning" aria-hidden="true" />

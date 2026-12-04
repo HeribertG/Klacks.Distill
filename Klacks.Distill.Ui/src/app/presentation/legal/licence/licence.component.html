@@ -12,7 +12,7 @@
         <a id="licence-full-text-link" [href]="fullTextUrl" target="_blank" rel="noopener noreferrer">{{ 'licence.full-text' | translate }}</a>
       </li>
       <li>
-        <a id="licence-third-party-link" [href]="thirdPartyPath" target="_blank" rel="noopener noreferrer">{{ 'licence.third-party' | translate }}</a>
+        <a id="licence-third-party-link" [routerLink]="thirdPartyPath">{{ 'licence.third-party' | translate }}</a>
       </li>
     </ul>
 

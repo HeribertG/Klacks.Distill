@@ -79,7 +79,7 @@ describe('SyncLogCardComponent', () => {
       await open([]);
 
       expect(textOf(host.querySelector('h3'))).toBe('Model update');
-      const hint = textOf(host.querySelector('.hint'));
+      const hint = textOf(host.querySelector('#sync-log-hint'));
       expect(hint).toContain('One row per provider and update that changed something.');
       expect(hint).toContain('This list shows the newest 20 rows; Distill keeps the newest 200.');
       expect(hint).toContain('only switches off models that it created itself');

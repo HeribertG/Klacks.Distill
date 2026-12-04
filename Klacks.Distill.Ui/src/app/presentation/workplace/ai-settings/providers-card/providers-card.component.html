@@ -19,7 +19,11 @@
       }
     </div>
 
-    <p class="privacy">{{ 'ai-settings.provider.privacy' | translate }}</p>
+    <app-explanation
+      explanationId="providers-privacy"
+      [title]="'ai-settings.provider.privacy-title' | translate"
+      [text]="'ai-settings.provider.privacy' | translate"
+    />
 
     @if (page.providers().length === 0) {
       @if (!page.loading() && page.loadErrorKey() === null) {

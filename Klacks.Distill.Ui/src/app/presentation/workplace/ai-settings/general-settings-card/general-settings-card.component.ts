@@ -30,6 +30,7 @@ import { StartGreetingMode } from '../../../../domain/models/settings/start-gree
 import { UpdateDistillSettingsRequest } from '../../../../domain/models/settings/update-distill-settings-request.interface';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { ToastService } from '../../../toast/toast.service';
 
@@ -41,7 +42,7 @@ const DEFAULT_GREETING_MODE: StartGreetingMode = 'Model';
 
 @Component({
   selector: 'app-general-settings-card',
-  imports: [TranslateModule],
+  imports: [TranslateModule, ExplanationComponent],
   templateUrl: './general-settings-card.component.html',
   styleUrl: './general-settings-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

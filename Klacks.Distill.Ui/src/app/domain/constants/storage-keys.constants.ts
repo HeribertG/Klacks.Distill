@@ -10,4 +10,5 @@ export const StorageKeys = {
   ASSISTANT_BAR_OFFSET: 'distill.assistant-bar-offset',
   NOTE_LANGUAGE_ALIGNED: 'distill.noteLanguageAligned',
   GREETING_VARIANT: 'distill.greetingVariant',
+  EXPANDED_EXPLANATIONS: 'distill.expandedExplanations',
 } as const;

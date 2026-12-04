@@ -39,10 +39,10 @@ describe('FooterComponent', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('links to the third-party licence file by an absolute path, so a deep route does not break it', () => {
+  it('links to the page with the licences of the components used, by an absolute path', () => {
     const link = create().querySelector('#footer-third-party-link') as HTMLAnchorElement;
 
-    expect(link.getAttribute('href')).toBe('/3rdpartylicenses.txt');
-    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('href')).toBe('/licence/third-party');
+    expect(link.getAttribute('target')).toBeNull();
   });
 });

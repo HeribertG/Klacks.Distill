@@ -1,6 +1,10 @@
 <section class="instructions" aria-labelledby="mcp-connect-title">
   <h4 class="part-title" id="mcp-connect-title">{{ 'mcp.connect.title' | translate }}</h4>
-  <p class="card-note">{{ 'mcp.connect.intro' | translate }}</p>
+  <app-explanation
+    explanationId="mcp-connect-intro"
+    [title]="'mcp.connect.intro-title' | translate"
+    [text]="'mcp.connect.intro' | translate"
+  />
   <p class="line">
     <span class="line-label">{{ 'mcp.connect.address' | translate }}:</span>
     <code id="mcp-connect-address">{{ address }}</code>
@@ -8,18 +12,30 @@
 
   <div id="mcp-connect-code">
     <h5 class="sub-title">{{ 'mcp.connect.code.title' | translate }}</h5>
-    <p class="card-note">{{ 'mcp.connect.code.intro' | translate }}</p>
+    <app-explanation
+      explanationId="mcp-connect-code-intro"
+      [title]="'mcp.connect.code.intro-title' | translate"
+      [text]="'mcp.connect.code.intro' | translate"
+    />
     <pre class="snippet"><code id="mcp-connect-code-command">{{ 'mcp.connect.code.command' | translate: lineParams }}</code></pre>
     <p class="card-note warning" id="mcp-connect-code-scope" role="note">{{ 'mcp.connect.code.scope' | translate }}</p>
   </div>
 
   <div id="mcp-connect-desktop">
     <h5 class="sub-title">{{ 'mcp.connect.desktop.title' | translate }}</h5>
-    <p class="card-note">{{ 'mcp.connect.desktop.intro' | translate }}</p>
+    <app-explanation
+      explanationId="mcp-connect-desktop-intro"
+      [title]="'mcp.connect.desktop.intro-title' | translate"
+      [text]="'mcp.connect.desktop.intro' | translate"
+    />
     <pre class="snippet"><code id="mcp-connect-desktop-config">{{ 'mcp.connect.desktop.config' | translate: lineParams }}</code></pre>
     <p class="card-note warning" id="mcp-connect-desktop-plain-text" role="note">{{ 'mcp.connect.desktop.plain-text' | translate }}</p>
     <p class="card-note" id="mcp-connect-desktop-allow-http">{{ 'mcp.connect.desktop.allow-http' | translate }}</p>
   </div>
 
-  <p class="card-note" id="mcp-connect-others">{{ 'mcp.connect.others' | translate }}</p>
+  <app-explanation
+    explanationId="mcp-connect-others"
+    [title]="'mcp.connect.others-title' | translate"
+    [text]="'mcp.connect.others' | translate"
+  />
 </section>

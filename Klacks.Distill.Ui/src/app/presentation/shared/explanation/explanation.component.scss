@@ -1,0 +1,47 @@
+@use "../../workplace/page";
+
+:host {
+  display: block;
+}
+
+.explanation {
+  margin: 0 0 12px;
+}
+
+.explanation-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.explanation-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--colorLabel);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover .explanation-title {
+    text-decoration: underline;
+  }
+}
+
+.explanation-arrow {
+  width: 12px;
+  color: var(--colorInactive);
+}
+
+.icon-command {
+  @include page.icon-command;
+}
+
+.explanation-text {
+  margin: 4px 0 0;
+  margin-inline-start: 20px;
+  color: var(--colorLabel);
+}

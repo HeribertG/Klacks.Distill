@@ -90,7 +90,7 @@ describe('McpSettingsCardComponent', () => {
       expect(textOf(field('mcp-note'))).toContain('They only read: they cannot change, send or delete anything.');
       expect(textOf(field('mcp-privacy'))).toContain('only as placeholders such as NAME-0001');
       expect(textOf(field('mcp-privacy'))).toContain('«Only notify»');
-      const buttons = Array.from(host.querySelectorAll('button'));
+      const buttons = Array.from(host.querySelectorAll('button:not(.explanation-toggle):not(.explanation-speak)'));
       expect(buttons.length).toBeGreaterThan(0);
       for (const button of buttons) {
         expect(button.getAttribute('title')).toBeTruthy();

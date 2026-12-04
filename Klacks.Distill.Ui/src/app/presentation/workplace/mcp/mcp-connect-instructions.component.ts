@@ -11,10 +11,11 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { MCP_ENDPOINT_URL } from '../../../domain/constants/mcp.constants';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 
 @Component({
   selector: 'app-mcp-connect-instructions',
-  imports: [TranslateModule],
+  imports: [TranslateModule, ExplanationComponent],
   templateUrl: './mcp-connect-instructions.component.html',
   styleUrl: './mcp-connect-instructions.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

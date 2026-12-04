@@ -14,11 +14,12 @@ import { GeneralSettingsCardComponent } from './general-settings-card/general-se
 import { ModelsCardComponent } from './models-card/models-card.component';
 import { PollingSettingsCardComponent } from './polling-settings-card/polling-settings-card.component';
 import { ProvidersCardComponent } from './providers-card/providers-card.component';
+import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 import { SyncLogCardComponent } from './sync-log-card/sync-log-card.component';
 
 @Component({
   selector: 'app-ai-settings',
-  imports: [TranslateModule, ProvidersCardComponent, ModelsCardComponent, SyncLogCardComponent, GeneralSettingsCardComponent, PollingSettingsCardComponent],
+  imports: [TranslateModule, ExplanationComponent, ProvidersCardComponent, ModelsCardComponent, SyncLogCardComponent, GeneralSettingsCardComponent, PollingSettingsCardComponent],
   providers: [AiSettingsPageService],
   templateUrl: './ai-settings.component.html',
   styleUrl: './ai-settings.component.scss',

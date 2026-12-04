@@ -72,7 +72,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       expect(textOf(field('notifications-rule'))).toBe(
         'Distill never sends anything through your accounts. Its only sending path is its own notification channel to you.',
       );
-      const buttons = Array.from(host.querySelectorAll('button'));
+      const buttons = Array.from(host.querySelectorAll('button:not(.explanation-toggle):not(.explanation-speak)'));
       expect(buttons.length).toBeGreaterThan(0);
       for (const button of buttons) {
         expect(button.getAttribute('title')).toBeTruthy();

@@ -31,6 +31,7 @@ import { PROVIDER_ICONS } from './provider-icons.constants';
 import { ProviderAddDialogComponent } from './provider-add-dialog/provider-add-dialog.component';
 import { ProviderDiscoverDialogComponent } from './provider-discover-dialog/provider-discover-dialog.component';
 import { ProviderEditDialogComponent } from './provider-edit-dialog/provider-edit-dialog.component';
+import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
 const EDIT_DIALOG_TITLE_ID = 'provider-edit-title';
 const ADD_DIALOG_TITLE_ID = 'provider-add-title';
@@ -42,7 +43,7 @@ const DELETED_KEY = 'ai-settings.provider.deleted';
 
 @Component({
   selector: 'app-providers-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, ExplanationComponent],
   templateUrl: './providers-card.component.html',
   styleUrl: './providers-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

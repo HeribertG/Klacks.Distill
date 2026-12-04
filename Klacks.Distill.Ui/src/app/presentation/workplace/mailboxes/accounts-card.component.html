@@ -15,7 +15,11 @@
   <div class="container-line"></div>
 
   <div class="card-body">
-    <p class="intro">{{ 'mailboxes.intro' | translate }}</p>
+    <app-explanation
+      explanationId="mailboxes-intro"
+      [title]="'mailboxes.intro-title' | translate"
+      [text]="'mailboxes.intro' | translate"
+    />
 
     <div class="page-alert" role="alert" aria-live="assertive">
       @if (page.actionErrorKey(); as key) {
