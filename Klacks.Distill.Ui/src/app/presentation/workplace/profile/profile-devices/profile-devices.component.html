@@ -1,0 +1,66 @@
+<div id="profile-devices-container" class="container-dashboard">
+  <h2 id="profile-devices-header" class="container-header">
+    {{ 'profile.devices.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div class="custom-container">
+    <p class="devices-hint">{{ 'profile.devices.hint' | translate }}</p>
+
+    @if (page.errorKey(); as key) {
+      <p class="load-error" role="alert">{{ key | translate }}</p>
+    }
+
+    <ul id="profile-devices-list" class="device-list">
+      @for (device of page.devices(); track device.id) {
+        <li class="device" [class.current]="device.current">
+          <div class="device-text">
+            <span class="device-name">
+              {{ platformKey(device) | translate }} · {{ browserKey(device) | translate }}
+              @if (device.current) {
+                <span class="this-device">{{ 'profile.devices.this-device' | translate }}</span>
+              }
+            </span>
+            <span class="device-detail">
+              {{ 'profile.devices.signed-in' | translate: { time: time(device.createdUtc) } }} ·
+              {{ 'profile.devices.last-used' | translate: { time: time(device.lastSeenUtc) } }}
+              @if (device.createdIp !== null) {
+                · {{ device.createdIp }}
+              }
+            </span>
+          </div>
+          <button
+            appIconCommand
+            type="button"
+            class="sign-out-device"
+            tone="danger"
+            [label]="'profile.devices.sign-out' | translate"
+            [disabled]="busy()"
+            (click)="signOut(device)"
+          >
+            <fa-icon [icon]="signOutIcon" aria-hidden="true" />
+          </button>
+        </li>
+      }
+    </ul>
+
+    <div class="field-error" id="profile-devices-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        {{ key | translate }}
+      }
+    </div>
+
+    <button
+      type="button"
+      id="profile-devices-everywhere"
+      class="save-btn"
+      [disabled]="busy() || page.devices().length === 0"
+      (click)="signOutEverywhere()"
+    >
+      {{ 'profile.devices.everywhere' | translate }}
+    </button>
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>

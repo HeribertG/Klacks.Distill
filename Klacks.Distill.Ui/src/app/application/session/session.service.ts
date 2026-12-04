@@ -4,7 +4,7 @@
  * Knows the session state of the owner as the API reports it (GET /api/session) and runs setup, sign-in, password change
  * and sign-out. Holds nothing secret: the session is the HttpOnly cookie, passwords pass straight through to the request
  * and are never kept. A sign-out marks the session signed out only after the API confirmed it (204); the API then ends
- * every session of the owner everywhere.
+ * the session of this browser only (other devices stay signed in; the profile page signs them out).
  * @param state - Last state the API reported; null before the first answer
  * @param checkFailed - True when the last state request did not get an answer (API down or a server error)
  * @param passwordMinLength - Password rule of the API (characters)

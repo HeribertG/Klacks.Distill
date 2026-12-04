@@ -7,6 +7,7 @@ export const ApiRoutes = {
   SESSION_LOGIN: '/api/session/login',
   SESSION_LOGOUT: '/api/session/logout',
   SESSION_PASSWORD: '/api/session/password',
+  SESSION_DEVICES: '/api/session/devices',
   PROFILE_PICTURE: '/api/profile/picture',
   SPEECH_SETTINGS: '/api/speech/settings',
   SPEECH_STATUS: '/api/speech/status',

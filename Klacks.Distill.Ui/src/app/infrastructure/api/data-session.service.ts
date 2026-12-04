@@ -1,13 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the session routes: state, first-start setup, sign-in, sign-out, password change. The session itself is
+ * HTTP client of the session routes: state, first-start setup, sign-in, sign-out of this device, password change, the list of
+ * signed-in devices, signing out one of them and signing out everywhere. The session itself is
  * the HttpOnly cookie the API sets; nothing here reads or stores it.
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiRoutes } from '../../domain/constants/api-routes.constants';
+import { OwnerDevice } from '../../domain/models/session/owner-device.interface';
 import { ChangePasswordRequest } from '../../domain/models/session/change-password-request.interface';
 import { PasswordRequest } from '../../domain/models/session/password-request.interface';
 import { SetupRequest } from '../../domain/models/session/setup-request.interface';
@@ -35,5 +37,17 @@ export class DataSessionService {
 
   changePassword(body: ChangePasswordRequest): Observable<void> {
     return this.http.post<void>(ApiRoutes.SESSION_PASSWORD, body);
+  }
+
+  devices(): Observable<OwnerDevice[]> {
+    return this.http.get<OwnerDevice[]>(ApiRoutes.SESSION_DEVICES);
+  }
+
+  signOutDevice(id: string): Observable<void> {
+    return this.http.delete<void>(`${ApiRoutes.SESSION_DEVICES}/${encodeURIComponent(id)}`);
+  }
+
+  signOutEverywhere(): Observable<void> {
+    return this.http.delete<void>(ApiRoutes.SESSION_DEVICES);
   }
 }
