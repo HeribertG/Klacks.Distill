@@ -1,14 +1,5 @@
 @use "../../../../../../assets/standard-styles/standard-modal.scss";
 
-.fields-explained {
-  margin: 0 0 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--cardBorderColor);
-  border-radius: 5px;
-  background-color: var(--backgroundColorSubCards);
-  color: var(--colorLabel);
-}
-
 .no-provider {
   color: var(--bs-danger);
 }

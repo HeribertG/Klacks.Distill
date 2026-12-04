@@ -252,11 +252,7 @@
           [title]="'telegram-sign-in.done.no-ai-title' | translate"
           [text]="'telegram-sign-in.done.no-ai' | translate"
         />
-        <app-explanation
-          explanationId="telegram-sign-in-done-device"
-          [title]="'telegram-sign-in.done.device-title' | translate"
-          [text]="'telegram-sign-in.done.device' | translate"
-        />
+        <p>{{ 'telegram-sign-in.done.device' | translate }}</p>
         @if (!completed.renewed) {
           <app-explanation
             explanationId="telegram-sign-in-done-preview"

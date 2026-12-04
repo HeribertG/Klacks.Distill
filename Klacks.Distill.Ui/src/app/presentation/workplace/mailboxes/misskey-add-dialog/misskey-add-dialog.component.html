@@ -20,21 +20,13 @@
           [title]="'misskey-add.about.reads-title' | translate"
           [text]="'misskey-add.about.reads' | translate"
         />
-        <app-explanation
-          explanationId="misskey-add-about-never"
-          [title]="'misskey-add.about.never-title' | translate"
-          [text]="'misskey-add.about.never' | translate"
-        />
+        <p>{{ 'misskey-add.about.never' | translate }}</p>
         <app-explanation
           explanationId="misskey-add-about-token"
           [title]="'misskey-add.about.token-title' | translate"
           [text]="'misskey-add.about.token' | translate"
         />
-        <app-explanation
-          explanationId="misskey-add-about-ai"
-          [title]="'misskey-add.about.ai-title' | translate"
-          [text]="'misskey-add.about.ai' | translate"
-        />
+        <p class="hint">{{ 'misskey-add.about.ai' | translate }}</p>
         <div class="field">
           <label class="form-label" for="misskey-add-server">{{ 'misskey-add.server.label' | translate }}</label>
           <input
@@ -117,11 +109,7 @@
       <h3 class="step-title h6" id="misskey-add-heading">{{ 'misskey-add.done.title' | translate }}</h3>
       @if (renewed()) {
         <p class="result-ok">{{ 'misskey-add.done.renewed' | translate: { server: doneServer() } }}</p>
-        <app-explanation
-          explanationId="misskey-add-done-old-token"
-          [title]="'misskey-add.done.old-token-title' | translate"
-          [text]="'misskey-add.done.old-token' | translate"
-        />
+        <p class="hint">{{ 'misskey-add.done.old-token' | translate }}</p>
       } @else {
         <p class="result-ok">{{ 'misskey-add.done.connected' | translate: { server: doneServer() } }}</p>
         <p class="done-user"><strong id="misskey-add-done-user">{{ doneUser() }}</strong></p>

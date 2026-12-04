@@ -15,22 +15,14 @@
         [title]="'mastodon-add.about.reads-title' | translate"
         [text]="'mastodon-add.about.reads' | translate"
       />
-      <app-explanation
-        explanationId="mastodon-add-about-never"
-        [title]="'mastodon-add.about.never-title' | translate"
-        [text]="'mastodon-add.about.never' | translate"
-      />
+      <p>{{ 'mastodon-add.about.never' | translate }}</p>
       <p class="hint">{{ 'mastodon-add.about.rights' | translate }}</p>
       <app-explanation
         explanationId="mastodon-add-about-not-seen"
         [title]="'mastodon-add.about.not-seen-title' | translate"
         [text]="'mastodon-add.about.not-seen' | translate"
       />
-      <app-explanation
-        explanationId="mastodon-add-about-ai"
-        [title]="'mastodon-add.about.ai-title' | translate"
-        [text]="'mastodon-add.about.ai' | translate"
-      />
+      <p class="hint">{{ 'mastodon-add.about.ai' | translate }}</p>
     }
     @case ('create') {
       <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1">{{ 'mastodon-add.create.title' | translate }}</h3>

@@ -20,21 +20,13 @@
           [title]="'discourse-add.about.reads-title' | translate"
           [text]="'discourse-add.about.reads' | translate"
         />
-        <app-explanation
-          explanationId="discourse-add-about-never"
-          [title]="'discourse-add.about.never-title' | translate"
-          [text]="'discourse-add.about.never' | translate"
-        />
+        <p>{{ 'discourse-add.about.never' | translate }}</p>
         <app-explanation
           explanationId="discourse-add-about-key"
           [title]="'discourse-add.about.key-title' | translate"
           [text]="'discourse-add.about.key' | translate"
         />
-        <app-explanation
-          explanationId="discourse-add-about-ai"
-          [title]="'discourse-add.about.ai-title' | translate"
-          [text]="'discourse-add.about.ai' | translate"
-        />
+        <p class="hint">{{ 'discourse-add.about.ai' | translate }}</p>
         <div class="field">
           <label class="form-label" for="discourse-add-forum">{{ 'discourse-add.forum.label' | translate }}</label>
           <input
