@@ -25,6 +25,8 @@ public class KestrelPathTests
     private const string LoginPath = "/api/session/login";
     private const string CookieHeader = "Cookie";
     private const string CacheControlHeader = "Cache-Control";
+    private const string LanguageFileBody = "{\"common.yes\":\"Ja\"}";
+    private const string BundleBody = "console.log(1);";
     private const string CrossSiteHeader = "Sec-Fetch-Site";
 
     private string _tempRoot = null!;
@@ -40,6 +42,9 @@ public class KestrelPathTests
         Directory.CreateDirectory(Path.Combine(_tempRoot, "api"));
         await File.WriteAllTextAsync(Path.Combine(_tempRoot, UiHosting.IndexFile), $"<html>{IndexMarker}</html>");
         await File.WriteAllTextAsync(Path.Combine(_tempRoot, "api", "leak.js"), LeakBody);
+        Directory.CreateDirectory(Path.Combine(_tempRoot, "assets", "i18n"));
+        await File.WriteAllTextAsync(Path.Combine(_tempRoot, "assets", "i18n", "de.json"), LanguageFileBody);
+        await File.WriteAllTextAsync(Path.Combine(_tempRoot, "main-ABC123.js"), BundleBody);
         _factory = DistillApiFactory.StartOnKestrel(uiRootPath: _tempRoot);
         _port = new Uri(_factory.KestrelAddresses.Single()).Port;
         using var client = await _factory.CreateSignedInClientAsync();
@@ -125,6 +130,25 @@ public class KestrelPathTests
         response.Status.ShouldBe((int)HttpStatusCode.OK);
         response.Body.ShouldContain(IndexMarker);
         response.Headers[CacheControlHeader].ShouldBe(UiHosting.IndexCacheControl);
+    }
+
+    [Test]
+    public async Task A_language_file_is_sent_with_revalidation_so_a_browser_never_keeps_old_texts()
+    {
+        var response = await RawHttpClient.SendAsync(_port, Get, "/assets/i18n/de.json?v=dev");
+
+        response.Status.ShouldBe((int)HttpStatusCode.OK);
+        response.Body.ShouldContain(LanguageFileBody);
+        response.Headers[CacheControlHeader].ShouldBe(UiHosting.IndexCacheControl);
+    }
+
+    [Test]
+    public async Task A_hashed_bundle_is_sent_without_revalidation()
+    {
+        var response = await RawHttpClient.SendAsync(_port, Get, "/main-ABC123.js");
+
+        response.Status.ShouldBe((int)HttpStatusCode.OK);
+        response.Headers.ContainsKey(CacheControlHeader).ShouldBeFalse();
     }
 
     private static void AssertNoDataNoIndexNoFile(RawHttpResponse response, string rawPath)
