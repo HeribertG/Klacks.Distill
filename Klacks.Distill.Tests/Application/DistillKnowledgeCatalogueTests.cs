@@ -363,7 +363,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("refuses to start");
         text.ShouldContain("one-time setup code");
         text.ShouldContain("setup-code.txt");
-        text.ShouldContain("After 6 wrong codes");
+        text.ShouldContain("After 6 wrong codes the setup is blocked for 15 minutes");
+        text.ShouldNotContain("a new one is made");
         text.ShouldContain("switched off in the internet mode");
         text.ShouldContain("not opened to the public");
         text.ShouldContain("Planned, not there yet: passkeys");

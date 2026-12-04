@@ -211,8 +211,10 @@ schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verb
 
 Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
 eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
-Passkeys, der Code aus einer Authenticator-App und die Wiederherstellungscodes folgen, und bis dahin lässt der Proxy nur deine
-eigene Adresse durch. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
+Bis zu den Lieferungen L2 bis L4 und dem Abschluss L7 meldest du dich nur mit dem Passwort an, und die Sperre nach falschen
+Passwörtern gilt für alle gemeinsam; jemand Fremdes könnte dich also aussperren. **Stell den Internet-Modus bis dahin nicht
+öffentlich ins Netz:** Der Proxy lässt nur deine eigene Adresse durch, und Distill schreibt das beim Start als Warnung ins Log.
+Passkeys, der Code aus einer Authenticator-App und die Wiederherstellungscodes folgen. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
 
 ```text
 Distill__Deployment__Mode=Internet
@@ -221,10 +223,13 @@ Distill__Deployment__TrustedProxyNetwork=172.30.0.0/24
 ```
 
 Fehlt eine Angabe oder ist sie unsicher (keine https-Adresse, kein Proxy-Netz, ein zu weites Netz, ein abweichendes
-`AllowedHosts`), startet Distill nicht und nennt im Log, was fehlt. Bei der Ersteinrichtung verlangt Distill im Internet-Modus einen
-Einrichtungscode. Er steht einmal im Log (`docker compose logs distill-api`) und in der Datei `setup-code.txt` im Datenordner neben
-dem Schlüsselbund (nur für das Serverkonto lesbar). Nach sechs falschen Codes gibt es einen neuen; nach der Einrichtung wird die
-Datei gelöscht. Externe KI-Werkzeuge (MCP) sind im Internet-Modus ausgeschaltet, bis ihre eigene Anmeldung über das Internet gebaut
+`AllowedHosts`, ein Proxy-Netz ausserhalb der privaten Bereiche, `localhost` oder ein Name ohne Punkt als Adresse), startet Distill
+nicht und nennt im Log, was fehlt. Für das Proxy-Netz empfiehlt sich ein eigenes Docker-Netz (`/24`), in dem nur Caddy und die
+Api hängen. Bei der Ersteinrichtung verlangt Distill im Internet-Modus einen
+Einrichtungscode; die Einrichtungsseite zeigt dafür ein eigenes Feld. Er steht einmal im Log (`docker compose logs distill-api`)
+und in der Datei `setup-code.txt` im Datenordner neben dem Schlüsselbund (nur für das Serverkonto lesbar; nimm sie von Backups
+aus). Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
+es wieder. Nach der Einrichtung wird die Datei gelöscht. Externe KI-Werkzeuge (MCP) sind im Internet-Modus ausgeschaltet, bis ihre eigene Anmeldung über das Internet gebaut
 ist. Alle Schlüssel und Antworten stehen in [`docs/api.md`](docs/api.md), Abschnitt «Deployment mode».
 
 ## Microsoft-Postfach (Outlook.com, Hotmail, Live, Microsoft 365)
