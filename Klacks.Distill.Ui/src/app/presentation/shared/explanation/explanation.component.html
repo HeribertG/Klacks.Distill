@@ -1,0 +1,32 @@
+<div class="explanation">
+  <div class="explanation-head">
+    <button
+      type="button"
+      class="explanation-toggle"
+      [id]="explanationId() + '-toggle'"
+      [attr.aria-expanded]="expanded()"
+      [attr.aria-controls]="explanationId()"
+      (click)="toggle()"
+    >
+      <fa-icon class="explanation-arrow" [icon]="expanded() ? icons.open : icons.closed" aria-hidden="true" />
+      <span class="explanation-title">{{ title() }}</span>
+    </button>
+    @if (reading()) {
+      <button appIconCommand type="button" class="explanation-speak" tone="attention" [label]="'common.explanation.stop' | translate" (click)="stop()">
+        <fa-icon [icon]="icons.stop" aria-hidden="true" />
+      </button>
+    } @else {
+      <button
+        appIconCommand
+        type="button"
+        class="explanation-speak"
+        [label]="(voiceReady() ? 'common.explanation.read' : 'common.explanation.voice-not-ready') | translate"
+        [attr.aria-disabled]="voiceReady() ? null : true"
+        (click)="read()"
+      >
+        <fa-icon [icon]="icons.read" aria-hidden="true" />
+      </button>
+    }
+  </div>
+  <p class="explanation-text" [id]="explanationId()" [hidden]="!expanded()">{{ text() }}</p>
+</div>

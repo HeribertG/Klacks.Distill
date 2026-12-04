@@ -62,7 +62,9 @@ describe('AiSettingsComponent', () => {
     await answer();
 
     expect(host.querySelector('h1')).toBeNull();
-    const intro = textOf(host.querySelector('.intro'));
+    expect(textOf(host.querySelector('.intro'))).toContain('Distill has mails and, in the mode "Summarise with AI", chat messages summarised by the chosen AI provider.');
+    expect(textOf(host.querySelector('#ai-intro-details-toggle'))).toBe('What goes to the AI provider');
+    const intro = textOf(host.querySelector('#ai-intro-details'));
     expect(intro).toContain(
       'the chosen provider receives the text of your mails and, for these Slack accounts, the text of the chat message, up to three earlier messages of the same conversation (which can be from other people), the display names of their senders, the time of the message and, where there is one, the name of the conversation.',
     );

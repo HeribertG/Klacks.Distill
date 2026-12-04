@@ -331,6 +331,62 @@ describe('AssistantSpeechService', () => {
     });
   });
 
+  describe('readExplanation', () => {
+    const FIRST = 'Distill schickt Mailtexte an den KI-Anbieter.';
+    const SECOND = 'Notizen ohne KI entstehen weiter.';
+    const TEXT = FIRST + ' ' + SECOND;
+
+    it('reads the explanation sentence by sentence even with the switch for spoken replies off, and is neither an answer nor the greeting', async () => {
+      enable({ ...READY, spokenReplies: false });
+
+      speech.readExplanation('ai-intro', TEXT);
+      await settle();
+      await play(calls[0]);
+      await settle();
+
+      expect(calls.map((call) => [call.text, call.language])).toEqual([
+        [FIRST, 'de'],
+        [SECOND, 'de'],
+      ]);
+      expect(speech.explanationSpoken()).toBe('ai-intro');
+      expect(speech.answering()).toBe(false);
+      expect(speech.greetingSpoken()).toBe(false);
+    });
+
+    it('opens the audio in the call itself, so the click handler that calls it starts the sound', () => {
+      enable();
+
+      speech.readExplanation('ai-intro', TEXT);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+    });
+
+    it('does nothing when the voice is not ready or the text is white space only', async () => {
+      enable({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
+      speech.readExplanation('ai-intro', TEXT);
+      enable();
+      speech.readExplanation('ai-intro', '   ');
+      await settle();
+
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(speech.explanationSpoken()).toBeNull();
+    });
+
+    it('hands over to the next explanation and ends on the stop command', async () => {
+      enable();
+      speech.readExplanation('ai-intro', TEXT);
+      await settle();
+
+      speech.readExplanation('budget-hint', SECOND);
+      await settle();
+      expect(speech.explanationSpoken()).toBe('budget-hint');
+      expect(calls[0].answer.observed).toBe(false);
+
+      speech.stop();
+      expect(speech.explanationSpoken()).toBeNull();
+    });
+  });
+
   describe('speakGreetingAutomatically', () => {
     const FIRST = 'Guten Morgen, schön dass du da bist.';
     const SECOND = 'Drei neue Notizen warten auf dich.';

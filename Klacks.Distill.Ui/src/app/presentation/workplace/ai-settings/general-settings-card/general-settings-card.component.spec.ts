@@ -107,12 +107,13 @@ describe('GeneralSettingsCardComponent', () => {
       await open();
 
       const hint = textOf(host.querySelector('#general-budget-hint'));
-      expect(budget().getAttribute('aria-describedby')).toContain('general-budget-hint');
-      expect(hint).toContain('The number 0 means: Distill makes no AI call at all');
-      expect(hint).toContain('mails, Slack, Mastodon, Telegram, Hacker News, Discourse and Misskey messages in the mode "Summarise with AI" count together');
-      expect(hint).toContain('all these messages wait; notes without AI (Slack, Mastodon, Telegram, Hacker News, Discourse and Misskey accounts in the mode "Only notify") are still written');
-      expect(hint).toContain('There is no "unlimited"; use the maximum 100,000,000');
-      expect(hint).toContain('the field must not be empty');
+      const details = textOf(host.querySelector('#general-budget-details'));
+      expect(budget().getAttribute('aria-describedby')).toContain('general-budget-hint general-budget-details');
+      expect(hint).toContain('When the limit is reached, the messages wait until the next day');
+      expect(details).toContain('The number 0 means: Distill makes no AI call at all');
+      expect(details).toContain('All messages in the mode "Summarise with AI" count together');
+      expect(details).toContain('notes in the mode "Only notify" are still written');
+      expect(details).toContain('There is no "unlimited"; use the maximum 100,000,000');
     });
 
     it('shows only its title while the settings are not loaded: no field', async () => {
@@ -125,7 +126,7 @@ describe('GeneralSettingsCardComponent', () => {
     it('has no save button and is no form: the entry is saved by committing it', async () => {
       await open();
 
-      expect(host.querySelector('button')).toBeNull();
+      expect(host.querySelector('button:not(.explanation-toggle):not(.explanation-speak)')).toBeNull();
       expect(host.querySelector('[type="submit"]')).toBeNull();
       expect(host.querySelector('form')).toBeNull();
       expect(host.querySelector('#general-save')).toBeNull();
