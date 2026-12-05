@@ -70,7 +70,6 @@ public sealed class SignInEventRecorder(ISignInEventRepository repository, TimeP
     {
         AuthThrottleScope.Address => SignInEventKind.AddressLocked,
         AuthThrottleScope.PasswordPath => SignInEventKind.PasswordPathLocked,
-        AuthThrottleScope.RecoveryPath => SignInEventKind.RecoveryPathLocked,
         AuthThrottleScope.PasswordChange => SignInEventKind.PasswordChangeLocked,
         _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, null),
     };

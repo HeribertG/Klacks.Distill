@@ -380,6 +380,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("after 5 wrong passwords from one address, that address is refused for 15 minutes");
         text.ShouldContain("After 10 wrong passwords within 24 hours");
         text.ShouldContain("twice as long, at most 24 hours");
+        text.ShouldContain("in the internet mode every further wrong password then locks it again");
         text.ShouldContain("its own brake per signed-in device");
         text.ShouldContain("\"Security: sign-ins\"");
         text.ShouldContain("kept 180 days");

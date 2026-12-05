@@ -146,8 +146,8 @@ Nutzung oder spätestens 7 Tage nach dem Anmelden; danach meldest du dich einmal
 ungültig.
 Falsche Passwörter bremsen die Anmeldung, und die Bremse übersteht einen Neustart: Nach 5 falschen Passwörtern von einer Adresse ist diese
 Adresse 15 Minuten gesperrt (auch mit dem richtigen Passwort); nach 10 falschen Passwörtern innerhalb von 24 Stunden von irgendwoher ist die
-Anmeldung mit Passwort für alle 15 Minuten gesperrt, danach sperrt jedes weitere falsche Passwort sofort wieder, jedes Mal doppelt so lang,
-höchstens 24 Stunden, bis du dich erfolgreich anmeldest oder `reset-password.ps1` die Sperre aufhebt. Der Passwortwechsel hat pro Sitzung
+Anmeldung mit Passwort für alle 15 Minuten gesperrt. Nur im Internet-Modus sperrt danach jedes weitere falsche Passwort sofort wieder,
+jedes Mal doppelt so lang, höchstens 24 Stunden, bis du dich erfolgreich anmeldest oder `reset-password.ps1` die Sperre aufhebt. Der Passwortwechsel hat pro Sitzung
 eine eigene Bremse (5 falsche aktuelle Passwörter, 15 Minuten); eine von aussen gesperrte Anmeldung hindert dich also nie daran, angemeldet
 dein Passwort zu wechseln. Unter «Mein Profil», «Sicherheit: Anmeldungen» siehst du die letzten Schritte (Anmeldungen, auch die
 misslungenen, Einrichtung, Passwortwechsel, Abmeldungen, Sperren) mit Zeit, Adresse, Gerät und Browser; sie bleiben 180 Tage gespeichert,

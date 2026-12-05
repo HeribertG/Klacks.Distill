@@ -20,15 +20,13 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="repository">Reads the owner row and stores the new hash, ending the other sessions</param>
 /// <param name="hasher">Checks the current and hashes the new password</param>
 /// <param name="throttle">The persistent brake</param>
-/// <param name="time">The moment of the attempt</param>
-/// <param name="clock">Time of the change</param>
+/// <param name="clock">The moment of the attempt and of the change</param>
 /// <param name="events">Writes the sign-in log</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class ChangeOwnerPasswordCommandHandler(
     IOwnerAccountRepository repository,
     IOwnerPasswordHasher hasher,
     IAuthThrottleRepository throttle,
-    TimeProvider time,
     IDistillClock clock,
     SignInEventRecorder events,
     ILogger<ChangeOwnerPasswordCommandHandler> logger) : IRequestHandler<ChangeOwnerPasswordCommand, ChangeOwnerPasswordOutcome>
@@ -42,7 +40,7 @@ public sealed class ChangeOwnerPasswordCommandHandler(
         }
 
         var counters = AuthThrottleCounters.ForPasswordChange(request.CurrentSessionId);
-        var reservation = await throttle.ReserveAsync(counters, time.GetUtcNow().UtcDateTime, cancellationToken);
+        var reservation = await throttle.ReserveAsync(counters, clock.UtcNow, cancellationToken);
         if (reservation.RetryAfter is { } retryAfter)
         {
             logger.LogWarning("Owner password change refused: locked after too many wrong passwords");

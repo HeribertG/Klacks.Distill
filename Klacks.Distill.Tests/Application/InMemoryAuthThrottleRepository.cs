@@ -61,16 +61,6 @@ internal sealed class InMemoryAuthThrottleRepository : IAuthThrottleRepository
         return Task.CompletedTask;
     }
 
-    public Task<int> ClearAllAsync(CancellationToken cancellationToken)
-    {
-        lock (_gate)
-        {
-            var count = Rows.Count;
-            Rows.Clear();
-            return Task.FromResult(count);
-        }
-    }
-
     public Task<int> DeleteStaleAsync(DateTime nowUtc, DateTime windowStartedBeforeUtc, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 }

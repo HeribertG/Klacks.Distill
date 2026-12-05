@@ -26,13 +26,6 @@ public interface IAuthThrottleRepository
     Task ClearAsync(IReadOnlyList<AuthThrottleCounter> counters, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Removes every counter, locks and lock levels included: the owner lifts every lock. No route calls it yet; the passkey delivery
-    /// (L6) puts it behind a step-up, the reset script does the same in SQL.
-    /// </summary>
-    /// <returns>The number of rows removed</returns>
-    Task<int> ClearAllAsync(CancellationToken cancellationToken);
-
-    /// <summary>
     /// Removes the rows that hold nothing any more: not locked at <paramref name="nowUtc"/>, no lock level, and a window that began
     /// before <paramref name="windowStartedBeforeUtc"/>. A row with a lock level is never removed, so the sweep never resets an
     /// escalation.

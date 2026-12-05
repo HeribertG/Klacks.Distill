@@ -26,7 +26,3 @@ export const SIGN_IN_EVENT_OUTCOME_KEYS: Readonly<Record<string, string>> = {
   Succeeded: 'profile.sign-ins.outcome.succeeded',
   Failed: 'profile.sign-ins.outcome.failed',
 };
-
-export const SIGN_IN_EVENTS_PAGE_SIZE = 10;
-
-export const SIGN_IN_EVENTS_PAGE_LINKS = 3;

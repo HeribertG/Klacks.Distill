@@ -31,11 +31,11 @@ public static class McpCheckConstraints
     public const string CallLogProtocolEraName = "ck_mcp_call_log_protocol_era";
     public const string CallLogSizesName = "ck_mcp_call_log_sizes";
 
-    public static string TokenKind { get; } = InRange<McpTokenKind>("kind");
+    public static string TokenKind { get; } = EnumCheckSql.InRange<McpTokenKind>("kind");
 
-    public static string TokenAccessMode { get; } = InRange<McpAccessMode>("access_mode");
+    public static string TokenAccessMode { get; } = EnumCheckSql.InRange<McpAccessMode>("access_mode");
 
-    public static string TokenMasking { get; } = InRange<McpMasking>("masking");
+    public static string TokenMasking { get; } = EnumCheckSql.InRange<McpMasking>("masking");
 
     public static string TokenLabel { get; } = $"char_length(label) BETWEEN 1 AND {FieldLimits.McpLabelLength}";
 
@@ -43,14 +43,11 @@ public static class McpCheckConstraints
 
     public static string SettingSingleRow { get; } = $"id = {SingleRowIds.McpSetting}";
 
-    public static string CallLogMethod { get; } = InRange<McpCallMethod>("method");
+    public static string CallLogMethod { get; } = EnumCheckSql.InRange<McpCallMethod>("method");
 
-    public static string CallLogOutcome { get; } = InRange<McpCallOutcome>("outcome");
+    public static string CallLogOutcome { get; } = EnumCheckSql.InRange<McpCallOutcome>("outcome");
 
-    public static string CallLogProtocolEra { get; } = InRange<McpProtocolEra>("protocol_era");
+    public static string CallLogProtocolEra { get; } = EnumCheckSql.InRange<McpProtocolEra>("protocol_era");
 
     public static string CallLogSizes { get; } = "duration_ms >= 0 AND result_chars >= 0";
-
-    private static string InRange<TEnum>(string column) where TEnum : struct, Enum =>
-        $"{column} IN ({string.Join(", ", Enum.GetValues<TEnum>().Select(value => Convert.ToInt16(value)))})";
 }

@@ -12,9 +12,9 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// The brake and the sign-in log against the guarded test database (<c>distill_test</c>): a lock outlives the context that wrote it,
-/// parallel reservations never pass a limit, a locked way counts and stores nothing, the password way's lock leaves the recovery-code
-/// way and a password change open, the sweep keeps every row with a lock or a lock level, the owner's lift removes everything, and the
-/// log is paged newest first and swept after 180 days.
+/// parallel reservations never pass a limit, a locked way counts and stores nothing, the password way's lock leaves a password change
+/// open, a success removes only the counters of its way, the sweep keeps every row with a lock or a lock level, and the log is paged
+/// newest first and swept after 180 days.
 /// </summary>
 [TestFixture]
 public class SignInSecurityRepositoryTests
@@ -33,7 +33,7 @@ public class SignInSecurityRepositoryTests
     [Test]
     public async Task A_lock_written_by_one_context_holds_for_the_next_context()
     {
-        var counters = AuthThrottleCounters.ForPassword(Address);
+        var counters = Password(Address);
         await using (var context = TestDatabase.CreateContext())
         {
             var repository = new AuthThrottleRepository(context);
@@ -48,14 +48,14 @@ public class SignInSecurityRepositoryTests
         await using var fresh = TestDatabase.CreateContext();
         var refused = await new AuthThrottleRepository(fresh).ReserveAsync(counters, Now.AddMinutes(1), CancellationToken.None);
 
-        refused.IsRefused.ShouldBeTrue();
+        refused.RetryAfter.ShouldNotBeNull();
         refused.RetryAfter.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.AddressLockMinutes - 1));
     }
 
     [Test]
     public async Task Parallel_reservations_never_pass_the_limit()
     {
-        var counters = AuthThrottleCounters.ForPassword(Address);
+        var counters = Password(Address);
 
         var answers = await Task.WhenAll(Enumerable.Range(0, Parallel).Select(async _ =>
         {
@@ -63,7 +63,7 @@ public class SignInSecurityRepositoryTests
             return await new AuthThrottleRepository(context).ReserveAsync(counters, Now, CancellationToken.None);
         }));
 
-        answers.Count(answer => !answer.IsRefused).ShouldBe(AuthThrottleDefaults.AddressMaxFailures);
+        answers.Count(answer => answer.RetryAfter is null).ShouldBe(AuthThrottleDefaults.AddressMaxFailures);
         answers.Count(answer => answer.LockedScopes.Contains(AuthThrottleScope.Address)).ShouldBe(1);
         await using var check = TestDatabase.CreateContext();
         (await check.AuthThrottles.SingleAsync(entry => entry.Key == AuthThrottleCounters.PasswordPathKey)).Failures
@@ -79,8 +79,8 @@ public class SignInSecurityRepositoryTests
 
         for (var attempt = 0; attempt < Parallel; attempt++)
         {
-            var other = AuthThrottleCounters.ForPassword($"192.0.2.{attempt + 1}");
-            (await new AuthThrottleRepository(context).ReserveAsync(other, Now, CancellationToken.None)).IsRefused.ShouldBeTrue();
+            var other = Password($"192.0.2.{attempt + 1}");
+            (await new AuthThrottleRepository(context).ReserveAsync(other, Now, CancellationToken.None)).RetryAfter.ShouldNotBeNull();
         }
 
         var after = await context.AuthThrottles.AsNoTracking().OrderBy(entry => entry.Key).ToListAsync();
@@ -89,15 +89,14 @@ public class SignInSecurityRepositoryTests
     }
 
     [Test]
-    public async Task A_locked_password_way_leaves_the_recovery_code_way_and_the_password_change_open()
+    public async Task A_locked_password_way_leaves_the_password_change_open()
     {
         await LockPasswordPathAsync();
         await using var context = TestDatabase.CreateContext();
         var repository = new AuthThrottleRepository(context);
 
-        (await repository.ReserveAsync(AuthThrottleCounters.ForPassword("192.0.2.200"), Now, CancellationToken.None)).IsRefused.ShouldBeTrue();
-        (await repository.ReserveAsync(AuthThrottleCounters.ForRecoveryCode("192.0.2.200"), Now, CancellationToken.None)).IsRefused.ShouldBeFalse();
-        (await repository.ReserveAsync(AuthThrottleCounters.ForPasswordChange(Guid.NewGuid()), Now, CancellationToken.None)).IsRefused.ShouldBeFalse();
+        (await repository.ReserveAsync(Password("192.0.2.200"), Now, CancellationToken.None)).RetryAfter.ShouldNotBeNull();
+        (await repository.ReserveAsync(AuthThrottleCounters.ForPasswordChange(Guid.NewGuid()), Now, CancellationToken.None)).RetryAfter.ShouldBeNull();
     }
 
     [Test]
@@ -109,7 +108,7 @@ public class SignInSecurityRepositoryTests
         var change = AuthThrottleCounters.ForPasswordChange(Guid.NewGuid());
         await repository.ReserveAsync(change, Now, CancellationToken.None);
 
-        await repository.ClearAsync(AuthThrottleCounters.ForPassword("198.51.100.1"), CancellationToken.None);
+        await repository.ClearAsync(Password("198.51.100.1"), CancellationToken.None);
 
         var keys = await context.AuthThrottles.AsNoTracking().Select(entry => entry.Key).ToListAsync();
         keys.ShouldNotContain(AuthThrottleCounters.PasswordPathKey);
@@ -119,7 +118,7 @@ public class SignInSecurityRepositoryTests
     }
 
     [Test]
-    public async Task The_sweep_keeps_every_row_with_a_lock_or_a_lock_level_and_the_lift_removes_everything()
+    public async Task The_sweep_keeps_every_row_with_a_lock_or_a_lock_level()
     {
         await using var context = TestDatabase.CreateContext();
         var old = Now - AuthThrottleCounters.LongestWindow - TimeSpan.FromMinutes(1);
@@ -135,9 +134,6 @@ public class SignInSecurityRepositoryTests
         (await repository.DeleteStaleAsync(Now, Now - AuthThrottleCounters.LongestWindow, CancellationToken.None)).ShouldBe(2);
         (await context.AuthThrottles.AsNoTracking().Select(entry => entry.Key).ToListAsync())
             .ShouldBe(["level", "locked", "running-window"], ignoreOrder: true);
-
-        (await repository.ClearAllAsync(CancellationToken.None)).ShouldBe(3);
-        (await context.AuthThrottles.AsNoTracking().AnyAsync()).ShouldBeFalse();
     }
 
     [Test]
@@ -173,12 +169,14 @@ public class SignInSecurityRepositoryTests
         var repository = new AuthThrottleRepository(context);
         for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordPathMaxFailures; attempt++)
         {
-            await repository.ReserveAsync(AuthThrottleCounters.ForPassword($"198.51.100.{attempt + 1}"), Now, CancellationToken.None);
+            await repository.ReserveAsync(Password($"198.51.100.{attempt + 1}"), Now, CancellationToken.None);
         }
 
         (await context.AuthThrottles.AsNoTracking().SingleAsync(entry => entry.Key == AuthThrottleCounters.PasswordPathKey)).LockLevel
             .ShouldBe(1);
     }
+
+    private static IReadOnlyList<AuthThrottleCounter> Password(string ip) => AuthThrottleCounters.ForPassword(ip, DeploymentMode.Internet);
 
     private static SignInEvent Event(DateTime occurredUtc) => new()
     {

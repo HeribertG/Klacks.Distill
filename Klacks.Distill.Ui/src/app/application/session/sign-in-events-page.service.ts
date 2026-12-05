@@ -9,8 +9,7 @@
  * @param events - The loaded page with its loading and error state
  */
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { SIGN_IN_EVENTS_PAGE_SIZE } from '../../domain/constants/sign-in-event-keys.constants';
-import { FIRST_PAGE } from '../../domain/constants/paging.constants';
+import { FIRST_PAGE, SIGN_IN_EVENTS_PAGE_SIZE } from '../../domain/constants/paging.constants';
 import { SignInEvent } from '../../domain/models/session/sign-in-event.interface';
 import { DataSessionService } from '../../infrastructure/api/data-session.service';
 import { PagedListLoader } from '../shared/paged-list-loader';

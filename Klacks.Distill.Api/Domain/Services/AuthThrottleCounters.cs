@@ -12,16 +12,15 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// <summary>
 /// Which brake counters an attempt counts on (login design §7.2), one list per way, always the whole-way counter first: the password
 /// way (sign-in with the password, later with the authenticator code) counts on <c>pw:global</c> and the address counter
-/// <c>pw:ip:&lt;prefix&gt;</c>; the recovery-code way (delivery L4) on <c>rc:global</c> and the same address counter, so flooding the
-/// password way never locks the way back; the password change of a signed-in session on <c>pwchange:session:&lt;id&gt;</c> alone, so
-/// a locked password way never keeps the owner from changing the password. Passkeys and external accounts cannot be guessed and count on
-/// nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its /64 network (one
+/// <c>pw:ip:&lt;prefix&gt;</c>; the password change of a signed-in session on <c>pwchange:session:&lt;id&gt;</c> alone, so a locked
+/// password way never keeps the owner from changing the password. The whole password way escalates only in the internet mode; in the
+/// local mode (one computer, no stranger can reach it) its lock is a fixed one. The recovery-code way comes with its own counters in
+/// L4. Passkeys and external accounts cannot be guessed and count on nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its /64 network (one
 /// subscriber); an unknown or unreadable address counts in one shared bucket, never in none.
 /// </summary>
 public static class AuthThrottleCounters
 {
     public const string PasswordPathKey = "pw:global";
-    public const string RecoveryPathKey = "rc:global";
     public const string AddressKeyPrefix = "pw:ip:";
     public const string UnknownAddress = "unknown";
     public const string PasswordChangeKeyPrefix = "pwchange:session:";
@@ -44,11 +43,11 @@ public static class AuthThrottleCounters
         TimeSpan.FromHours(AuthThrottleDefaults.PasswordPathMaxLockHours),
         true);
 
-    public static AuthThrottlePolicy RecoveryPathPolicy { get; } = new(
-        AuthThrottleDefaults.RecoveryPathMaxFailures,
-        TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathWindowHours),
-        TimeSpan.FromMinutes(AuthThrottleDefaults.RecoveryPathLockMinutes),
-        TimeSpan.FromMinutes(AuthThrottleDefaults.RecoveryPathLockMinutes),
+    public static AuthThrottlePolicy LocalPasswordPathPolicy { get; } = new(
+        AuthThrottleDefaults.PasswordPathMaxFailures,
+        TimeSpan.FromHours(AuthThrottleDefaults.PasswordPathWindowHours),
+        TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes),
+        TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes),
         false);
 
     public static AuthThrottlePolicy PasswordChangePolicy { get; } = new(
@@ -61,20 +60,14 @@ public static class AuthThrottleCounters
     /// <summary>The longest window of any counter: a row whose window began earlier and that holds no lock is stale.</summary>
     public static TimeSpan LongestWindow { get; } = new[]
     {
-        AddressPolicy.Window, PasswordPathPolicy.Window, RecoveryPathPolicy.Window, PasswordChangePolicy.Window,
+        AddressPolicy.Window, PasswordPathPolicy.Window, LocalPasswordPathPolicy.Window, PasswordChangePolicy.Window,
     }.Max();
 
     /// <param name="ip">The client address of the attempt, or null when the server does not know it</param>
-    public static IReadOnlyList<AuthThrottleCounter> ForPassword(string? ip) =>
+    /// <param name="mode">The deployment mode: the whole password way escalates only in the internet mode</param>
+    public static IReadOnlyList<AuthThrottleCounter> ForPassword(string? ip, DeploymentMode mode) =>
     [
-        new(PasswordPathKey, PasswordPathPolicy, AuthThrottleScope.PasswordPath),
-        new(AddressKey(ip), AddressPolicy, AuthThrottleScope.Address),
-    ];
-
-    /// <param name="ip">The client address of the attempt, or null when the server does not know it</param>
-    public static IReadOnlyList<AuthThrottleCounter> ForRecoveryCode(string? ip) =>
-    [
-        new(RecoveryPathKey, RecoveryPathPolicy, AuthThrottleScope.RecoveryPath),
+        new(PasswordPathKey, mode == DeploymentMode.Internet ? PasswordPathPolicy : LocalPasswordPathPolicy, AuthThrottleScope.PasswordPath),
         new(AddressKey(ip), AddressPolicy, AuthThrottleScope.Address),
     ];
 

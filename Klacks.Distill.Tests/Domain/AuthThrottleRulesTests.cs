@@ -10,7 +10,7 @@ namespace Klacks.Distill.Tests.Domain;
 /// <summary>
 /// The rule set of one brake counter with a clock the test sets: the window, the lock at the limit, the end of a lock equal to now,
 /// the escalation of the password way (15 minutes, doubling, at most 24 hours, kept across the end of a lock and of the window) and
-/// the plain locks of the address and the recovery-code way.
+/// the plain locks of the address and of the password way in the local mode.
 /// </summary>
 [TestFixture]
 public class AuthThrottleRulesTests
@@ -111,7 +111,7 @@ public class AuthThrottleRulesTests
     public void A_plain_counter_never_escalates()
     {
         AuthThrottleRules.LockDuration(Address, 5).ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.AddressLockMinutes));
-        AuthThrottleRules.LockDuration(AuthThrottleCounters.RecoveryPathPolicy, 5)
-            .ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.RecoveryPathLockMinutes));
+        AuthThrottleRules.LockDuration(AuthThrottleCounters.LocalPasswordPathPolicy, 5)
+            .ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes));
     }
 }

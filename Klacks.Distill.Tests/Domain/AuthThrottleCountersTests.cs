@@ -9,8 +9,8 @@ namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
 /// Which counters a way counts on, and the address key: IPv4 as it is, an IPv4-mapped IPv6 address as IPv4, IPv6 cut to its /64
-/// network, and an unknown or unreadable address in one shared bucket. The password way and the recovery-code way share the address
-/// counter but not the whole-way counter; the password change counts on its session alone.
+/// network, and an unknown or unreadable address in one shared bucket. The password way counts on the whole way and the address
+/// and escalates only in the internet mode; the password change counts on its session alone.
 /// </summary>
 [TestFixture]
 public class AuthThrottleCountersTests
@@ -39,18 +39,19 @@ public class AuthThrottleCountersTests
     }
 
     [Test]
-    public void The_password_and_the_recovery_code_way_share_the_address_counter_but_not_the_whole_way_counter()
+    public void The_password_way_counts_on_the_whole_way_and_the_address_and_escalates_only_in_the_internet_mode()
     {
-        var password = AuthThrottleCounters.ForPassword("203.0.113.7");
-        var recovery = AuthThrottleCounters.ForRecoveryCode("203.0.113.7");
+        var internet = AuthThrottleCounters.ForPassword("203.0.113.7", DeploymentMode.Internet);
+        var local = AuthThrottleCounters.ForPassword("203.0.113.7", DeploymentMode.Local);
 
-        password.Select(counter => counter.Scope).ShouldBe([AuthThrottleScope.PasswordPath, AuthThrottleScope.Address]);
-        recovery.Select(counter => counter.Scope).ShouldBe([AuthThrottleScope.RecoveryPath, AuthThrottleScope.Address]);
-        password[0].Key.ShouldBe(AuthThrottleCounters.PasswordPathKey);
-        recovery[0].Key.ShouldBe(AuthThrottleCounters.RecoveryPathKey);
-        password[1].Key.ShouldBe(recovery[1].Key);
-        password[0].Policy.Escalates.ShouldBeTrue();
-        recovery[0].Policy.Escalates.ShouldBeFalse();
+        internet.Select(counter => counter.Scope).ShouldBe([AuthThrottleScope.PasswordPath, AuthThrottleScope.Address]);
+        local.Select(counter => counter.Key).ShouldBe(internet.Select(counter => counter.Key));
+        internet[0].Key.ShouldBe(AuthThrottleCounters.PasswordPathKey);
+        internet[0].Policy.Escalates.ShouldBeTrue();
+        local[0].Policy.Escalates.ShouldBeFalse();
+        local[0].Policy.MaxLock.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes));
+        local[0].Policy.MaxFailures.ShouldBe(internet[0].Policy.MaxFailures);
+        local[0].Policy.Window.ShouldBe(internet[0].Policy.Window);
     }
 
     [Test]

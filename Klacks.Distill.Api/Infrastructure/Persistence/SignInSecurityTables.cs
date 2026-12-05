@@ -27,16 +27,13 @@ public static class SignInSecurityTables
 
     public static string ThrottleCounts { get; } = "failures >= 0 AND lock_level >= 0";
 
-    public static string EventKind { get; } = InRange<SignInEventKind>("kind");
+    public static string EventKind { get; } = EnumCheckSql.InRange<SignInEventKind>("kind");
 
-    public static string EventOutcome { get; } = InRange<SignInEventOutcome>("outcome");
+    public static string EventOutcome { get; } = EnumCheckSql.InRange<SignInEventOutcome>("outcome");
 
-    public static string EventMethod { get; } = $"method IS NULL OR {InRange<OwnerAuthMethod>("method")}";
+    public static string EventMethod { get; } = $"method IS NULL OR {EnumCheckSql.InRange<OwnerAuthMethod>("method")}";
 
-    public static string EventDevicePlatform { get; } = InRange<DevicePlatform>("device_platform");
+    public static string EventDevicePlatform { get; } = EnumCheckSql.InRange<DevicePlatform>("device_platform");
 
-    public static string EventDeviceBrowser { get; } = InRange<DeviceBrowser>("device_browser");
-
-    private static string InRange<TEnum>(string column) where TEnum : struct, Enum =>
-        $"{column} IN ({string.Join(", ", Enum.GetValues<TEnum>().Select(value => Convert.ToInt16(value)))})";
+    public static string EventDeviceBrowser { get; } = EnumCheckSql.InRange<DeviceBrowser>("device_browser");
 }

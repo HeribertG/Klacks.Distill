@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
@@ -42,6 +43,7 @@ public class OwnerSessionHandlerTests
     private InMemoryAuthThrottleRepository _throttle = null!;
     private InMemorySignInEventRepository _events = null!;
     private FixedClock _clock = null!;
+    private DeploymentMode _mode;
     private LogCapture _logs = null!;
 
     [SetUp]
@@ -57,6 +59,7 @@ public class OwnerSessionHandlerTests
         _throttle = new InMemoryAuthThrottleRepository();
         _events = new InMemorySignInEventRepository();
         _clock = new FixedClock(Start.UtcDateTime);
+        _mode = DeploymentMode.Local;
         _logs = new LogCapture();
     }
 
@@ -328,8 +331,9 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task The_password_way_locks_after_ten_failures_from_many_addresses_and_every_later_failure_locks_again_twice_as_long()
+    public async Task In_the_internet_mode_the_password_way_locks_after_ten_failures_and_every_later_failure_locks_again_twice_as_long()
     {
+        _mode = DeploymentMode.Internet;
         await SetupAsync();
         await LockPasswordPathAsync();
 
@@ -349,6 +353,22 @@ public class OwnerSessionHandlerTests
         (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
         (await LoginAsync(WrongPassword, OtherDevice)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
         (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+    }
+
+    [Test]
+    public async Task In_the_local_mode_the_password_way_locks_for_the_fixed_time_and_never_escalates()
+    {
+        await SetupAsync();
+        await LockPasswordPathAsync();
+
+        var first = await LoginAsync(Password, OtherDevice);
+        first.Result.ShouldBe(OwnerLoginResult.Locked);
+        first.RetryAfter.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes));
+
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes));
+        (await LoginAsync(WrongPassword, OtherDevice)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _events.Rows.Count(row => row.Kind == SignInEventKind.PasswordPathLocked).ShouldBe(1);
     }
 
     [Test]
@@ -477,6 +497,8 @@ public class OwnerSessionHandlerTests
         outcome.Result.ShouldBe(OwnerLoginResult.WrongPassword);
         outcome.SessionToken.ShouldBeNull();
         _sessions.Rows.Count.ShouldBe(1);
+        _throttle.Rows[AuthThrottleCounters.PasswordPathKey].Failures.ShouldBe(1);
+        _throttle.Rows[AuthThrottleCounters.AddressKey(Device.Ip)].Failures.ShouldBe(1);
     }
 
     [Test]
@@ -536,7 +558,14 @@ public class OwnerSessionHandlerTests
 
     private Task<OwnerLoginOutcome> LoginAsync(string password, SignInDevice? device = null) =>
         new LoginOwnerCommandHandler(
-                _repository, _counting, _throttle, _time, NewIssuer(), NewRecorder(), new CapturingLogger<LoginOwnerCommandHandler>(_logs))
+                _repository,
+                _counting,
+                _throttle,
+                _time,
+                Options.Create(new DeploymentOptions { Mode = _mode }),
+                NewIssuer(),
+                NewRecorder(),
+                new CapturingLogger<LoginOwnerCommandHandler>(_logs))
             .Handle(new LoginOwnerCommand(password, device ?? Device), CancellationToken.None);
 
     private async Task LockPasswordPathAsync()
@@ -550,6 +579,6 @@ public class OwnerSessionHandlerTests
 
     private Task<ChangeOwnerPasswordOutcome> ChangeAsync(string current, string next, Guid? currentSession = null) =>
         new ChangeOwnerPasswordCommandHandler(
-                _repository, _counting, _throttle, _time, _clock, NewRecorder(), new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
+                _repository, _counting, _throttle, _clock, NewRecorder(), new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
             .Handle(new ChangeOwnerPasswordCommand(current, next, currentSession ?? Guid.Empty, Device), CancellationToken.None);
 }

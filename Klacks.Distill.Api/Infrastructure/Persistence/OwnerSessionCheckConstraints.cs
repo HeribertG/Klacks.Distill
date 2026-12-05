@@ -24,16 +24,13 @@ public static class OwnerSessionCheckConstraints
 
     public const string OwnerRowLockSql = "SELECT password_hash AS \"Value\" FROM owner_account WHERE id = {0} FOR UPDATE";
 
-    public static string AuthMethod { get; } = InRange<OwnerAuthMethod>("auth_method");
+    public static string AuthMethod { get; } = EnumCheckSql.InRange<OwnerAuthMethod>("auth_method");
 
-    public static string DevicePlatform { get; } = InRange<DevicePlatform>("device_platform");
+    public static string DevicePlatform { get; } = EnumCheckSql.InRange<DevicePlatform>("device_platform");
 
-    public static string DeviceBrowser { get; } = InRange<DeviceBrowser>("device_browser");
+    public static string DeviceBrowser { get; } = EnumCheckSql.InRange<DeviceBrowser>("device_browser");
 
     public static string Expiry { get; } = "idle_expires_utc > created_utc AND absolute_expires_utc > created_utc";
 
     public static string TokenHash { get; } = "token_hash ~ '^[0-9a-f]{" + FieldLimits.SessionTokenHashLength + "}$'";
-
-    private static string InRange<TEnum>(string column) where TEnum : struct, Enum =>
-        $"{column} IN ({string.Join(", ", Enum.GetValues<TEnum>().Select(value => Convert.ToInt16(value)))})";
 }

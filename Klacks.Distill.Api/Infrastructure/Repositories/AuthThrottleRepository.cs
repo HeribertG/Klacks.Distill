@@ -78,9 +78,6 @@ public sealed class AuthThrottleRepository(DistillDbContext context) : IAuthThro
         await context.AuthThrottles.Where(entry => keys.Contains(entry.Key)).ExecuteDeleteAsync(cancellationToken);
     }
 
-    public Task<int> ClearAllAsync(CancellationToken cancellationToken) =>
-        context.AuthThrottles.ExecuteDeleteAsync(cancellationToken);
-
     public Task<int> DeleteStaleAsync(DateTime nowUtc, DateTime windowStartedBeforeUtc, CancellationToken cancellationToken) =>
         context.AuthThrottles
             .Where(entry => entry.LockLevel == 0

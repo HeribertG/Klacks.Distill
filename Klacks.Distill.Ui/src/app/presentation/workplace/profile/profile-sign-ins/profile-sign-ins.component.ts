@@ -23,8 +23,8 @@ import {
   SIGN_IN_EVENT_LOCK_KINDS,
   SIGN_IN_EVENT_OUTCOME_KEYS,
   SIGN_IN_EVENT_OUTCOME_KINDS,
-  SIGN_IN_EVENTS_PAGE_LINKS,
 } from '../../../../domain/constants/sign-in-event-keys.constants';
+import { SIGN_IN_EVENTS_PAGE_LINKS } from '../../../../domain/constants/paging.constants';
 import { formatShortTimestamp } from '../../../../domain/helpers/date-format.helper';
 import { SignInEvent } from '../../../../domain/models/session/sign-in-event.interface';
 import { SimplePaginationComponent } from '../../../shared/simple-pagination/simple-pagination.component';
